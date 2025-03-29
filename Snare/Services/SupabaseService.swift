@@ -1,0 +1,808 @@
+import Foundation
+import Combine
+
+class SupabaseService {
+    static let shared = SupabaseService()
+    
+    // Set this to true to use mock data instead of actual API calls
+    private let useMockData = true
+    
+    // TODO: Replace these with your actual Supabase credentials
+    private let supabaseUrl = "YOUR_SUPABASE_URL" // Example: https://abcdefghijklm.supabase.co
+    private let supabaseKey = "YOUR_SUPABASE_API_KEY" // Example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+    
+    private var session: Session?
+    
+    private init() {
+        if useMockData {
+            // Create a mock session for testing
+            createMockSession()
+        }
+    }
+    
+    private func createMockSession() {
+        let mockUser = UserAuth(id: "mock-user-id", email: "user@example.com")
+        session = Session(accessToken: "mock-token", refreshToken: "mock-refresh", user: mockUser)
+    }
+    
+    // MARK: - Authentication
+    
+    func getCurrentSession() -> Session? {
+        return session
+    }
+    
+    func signIn(email: String, password: String) -> AnyPublisher<Session, Error> {
+        if useMockData {
+            // For demo purposes, accept any credentials
+            let mockUser = UserAuth(id: "mock-user-id", email: email)
+            let mockSession = Session(accessToken: "mock-token", refreshToken: "mock-refresh", user: mockUser)
+            self.session = mockSession
+            return Just(mockSession)
+                .setFailureType(to: Error.self)
+                .eraseToAnyPublisher()
+        }
+        
+        // Mock implementation - would use actual Supabase SDK in production
+        let url = URL(string: "\(supabaseUrl)/auth/v1/token?grant_type=password")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        
+        let body: [String: Any] = [
+            "email": email,
+            "password": password
+        ]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        
+        return URLSession.shared.dataTaskPublisher(for: request)
+            .map(\.data)
+            .decode(type: Session.self, decoder: JSONDecoder())
+            .handleEvents(receiveOutput: { [weak self] session in
+                self?.session = session
+            })
+            .eraseToAnyPublisher()
+    }
+    
+    func signUp(email: String, password: String, username: String) -> AnyPublisher<Session, Error> {
+        if useMockData {
+            // For demo purposes, automatically create and sign in a new user
+            let mockUser = UserAuth(id: "mock-new-user-id", email: email)
+            let mockSession = Session(accessToken: "mock-token", refreshToken: "mock-refresh", user: mockUser)
+            self.session = mockSession
+            return Just(mockSession)
+                .setFailureType(to: Error.self)
+                .eraseToAnyPublisher()
+        }
+        
+        // Mock implementation - would use actual Supabase SDK in production
+        let url = URL(string: "\(supabaseUrl)/auth/v1/signup")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        
+        let body: [String: Any] = [
+            "email": email,
+            "password": password,
+            "data": ["username": username]
+        ]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        
+        return URLSession.shared.dataTaskPublisher(for: request)
+            .map(\.data)
+            .decode(type: Session.self, decoder: JSONDecoder())
+            .handleEvents(receiveOutput: { [weak self] session in
+                self?.session = session
+            })
+            .eraseToAnyPublisher()
+    }
+    
+    func signOut() -> AnyPublisher<Void, Error> {
+        if useMockData {
+            // For demo purposes, just clear the session
+            self.session = nil
+            return Just(())
+                .setFailureType(to: Error.self)
+                .eraseToAnyPublisher()
+        }
+        
+        // Mock implementation - would use actual Supabase SDK in production
+        let url = URL(string: "\(supabaseUrl)/auth/v1/logout")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        
+        return URLSession.shared.dataTaskPublisher(for: request)
+            .map { _ in () }
+            .handleEvents(receiveOutput: { [weak self] _ in
+                self?.session = nil
+            })
+            .mapError { $0 as Error }
+            .eraseToAnyPublisher()
+    }
+    
+    // MARK: - User Profile
+    
+    func fetchCurrentUserProfile() -> AnyPublisher<User, Error> {
+        if useMockData {
+            // Return mock user data
+            let mockUser = User(
+                id: "mock-user-id",
+                username: "musiclover",
+                displayName: "Music Lover",
+                avatarUrl: nil,
+                bio: "I love listening to all kinds of music!",
+                createdAt: Date().addingTimeInterval(-3600 * 24 * 30) // 30 days ago
+            )
+            return Just(mockUser)
+                .setFailureType(to: Error.self)
+                .eraseToAnyPublisher()
+        }
+        
+        guard let userID = session?.user.id else {
+            return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
+                .eraseToAnyPublisher()
+        }
+        
+        let url = URL(string: "\(supabaseUrl)/rest/v1/profiles?id=eq.\(userID)")!
+        var request = URLRequest(url: url)
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        
+        return URLSession.shared.dataTaskPublisher(for: request)
+            .map(\.data)
+            .decode(type: [User].self, decoder: JSONDecoder())
+            .compactMap { $0.first }
+            .eraseToAnyPublisher()
+    }
+    
+    // MARK: - Music Listening
+    
+    func trackListening(songID: String) -> AnyPublisher<Void, Error> {
+        guard let userID = session?.user.id else {
+            return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
+                .eraseToAnyPublisher()
+        }
+        
+        let url = URL(string: "\(supabaseUrl)/rest/v1/listening_history")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        
+        let body: [String: Any] = [
+            "user_id": userID,
+            "song_id": songID,
+            "timestamp": ISO8601DateFormatter().string(from: Date())
+        ]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        
+        return URLSession.shared.dataTaskPublisher(for: request)
+            .map { _ in () }
+            .mapError { $0 as Error }
+            .eraseToAnyPublisher()
+    }
+    
+    func fetchUserListeningHistory(userID: String) -> AnyPublisher<[ListeningHistoryEntry], Error> {
+        if useMockData {
+            // Create mock listening history
+            let mockHistory = generateMockListeningHistory(count: 10)
+            return Just(mockHistory)
+                .setFailureType(to: Error.self)
+                .eraseToAnyPublisher()
+        }
+        
+        let url = URL(string: "\(supabaseUrl)/rest/v1/listening_history?user_id=eq.\(userID)&order=timestamp.desc")!
+        var request = URLRequest(url: url)
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        
+        return URLSession.shared.dataTaskPublisher(for: request)
+            .map(\.data)
+            .decode(type: [ListeningHistoryEntry].self, decoder: JSONDecoder())
+            .eraseToAnyPublisher()
+    }
+    
+    func fetchFriendsListeningActivity() -> AnyPublisher<[ListeningHistoryEntry], Error> {
+        if useMockData {
+            // Create mock friend activity
+            let mockActivity = generateMockFriendActivity(count: 5)
+            return Just(mockActivity)
+                .setFailureType(to: Error.self)
+                .eraseToAnyPublisher()
+        }
+        
+        guard let userID = session?.user.id else {
+            return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
+                .eraseToAnyPublisher()
+        }
+        
+        // This would use a JOIN query in actual Supabase
+        let url = URL(string: "\(supabaseUrl)/rest/v1/rpc/get_friends_listening")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        
+        let body: [String: Any] = ["user_id": userID]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        
+        return URLSession.shared.dataTaskPublisher(for: request)
+            .map(\.data)
+            .decode(type: [ListeningHistoryEntry].self, decoder: JSONDecoder())
+            .eraseToAnyPublisher()
+    }
+    
+    // MARK: - Genre and Trending
+    
+    func fetchTrendingSongs(genre: String? = nil, limit: Int = 20) -> AnyPublisher<[Song], Error> {
+        if useMockData {
+            var mockSongs = generateMockSongs(count: 20)
+            
+            // Filter by genre if needed
+            if let genre = genre {
+                mockSongs = mockSongs.filter { $0.genre == genre }
+            }
+            
+            // Sort by "popularity" (random for mock data)
+            mockSongs.shuffle()
+            
+            // Limit to requested count
+            let limitedSongs = Array(mockSongs.prefix(limit))
+            
+            return Just(limitedSongs)
+                .setFailureType(to: Error.self)
+                .eraseToAnyPublisher()
+        }
+        
+        let urlString = "\(supabaseUrl)/rest/v1/rpc/get_trending_songs"
+        var body: [String: Any] = ["limit": limit]
+        
+        if let genre = genre {
+            body["genre"] = genre
+        }
+        
+        let url = URL(string: urlString)!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        
+        return URLSession.shared.dataTaskPublisher(for: request)
+            .map(\.data)
+            .decode(type: [Song].self, decoder: JSONDecoder())
+            .eraseToAnyPublisher()
+    }
+    
+    // MARK: - Communities
+    
+    func fetchCommunities() -> AnyPublisher<[Community], Error> {
+        if useMockData {
+            let mockCommunities = generateMockCommunities(count: 15)
+            return Just(mockCommunities)
+                .setFailureType(to: Error.self)
+                .eraseToAnyPublisher()
+        }
+        
+        let url = URL(string: "\(supabaseUrl)/rest/v1/communities?select=*")!
+        var request = URLRequest(url: url)
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        
+        return URLSession.shared.dataTaskPublisher(for: request)
+            .map(\.data)
+            .decode(type: [Community].self, decoder: JSONDecoder())
+            .eraseToAnyPublisher()
+    }
+    
+    func fetchCommunityMessages(communityID: String) -> AnyPublisher<[CommunityMessage], Error> {
+        if useMockData {
+            // Create mock messages
+            let mockMessages = generateMockMessages(communityID: communityID, count: 20)
+            return Just(mockMessages)
+                .setFailureType(to: Error.self)
+                .eraseToAnyPublisher()
+        }
+        
+        let url = URL(string: "\(supabaseUrl)/rest/v1/community_messages?community_id=eq.\(communityID)&order=timestamp.desc")!
+        var request = URLRequest(url: url)
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        
+        return URLSession.shared.dataTaskPublisher(for: request)
+            .map(\.data)
+            .decode(type: [CommunityMessage].self, decoder: JSONDecoder())
+            .eraseToAnyPublisher()
+    }
+    
+    func sendMessage(communityID: String, content: String) -> AnyPublisher<Void, Error> {
+        guard let userID = session?.user.id else {
+            return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
+                .eraseToAnyPublisher()
+        }
+        
+        let url = URL(string: "\(supabaseUrl)/rest/v1/community_messages")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        
+        let body: [String: Any] = [
+            "user_id": userID,
+            "community_id": communityID,
+            "content": content,
+            "timestamp": ISO8601DateFormatter().string(from: Date())
+        ]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        
+        return URLSession.shared.dataTaskPublisher(for: request)
+            .map { _ in () }
+            .mapError { $0 as Error }
+            .eraseToAnyPublisher()
+    }
+    
+    // MARK: - Direct Messaging
+    
+    func fetchUserProfile(userID: String) -> AnyPublisher<User, Error> {
+        if useMockData {
+            // Generate mock user
+            let mockFriends = generateMockFriends(count: 10)
+            if let mockUser = mockFriends.first(where: { $0.id == userID }) {
+                return Just(mockUser)
+                    .setFailureType(to: Error.self)
+                    .eraseToAnyPublisher()
+            }
+            
+            // If not found, create a new mock user
+            let mockUser = User(
+                id: userID,
+                username: "user\(Int.random(in: 1000...9999))",
+                displayName: "User \(Int.random(in: 100...999))",
+                avatarUrl: "https://example.com/avatar/\(Int.random(in: 1...10)).jpg",
+                bio: "This is a mock user profile for testing.",
+                createdAt: Date().addingTimeInterval(-3600 * 24 * TimeInterval(Int.random(in: 10...100)))
+            )
+            
+            return Just(mockUser)
+                .setFailureType(to: Error.self)
+                .eraseToAnyPublisher()
+        }
+        
+        let url = URL(string: "\(supabaseUrl)/rest/v1/profiles?id=eq.\(userID)")!
+        var request = URLRequest(url: url)
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        
+        return URLSession.shared.dataTaskPublisher(for: request)
+            .map(\.data)
+            .decode(type: [User].self, decoder: JSONDecoder())
+            .compactMap { $0.first }
+            .eraseToAnyPublisher()
+    }
+    
+    func fetchConversations() -> AnyPublisher<[Conversation], Error> {
+        if useMockData {
+            // Generate mock conversations
+            let mockConversations = generateMockConversations(count: 5)
+            return Just(mockConversations)
+                .setFailureType(to: Error.self)
+                .eraseToAnyPublisher()
+        }
+        
+        guard let userID = session?.user.id else {
+            return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
+                .eraseToAnyPublisher()
+        }
+        
+        let url = URL(string: "\(supabaseUrl)/rest/v1/conversations?participant_ids=cs.{\(userID)}&order=updated_at.desc")!
+        var request = URLRequest(url: url)
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        
+        return URLSession.shared.dataTaskPublisher(for: request)
+            .map(\.data)
+            .decode(type: [Conversation].self, decoder: JSONDecoder())
+            .eraseToAnyPublisher()
+    }
+    
+    func fetchDirectMessages(conversationID: String) -> AnyPublisher<[DirectMessage], Error> {
+        if useMockData {
+            // Generate mock direct messages
+            let mockMessages = generateMockDirectMessages(conversationID: conversationID, count: 20)
+            return Just(mockMessages)
+                .setFailureType(to: Error.self)
+                .eraseToAnyPublisher()
+        }
+        
+        let url = URL(string: "\(supabaseUrl)/rest/v1/direct_messages?conversation_id=eq.\(conversationID)&order=timestamp.asc")!
+        var request = URLRequest(url: url)
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        
+        return URLSession.shared.dataTaskPublisher(for: request)
+            .map(\.data)
+            .decode(type: [DirectMessage].self, decoder: JSONDecoder())
+            .eraseToAnyPublisher()
+    }
+    
+    func sendDirectMessage(conversationID: String, content: String) -> AnyPublisher<Void, Error> {
+        if useMockData {
+            // For mock mode, just return success
+            return Just(())
+                .setFailureType(to: Error.self)
+                .eraseToAnyPublisher()
+        }
+        
+        guard let userID = session?.user.id else {
+            return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
+                .eraseToAnyPublisher()
+        }
+        
+        let url = URL(string: "\(supabaseUrl)/rest/v1/direct_messages")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        
+        let body: [String: Any] = [
+            "conversation_id": conversationID,
+            "sender_id": userID,
+            "content": content,
+            "timestamp": ISO8601DateFormatter().string(from: Date()),
+            "is_read": false
+        ]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        
+        return URLSession.shared.dataTaskPublisher(for: request)
+            .map { _ in () }
+            .mapError { $0 as Error }
+            .eraseToAnyPublisher()
+    }
+    
+    func createOrGetConversation(withUserID otherUserID: String) -> AnyPublisher<Conversation, Error> {
+        if useMockData {
+            // Check if a conversation already exists
+            let mockConversations = generateMockConversations(count: 5)
+            guard let currentUserID = session?.user.id else {
+                return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
+                    .eraseToAnyPublisher()
+            }
+            
+            // Look for existing conversation
+            if let existingConversation = mockConversations.first(where: { 
+                $0.participantIDs.contains(currentUserID) && $0.participantIDs.contains(otherUserID)
+            }) {
+                return Just(existingConversation)
+                    .setFailureType(to: Error.self)
+                    .eraseToAnyPublisher()
+            }
+            
+            // Create a new conversation
+            let newConversation = Conversation(
+                id: "conv-\(UUID().uuidString.prefix(8))",
+                participantIDs: [currentUserID, otherUserID],
+                lastMessageID: nil,
+                updatedAt: Date(),
+                createdAt: Date()
+            )
+            
+            return Just(newConversation)
+                .setFailureType(to: Error.self)
+                .eraseToAnyPublisher()
+        }
+        
+        guard let currentUserID = session?.user.id else {
+            return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
+                .eraseToAnyPublisher()
+        }
+        
+        // First check if conversation exists
+        let checkUrl = URL(string: "\(supabaseUrl)/rest/v1/conversations?participant_ids=cs.{\(currentUserID),\(otherUserID)}")!
+        var checkRequest = URLRequest(url: checkUrl)
+        checkRequest.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        
+        return URLSession.shared.dataTaskPublisher(for: checkRequest)
+            .map(\.data)
+            .decode(type: [Conversation].self, decoder: JSONDecoder())
+            .flatMap { conversations -> AnyPublisher<Conversation, Error> in
+                if let existingConversation = conversations.first {
+                    return Just(existingConversation)
+                        .setFailureType(to: Error.self)
+                        .eraseToAnyPublisher()
+                } else {
+                    // Create new conversation
+                    let createUrl = URL(string: "\(self.supabaseUrl)/rest/v1/conversations")!
+                    var createRequest = URLRequest(url: createUrl)
+                    createRequest.httpMethod = "POST"
+                    createRequest.addValue("application/json", forHTTPHeaderField: "Content-Type")
+                    createRequest.addValue("Bearer \(self.supabaseKey)", forHTTPHeaderField: "Authorization")
+                    
+                    let now = ISO8601DateFormatter().string(from: Date())
+                    let body: [String: Any] = [
+                        "participant_ids": [currentUserID, otherUserID],
+                        "updated_at": now,
+                        "created_at": now
+                    ]
+                    createRequest.httpBody = try? JSONSerialization.data(withJSONObject: body)
+                    
+                    return URLSession.shared.dataTaskPublisher(for: createRequest)
+                        .map(\.data)
+                        .decode(type: Conversation.self, decoder: JSONDecoder())
+                        .eraseToAnyPublisher()
+                }
+            }
+            .eraseToAnyPublisher()
+    }
+    
+    // Helper methods to generate mock data
+    private func generateMockListeningHistory(count: Int) -> [ListeningHistoryEntry] {
+        var mockEntries: [ListeningHistoryEntry] = []
+        let mockSongs = generateMockSongs(count: count)
+        
+        for i in 0..<count {
+            let song = mockSongs[i]
+            let entry = ListeningHistoryEntry(
+                id: "history-\(i)",
+                userID: "mock-user-id",
+                songID: song.id,
+                timestamp: Date().addingTimeInterval(-3600.0 * Double(i)),
+                user: nil,
+                song: song
+            )
+            mockEntries.append(entry)
+        }
+        
+        return mockEntries
+    }
+    
+    private func generateMockFriendActivity(count: Int) -> [ListeningHistoryEntry] {
+        var mockActivity: [ListeningHistoryEntry] = []
+        let mockSongs = generateMockSongs(count: count)
+        let mockFriends = generateMockFriends(count: count)
+        
+        for i in 0..<count {
+            let song = mockSongs[i]
+            let friend = mockFriends[i]
+            let entry = ListeningHistoryEntry(
+                id: "friend-activity-\(i)",
+                userID: friend.id,
+                songID: song.id,
+                timestamp: Date().addingTimeInterval(-1800.0 * Double(i)),
+                user: friend,
+                song: song
+            )
+            mockActivity.append(entry)
+        }
+        
+        return mockActivity
+    }
+    
+    private func generateMockSongs(count: Int) -> [Song] {
+        let songData: [(String, String, String, String)] = [
+            ("Shape of You", "Ed Sheeran", "÷", "Pop"),
+            ("Blinding Lights", "The Weeknd", "After Hours", "R&B"),
+            ("Bad Guy", "Billie Eilish", "When We All Fall Asleep, Where Do We Go?", "Pop"),
+            ("Bohemian Rhapsody", "Queen", "A Night at the Opera", "Rock"),
+            ("Lose Yourself", "Eminem", "8 Mile Soundtrack", "Hip-Hop"),
+            ("Uptown Funk", "Mark Ronson ft. Bruno Mars", "Uptown Special", "Pop"),
+            ("Smells Like Teen Spirit", "Nirvana", "Nevermind", "Rock"),
+            ("Despacito", "Luis Fonsi ft. Daddy Yankee", "Vida", "Pop"),
+            ("Old Town Road", "Lil Nas X", "7", "Hip-Hop"),
+            ("Someone Like You", "Adele", "21", "Pop")
+        ]
+        
+        var mockSongs: [Song] = []
+        
+        for i in 0..<min(count, songData.count) {
+            let (title, artist, album, genre) = songData[i]
+            let song = Song(
+                id: "song-\(i)",
+                title: title,
+                artist: artist,
+                album: album,
+                albumArtUrl: "https://example.com/album/\(i).jpg",
+                duration: 180 + Double.random(in: 0...120),
+                genre: genre,
+                releaseDate: Date().addingTimeInterval(-3600.0 * 24.0 * 365.0 * Double.random(in: 1...5))
+            )
+            mockSongs.append(song)
+        }
+        
+        return mockSongs
+    }
+    
+    private func generateMockFriends(count: Int) -> [User] {
+        let friendData: [(String, String?, String?)] = [
+            ("janedoe", "Jane Doe", "Music enthusiast and concert lover"),
+            ("johndoe", "John Doe", "Rock and roll forever!"),
+            ("musicfan", "Music Fan", "I listen to everything"),
+            ("rockstar", "Rock Star", "Aspiring guitarist"),
+            ("popqueen", "Pop Queen", "Pop music is my jam"),
+            ("hiphopper", "Hip Hopper", "Hip-hop head since the 90s"),
+            ("jazzlover", "Jazz Lover", "Nothing beats a good jazz session"),
+            ("countrygal", "Country Gal", "Country roads, take me home"),
+            ("classicalking", "Classical King", "Mozart is my idol"),
+            ("indievibes", "Indie Vibes", "Supporting independent artists")
+        ]
+        
+        var mockFriends: [User] = []
+        
+        for i in 0..<min(count, friendData.count) {
+            let (username, displayName, bio) = friendData[i]
+            let friend = User(
+                id: "friend-\(i)",
+                username: username,
+                displayName: displayName,
+                avatarUrl: "https://example.com/avatar/\(i).jpg",
+                bio: bio,
+                createdAt: Date().addingTimeInterval(-3600.0 * 24.0 * 30.0 * Double.random(in: 1...12))
+            )
+            mockFriends.append(friend)
+        }
+        
+        return mockFriends
+    }
+    
+    private func generateMockCommunities(count: Int) -> [Community] {
+        let communityData: [(String, String, CommunityType)] = [
+            ("Taylor Swift Fans", "For all Swifties to discuss Taylor's music and tours", .artist),
+            ("Hip-Hop Heads", "Discussing all things hip-hop, from old school to modern", .genre),
+            ("Rock Classics", "Celebrating the greatest rock albums of all time", .genre),
+            ("Abbey Road Appreciation", "For fans of The Beatles' iconic album", .album),
+            ("Electronic Music Lovers", "From EDM to ambient, discussing electronic music", .genre),
+            ("Queen Fan Club", "Dedicated to the music of Queen", .artist),
+            ("Jazz Enthusiasts", "For lovers of all jazz subgenres", .genre),
+            ("Kendrick Lamar Discussion", "Analyzing Kendrick's lyrics and music", .artist),
+            ("Classical Orchestra", "Discussing classical music compositions", .genre),
+            ("Pop Music Today", "What's trending in today's pop music scene", .genre),
+            ("Billie Eilish Community", "For fans of Billie Eilish", .artist),
+            ("Dark Side of the Moon", "Pink Floyd's masterpiece discussion", .album),
+            ("Country Music Fans", "For fans of all country music", .genre),
+            ("Indie Discoveries", "Share and discover independent artists", .genre),
+            ("Metal Headbangers", "For fans of all metal subgenres", .genre)
+        ]
+        
+        var mockCommunities: [Community] = []
+        
+        for i in 0..<min(count, communityData.count) {
+            let (name, description, type) = communityData[i]
+            let community = Community(
+                id: "community-\(i)",
+                name: name,
+                description: description,
+                imageUrl: "https://example.com/community/\(i).jpg",
+                memberCount: Int.random(in: 10...500),
+                type: type,
+                createdAt: Date().addingTimeInterval(-3600.0 * 24.0 * Double.random(in: 1...90))
+            )
+            mockCommunities.append(community)
+        }
+        
+        return mockCommunities
+    }
+    
+    private func generateMockMessages(communityID: String, count: Int) -> [CommunityMessage] {
+        var mockMessages: [CommunityMessage] = []
+        
+        let users = [
+            User(
+                id: "user1",
+                username: "jazzfan42",
+                displayName: "Jazz Enthusiast",
+                avatarUrl: nil,
+                bio: "I love jazz and classical music",
+                createdAt: Date().addingTimeInterval(-3600 * 24 * 90)
+            ),
+            User(
+                id: "user2",
+                username: "rockstar",
+                displayName: "Rock Legend",
+                avatarUrl: nil,
+                bio: "Living for the music!",
+                createdAt: Date().addingTimeInterval(-3600 * 24 * 45)
+            ),
+            User(
+                id: "user3",
+                username: "edmlover",
+                displayName: "Festival Goer",
+                avatarUrl: nil,
+                bio: "Dancing to the beat",
+                createdAt: Date().addingTimeInterval(-3600 * 24 * 30)
+            )
+        ]
+        
+        for i in 0..<count {
+            let user = users[i % users.count]
+            let message = CommunityMessage(
+                id: "msg-\(i)",
+                userID: user.id,
+                communityID: communityID,
+                content: "This is message \(i + 1) in the community. Sharing thoughts about music!",
+                timestamp: Date().addingTimeInterval(Double(-i) * 3600), // One hour apart
+                user: user
+            )
+            mockMessages.append(message)
+        }
+        
+        return mockMessages
+    }
+    
+    // Helper methods to generate mock data for direct messaging
+    private func generateMockConversations(count: Int) -> [Conversation] {
+        guard let currentUserID = session?.user.id else { return [] }
+        
+        let mockFriends = generateMockFriends(count: count)
+        var mockConversations: [Conversation] = []
+        
+        for i in 0..<count {
+            let friend = mockFriends[i]
+            let createdAt = Date().addingTimeInterval(-3600.0 * 24.0 * Double(i))
+            let updatedAt = Date().addingTimeInterval(-3600.0 * Double(i))
+            
+            let conversation = Conversation(
+                id: "conv-\(i)",
+                participantIDs: [currentUserID, friend.id],
+                lastMessageID: "msg-\(i)-\(Int.random(in: 5...15))",
+                updatedAt: updatedAt,
+                createdAt: createdAt
+            )
+            mockConversations.append(conversation)
+        }
+        
+        return mockConversations
+    }
+    
+    private func generateMockDirectMessages(conversationID: String, count: Int) -> [DirectMessage] {
+        guard let currentUserID = session?.user.id else { return [] }
+        
+        // Extract conversation number to get consistent other user ID
+        let convNumberString = conversationID.replacingOccurrences(of: "conv-", with: "")
+        let convNumber = Int(convNumberString) ?? 0
+        let mockFriends = generateMockFriends(count: convNumber + 1)
+        let otherUserID = mockFriends[convNumber].id
+        let otherUser = mockFriends[convNumber]
+        
+        var mockMessages: [DirectMessage] = []
+        
+        // Generate sample message contents
+        let messageContents = [
+            "Hey, how's it going?",
+            "I'm listening to a great song right now!",
+            "Have you heard the new album?",
+            "What music are you into these days?",
+            "That concert was amazing!",
+            "Did you see that new music video?",
+            "I'm creating a new playlist, any suggestions?",
+            "This artist is so underrated!",
+            "I can't stop listening to this song on repeat",
+            "What do you think of this band's new direction?",
+            "I just discovered this awesome indie artist",
+            "The lyrics in this song are so meaningful",
+            "This beat is fire 🔥",
+            "Would you be interested in going to this concert?",
+            "I think you'd really like this song",
+            "This reminds me of that playlist you made",
+            "What's your favorite album of all time?",
+            "I miss going to live shows",
+            "Have you been using Snare for long?",
+            "I'm really enjoying discovering new music through this app"
+        ]
+        
+        // Start from 24 hours ago, with messages getting progressively newer
+        let startTime = Date().addingTimeInterval(-86400)
+        
+        for i in 0..<count {
+            let timestamp = startTime.addingTimeInterval(Double(i) * 3600.0 / Double(count) * 24.0)
+            let isFromCurrentUser = i % 2 == 0
+            let senderID = isFromCurrentUser ? currentUserID : otherUserID
+            
+            let message = DirectMessage(
+                id: "msg-\(conversationID)-\(i)",
+                conversationID: conversationID,
+                senderID: senderID,
+                content: messageContents[i % messageContents.count],
+                timestamp: timestamp,
+                isRead: true,
+                sender: isFromCurrentUser ? nil : otherUser
+            )
+            mockMessages.append(message)
+        }
+        
+        return mockMessages
+    }
+} 
