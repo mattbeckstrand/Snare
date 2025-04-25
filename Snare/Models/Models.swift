@@ -27,6 +27,7 @@ struct User: Codable, Identifiable {
     let displayName: String?
     let avatarUrl: String?
     let bio: String?
+    let primaryMusicPlatformID: String?
     let createdAt: Date
     
     enum CodingKeys: String, CodingKey {
@@ -35,7 +36,72 @@ struct User: Codable, Identifiable {
         case displayName = "display_name"
         case avatarUrl = "avatar_url"
         case bio
+        case primaryMusicPlatformID = "primary_music_platform"
         case createdAt = "created_at"
+    }
+}
+
+// MARK: - Music Platform Models
+
+struct MusicPlatform: Codable, Identifiable {
+    let id: String
+    let name: String
+    let iconUrl: String?
+    let apiIdentifier: String
+    let isActive: Bool
+    let createdAt: Date
+    
+    enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case iconUrl = "icon_url"
+        case apiIdentifier = "api_identifier"
+        case isActive = "is_active"
+        case createdAt = "created_at"
+    }
+    
+    static let appleMusic = MusicPlatform(
+        id: "placeholder-apple-id", 
+        name: "Apple Music", 
+        iconUrl: nil, 
+        apiIdentifier: "apple_music",
+        isActive: true,
+        createdAt: Date()
+    )
+    
+    static let spotify = MusicPlatform(
+        id: "placeholder-spotify-id", 
+        name: "Spotify", 
+        iconUrl: nil, 
+        apiIdentifier: "spotify",
+        isActive: true,
+        createdAt: Date()
+    )
+}
+
+struct PlatformConnection: Codable, Identifiable {
+    let id: String
+    let userID: String
+    let platformID: String
+    let platform: MusicPlatform?
+    let accessToken: String?
+    let refreshToken: String?
+    let tokenExpiresAt: Date?
+    let isActive: Bool
+    let createdAt: Date
+    let updatedAt: Date
+    
+    enum CodingKeys: String, CodingKey {
+        case id
+        case userID = "user_id"
+        case platformID = "platform_id"
+        case platform
+        case accessToken = "access_token"
+        case refreshToken = "refresh_token"
+        case tokenExpiresAt = "token_expires_at"
+        case isActive = "is_active"
+        case createdAt = "created_at"
+        case updatedAt = "updated_at"
     }
 }
 
@@ -72,6 +138,8 @@ struct Song: Codable, Identifiable {
     let duration: TimeInterval
     let genre: String
     let releaseDate: Date?
+    let appleMusicID: String?
+    let spotifyID: String?
     
     enum CodingKeys: String, CodingKey {
         case id
@@ -82,6 +150,8 @@ struct Song: Codable, Identifiable {
         case duration
         case genre
         case releaseDate = "release_date"
+        case appleMusicID = "apple_music_id"
+        case spotifyID = "spotify_id"
     }
 }
 
@@ -89,18 +159,34 @@ struct ListeningHistoryEntry: Codable, Identifiable {
     let id: String
     let userID: String
     let songID: String
+    let platformID: String?
     let timestamp: Date
+    let durationSeconds: Int?
+    let source: ListeningSource
+    let externalReference: String?
     let user: User?
     let song: Song?
+    let platform: MusicPlatform?
     
     enum CodingKeys: String, CodingKey {
         case id
         case userID = "user_id"
         case songID = "song_id"
+        case platformID = "platform_id"
         case timestamp
+        case durationSeconds = "duration_seconds"
+        case source
+        case externalReference = "external_reference"
         case user
         case song
+        case platform
     }
+}
+
+enum ListeningSource: String, Codable {
+    case manual
+    case imported
+    case realtime
 }
 
 struct ListeningStats: Codable {

@@ -406,6 +406,7 @@ struct MessageBubble: View {
         displayName: "Taylor Swift",
         avatarUrl: nil,
         bio: "Singer-songwriter",
+        primaryMusicPlatformID: nil,
         createdAt: Date()
     ))
 } 

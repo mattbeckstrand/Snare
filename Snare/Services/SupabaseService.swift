@@ -5,16 +5,24 @@ class SupabaseService {
     static let shared = SupabaseService()
     
     // Set this to true to use mock data instead of actual API calls
-    private let useMockData = true
+    private let _useMockData = true
     
-    // TODO: Replace these with your actual Supabase credentials
-    private let supabaseUrl = "YOUR_SUPABASE_URL" // Example: https://abcdefghijklm.supabase.co
-    private let supabaseKey = "YOUR_SUPABASE_API_KEY" // Example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+    // Public getter for useMockData
+    var useMockData: Bool {
+        return _useMockData
+    }
+    
+    // Use environment configuration instead of hardcoded values
+    private let supabaseUrl = Environment.SupabaseConfig.url
+    private let supabaseKey = Environment.SupabaseConfig.anonKey
+    private let spotifyClientId = Environment.SpotifyConfig.clientId
+    private let appleTeamId = Environment.AppleMusicConfig.teamId
+    private let appleMusicKeyId = Environment.AppleMusicConfig.keyId
     
     private var session: Session?
     
     private init() {
-        if useMockData {
+        if _useMockData {
             // Create a mock session for testing
             createMockSession()
         }
@@ -32,7 +40,7 @@ class SupabaseService {
     }
     
     func signIn(email: String, password: String) -> AnyPublisher<Session, Error> {
-        if useMockData {
+        if _useMockData {
             // For demo purposes, accept any credentials
             let mockUser = UserAuth(id: "mock-user-id", email: email)
             let mockSession = Session(accessToken: "mock-token", refreshToken: "mock-refresh", user: mockUser)
@@ -65,7 +73,7 @@ class SupabaseService {
     }
     
     func signUp(email: String, password: String, username: String) -> AnyPublisher<Session, Error> {
-        if useMockData {
+        if _useMockData {
             // For demo purposes, automatically create and sign in a new user
             let mockUser = UserAuth(id: "mock-new-user-id", email: email)
             let mockSession = Session(accessToken: "mock-token", refreshToken: "mock-refresh", user: mockUser)
@@ -99,7 +107,7 @@ class SupabaseService {
     }
     
     func signOut() -> AnyPublisher<Void, Error> {
-        if useMockData {
+        if _useMockData {
             // For demo purposes, just clear the session
             self.session = nil
             return Just(())
@@ -125,7 +133,7 @@ class SupabaseService {
     // MARK: - User Profile
     
     func fetchCurrentUserProfile() -> AnyPublisher<User, Error> {
-        if useMockData {
+        if _useMockData {
             // Return mock user data
             let mockUser = User(
                 id: "mock-user-id",
@@ -133,6 +141,7 @@ class SupabaseService {
                 displayName: "Music Lover",
                 avatarUrl: nil,
                 bio: "I love listening to all kinds of music!",
+                primaryMusicPlatformID: nil,
                 createdAt: Date().addingTimeInterval(-3600 * 24 * 30) // 30 days ago
             )
             return Just(mockUser)
@@ -184,7 +193,7 @@ class SupabaseService {
     }
     
     func fetchUserListeningHistory(userID: String) -> AnyPublisher<[ListeningHistoryEntry], Error> {
-        if useMockData {
+        if _useMockData {
             // Create mock listening history
             let mockHistory = generateMockListeningHistory(count: 10)
             return Just(mockHistory)
@@ -203,7 +212,7 @@ class SupabaseService {
     }
     
     func fetchFriendsListeningActivity() -> AnyPublisher<[ListeningHistoryEntry], Error> {
-        if useMockData {
+        if _useMockData {
             // Create mock friend activity
             let mockActivity = generateMockFriendActivity(count: 5)
             return Just(mockActivity)
@@ -235,7 +244,7 @@ class SupabaseService {
     // MARK: - Genre and Trending
     
     func fetchTrendingSongs(genre: String? = nil, limit: Int = 20) -> AnyPublisher<[Song], Error> {
-        if useMockData {
+        if _useMockData {
             var mockSongs = generateMockSongs(count: 20)
             
             // Filter by genre if needed
@@ -277,7 +286,7 @@ class SupabaseService {
     // MARK: - Communities
     
     func fetchCommunities() -> AnyPublisher<[Community], Error> {
-        if useMockData {
+        if _useMockData {
             let mockCommunities = generateMockCommunities(count: 15)
             return Just(mockCommunities)
                 .setFailureType(to: Error.self)
@@ -295,7 +304,7 @@ class SupabaseService {
     }
     
     func fetchCommunityMessages(communityID: String) -> AnyPublisher<[CommunityMessage], Error> {
-        if useMockData {
+        if _useMockData {
             // Create mock messages
             let mockMessages = generateMockMessages(communityID: communityID, count: 20)
             return Just(mockMessages)
@@ -342,7 +351,7 @@ class SupabaseService {
     // MARK: - Direct Messaging
     
     func fetchUserProfile(userID: String) -> AnyPublisher<User, Error> {
-        if useMockData {
+        if _useMockData {
             // Generate mock user
             let mockFriends = generateMockFriends(count: 10)
             if let mockUser = mockFriends.first(where: { $0.id == userID }) {
@@ -358,6 +367,7 @@ class SupabaseService {
                 displayName: "User \(Int.random(in: 100...999))",
                 avatarUrl: "https://example.com/avatar/\(Int.random(in: 1...10)).jpg",
                 bio: "This is a mock user profile for testing.",
+                primaryMusicPlatformID: nil,
                 createdAt: Date().addingTimeInterval(-3600 * 24 * TimeInterval(Int.random(in: 10...100)))
             )
             
@@ -378,7 +388,7 @@ class SupabaseService {
     }
     
     func fetchConversations() -> AnyPublisher<[Conversation], Error> {
-        if useMockData {
+        if _useMockData {
             // Generate mock conversations
             let mockConversations = generateMockConversations(count: 5)
             return Just(mockConversations)
@@ -402,7 +412,7 @@ class SupabaseService {
     }
     
     func fetchDirectMessages(conversationID: String) -> AnyPublisher<[DirectMessage], Error> {
-        if useMockData {
+        if _useMockData {
             // Generate mock direct messages
             let mockMessages = generateMockDirectMessages(conversationID: conversationID, count: 20)
             return Just(mockMessages)
@@ -421,7 +431,7 @@ class SupabaseService {
     }
     
     func sendDirectMessage(conversationID: String, content: String) -> AnyPublisher<Void, Error> {
-        if useMockData {
+        if _useMockData {
             // For mock mode, just return success
             return Just(())
                 .setFailureType(to: Error.self)
@@ -455,7 +465,7 @@ class SupabaseService {
     }
     
     func createOrGetConversation(withUserID otherUserID: String) -> AnyPublisher<Conversation, Error> {
-        if useMockData {
+        if _useMockData {
             // Check if a conversation already exists
             let mockConversations = generateMockConversations(count: 5)
             guard let currentUserID = session?.user.id else {
@@ -540,9 +550,14 @@ class SupabaseService {
                 id: "history-\(i)",
                 userID: "mock-user-id",
                 songID: song.id,
+                platformID: nil,
                 timestamp: Date().addingTimeInterval(-3600.0 * Double(i)),
+                durationSeconds: Int.random(in: 120...300),
+                source: .manual,
+                externalReference: nil,
                 user: nil,
-                song: song
+                song: song,
+                platform: nil
             )
             mockEntries.append(entry)
         }
@@ -562,9 +577,14 @@ class SupabaseService {
                 id: "friend-activity-\(i)",
                 userID: friend.id,
                 songID: song.id,
+                platformID: nil,
                 timestamp: Date().addingTimeInterval(-1800.0 * Double(i)),
+                durationSeconds: Int.random(in: 120...300),
+                source: .manual,
+                externalReference: nil,
                 user: friend,
-                song: song
+                song: song,
+                platform: nil
             )
             mockActivity.append(entry)
         }
@@ -598,7 +618,9 @@ class SupabaseService {
                 albumArtUrl: "https://example.com/album/\(i).jpg",
                 duration: 180 + Double.random(in: 0...120),
                 genre: genre,
-                releaseDate: Date().addingTimeInterval(-3600.0 * 24.0 * 365.0 * Double.random(in: 1...5))
+                releaseDate: Date().addingTimeInterval(-3600.0 * 24.0 * 365.0 * Double.random(in: 1...5)),
+                appleMusicID: nil,
+                spotifyID: nil
             )
             mockSongs.append(song)
         }
@@ -630,6 +652,7 @@ class SupabaseService {
                 displayName: displayName,
                 avatarUrl: "https://example.com/avatar/\(i).jpg",
                 bio: bio,
+                primaryMusicPlatformID: nil,
                 createdAt: Date().addingTimeInterval(-3600.0 * 24.0 * 30.0 * Double.random(in: 1...12))
             )
             mockFriends.append(friend)
@@ -686,6 +709,7 @@ class SupabaseService {
                 displayName: "Jazz Enthusiast",
                 avatarUrl: nil,
                 bio: "I love jazz and classical music",
+                primaryMusicPlatformID: nil,
                 createdAt: Date().addingTimeInterval(-3600 * 24 * 90)
             ),
             User(
@@ -694,6 +718,7 @@ class SupabaseService {
                 displayName: "Rock Legend",
                 avatarUrl: nil,
                 bio: "Living for the music!",
+                primaryMusicPlatformID: nil,
                 createdAt: Date().addingTimeInterval(-3600 * 24 * 45)
             ),
             User(
@@ -702,6 +727,7 @@ class SupabaseService {
                 displayName: "Festival Goer",
                 avatarUrl: nil,
                 bio: "Dancing to the beat",
+                primaryMusicPlatformID: nil,
                 createdAt: Date().addingTimeInterval(-3600 * 24 * 30)
             )
         ]
@@ -804,5 +830,181 @@ class SupabaseService {
         }
         
         return mockMessages
+    }
+    
+    // MARK: - Music Platform Integration
+    
+    func fetchMusicPlatforms() -> AnyPublisher<[MusicPlatform], Error> {
+        if _useMockData {
+            // Return mock music platforms
+            let platforms = [
+                MusicPlatform.appleMusic,
+                MusicPlatform.spotify
+            ]
+            return Just(platforms)
+                .setFailureType(to: Error.self)
+                .eraseToAnyPublisher()
+        }
+        
+        let url = URL(string: "\(supabaseUrl)/rest/v1/music_platforms?select=*&is_active=eq.true")!
+        var request = URLRequest(url: url)
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        
+        return URLSession.shared.dataTaskPublisher(for: request)
+            .map(\.data)
+            .decode(type: [MusicPlatform].self, decoder: JSONDecoder())
+            .eraseToAnyPublisher()
+    }
+    
+    func connectToMusicPlatform(platformID: String, authCode: String) -> AnyPublisher<PlatformConnection, Error> {
+        if _useMockData {
+            // Create mock platform connection
+            let mockConnection = PlatformConnection(
+                id: UUID().uuidString,
+                userID: session?.user.id ?? "mock-user-id",
+                platformID: platformID,
+                platform: platformID.contains("apple") ? MusicPlatform.appleMusic : MusicPlatform.spotify,
+                accessToken: "mock-access-token",
+                refreshToken: "mock-refresh-token",
+                tokenExpiresAt: Date().addingTimeInterval(3600), // 1 hour from now
+                isActive: true,
+                createdAt: Date(),
+                updatedAt: Date()
+            )
+            return Just(mockConnection)
+                .setFailureType(to: Error.self)
+                .eraseToAnyPublisher()
+        }
+        
+        guard let userID = session?.user.id else {
+            return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
+                .eraseToAnyPublisher()
+        }
+        
+        // This would typically call an edge function that handles the OAuth flow
+        let url = URL(string: "\(supabaseUrl)/rest/v1/rpc/connect_music_platform")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        
+        let body: [String: Any] = [
+            "user_id": userID,
+            "platform_id": platformID,
+            "auth_code": authCode
+        ]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        
+        return URLSession.shared.dataTaskPublisher(for: request)
+            .map(\.data)
+            .decode(type: PlatformConnection.self, decoder: JSONDecoder())
+            .eraseToAnyPublisher()
+    }
+    
+    func fetchUserPlatformConnections() -> AnyPublisher<[PlatformConnection], Error> {
+        if _useMockData {
+            // Return mock connections
+            let mockConnections = [
+                PlatformConnection(
+                    id: UUID().uuidString,
+                    userID: session?.user.id ?? "mock-user-id",
+                    platformID: MusicPlatform.spotify.id,
+                    platform: MusicPlatform.spotify,
+                    accessToken: "mock-spotify-token",
+                    refreshToken: "mock-refresh-token",
+                    tokenExpiresAt: Date().addingTimeInterval(3600),
+                    isActive: true,
+                    createdAt: Date().addingTimeInterval(-86400), // 1 day ago
+                    updatedAt: Date()
+                )
+            ]
+            return Just(mockConnections)
+                .setFailureType(to: Error.self)
+                .eraseToAnyPublisher()
+        }
+        
+        guard let userID = session?.user.id else {
+            return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
+                .eraseToAnyPublisher()
+        }
+        
+        let url = URL(string: "\(supabaseUrl)/rest/v1/platform_connections?select=*,platform(*)&user_id=eq.\(userID)")!
+        var request = URLRequest(url: url)
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        
+        return URLSession.shared.dataTaskPublisher(for: request)
+            .map(\.data)
+            .decode(type: [PlatformConnection].self, decoder: JSONDecoder())
+            .eraseToAnyPublisher()
+    }
+    
+    func updatePrimaryMusicPlatform(platformID: String) -> AnyPublisher<User, Error> {
+        if _useMockData {
+            // Update mock user
+            let mockUser = User(
+                id: session?.user.id ?? "mock-user-id",
+                username: "musiclover",
+                displayName: "Music Lover",
+                avatarUrl: nil,
+                bio: "I love listening to all kinds of music!",
+                primaryMusicPlatformID: platformID,
+                createdAt: Date().addingTimeInterval(-3600 * 24 * 30) // 30 days ago
+            )
+            return Just(mockUser)
+                .setFailureType(to: Error.self)
+                .eraseToAnyPublisher()
+        }
+        
+        guard let userID = session?.user.id else {
+            return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
+                .eraseToAnyPublisher()
+        }
+        
+        let url = URL(string: "\(supabaseUrl)/rest/v1/profiles?id=eq.\(userID)")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "PATCH"
+        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        
+        let body: [String: Any] = ["primary_music_platform": platformID]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        
+        return URLSession.shared.dataTaskPublisher(for: request)
+            .map(\.data)
+            .mapError { $0 as Error }
+            .flatMap { _ -> AnyPublisher<User, Error> in 
+                return self.fetchCurrentUserProfile() 
+            }
+            .eraseToAnyPublisher()
+    }
+    
+    func syncMusicPlatformHistory() -> AnyPublisher<[ListeningHistoryEntry], Error> {
+        if _useMockData {
+            // Generate mock history entries
+            let mockEntries = generateMockListeningHistory(count: 20)
+            return Just(mockEntries)
+                .setFailureType(to: Error.self)
+                .eraseToAnyPublisher()
+        }
+        
+        guard let userID = session?.user.id else {
+            return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
+                .eraseToAnyPublisher()
+        }
+        
+        // This would call a server function that handles syncing with music platform APIs
+        let url = URL(string: "\(supabaseUrl)/rest/v1/rpc/sync_music_platform_history")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        
+        let body: [String: Any] = ["user_id": userID]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        
+        return URLSession.shared.dataTaskPublisher(for: request)
+            .map(\.data)
+            .decode(type: [ListeningHistoryEntry].self, decoder: JSONDecoder())
+            .eraseToAnyPublisher()
     }
 } 

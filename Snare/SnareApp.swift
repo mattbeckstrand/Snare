@@ -10,11 +10,31 @@ import SwiftUI
 @main
 struct SnareApp: App {
     @StateObject private var authViewModel = AuthViewModel()
+    @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environmentObject(authViewModel)
+                .onOpenURL { url in
+                    // Handle OAuth callback
+                    authViewModel.handleOAuthCallback(url: url)
+                }
         }
+    }
+}
+
+class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey : Any]? = nil) -> Bool {
+        return true
+    }
+    
+    func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey : Any] = [:]) -> Bool {
+        // Handle OAuth callback
+        if url.scheme == "snare" {
+            // The onOpenURL modifier in SwiftUI will handle this
+            return true
+        }
+        return false
     }
 }
