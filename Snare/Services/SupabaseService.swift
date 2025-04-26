@@ -169,7 +169,15 @@ class SupabaseService {
     
     // MARK: - Music Listening
     
-    func trackListening(songID: String) -> AnyPublisher<Void, Error> {
+    func trackListening(entry: ListeningHistoryEntry) -> AnyPublisher<Void, Error> {
+        if _useMockData {
+            // Store in mock data and return success
+            mockListeningHistory.append(entry)
+            return Just(())
+                .setFailureType(to: Error.self)
+                .eraseToAnyPublisher()
+        }
+        
         guard let userID = session?.user.id else {
             return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
                 .eraseToAnyPublisher()
@@ -181,12 +189,14 @@ class SupabaseService {
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
         request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
         
-        let body: [String: Any] = [
-            "user_id": userID,
-            "song_id": songID,
-            "timestamp": ISO8601DateFormatter().string(from: Date())
-        ]
-        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        
+        do {
+            request.httpBody = try encoder.encode(entry)
+        } catch {
+            return Fail(error: error).eraseToAnyPublisher()
+        }
         
         return URLSession.shared.dataTaskPublisher(for: request)
             .map { _ in () }
@@ -967,4 +977,7 @@ class SupabaseService {
             .decode(type: [ListeningHistoryEntry].self, decoder: JSONDecoder())
             .eraseToAnyPublisher()
     }
+    
+    // Mock data storage
+    private var mockListeningHistory: [ListeningHistoryEntry] = []
 } 

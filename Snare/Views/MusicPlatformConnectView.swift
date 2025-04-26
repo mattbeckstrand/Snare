@@ -1,8 +1,12 @@
 import SwiftUI
+import Combine
 
 struct MusicPlatformConnectView: View {
     @StateObject private var viewModel = MusicPlatformAuthViewModel()
     @Environment(\.dismiss) private var dismiss
+    @State private var isSyncing = false
+    @State private var syncResult: String?
+    @State private var showError = false
     
     var body: some View {
         NavigationView {
@@ -20,20 +24,43 @@ struct MusicPlatformConnectView: View {
                         
                         Spacer()
                         
-                        if viewModel.isSpotifyAuthorized {
+                        if self.viewModel.isSpotifyAuthorized {
                             Button(action: {
-                                viewModel.disconnectSpotify()
+                                self.viewModel.disconnectSpotify()
                             }) {
                                 Text("Disconnect")
                                     .foregroundColor(.red)
                             }
                         } else {
                             Button(action: {
-                                viewModel.connectSpotify()
+                                self.viewModel.connectSpotify()
                             }) {
                                 Text("Connect")
                                     .foregroundColor(.green)
                             }
+                        }
+                    }
+                    
+                    if self.viewModel.isSpotifyAuthorized {
+                        Button(action: { 
+                            Task {
+                                await syncSpotifyHistory()
+                            }
+                        }) {
+                            HStack {
+                                Text("Sync Spotify History")
+                                if self.isSyncing {
+                                    Spacer()
+                                    ProgressView()
+                                }
+                            }
+                        }
+                        .disabled(self.isSyncing)
+                        
+                        if let result = self.syncResult {
+                            Text(result)
+                                .foregroundColor(result.contains("Success") ? .green : .red)
+                                .font(.footnote)
                         }
                     }
                 } header: {
@@ -53,16 +80,16 @@ struct MusicPlatformConnectView: View {
                         
                         Spacer()
                         
-                        if viewModel.isAppleMusicAuthorized {
+                        if self.viewModel.isAppleMusicAuthorized {
                             Button(action: {
-                                viewModel.disconnectAppleMusic()
+                                self.viewModel.disconnectAppleMusic()
                             }) {
                                 Text("Disconnect")
                                     .foregroundColor(.red)
                             }
                         } else {
                             Button(action: {
-                                viewModel.connectAppleMusic()
+                                self.viewModel.connectAppleMusic()
                             }) {
                                 Text("Connect")
                                     .foregroundColor(.green)
@@ -70,25 +97,61 @@ struct MusicPlatformConnectView: View {
                         }
                     }
                 }
+                
+                if isSyncing {
+                    Section {
+                        HStack {
+                            ProgressView()
+                                .progressViewStyle(CircularProgressViewStyle())
+                            Text("Syncing music history...")
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                }
+                
+                if let result = syncResult {
+                    Section {
+                        Text(result)
+                            .foregroundColor(.secondary)
+                    }
+                }
             }
-            .navigationTitle("Connect Music")
+            .navigationTitle("Connect Music Services")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("Done") {
-                        dismiss()
+                        self.dismiss()
                     }
                 }
             }
-            .alert("Error", isPresented: .constant(viewModel.error != nil)) {
+            .alert("Error", isPresented: $showError) {
                 Button("OK") {
-                    viewModel.error = nil
+                    self.viewModel.error = nil
+                    showError = false
                 }
             } message: {
-                if let error = viewModel.error {
+                if let error = self.viewModel.error {
                     Text(error)
                 }
             }
+            .onChange(of: viewModel.error) { error in
+                showError = error != nil
+            }
         }
+    }
+    
+    private func syncSpotifyHistory() async {
+        isSyncing = true
+        syncResult = nil
+        
+        do {
+            try await ListeningHistoryService.shared.syncSpotifyHistory()
+            syncResult = "Success! Check your feed to see your listening history"
+        } catch {
+            syncResult = "Error: \(error.localizedDescription)"
+        }
+        
+        isSyncing = false
     }
 } 
