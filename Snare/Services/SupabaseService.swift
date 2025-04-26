@@ -1,6 +1,8 @@
 import Foundation
 import Combine
+import SwiftUI
 
+// Remove all @_exported imports since we're using models from Models.swift directly
 class SupabaseService {
     static let shared = SupabaseService()
     
@@ -13,11 +15,11 @@ class SupabaseService {
     }
     
     // Use environment configuration instead of hardcoded values
-    private let supabaseUrl = Environment.SupabaseConfig.url
-    private let supabaseKey = Environment.SupabaseConfig.anonKey
-    private let spotifyClientId = Environment.SpotifyConfig.clientId
-    private let appleTeamId = Environment.AppleMusicConfig.teamId
-    private let appleMusicKeyId = Environment.AppleMusicConfig.keyId
+    private let supabaseUrl = AppConfig.shared.supabaseUrl
+    private let supabaseKey = AppConfig.shared.supabaseAnonKey
+    private let spotifyClientId = AppConfig.shared.spotifyClientId
+    private let appleTeamId = AppConfig.shared.appleTeamId
+    private let appleMusicKeyId = AppConfig.shared.appleMusicKeyId
     
     private var session: Session?
     
@@ -541,124 +543,82 @@ class SupabaseService {
     
     // Helper methods to generate mock data
     private func generateMockListeningHistory(count: Int) -> [ListeningHistoryEntry] {
-        var mockEntries: [ListeningHistoryEntry] = []
         let mockSongs = generateMockSongs(count: count)
+        let mockUser = User(
+            id: "mock-user-id",
+            username: "musiclover",
+            displayName: "Music Lover",
+            avatarUrl: nil,
+            bio: "I love music!",
+            primaryMusicPlatformID: nil,
+            createdAt: Date()
+        )
         
-        for i in 0..<count {
-            let song = mockSongs[i]
-            let entry = ListeningHistoryEntry(
-                id: "history-\(i)",
-                userID: "mock-user-id",
+        return mockSongs.enumerated().map { index, song in
+            ListeningHistoryEntry(
+                id: "history-\(index)",
+                userID: mockUser.id,
                 songID: song.id,
                 platformID: nil,
-                timestamp: Date().addingTimeInterval(-3600.0 * Double(i)),
-                durationSeconds: Int.random(in: 120...300),
+                timestamp: Date().addingTimeInterval(-Double(index * 3600)),
+                durationSeconds: Int(song.duration),
                 source: .manual,
                 externalReference: nil,
-                user: nil,
+                user: mockUser,
                 song: song,
                 platform: nil
             )
-            mockEntries.append(entry)
         }
-        
-        return mockEntries
+    }
+    
+    private func generateMockSongs(count: Int) -> [Song] {
+        return (0..<count).map { index in
+            Song(
+                id: "song-\(index)",
+                title: "Mock Song \(index)",
+                artist: "Mock Artist",
+                album: "Mock Album",
+                albumArtUrl: "https://example.com/album.jpg",
+                duration: 180,
+                genre: "Pop",
+                releaseDate: Date(),
+                appleMusicID: nil,
+                spotifyID: nil
+            )
+        }
     }
     
     private func generateMockFriendActivity(count: Int) -> [ListeningHistoryEntry] {
-        var mockActivity: [ListeningHistoryEntry] = []
-        let mockSongs = generateMockSongs(count: count)
-        let mockFriends = generateMockFriends(count: count)
+        let mockFriends = (0..<count).map { index in
+            User(
+                id: "friend-\(index)",
+                username: "friend\(index)",
+                displayName: "Friend \(index)",
+                avatarUrl: nil,
+                bio: "Friend's bio",
+                primaryMusicPlatformID: nil,
+                createdAt: Date()
+            )
+        }
         
-        for i in 0..<count {
-            let song = mockSongs[i]
-            let friend = mockFriends[i]
-            let entry = ListeningHistoryEntry(
-                id: "friend-activity-\(i)",
+        let mockSongs = generateMockSongs(count: count)
+        
+        return zip(mockFriends, mockSongs).enumerated().map { index, pair in
+            let (friend, song) = pair
+            return ListeningHistoryEntry(
+                id: "friend-history-\(index)",
                 userID: friend.id,
                 songID: song.id,
                 platformID: nil,
-                timestamp: Date().addingTimeInterval(-1800.0 * Double(i)),
-                durationSeconds: Int.random(in: 120...300),
+                timestamp: Date().addingTimeInterval(-Double(index * 1800)),
+                durationSeconds: Int(song.duration),
                 source: .manual,
                 externalReference: nil,
                 user: friend,
                 song: song,
                 platform: nil
             )
-            mockActivity.append(entry)
         }
-        
-        return mockActivity
-    }
-    
-    private func generateMockSongs(count: Int) -> [Song] {
-        let songData: [(String, String, String, String)] = [
-            ("Shape of You", "Ed Sheeran", "÷", "Pop"),
-            ("Blinding Lights", "The Weeknd", "After Hours", "R&B"),
-            ("Bad Guy", "Billie Eilish", "When We All Fall Asleep, Where Do We Go?", "Pop"),
-            ("Bohemian Rhapsody", "Queen", "A Night at the Opera", "Rock"),
-            ("Lose Yourself", "Eminem", "8 Mile Soundtrack", "Hip-Hop"),
-            ("Uptown Funk", "Mark Ronson ft. Bruno Mars", "Uptown Special", "Pop"),
-            ("Smells Like Teen Spirit", "Nirvana", "Nevermind", "Rock"),
-            ("Despacito", "Luis Fonsi ft. Daddy Yankee", "Vida", "Pop"),
-            ("Old Town Road", "Lil Nas X", "7", "Hip-Hop"),
-            ("Someone Like You", "Adele", "21", "Pop")
-        ]
-        
-        var mockSongs: [Song] = []
-        
-        for i in 0..<min(count, songData.count) {
-            let (title, artist, album, genre) = songData[i]
-            let song = Song(
-                id: "song-\(i)",
-                title: title,
-                artist: artist,
-                album: album,
-                albumArtUrl: "https://example.com/album/\(i).jpg",
-                duration: 180 + Double.random(in: 0...120),
-                genre: genre,
-                releaseDate: Date().addingTimeInterval(-3600.0 * 24.0 * 365.0 * Double.random(in: 1...5)),
-                appleMusicID: nil,
-                spotifyID: nil
-            )
-            mockSongs.append(song)
-        }
-        
-        return mockSongs
-    }
-    
-    private func generateMockFriends(count: Int) -> [User] {
-        let friendData: [(String, String?, String?)] = [
-            ("janedoe", "Jane Doe", "Music enthusiast and concert lover"),
-            ("johndoe", "John Doe", "Rock and roll forever!"),
-            ("musicfan", "Music Fan", "I listen to everything"),
-            ("rockstar", "Rock Star", "Aspiring guitarist"),
-            ("popqueen", "Pop Queen", "Pop music is my jam"),
-            ("hiphopper", "Hip Hopper", "Hip-hop head since the 90s"),
-            ("jazzlover", "Jazz Lover", "Nothing beats a good jazz session"),
-            ("countrygal", "Country Gal", "Country roads, take me home"),
-            ("classicalking", "Classical King", "Mozart is my idol"),
-            ("indievibes", "Indie Vibes", "Supporting independent artists")
-        ]
-        
-        var mockFriends: [User] = []
-        
-        for i in 0..<min(count, friendData.count) {
-            let (username, displayName, bio) = friendData[i]
-            let friend = User(
-                id: "friend-\(i)",
-                username: username,
-                displayName: displayName,
-                avatarUrl: "https://example.com/avatar/\(i).jpg",
-                bio: bio,
-                primaryMusicPlatformID: nil,
-                createdAt: Date().addingTimeInterval(-3600.0 * 24.0 * 30.0 * Double.random(in: 1...12))
-            )
-            mockFriends.append(friend)
-        }
-        
-        return mockFriends
     }
     
     private func generateMockCommunities(count: Int) -> [Community] {
@@ -667,36 +627,21 @@ class SupabaseService {
             ("Hip-Hop Heads", "Discussing all things hip-hop, from old school to modern", .genre),
             ("Rock Classics", "Celebrating the greatest rock albums of all time", .genre),
             ("Abbey Road Appreciation", "For fans of The Beatles' iconic album", .album),
-            ("Electronic Music Lovers", "From EDM to ambient, discussing electronic music", .genre),
-            ("Queen Fan Club", "Dedicated to the music of Queen", .artist),
-            ("Jazz Enthusiasts", "For lovers of all jazz subgenres", .genre),
-            ("Kendrick Lamar Discussion", "Analyzing Kendrick's lyrics and music", .artist),
-            ("Classical Orchestra", "Discussing classical music compositions", .genre),
-            ("Pop Music Today", "What's trending in today's pop music scene", .genre),
-            ("Billie Eilish Community", "For fans of Billie Eilish", .artist),
-            ("Dark Side of the Moon", "Pink Floyd's masterpiece discussion", .album),
-            ("Country Music Fans", "For fans of all country music", .genre),
-            ("Indie Discoveries", "Share and discover independent artists", .genre),
-            ("Metal Headbangers", "For fans of all metal subgenres", .genre)
+            ("Electronic Music Lovers", "From EDM to ambient, discussing electronic music", .genre)
         ]
         
-        var mockCommunities: [Community] = []
-        
-        for i in 0..<min(count, communityData.count) {
-            let (name, description, type) = communityData[i]
-            let community = Community(
-                id: "community-\(i)",
+        return (0..<min(count, communityData.count)).map { index in
+            let (name, description, type) = communityData[index]
+            return Community(
+                id: UUID().uuidString,
                 name: name,
                 description: description,
-                imageUrl: "https://example.com/community/\(i).jpg",
-                memberCount: Int.random(in: 10...500),
+                imageUrl: nil,
+                memberCount: Int.random(in: 100...1000),
                 type: type,
-                createdAt: Date().addingTimeInterval(-3600.0 * 24.0 * Double.random(in: 1...90))
+                createdAt: Date().addingTimeInterval(-Double.random(in: 0...(86400 * 365)))
             )
-            mockCommunities.append(community)
         }
-        
-        return mockCommunities
     }
     
     private func generateMockMessages(communityID: String, count: Int) -> [CommunityMessage] {
@@ -830,6 +775,21 @@ class SupabaseService {
         }
         
         return mockMessages
+    }
+    
+    // Add the missing generateMockFriends function
+    private func generateMockFriends(count: Int) -> [User] {
+        return (0..<count).map { index in
+            User(
+                id: "friend-\(index)",
+                username: "friend\(index)",
+                displayName: "Friend \(index)",
+                avatarUrl: nil,
+                bio: "Friend's bio",
+                primaryMusicPlatformID: nil,
+                createdAt: Date()
+            )
+        }
     }
     
     // MARK: - Music Platform Integration

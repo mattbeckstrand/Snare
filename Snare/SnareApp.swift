@@ -10,12 +10,14 @@ import SwiftUI
 @main
 struct SnareApp: App {
     @StateObject private var authViewModel = AuthViewModel()
+    @StateObject private var appConfig = AppConfig.shared
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environmentObject(authViewModel)
+                .environmentObject(appConfig)
                 .onOpenURL { url in
                     // Handle OAuth callback
                     authViewModel.handleOAuthCallback(url: url)

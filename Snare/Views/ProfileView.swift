@@ -5,7 +5,7 @@ import Combine
 import UIKit
 #endif
 
-class ProfileViewModel: ObservableObject, @unchecked Sendable {
+class ProfileViewModel: ObservableObject {
     @Published var user: User?
     @Published var listeningHistory: [ListeningHistoryEntry] = []
     @Published var isLoading = false

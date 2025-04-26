@@ -107,7 +107,7 @@ class DirectMessageViewModel: ObservableObject {
 struct DirectMessageView: View {
     let otherUser: User
     @StateObject private var viewModel: DirectMessageViewModel
-    @Environment(\.presentationMode) var presentationMode
+    @Environment(\.dismiss) private var dismiss
     @FocusState private var isTextFieldFocused: Bool
     
     init(otherUser: User) {
@@ -145,7 +145,7 @@ struct DirectMessageView: View {
     private var chatHeader: some View {
         HStack(spacing: 12) {
             Button(action: {
-                presentationMode.wrappedValue.dismiss()
+                dismiss()
             }) {
                 Image(systemName: "arrow.left")
                     .font(.system(size: 18, weight: .semibold))

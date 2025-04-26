@@ -1,11 +1,20 @@
 import Foundation
 import Combine
 
+#if canImport(UIKit)
+import UIKit
+#endif
+
+#if canImport(AppKit)
+import AppKit
+#endif
+
 class SpotifyAuthService {
     static let shared = SpotifyAuthService()
     
-    private let clientId = Environment.SpotifyConfig.clientId
-    private let redirectUri = Environment.SpotifyConfig.redirectUri
+    private let clientId = AppConfig.shared.spotifyClientId
+    private let redirectUri = AppConfig.shared.spotifyRedirectUri
+    private let clientSecret = AppConfig.shared.spotifyClientSecret
     private let scopes = "user-read-private user-read-email user-top-read user-read-recently-played"
     
     private init() {}
@@ -23,8 +32,13 @@ class SpotifyAuthService {
         
         guard let url = components.url else { return }
         
-        // Open the URL in Safari
+        #if os(iOS)
+        // Open the URL in Safari on iOS
         UIApplication.shared.open(url)
+        #else
+        // Handle other platforms (macOS, etc.) here
+        NSWorkspace.shared.open(url)
+        #endif
     }
     
     /// Handle the OAuth callback URL
@@ -55,7 +69,7 @@ class SpotifyAuthService {
         request.httpMethod = "POST"
         
         // Create the authorization header
-        let authString = "\(clientId):\(Environment.SpotifyConfig.clientSecret)"
+        let authString = "\(clientId):\(clientSecret)"
         if let authData = authString.data(using: .ascii) {
             let base64String = authData.base64EncodedString()
             request.setValue("Basic \(base64String)", forHTTPHeaderField: "Authorization")
@@ -89,7 +103,7 @@ class SpotifyAuthService {
         request.httpMethod = "POST"
         
         // Create the authorization header
-        let authString = "\(clientId):\(Environment.SpotifyConfig.clientSecret)"
+        let authString = "\(clientId):\(clientSecret)"
         if let authData = authString.data(using: .ascii) {
             let base64String = authData.base64EncodedString()
             request.setValue("Basic \(base64String)", forHTTPHeaderField: "Authorization")
