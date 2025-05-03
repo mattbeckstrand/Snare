@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 // MARK: - Authentication Models
 
@@ -36,7 +37,7 @@ struct User: Codable, Identifiable {
         case displayName = "display_name"
         case avatarUrl = "avatar_url"
         case bio
-        case primaryMusicPlatformID = "primary_music_platform"
+        case primaryMusicPlatformID = "primary_music_platform_id"
         case createdAt = "created_at"
     }
 }
@@ -135,9 +136,9 @@ struct Song: Codable, Identifiable {
     let artist: String
     let album: String
     let albumArtUrl: String
-    let duration: TimeInterval
+    let duration: Double
     let genre: String
-    let releaseDate: Date?
+    let releaseDate: Date
     let appleMusicID: String?
     let spotifyID: String?
     
@@ -180,6 +181,24 @@ struct ListeningHistoryEntry: Codable, Identifiable {
         case user
         case song
         case platform
+    }
+}
+
+struct ListeningActivity: Identifiable, Codable {
+    let id: String
+    let userID: String
+    let song: Song?
+    let platformID: String?
+    let timestamp: Date
+    let user: User?
+    
+    enum CodingKeys: String, CodingKey {
+        case id
+        case userID = "user_id"
+        case song
+        case platformID = "platform_id"
+        case timestamp
+        case user
     }
 }
 
@@ -330,4 +349,12 @@ struct DirectMessage: Codable, Identifiable {
         case isRead = "is_read"
         case sender
     }
+}
+
+enum CommunityFilter: String, CaseIterable {
+    case all = "All"
+    case artist = "Artist"
+    case album = "Album"
+    case genre = "Genre"
+    case custom = "Custom"
 } 

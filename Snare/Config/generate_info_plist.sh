@@ -19,7 +19,6 @@ required_vars=(
     "SPOTIFY_CLIENT_ID"
     "SPOTIFY_CLIENT_SECRET"
     "APPLE_TEAM_ID"
-    "APPLE_MUSIC_KEY_ID"
 )
 
 for var in "${required_vars[@]}"; do
@@ -38,6 +37,5 @@ sed -i '' "s|YOUR_SUPABASE_ANON_KEY|$SUPABASE_ANON_KEY|g" Info.plist
 sed -i '' "s|YOUR_SPOTIFY_CLIENT_ID|$SPOTIFY_CLIENT_ID|g" Info.plist
 sed -i '' "s|YOUR_SPOTIFY_CLIENT_SECRET|$SPOTIFY_CLIENT_SECRET|g" Info.plist
 sed -i '' "s|YOUR_APPLE_TEAM_ID|$APPLE_TEAM_ID|g" Info.plist
-sed -i '' "s|YOUR_APPLE_MUSIC_KEY_ID|$APPLE_MUSIC_KEY_ID|g" Info.plist
 
 echo "Info.plist generated successfully!" 

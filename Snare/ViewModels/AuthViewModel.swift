@@ -1,7 +1,8 @@
 import SwiftUI
 import Combine
 
-class AuthViewModel: ObservableObject, @unchecked Sendable {
+@MainActor
+class AuthViewModel: ObservableObject {
     @Published var isAuthenticated = false
     @Published var user: User?
     @Published var error: String?
@@ -45,7 +46,7 @@ class AuthViewModel: ObservableObject, @unchecked Sendable {
                 if case .failure(let error) = completion {
                     self?.error = error.localizedDescription
                 }
-            } receiveValue: { [weak self] session in
+            } receiveValue: { [weak self] _ in
                 self?.isAuthenticated = true
                 self?.fetchUserProfile()
             }
@@ -59,7 +60,7 @@ class AuthViewModel: ObservableObject, @unchecked Sendable {
                 if case .failure(let error) = completion {
                     self?.error = error.localizedDescription
                 }
-            } receiveValue: { [weak self] session in
+            } receiveValue: { [weak self] _ in
                 self?.isAuthenticated = true
                 self?.authState = .onboarding
                 self?.fetchUserProfile()
@@ -242,8 +243,8 @@ class AuthViewModel: ObservableObject, @unchecked Sendable {
     }
     
     private func mockConnectToPlatform(platform: MusicPlatform) {
-        // Use a mock auth code
-        let mockAuthCode = "mock-auth-code-\(UUID().uuidString)"
+        // Use a mock auth code (no need to store it)
+        // let mockAuthCode = "mock-auth-code-\(UUID().uuidString)"
         
         // Add logging to help debug
         print("Starting mock platform connection for: \(platform.name)")

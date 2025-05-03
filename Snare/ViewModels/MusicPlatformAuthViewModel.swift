@@ -2,12 +2,14 @@ import SwiftUI
 import Combine
 import MusicKit
 
+@MainActor
 class MusicPlatformAuthViewModel: ObservableObject {
     @Published var isSpotifyAuthorized = false
     @Published var isAppleMusicAuthorized = false
     @Published var error: String?
     
     private let spotifyService = SpotifyAuthService.shared
+    private let appleMusicService = AppleMusicAuthService.shared
     private var cancellables = Set<AnyCancellable>()
     
     init() {
@@ -22,16 +24,7 @@ class MusicPlatformAuthViewModel: ObservableObject {
         
         // Check Apple Music
         Task {
-            do {
-                let status = try await MusicAuthorization.request()
-                DispatchQueue.main.async {
-                    self.isAppleMusicAuthorized = status == .authorized
-                }
-            } catch {
-                DispatchQueue.main.async {
-                    self.error = "Failed to check Apple Music authorization: \(error.localizedDescription)"
-                }
-            }
+            isAppleMusicAuthorized = await appleMusicService.isAuthorized()
         }
     }
     
@@ -42,11 +35,11 @@ class MusicPlatformAuthViewModel: ObservableObject {
     func connectAppleMusic() {
         Task {
             do {
-                let status = try await MusicAuthorization.request()
+                let status = try await appleMusicService.requestAuthorization()
                 DispatchQueue.main.async {
                     self.isAppleMusicAuthorized = status == .authorized
                     if status != .authorized {
-                        self.error = "Apple Music authorization failed"
+                        self.error = "Apple Music authorization failed. Please check your settings and try again."
                     }
                 }
             } catch {
@@ -89,8 +82,7 @@ class MusicPlatformAuthViewModel: ObservableObject {
     }
     
     func disconnectAppleMusic() {
-        // Apple Music doesn't need explicit disconnection
-        // Users can manage this in their device settings
+        appleMusicService.revokeAuthorization()
         isAppleMusicAuthorized = false
     }
 } 

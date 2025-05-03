@@ -5,9 +5,10 @@ import Combine
 import UIKit
 #endif
 
+@MainActor
 class ProfileViewModel: ObservableObject {
     @Published var user: User?
-    @Published var listeningHistory: [ListeningHistoryEntry] = []
+    @Published var listeningHistory: [ListeningActivity] = []
     @Published var isLoading = false
     @Published var error: String?
     
@@ -18,80 +19,45 @@ class ProfileViewModel: ObservableObject {
         isLoading = true
         error = nil
         
-        // In a real app, we would use Combine cancellables properly
         Task {
             do {
-                let user = try await withCheckedThrowingContinuation { continuation in
-                    supabaseService.fetchCurrentUserProfile()
-                        .sink(receiveCompletion: { completion in
-                            if case .failure(let error) = completion {
-                                continuation.resume(throwing: error)
-                            }
-                        }, receiveValue: { value in
-                            continuation.resume(returning: value)
-                        })
-                        .store(in: &self.cancellables)
-                }
-                
-                DispatchQueue.main.async { [weak self] in
-                    self?.user = user
-                    self?.loadListeningHistory(userID: user.id)
-                }
+                let user = try await supabaseService.fetchCurrentUserProfileAsync()
+                self.user = user
+                await loadListeningHistory(userID: user.id)
             } catch {
-                DispatchQueue.main.async { [weak self] in
-                    self?.error = error.localizedDescription
-                    self?.isLoading = false
-                }
+                self.error = error.localizedDescription
+                self.isLoading = false
             }
         }
     }
     
-    private func loadListeningHistory(userID: String) {
-        Task {
-            do {
-                let history = try await withCheckedThrowingContinuation { continuation in
-                    supabaseService.fetchUserListeningHistory(userID: userID)
-                        .sink(receiveCompletion: { completion in
-                            if case .failure(let error) = completion {
-                                continuation.resume(throwing: error)
-                            }
-                        }, receiveValue: { value in
-                            continuation.resume(returning: value)
-                        })
-                        .store(in: &self.cancellables)
-                }
-                
-                DispatchQueue.main.async { [weak self] in
-                    self?.listeningHistory = history
-                    self?.isLoading = false
-                }
-            } catch {
-                DispatchQueue.main.async { [weak self] in
-                    self?.error = error.localizedDescription
-                    self?.isLoading = false
-                }
+    private func loadListeningHistory(userID: String) async {
+        do {
+            let historyEntries = try await supabaseService.fetchUserListeningHistoryAsync(userID: userID)
+            let activities = historyEntries.map { entry in
+                ListeningActivity(
+                    id: entry.id,
+                    userID: entry.userID,
+                    song: entry.song,
+                    platformID: entry.platformID,
+                    timestamp: entry.timestamp,
+                    user: entry.user
+                )
             }
+            self.listeningHistory = activities
+            self.isLoading = false
+        } catch {
+            self.error = error.localizedDescription
+            self.isLoading = false
         }
     }
     
     func signOut() {
         Task {
             do {
-                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                    supabaseService.signOut()
-                        .sink(receiveCompletion: { completion in
-                            if case .failure(let error) = completion {
-                                continuation.resume(throwing: error)
-                            } else {
-                                continuation.resume(returning: ())
-                            }
-                        }, receiveValue: { _ in })
-                        .store(in: &self.cancellables)
-                }
+                try await supabaseService.signOutAsync()
             } catch {
-                DispatchQueue.main.async { [weak self] in
-                    self?.error = error.localizedDescription
-                }
+                self.error = error.localizedDescription
             }
         }
     }
@@ -334,7 +300,12 @@ struct ProfileView: View {
                             
                             // Play button
                             Button(action: {
-                                // Play song action
+                                Task {
+                                    await MainActor.run {
+                                        // Play song action (replace with your actual playback logic)
+                                        // Example: try? await AppleMusicService.shared.playSong(song)
+                                    }
+                                }
                             }) {
                                 Image(systemName: "play.circle.fill")
                                     .font(.system(size: 28))
@@ -412,15 +383,18 @@ struct ProfileView: View {
     }
 }
 
-// Simple Friend Profile View for compatibility with HomeView
+@MainActor
 class FriendProfileViewModel: ObservableObject {
     @Published var user: User?
-    @Published var listeningHistory: [ListeningHistoryEntry] = []
+    @Published var listeningHistory: [ListeningActivity] = []
     @Published var isLoading = false
-    @Published var error: String?
+    @Published var error: Error?
     
-    private let supabaseService = SupabaseService.shared
-    private var cancellables = Set<AnyCancellable>()
+    private let supabaseService: SupabaseService
+    
+    init(supabaseService: SupabaseService = SupabaseService.shared) {
+        self.supabaseService = supabaseService
+    }
     
     func loadUserProfile(userID: String) {
         isLoading = true
@@ -428,55 +402,51 @@ class FriendProfileViewModel: ObservableObject {
         
         Task {
             do {
-                let user = try await withCheckedThrowingContinuation { continuation in
-                    supabaseService.fetchUserProfile(userID: userID)
-                        .sink(receiveCompletion: { completion in
-                            if case .failure(let error) = completion {
-                                continuation.resume(throwing: error)
-                            }
-                        }, receiveValue: { value in
-                            continuation.resume(returning: value)
-                        })
-                        .store(in: &self.cancellables)
+                async let profile = supabaseService.fetchUserProfileAsync(userID: userID)
+                async let historyEntries = supabaseService.fetchUserListeningHistoryAsync(userID: userID)
+                let (userProfile, entries) = try await (profile, historyEntries)
+                let activities = entries.map { entry in
+                    ListeningActivity(
+                        id: entry.id,
+                        userID: entry.userID,
+                        song: entry.song,
+                        platformID: entry.platformID,
+                        timestamp: entry.timestamp,
+                        user: entry.user
+                    )
                 }
-                
-                DispatchQueue.main.async { [weak self] in
-                    self?.user = user
-                    self?.loadListeningHistory(userID: user.id)
-                }
+                self.user = userProfile
+                self.listeningHistory = activities
+                self.isLoading = false
             } catch {
-                DispatchQueue.main.async { [weak self] in
-                    self?.error = error.localizedDescription
-                    self?.isLoading = false
-                }
+                self.error = error
+                self.isLoading = false
             }
         }
     }
     
-    private func loadListeningHistory(userID: String) {
+    func loadListeningHistory(userID: String) {
+        isLoading = true
+        error = nil
+        
         Task {
             do {
-                let history = try await withCheckedThrowingContinuation { continuation in
-                    supabaseService.fetchUserListeningHistory(userID: userID)
-                        .sink(receiveCompletion: { completion in
-                            if case .failure(let error) = completion {
-                                continuation.resume(throwing: error)
-                            }
-                        }, receiveValue: { value in
-                            continuation.resume(returning: value)
-                        })
-                        .store(in: &self.cancellables)
+                let historyEntries = try await supabaseService.fetchUserListeningHistoryAsync(userID: userID)
+                let activities = historyEntries.map { entry in
+                    ListeningActivity(
+                        id: entry.id,
+                        userID: entry.userID,
+                        song: entry.song,
+                        platformID: entry.platformID,
+                        timestamp: entry.timestamp,
+                        user: entry.user
+                    )
                 }
-                
-                DispatchQueue.main.async { [weak self] in
-                    self?.listeningHistory = history
-                    self?.isLoading = false
-                }
+                self.listeningHistory = activities
+                self.isLoading = false
             } catch {
-                DispatchQueue.main.async { [weak self] in
-                    self?.error = error.localizedDescription
-                    self?.isLoading = false
-                }
+                self.error = error
+                self.isLoading = false
             }
         }
     }
@@ -515,7 +485,7 @@ struct FriendProfileView: View {
                     Text("Unable to load profile")
                         .font(.headline)
                     
-                    Text(error)
+                    Text(error.localizedDescription)
                         .font(.caption)
                         .foregroundColor(.secondary)
                         .multilineTextAlignment(.center)
@@ -732,7 +702,12 @@ struct FriendProfileView: View {
                             
                             // Play button
                             Button(action: {
-                                // Play song action
+                                Task {
+                                    await MainActor.run {
+                                        // Play song action (replace with your actual playback logic)
+                                        // Example: try? await AppleMusicService.shared.playSong(song)
+                                    }
+                                }
                             }) {
                                 Image(systemName: "play.circle.fill")
                                     .font(.system(size: 28))

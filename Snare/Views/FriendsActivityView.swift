@@ -91,7 +91,7 @@ struct FriendsActivityView: View {
 }
 
 struct ListeningHistoryRow: View {
-    let entry: ListeningHistoryEntry
+    let entry: ListeningActivity
     
     var body: some View {
         HStack(spacing: 12) {

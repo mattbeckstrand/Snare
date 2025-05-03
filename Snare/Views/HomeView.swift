@@ -5,43 +5,36 @@ import Combine
 import UIKit
 #endif
 
+@MainActor
 class HomeViewModel: ObservableObject, @unchecked Sendable {
-    @Published var friendsActivity: [ListeningHistoryEntry] = []
+    @Published var friendsActivity: [ListeningActivity] = []
     @Published var isLoading = false
     @Published var error: String?
     
     private let supabaseService = SupabaseService.shared
     private var cancellables = Set<AnyCancellable>()
     
-    func fetchFriendsActivity() {
+    func fetchFriendsActivity() async {
         isLoading = true
         error = nil
         
-        // In a real app, we would use Combine cancellables
-        Task {
-            do {
-                let activity = try await withCheckedThrowingContinuation { continuation in
-                    supabaseService.fetchFriendsListeningActivity()
-                        .sink(receiveCompletion: { completion in
-                            if case .failure(let error) = completion {
-                                continuation.resume(throwing: error)
-                            }
-                        }, receiveValue: { value in
-                            continuation.resume(returning: value)
-                        })
-                        .store(in: &self.cancellables)
-                }
-                
-                DispatchQueue.main.async { [weak self] in
-                    self?.friendsActivity = activity
-                    self?.isLoading = false
-                }
-            } catch {
-                DispatchQueue.main.async { [weak self] in
-                    self?.error = error.localizedDescription
-                    self?.isLoading = false
-                }
+        do {
+            let historyEntries = try await supabaseService.fetchFriendsListeningActivityAsync()
+            let activities = historyEntries.map { entry in
+                ListeningActivity(
+                    id: entry.id,
+                    userID: entry.userID,
+                    song: entry.song,
+                    platformID: entry.platformID,
+                    timestamp: entry.timestamp,
+                    user: entry.user
+                )
             }
+            self.friendsActivity = activities
+            self.isLoading = false
+        } catch {
+            self.error = error.localizedDescription
+            self.isLoading = false
         }
     }
 }
@@ -81,7 +74,9 @@ struct HomeView: View {
                             ProgressView()
                         } else if let error = viewModel.error {
                             ErrorView(error: error) {
-                                viewModel.fetchFriendsActivity()
+                                Task {
+                                    await viewModel.fetchFriendsActivity()
+                                }
                             }
                         } else if viewModel.friendsActivity.isEmpty {
                             EmptyStateView()
@@ -110,7 +105,9 @@ struct HomeView: View {
                 
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button(action: {
-                        viewModel.fetchFriendsActivity()
+                        Task {
+                            await viewModel.fetchFriendsActivity()
+                        }
                     }) {
                         Image(systemName: "arrow.triangle.2.circlepath")
                             .font(.system(size: 16, weight: .semibold))
@@ -119,8 +116,8 @@ struct HomeView: View {
                 }
             }
         }
-        .onAppear {
-            viewModel.fetchFriendsActivity()
+        .task {
+            await viewModel.fetchFriendsActivity()
         }
     }
 }
@@ -220,7 +217,7 @@ struct ErrorView: View {
 }
 
 struct FriendActivityCard: View {
-    let activity: ListeningHistoryEntry
+    let activity: ListeningActivity
     @State private var isLiked = false
     @State private var showingMessageView = false
     
@@ -298,79 +295,71 @@ struct FriendActivityCard: View {
             // Song card (styled like Instagram post)
             if let song = activity.song {
                 VStack(spacing: 0) {
-                    // Album art (full width like Instagram)
+                    // Album art
                     AsyncImage(url: URL(string: song.albumArtUrl)) { image in
                         image
                             .resizable()
                             .aspectRatio(contentMode: .fill)
                     } placeholder: {
-                        Rectangle()
-                            .fill(Color.gray.opacity(0.3))
+                        Color.gray.opacity(0.2)
                     }
+                    .frame(maxWidth: .infinity)
                     .frame(height: 300)
                     .clipped()
                     
-                    // Action buttons
-                    HStack(spacing: 16) {
-                        Button(action: { isLiked.toggle() }) {
-                            Image(systemName: isLiked ? "heart.fill" : "heart")
-                                .font(.system(size: 20))
-                                .foregroundColor(isLiked ? .red : .primary)
-                        }
-                        
-                        Button(action: {
-                            showingMessageView = true
-                        }) {
-                            Image(systemName: "message")
-                                .font(.system(size: 20))
-                        }
-                        
-                        Button(action: {}) {
-                            Image(systemName: "paperplane")
-                                .font(.system(size: 20))
-                        }
-                        
-                        Spacer()
-                        
-                        Button(action: {}) {
-                            Image(systemName: "play.circle.fill")
-                                .font(.system(size: 24))
-                                .foregroundColor(.purple)
-                        }
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    
-                    // Song details
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(song.title)
-                            .font(.system(size: 16, weight: .semibold))
-                        
-                        Text("\(song.artist) • \(song.album)")
-                            .font(.system(size: 14))
-                            .foregroundColor(.gray)
-                        
-                        HStack {
-                            Image(systemName: "music.note")
-                                .font(.caption)
-                                .foregroundColor(.purple)
+                    // Song info and actions
+                    VStack(spacing: 12) {
+                        // Action buttons
+                        HStack(spacing: 16) {
+                            Button(action: {
+                                isLiked.toggle()
+                            }) {
+                                Image(systemName: isLiked ? "heart.fill" : "heart")
+                                    .font(.system(size: 22))
+                                    .foregroundColor(isLiked ? .red : .primary)
+                            }
                             
-                            Text(song.genre)
-                                .font(.caption)
-                                .foregroundColor(.purple)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Color.purple.opacity(0.1))
-                                .cornerRadius(4)
+                            Button(action: {
+                                // Add to playlist
+                            }) {
+                                Image(systemName: "plus.circle")
+                                    .font(.system(size: 22))
+                            }
+                            
+                            Button(action: {
+                                // Share song
+                            }) {
+                                Image(systemName: "square.and.arrow.up")
+                                    .font(.system(size: 22))
+                            }
+                            
+                            Spacer()
+                            
+                            // Platform icon
+                            Image(activity.platformID == "spotify" ? "spotify_icon" : "apple_music_icon")
+                                .resizable()
+                                .aspectRatio(contentMode: .fit)
+                                .frame(width: 24, height: 24)
                         }
-                        .padding(.top, 4)
+                        .padding(.horizontal, 12)
+                        .padding(.top, 12)
+                        
+                        // Song details
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(song.title)
+                                .font(.headline)
+                            Text(song.artist)
+                                .font(.subheadline)
+                                .foregroundColor(.gray)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 12)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 14)
+                    .background(Color(UIColor.systemBackground))
                 }
-                .background(Color.white)
                 .cornerRadius(12)
-                .shadow(color: Color.black.opacity(0.05), radius: 10, x: 0, y: 5)
+                .shadow(color: Color.black.opacity(0.1), radius: 5, x: 0, y: 2)
             }
         }
         .padding(.vertical, 8)

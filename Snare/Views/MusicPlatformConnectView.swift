@@ -70,10 +70,10 @@ struct MusicPlatformConnectView: View {
                 // Apple Music Section
                 Section {
                     HStack {
-                        Image("apple_music_icon") // Add this to your assets
+                        Image(systemName: "applelogo")
                             .resizable()
                             .aspectRatio(contentMode: .fit)
-                            .frame(width: 30, height: 30)
+                            .frame(width: 24, height: 24)
                         
                         Text("Apple Music")
                             .font(.headline)
@@ -94,6 +94,29 @@ struct MusicPlatformConnectView: View {
                                 Text("Connect")
                                     .foregroundColor(.green)
                             }
+                        }
+                    }
+                    
+                    if self.viewModel.isAppleMusicAuthorized {
+                        Button(action: { 
+                            Task {
+                                await syncAppleMusicHistory()
+                            }
+                        }) {
+                            HStack {
+                                Text("Sync Apple Music History")
+                                if self.isSyncing {
+                                    Spacer()
+                                    ProgressView()
+                                }
+                            }
+                        }
+                        .disabled(self.isSyncing)
+                        
+                        if let result = self.syncResult {
+                            Text(result)
+                                .foregroundColor(result.contains("Success") ? .green : .red)
+                                .font(.footnote)
                         }
                     }
                 }
@@ -142,16 +165,30 @@ struct MusicPlatformConnectView: View {
     }
     
     private func syncSpotifyHistory() async {
-        isSyncing = true
-        syncResult = nil
+        self.isSyncing = true
+        self.syncResult = nil
         
         do {
             try await ListeningHistoryService.shared.syncSpotifyHistory()
-            syncResult = "Success! Check your feed to see your listening history"
+            self.syncResult = "Successfully synced Spotify history"
         } catch {
-            syncResult = "Error: \(error.localizedDescription)"
+            self.syncResult = "Error syncing Spotify history: \(error.localizedDescription)"
         }
         
-        isSyncing = false
+        self.isSyncing = false
+    }
+    
+    private func syncAppleMusicHistory() async {
+        self.isSyncing = true
+        self.syncResult = nil
+        
+        do {
+            try await ListeningHistoryService.shared.syncAppleMusicHistory()
+            self.syncResult = "Successfully synced Apple Music history"
+        } catch {
+            self.syncResult = "Error syncing Apple Music history: \(error.localizedDescription)"
+        }
+        
+        self.isSyncing = false
     }
 } 

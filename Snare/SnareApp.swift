@@ -6,12 +6,25 @@
 //
 
 import SwiftUI
+import UIKit
+import MusicKit
 
 @main
 struct SnareApp: App {
     @StateObject private var authViewModel = AuthViewModel()
     @StateObject private var appConfig = AppConfig.shared
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+    
+    init() {
+        // Request Apple Music authorization when app starts
+        Task {
+            do {
+                _ = try await AppleMusicAuthService.shared.requestAuthorization()
+            } catch {
+                print("Failed to request Apple Music authorization: \(error)")
+            }
+        }
+    }
     
     var body: some Scene {
         WindowGroup {

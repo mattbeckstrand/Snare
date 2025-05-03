@@ -19,8 +19,6 @@
     <!-- Apple Music Configuration -->
     <key>APPLE_TEAM_ID</key>
     <string>YOUR_APPLE_TEAM_ID</string>
-    <key>APPLE_MUSIC_KEY_ID</key>
-    <string>YOUR_APPLE_MUSIC_KEY_ID</string>
     
     <!-- Other standard Info.plist entries -->
     <key>CFBundleDevelopmentRegion</key>

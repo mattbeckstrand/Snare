@@ -7,11 +7,13 @@ extension Notification.Name {
     static let listeningHistorySynced = Notification.Name("listeningHistorySynced")
 }
 
-class ListeningHistoryService {
+@MainActor
+final class ListeningHistoryService {
     static let shared = ListeningHistoryService()
     
     private let supabaseService = SupabaseService.shared
-    private let spotifyService = SpotifyAuthService.shared
+    private let appleMusicService = AppleMusicService.shared
+    private let spotifyService = SpotifyService.shared
     private let dateFormatter = ISO8601DateFormatter()
     
     private init() {
@@ -20,109 +22,64 @@ class ListeningHistoryService {
     
     // Sync both Spotify and Apple Music history
     func syncAllPlatforms() async throws {
-        async let spotifySync = syncSpotifyHistory()
-        async let appleMusicSync = syncAppleMusicHistory()
-        try await (spotifySync, appleMusicSync)
-    }
-    
-    // Sync Spotify listening history
-    func syncSpotifyHistory() async throws {
-        guard let (accessToken, _) = spotifyService.getTokens() else {
-            throw NSError(domain: "ListeningHistoryService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated with Spotify"])
-        }
-        
-        let url = URL(string: "https://api.spotify.com/v1/me/player/recently-played?limit=50")!
-        var request = URLRequest(url: url)
-        request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        
-        let (data, _) = try await URLSession.shared.data(for: request)
-        let response = try JSONDecoder().decode(SpotifyRecentlyPlayedResponse.self, from: data)
-        
-        let entries = response.items.map { item -> ListeningHistoryEntry in
-            let track = item.track
-            return ListeningHistoryEntry(
-                id: UUID().uuidString,
-                userID: supabaseService.getCurrentSession()?.user.id ?? "",
-                songID: track.id,
-                platformID: "spotify",
-                timestamp: dateFormatter.date(from: item.playedAt) ?? Date(),
-                durationSeconds: track.durationMs / 1000,
-                source: .imported,
-                externalReference: track.id,
-                user: nil,
-                song: Song(
-                    id: track.id,
-                    title: track.name,
-                    artist: track.artists.first?.name ?? "Unknown Artist",
-                    album: track.album.name,
-                    albumArtUrl: track.album.images.first?.url ?? "",
-                    duration: Double(track.durationMs) / 1000.0,
-                    genre: "",
-                    releaseDate: Date(),
-                    appleMusicID: nil,
-                    spotifyID: track.id
-                ),
-                platform: .spotify
-            )
-        }
-        
-        // Store entries one by one
-        for entry in entries {
-            try await supabaseService.trackListening(entry: entry)
-        }
+        // Create async tasks for both platforms
+        try await syncSpotifyHistory()
+        try await syncAppleMusicHistory()
         
         // Notify that sync is complete
         NotificationCenter.default.post(name: .listeningHistorySynced, object: nil)
     }
     
-    // Sync Apple Music listening history
+    /// Sync Apple Music listening history
     func syncAppleMusicHistory() async throws {
-        let status = try await MusicAuthorization.request()
-        guard status == .authorized else {
-            throw NSError(domain: "ListeningHistoryService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authorized for Apple Music"])
+        // Get recently played items from Apple Music
+        let recentlyPlayed = try await appleMusicService.getRecentlyPlayed(limit: 100)
+        
+        // Convert to our app's models and store in Supabase
+        for song in recentlyPlayed {
+            try await supabaseService.storeSong(song)
         }
+    }
+    
+    /// Sync Spotify listening history
+    func syncSpotifyHistory() async throws {
+        // Get recently played items from Spotify
+        let recentlyPlayed = try await spotifyService.getRecentlyPlayed(limit: 100)
         
-        // Get recently played items
-        var request = MusicRecentlyPlayedRequest<MusicKit.Song>()
-        request.limit = 50
-        
-        let response = try await request.response()
-        let entries = try response.items.compactMap { track -> ListeningHistoryEntry? in
-            let song = Song(
-                id: track.id.rawValue,
-                title: track.title,
-                artist: track.artistName,
-                album: track.albumTitle ?? "",
-                albumArtUrl: track.artwork?.url(width: 300, height: 300)?.absoluteString ?? "",
-                duration: track.duration ?? 0,
-                genre: track.genreNames.first ?? "",
-                releaseDate: track.releaseDate ?? Date(),
-                appleMusicID: track.id.rawValue,
-                spotifyID: nil
-            )
-            
-            return ListeningHistoryEntry(
-                id: UUID().uuidString,
-                userID: supabaseService.getCurrentSession()?.user.id ?? "",
-                songID: song.id,
-                platformID: "apple_music",
-                timestamp: Date(), // Apple Music doesn't provide exact play time in this case
-                durationSeconds: Int(track.duration ?? 0),
-                source: .imported,
-                externalReference: track.id.rawValue,
-                user: nil,
-                song: song,
-                platform: .appleMusic
-            )
+        // Convert to our app's models and store in Supabase
+        for song in recentlyPlayed {
+            try await supabaseService.storeSong(song)
         }
-        
-        // Store entries one by one
-        for entry in entries {
-            try await supabaseService.trackListening(entry: entry)
-        }
-        
-        // Notify that sync is complete
-        NotificationCenter.default.post(name: .listeningHistorySynced, object: nil)
+    }
+    
+    /// Get recent listening history from all platforms
+    /// - Parameter limit: Maximum number of items to return
+    /// - Returns: Array of recently played songs
+    func getRecentHistory(limit: Int = 50) async throws -> [Song] {
+        return try await supabaseService.getRecentSongs(limit: limit)
+    }
+    
+    /// Get listening history for a specific date range
+    /// - Parameters:
+    ///   - startDate: Start date of the range
+    ///   - endDate: End date of the range
+    /// - Returns: Array of songs played in the date range
+    func getHistoryForDateRange(startDate: Date, endDate: Date) async throws -> [Song] {
+        return try await supabaseService.getSongsInDateRange(startDate: startDate, endDate: endDate)
+    }
+    
+    /// Get listening history for a specific artist
+    /// - Parameter artist: Name of the artist
+    /// - Returns: Array of songs by the artist
+    func getHistoryForArtist(_ artist: String) async throws -> [Song] {
+        return try await supabaseService.getSongsByArtist(artist)
+    }
+    
+    /// Get listening history for a specific album
+    /// - Parameter album: Name of the album
+    /// - Returns: Array of songs from the album
+    func getHistoryForAlbum(_ album: String) async throws -> [Song] {
+        return try await supabaseService.getSongsByAlbum(album)
     }
 }
 

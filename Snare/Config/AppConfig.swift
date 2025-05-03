@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 class AppConfig: ObservableObject {
     static let shared = AppConfig()
@@ -14,7 +15,6 @@ class AppConfig: ObservableObject {
     
     // Apple Music configuration
     let appleTeamId: String
-    let appleMusicKeyId: String
     
     private init() {
         // Load configuration from Info.plist
@@ -41,11 +41,9 @@ class AppConfig: ObservableObject {
         self.spotifyRedirectUri = spotifyRedirectUri
         
         // Apple Music
-        guard let appleTeamId = infoPlist["APPLE_TEAM_ID"] as? String,
-              let appleMusicKeyId = infoPlist["APPLE_MUSIC_KEY_ID"] as? String else {
+        guard let appleTeamId = infoPlist["APPLE_TEAM_ID"] as? String else {
             fatalError("Apple Music configuration missing in Info.plist")
         }
         self.appleTeamId = appleTeamId
-        self.appleMusicKeyId = appleMusicKeyId
     }
 } 
