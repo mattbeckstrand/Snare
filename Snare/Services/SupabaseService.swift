@@ -134,6 +134,10 @@ class SupabaseService {
     
     // MARK: - User Profile
     
+    var currentUser: UserAuth? {
+        return session?.user
+    }
+    
     func fetchCurrentUserProfile() -> AnyPublisher<User, Error> {
         if _useMockData {
             // Return mock user data
@@ -151,12 +155,12 @@ class SupabaseService {
                 .eraseToAnyPublisher()
         }
         
-        guard let _ = session?.user.id else {
+        guard session?.user.id != nil else {
             return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
                 .eraseToAnyPublisher()
         }
         
-        let url = URL(string: "\(supabaseUrl)/rest/v1/profiles?id=eq.\(session?.user.id ?? "mock-user-id")")!
+        let url = URL(string: "\(supabaseUrl)/rest/v1/profiles?id=eq.\(session!.user.id)")!
         var request = URLRequest(url: url)
         request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
         
@@ -178,7 +182,7 @@ class SupabaseService {
                 .eraseToAnyPublisher()
         }
         
-        guard let _ = session?.user.id else {
+        guard session?.user.id != nil else {
             return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
                 .eraseToAnyPublisher()
         }
@@ -232,7 +236,7 @@ class SupabaseService {
                 .eraseToAnyPublisher()
         }
         
-        guard let userID = session?.user.id else {
+        guard session?.user.id != nil else {
             return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
                 .eraseToAnyPublisher()
         }
@@ -244,7 +248,7 @@ class SupabaseService {
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
         request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
         
-        let body: [String: Any] = ["user_id": userID]
+        let body: [String: Any] = ["user_id": session!.user.id]
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         
         return URLSession.shared.dataTaskPublisher(for: request)
@@ -369,7 +373,7 @@ class SupabaseService {
     }
     
     func sendMessage(communityID: String, content: String) -> AnyPublisher<Void, Error> {
-        guard let _ = session?.user.id else {
+        guard session?.user.id != nil else {
             return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
                 .eraseToAnyPublisher()
         }
@@ -381,7 +385,7 @@ class SupabaseService {
         request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
         
         let body: [String: Any] = [
-            "user_id": session?.user.id ?? "mock-user-id",
+            "user_id": session!.user.id,
             "community_id": communityID,
             "content": content,
             "timestamp": ISO8601DateFormatter().string(from: Date())
@@ -395,7 +399,7 @@ class SupabaseService {
     }
     
     func sendMessageAsync(communityID: String, content: String) async throws {
-        guard let _ = session?.user.id else {
+        guard session?.user.id != nil else {
             throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
         }
         
@@ -406,7 +410,7 @@ class SupabaseService {
         request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
         
         let body: [String: Any] = [
-            "user_id": session?.user.id ?? "mock-user-id",
+            "user_id": session!.user.id,
             "community_id": communityID,
             "content": content,
             "timestamp": ISO8601DateFormatter().string(from: Date())
@@ -464,12 +468,12 @@ class SupabaseService {
                 .eraseToAnyPublisher()
         }
         
-        guard let userID = session?.user.id else {
+        guard session?.user.id != nil else {
             return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
                 .eraseToAnyPublisher()
         }
         
-        let url = URL(string: "\(supabaseUrl)/rest/v1/conversations?participant_ids=cs.{\(userID)}&order=updated_at.desc")!
+        let url = URL(string: "\(supabaseUrl)/rest/v1/conversations?participant_ids=cs.{\(session!.user.id)}&order=updated_at.desc")!
         var request = URLRequest(url: url)
         request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
         
@@ -506,7 +510,7 @@ class SupabaseService {
                 .eraseToAnyPublisher()
         }
         
-        guard let userID = session?.user.id else {
+        guard session?.user.id != nil else {
             return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
                 .eraseToAnyPublisher()
         }
@@ -519,7 +523,7 @@ class SupabaseService {
         
         let body: [String: Any] = [
             "conversation_id": conversationID,
-            "sender_id": userID,
+            "sender_id": session!.user.id,
             "content": content,
             "timestamp": ISO8601DateFormatter().string(from: Date()),
             "is_read": false
@@ -536,14 +540,14 @@ class SupabaseService {
         if _useMockData {
             // Check if a conversation already exists
             let mockConversations = generateMockConversations(count: 5)
-            guard let currentUserID = session?.user.id else {
+            guard session?.user.id != nil else {
                 return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
                     .eraseToAnyPublisher()
             }
             
             // Look for existing conversation
             if let existingConversation = mockConversations.first(where: { 
-                $0.participantIDs.contains(currentUserID) && $0.participantIDs.contains(otherUserID)
+                $0.participantIDs.contains(self.session!.user.id) && $0.participantIDs.contains(otherUserID)
             }) {
                 return Just(existingConversation)
                     .setFailureType(to: Error.self)
@@ -553,7 +557,7 @@ class SupabaseService {
             // Create a new conversation
             let newConversation = Conversation(
                 id: "conv-\(UUID().uuidString.prefix(8))",
-                participantIDs: [currentUserID, otherUserID],
+                participantIDs: [self.session!.user.id, otherUserID],
                 lastMessageID: nil,
                 updatedAt: Date(),
                 createdAt: Date()
@@ -564,13 +568,13 @@ class SupabaseService {
                 .eraseToAnyPublisher()
         }
         
-        guard let currentUserID = session?.user.id else {
+        guard session?.user.id != nil else {
             return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
                 .eraseToAnyPublisher()
         }
         
         // First check if conversation exists
-        let checkUrl = URL(string: "\(supabaseUrl)/rest/v1/conversations?participant_ids=cs.{\(currentUserID),\(otherUserID)}")!
+        let checkUrl = URL(string: "\(supabaseUrl)/rest/v1/conversations?participant_ids=cs.{\(self.session!.user.id),\(otherUserID)}")!
         var checkRequest = URLRequest(url: checkUrl)
         checkRequest.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
         
@@ -592,7 +596,7 @@ class SupabaseService {
                     
                     let now = ISO8601DateFormatter().string(from: Date())
                     let body: [String: Any] = [
-                        "participant_ids": [currentUserID, otherUserID],
+                        "participant_ids": [self.session!.user.id, otherUserID],
                         "updated_at": now,
                         "created_at": now
                     ]
@@ -761,7 +765,7 @@ class SupabaseService {
     
     // Helper methods to generate mock data for direct messaging
     private func generateMockConversations(count: Int) -> [Conversation] {
-        guard let currentUserID = session?.user.id else { return [] }
+        guard session?.user.id != nil else { return [] }
         
         let mockFriends = generateMockFriends(count: count)
         var mockConversations: [Conversation] = []
@@ -773,7 +777,7 @@ class SupabaseService {
             
             let conversation = Conversation(
                 id: "conv-\(i)",
-                participantIDs: [currentUserID, friend.id],
+                participantIDs: [session!.user.id, friend.id],
                 lastMessageID: "msg-\(i)-\(Int.random(in: 5...15))",
                 updatedAt: updatedAt,
                 createdAt: createdAt
@@ -785,7 +789,7 @@ class SupabaseService {
     }
     
     private func generateMockDirectMessages(conversationID: String, count: Int) -> [DirectMessage] {
-        guard let currentUserID = session?.user.id else { return [] }
+        guard session?.user.id != nil else { return [] }
         
         // Extract conversation number to get consistent other user ID
         let convNumberString = conversationID.replacingOccurrences(of: "conv-", with: "")
@@ -826,7 +830,7 @@ class SupabaseService {
         for i in 0..<count {
             let timestamp = startTime.addingTimeInterval(Double(i) * 3600.0 / Double(count) * 24.0)
             let isFromCurrentUser = i % 2 == 0
-            let senderID = isFromCurrentUser ? currentUserID : otherUserID
+            let senderID = isFromCurrentUser ? session!.user.id : otherUserID
             
             let message = DirectMessage(
                 id: "msg-\(conversationID)-\(i)",
@@ -889,7 +893,23 @@ class SupabaseService {
                 id: UUID().uuidString,
                 userID: session?.user.id ?? "mock-user-id",
                 platformID: platformID,
-                platform: platformID.contains("apple") ? MusicPlatform.appleMusic : MusicPlatform.spotify,
+                platform: platformID.contains("apple") ? 
+                    MusicPlatform(
+                        id: "apple-music-id",
+                        name: "Apple Music",
+                        iconUrl: nil,
+                        apiIdentifier: "apple_music",
+                        isActive: true,
+                        createdAt: Date()
+                    ) : 
+                    MusicPlatform(
+                        id: "spotify-id",
+                        name: "Spotify",
+                        iconUrl: nil,
+                        apiIdentifier: "spotify",
+                        isActive: true,
+                        createdAt: Date()
+                    ),
                 accessToken: "mock-access-token",
                 refreshToken: "mock-refresh-token",
                 tokenExpiresAt: Date().addingTimeInterval(3600), // 1 hour from now
@@ -902,7 +922,7 @@ class SupabaseService {
                 .eraseToAnyPublisher()
         }
         
-        guard let userID = session?.user.id else {
+        guard session?.user.id != nil else {
             return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
                 .eraseToAnyPublisher()
         }
@@ -915,7 +935,7 @@ class SupabaseService {
         request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
         
         let body: [String: Any] = [
-            "user_id": userID,
+            "user_id": session!.user.id,
             "platform_id": platformID,
             "auth_code": authCode
         ]
@@ -934,8 +954,15 @@ class SupabaseService {
                 PlatformConnection(
                     id: UUID().uuidString,
                     userID: session?.user.id ?? "mock-user-id",
-                    platformID: MusicPlatform.spotify.id,
-                    platform: MusicPlatform.spotify,
+                    platformID: "spotify",
+                    platform: MusicPlatform(
+                        id: "spotify",
+                        name: "Spotify",
+                        iconUrl: nil,
+                        apiIdentifier: "spotify",
+                        isActive: true,
+                        createdAt: Date()
+                    ),
                     accessToken: "mock-spotify-token",
                     refreshToken: "mock-refresh-token",
                     tokenExpiresAt: Date().addingTimeInterval(3600),
@@ -949,12 +976,12 @@ class SupabaseService {
                 .eraseToAnyPublisher()
         }
         
-        guard let _ = session?.user.id else {
+        guard session?.user.id != nil else {
             return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
                 .eraseToAnyPublisher()
         }
         
-        let url = URL(string: "\(supabaseUrl)/rest/v1/platform_connections?select=*,platform(*)&user_id=eq.\(session?.user.id ?? "mock-user-id")")!
+        let url = URL(string: "\(supabaseUrl)/rest/v1/platform_connections?select=*,platform(*)&user_id=eq.\(session!.user.id)")!
         var request = URLRequest(url: url)
         request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
         
@@ -981,12 +1008,12 @@ class SupabaseService {
                 .eraseToAnyPublisher()
         }
         
-        guard let userID = session?.user.id else {
+        guard session?.user.id != nil else {
             return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
                 .eraseToAnyPublisher()
         }
         
-        let url = URL(string: "\(supabaseUrl)/rest/v1/profiles?id=eq.\(userID)")!
+        let url = URL(string: "\(supabaseUrl)/rest/v1/profiles?id=eq.\(session!.user.id)")!
         var request = URLRequest(url: url)
         request.httpMethod = "PATCH"
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -1013,7 +1040,7 @@ class SupabaseService {
                 .eraseToAnyPublisher()
         }
         
-        guard let userID = session?.user.id else {
+        guard session?.user.id != nil else {
             return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
                 .eraseToAnyPublisher()
         }
@@ -1025,7 +1052,7 @@ class SupabaseService {
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
         request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
         
-        let body: [String: Any] = ["user_id": userID]
+        let body: [String: Any] = ["user_id": session!.user.id]
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         
         return URLSession.shared.dataTaskPublisher(for: request)
@@ -1046,7 +1073,7 @@ class SupabaseService {
             return
         }
         
-        guard let userID = session?.user.id else {
+        guard session?.user.id != nil else {
             throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
         }
         
@@ -1069,7 +1096,7 @@ class SupabaseService {
             return generateMockFriendActivity(count: 5)
         }
         
-        guard let userID = session?.user.id else {
+        guard session?.user.id != nil else {
             throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
         }
         
@@ -1080,7 +1107,7 @@ class SupabaseService {
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
         request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
         
-        let body: [String: Any] = ["user_id": userID]
+        let body: [String: Any] = ["user_id": session!.user.id]
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         
         let (data, _) = try await URLSession.shared.data(for: request)
@@ -1115,11 +1142,11 @@ class SupabaseService {
             )
         }
         
-        guard let userID = session?.user.id else {
+        guard session?.user.id != nil else {
             throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
         }
         
-        let url = URL(string: "\(supabaseUrl)/rest/v1/profiles?id=eq.\(userID)")!
+        let url = URL(string: "\(supabaseUrl)/rest/v1/profiles?id=eq.\(session!.user.id)")!
         var request = URLRequest(url: url)
         request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
         
@@ -1290,5 +1317,65 @@ class SupabaseService {
         request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
         let (data, _) = try await URLSession.shared.data(for: request)
         return try JSONDecoder().decode([Community].self, from: data)
+    }
+    
+    // MARK: - Platform Connections
+    
+    func fetchPlatformConnectionsAsync() async throws -> [PlatformConnection] {
+        guard session?.user.id != nil else {
+            throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
+        }
+        
+        if _useMockData {
+            return [
+                PlatformConnection(
+                    id: "mock-spotify",
+                    userID: session!.user.id,
+                    platformID: "spotify",
+                    platform: MusicPlatform(
+                        id: "spotify",
+                        name: "Spotify",
+                        iconUrl: nil,
+                        apiIdentifier: "spotify",
+                        isActive: true,
+                        createdAt: Date()
+                    ),
+                    accessToken: "mock-token",
+                    refreshToken: "mock-refresh",
+                    tokenExpiresAt: Date().addingTimeInterval(3600),
+                    isActive: true,
+                    createdAt: Date(),
+                    updatedAt: Date()
+                ),
+                PlatformConnection(
+                    id: "mock-apple",
+                    userID: session!.user.id,
+                    platformID: "apple_music",
+                    platform: MusicPlatform(
+                        id: "apple_music",
+                        name: "Apple Music",
+                        iconUrl: nil,
+                        apiIdentifier: "apple_music",
+                        isActive: true,
+                        createdAt: Date()
+                    ),
+                    accessToken: "mock-token",
+                    refreshToken: nil,
+                    tokenExpiresAt: Date().addingTimeInterval(3600),
+                    isActive: true,
+                    createdAt: Date(),
+                    updatedAt: Date()
+                )
+            ]
+        }
+        
+        let url = URL(string: "\(supabaseUrl)/rest/v1/platform_connections?user_id=eq.\(session!.user.id)")!
+        var request = URLRequest(url: url)
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        
+        let (data, _) = try await URLSession.shared.data(for: request)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode([PlatformConnection].self, from: data)
     }
 } 

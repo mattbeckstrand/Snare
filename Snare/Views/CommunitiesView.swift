@@ -20,7 +20,7 @@ class CommunitiesViewModel: ObservableObject {
         error = nil
         
         do {
-            let fetchedCommunities = try await SupabaseService.shared.fetchCommunitiesAsync()
+            let fetchedCommunities = try await MainActor.run { SupabaseService.shared }.fetchCommunitiesAsync()
             communities = fetchedCommunities
         } catch {
             self.error = error

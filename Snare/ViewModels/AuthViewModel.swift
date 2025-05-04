@@ -10,6 +10,7 @@ class AuthViewModel: ObservableObject {
     @Published var selectedPlatform: MusicPlatform?
     @Published var platformConnections: [PlatformConnection] = []
     @Published var isConnectingPlatform = false
+    @Published var isLoading = false
     
     enum AuthState {
         case signedOut
@@ -25,64 +26,72 @@ class AuthViewModel: ObservableObject {
     private let supabaseService = SupabaseService.shared
     
     init() {
-        checkCurrentUser()
+        checkExistingSession()
     }
     
-    func checkCurrentUser() {
-        if let session = supabaseService.getCurrentSession() {
-            self.isAuthenticated = true
-            fetchUserProfile()
-        } else {
-            self.isAuthenticated = false
-            self.user = nil
-            self.authState = .signedOut
+    private func checkExistingSession() {
+        if supabaseService.getCurrentSession() != nil {
+            isAuthenticated = true
         }
     }
     
     func signIn(email: String, password: String) {
+        isLoading = true
+        error = nil
+        
         supabaseService.signIn(email: email, password: password)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] completion in
-                if case .failure(let error) = completion {
-                    self?.error = error.localizedDescription
+            .sink(
+                receiveCompletion: { [weak self] completion in
+                    self?.isLoading = false
+                    if case .failure(let error) = completion {
+                        self?.error = error.localizedDescription
+                    }
+                },
+                receiveValue: { [weak self] _ in
+                    self?.isAuthenticated = true
                 }
-            } receiveValue: { [weak self] _ in
-                self?.isAuthenticated = true
-                self?.fetchUserProfile()
-            }
+            )
             .store(in: &cancellables)
     }
     
     func signUp(email: String, password: String, username: String) {
+        isLoading = true
+        error = nil
+        
         supabaseService.signUp(email: email, password: password, username: username)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] completion in
-                if case .failure(let error) = completion {
-                    self?.error = error.localizedDescription
+            .sink(
+                receiveCompletion: { [weak self] completion in
+                    self?.isLoading = false
+                    if case .failure(let error) = completion {
+                        self?.error = error.localizedDescription
+                    }
+                },
+                receiveValue: { [weak self] _ in
+                    self?.isAuthenticated = true
                 }
-            } receiveValue: { [weak self] _ in
-                self?.isAuthenticated = true
-                self?.authState = .onboarding
-                self?.fetchUserProfile()
-                self?.fetchAvailableMusicPlatforms()
-            }
+            )
             .store(in: &cancellables)
     }
     
     func signOut() {
+        isLoading = true
+        error = nil
+        
         supabaseService.signOut()
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] completion in
-                if case .failure(let error) = completion {
-                    self?.error = error.localizedDescription
+            .sink(
+                receiveCompletion: { [weak self] completion in
+                    self?.isLoading = false
+                    if case .failure(let error) = completion {
+                        self?.error = error.localizedDescription
+                    }
+                },
+                receiveValue: { [weak self] _ in
+                    self?.isAuthenticated = false
                 }
-            } receiveValue: { [weak self] _ in
-                self?.isAuthenticated = false
-                self?.user = nil
-                self?.authState = .signedOut
-                self?.selectedPlatform = nil
-                self?.platformConnections = []
-            }
+            )
             .store(in: &cancellables)
     }
     
@@ -179,149 +188,79 @@ class AuthViewModel: ObservableObject {
     /// Handle the OAuth callback URL
     /// - Parameter url: The callback URL
     func handleOAuthCallback(url: URL) {
+        // Handle OAuth callback from Spotify
         if url.scheme == "snare" {
-            // Handle Spotify callback
-            SpotifyAuthService.shared.handleCallback(url: url)
-                .flatMap { code in
-                    return SpotifyAuthService.shared.exchangeCodeForToken(code: code)
-                }
-                .receive(on: DispatchQueue.main)
-                .sink { [weak self] completion in
-                    self?.isConnectingPlatform = false
-                    
-                    if case .failure(let error) = completion {
-                        self?.error = error.localizedDescription
-                        self?.authState = .onboarding
-                    }
-                } receiveValue: { [weak self] tokenResponse in
-                    guard let self = self, let platform = self.selectedPlatform else { return }
-                    
-                    // Save tokens to Keychain
-                    if let refreshToken = tokenResponse.refreshToken {
-                        SpotifyAuthService.shared.saveTokens(
-                            accessToken: tokenResponse.accessToken,
-                            refreshToken: refreshToken
-                        )
-                    }
-                    
-                    // Create a mock platform connection
-                    let mockConnection = PlatformConnection(
-                        id: UUID().uuidString,
-                        userID: self.user?.id ?? "mock-user-id",
-                        platformID: platform.id,
-                        platform: platform,
-                        accessToken: tokenResponse.accessToken,
-                        refreshToken: tokenResponse.refreshToken,
-                        tokenExpiresAt: Date().addingTimeInterval(TimeInterval(tokenResponse.expiresIn)),
-                        isActive: true,
-                        createdAt: Date(),
-                        updatedAt: Date()
-                    )
-                    
-                    // Add to our collection
-                    self.platformConnections.append(mockConnection)
-                    
-                    // Set this as the primary platform
-                    self.supabaseService.updatePrimaryMusicPlatform(platformID: platform.id)
-                        .receive(on: DispatchQueue.main)
-                        .sink { completion in
+            let components = URLComponents(url: url, resolvingAgainstBaseURL: true)
+            if let code = components?.queryItems?.first(where: { $0.name == "code" })?.value,
+               let platform = selectedPlatform {
+                // Process the OAuth code
+                print("Received OAuth code: \(code)")
+                
+                supabaseService.connectToMusicPlatform(platformID: platform.id, authCode: code)
+                    .receive(on: DispatchQueue.main)
+                    .sink(
+                        receiveCompletion: { [weak self] completion in
                             if case .failure(let error) = completion {
-                                self.error = error.localizedDescription
-                                self.authState = .onboarding
+                                self?.error = error.localizedDescription
+                                self?.isConnectingPlatform = false
                             }
-                        } receiveValue: { user in
-                            self.user = user
-                            self.authState = .complete
-                            
-                            // Optionally start syncing music history in the background
-                            self.syncMusicHistory()
+                        },
+                        receiveValue: { [weak self] connection in
+                            self?.platformConnections.append(connection)
+                            self?.isConnectingPlatform = false
+                            self?.authState = .complete
+                            self?.syncMusicHistory()
                         }
-                        .store(in: &self.cancellables)
-                }
-                .store(in: &cancellables)
+                    )
+                    .store(in: &cancellables)
+            }
         }
     }
     
     private func mockConnectToPlatform(platform: MusicPlatform) {
-        // Use a mock auth code (no need to store it)
-        // let mockAuthCode = "mock-auth-code-\(UUID().uuidString)"
-        
-        // Add logging to help debug
         print("Starting mock platform connection for: \(platform.name)")
         
-        // For demo purposes: bypass the normal flow and directly set app state
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-            print("Setting auth state directly to complete")
             guard let self = self else { return }
             
             // Create mock user with platform ID set
-            let updatedUser = User(
-                id: self.user?.id ?? "mock-user-id",
-                username: self.user?.username ?? "musiclover",
-                displayName: self.user?.displayName ?? "Music Lover",
-                avatarUrl: self.user?.avatarUrl,
-                bio: self.user?.bio ?? "I love music!",
-                primaryMusicPlatformID: platform.id,
-                createdAt: self.user?.createdAt ?? Date().addingTimeInterval(-3600 * 24 * 30)
-            )
-            
-            // Update state
-            self.user = updatedUser
-            self.isConnectingPlatform = false
-            self.authState = .complete
-            
-            // Create mock platform connection
-            let mockConnection = PlatformConnection(
-                id: UUID().uuidString,
-                userID: self.user?.id ?? "mock-user-id",
-                platformID: platform.id,
-                platform: platform,
-                accessToken: "mock-access-token",
-                refreshToken: "mock-refresh-token",
-                tokenExpiresAt: Date().addingTimeInterval(3600),
-                isActive: true,
-                createdAt: Date(),
-                updatedAt: Date()
-            )
-            
-            // Add to our collection
-            self.platformConnections.append(mockConnection)
-            
-            // Sync history in background
-            self.syncMusicHistory()
+            if let currentUser = self.user {
+                let updatedUser = User(
+                    id: currentUser.id,
+                    username: currentUser.username,
+                    displayName: currentUser.displayName,
+                    avatarUrl: currentUser.avatarUrl,
+                    bio: currentUser.bio ?? "I love music!",
+                    primaryMusicPlatformID: platform.id,
+                    createdAt: currentUser.createdAt
+                )
+                
+                // Update state
+                self.user = updatedUser
+                self.isConnectingPlatform = false
+                self.authState = .complete
+                
+                // Create mock platform connection
+                let mockConnection = PlatformConnection(
+                    id: UUID().uuidString,
+                    userID: currentUser.id,
+                    platformID: platform.id,
+                    platform: platform,
+                    accessToken: "mock-access-token",
+                    refreshToken: "mock-refresh-token",
+                    tokenExpiresAt: Date().addingTimeInterval(3600),
+                    isActive: true,
+                    createdAt: Date(),
+                    updatedAt: Date()
+                )
+                
+                // Add to our collection
+                self.platformConnections.append(mockConnection)
+                
+                // Sync history in background
+                self.syncMusicHistory()
+            }
         }
-        
-        /* Commenting out the original implementation
-        supabaseService.connectToMusicPlatform(platformID: platform.id, authCode: mockAuthCode)
-            .receive(on: DispatchQueue.main)
-            .flatMap { [weak self] connection -> AnyPublisher<User, Error> in
-                guard let self = self else {
-                    return Fail(error: NSError(domain: "AuthViewModel", code: 0, userInfo: [NSLocalizedDescriptionKey: "Self is nil"]))
-                        .eraseToAnyPublisher()
-                }
-                
-                // Add the connection to our local array
-                self.platformConnections.append(connection)
-                
-                // Set this as the primary platform
-                return self.supabaseService.updatePrimaryMusicPlatform(platformID: platform.id)
-            }
-            .sink { [weak self] completion in
-                self?.isConnectingPlatform = false
-                
-                if case .failure(let error) = completion {
-                    self?.error = error.localizedDescription
-                    self?.authState = .onboarding
-                }
-            } receiveValue: { [weak self] user in
-                self?.user = user
-                self?.authState = .complete
-                
-                // Optionally start syncing music history in the background
-                self?.syncMusicHistory()
-            }
-            .store(in: &cancellables)
-        */
     }
     
     func syncMusicHistory() {

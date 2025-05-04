@@ -31,8 +31,8 @@ class DiscoverViewModel: ObservableObject {
         error = nil
         
         do {
-            // Fetch recommendations from Apple Music
-            recommendations = try await appleMusicService.getRecommendations()
+            // Fetch recently played from Apple Music
+            recentlyPlayed = try await appleMusicService.getRecentlyPlayed(limit: 20)
             
             // Fetch trending songs from Supabase
             await fetchTrendingSongs()
@@ -67,8 +67,8 @@ struct DiscoverView: View {
         NavigationView {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    if !viewModel.recommendations.isEmpty {
-                        RecommendationsSection(songs: viewModel.recommendations)
+                    if !viewModel.recentlyPlayed.isEmpty {
+                        RecommendationsSection(songs: viewModel.recentlyPlayed)
                     }
                     
                     GenreSelector(selectedGenre: viewModel.selectedGenre) { genre in
@@ -118,7 +118,7 @@ struct RecommendationsSection: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 15) {
                     ForEach(songs) { song in
-                        RecommendationCard(song: song)
+                        SongCard(song: song)
                     }
                 }
                 .padding(.horizontal)
@@ -169,34 +169,6 @@ struct TrendingSongsSection: View {
     }
 }
 
-struct RecentlyPlayedCard: View {
-    let song: Song
-    
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            AsyncImage(url: URL(string: song.albumArtUrl)) { image in
-                image
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-            } placeholder: {
-                Color.gray.opacity(0.3)
-            }
-            .frame(width: 150, height: 150)
-            .cornerRadius(10)
-            
-            Text(song.title)
-                .font(.headline)
-                .lineLimit(1)
-            
-            Text(song.artist)
-                .font(.subheadline)
-                .foregroundColor(.secondary)
-                .lineLimit(1)
-        }
-        .frame(width: 150)
-    }
-}
-
 struct GenreButton: View {
     let genre: String
     let isSelected: Bool
@@ -206,42 +178,12 @@ struct GenreButton: View {
         Button(action: action) {
             Text(genre)
                 .font(.subheadline)
-                .fontWeight(isSelected ? .bold : .regular)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(isSelected ? Color.accentColor : Color.gray.opacity(0.2))
+                .fontWeight(isSelected ? .semibold : .regular)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(isSelected ? Color.purple : Color.gray.opacity(0.1))
                 .foregroundColor(isSelected ? .white : .primary)
-                .clipShape(Capsule())
-        }
-    }
-}
-
-struct RecommendationCard: View {
-    let song: Song
-    
-    var body: some View {
-        VStack(alignment: .leading) {
-            AsyncImage(url: URL(string: song.albumArtUrl)) { image in
-                image
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-            } placeholder: {
-                Color.gray
-            }
-            .frame(width: 150, height: 150)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            
-            VStack(alignment: .leading, spacing: 4) {
-                Text(song.title)
-                    .font(.headline)
-                    .lineLimit(1)
-                
-                Text(song.artist)
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-            }
-            .frame(width: 150)
+                .cornerRadius(20)
         }
     }
 }

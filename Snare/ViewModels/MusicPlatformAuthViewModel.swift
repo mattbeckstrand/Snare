@@ -4,6 +4,7 @@ import MusicKit
 
 @MainActor
 class MusicPlatformAuthViewModel: ObservableObject {
+    static let shared = MusicPlatformAuthViewModel()
     @Published var isSpotifyAuthorized = false
     @Published var isAppleMusicAuthorized = false
     @Published var error: String?
@@ -12,19 +13,19 @@ class MusicPlatformAuthViewModel: ObservableObject {
     private let appleMusicService = AppleMusicAuthService.shared
     private var cancellables = Set<AnyCancellable>()
     
-    init() {
-        checkExistingAuthorizations()
-    }
-    
-    private func checkExistingAuthorizations() {
+    private func checkExistingAuthorizations() async {
         // Check Spotify
         if let _ = spotifyService.getTokens() {
             isSpotifyAuthorized = true
         }
         
         // Check Apple Music
+        isAppleMusicAuthorized = await appleMusicService.isAuthorized()
+    }
+    
+    init() {
         Task {
-            isAppleMusicAuthorized = await appleMusicService.isAuthorized()
+            await checkExistingAuthorizations()
         }
     }
     
@@ -33,19 +34,18 @@ class MusicPlatformAuthViewModel: ObservableObject {
     }
     
     func connectAppleMusic() {
-        Task {
+        Task { [weak self] in
+            guard let self = self else { return }
             do {
-                let status = try await appleMusicService.requestAuthorization()
-                DispatchQueue.main.async {
-                    self.isAppleMusicAuthorized = status == .authorized
-                    if status != .authorized {
-                        self.error = "Apple Music authorization failed. Please check your settings and try again."
-                    }
+                try await self.appleMusicService.requestAuthorization()
+                let status = await self.appleMusicService.getCurrentAuthStatus()
+                self.isAppleMusicAuthorized = status == .authorized
+                if status != .authorized {
+                    self.error = "Apple Music authorization failed. Please check your settings and try again."
                 }
             } catch {
-                DispatchQueue.main.async {
-                    self.error = "Failed to authorize Apple Music: \(error.localizedDescription)"
-                }
+                self.error = "Apple Music authorization failed: \(error.localizedDescription)"
+                self.isAppleMusicAuthorized = false
             }
         }
     }
@@ -55,12 +55,11 @@ class MusicPlatformAuthViewModel: ObservableObject {
             .flatMap { code in
                 self.spotifyService.exchangeCodeForToken(code: code)
             }
+            .receive(on: DispatchQueue.main)
             .sink(
                 receiveCompletion: { [weak self] completion in
                     if case .failure(let error) = completion {
-                        DispatchQueue.main.async {
-                            self?.error = "Failed to authenticate with Spotify: \(error.localizedDescription)"
-                        }
+                        self?.error = "Failed to authenticate with Spotify: \(error.localizedDescription)"
                     }
                 },
                 receiveValue: { [weak self] response in
@@ -68,9 +67,7 @@ class MusicPlatformAuthViewModel: ObservableObject {
                         accessToken: response.accessToken,
                         refreshToken: response.refreshToken ?? ""
                     )
-                    DispatchQueue.main.async {
-                        self?.isSpotifyAuthorized = true
-                    }
+                    self?.isSpotifyAuthorized = true
                 }
             )
             .store(in: &cancellables)

@@ -1,19 +1,28 @@
 import SwiftUI
 
 struct ContentView: View {
+    @StateObject private var platformAuthViewModel = MusicPlatformAuthViewModel.shared
+    
     var body: some View {
-        NavigationView {
-            List {
-                NavigationLink(destination: AppleMusicTestView()) {
-                    Label("Test Apple Music", systemImage: "music.note")
+        if !platformAuthViewModel.isSpotifyAuthorized && !platformAuthViewModel.isAppleMusicAuthorized {
+            MusicPlatformConnectView()
+                .environmentObject(platformAuthViewModel)
+        } else {
+            NavigationStack {
+                TabView {
+                    HomeView()
+                        .tabItem { Label("Home", systemImage: "house") }
+                    DiscoverView()
+                        .tabItem { Label("Discover", systemImage: "magnifyingglass") }
+                    ProfileView()
+                        .tabItem { Label("Profile", systemImage: "person") }
                 }
             }
+            .environmentObject(platformAuthViewModel)
         }
     }
 }
 
-struct ContentView_Previews: PreviewProvider {
-    static var previews: some View {
-        ContentView()
-    }
+#Preview {
+    ContentView()
 } 

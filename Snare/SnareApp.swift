@@ -19,9 +19,9 @@ struct SnareApp: App {
         // Request Apple Music authorization when app starts
         Task {
             do {
-                _ = try await AppleMusicAuthService.shared.requestAuthorization()
+                let _ = try await AppleMusicAuthService.shared.requestAuthorization()
             } catch {
-                print("Failed to request Apple Music authorization: \(error)")
+                print("Apple Music authorization failed: \(error)")
             }
         }
     }

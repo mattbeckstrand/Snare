@@ -48,8 +48,17 @@ final class AppleMusicService {
     ///   - limit: Maximum number of results (default: 25)
     /// - Returns: Array of app Song models
     func searchSongs(query: String, limit: Int = 25) async throws -> [Song] {
-        let response = try await search(query: query, limit: limit)
-        return response.songs.map { convertToAppSong($0) }
+        guard await authService.isAuthorized() else {
+            throw AppleMusicError.notAuthorized
+        }
+        
+        var searchRequest = MusicCatalogSearchRequest(term: query, types: [MusicKit.Song.self])
+        searchRequest.limit = limit
+        let response = try await searchRequest.response()
+        
+        return response.songs.map { song in
+            convertToAppSong(song)
+        }
     }
     
     // MARK: - Recently Played
@@ -57,22 +66,17 @@ final class AppleMusicService {
     /// Get the user's recently played items with detailed information
     /// - Parameter limit: Maximum number of items to return
     /// - Returns: Array of recently played songs with full details
-    func getRecentlyPlayed(limit: Int = 50) async throws -> [Song] {
+    func getRecentlyPlayed(limit: Int = 20) async throws -> [Song] {
         guard await authService.isAuthorized() else {
             throw AppleMusicError.notAuthorized
         }
         
-        // Create a request for recently played songs
         var request = MusicRecentlyPlayedRequest<MusicKit.Song>()
         request.limit = limit
+        let response = try await request.response()
         
-        do {
-            let response = try await request.response()
-            return response.items.map { song in
-                convertToAppSong(song)
-            }
-        } catch {
-            throw AppleMusicError.apiError(error.localizedDescription)
+        return response.items.map { song in
+            convertToAppSong(song)
         }
     }
     
@@ -113,45 +117,25 @@ final class AppleMusicService {
         }
     }
     
-    // MARK: - Recommendations
-    
-    /// Get personalized music recommendations
-    /// - Returns: Array of recommended songs
-    func getRecommendations() async throws -> [Song] {
-        guard await authService.isAuthorized() else {
-            throw AppleMusicError.notAuthorized
-        }
-        do {
-            let request = MusicPersonalRecommendationsRequest()
-            let response = try await request.response()
-            return response.recommendations.flatMap { recommendation in
-                recommendation.items.compactMap { item in
-                    if let song = item as? MusicKit.Song {
-                        return convertToAppSong(song)
-                    }
-                    return nil
-                }
-            }
-        } catch {
-            throw AppleMusicError.apiError(error.localizedDescription)
-        }
-    }
-    
     // MARK: - Playback
     
     /// Start playing a song
     /// - Parameter song: The song to play
-    func playSong(_ song: MusicKit.Song) async throws {
+    func playSong(_ song: Song) async throws {
         guard await authService.isAuthorized() else {
             throw AppleMusicError.notAuthorized
         }
         
-        do {
-            try await ApplicationMusicPlayer.shared.queue = [song]
-            try await ApplicationMusicPlayer.shared.play()
-        } catch {
-            throw AppleMusicError.apiError(error.localizedDescription)
+        let request = MusicCatalogResourceRequest<MusicKit.Song>(matching: \.id, equalTo: MusicItemID(song.id))
+        let response = try await request.response()
+        
+        guard let musicKitSong = response.items.first else {
+            throw AppleMusicError.apiError("Song not found")
         }
+        
+        let player = ApplicationMusicPlayer.shared
+        try await player.queue = [musicKitSong]
+        try await player.play()
     }
     
     // MARK: - Library Management
@@ -176,7 +160,7 @@ final class AppleMusicService {
     /// - Parameter appleSong: The Apple Music song
     /// - Returns: Our app's Song model
     func convertToAppSong(_ appleSong: MusicKit.Song) -> Song {
-        return Song(
+        Song(
             id: appleSong.id.rawValue,
             title: appleSong.title,
             artist: appleSong.artistName,

@@ -8,11 +8,31 @@ import UIKit
 @MainActor
 class HomeViewModel: ObservableObject, @unchecked Sendable {
     @Published var friendsActivity: [ListeningActivity] = []
+    @Published var recentlyPlayed: [Song] = []
     @Published var isLoading = false
     @Published var error: String?
+    @Published var appleMusicAuthStatus: AppleMusicAuthStatus = .notDetermined
     
     private let supabaseService = SupabaseService.shared
+    private let appleMusicService = AppleMusicService.shared
     private var cancellables = Set<AnyCancellable>()
+    
+    init() {
+        Task {
+            await checkAppleMusicAuthStatus()
+        }
+    }
+    
+    var currentUserID: String {
+        supabaseService.currentUser?.id ?? ""
+    }
+    
+    func checkAppleMusicAuthStatus() async {
+        appleMusicAuthStatus = await appleMusicService.authService.getCurrentAuthStatus()
+        if appleMusicAuthStatus == .authorized {
+            await fetchRecentlyPlayed()
+        }
+    }
     
     func fetchFriendsActivity() async {
         isLoading = true
@@ -20,105 +40,193 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         
         do {
             let historyEntries = try await supabaseService.fetchFriendsListeningActivityAsync()
-            let activities = historyEntries.map { entry in
-                ListeningActivity(
-                    id: entry.id,
-                    userID: entry.userID,
-                    song: entry.song,
-                    platformID: entry.platformID,
-                    timestamp: entry.timestamp,
-                    user: entry.user
-                )
+            await MainActor.run {
+                let activities = historyEntries.map { entry in
+                    ListeningActivity(
+                        id: entry.id,
+                        userID: entry.userID,
+                        song: entry.song,
+                        platformID: entry.platformID,
+                        timestamp: entry.timestamp,
+                        user: entry.user
+                    )
+                }
+                self.friendsActivity = activities
+                self.isLoading = false
             }
-            self.friendsActivity = activities
-            self.isLoading = false
+        } catch {
+            await MainActor.run {
+                self.error = error.localizedDescription
+                self.isLoading = false
+            }
+        }
+    }
+    
+    func fetchRecentlyPlayed() async {
+        isLoading = true
+        error = nil
+        
+        do {
+            recentlyPlayed = try await appleMusicService.getRecentlyPlayed(limit: 20)
+            isLoading = false
         } catch {
             self.error = error.localizedDescription
-            self.isLoading = false
+            isLoading = false
+        }
+    }
+    
+    func requestAppleMusicAuth() async {
+        appleMusicAuthStatus = .authorizing
+        do {
+            try await appleMusicService.authService.requestAuthorization()
+            appleMusicAuthStatus = .authorized
+            await fetchRecentlyPlayed()
+        } catch {
+            self.error = error.localizedDescription
+            appleMusicAuthStatus = .notAuthorized
         }
     }
 }
 
 struct HomeView: View {
     @StateObject private var viewModel = HomeViewModel()
-    @State private var selectedTab = 0
-    
-    // Add a helper for creating system background colors
-    private var systemBackground: Color {
-        #if canImport(UIKit)
-        return Color(UIColor.systemBackground)
-        #else
-        return Color(.windowBackgroundColor)
-        #endif
-    }
-    
-    private var secondarySystemBackground: Color {
-        #if canImport(UIKit)
-        return Color(UIColor.secondarySystemBackground)
-        #else
-        return Color(.controlBackgroundColor)
-        #endif
-    }
+    @State private var showMyActivitySheet = false
+    @State private var includeMyActivity = true
+    @State private var showingAuthAlert = false
     
     var body: some View {
         NavigationView {
-            ZStack {
-                // Use a subtle background color
-                Color(hex: "F8F8F8")
-                    .ignoresSafeArea()
-                
-                VStack(spacing: 0) {
-                    // Main content - removed Stories section
-                    ZStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    // Apple Music Authorization Section
+                    if viewModel.appleMusicAuthStatus != .authorized {
+                        Section {
+                            Button(action: {
+                                Task {
+                                    await viewModel.requestAppleMusicAuth()
+                                }
+                            }) {
+                                HStack {
+                                    Image(systemName: "music.note")
+                                    Text("Connect Apple Music")
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding()
+                                .background(Color.purple.opacity(0.1))
+                                .cornerRadius(12)
+                            }
+                            .padding(.horizontal)
+                        }
+                    }
+                    
+                    // Recently Played Section
+                    Section(header: Text("Recently Played").font(.headline).padding(.leading)) {
                         if viewModel.isLoading {
                             ProgressView()
+                                .frame(maxWidth: .infinity)
+                                .padding()
                         } else if let error = viewModel.error {
-                            ErrorView(error: error) {
-                                Task {
-                                    await viewModel.fetchFriendsActivity()
+                            VStack {
+                                Text(error)
+                                    .foregroundColor(.red)
+                                    .padding()
+                                Button("Try Again") {
+                                    Task {
+                                        await viewModel.fetchRecentlyPlayed()
+                                    }
                                 }
                             }
-                        } else if viewModel.friendsActivity.isEmpty {
-                            EmptyStateView()
-                        } else {
-                            ScrollView {
-                                LazyVStack(spacing: 16) {
-                                    ForEach(viewModel.friendsActivity) { activity in
-                                        FriendActivityCard(activity: activity)
+                        } else if !viewModel.recentlyPlayed.isEmpty {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                LazyHStack(spacing: 16) {
+                                    ForEach(viewModel.recentlyPlayed) { song in
+                                        SongCard(song: song)
+                                            .padding(.vertical, 8)
                                     }
                                 }
                                 .padding(.horizontal)
-                                .padding(.bottom, 16)
+                            }
+                        } else if viewModel.appleMusicAuthStatus == .authorized {
+                            Text("No recently played songs")
+                                .foregroundColor(.secondary)
+                                .padding()
+                        }
+                    }
+                    // My Recent Activity Section
+                    if includeMyActivity, let myActivity = viewModel.friendsActivity.filter({ $0.userID == viewModel.currentUserID }) as [ListeningActivity]? {
+                        if !myActivity.isEmpty {
+                            Section(header: Text("Your Recent Activity").font(.headline).padding(.leading)) {
+                                Button(action: { showMyActivitySheet = true }) {
+                                    HStack {
+                                        Image(systemName: "music.note.list")
+                                        Text("See All My Activity")
+                                            .fontWeight(.medium)
+                                    }
+                                    .padding(.vertical, 10)
+                                    .frame(maxWidth: .infinity)
+                                    .background(Color.purple.opacity(0.1))
+                                    .cornerRadius(12)
+                                }
+                                .padding(.horizontal)
+                                // Show a preview of the most recent 3
+                                ForEach(myActivity.prefix(3)) { activity in
+                                    HomeFeedActivityRow(activity: activity)
+                                }
                             }
                         }
                     }
-                }
-            }
-            .navigationTitle("Listening Now")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Text("Snare")
-                        .font(.system(size: 24, weight: .bold, design: .rounded))
-                        .foregroundColor(.purple)
-                }
-                
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button(action: {
-                        Task {
-                            await viewModel.fetchFriendsActivity()
+                    // Friends + My Activity Feed
+                    Section(header: Text("Friends' Activity").font(.headline).padding(.leading)) {
+                        ForEach(viewModel.friendsActivity.sorted(by: { $0.timestamp > $1.timestamp })) { activity in
+                            HomeFeedActivityRow(activity: activity)
                         }
-                    }) {
-                        Image(systemName: "arrow.triangle.2.circlepath")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(.purple)
                     }
                 }
+                .padding(.top)
+            }
+            .navigationTitle("Home")
+            .sheet(isPresented: $showMyActivitySheet) {
+                ActivityListView(activities: viewModel.friendsActivity.filter { $0.userID == viewModel.currentUserID })
+            }
+            .refreshable {
+                await viewModel.fetchRecentlyPlayed()
             }
         }
         .task {
             await viewModel.fetchFriendsActivity()
+            await viewModel.fetchRecentlyPlayed()
         }
+    }
+}
+
+// Helper row for activity feed
+struct HomeFeedActivityRow: View {
+    let activity: ListeningActivity
+    var body: some View {
+        HStack(spacing: 16) {
+            if let song = activity.song {
+                AsyncImage(url: URL(string: song.albumArtUrl)) { image in
+                    image.resizable().aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    Color.gray.opacity(0.2)
+                }
+                .frame(width: 48, height: 48)
+                .cornerRadius(8)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(activity.song?.title ?? "Unknown Song")
+                    .font(.headline)
+                Text(activity.song?.artist ?? "Unknown Artist")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                Text("by \(activity.user?.displayName ?? activity.userID) • \(activity.timestamp.formatted())")
+                    .font(.caption)
+                    .foregroundColor(.gray)
+            }
+            Spacer()
+        }
+        .padding(.vertical, 6)
+        .padding(.horizontal)
     }
 }
 

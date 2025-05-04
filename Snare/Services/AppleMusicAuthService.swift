@@ -2,8 +2,15 @@ import Foundation
 import MusicKit
 import SwiftUI
 
+enum AppleMusicAuthStatus {
+    case notDetermined
+    case authorizing
+    case authorized
+    case notAuthorized
+}
+
 @MainActor
-final class AppleMusicAuthService {
+class AppleMusicAuthService {
     static let shared = AppleMusicAuthService()
     private let secureStorage = SecureStorage.shared
     
@@ -11,36 +18,44 @@ final class AppleMusicAuthService {
     
     /// Request authorization for Apple Music
     /// - Returns: The authorization status
-    func requestAuthorization() async throws -> MusicAuthorization.Status {
+    func requestAuthorization() async throws {
         let status = await MusicAuthorization.request()
-        
-        if status == .authorized {
-            try await requestDeveloperToken()
+        guard status == .authorized else {
+            throw AppleMusicError.notAuthorized
         }
-        
-        return status
     }
     
     /// Check if the user is authorized for Apple Music
     /// - Returns: Boolean indicating if the user is authorized
     func isAuthorized() async -> Bool {
-        let status = await MusicAuthorization.currentStatus
-        return status == .authorized
+        await MusicAuthorization.currentStatus == .authorized
     }
     
     /// Get the current authorization status
-    /// - Returns: The current MusicAuthorization.Status
-    func getCurrentStatus() async -> MusicAuthorization.Status {
-        return await MusicAuthorization.currentStatus
+    /// - Returns: The current authorization status
+    func getCurrentAuthStatus() async -> AppleMusicAuthStatus {
+        let status = await MusicAuthorization.currentStatus
+        switch status {
+        case .notDetermined:
+            return .notDetermined
+        case .denied:
+            return .notAuthorized
+        case .restricted:
+            return .notAuthorized
+        case .authorized:
+            return .authorized
+        @unknown default:
+            return .notDetermined
+        }
     }
     
     /// Revoke Apple Music authorization
     /// Note: This doesn't actually revoke access - users must do this in Settings
     /// This method just cleans up local state
     func revokeAuthorization() {
-        // Clean up any local state if needed
-        // Apple Music authorization can only be revoked by the user in Settings
-        deleteDeveloperToken()
+        // No direct way to revoke MusicKit authorization
+        // User must go to Settings > Privacy > Media & Apple Music
+        print("To revoke Apple Music authorization, go to Settings > Privacy > Media & Apple Music")
     }
     
     /// Save the developer token for Apple Music API access
@@ -67,7 +82,7 @@ final class AppleMusicAuthService {
     }
     
     /// Request a developer token for Apple Music API
-    private func requestDeveloperToken() async throws {
+    private func requestDeveloperToken() {
         // No implementation needed for iOS MusicKit integration
     }
 } 

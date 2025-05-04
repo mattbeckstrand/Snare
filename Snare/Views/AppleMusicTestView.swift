@@ -77,15 +77,17 @@ class AppleMusicTestViewModel: ObservableObject {
     
     func requestAuthorization() async {
         do {
-            let status = try await appleMusicService.authService.requestAuthorization()
+            try await appleMusicService.authService.requestAuthorization()
+            let status = await appleMusicService.authService.getCurrentAuthStatus()
             isAuthorized = status == .authorized
-            authorizationStatus = status == .authorized ? "Authorized" : "Not Authorized"
-            
+            authorizationStatus = isAuthorized ? "Authorized" : "Not Authorized"
             if isAuthorized {
                 await refreshContent()
             }
         } catch {
             self.error = error.localizedDescription
+            isAuthorized = false
+            authorizationStatus = "Not Authorized"
         }
     }
     
