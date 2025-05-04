@@ -122,16 +122,19 @@ final class SpotifyService {
     
     private func convertToAppSong(_ track: SpotifyTrackObject) -> Song {
         return Song(
-            id: track.id,
+            id: UUID(),
             title: track.name,
             artist: track.artists.first?.name ?? "",
             album: track.album.name,
             albumArtUrl: track.album.images.first?.url ?? "",
             duration: Double(track.durationMs) / 1000.0,
-            genre: "", // Spotify doesn't provide genre in track object
-            releaseDate: Date(), // Use current date as fallback
-            appleMusicID: nil,
-            spotifyID: track.id
+            genre: nil, // Spotify doesn't provide genre in track object
+            releaseDate: nil, // Not available from track object
+            createdAt: Date(),
+            spotifyId: track.id,
+            appleMusicId: nil,
+            previewUrl: nil,
+            externalUrls: nil
         )
     }
     

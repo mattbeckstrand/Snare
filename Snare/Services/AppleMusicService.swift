@@ -29,7 +29,7 @@ final class AppleMusicService {
         
         var searchRequest = MusicCatalogSearchRequest(term: query, types: [
             MusicKit.Song.self,
-            Album.self,
+            MusicKit.Album.self,
             Artist.self
         ])
         searchRequest.limit = limit
@@ -83,13 +83,14 @@ final class AppleMusicService {
     /// Get detailed information about a specific song
     /// - Parameter id: The Apple Music ID of the song
     /// - Returns: Detailed song information
-    func getSongDetails(id: MusicItemID) async throws -> Song {
+    func getSongDetails(id: String) async throws -> Song {
         guard await authService.isAuthorized() else {
             throw AppleMusicError.notAuthorized
         }
         
         do {
-            let request = MusicCatalogResourceRequest<MusicKit.Song>(matching: \.id, equalTo: id)
+            let musicId = MusicItemID(id)
+            let request = MusicCatalogResourceRequest<MusicKit.Song>(matching: \.id, equalTo: musicId)
             let response = try await request.response()
             guard let song = response.items.first else {
                 throw AppleMusicError.apiError("Song not found")
@@ -126,7 +127,12 @@ final class AppleMusicService {
             throw AppleMusicError.notAuthorized
         }
         
-        let request = MusicCatalogResourceRequest<MusicKit.Song>(matching: \.id, equalTo: MusicItemID(song.id))
+        guard let appleMusicId = song.appleMusicId else {
+            throw AppleMusicError.apiError("No Apple Music ID available for this song")
+        }
+        
+        let musicId = MusicItemID(appleMusicId)
+        let request = MusicCatalogResourceRequest<MusicKit.Song>(matching: \.id, equalTo: musicId)
         let response = try await request.response()
         
         guard let musicKitSong = response.items.first else {
@@ -159,9 +165,9 @@ final class AppleMusicService {
     /// Convert an Apple Music Song to our app's Song model
     /// - Parameter appleSong: The Apple Music song
     /// - Returns: Our app's Song model
-    func convertToAppSong(_ appleSong: MusicKit.Song) -> Song {
+    private func convertToAppSong(_ appleSong: MusicKit.Song) -> Song {
         Song(
-            id: appleSong.id.rawValue,
+            id: UUID(),
             title: appleSong.title,
             artist: appleSong.artistName,
             album: appleSong.albumTitle ?? "",
@@ -169,8 +175,11 @@ final class AppleMusicService {
             duration: appleSong.duration ?? 0,
             genre: appleSong.genreNames.first ?? "",
             releaseDate: appleSong.releaseDate ?? Date(),
-            appleMusicID: appleSong.id.rawValue,
-            spotifyID: nil
+            createdAt: Date(),
+            spotifyId: nil,
+            appleMusicId: appleSong.id.rawValue,
+            previewUrl: appleSong.previewAssets?.first?.url?.absoluteString,
+            externalUrls: ["apple_music": "https://music.apple.com/us/song/\(appleSong.id.rawValue)"]
         )
     }
 } 

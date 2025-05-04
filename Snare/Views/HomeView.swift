@@ -7,7 +7,7 @@ import UIKit
 
 @MainActor
 class HomeViewModel: ObservableObject, @unchecked Sendable {
-    @Published var friendsActivity: [ListeningActivity] = []
+    @Published var friendsActivity: [ListeningHistory] = []
     @Published var recentlyPlayed: [Song] = []
     @Published var isLoading = false
     @Published var error: String?
@@ -42,13 +42,18 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             let historyEntries = try await supabaseService.fetchFriendsListeningActivityAsync()
             await MainActor.run {
                 let activities = historyEntries.map { entry in
-                    ListeningActivity(
+                    ListeningHistory(
                         id: entry.id,
-                        userID: entry.userID,
-                        song: entry.song,
-                        platformID: entry.platformID,
+                        userId: entry.userId,
+                        songId: entry.songId,
+                        platformId: entry.platformId,
                         timestamp: entry.timestamp,
-                        user: entry.user
+                        durationSeconds: entry.durationSeconds,
+                        source: entry.source,
+                        externalReference: entry.externalReference,
+                        user: entry.user,
+                        song: entry.song,
+                        platform: entry.platform
                     )
                 }
                 self.friendsActivity = activities
@@ -153,7 +158,7 @@ struct HomeView: View {
                         }
                     }
                     // My Recent Activity Section
-                    if includeMyActivity, let myActivity = viewModel.friendsActivity.filter({ $0.userID == viewModel.currentUserID }) as [ListeningActivity]? {
+                    if includeMyActivity, let myActivity = viewModel.friendsActivity.filter({ $0.userId.uuidString == viewModel.currentUserID }) as [ListeningHistory]? {
                         if !myActivity.isEmpty {
                             Section(header: Text("Your Recent Activity").font(.headline).padding(.leading)) {
                                 Button(action: { showMyActivitySheet = true }) {
@@ -186,7 +191,7 @@ struct HomeView: View {
             }
             .navigationTitle("Home")
             .sheet(isPresented: $showMyActivitySheet) {
-                ActivityListView(activities: viewModel.friendsActivity.filter { $0.userID == viewModel.currentUserID })
+                ActivityListView(activities: viewModel.friendsActivity.filter { $0.userId.uuidString == viewModel.currentUserID })
             }
             .refreshable {
                 await viewModel.fetchRecentlyPlayed()
@@ -201,7 +206,7 @@ struct HomeView: View {
 
 // Helper row for activity feed
 struct HomeFeedActivityRow: View {
-    let activity: ListeningActivity
+    let activity: ListeningHistory
     var body: some View {
         HStack(spacing: 16) {
             if let song = activity.song {
@@ -219,7 +224,7 @@ struct HomeFeedActivityRow: View {
                 Text(activity.song?.artist ?? "Unknown Artist")
                     .font(.subheadline)
                     .foregroundColor(.secondary)
-                Text("by \(activity.user?.displayName ?? activity.userID) • \(activity.timestamp.formatted())")
+                Text("by \(activity.user?.displayName ?? activity.userId.uuidString) • \(activity.timestamp.formatted())")
                     .font(.caption)
                     .foregroundColor(.gray)
             }
@@ -325,7 +330,7 @@ struct ErrorView: View {
 }
 
 struct FriendActivityCard: View {
-    let activity: ListeningActivity
+    let activity: ListeningHistory
     @State private var isLiked = false
     @State private var showingMessageView = false
     
@@ -340,7 +345,7 @@ struct FriendActivityCard: View {
             // Header with user info
             HStack(spacing: 12) {
                 // User avatar with navigation to profile
-                NavigationLink(destination: FriendProfileView(userID: activity.userID)) {
+                NavigationLink(destination: FriendProfileView(userID: activity.userId)) {
                     if let avatarUrl = activity.user?.avatarUrl, let url = URL(string: avatarUrl) {
                         AsyncImage(url: url) { image in
                             image
@@ -360,7 +365,7 @@ struct FriendActivityCard: View {
                 }
                 
                 // Username and timestamp with navigation to profile
-                NavigationLink(destination: FriendProfileView(userID: activity.userID)) {
+                NavigationLink(destination: FriendProfileView(userID: activity.userId)) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(activity.user?.username ?? "Unknown User")
                             .font(.system(size: 15, weight: .semibold))
@@ -444,10 +449,17 @@ struct FriendActivityCard: View {
                             Spacer()
                             
                             // Platform icon
-                            Image(activity.platformID == "spotify" ? "spotify_icon" : "apple_music_icon")
-                                .resizable()
-                                .aspectRatio(contentMode: .fit)
-                                .frame(width: 24, height: 24)
+                            if let platform = activity.platform {
+                                Image(platform.apiIdentifier == "spotify" ? "spotify_icon" : "apple_music_icon")
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fit)
+                                    .frame(width: 24, height: 24)
+                            } else {
+                                Image("music_note")
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fit)
+                                    .frame(width: 24, height: 24)
+                            }
                         }
                         .padding(.horizontal, 12)
                         .padding(.top, 12)

@@ -196,7 +196,7 @@ class AuthViewModel: ObservableObject {
                 // Process the OAuth code
                 print("Received OAuth code: \(code)")
                 
-                supabaseService.connectToMusicPlatform(platformID: platform.id, authCode: code)
+                supabaseService.connectToMusicPlatform(platformID: platform.id.uuidString, authCode: code)
                     .receive(on: DispatchQueue.main)
                     .sink(
                         receiveCompletion: { [weak self] completion in
@@ -242,10 +242,9 @@ class AuthViewModel: ObservableObject {
                 
                 // Create mock platform connection
                 let mockConnection = PlatformConnection(
-                    id: UUID().uuidString,
-                    userID: currentUser.id,
-                    platformID: platform.id,
-                    platform: platform,
+                    id: UUID(),
+                    userId: currentUser.id,
+                    platformId: platform.id,
                     accessToken: "mock-access-token",
                     refreshToken: "mock-refresh-token",
                     tokenExpiresAt: Date().addingTimeInterval(3600),

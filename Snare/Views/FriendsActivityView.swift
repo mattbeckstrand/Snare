@@ -91,7 +91,7 @@ struct FriendsActivityView: View {
 }
 
 struct ListeningHistoryRow: View {
-    let entry: ListeningActivity
+    let entry: ListeningHistory
     
     var body: some View {
         HStack(spacing: 12) {
@@ -125,10 +125,17 @@ struct ListeningHistoryRow: View {
             Spacer()
             
             // Platform Icon
-            Image(entry.platformID == "spotify" ? "spotify_icon" : "apple_music_icon")
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(width: 20, height: 20)
+            if let platform = entry.platform {
+                Image(platform.apiIdentifier == "spotify" ? "spotify_icon" : "apple_music_icon")
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 20, height: 20)
+            } else {
+                Image("music_note")
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 20, height: 20)
+            }
         }
         .padding(.vertical, 8)
     }

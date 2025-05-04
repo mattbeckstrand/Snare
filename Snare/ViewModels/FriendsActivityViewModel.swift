@@ -3,7 +3,7 @@ import Combine
 
 @MainActor
 final class FriendsActivityViewModel: ObservableObject {
-    @Published var listeningHistory: [ListeningActivity] = []
+    @Published var listeningHistory: [ListeningHistory] = []
     @Published var isLoading = false
     @Published var error: String?
     @Published var isSpotifyConnected = false
@@ -45,17 +45,7 @@ final class FriendsActivityViewModel: ObservableObject {
                 
                 // Then fetch friends' listening activity
                 let historyEntries = try await supabaseService.fetchFriendsListeningActivityAsync()
-                let activities = historyEntries.map { entry in
-                    ListeningActivity(
-                        id: entry.id,
-                        userID: entry.userID,
-                        song: entry.song,
-                        platformID: entry.platformID,
-                        timestamp: entry.timestamp,
-                        user: entry.user
-                    )
-                }
-                self.listeningHistory = activities.sorted(by: { $0.timestamp > $1.timestamp })
+                self.listeningHistory = historyEntries.sorted(by: { $0.timestamp > $1.timestamp })
                 self.isLoading = false
             } catch {
                 if error.localizedDescription.contains("Not authenticated with Spotify") {
@@ -83,17 +73,7 @@ final class FriendsActivityViewModel: ObservableObject {
             
             // Then fetch friends' listening activity
             let historyEntries = try await supabaseService.fetchFriendsListeningActivityAsync()
-            let activities = historyEntries.map { entry in
-                ListeningActivity(
-                    id: entry.id,
-                    userID: entry.userID,
-                    song: entry.song,
-                    platformID: entry.platformID,
-                    timestamp: entry.timestamp,
-                    user: entry.user
-                )
-            }
-            self.listeningHistory = activities.sorted(by: { $0.timestamp > $1.timestamp })
+            self.listeningHistory = historyEntries.sorted(by: { $0.timestamp > $1.timestamp })
             self.isLoading = false
         } catch {
             if error.localizedDescription.contains("Not authenticated with Spotify") {

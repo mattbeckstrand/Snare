@@ -1,10 +1,9 @@
 import Foundation
 import SwiftUI
 
-class AppConfig: ObservableObject {
+final class AppConfig: ObservableObject {
     static let shared = AppConfig()
     
-    // Supabase configuration
     let supabaseUrl: String
     let supabaseAnonKey: String
     

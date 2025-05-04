@@ -401,7 +401,7 @@ struct MessageBubble: View {
 
 #Preview {
     DirectMessageView(otherUser: User(
-        id: "1",
+        id: UUID(),
         username: "taylor_swift",
         displayName: "Taylor Swift",
         avatarUrl: nil,
