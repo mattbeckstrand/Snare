@@ -23,22 +23,26 @@ final class AppleMusicService {
     ///   - limit: Maximum number of results (default: 25)
     /// - Returns: Search results containing songs, albums, and artists
     func search(query: String, limit: Int = 25) async throws -> MusicCatalogSearchResponse {
-        guard await authService.isAuthorized() else {
-            throw AppleMusicError.notAuthorized
+        let status = await MusicAuthorization.request()
+        guard status == .authorized else {
+            throw AppleMusicError.apiError("Apple Music authorization denied. Please check your subscription and device settings.")
         }
-        
+        guard await authService.isAuthorized() else {
+            throw AppleMusicError.apiError("Apple Music account not authorized or no active subscription. Please sign in and subscribe to Apple Music.")
+        }
         var searchRequest = MusicCatalogSearchRequest(term: query, types: [
             MusicKit.Song.self,
             MusicKit.Album.self,
             Artist.self
         ])
         searchRequest.limit = limit
-        
         do {
             let response = try await searchRequest.response()
             return response
+        } catch let urlError as URLError {
+            throw AppleMusicError.apiError("Network error: \(urlError.localizedDescription). Please check your internet connection.")
         } catch {
-            throw AppleMusicError.apiError(error.localizedDescription)
+            throw AppleMusicError.apiError("Unexpected error: \(error.localizedDescription). Please try again later.")
         }
     }
     
@@ -48,16 +52,68 @@ final class AppleMusicService {
     ///   - limit: Maximum number of results (default: 25)
     /// - Returns: Array of app Song models
     func searchSongs(query: String, limit: Int = 25) async throws -> [Song] {
-        guard await authService.isAuthorized() else {
-            throw AppleMusicError.notAuthorized
+        let status = await MusicAuthorization.request()
+        guard status == .authorized else {
+            throw AppleMusicError.apiError("Apple Music authorization denied. Please check your subscription and device settings.")
         }
-        
+        guard await authService.isAuthorized() else {
+            throw AppleMusicError.apiError("Apple Music account not authorized or no active subscription. Please sign in and subscribe to Apple Music.")
+        }
         var searchRequest = MusicCatalogSearchRequest(term: query, types: [MusicKit.Song.self])
         searchRequest.limit = limit
-        let response = try await searchRequest.response()
-        
-        return response.songs.map { song in
-            convertToAppSong(song)
+        do {
+            let response = try await searchRequest.response()
+            return response.songs.map { convertToAppSong($0) }
+        } catch let urlError as URLError {
+            throw AppleMusicError.apiError("Network error: \(urlError.localizedDescription). Please check your internet connection.")
+        } catch {
+            throw AppleMusicError.apiError("Unexpected error: \(error.localizedDescription). Please try again later.")
+        }
+    }
+    
+    /// Search for albums and convert them to app Album models
+    /// - Parameter query: The search term
+    /// - Returns: Array of app Album models
+    func searchAlbums(query: String, limit: Int = 25) async throws -> [Album] {
+        let status = await MusicAuthorization.request()
+        guard status == .authorized else {
+            throw AppleMusicError.apiError("Apple Music authorization denied. Please check your subscription and device settings.")
+        }
+        guard await authService.isAuthorized() else {
+            throw AppleMusicError.apiError("Apple Music account not authorized or no active subscription. Please sign in and subscribe to Apple Music.")
+        }
+        var searchRequest = MusicCatalogSearchRequest(term: query, types: [MusicKit.Album.self])
+        searchRequest.limit = limit
+        do {
+            let response = try await searchRequest.response()
+            return response.albums.map { convertToAppAlbum($0) }
+        } catch let urlError as URLError {
+            throw AppleMusicError.apiError("Network error: \(urlError.localizedDescription). Please check your internet connection.")
+        } catch {
+            throw AppleMusicError.apiError("Unexpected error: \(error.localizedDescription). Please try again later.")
+        }
+    }
+    
+    /// Search for artists and return their names
+    /// - Parameter query: The search term
+    /// - Returns: Array of artist names
+    func searchArtists(query: String, limit: Int = 25) async throws -> [String] {
+        let status = await MusicAuthorization.request()
+        guard status == .authorized else {
+            throw AppleMusicError.apiError("Apple Music authorization denied. Please check your subscription and device settings.")
+        }
+        guard await authService.isAuthorized() else {
+            throw AppleMusicError.apiError("Apple Music account not authorized or no active subscription. Please sign in and subscribe to Apple Music.")
+        }
+        var searchRequest = MusicCatalogSearchRequest(term: query, types: [MusicKit.Artist.self])
+        searchRequest.limit = limit
+        do {
+            let response = try await searchRequest.response()
+            return response.artists.map { $0.name }
+        } catch let urlError as URLError {
+            throw AppleMusicError.apiError("Network error: \(urlError.localizedDescription). Please check your internet connection.")
+        } catch {
+            throw AppleMusicError.apiError("Unexpected error: \(error.localizedDescription). Please try again later.")
         }
     }
     
@@ -142,6 +198,9 @@ final class AppleMusicService {
         let player = ApplicationMusicPlayer.shared
         try await player.queue = [musicKitSong]
         try await player.play()
+        
+        // Store in recently played
+        await ListeningHistoryService.shared.storeRecentlyPlayed(song)
     }
     
     // MARK: - Library Management
@@ -180,6 +239,23 @@ final class AppleMusicService {
             appleMusicId: appleSong.id.rawValue,
             previewUrl: appleSong.previewAssets?.first?.url?.absoluteString,
             externalUrls: ["apple_music": "https://music.apple.com/us/song/\(appleSong.id.rawValue)"]
+        )
+    }
+    
+    private func convertToAppAlbum(_ album: MusicKit.Album) -> Album {
+        Album(
+            id: UUID(),
+            title: album.title,
+            artist: album.artistName,
+            artworkUrl: album.artwork?.url(width: 300, height: 300)?.absoluteString ?? "",
+            releaseDate: album.releaseDate,
+            totalTracks: album.trackCount,
+            genres: album.genreNames,
+            createdAt: Date(),
+            appleMusicId: album.id.rawValue,
+            spotifyId: nil,
+            previewUrl: nil,
+            externalUrls: ["apple_music": "https://music.apple.com/us/album/\(album.id.rawValue)"]
         )
     }
 } 

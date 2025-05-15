@@ -14,12 +14,15 @@ final class AppConfig: ObservableObject {
     
     // Apple Music configuration
     let appleTeamId: String
+    let appleMusicDeveloperToken: String
     
     private init() {
         // Load configuration from Info.plist
         guard let infoPlist = Bundle.main.infoDictionary else {
             fatalError("Info.plist not found")
         }
+        
+        print("Loading Apple Music configuration from Info.plist")
         
         // Supabase
         guard let supabaseUrl = infoPlist["SUPABASE_URL"] as? String,
@@ -44,5 +47,12 @@ final class AppConfig: ObservableObject {
             fatalError("Apple Music configuration missing in Info.plist")
         }
         self.appleTeamId = appleTeamId
+        print("Apple Team ID loaded: \(appleTeamId)")
+        
+        guard let appleMusicDeveloperToken = infoPlist["APPLE_MUSIC_DEVELOPER_TOKEN"] as? String else {
+            fatalError("Apple Music developer token missing in Info.plist")
+        }
+        self.appleMusicDeveloperToken = appleMusicDeveloperToken
+        print("Apple Music Developer Token loaded: \(appleMusicDeveloperToken.prefix(20))...")
     }
 } 

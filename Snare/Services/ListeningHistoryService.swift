@@ -81,6 +81,29 @@ final class ListeningHistoryService {
     func getHistoryForAlbum(_ album: String) async throws -> [Song] {
         return try await supabaseService.getSongsByAlbum(album)
     }
+    
+    // Store a song as recently played
+    func storeRecentlyPlayed(_ song: Song, source: ListeningSource = .appleMusic) async {
+        do {
+            guard let user = try? await supabaseService.fetchCurrentUserProfileAsync() else { return }
+            let history = ListeningHistory(
+                id: UUID().uuidString,
+                userId: user.id,
+                songId: song.id.uuidString,
+                platformId: nil, // Optionally set if you have platform info
+                timestamp: Date(),
+                durationSeconds: Int(song.duration),
+                source: source,
+                externalReference: nil,
+                user: nil,
+                song: nil,
+                platform: nil
+            )
+            try await supabaseService.saveListeningHistory(history)
+        } catch {
+            print("Failed to store recently played song: \(error)")
+        }
+    }
 }
 
 // MARK: - Spotify API Response Types

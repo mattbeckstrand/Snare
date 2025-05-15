@@ -1,9 +1,9 @@
 import Foundation
 
 struct CommunityMessage: Identifiable, Codable {
-    let id: UUID
-    let userId: UUID
-    let communityId: UUID
+    let id: String
+    let userId: String
+    let communityId: String
     let content: String
     let timestamp: Date
     var user: User?

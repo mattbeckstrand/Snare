@@ -37,7 +37,9 @@ final class SpotifyAuthService: @unchecked Sendable {
             URLQueryItem(name: "show_dialog", value: "true")
         ]
         
+        print("Spotify redirect URI at runtime: \(redirectUri)")
         guard let url = components.url else { return }
+        print("Spotify Auth URL: \(url)")
         
         #if os(iOS)
         // Open the URL in Safari on iOS

@@ -1,10 +1,10 @@
 import Foundation
 
 struct UserFavorite: Identifiable, Codable {
-    let id: UUID
-    let userId: UUID
+    let id: String
+    let userId: String
     let itemType: String
-    let itemId: UUID
+    let itemId: String
     let displayOrder: Int
     let createdAt: Date
     

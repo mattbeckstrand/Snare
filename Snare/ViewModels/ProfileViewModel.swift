@@ -1,33 +1,68 @@
 import Foundation
 import SwiftUI
+import Combine
 
 @MainActor
 class ProfileViewModel: ObservableObject {
-    @Published var user: User?
+    @Published var user: Profile?
     @Published var userActivities: [ListeningHistory]?
     @Published var platformConnections: [PlatformConnection] = []
     @Published var favoriteSongs: [Song] = []
     @Published var favoriteAlbums: [Album] = []
+    @Published var favoriteArtists: [String] = []
     @Published var showingActivitySheet = false
     @Published var isLoading = false
     @Published var error: Error?
+    @Published var songSearchText: String = ""
+    @Published var albumSearchText: String = ""
+    @Published var artistSearchText: String = ""
+    @Published var debouncedSongResults: [Song] = []
+    @Published var debouncedAlbumResults: [Album] = []
+    @Published var debouncedArtistResults: [String] = []
+    @Published var isSearchingSongs = false
+    @Published var isSearchingAlbums = false
+    @Published var isSearchingArtists = false
+    @Published var searchError: String?
     
     private let supabaseService: SupabaseService
+    private var cancellables = Set<AnyCancellable>()
+    private var songSearchTask: Task<Void, Never>?
+    private var albumSearchTask: Task<Void, Never>?
+    private var artistSearchTask: Task<Void, Never>?
     
     init(supabaseService: SupabaseService = .shared) {
         self.supabaseService = supabaseService
+        $songSearchText
+            .debounce(for: .milliseconds(350), scheduler: RunLoop.main)
+            .removeDuplicates()
+            .sink { [weak self] text in
+                self?.performSongSearch(query: text)
+            }.store(in: &cancellables)
+        $albumSearchText
+            .debounce(for: .milliseconds(350), scheduler: RunLoop.main)
+            .removeDuplicates()
+            .sink { [weak self] text in
+                self?.performAlbumSearch(query: text)
+            }.store(in: &cancellables)
+        $artistSearchText
+            .debounce(for: .milliseconds(350), scheduler: RunLoop.main)
+            .removeDuplicates()
+            .sink { [weak self] text in
+                self?.performArtistSearch(query: text)
+            }.store(in: &cancellables)
     }
     
     func fetchUserProfile() async {
         isLoading = true
         defer { isLoading = false }
-        
         do {
             user = try await supabaseService.fetchCurrentUserProfileAsync()
+            print("Fetched user profile: \(String(describing: user))")
             // Fetch favorite songs and albums
             await fetchFavorites()
         } catch {
             self.error = error
+            print("Error fetching user profile: \(error)")
         }
     }
     
@@ -46,25 +81,36 @@ class ProfileViewModel: ObservableObject {
     func updateProfile(name: String, bio: String, image: UIImage?) async {
         isLoading = true
         defer { isLoading = false }
-        
         do {
-            // First upload the image if provided
             var avatarUrl: String? = nil
             if let image = image {
                 avatarUrl = try await supabaseService.uploadProfileImage(image)
             }
-            
-            // Update the user profile
-            try await supabaseService.updateUserProfile(
-                name: name,
+            guard let currentUser = try? await supabaseService.fetchCurrentUserProfileAsync() else {
+                throw NSError(domain: "Profile", code: 404, userInfo: [NSLocalizedDescriptionKey: "User not found"])
+            }
+            let updatedProfile = Profile(
+                id: currentUser.id,
+                username: currentUser.username,
+                display_name: name,
+                avatar_url: avatarUrl ?? currentUser.avatar_url,
                 bio: bio,
-                avatarUrl: avatarUrl
+                created_at: ISO8601DateFormatter().string(from: Date()),
+                theme_preference: nil,
+                notification_settings: nil,
+                privacy_settings: nil,
+                website_links: nil,
+                name: nil,
+                photo_url: nil,
+                provider: nil,
+                password: nil
             )
-            
-            // Refresh the user data
+            try await supabaseService.updateProfile(updatedProfile)
+            print("Updated profile: \(updatedProfile)")
             await fetchUserProfile()
         } catch {
             self.error = error
+            print("Error updating profile: \(error)")
         }
     }
     
@@ -111,6 +157,190 @@ class ProfileViewModel: ObservableObject {
             await fetchFavorites()
         } catch {
             self.error = error
+        }
+    }
+    
+    // Save profile with image, bio, and website links
+    func saveProfile(profileImage: UIImage?, bio: String, websiteLinks: [String]) async {
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            var avatarUrl: String? = nil
+            if let image = profileImage {
+                avatarUrl = try await supabaseService.uploadProfileImage(image)
+            }
+            // Update the user profile, including website links if supported
+            try await supabaseService.updateUserProfileWithLinks(
+                bio: bio,
+                avatarUrl: avatarUrl,
+                websiteLinks: websiteLinks
+            )
+            await fetchUserProfile()
+        } catch {
+            self.error = error
+        }
+    }
+    
+    func addFavoriteArtist(_ artist: String) async {
+        do {
+            // Save artist to backend (implement this in SupabaseService)
+            try await supabaseService.addFavoriteArtist(artist)
+            await fetchFavorites()
+        } catch {
+            self.error = error
+        }
+    }
+    
+    func searchArtists(query: String) async throws -> [String] {
+        // Use Apple Music or Spotify based on user's connected platform
+        if let platform = try? await supabaseService.getPrimaryMusicPlatform() {
+            if platform.apiIdentifier == "spotify" {
+                return try await SpotifyService.shared.searchArtists(query: query)
+            } else {
+                return try await AppleMusicService.shared.searchArtists(query: query)
+            }
+        }
+        return []
+    }
+    
+    func searchSongs(query: String) async throws -> [Song] {
+        if let platform = try? await supabaseService.getPrimaryMusicPlatform() {
+            if platform.apiIdentifier == "spotify" {
+                return try await SpotifyService.shared.searchSongs(query: query)
+            } else {
+                return try await AppleMusicService.shared.searchSongs(query: query)
+            }
+        }
+        return []
+    }
+
+    func searchAlbums(query: String) async throws -> [Album] {
+        if let platform = try? await supabaseService.getPrimaryMusicPlatform() {
+            if platform.apiIdentifier == "spotify" {
+                return try await SpotifyService.shared.searchAlbums(query: query)
+            } else {
+                return try await AppleMusicService.shared.searchAlbums(query: query)
+            }
+        }
+        return []
+    }
+    
+    func performSongSearch(query: String) {
+        songSearchTask?.cancel()
+        guard !query.isEmpty else { debouncedSongResults = []; searchError = nil; return }
+        isSearchingSongs = true
+        searchError = nil
+        songSearchTask = Task { [weak self] in
+            do {
+                let results = try await self?.searchSongs(query: query) ?? []
+                if !Task.isCancelled {
+                    await MainActor.run {
+                        self?.debouncedSongResults = results
+                        self?.isSearchingSongs = false
+                        self?.searchError = nil
+                    }
+                }
+            } catch {
+                let errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                await MainActor.run {
+                    self?.debouncedSongResults = []
+                    self?.isSearchingSongs = false
+                    self?.searchError = errorMessage
+                }
+            }
+        }
+    }
+    
+    func performAlbumSearch(query: String) {
+        albumSearchTask?.cancel()
+        guard !query.isEmpty else { debouncedAlbumResults = []; searchError = nil; return }
+        isSearchingAlbums = true
+        searchError = nil
+        albumSearchTask = Task { [weak self] in
+            do {
+                let results = try await self?.searchAlbums(query: query) ?? []
+                if !Task.isCancelled {
+                    await MainActor.run {
+                        self?.debouncedAlbumResults = results
+                        self?.isSearchingAlbums = false
+                        self?.searchError = nil
+                    }
+                }
+            } catch {
+                let errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                await MainActor.run {
+                    self?.debouncedAlbumResults = []
+                    self?.isSearchingAlbums = false
+                    self?.searchError = errorMessage
+                }
+            }
+        }
+    }
+    
+    func performArtistSearch(query: String) {
+        artistSearchTask?.cancel()
+        guard !query.isEmpty else { debouncedArtistResults = []; searchError = nil; return }
+        isSearchingArtists = true
+        searchError = nil
+        artistSearchTask = Task { [weak self] in
+            do {
+                let results = try await self?.searchArtists(query: query) ?? []
+                if !Task.isCancelled {
+                    await MainActor.run {
+                        self?.debouncedArtistResults = results
+                        self?.isSearchingArtists = false
+                        self?.searchError = nil
+                    }
+                }
+            } catch {
+                let errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                await MainActor.run {
+                    self?.debouncedArtistResults = []
+                    self?.isSearchingArtists = false
+                    self?.searchError = errorMessage
+                }
+            }
+        }
+    }
+    
+    // Create a new profile if one does not exist
+    func createProfile(name: String, bio: String, image: UIImage?) async {
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            guard let userId = try? await supabaseService.getCurrentUserId() else {
+                print("[ERROR] No authenticated user/session found. Cannot create profile.")
+                self.error = NSError(domain: "Profile", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
+                return
+            }
+            print("\n********** [DEBUG] Creating profile for userId: \(userId) **********\n")
+            var avatarUrl: String? = nil
+            if let image = image {
+                avatarUrl = try await supabaseService.uploadProfileImage(image)
+            }
+            let newProfile = Profile(
+                id: userId.uuidString,
+                username: name.replacingOccurrences(of: " ", with: "").lowercased(),
+                display_name: name,
+                avatar_url: avatarUrl,
+                bio: bio,
+                created_at: ISO8601DateFormatter().string(from: Date()),
+                theme_preference: nil,
+                notification_settings: nil,
+                privacy_settings: nil,
+                website_links: nil,
+                name: nil,
+                photo_url: nil,
+                provider: nil,
+                password: nil
+            )
+            print("Creating profile with: \(newProfile)")
+            try await supabaseService.createProfile(newProfile)
+            print("Created profile: \(newProfile)")
+            await fetchUserProfile()
+        } catch {
+            self.error = error
+            print("Error creating profile: \(error)")
         }
     }
 } 

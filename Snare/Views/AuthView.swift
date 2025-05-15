@@ -12,10 +12,8 @@ struct AuthView: View {
             if authViewModel.isAuthenticated {
                 // Show appropriate screen based on auth state
                 switch authViewModel.authState {
-                case .onboarding:
-                    MusicPlatformSelectionView()
-                case .connectingPlatform:
-                    PlatformConnectingView()
+                case .onboardingPlatform:
+                    MusicPlatformConnectView()
                 default:
                     // Main app content is handled by ContentView
                     EmptyView()
@@ -28,82 +26,69 @@ struct AuthView: View {
     }
     
     var loginSignupView: some View {
-        NavigationView {
-            ZStack {
-                // Background gradient
-                LinearGradient(gradient: Gradient(colors: [Color.purple.opacity(0.8), Color.blue.opacity(0.8)]), 
-                              startPoint: .top, 
-                              endPoint: .bottom)
-                    .ignoresSafeArea()
-                
-                VStack(spacing: 30) {
-                    // App logo
-                    Image(systemName: "music.note.list")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 100, height: 100)
-                        .foregroundColor(.white)
-                    
-                    // App name
-                    Text("Snare")
-                        .font(.system(size: 48, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
-                    
-                    Text("Catch the beat with friends")
-                        .font(.system(size: 16, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.8))
-                        .padding(.bottom, 20)
-                    
-                    // Auth form
-                    VStack(spacing: 20) {
-                        if isSignUp {
-                            TextField("Username", text: $username)
-                                .textFieldStyle(RoundedTextFieldStyle())
-                        }
-                        
-                        TextField("Email", text: $email)
+        ZStack {
+            Color.white.ignoresSafeArea()
+            VStack(spacing: 30) {
+                // App logo (add your logo to Assets as "logo_bw")
+                Image("logo_bw")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 180, height: 180)
+                // App name
+                Text("Snare")
+                    .font(.system(size: 48, weight: .bold, design: .serif))
+                    .foregroundColor(.black)
+                    .tracking(1.5)
+                Text("Catch the beat with friends")
+                    .font(.system(size: 16, weight: .medium, design: .rounded))
+                    .foregroundColor(.gray)
+                    .padding(.bottom, 20)
+                // Auth form
+                VStack(spacing: 20) {
+                    if isSignUp {
+                        TextField("Username", text: $username)
                             .textFieldStyle(RoundedTextFieldStyle())
-                            .disableAutocorrection(true)
-                            .autocapitalization(.none)
-                            .keyboardType(.emailAddress)
-                        
-                        SecureField("Password", text: $password)
-                            .textFieldStyle(RoundedTextFieldStyle())
+                            .foregroundColor(.black)
                     }
-                    .padding(.horizontal, 30)
-                    
-                    // Error message
-                    if let error = authViewModel.error {
-                        Text(error)
-                            .font(.caption)
-                            .foregroundColor(.red)
-                            .padding(.horizontal)
-                    }
-                    
-                    // Action button
-                    Button(action: performAuth) {
-                        Text(isSignUp ? "Sign Up" : "Log In")
-                            .font(.headline)
-                            .foregroundColor(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding()
-                            .background(Color.purple)
-                            .cornerRadius(10)
-                    }
-                    .padding(.horizontal, 30)
-                    .disabled(email.isEmpty || password.isEmpty || (isSignUp && username.isEmpty))
-                    
-                    // Toggle auth mode
-                    Button(action: { isSignUp.toggle() }) {
-                        Text(isSignUp ? "Already have an account? Log In" : "Don't have an account? Sign Up")
-                            .font(.callout)
-                            .foregroundColor(.white)
-                    }
-                    
-                    Spacer()
+                    TextField("Email", text: $email)
+                        .textFieldStyle(RoundedTextFieldStyle())
+                        .foregroundColor(.black)
+                        .disableAutocorrection(true)
+                        .autocapitalization(.none)
+                        .keyboardType(.emailAddress)
+                    SecureField("Password", text: $password)
+                        .textFieldStyle(RoundedTextFieldStyle())
+                        .foregroundColor(.black)
                 }
-                .padding(.top, 60)
+                .padding(.horizontal, 30)
+                // Error message
+                if let error = authViewModel.error {
+                    Text(error)
+                        .font(.caption)
+                        .foregroundColor(.red)
+                        .padding(.horizontal)
+                }
+                // Action button
+                Button(action: performAuth) {
+                    Text(isSignUp ? "Sign Up" : "Log In")
+                        .font(.headline)
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                        .background(Color.black)
+                        .cornerRadius(10)
+                }
+                .padding(.horizontal, 30)
+                .disabled(email.isEmpty || password.isEmpty || (isSignUp && username.isEmpty))
+                // Toggle auth mode
+                Button(action: { isSignUp.toggle() }) {
+                    Text(isSignUp ? "Already have an account? Log In" : "Don't have an account? Sign Up")
+                        .font(.callout)
+                        .foregroundColor(.black)
+                }
+                Spacer()
             }
+            .padding(.top, 60)
         }
     }
     
@@ -283,7 +268,7 @@ struct PlatformConnectingView: View {
                 // Cancel button
                 Button(action: {
                     authViewModel.isConnectingPlatform = false
-                    authViewModel.authState = .onboarding
+                    authViewModel.authState = .onboardingPlatform
                 }) {
                     Text("Cancel")
                         .font(.subheadline)
@@ -300,10 +285,10 @@ struct RoundedTextFieldStyle: TextFieldStyle {
     func _body(configuration: TextField<Self._Label>) -> some View {
         configuration
             .padding()
-            .background(Color.white.opacity(0.2))
+            .background(Color.gray.opacity(0.1))
             .cornerRadius(10)
-            .foregroundColor(.white)
-            .accentColor(.white)
+            .foregroundColor(.black)
+            .accentColor(.black)
     }
 }
 

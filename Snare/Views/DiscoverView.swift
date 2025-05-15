@@ -13,6 +13,11 @@ class DiscoverViewModel: ObservableObject {
     @Published var isLoading = false
     @Published var error: Error? = nil
     @Published var recentlyPlayed: [Song] = []
+    @Published var friendSearchText: String = ""
+    @Published var friendResults: [User] = []
+    @Published var isSearchingFriends = false
+    @Published var friendRequestStatus: [String: String] = [:] // 'none', 'requested', 'friends', 'loading'
+    @Published var friendRequestSuccessMessage: String? = nil
     
     private let appleMusicService = AppleMusicService.shared
     private let supabaseService = SupabaseService.shared
@@ -58,6 +63,39 @@ class DiscoverViewModel: ObservableObject {
             self.error = error
         }
     }
+    
+    func searchFriends(query: String) {
+        isSearchingFriends = true
+        Task {
+            friendResults = try await supabaseService.searchUsers(query: query)
+            // Optionally, fetch friend status for each result
+            for user in friendResults {
+                if let userUUID = UUID(uuidString: user.id),
+                   let status = try? await supabaseService.getFriendStatus(for: userUUID) {
+                    friendRequestStatus[user.id] = status
+                } else {
+                    friendRequestStatus[user.id] = "none"
+                }
+            }
+            isSearchingFriends = false
+        }
+    }
+    
+    func sendFriendRequest(for user: User) {
+        friendRequestStatus[user.id] = "loading"
+        Task {
+            do {
+                if let userUUID = UUID(uuidString: user.id) {
+                    try await supabaseService.sendFriendRequest(to: userUUID)
+                    friendRequestStatus[user.id] = "requested"
+                } else {
+                    friendRequestStatus[user.id] = "none"
+                }
+            } catch {
+                friendRequestStatus[user.id] = "none"
+            }
+        }
+    }
 }
 
 struct DiscoverView: View {
@@ -66,20 +104,7 @@ struct DiscoverView: View {
     var body: some View {
         NavigationView {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    if !viewModel.recentlyPlayed.isEmpty {
-                        RecommendationsSection(songs: viewModel.recentlyPlayed)
-                    }
-                    
-                    GenreSelector(selectedGenre: viewModel.selectedGenre) { genre in
-                        viewModel.selectGenre(genre)
-                    }
-                    
-                    if !viewModel.trendingSongs.isEmpty {
-                        TrendingSongsSection(songs: viewModel.trendingSongs)
-                    }
-                }
-                .padding()
+                content
             }
             .navigationTitle("Discover")
             .toolbar {
@@ -97,11 +122,157 @@ struct DiscoverView: View {
                 if viewModel.isLoading {
                     ProgressView()
                 }
+                if let message = viewModel.friendRequestSuccessMessage {
+                    VStack {
+                        Spacer()
+                        HStack {
+                            Spacer()
+                            Text(message)
+                                .padding()
+                                .background(Color.green.opacity(0.95))
+                                .foregroundColor(.white)
+                                .cornerRadius(12)
+                                .shadow(radius: 8)
+                            Spacer()
+                        }
+                        .padding(.bottom, 40)
+                    }
+                    .transition(.move(edge: .bottom))
+                    .onAppear {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                            withAnimation {
+                                viewModel.friendRequestSuccessMessage = nil
+                            }
+                        }
+                    }
+                }
             }
             .task {
                 await viewModel.refreshContent()
             }
         }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            friendSearchBar
+            friendResultsList
+            if !viewModel.recentlyPlayed.isEmpty {
+                RecommendationsSection(songs: viewModel.recentlyPlayed)
+            }
+            GenreSelector(selectedGenre: viewModel.selectedGenre) { genre in
+                viewModel.selectGenre(genre)
+            }
+            if !viewModel.trendingSongs.isEmpty {
+                TrendingSongsSection(songs: viewModel.trendingSongs)
+            }
+        }
+        .padding()
+    }
+
+    private var friendSearchBar: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Find Friends")
+                .font(.headline)
+            TextField("Search by username or name", text: $viewModel.friendSearchText)
+                .textFieldStyle(RoundedBorderTextFieldStyle())
+                .onChange(of: viewModel.friendSearchText) { newValue in
+                    viewModel.searchFriends(query: newValue)
+                }
+        }
+        .padding(.horizontal)
+    }
+
+    @ViewBuilder
+    private var friendResultsList: some View {
+        if !viewModel.friendSearchText.isEmpty {
+            if viewModel.isSearchingFriends {
+                ProgressView().padding()
+            } else if !viewModel.friendResults.isEmpty {
+                ForEach(viewModel.friendResults) { user in
+                    if let userUUID = UUID(uuidString: user.id) {
+                        NavigationLink(destination: FriendProfileView(userID: userUUID)) {
+                            FriendResultRow(user: user, status: viewModel.friendRequestStatus[user.id] ?? "none") {
+                                viewModel.sendFriendRequest(for: user)
+                            }
+                        }
+                        .padding(.horizontal)
+                    }
+                }
+            } else {
+                Text("No users found.")
+                    .foregroundColor(.gray)
+                    .padding(.horizontal)
+            }
+        }
+    }
+}
+
+struct FriendResultRow: View {
+    let user: User
+    let status: String
+    let onAddFriend: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if let url = URL(string: user.avatarUrl ?? "") {
+                AsyncImage(url: url) { image in
+                    image.resizable().aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    Color.gray
+                }
+                .frame(width: 44, height: 44)
+                .clipShape(Circle())
+            } else {
+                Image(systemName: "person.circle")
+                    .resizable()
+                    .frame(width: 44, height: 44)
+                    .foregroundColor(.gray)
+            }
+            VStack(alignment: .leading) {
+                Text(user.displayName ?? user.username)
+                    .font(.body)
+                Text("@\(user.username)")
+                    .font(.caption)
+                    .foregroundColor(.gray)
+            }
+            Spacer()
+            if status == "friends" {
+                Text("Friends")
+                    .font(.caption)
+                    .foregroundColor(.green)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.green.opacity(0.1))
+                    .cornerRadius(8)
+            } else if status == "requested" {
+                Text("Requested")
+                    .font(.caption)
+                    .foregroundColor(.orange)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.orange.opacity(0.1))
+                    .cornerRadius(8)
+            } else {
+                Button(action: onAddFriend) {
+                    if status == "loading" {
+                        ProgressView()
+                            .frame(width: 20, height: 20)
+                    } else {
+                        Text("Add Friend")
+                            .font(.caption)
+                            .foregroundColor(.blue)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Color.blue.opacity(0.1))
+                            .cornerRadius(8)
+                    }
+                }
+                .disabled(status == "loading")
+            }
+        }
+        .padding(.vertical, 4)
     }
 }
 

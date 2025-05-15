@@ -1,49 +1,48 @@
 import Foundation
 
 struct NotificationSettings: Codable {
-    var pushEnabled: Bool
-    var emailEnabled: Bool
-    var activityDigest: Bool
-    
-    enum CodingKeys: String, CodingKey {
-        case pushEnabled = "push_enabled"
-        case emailEnabled = "email_enabled"
-        case activityDigest = "activity_digest"
-    }
+    var likes: Bool?
+    var comments: Bool?
+    var messages: Bool?
+    var listening_activity: Bool?
 }
 
 struct PrivacySettings: Codable {
-    var profileVisibility: String // "public" or "private"
-    var showListeningActivity: Bool
-    var showFavorites: Bool
-    
-    enum CodingKeys: String, CodingKey {
-        case profileVisibility = "profile_visibility"
-        case showListeningActivity = "show_listening_activity"
-        case showFavorites = "show_favorites"
-    }
+    var show_stats: Bool?
+    var show_favorites: Bool?
+    var show_listening_activity: Bool?
 }
 
 struct Profile: Identifiable, Codable {
-    let id: UUID
-    var username: String
-    var displayName: String?
-    var avatarUrl: String?
+    let id: String
+    var username: String?
+    var display_name: String?
+    var avatar_url: String?
     var bio: String?
-    var themePreference: String?
-    var notificationSettings: NotificationSettings?
-    var privacySettings: PrivacySettings?
-    let createdAt: Date
-    
+    var created_at: String?
+    var theme_preference: String?
+    var notification_settings: NotificationSettings?
+    var privacy_settings: PrivacySettings?
+    var website_links: [String]?
+    var name: String?
+    var photo_url: String?
+    var provider: String?
+    var password: String?
+
     enum CodingKeys: String, CodingKey {
         case id
         case username
-        case displayName = "display_name"
-        case avatarUrl = "avatar_url"
+        case display_name
+        case avatar_url
         case bio
-        case themePreference = "theme_preference"
-        case notificationSettings = "notification_settings"
-        case privacySettings = "privacy_settings"
-        case createdAt = "created_at"
+        case created_at
+        case theme_preference
+        case notification_settings
+        case privacy_settings
+        case website_links
+        case name
+        case photo_url
+        case provider
+        case password
     }
 } 

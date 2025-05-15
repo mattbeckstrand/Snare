@@ -8,10 +8,10 @@ enum ListeningSource: String, Codable {
 }
 
 struct ListeningHistory: Identifiable, Codable {
-    let id: UUID
-    let userId: UUID
-    let songId: UUID
-    let platformId: UUID?
+    let id: String
+    let userId: String
+    let songId: String
+    let platformId: String?
     let timestamp: Date
     let durationSeconds: Int?
     let source: ListeningSource

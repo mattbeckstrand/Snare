@@ -98,109 +98,104 @@ struct HomeView: View {
     @State private var showMyActivitySheet = false
     @State private var includeMyActivity = true
     @State private var showingAuthAlert = false
+    @State private var showProfileEdit = false
     
     var body: some View {
         NavigationView {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    // Apple Music Authorization Section
-                    if viewModel.appleMusicAuthStatus != .authorized {
-                        Section {
-                            Button(action: {
-                                Task {
-                                    await viewModel.requestAppleMusicAuth()
-                                }
-                            }) {
-                                HStack {
-                                    Image(systemName: "music.note")
-                                    Text("Connect Apple Music")
-                                }
-                                .frame(maxWidth: .infinity)
-                                .padding()
-                                .background(Color.purple.opacity(0.1))
-                                .cornerRadius(12)
-                            }
-                            .padding(.horizontal)
+                content
+            }
+        }
+    }
+    
+    @ViewBuilder
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            // Apple Music Authorization Section
+            if viewModel.appleMusicAuthStatus != .authorized {
+                Section {
+                    Button(action: {
+                        Task {
+                            await viewModel.requestAppleMusicAuth()
                         }
-                    }
-                    
-                    // Recently Played Section
-                    Section(header: Text("Recently Played").font(.headline).padding(.leading)) {
-                        if viewModel.isLoading {
-                            ProgressView()
-                                .frame(maxWidth: .infinity)
-                                .padding()
-                        } else if let error = viewModel.error {
-                            VStack {
-                                Text(error)
-                                    .foregroundColor(.red)
-                                    .padding()
-                                Button("Try Again") {
-                                    Task {
-                                        await viewModel.fetchRecentlyPlayed()
-                                    }
-                                }
-                            }
-                        } else if !viewModel.recentlyPlayed.isEmpty {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                LazyHStack(spacing: 16) {
-                                    ForEach(viewModel.recentlyPlayed) { song in
-                                        SongCard(song: song)
-                                            .padding(.vertical, 8)
-                                    }
-                                }
-                                .padding(.horizontal)
-                            }
-                        } else if viewModel.appleMusicAuthStatus == .authorized {
-                            Text("No recently played songs")
-                                .foregroundColor(.secondary)
-                                .padding()
+                    }) {
+                        HStack {
+                            Image(systemName: "music.note")
+                            Text("Connect Apple Music")
                         }
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                        .background(Color.purple.opacity(0.1))
+                        .cornerRadius(12)
                     }
-                    // My Recent Activity Section
-                    if includeMyActivity, let myActivity = viewModel.friendsActivity.filter({ $0.userId.uuidString == viewModel.currentUserID }) as [ListeningHistory]? {
-                        if !myActivity.isEmpty {
-                            Section(header: Text("Your Recent Activity").font(.headline).padding(.leading)) {
-                                Button(action: { showMyActivitySheet = true }) {
-                                    HStack {
-                                        Image(systemName: "music.note.list")
-                                        Text("See All My Activity")
-                                            .fontWeight(.medium)
-                                    }
-                                    .padding(.vertical, 10)
-                                    .frame(maxWidth: .infinity)
-                                    .background(Color.purple.opacity(0.1))
-                                    .cornerRadius(12)
-                                }
-                                .padding(.horizontal)
-                                // Show a preview of the most recent 3
-                                ForEach(myActivity.prefix(3)) { activity in
-                                    HomeFeedActivityRow(activity: activity)
-                                }
+                    .padding(.horizontal)
+                }
+            }
+            
+            // Recently Played Section
+            Section(header: Text("Recently Played").font(.headline).padding(.leading)) {
+                if viewModel.isLoading {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                } else if let error = viewModel.error {
+                    VStack {
+                        Text(error)
+                            .foregroundColor(.red)
+                            .padding()
+                        Button("Try Again") {
+                            Task {
+                                await viewModel.fetchRecentlyPlayed()
                             }
                         }
                     }
-                    // Friends + My Activity Feed
-                    Section(header: Text("Friends' Activity").font(.headline).padding(.leading)) {
-                        ForEach(viewModel.friendsActivity.sorted(by: { $0.timestamp > $1.timestamp })) { activity in
+                } else if !viewModel.recentlyPlayed.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(spacing: 16) {
+                            ForEach(viewModel.recentlyPlayed) { song in
+                                SongCard(song: song)
+                                    .padding(.vertical, 8)
+                            }
+                        }
+                        .padding(.horizontal)
+                    }
+                } else if viewModel.appleMusicAuthStatus == .authorized {
+                    Text("No recently played songs")
+                        .foregroundColor(.secondary)
+                        .padding()
+                }
+            }
+            // My Recent Activity Section
+            if includeMyActivity, let myActivity = viewModel.friendsActivity.filter({ $0.userId == viewModel.currentUserID }) as [ListeningHistory]? {
+                if !myActivity.isEmpty {
+                    Section(header: Text("Your Recent Activity").font(.headline).padding(.leading)) {
+                        Button(action: { showMyActivitySheet = true }) {
+                            HStack {
+                                Image(systemName: "music.note.list")
+                                Text("See All My Activity")
+                                    .fontWeight(.medium)
+                            }
+                            .padding(.vertical, 10)
+                            .frame(maxWidth: .infinity)
+                            .background(Color.purple.opacity(0.1))
+                            .cornerRadius(12)
+                        }
+                        .padding(.horizontal)
+                        // Show a preview of the most recent 3
+                        ForEach(myActivity.prefix(3)) { activity in
                             HomeFeedActivityRow(activity: activity)
                         }
                     }
                 }
-                .padding(.top)
             }
-            .navigationTitle("Home")
-            .sheet(isPresented: $showMyActivitySheet) {
-                ActivityListView(activities: viewModel.friendsActivity.filter { $0.userId.uuidString == viewModel.currentUserID })
-            }
-            .refreshable {
-                await viewModel.fetchRecentlyPlayed()
+            // Friends + My Activity Feed
+            Section(header: Text("Friends' Activity").font(.headline).padding(.leading)) {
+                ForEach(viewModel.friendsActivity.sorted(by: { $0.timestamp > $1.timestamp })) { activity in
+                    HomeFeedActivityRow(activity: activity)
+                }
             }
         }
-        .task {
-            await viewModel.fetchFriendsActivity()
-            await viewModel.fetchRecentlyPlayed()
-        }
+        .padding(.top)
     }
 }
 
@@ -224,7 +219,7 @@ struct HomeFeedActivityRow: View {
                 Text(activity.song?.artist ?? "Unknown Artist")
                     .font(.subheadline)
                     .foregroundColor(.secondary)
-                Text("by \(activity.user?.displayName ?? activity.userId.uuidString) • \(activity.timestamp.formatted())")
+                Text("by \(activity.user?.displayName ?? activity.userId) • \(activity.timestamp.formatted())")
                     .font(.caption)
                     .foregroundColor(.gray)
             }
@@ -345,7 +340,26 @@ struct FriendActivityCard: View {
             // Header with user info
             HStack(spacing: 12) {
                 // User avatar with navigation to profile
-                NavigationLink(destination: FriendProfileView(userID: activity.userId)) {
+                if let userUUID = UUID(uuidString: activity.userId) {
+                    NavigationLink(destination: FriendProfileView(userID: userUUID)) {
+                        if let avatarUrl = activity.user?.avatarUrl, let url = URL(string: avatarUrl) {
+                            AsyncImage(url: url) { image in
+                                image
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fill)
+                            } placeholder: {
+                                Color.gray
+                            }
+                            .frame(width: 38, height: 38)
+                            .clipShape(Circle())
+                        } else {
+                            Image(systemName: "person.circle.fill")
+                                .resizable()
+                                .frame(width: 38, height: 38)
+                                .foregroundColor(.gray)
+                        }
+                    }
+                } else {
                     if let avatarUrl = activity.user?.avatarUrl, let url = URL(string: avatarUrl) {
                         AsyncImage(url: url) { image in
                             image
@@ -365,7 +379,19 @@ struct FriendActivityCard: View {
                 }
                 
                 // Username and timestamp with navigation to profile
-                NavigationLink(destination: FriendProfileView(userID: activity.userId)) {
+                if let userUUID = UUID(uuidString: activity.userId) {
+                    NavigationLink(destination: FriendProfileView(userID: userUUID)) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(activity.user?.username ?? "Unknown User")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundColor(.primary)
+                            
+                            Text(timeAgo(from: activity.timestamp))
+                                .font(.system(size: 13))
+                                .foregroundColor(.gray)
+                        }
+                    }
+                } else {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(activity.user?.username ?? "Unknown User")
                             .font(.system(size: 15, weight: .semibold))

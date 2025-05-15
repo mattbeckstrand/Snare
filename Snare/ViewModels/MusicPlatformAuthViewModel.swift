@@ -82,4 +82,52 @@ class MusicPlatformAuthViewModel: ObservableObject {
         appleMusicService.revokeAuthorization()
         isAppleMusicAuthorized = false
     }
+    
+    // New: Async OAuth sign-in for Apple Music
+    func signInWithAppleMusic() async throws {
+        do {
+            try await appleMusicService.requestAuthorization()
+            let status = await appleMusicService.getCurrentAuthStatus()
+            await MainActor.run {
+                self.isAppleMusicAuthorized = status == .authorized
+            }
+            if status != .authorized {
+                throw NSError(domain: "MusicPlatformAuth", code: 401, userInfo: [NSLocalizedDescriptionKey: "Apple Music authorization failed. Please check your settings and try again."])
+            }
+        } catch {
+            await MainActor.run {
+                self.isAppleMusicAuthorized = false
+                self.error = "Apple Music authorization failed: \(error.localizedDescription)"
+            }
+            throw error
+        }
+    }
+
+    // New: Async OAuth sign-in for Spotify
+    func signInWithSpotify() async throws {
+        // Start the Spotify OAuth flow by opening the login page
+        spotifyService.authorize()
+        // The rest of the flow (handling the callback and exchanging the code for tokens)
+        // should be handled in your app's URL handler (e.g., onOpenURL in SwiftUI or AppDelegate)
+        // This method only initiates the flow and does not complete the authorization.
+    }
+    
+    // Async version for Swift Concurrency
+    func connectAppleMusicAsync() async {
+        do {
+            try await self.appleMusicService.requestAuthorization()
+            let status = await self.appleMusicService.getCurrentAuthStatus()
+            await MainActor.run {
+                self.isAppleMusicAuthorized = status == .authorized
+                if status != .authorized {
+                    self.error = "Apple Music authorization failed. Please check your settings and try again."
+                }
+            }
+        } catch {
+            await MainActor.run {
+                self.error = "Apple Music authorization failed: \(error.localizedDescription)"
+                self.isAppleMusicAuthorized = false
+            }
+        }
+    }
 } 

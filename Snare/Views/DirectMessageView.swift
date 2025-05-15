@@ -399,14 +399,4 @@ struct MessageBubble: View {
     }
 }
 
-#Preview {
-    DirectMessageView(otherUser: User(
-        id: UUID(),
-        username: "taylor_swift",
-        displayName: "Taylor Swift",
-        avatarUrl: nil,
-        bio: "Singer-songwriter",
-        primaryMusicPlatformID: nil,
-        createdAt: Date()
-    ))
-} 
+

@@ -91,12 +91,16 @@ struct SearchView: View {
                     .cornerRadius(10)
                     .padding(.horizontal)
                     
+                    // Error message
+                    if let error = viewModel.error {
+                        Text(error.localizedDescription)
+                            .foregroundColor(.red)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal)
+                    }
+                    
                     if viewModel.isLoading {
                         ProgressView()
-                            .padding()
-                    } else if let error = viewModel.error {
-                        Text("Error: \(error.localizedDescription)")
-                            .foregroundColor(.red)
                             .padding()
                     } else if viewModel.searchResults.isEmpty && !searchText.isEmpty {
                         Text("No results found")

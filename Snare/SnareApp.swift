@@ -8,33 +8,16 @@
 import SwiftUI
 import UIKit
 import MusicKit
+import Supabase
+import PhotosUI
 
 @main
 struct SnareApp: App {
-    @StateObject private var authViewModel = AuthViewModel()
-    @StateObject private var appConfig = AppConfig.shared
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
-    
-    init() {
-        // Request Apple Music authorization when app starts
-        Task {
-            do {
-                let _ = try await AppleMusicAuthService.shared.requestAuthorization()
-            } catch {
-                print("Apple Music authorization failed: \(error)")
-            }
-        }
-    }
     
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                .environmentObject(authViewModel)
-                .environmentObject(appConfig)
-                .onOpenURL { url in
-                    // Handle OAuth callback
-                    authViewModel.handleOAuthCallback(url: url)
-                }
+            RootView()
         }
     }
 }
@@ -51,5 +34,179 @@ class AppDelegate: NSObject, UIApplicationDelegate {
             return true
         }
         return false
+    }
+}
+
+// Add an enum to track onboarding step
+enum OnboardingStep {
+    case selectProvider
+    case createProfile(provider: MusicProvider, providerUserID: String)
+    case complete
+}
+
+// Enum for music provider
+enum MusicProvider {
+    case appleMusic
+    case spotify
+}
+
+struct RootOnboardingView: View {
+    @State private var onboardingStep: OnboardingStep = .selectProvider
+    @State private var providerUserID: String = ""
+    @State private var selectedProvider: MusicProvider? = nil
+    @State private var profileCreated = false
+    
+    var body: some View {
+        switch onboardingStep {
+        case .selectProvider:
+            MusicProviderSelectionView(onProviderConnected: { provider, userID in
+                self.selectedProvider = provider
+                self.providerUserID = userID
+                self.onboardingStep = .createProfile(provider: provider, providerUserID: userID)
+            })
+        case .createProfile(let provider, let userID):
+            ProfileCreationView()
+        case .complete:
+            ContentView()
+        }
+    }
+}
+
+// Update MusicProviderSelectionView to accept a callback
+struct MusicProviderSelectionView: View {
+    var onProviderConnected: (MusicProvider, String) -> Void
+    @State private var isLoading = false
+    @State private var error: String?
+    let supabase = SupabaseClient(supabaseURL: URL(string: AppConfig.shared.supabaseUrl)!, supabaseKey: AppConfig.shared.supabaseAnonKey)
+    let redirectURL = URL(string: "snare://callback")!
+    var body: some View {
+        VStack(spacing: 32) {
+            Spacer()
+            Text("Choose your music provider")
+                .font(.largeTitle)
+                .fontWeight(.bold)
+            Text("Sign in with your preferred music service to get started.")
+                .font(.title3)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal)
+            Button(action: {
+                Task {
+                    isLoading = true
+                    error = nil
+                    do {
+                        // Only request Apple Music authorization, do not fetch user token
+                        try await AppleMusicAuthService.shared.requestAuthorization()
+                        let status = await AppleMusicAuthService.shared.getCurrentAuthStatus()
+                        if status == .authorized {
+                            onProviderConnected(.appleMusic, "") // Proceed to profile creation
+                        } else {
+                            self.error = "Apple Music permission denied. Please enable access in Settings."
+                        }
+                    } catch {
+                        print("Apple Music authorization error:", error)
+                        self.error = error.localizedDescription
+                    }
+                    isLoading = false
+                }
+            }) {
+                HStack {
+                    Image(systemName: "applelogo")
+                    Text("Continue with Apple Music")
+                        .fontWeight(.semibold)
+                }
+                .frame(maxWidth: .infinity)
+                .padding()
+                .background(Color.purple.opacity(0.2))
+                .foregroundColor(.purple)
+                .cornerRadius(12)
+            }
+            .padding(.horizontal)
+            .disabled(isLoading)
+            Button(action: {
+                Task {
+                    isLoading = true
+                    error = nil
+                    do {
+                        // Spotify: Start OAuth, then fetch user ID from token
+                        print("Supabase Spotify OAuth full call: supabase.auth.signInWithOAuth(provider: .spotify, redirectTo: \(redirectURL))")
+                        let session = try await supabase.auth.signInWithOAuth(provider: .spotify, redirectTo: redirectURL)
+                        // Fetch Spotify user ID from session.user.id
+                        onProviderConnected(.spotify, session.user.id.uuidString)
+                    } catch {
+                        self.error = error.localizedDescription
+                    }
+                    isLoading = false
+                }
+            }) {
+                HStack {
+                    Image(systemName: "music.note")
+                    Text("Continue with Spotify")
+                        .fontWeight(.semibold)
+                }
+                .frame(maxWidth: .infinity)
+                .padding()
+                .background(Color.green.opacity(0.2))
+                .foregroundColor(.green)
+                .cornerRadius(12)
+            }
+            .padding(.horizontal)
+            .disabled(isLoading)
+            if isLoading {
+                ProgressView("Connecting...")
+                    .padding()
+            }
+            if let error = error {
+                Text(error)
+                    .foregroundColor(.red)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal)
+            }
+            Spacer()
+        }
+    }
+}
+
+struct EmailAuthView: View {
+    @Binding var isAuthenticated: Bool
+    @State private var email = ""
+    @State private var password = ""
+    @State private var error: String?
+    let supabase = SupabaseClient(supabaseURL: URL(string: AppConfig.shared.supabaseUrl)!, supabaseKey: AppConfig.shared.supabaseAnonKey)
+    var body: some View {
+        VStack(spacing: 24) {
+            Text("Sign Up or Sign In")
+                .font(.title)
+                .fontWeight(.bold)
+            TextField("Email", text: $email)
+                .autocapitalization(.none)
+                .textFieldStyle(RoundedBorderTextFieldStyle())
+            SecureField("Password", text: $password)
+                .textFieldStyle(RoundedBorderTextFieldStyle())
+            Button("Sign Up") {
+                Task {
+                    do {
+                        _ = try await supabase.auth.signUp(email: email, password: password)
+                        isAuthenticated = true
+                    } catch {
+                        self.error = error.localizedDescription
+                    }
+                }
+            }
+            Button("Sign In") {
+                Task {
+                    do {
+                        _ = try await supabase.auth.signIn(email: email, password: password)
+                        isAuthenticated = true
+                    } catch {
+                        self.error = error.localizedDescription
+                    }
+                }
+            }
+            if let error = error {
+                Text(error).foregroundColor(.red)
+            }
+        }
+        .padding()
     }
 }

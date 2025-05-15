@@ -118,6 +118,75 @@ final class SpotifyService {
         }
     }
     
+    // MARK: - Search Stubs for ProfileViewModel
+    func searchSongs(query: String, limit: Int = 25) async throws -> [Song] {
+        guard let accessToken = await authService.getAccessToken() else {
+            throw SpotifyError.notAuthorized
+        }
+        var components = URLComponents(string: "https://api.spotify.com/v1/search")!
+        components.queryItems = [
+            URLQueryItem(name: "q", value: query),
+            URLQueryItem(name: "type", value: "track"),
+            URLQueryItem(name: "limit", value: String(limit))
+        ]
+        guard let url = components.url else {
+            throw SpotifyError.apiError("Invalid URL")
+        }
+        var request = URLRequest(url: url)
+        request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        let (data, _) = try await URLSession.shared.data(for: request)
+        let response = try JSONDecoder().decode(SpotifySearchResponse.self, from: data)
+        return response.tracks.items.map { convertToAppSong($0) }
+    }
+
+    func searchAlbums(query: String, limit: Int = 25) async throws -> [Album] {
+        guard let accessToken = await authService.getAccessToken() else {
+            throw SpotifyError.notAuthorized
+        }
+        var components = URLComponents(string: "https://api.spotify.com/v1/search")!
+        components.queryItems = [
+            URLQueryItem(name: "q", value: query),
+            URLQueryItem(name: "type", value: "album"),
+            URLQueryItem(name: "limit", value: String(limit))
+        ]
+        guard let url = components.url else {
+            throw SpotifyError.apiError("Invalid URL")
+        }
+        var request = URLRequest(url: url)
+        request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        let (data, _) = try await URLSession.shared.data(for: request)
+        let response = try JSONDecoder().decode(SpotifyAlbumSearchResponse.self, from: data)
+        return response.albums.items.map { convertToAppAlbum($0) }
+    }
+
+    func searchArtists(query: String, limit: Int = 25) async throws -> [String] {
+        guard let accessToken = await authService.getAccessToken() else {
+            throw SpotifyError.notAuthorized
+        }
+        var components = URLComponents(string: "https://api.spotify.com/v1/search")!
+        components.queryItems = [
+            URLQueryItem(name: "q", value: query),
+            URLQueryItem(name: "type", value: "artist"),
+            URLQueryItem(name: "limit", value: String(limit))
+        ]
+        guard let url = components.url else {
+            throw SpotifyError.apiError("Invalid URL")
+        }
+        var request = URLRequest(url: url)
+        request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        let (data, _) = try await URLSession.shared.data(for: request)
+        let response = try JSONDecoder().decode(SpotifyArtistSearchResponse.self, from: data)
+        return response.artists.items.map { $0.name }
+    }
+    
+    // MARK: - Playback
+    /// Start playing a song (stub for now)
+    func playSong(_ song: Song) async throws {
+        // TODO: Implement actual Spotify playback logic
+        // For now, just store as recently played
+        await ListeningHistoryService.shared.storeRecentlyPlayed(song, source: .spotify)
+    }
+    
     // MARK: - Helpers
     
     private func convertToAppSong(_ track: SpotifyTrackObject) -> Song {
@@ -137,6 +206,23 @@ final class SpotifyService {
             externalUrls: nil
         )
     }
+
+    private func convertToAppAlbum(_ album: SpotifyAlbumObject) -> Album {
+        Album(
+            id: UUID(),
+            title: album.name,
+            artist: "", // SpotifyAlbumObject has no 'artists' property
+            artworkUrl: album.images.first?.url ?? "",
+            releaseDate: nil,
+            totalTracks: nil,
+            genres: nil,
+            createdAt: Date(),
+            appleMusicId: nil,
+            spotifyId: album.id,
+            previewUrl: nil,
+            externalUrls: ["spotify": "https://open.spotify.com/album/\(album.id)"]
+        )
+    }
     
     // MARK: - Response Types
     
@@ -153,5 +239,13 @@ final class SpotifyService {
     
     struct SpotifyRecommendationsResponse: Codable {
         let tracks: [SpotifyTrackObject]
+    }
+
+    struct SpotifyAlbumSearchResponse: Codable {
+        let albums: SpotifyPagingObject<SpotifyAlbumObject>
+    }
+
+    struct SpotifyArtistSearchResponse: Codable {
+        let artists: SpotifyPagingObject<SpotifyArtistObject>
     }
 } 
