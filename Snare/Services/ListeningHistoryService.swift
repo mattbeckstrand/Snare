@@ -162,6 +162,11 @@ final class ListeningHistoryService {
     
     // Store a song as recently played
     func storeRecentlyPlayed(_ song: Song, source: String, positionInList: Int? = nil, fetchTimestamp: Date? = nil) async {
+        // Only count plays longer than 15 seconds
+        if song.duration < 15 {
+            print("[ListeningHistoryService] Skipping \(song.title) because duration is less than 15 seconds (\(song.duration))")
+            return
+        }
         print("[ListeningHistoryService] About to process song: \(song.title) (\(song.artist)), playedAt: \(String(describing: song.playedAt)), id: \(song.id), spotifyId: \(String(describing: song.spotifyId)), appleMusicId: \(String(describing: song.appleMusicId))")
         do {
             // First verify the song exists in the songs table
