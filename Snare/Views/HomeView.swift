@@ -10,6 +10,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     @Published var friendsActivity: [ListeningHistory] = []
     @Published var recentlyPlayed: [Song] = []
     @Published var isLoading = false
+    @Published var isRefreshing = false
     @Published var error: String?
     @Published var appleMusicAuthStatus: AppleMusicAuthStatus = .notDetermined
     @Published var isSyncing = false
@@ -18,9 +19,25 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     private let appleMusicService = AppleMusicService.shared
     private var cancellables = Set<AnyCancellable>()
     
+    private let recentlyPlayedKey = "recentlyPlayedCache"
+    
     init() {
+        loadRecentlyPlayedCache()
         Task {
             await checkAppleMusicAuthStatus()
+        }
+    }
+    
+    func loadRecentlyPlayedCache() {
+        if let data = UserDefaults.standard.data(forKey: recentlyPlayedKey),
+           let songs = try? JSONDecoder().decode([Song].self, from: data) {
+            self.recentlyPlayed = songs
+        }
+    }
+    
+    func saveRecentlyPlayedCache(_ songs: [Song]) {
+        if let data = try? JSONEncoder().encode(songs) {
+            UserDefaults.standard.set(data, forKey: recentlyPlayedKey)
         }
     }
     
@@ -31,14 +48,29 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     func checkAppleMusicAuthStatus() async {
         appleMusicAuthStatus = await appleMusicService.authService.getCurrentAuthStatus()
         if appleMusicAuthStatus == .authorized {
-            await fetchRecentlyPlayed()
+            await refreshRecentlyPlayedInBackground()
+        }
+    }
+    
+    func refreshRecentlyPlayedInBackground() async {
+        isRefreshing = true
+        do {
+            let songs = try await appleMusicService.getRecentlyPlayed(limit: 20)
+            await MainActor.run {
+                self.recentlyPlayed = songs
+                self.saveRecentlyPlayedCache(songs)
+                self.isRefreshing = false
+            }
+        } catch {
+            await MainActor.run {
+                self.isRefreshing = false
+            }
         }
     }
     
     func fetchFriendsActivity() async {
         isLoading = true
         error = nil
-        
         do {
             let historyEntries = try await supabaseService.fetchFriendsListeningActivityAsync()
             await MainActor.run {
@@ -69,22 +101,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         }
     }
     
-    func fetchRecentlyPlayed() async {
-        isLoading = true
-        error = nil
-        do {
-            recentlyPlayed = try await appleMusicService.getRecentlyPlayed(limit: 20)
-            // Store each song in listening_history
-            for song in recentlyPlayed {
-                await ListeningHistoryService.shared.storeRecentlyPlayed(song, source: "apple_music")
-            }
-            isLoading = false
-        } catch {
-            self.error = error.localizedDescription
-            isLoading = false
-        }
-    }
-    
     func fetchRecentlyPlayedSpotify() async {
         isLoading = true
         error = nil
@@ -107,7 +123,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         do {
             try await appleMusicService.authService.requestAuthorization()
             appleMusicAuthStatus = .authorized
-            await fetchRecentlyPlayed()
+            await refreshRecentlyPlayedInBackground()
         } catch {
             self.error = error.localizedDescription
             appleMusicAuthStatus = .notAuthorized
@@ -117,7 +133,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     func refreshAll() async {
         isSyncing = true
         await fetchFriendsActivity()
-        await fetchRecentlyPlayed()
+        await refreshRecentlyPlayedInBackground()
         isSyncing = false
     }
 }
@@ -143,51 +159,22 @@ struct HomeView: View {
                     await viewModel.checkAppleMusicAuthStatus()
                 }
             }
+            .refreshable {
+                await viewModel.refreshAll()
+            }
         }
     }
     
     @ViewBuilder
     private var content: some View {
         VStack(alignment: .leading, spacing: 24) {
-            // Apple Music Authorization Section
-            if viewModel.appleMusicAuthStatus != .authorized {
-                Section {
-                    Button(action: {
-                        Task {
-                            await viewModel.requestAppleMusicAuth()
-                        }
-                    }) {
-                        HStack {
-                            Image(systemName: "music.note")
-                            Text("Connect Apple Music")
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                        .background(Color.purple.opacity(0.1))
-                        .cornerRadius(12)
-                    }
-                    .padding(.horizontal)
-                }
-            }
-            
             // Recently Played Section
             Section(header: Text("Recently Played").font(.headline).padding(.leading)) {
-                if viewModel.isLoading {
+                if viewModel.recentlyPlayed.isEmpty {
                     ProgressView()
                         .frame(maxWidth: .infinity)
                         .padding()
-                } else if let error = viewModel.error {
-                    VStack {
-                        Text(error)
-                            .foregroundColor(.red)
-                            .padding()
-                        Button("Try Again") {
-                            Task {
-                                await viewModel.fetchRecentlyPlayed()
-                            }
-                        }
-                    }
-                } else if !viewModel.recentlyPlayed.isEmpty {
+                } else {
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(spacing: 16) {
                             ForEach(viewModel.recentlyPlayed) { song in
@@ -197,36 +184,16 @@ struct HomeView: View {
                         }
                         .padding(.horizontal)
                     }
-                } else if viewModel.appleMusicAuthStatus == .authorized {
-                    Text("No recently played songs")
-                        .foregroundColor(.secondary)
-                        .padding()
-                }
-            }
-            // My Recent Activity Section
-            if includeMyActivity, let myActivity = viewModel.friendsActivity.filter({ $0.userId == viewModel.currentUserID }) as [ListeningHistory]? {
-                if !myActivity.isEmpty {
-                    Section(header: Text("Your Recent Activity").font(.headline).padding(.leading)) {
-                        Button(action: { showMyActivitySheet = true }) {
-                            HStack {
-                                Image(systemName: "music.note.list")
-                                Text("See All My Activity")
-                                    .fontWeight(.medium)
-                            }
-                            .padding(.vertical, 10)
-                            .frame(maxWidth: .infinity)
-                            .background(Color.purple.opacity(0.1))
-                            .cornerRadius(12)
-                        }
-                        .padding(.horizontal)
-                        // Show a preview of the most recent 3
-                        ForEach(myActivity.prefix(3)) { activity in
-                            HomeFeedActivityRow(activity: activity)
+                    if viewModel.isRefreshing {
+                        HStack {
+                            Spacer()
+                            ProgressView().scaleEffect(0.7)
+                            Spacer()
                         }
                     }
                 }
             }
-            // Friends + My Activity Feed
+            // Friends' Activity Section
             Section(header: Text("Friends' Activity").font(.headline).padding(.leading)) {
                 ForEach(viewModel.friendsActivity.sorted(by: { $0.timestamp > $1.timestamp })) { activity in
                     HomeFeedActivityRow(activity: activity)
