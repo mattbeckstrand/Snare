@@ -19,42 +19,42 @@ struct ProfileCreationView: View {
     var body: some View {
         ZStack {
             Color.white.ignoresSafeArea()
-            ScrollView {
+        ScrollView {
                 VStack(spacing: 28) {
-                    Text("Create your profile!")
+                Text("Create your profile!")
                         .font(.system(size: 32, weight: .bold, design: .serif))
                         .foregroundColor(.black)
-                        .padding(.top, 40)
-                    PhotosPicker(selection: $selectedPhoto, matching: .images) {
-                        if let image = profileImage {
-                            Image(uiImage: image)
-                                .resizable()
+                    .padding(.top, 40)
+                PhotosPicker(selection: $selectedPhoto, matching: .images) {
+                    if let image = profileImage {
+                        Image(uiImage: image)
+                            .resizable()
                                 .aspectRatio(contentMode: .fill)
                                 .frame(width: 100, height: 100)
-                                .clipShape(Circle())
+                            .clipShape(Circle())
                                 .overlay(Circle().stroke(Color.black, lineWidth: 2))
-                        } else {
+                    } else {
                             Circle()
                                 .fill(Color(white: 0.95))
                                 .frame(width: 100, height: 100)
                                 .overlay(
-                                    Image(systemName: "person.crop.circle")
-                                        .resizable()
+                        Image(systemName: "person.crop.circle")
+                            .resizable()
                                         .scaledToFit()
-                                        .frame(width: 80, height: 80)
+                            .frame(width: 80, height: 80)
                                         .foregroundColor(.black.opacity(0.15))
                                 )
-                        }
                     }
-                    .onChange(of: selectedPhoto) { newItem in
-                        if let newItem = newItem {
-                            Task {
-                                if let data = try? await newItem.loadTransferable(type: Data.self), let uiImage = UIImage(data: data) {
-                                    profileImage = uiImage
-                                }
+                }
+                .onChange(of: selectedPhoto) { newItem in
+                    if let newItem = newItem {
+                        Task {
+                            if let data = try? await newItem.loadTransferable(type: Data.self), let uiImage = UIImage(data: data) {
+                                profileImage = uiImage
                             }
                         }
                     }
+                }
                     VStack(alignment: .leading, spacing: 4) {
                         TextField("Username", text: $username)
                             .autocapitalization(.none)
@@ -80,13 +80,13 @@ struct ProfileCreationView: View {
                                 .foregroundColor(.red)
                         }
                     }
-                    TextField("Display Name", text: $displayName)
+                TextField("Display Name", text: $displayName)
                         .padding()
                         .background(Color(white: 0.97))
                         .cornerRadius(12)
                         .foregroundColor(.black)
                         .font(.system(size: 18, weight: .medium, design: .rounded))
-                    TextField("Bio", text: $bio)
+                TextField("Bio", text: $bio)
                         .padding()
                         .background(Color(white: 0.97))
                         .cornerRadius(12)
@@ -120,28 +120,28 @@ struct ProfileCreationView: View {
                             .foregroundColor(.black)
                         }
                     }
-                    if let error = error {
-                        Text(error)
-                            .foregroundColor(.red)
+                if let error = error {
+                    Text(error)
+                        .foregroundColor(.red)
                             .font(.callout)
                             .multilineTextAlignment(.center)
-                    }
-                    Button(action: saveProfile) {
-                        if isSaving {
-                            ProgressView()
-                        } else {
-                            Text("Save")
+                }
+                Button(action: saveProfile) {
+                    if isSaving {
+                        ProgressView()
+                    } else {
+                        Text("Save")
                                 .font(.headline)
                                 .foregroundColor(.white)
-                                .frame(maxWidth: .infinity)
-                                .padding()
+                            .frame(maxWidth: .infinity)
+                            .padding()
                                 .background(displayName.isEmpty || !isUsernameValid(username) || !isUsernameUnique ? Color.gray : Color.black)
                                 .cornerRadius(12)
-                        }
                     }
-                    .disabled(displayName.isEmpty || isSaving || !isUsernameValid(username) || !isUsernameUnique)
-                    Spacer()
                 }
+                    .disabled(displayName.isEmpty || isSaving || !isUsernameValid(username) || !isUsernameUnique)
+                Spacer()
+            }
                 .padding(.horizontal, 28)
                 .padding(.bottom, 40)
             }

@@ -549,8 +549,8 @@ struct ProfileView: View {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 18))
                         .foregroundColor(.black)
-                }
-                .padding()
+            }
+            .padding()
                 .background(Color.white)
                 .cornerRadius(12)
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.black, lineWidth: 1))
@@ -758,6 +758,10 @@ struct MusicHistoryView: View {
             } else if let error = viewModel.error {
                 Text(error).foregroundColor(.red).padding()
             }
+            Button("Refresh") {
+                viewModel.loadStats(userId: authViewModel.user?.id, interval: selectedInterval)
+            }
+            .padding(.bottom, 8)
             VStack(spacing: 20) {
                 Button(action: { showSongsSheet = true }) {
                     HStack {
@@ -828,8 +832,30 @@ struct MusicHistoryView: View {
     private func syncListeningHistory() async {
         do {
             try await ListeningHistoryService.shared.syncAllPlatforms()
+        } catch let error as SpotifyError {
+            if case .notAuthorized = error {
+                await MainActor.run {
+                    viewModel.error = "Please connect your Spotify account in Settings."
+                }
+            } else {
+                await MainActor.run {
+                    viewModel.error = "Sync failed: \(error.localizedDescription)"
+                }
+            }
+        } catch let error as AppleMusicError {
+            if case .notAuthorized = error {
+                await MainActor.run {
+                    viewModel.error = "Please connect your Apple Music account in Settings."
+                }
+            } else {
+                await MainActor.run {
+                    viewModel.error = "Sync failed: \(error.localizedDescription)"
+                }
+            }
         } catch {
-            print("Sync failed: \(error)")
+            await MainActor.run {
+                viewModel.error = "Sync failed: \(error.localizedDescription)"
+            }
         }
     }
 }
@@ -843,6 +869,7 @@ class MusicHistoryViewModel: ObservableObject {
     @Published var topArtists: [ArtistWithPlays] = []
 
     func loadStats(userId: String?, interval: MusicHistoryView.Interval) {
+        print("[MusicHistoryViewModel] loadStats called with userId: \(String(describing: userId)), interval: \(interval)")
         guard let userId = userId else { return }
         isLoading = true
         error = nil

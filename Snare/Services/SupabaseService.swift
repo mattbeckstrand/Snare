@@ -1394,25 +1394,9 @@ class SupabaseService {
         }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, _) = try await URLSession.shared.data(for: request)
-        struct TopSongRow: Decodable {
-            let song_id: String
-            let title: String
-            let artist: String
-            let album: String
-            let album_art_url: String
-            let play_count: Int
-        }
-        let rows = try JSONDecoder().decode([TopSongRow].self, from: data)
-        return rows.map { row in
-            SongWithPlays(
-                id: UUID(uuidString: row.song_id) ?? UUID(),
-                title: row.title,
-                artist: row.artist,
-                album: row.album,
-                albumArtUrl: row.album_art_url,
-                playCount: row.play_count
-            )
-        }
+        print("[getTopSongs] Raw JSON: \(String(data: data, encoding: .utf8) ?? "No data")")
+        let rows = try JSONDecoder().decode([SongWithPlays].self, from: data)
+        return rows
     }
 
     // Fetch top albums for a user since a given date
@@ -1433,21 +1417,9 @@ class SupabaseService {
         }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, _) = try await URLSession.shared.data(for: request)
-        struct TopAlbumRow: Decodable {
-            let album: String
-            let artist: String
-            let artwork_url: String
-            let play_count: Int
-        }
-        let rows = try JSONDecoder().decode([TopAlbumRow].self, from: data)
-        return rows.map { row in
-            AlbumWithPlays(
-                title: row.album,
-                artist: row.artist,
-                artworkUrl: row.artwork_url,
-                playCount: row.play_count
-            )
-        }
+        print("[getTopAlbums] Raw JSON: \(String(data: data, encoding: .utf8) ?? "No data")")
+        let rows = try JSONDecoder().decode([AlbumWithPlays].self, from: data)
+        return rows
     }
 
     // Fetch top artists for a user since a given date
@@ -1468,14 +1440,9 @@ class SupabaseService {
         }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, _) = try await URLSession.shared.data(for: request)
-        struct TopArtistRow: Decodable {
-            let artist: String
-            let play_count: Int
-        }
-        let rows = try JSONDecoder().decode([TopArtistRow].self, from: data)
-        return rows.map { row in
-            ArtistWithPlays(name: row.artist, playCount: row.play_count)
-        }
+        print("[getTopArtists] Raw JSON: \(String(data: data, encoding: .utf8) ?? "No data")")
+        let rows = try JSONDecoder().decode([ArtistWithPlays].self, from: data)
+        return rows
     }
 
     /// Checks if a listening history entry exists for a given user, song, and timestamp
@@ -1500,6 +1467,39 @@ class SupabaseService {
             .eq("external_reference", value: externalReference)
             .execute()
         return !((response.value as? [[String: Any]])?.isEmpty ?? true)
+    }
+    
+    /// Get recent plays of a song within a time window
+    /// - Parameters:
+    ///   - songId: The ID of the song to check
+    ///   - userId: The ID of the user
+    ///   - withinSeconds: The time window in seconds to check for recent plays
+    /// - Returns: Array of listening history entries
+    func getRecentPlaysForSong(songId: String, userId: String, withinSeconds: Int) async throws -> [ListeningHistory] {
+        let now = Date()
+        let cutoffTime = now.addingTimeInterval(-Double(withinSeconds))
+        
+        let response = try await client.database
+            .from("listening_history")
+            .select()
+            .eq("song_id", value: songId)
+            .eq("user_id", value: userId)
+            .gte("timestamp", value: cutoffTime)
+            .execute()
+        
+        // Safely handle the response data
+        guard let responseData = response.value as? [[String: Any]] else {
+            print("[SupabaseService] Invalid response format for recent plays")
+            return []
+        }
+        
+        // Convert the response data to JSON data
+        let jsonData = try JSONSerialization.data(withJSONObject: responseData)
+        
+        // Decode the JSON data into ListeningHistory objects
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode([ListeningHistory].self, from: jsonData)
     }
 }
 

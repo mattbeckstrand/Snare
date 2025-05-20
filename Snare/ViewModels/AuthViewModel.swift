@@ -56,7 +56,7 @@ class AuthViewModel: ObservableObject {
         } catch {
             // If profile not found, show profile creation
             if (error as NSError).code == 404 {
-                await MainActor.run { self.authState = .onboardingProfile }
+                        await MainActor.run { self.authState = .onboardingProfile }
                 print("[DEBUG] checkOnboardingState: profile not found, onboardingProfile")
             } else {
                 await MainActor.run {
