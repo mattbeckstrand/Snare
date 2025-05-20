@@ -1,12 +1,5 @@
 import Foundation
 
-enum ListeningSource: String, Codable {
-    case manual
-    case spotify
-    case appleMusic = "apple_music"
-    case imported
-}
-
 struct ListeningHistory: Identifiable, Codable {
     let id: String
     let userId: String
@@ -14,10 +7,10 @@ struct ListeningHistory: Identifiable, Codable {
     let platformId: String?
     let timestamp: Date
     let durationSeconds: Int?
-    let source: ListeningSource
+    let importedAt: Date?
+    let source: String
     let externalReference: String?
-    
-    // Relationships
+    // Relationships (optional)
     var user: User?
     var song: Song?
     var platform: MusicPlatform?
@@ -29,6 +22,7 @@ struct ListeningHistory: Identifiable, Codable {
         case platformId = "platform_id"
         case timestamp
         case durationSeconds = "duration_seconds"
+        case importedAt = "imported_at"
         case source
         case externalReference = "external_reference"
         case user

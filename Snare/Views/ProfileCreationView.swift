@@ -12,6 +12,9 @@ struct ProfileCreationView: View {
     @State private var showingImagePicker = false
     @State private var selectedPhoto: PhotosPickerItem? = nil
     @State private var avatarUrl: String? = nil
+    @State private var username: String = ""
+    @State private var isCheckingUsername = false
+    @State private var isUsernameUnique = true
 
     var body: some View {
         ZStack {
@@ -52,46 +55,69 @@ struct ProfileCreationView: View {
                             }
                         }
                     }
-                    VStack(spacing: 18) {
-                        TextField("Display Name", text: $displayName)
+                    VStack(alignment: .leading, spacing: 4) {
+                        TextField("Username", text: $username)
+                            .autocapitalization(.none)
+                            .disableAutocorrection(true)
                             .padding()
                             .background(Color(white: 0.97))
                             .cornerRadius(12)
                             .foregroundColor(.black)
                             .font(.system(size: 18, weight: .medium, design: .rounded))
-                        TextField("Bio", text: $bio)
-                            .padding()
-                            .background(Color(white: 0.97))
-                            .cornerRadius(12)
+                            .onChange(of: username) { newValue in
+                                checkUsernameUniqueness(newValue)
+                            }
+                        if isCheckingUsername {
+                            HStack(spacing: 6) {
+                                ProgressView().scaleEffect(0.7)
+                                Text("Checking username...")
+                                    .font(.caption)
+                                    .foregroundColor(.gray)
+                            }
+                        } else if !isUsernameUnique && isUsernameValid(username) {
+                            Text("This username is already taken.")
+                                .font(.caption)
+                                .foregroundColor(.red)
+                        }
+                    }
+                    TextField("Display Name", text: $displayName)
+                        .padding()
+                        .background(Color(white: 0.97))
+                        .cornerRadius(12)
+                        .foregroundColor(.black)
+                        .font(.system(size: 18, weight: .medium, design: .rounded))
+                    TextField("Bio", text: $bio)
+                        .padding()
+                        .background(Color(white: 0.97))
+                        .cornerRadius(12)
+                        .foregroundColor(.black)
+                        .font(.system(size: 16, design: .rounded))
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Websites")
+                            .font(.headline)
                             .foregroundColor(.black)
-                            .font(.system(size: 16, design: .rounded))
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Websites")
-                                .font(.headline)
-                                .foregroundColor(.black)
-                            ForEach(websiteLinks.indices, id: \ .self) { idx in
-                                HStack {
-                                    TextField("https://yourwebsite.com", text: $websiteLinks[idx])
-                                        .padding(10)
-                                        .background(Color(white: 0.97))
-                                        .cornerRadius(10)
-                                        .foregroundColor(.black)
-                                        .font(.system(size: 15, design: .rounded))
-                                    if websiteLinks.count > 1 {
-                                        Button(action: { websiteLinks.remove(at: idx) }) {
-                                            Image(systemName: "minus.circle.fill").foregroundColor(.red)
-                                        }
+                        ForEach(websiteLinks.indices, id: \ .self) { idx in
+                            HStack {
+                                TextField("https://yourwebsite.com", text: $websiteLinks[idx])
+                                    .padding(10)
+                                    .background(Color(white: 0.97))
+                                    .cornerRadius(10)
+                                    .foregroundColor(.black)
+                                    .font(.system(size: 15, design: .rounded))
+                                if websiteLinks.count > 1 {
+                                    Button(action: { websiteLinks.remove(at: idx) }) {
+                                        Image(systemName: "minus.circle.fill").foregroundColor(.red)
                                     }
                                 }
                             }
-                            Button(action: { websiteLinks.append("") }) {
-                                HStack(spacing: 6) {
-                                    Image(systemName: "plus.circle")
-                                    Text("Add Link")
-                                }
-                                .font(.subheadline)
-                                .foregroundColor(.black)
+                        }
+                        Button(action: { websiteLinks.append("") }) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "plus.circle")
+                                Text("Add Link")
                             }
+                            .font(.subheadline)
+                            .foregroundColor(.black)
                         }
                     }
                     if let error = error {
@@ -109,11 +135,11 @@ struct ProfileCreationView: View {
                                 .foregroundColor(.white)
                                 .frame(maxWidth: .infinity)
                                 .padding()
-                                .background(displayName.isEmpty ? Color.gray : Color.black)
+                                .background(displayName.isEmpty || !isUsernameValid(username) || !isUsernameUnique ? Color.gray : Color.black)
                                 .cornerRadius(12)
                         }
                     }
-                    .disabled(displayName.isEmpty || isSaving)
+                    .disabled(displayName.isEmpty || isSaving || !isUsernameValid(username) || !isUsernameUnique)
                     Spacer()
                 }
                 .padding(.horizontal, 28)
@@ -122,9 +148,46 @@ struct ProfileCreationView: View {
         }
     }
 
+    private func isUsernameValid(_ username: String) -> Bool {
+        let trimmed = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        let regex = "^[A-Za-z0-9_]{3,20}$"
+        let isPlaceholder = ["commit", "diff", "fixme", "username", "user_"].contains { trimmed.lowercased().contains($0) }
+        let matches = trimmed.range(of: regex, options: .regularExpression) != nil
+        return !trimmed.isEmpty && matches && !isPlaceholder
+    }
+
+    private func checkUsernameUniqueness(_ username: String) {
+        let trimmed = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isUsernameValid(trimmed) else {
+            isUsernameUnique = true // Don't show uniqueness error for invalid usernames
+            return
+        }
+        isCheckingUsername = true
+        isUsernameUnique = true
+        Task {
+            do {
+                let exists = try await SupabaseService.shared.isUsernameTaken(trimmed)
+                await MainActor.run {
+                    isUsernameUnique = !exists
+                    isCheckingUsername = false
+                }
+            } catch {
+                await MainActor.run {
+                    isUsernameUnique = true // Fail open
+                    isCheckingUsername = false
+                }
+            }
+        }
+    }
+
     private func saveProfile() {
         isSaving = true
         error = nil
+        guard isUsernameValid(username) else {
+            error = "Please enter a valid username (3-20 letters, numbers, or underscores, no placeholders)."
+            isSaving = false
+            return
+        }
         Task {
             do {
                 var avatarUrlToSave: String? = avatarUrl
@@ -135,7 +198,6 @@ struct ProfileCreationView: View {
                         print("[DEBUG] Failed to upload profile image: \(error)")
                     }
                 }
-                // Clean up website links: remove empty, trim whitespace
                 let cleanedLinks = websiteLinks.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
                 try await SupabaseService.shared.updateUserProfileWithLinks(
                     bio: bio,

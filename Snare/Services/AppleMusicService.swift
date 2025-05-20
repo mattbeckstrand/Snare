@@ -126,11 +126,9 @@ final class AppleMusicService {
         guard await authService.isAuthorized() else {
             throw AppleMusicError.notAuthorized
         }
-        
         var request = MusicRecentlyPlayedRequest<MusicKit.Song>()
         request.limit = limit
         let response = try await request.response()
-        
         return response.items.map { song in
             convertToAppSong(song)
         }
@@ -200,7 +198,7 @@ final class AppleMusicService {
         try await player.play()
         
         // Store in recently played
-        await ListeningHistoryService.shared.storeRecentlyPlayed(song)
+        await ListeningHistoryService.shared.storeRecentlyPlayed(song, source: "apple_music")
     }
     
     // MARK: - Library Management
@@ -224,21 +222,45 @@ final class AppleMusicService {
     /// Convert an Apple Music Song to our app's Song model
     /// - Parameter appleSong: The Apple Music song
     /// - Returns: Our app's Song model
-    private func convertToAppSong(_ appleSong: MusicKit.Song) -> Song {
-        Song(
-            id: UUID(),
-            title: appleSong.title,
-            artist: appleSong.artistName,
-            album: appleSong.albumTitle ?? "",
-            albumArtUrl: appleSong.artwork?.url(width: 300, height: 300)?.absoluteString ?? "",
-            duration: appleSong.duration ?? 0,
-            genre: appleSong.genreNames.first ?? "",
-            releaseDate: appleSong.releaseDate ?? Date(),
-            createdAt: Date(),
+    private func convertToAppSong(_ appleSong: MusicKit.Song, playedAt: Date? = nil) -> Song {
+        // UUIDv5 URL namespace: 6ba7b811-9dad-11d1-80b4-00c04fd430c8
+        let urlNamespace = UUID(uuidString: "6ba7b811-9dad-11d1-80b4-00c04fd430c8")!
+        let stableId = UUIDv5.namespaceUUID(namespace: urlNamespace, name: "applemusic:\(appleSong.id.rawValue)")
+        // Defensive required field mapping
+        let title = appleSong.title.isEmpty ? "" : appleSong.title
+        let artist = appleSong.artistName.isEmpty ? "" : appleSong.artistName
+        let album = appleSong.albumTitle ?? ""
+        let albumArtUrl = appleSong.artwork?.url(width: 300, height: 300)?.absoluteString ?? ""
+        let duration = appleSong.duration ?? 0
+        let genre = appleSong.genreNames.first ?? ""
+        let releaseDate = appleSong.releaseDate ?? Date()
+        let createdAt = Date()
+        // Log if any required field is empty
+        var missingFields: [String] = []
+        if title.isEmpty { missingFields.append("title") }
+        if artist.isEmpty { missingFields.append("artist") }
+        if album.isEmpty { missingFields.append("album") }
+        if albumArtUrl.isEmpty { missingFields.append("albumArtUrl") }
+        if genre.isEmpty { missingFields.append("genre") }
+        if duration == 0 { missingFields.append("duration") }
+        if !missingFields.isEmpty {
+            print("[AppleMusicService] WARNING: Required fields missing/empty for song id: \(appleSong.id.rawValue). Fields: \(missingFields.joined(separator: ", "))")
+        }
+        return Song(
+            id: stableId,
+            title: title,
+            artist: artist,
+            album: album,
+            albumArtUrl: albumArtUrl,
+            duration: duration,
+            genre: genre,
+            releaseDate: releaseDate,
+            createdAt: createdAt,
             spotifyId: nil,
             appleMusicId: appleSong.id.rawValue,
-            previewUrl: appleSong.previewAssets?.first?.url?.absoluteString,
-            externalUrls: ["apple_music": "https://music.apple.com/us/song/\(appleSong.id.rawValue)"]
+            previewUrl: appleSong.previewAssets?.first?.url?.absoluteString ?? "",
+            externalUrls: ["apple_music": "https://music.apple.com/us/song/\(appleSong.id.rawValue)"],
+            playedAt: playedAt
         )
     }
     

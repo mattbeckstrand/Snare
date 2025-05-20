@@ -10,14 +10,28 @@ import UIKit
 import MusicKit
 import Supabase
 import PhotosUI
+import BackgroundTasks
 
 @main
 struct SnareApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+    @Environment(\.scenePhase) var scenePhase
+    
+    init() {
+        // Register background sync task
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: "com.yourcompany.snare.sync", using: nil) { task in
+            handleSyncTask(task: task as! BGAppRefreshTask)
+        }
+    }
     
     var body: some Scene {
         WindowGroup {
             RootView()
+                .onChange(of: scenePhase) { newPhase in
+                    if newPhase == .background {
+                        scheduleBackgroundSync()
+                    }
+                }
         }
     }
 }
@@ -210,3 +224,36 @@ struct EmailAuthView: View {
         .padding()
     }
 }
+
+// MARK: - Background Sync Logic
+
+func scheduleBackgroundSync() {
+    let request = BGAppRefreshTaskRequest(identifier: "com.yourcompany.snare.sync")
+    request.earliestBeginDate = Date(timeIntervalSinceNow: 60 * 30) // 30 minutes from now
+    do {
+        try BGTaskScheduler.shared.submit(request)
+    } catch {
+        print("Could not schedule app refresh: \(error)")
+    }
+}
+
+func handleSyncTask(task: BGAppRefreshTask) {
+    // Schedule the next sync
+    scheduleBackgroundSync()
+    
+    task.expirationHandler = {
+        task.setTaskCompleted(success: false)
+    }
+    
+    Task {
+        do {
+            try await ListeningHistoryService.shared.syncAllPlatforms()
+            task.setTaskCompleted(success: true)
+        } catch {
+            print("Background sync failed: \(error)")
+            task.setTaskCompleted(success: false)
+        }
+    }
+}
+
+// NOTE: Add 'com.yourcompany.snare.sync' to Info.plist under 'Permitted background task scheduler identifiers' for BGTaskScheduler to work.

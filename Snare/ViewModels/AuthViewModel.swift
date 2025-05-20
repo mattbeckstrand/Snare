@@ -49,78 +49,15 @@ class AuthViewModel: ObservableObject {
         do {
             let profile = try await supabaseService.fetchCurrentUserProfileAsync()
             self.user = profile
-            // If missing provider, go to provider selection
-            if profile.provider == nil || profile.provider?.isEmpty == true {
-                await MainActor.run { self.authState = .onboardingPlatform }
-                print("[DEBUG] checkOnboardingState: onboardingPlatform (missing provider)")
-                return
-            }
-            // If missing display name or other required info, go to profile creation
-            if profile.display_name == nil || profile.display_name?.isEmpty == true {
-                await MainActor.run { self.authState = .onboardingProfile }
-                print("[DEBUG] checkOnboardingState: onboardingProfile (missing display_name)")
-                return
-            }
-            // If all required info is present, go to main app
+            // If the profile exists, go straight to main app
             await MainActor.run { self.authState = .complete }
-            print("[DEBUG] checkOnboardingState: forced complete (testing mode)")
+            print("[DEBUG] checkOnboardingState: profile exists, skipping onboarding")
             return
         } catch {
-            let errorString = (error as NSError).localizedDescription
-            if errorString.contains("User not found") {
-                // Always use a valid UUID string for the profile ID
-                let userIdAny = supabaseService.session?.user.id
-                let userIdString: String
-                if let uuid = userIdAny as? UUID {
-                    userIdString = uuid.uuidString
-                } else if let str = userIdAny as? String {
-                    userIdString = str
-                } else {
-                    userIdString = UUID().uuidString
-                }
-                print("[DEBUG] No profile found, creating one for user id: \(userIdString)")
-                let newProfile = Profile(
-                    id: userIdString,
-                    username: "user_\(userIdString.prefix(8))",
-                    display_name: nil,
-                    avatar_url: nil,
-                    bio: nil,
-                    created_at: ISO8601DateFormatter().string(from: Date()),
-                    theme_preference: nil,
-                    notification_settings: nil,
-                    privacy_settings: nil,
-                    website_links: nil,
-                    name: nil,
-                    photo_url: nil,
-                    provider: nil,
-                    password: nil
-                )
-                do {
-                    try await supabaseService.createProfile(newProfile)
-                    print("[DEBUG] Created new profile for user id: \(userIdString)")
-                    // Fetch again and proceed
-                    let profile = try await supabaseService.fetchCurrentUserProfileAsync()
-                    self.user = profile
-                    // Route to provider selection first
-                    if profile.provider == nil || profile.provider?.isEmpty == true {
-                        await MainActor.run { self.authState = .onboardingPlatform }
-                        print("[DEBUG] checkOnboardingState: onboardingPlatform (after profile creation)")
-                        return
-                    }
-                    if profile.display_name == nil || profile.display_name?.isEmpty == true {
-                        await MainActor.run { self.authState = .onboardingProfile }
-                        print("[DEBUG] checkOnboardingState: onboardingProfile (after profile creation)")
-                        return
-                    }
-                    await MainActor.run { self.authState = .complete }
-                    print("[DEBUG] checkOnboardingState: complete (after profile creation)")
-                } catch {
-                    await MainActor.run {
-                        self.error = "Failed to create profile. Please try again."
-                        self.authState = .signedOut
-                    }
-                    print("[DEBUG] checkOnboardingState: error creating profile: \(error.localizedDescription)")
-                }
+            // If profile not found, show profile creation
+            if (error as NSError).code == 404 {
+                await MainActor.run { self.authState = .onboardingProfile }
+                print("[DEBUG] checkOnboardingState: profile not found, onboardingProfile")
             } else {
                 await MainActor.run {
                     self.error = error.localizedDescription

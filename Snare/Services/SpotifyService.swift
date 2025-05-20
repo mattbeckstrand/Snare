@@ -71,9 +71,10 @@ final class SpotifyService {
         
         let (data, _) = try await URLSession.shared.data(for: request)
         let response = try JSONDecoder().decode(SpotifyRecentlyPlayedResponse.self, from: data)
-        
+        let isoFormatter = ISO8601DateFormatter()
         return response.items.map { item in
-            convertToAppSong(item.track)
+            let playedAtDate = isoFormatter.date(from: item.playedAt)
+            return convertToAppSong(item.track, playedAt: playedAtDate)
         }
     }
     
@@ -184,26 +185,50 @@ final class SpotifyService {
     func playSong(_ song: Song) async throws {
         // TODO: Implement actual Spotify playback logic
         // For now, just store as recently played
-        await ListeningHistoryService.shared.storeRecentlyPlayed(song, source: .spotify)
+        await ListeningHistoryService.shared.storeRecentlyPlayed(song, source: "spotify")
     }
     
     // MARK: - Helpers
     
-    private func convertToAppSong(_ track: SpotifyTrackObject) -> Song {
+    private func convertToAppSong(_ track: SpotifyTrackObject, playedAt: Date? = nil) -> Song {
+        // UUIDv5 URL namespace: 6ba7b811-9dad-11d1-80b4-00c04fd430c8
+        let urlNamespace = UUID(uuidString: "6ba7b811-9dad-11d1-80b4-00c04fd430c8")!
+        let stableId = UUIDv5.namespaceUUID(namespace: urlNamespace, name: "spotify:\(track.id)")
+        // Defensive required field mapping
+        let title = track.name.isEmpty ? "" : track.name
+        let artist = track.artists.first?.name ?? ""
+        let album = track.album.name.isEmpty ? "" : track.album.name
+        let albumArtUrl = track.album.images.first?.url ?? ""
+        let duration = Double(track.durationMs) / 1000.0
+        let genre = "" // Spotify doesn't provide genre
+        let releaseDate = Date() // Not available from track object
+        let createdAt = Date()
+        // Log if any required field is empty
+        var missingFields: [String] = []
+        if title.isEmpty { missingFields.append("title") }
+        if artist.isEmpty { missingFields.append("artist") }
+        if album.isEmpty { missingFields.append("album") }
+        if albumArtUrl.isEmpty { missingFields.append("albumArtUrl") }
+        if genre.isEmpty { missingFields.append("genre") }
+        if duration == 0 { missingFields.append("duration") }
+        if !missingFields.isEmpty {
+            print("[SpotifyService] WARNING: Required fields missing/empty for track id: \(track.id). Fields: \(missingFields.joined(separator: ", "))")
+        }
         return Song(
-            id: UUID(),
-            title: track.name,
-            artist: track.artists.first?.name ?? "",
-            album: track.album.name,
-            albumArtUrl: track.album.images.first?.url ?? "",
-            duration: Double(track.durationMs) / 1000.0,
-            genre: nil, // Spotify doesn't provide genre in track object
-            releaseDate: nil, // Not available from track object
-            createdAt: Date(),
+            id: stableId,
+            title: title,
+            artist: artist,
+            album: album,
+            albumArtUrl: albumArtUrl,
+            duration: duration,
+            genre: genre,
+            releaseDate: releaseDate,
+            createdAt: createdAt,
             spotifyId: track.id,
             appleMusicId: nil,
             previewUrl: nil,
-            externalUrls: nil
+            externalUrls: nil,
+            playedAt: playedAt
         )
     }
 

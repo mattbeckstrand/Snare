@@ -14,6 +14,7 @@ struct Song: Identifiable, Codable {
     let appleMusicId: String?
     let previewUrl: String?
     let externalUrls: [String: String]?
+    let playedAt: Date?
     
     enum CodingKeys: String, CodingKey {
         case id
@@ -29,5 +30,6 @@ struct Song: Identifiable, Codable {
         case appleMusicId = "apple_music_id"
         case previewUrl = "preview_url"
         case externalUrls = "external_urls"
+        case playedAt = "played_at"
     }
 } 

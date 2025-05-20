@@ -46,13 +46,13 @@ class SupabaseService {
                         promise(.success(session))
                     } else {
                         promise(.failure(NSError(domain: "SupabaseService", code: -1, userInfo: [NSLocalizedDescriptionKey: "No session returned from Supabase."])))
-                    }
-                } catch {
+                                }
+                            } catch {
                     promise(.failure(error))
-                }
+                                }
             }
         }
-        .eraseToAnyPublisher()
+            .eraseToAnyPublisher()
     }
     
     func signUp(email: String, password: String) -> AnyPublisher<Session, Error> {
@@ -655,18 +655,161 @@ class SupabaseService {
         return try JSONDecoder().decode([ListeningHistory].self, from: data)
     }
     
-    // MARK: - Song Management
+    // MARK: - Song Operations
     
+    /// Verifies if a song exists in the database by its unique identifier (apple_music_id, spotify_id, or id)
+    func verifySongExists(song: Song) async throws -> Bool {
+        if let appleMusicId = song.appleMusicId, !appleMusicId.isEmpty {
+            print("[SupabaseService] Verifying song with apple_music_id: \(appleMusicId)")
+            let response = try await client.database
+                .from("songs")
+                .select()
+                .eq("apple_music_id", value: appleMusicId)
+                .single()
+                .execute()
+            print("[SupabaseService] Verification query response: \(String(describing: response.value))")
+            return response.value != nil
+        } else if let spotifyId = song.spotifyId, !spotifyId.isEmpty {
+            print("[SupabaseService] Verifying song with spotify_id: \(spotifyId)")
+            let response = try await client.database
+                .from("songs")
+                .select()
+                .eq("spotify_id", value: spotifyId)
+                .single()
+                .execute()
+            print("[SupabaseService] Verification query response: \(String(describing: response.value))")
+            return response.value != nil
+        } else {
+            print("[SupabaseService] Verifying song with id: \(song.id.uuidString)")
+            let response = try await client.database
+                .from("songs")
+                .select()
+                .eq("id", value: song.id.uuidString)
+                .single()
+                .execute()
+            print("[SupabaseService] Verification query response: \(String(describing: response.value))")
+            return response.value != nil
+        }
+    }
+
+    /// Upserts a song using the correct unique identifier and verifies storage
     func storeSong(_ song: Song) async throws {
-        // TODO: Implement actual Supabase song storage
-        // This would involve making a POST request to your Supabase songs table
+        do {
+            // Log the JSON payload being sent
+            let encoder = JSONEncoder()
+            encoder.keyEncodingStrategy = .convertToSnakeCase
+            encoder.dateEncodingStrategy = .iso8601
+            let data = try encoder.encode(song)
+            if let jsonString = String(data: data, encoding: .utf8) {
+                print("[SupabaseService] Upsert payload: \(jsonString)")
+            }
+            if let appleMusicId = song.appleMusicId {
+                print("[SupabaseService] Upserting song with apple_music_id: \(appleMusicId)")
+            }
+            // Determine onConflict key
+            var onConflictKey = "id"
+            if let appleMusicId = song.appleMusicId, !appleMusicId.isEmpty {
+                onConflictKey = "apple_music_id"
+            } else if let spotifyId = song.spotifyId, !spotifyId.isEmpty {
+                onConflictKey = "spotify_id"
+            }
+            let response = try await client.database
+                .from("songs")
+                .upsert(song, onConflict: onConflictKey)
+                .select()
+                .single()
+                .execute()
+            print("[SupabaseService] Upsert response: \(String(describing: response))")
+            // Add a short delay to avoid race conditions
+            try? await Task.sleep(nanoseconds: 300_000_000) // 0.3 seconds
+            // Verify if the song was actually stored
+            let exists = try await verifySongExists(song: song)
+            if !exists {
+                throw NSError(domain: "SupabaseService", code: 404, userInfo: [NSLocalizedDescriptionKey: "Failed to verify song after storage"])
+            }
+        } catch {
+            print("[SupabaseService] Failed to store song: \(song.title) (id: \(song.id)) - error: \(error)")
+            throw error
+        }
     }
     
     func getRecentSongs(limit: Int = 50) async throws -> [Song] {
-        // TODO: Implement actual Supabase query
-        // This would involve making a GET request to your Supabase songs table
-        // ordered by timestamp DESC with a limit
+        // Fetch the current user's listening history, join with songs, and return Song objects
+        guard let userId = session?.user.id else { return [] }
+        let response = try await client.database
+            .from("listening_history")
+            .select("*, song(*)")
+            .eq("user_id", value: userId.uuidString)
+            .order("timestamp", ascending: false)
+            .limit(limit)
+            .execute()
+        
+        print("[DEBUG] getRecentSongs response: \(response)")
+        
+        // Parse the response to extract Song objects
+        guard let rows = response.value as? [[String: Any]] else { 
+            print("[DEBUG] Failed to parse response as [[String: Any]]")
         return []
+        }
+        
+        var songs: [Song] = []
+        for row in rows {
+            if let songDict = row["song"] as? [String: Any] {
+                print("[DEBUG] Processing song dict: \(songDict)")
+                
+                // Extract required fields with default values if nil
+                let idString = songDict["id"] as? String ?? UUID().uuidString
+                let id = UUID(uuidString: idString) ?? UUID()
+                let title = songDict["title"] as? String ?? "Unknown Title"
+                let artist = songDict["artist"] as? String ?? "Unknown Artist"
+                let album = songDict["album"] as? String ?? "Unknown Album"
+                let albumArtUrl = songDict["album_art_url"] as? String ?? ""
+                
+                // Extract optional fields
+                let duration = songDict["duration"] as? Double ?? 0
+                let genre = songDict["genre"] as? String
+                
+                // Handle date fields safely
+                let dateFormatter = ISO8601DateFormatter()
+                var releaseDate: Date? = nil
+                if let releaseDateString = songDict["release_date"] as? String {
+                    releaseDate = dateFormatter.date(from: releaseDateString)
+                }
+                
+                var createdAt = Date()
+                if let createdAtString = songDict["created_at"] as? String {
+                    createdAt = dateFormatter.date(from: createdAtString) ?? Date()
+                }
+                
+                let spotifyId = songDict["spotify_id"] as? String
+                let appleMusicId = songDict["apple_music_id"] as? String
+                let previewUrl = songDict["preview_url"] as? String
+                let externalUrls = songDict["external_urls"] as? [String: String]
+                
+                let song = Song(
+                    id: id,
+                    title: title,
+                    artist: artist,
+                    album: album,
+                    albumArtUrl: albumArtUrl,
+                    duration: duration,
+                    genre: genre,
+                    releaseDate: releaseDate,
+                    createdAt: createdAt,
+                    spotifyId: spotifyId,
+                    appleMusicId: appleMusicId,
+                    previewUrl: previewUrl,
+                    externalUrls: externalUrls,
+                    playedAt: nil
+                )
+                
+                print("[DEBUG] Created song object: \(song)")
+                songs.append(song)
+            }
+        }
+        
+        print("[DEBUG] Returning \(songs.count) songs")
+        return songs
     }
     
     func getSongsInDateRange(startDate: Date, endDate: Date) async throws -> [Song] {
@@ -953,7 +1096,7 @@ class SupabaseService {
     
     // MARK: - Listening History Operations
     
-    func saveListeningHistory(_ history: ListeningHistory) async throws {
+    func saveListeningHistory<T: Codable>(_ history: T) async throws {
         try await client.database
             .from("listening_history")
             .insert(history)
@@ -972,13 +1115,6 @@ class SupabaseService {
     }
     
     // MARK: - Song Operations
-    
-    func saveSong(_ song: Song) async throws {
-        try await client.database
-            .from("songs")
-            .insert(song)
-            .execute()
-    }
     
     func fetchSong(id: UUID) async throws -> Song {
         return try await client.database
@@ -1011,7 +1147,8 @@ class SupabaseService {
                 spotifyId: nil,
                 appleMusicId: record.appleMusicId,
                 previewUrl: nil,
-                externalUrls: nil
+                externalUrls: nil,
+                playedAt: nil
             )
         }
     }
@@ -1225,24 +1362,144 @@ class SupabaseService {
             print("[DEBUG] testProfileFetch error: \(error)")
         }
     }
-// Add this structure for Supabase database records
-private struct FavoriteAlbumRecord: Codable {
-    let id: String
-    let userId: String
-    let albumId: String
-    let title: String
-    let artist: String
-    let artworkUrl: String
-    let platformId: String
-    
-    enum CodingKeys: String, CodingKey {
-        case id
-        case userId = "user_id"
-        case albumId = "album_id"
-        case title
-        case artist
-        case artworkUrl = "artwork_url"
-        case platformId = "platform_id"
+
+    // Check if a username is already taken
+    func isUsernameTaken(_ username: String) async throws -> Bool {
+        let url = URL(string: "\(supabaseUrl)/rest/v1/profiles?username=eq.\(username)")!
+        var request = URLRequest(url: url)
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
+        let (data, _) = try await URLSession.shared.data(for: request)
+        let profiles = try JSONDecoder().decode([Profile].self, from: data)
+        return !profiles.isEmpty
+    }
+
+    // MARK: - Listening Stats
+
+    // Fetch top songs for a user since a given date
+    func getTopSongs(userId: String, since: Date? = nil, limit: Int = 10) async throws -> [SongWithPlays] {
+        let url = URL(string: "\(supabaseUrl)/rest/v1/rpc/get_top_songs")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
+        var body: [String: Any] = [
+            "p_user_id": userId,
+            "p_limit": limit
+        ]
+        if let since = since {
+            let formatter = ISO8601DateFormatter()
+            body["p_since"] = formatter.string(from: since)
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, _) = try await URLSession.shared.data(for: request)
+        struct TopSongRow: Decodable {
+            let song_id: String
+            let title: String
+            let artist: String
+            let album: String
+            let album_art_url: String
+            let play_count: Int
+        }
+        let rows = try JSONDecoder().decode([TopSongRow].self, from: data)
+        return rows.map { row in
+            SongWithPlays(
+                id: UUID(uuidString: row.song_id) ?? UUID(),
+                title: row.title,
+                artist: row.artist,
+                album: row.album,
+                albumArtUrl: row.album_art_url,
+                playCount: row.play_count
+            )
+        }
+    }
+
+    // Fetch top albums for a user since a given date
+    func getTopAlbums(userId: String, since: Date? = nil, limit: Int = 10) async throws -> [AlbumWithPlays] {
+        let url = URL(string: "\(supabaseUrl)/rest/v1/rpc/get_top_albums")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
+        var body: [String: Any] = [
+            "p_user_id": userId,
+            "p_limit": limit
+        ]
+        if let since = since {
+            let formatter = ISO8601DateFormatter()
+            body["p_since"] = formatter.string(from: since)
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, _) = try await URLSession.shared.data(for: request)
+        struct TopAlbumRow: Decodable {
+            let album: String
+            let artist: String
+            let artwork_url: String
+            let play_count: Int
+        }
+        let rows = try JSONDecoder().decode([TopAlbumRow].self, from: data)
+        return rows.map { row in
+            AlbumWithPlays(
+                title: row.album,
+                artist: row.artist,
+                artworkUrl: row.artwork_url,
+                playCount: row.play_count
+            )
+        }
+    }
+
+    // Fetch top artists for a user since a given date
+    func getTopArtists(userId: String, since: Date? = nil, limit: Int = 10) async throws -> [ArtistWithPlays] {
+        let url = URL(string: "\(supabaseUrl)/rest/v1/rpc/get_top_artists")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
+        var body: [String: Any] = [
+            "p_user_id": userId,
+            "p_limit": limit
+        ]
+        if let since = since {
+            let formatter = ISO8601DateFormatter()
+            body["p_since"] = formatter.string(from: since)
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, _) = try await URLSession.shared.data(for: request)
+        struct TopArtistRow: Decodable {
+            let artist: String
+            let play_count: Int
+        }
+        let rows = try JSONDecoder().decode([TopArtistRow].self, from: data)
+        return rows.map { row in
+            ArtistWithPlays(name: row.artist, playCount: row.play_count)
+        }
+    }
+
+    /// Checks if a listening history entry exists for a given user, song, and timestamp
+    func listeningHistoryExists(userId: String, songId: UUID, timestamp: Date) async throws -> Bool {
+        let isoFormatter = ISO8601DateFormatter()
+        let timestampString = isoFormatter.string(from: timestamp)
+        let response = try await client.database
+            .from("listening_history")
+            .select()
+            .eq("user_id", value: userId)
+            .eq("song_id", value: songId.uuidString)
+            .eq("timestamp", value: timestampString)
+            .execute()
+        return !((response.value as? [[String: Any]])?.isEmpty ?? true)
+    }
+
+    /// Checks if a listening history entry exists for a given external_reference
+    func listeningHistoryExternalReferenceExists(externalReference: String) async throws -> Bool {
+        let response = try await client.database
+            .from("listening_history")
+            .select()
+            .eq("external_reference", value: externalReference)
+            .execute()
+        return !((response.value as? [[String: Any]])?.isEmpty ?? true)
     }
 }
 
@@ -1255,7 +1512,7 @@ struct FavoriteSongRecord: Codable {
     let album: String
     let albumArtUrl: String
     let appleMusicId: String?
-    // Add more fields as needed
+    
     enum CodingKeys: String, CodingKey {
         case id
         case userId = "user_id"
@@ -1268,41 +1525,37 @@ struct FavoriteSongRecord: Codable {
     }
 }
 
-// Minimal struct for decoding Supabase Auth user JSON
-struct SupabaseAuthUser: Codable {
-    let id: String
-    let email: String?
-}
+struct SongMonthlyStat: Decodable, Identifiable {
+    let id = UUID()
+    let userId: String
+    let username: String?
+    let songId: String
+    let title: String
+    let artist: String
+    let album: String
+    let albumArtUrl: String
+    let month: String // ISO8601 string
+    let playCount: Int
 
-// Update FallbackUser struct
-enum FallbackUserCodingKeys: String, CodingKey {
-    case id, email, createdAt, confirmedAt, emailConfirmedAt, phoneConfirmedAt, lastSignInAt, updatedAt, invitedAt, recoverySentAt, emailChangeSentAt
-}
-struct FallbackUser: Decodable {
-    let id: String
-    let email: String?
-    let createdAt: String?
-    let confirmedAt: String?
-    let emailConfirmedAt: String?
-    let phoneConfirmedAt: String?
-    let lastSignInAt: String?
-    let updatedAt: String?
-    let invitedAt: String?
-    let recoverySentAt: String?
-    let emailChangeSentAt: String?
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: FallbackUserCodingKeys.self)
-        id = try container.decode(String.self, forKey: .id)
-        email = try? container.decode(String.self, forKey: .email)
-        createdAt = try? container.decode(String.self, forKey: .createdAt)
-        confirmedAt = try? container.decode(String.self, forKey: .confirmedAt)
-        emailConfirmedAt = try? container.decode(String.self, forKey: .emailConfirmedAt)
-        phoneConfirmedAt = try? container.decode(String.self, forKey: .phoneConfirmedAt)
-        lastSignInAt = try? container.decode(String.self, forKey: .lastSignInAt)
-        updatedAt = try? container.decode(String.self, forKey: .updatedAt)
-        invitedAt = try? container.decode(String.self, forKey: .invitedAt)
-        recoverySentAt = try? container.decode(String.self, forKey: .recoverySentAt)
-        emailChangeSentAt = try? container.decode(String.self, forKey: .emailChangeSentAt)
+    enum CodingKeys: String, CodingKey {
+        case userId = "user_id"
+        case username
+        case songId = "song_id"
+        case title
+        case artist
+        case album
+        case albumArtUrl = "album_art_url"
+        case month
+        case playCount = "play_count"
     }
 }
+
+extension SupabaseService {
+    func fetchUserSongStatsByMonth(userId: String) async throws -> [SongMonthlyStat] {
+        let response = try await client
+            .rpc("get_user_song_stats_by_month", params: ["user_id": userId])
+            .execute()
+        let data = try JSONSerialization.data(withJSONObject: response.value as Any)
+        return try JSONDecoder().decode([SongMonthlyStat].self, from: data)
+    }
 }

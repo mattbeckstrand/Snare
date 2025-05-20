@@ -12,6 +12,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     @Published var isLoading = false
     @Published var error: String?
     @Published var appleMusicAuthStatus: AppleMusicAuthStatus = .notDetermined
+    @Published var isSyncing = false
     
     private let supabaseService = SupabaseService.shared
     private let appleMusicService = AppleMusicService.shared
@@ -49,6 +50,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                         platformId: entry.platformId,
                         timestamp: entry.timestamp,
                         durationSeconds: entry.durationSeconds,
+                        importedAt: entry.importedAt,
                         source: entry.source,
                         externalReference: entry.externalReference,
                         user: entry.user,
@@ -70,9 +72,29 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     func fetchRecentlyPlayed() async {
         isLoading = true
         error = nil
-        
         do {
             recentlyPlayed = try await appleMusicService.getRecentlyPlayed(limit: 20)
+            // Store each song in listening_history
+            for song in recentlyPlayed {
+                await ListeningHistoryService.shared.storeRecentlyPlayed(song, source: "apple_music")
+            }
+            isLoading = false
+        } catch {
+            self.error = error.localizedDescription
+            isLoading = false
+        }
+    }
+    
+    func fetchRecentlyPlayedSpotify() async {
+        isLoading = true
+        error = nil
+        do {
+            let spotifySongs = try await SpotifyService.shared.getRecentlyPlayed(limit: 20)
+            // Store each song in listening_history
+            for song in spotifySongs {
+                await ListeningHistoryService.shared.storeRecentlyPlayed(song, source: "spotify")
+            }
+            recentlyPlayed = spotifySongs
             isLoading = false
         } catch {
             self.error = error.localizedDescription
@@ -91,6 +113,13 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             appleMusicAuthStatus = .notAuthorized
         }
     }
+    
+    func refreshAll() async {
+        isSyncing = true
+        await fetchFriendsActivity()
+        await fetchRecentlyPlayed()
+        isSyncing = false
+    }
 }
 
 struct HomeView: View {
@@ -103,7 +132,16 @@ struct HomeView: View {
     var body: some View {
         NavigationView {
             ScrollView {
+                if viewModel.isSyncing {
+                    ProgressView("Syncing...")
+                        .padding(.top, 8)
+                }
                 content
+            }
+            .onAppear {
+                Task {
+                    await viewModel.checkAppleMusicAuthStatus()
+                }
             }
         }
     }
