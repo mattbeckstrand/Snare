@@ -897,16 +897,16 @@ class MusicHistoryViewModel: ObservableObject {
     
     private static func rangeParams(for interval: MusicHistoryView.Interval) -> (Date?, Int) {
         let now = Date()
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         switch interval {
         case .allTime:
             return (nil, 20)
         case .thisYear:
-            let calendar = Calendar.current
-            let startOfYear = calendar.date(from: calendar.dateComponents([.year], from: now))
+            let startOfYear = calendar.date(from: calendar.dateComponents([.year], from: now))!
             return (startOfYear, 20)
         case .thisMonth:
-            let calendar = Calendar.current
-            let startOfMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: now))
+            let startOfMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: now))!
             return (startOfMonth, 20)
         }
     }

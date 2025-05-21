@@ -27,7 +27,19 @@ class AuthViewModel: ObservableObject {
     private let supabaseService = SupabaseService.shared
     
     init() {
+        restoreSessionIfNeeded()
         checkExistingSession()
+    }
+    
+    private func restoreSessionIfNeeded() {
+        if SupabaseService.shared.session == nil {
+            if let sessionData = UserDefaults.standard.data(forKey: "supabaseSession") {
+                SupabaseService.shared.session = sessionData
+                if let jsonString = String(data: sessionData, encoding: .utf8) {
+                    print("Restored session raw JSON: \(jsonString)")
+                }
+            }
+        }
     }
     
     private func checkExistingSession() {
@@ -85,7 +97,7 @@ class AuthViewModel: ObservableObject {
         supabaseService.signIn(email: email, password: password)
             .receive(on: DispatchQueue.main)
             .sink(
-                receiveCompletion: { [weak self] completion in
+                receiveCompletion: { [weak self] (completion: Subscribers.Completion<Error>) in
                     self?.isLoading = false
                     if case .failure(let error) = completion {
                         let message = Self.parseSupabaseError(error)
@@ -93,10 +105,16 @@ class AuthViewModel: ObservableObject {
                         print("[DEBUG] signIn error: \(message)")
                     }
                 },
-                receiveValue: { [weak self] _ in
+                receiveValue: { [weak self] (session: Any) in
                     self?.isAuthenticated = true
+                    // Save the raw data to UserDefaults
+                    if let data = session as? Data {
+                        UserDefaults.standard.set(data, forKey: "supabaseSession")
+                        if let jsonString = String(data: data, encoding: .utf8) {
+                            print("Saved session raw JSON: \(jsonString)")
+                        }
+                    }
                     print("[DEBUG] signIn: success, will check onboarding state after delay")
-                    // Add a delay to ensure session is set
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                         if SupabaseService.shared.session != nil {
                             print("[DEBUG] Session is set, checking onboarding state")
@@ -116,7 +134,7 @@ class AuthViewModel: ObservableObject {
         supabaseService.signUp(email: email, password: password)
             .receive(on: DispatchQueue.main)
             .sink(
-                receiveCompletion: { [weak self] completion in
+                receiveCompletion: { [weak self] (completion: Subscribers.Completion<Error>) in
                     self?.isLoading = false
                     if case .failure(let error) = completion {
                         let message = Self.parseSupabaseError(error)
@@ -124,8 +142,15 @@ class AuthViewModel: ObservableObject {
                         print("[DEBUG] signUp error: \(message)")
                     }
                 },
-                receiveValue: { [weak self] _ in
+                receiveValue: { [weak self] (session: Any) in
                     self?.isAuthenticated = true
+                    // Save the raw data to UserDefaults
+                    if let data = session as? Data {
+                        UserDefaults.standard.set(data, forKey: "supabaseSession")
+                        if let jsonString = String(data: data, encoding: .utf8) {
+                            print("Saved session raw JSON: \(jsonString)")
+                        }
+                    }
                     Task { await self?.checkOnboardingState() }
                 }
             )
@@ -149,23 +174,11 @@ class AuthViewModel: ObservableObject {
     }
     
     func signOut() {
-        isLoading = true
-        error = nil
-        
-        supabaseService.signOut()
-            .receive(on: DispatchQueue.main)
-            .sink(
-                receiveCompletion: { [weak self] completion in
-                    self?.isLoading = false
-                    if case .failure(let error) = completion {
-                        self?.error = error.localizedDescription
-                    }
-                },
-                receiveValue: { [weak self] _ in
-                    self?.isAuthenticated = false
-                }
-            )
-            .store(in: &cancellables)
+        UserDefaults.standard.removeObject(forKey: "supabaseSession")
+        SupabaseService.shared.session = nil
+        isAuthenticated = false
+        authState = .signedOut
+        user = nil
     }
     
     func fetchAvailableMusicPlatforms() {

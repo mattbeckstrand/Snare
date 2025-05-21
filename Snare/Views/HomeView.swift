@@ -160,7 +160,14 @@ struct HomeView: View {
                 }
             }
             .refreshable {
-                await viewModel.refreshAll()
+                do {
+                    await viewModel.refreshAll()
+                } catch {
+                    await MainActor.run {
+                        viewModel.error = "Refresh failed: \(error.localizedDescription)"
+                        viewModel.isSyncing = false
+                    }
+                }
             }
         }
     }

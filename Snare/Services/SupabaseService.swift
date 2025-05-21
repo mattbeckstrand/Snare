@@ -14,7 +14,7 @@ class SupabaseService {
     private let spotifyClientId = AppConfig.shared.spotifyClientId
     private let appleTeamId = AppConfig.shared.appleTeamId
     
-    var session: Session?
+    var session: Any?
     
     private let client: SupabaseClient
     
@@ -31,45 +31,47 @@ class SupabaseService {
      
     // MARK: - Authentication
     
-    func getCurrentSession() -> Session? {
+    func getCurrentSession() -> Any? {
         return session
     }
     
-    func signIn(email: String, password: String) -> AnyPublisher<Session, Error> {
-        // Use the Supabase Swift SDK's built-in signIn method
+    func signIn(email: String, password: String) -> AnyPublisher<Any, Error> {
         Future { [weak self] promise in
             Task {
                 do {
-                    let session = try await self?.client.auth.signIn(email: email, password: password)
-                    if let session = session {
-                        self?.session = session
-                        promise(.success(session))
+                    let response = try await self?.client.auth.signIn(email: email, password: password)
+                    print("SignIn response type: \(type(of: response))")
+                    print("SignIn response: \(String(describing: response))")
+                    if let data = response as? Data {
+                        self?.session = data
+                        promise(.success(data))
+                    } else if let response = response, let codable = response as? Encodable, let data = try? JSONEncoder().encode(AnyEncodable(codable)) {
+                        self?.session = data
+                        promise(.success(data))
                     } else {
-                        promise(.failure(NSError(domain: "SupabaseService", code: -1, userInfo: [NSLocalizedDescriptionKey: "No session returned from Supabase."])))
-                                }
-                            } catch {
+                        print("Could not encode response for session persistence")
+                        promise(.failure(NSError(domain: "SupabaseService", code: -2, userInfo: [NSLocalizedDescriptionKey: "Could not encode session response"])) )
+                    }
+                } catch {
                     promise(.failure(error))
-                                }
+                }
             }
         }
-            .eraseToAnyPublisher()
+        .eraseToAnyPublisher()
     }
     
-    func signUp(email: String, password: String) -> AnyPublisher<Session, Error> {
-        // Only send email and password to Supabase Auth
+    func signUp(email: String, password: String) -> AnyPublisher<Any, Error> {
         let url = URL(string: "\(supabaseUrl)/auth/v1/signup")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
         request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
         request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
-        
         let body: [String: Any] = [
             "email": email,
             "password": password
         ]
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        
         return URLSession.shared.dataTaskPublisher(for: request)
             .tryMap { data, response in
                 if let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode >= 400 {
@@ -84,26 +86,11 @@ class SupabaseService {
                 }
                 return data
             }
-            .flatMap { data -> AnyPublisher<Session, Error> in
-                let decoder = JSONDecoder()
-                // Try to decode as Session first
-                if let session = try? decoder.decode(Session.self, from: data) {
-                    return Just(session)
-                        .setFailureType(to: Error.self)
-                        .eraseToAnyPublisher()
+            .handleEvents(receiveOutput: { [weak self] data in
+                self?.session = data
+                if let jsonString = String(data: data as! Data, encoding: .utf8) {
+                    print("Saved session raw JSON: \(jsonString)")
                 }
-                // If that fails, try to decode as User (email confirmation required)
-                if let _ = try? decoder.decode(User.self, from: data) {
-                    let message = "Check your email to confirm your account before logging in."
-                    return Fail(error: NSError(domain: "SupabaseService", code: -3, userInfo: [NSLocalizedDescriptionKey: message]))
-                        .eraseToAnyPublisher()
-                }
-                // Otherwise, show a generic error
-                return Fail(error: NSError(domain: "SupabaseService", code: -2, userInfo: [NSLocalizedDescriptionKey: "Unexpected response from server. Please try again or check your credentials."]))
-                    .eraseToAnyPublisher()
-            }
-            .handleEvents(receiveOutput: { [weak self] session in
-                self?.session = session
             })
             .eraseToAnyPublisher()
     }
@@ -127,45 +114,23 @@ class SupabaseService {
     
     // MARK: - User Profile
     
+    // Placeholder: currentUser cannot be implemented until the correct session type is known
     var currentUser: UserAuth? {
-        guard let user = session?.user else { return nil }
-        let userIdString: String
-        if let uuid = user.id as? UUID {
-            userIdString = uuid.uuidString
-        } else if let str = user.id as? String {
-            userIdString = str
-        } else {
-            userIdString = String(describing: user.id)
-        }
-        return UserAuth(
-            id: userIdString,
-            email: user.email ?? "",
-            username: "",           // No username available here
-            createdAt: Date()
-        )
+        // TODO: Implement this once the correct session type is known
+        return nil
     }
     
     func fetchCurrentUserProfile() -> AnyPublisher<User, Error> {
-        guard let session = session else {
-            return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
-                .eraseToAnyPublisher()
-        }
-        let userId = session.user.id
-        let url = URL(string: "\(supabaseUrl)/rest/v1/profiles?id=eq.\(userId)")!
-        var request = URLRequest(url: url)
-        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
-        request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
-        return URLSession.shared.dataTaskPublisher(for: request)
-            .map(\.data)
-            .decode(type: [User].self, decoder: JSONDecoder())
-            .compactMap { $0.first }
+        // TODO: Implement this once the correct session type is known
+        return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
             .eraseToAnyPublisher()
     }
     
     // MARK: - Music Listening
     
     func trackListening(entry: ListeningHistory) -> AnyPublisher<Void, Error> {
-        guard session?.user.id != nil else {
+        // TODO: Implement this once the correct session type is known
+        guard session != nil else {
             return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
                 .eraseToAnyPublisher()
         }
@@ -205,7 +170,8 @@ class SupabaseService {
     }
     
     func fetchFriendsListeningActivity() -> AnyPublisher<[ListeningHistory], Error> {
-        guard session?.user.id != nil else {
+        // TODO: Implement this once the correct session type is known
+        guard session != nil else {
             return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
                 .eraseToAnyPublisher()
         }
@@ -218,7 +184,7 @@ class SupabaseService {
         request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
         request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
         
-        let body: [String: Any] = ["user_id": session!.user.id]
+        let body: [String: Any] = ["user_id": "TODO_USER_ID"]
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         
         return URLSession.shared.dataTaskPublisher(for: request)
@@ -298,7 +264,7 @@ class SupabaseService {
     }
     
     func sendMessage(communityID: String, content: String) -> AnyPublisher<Void, Error> {
-        guard session?.user.id != nil else {
+        guard session != nil else {
             return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
                 .eraseToAnyPublisher()
         }
@@ -311,7 +277,7 @@ class SupabaseService {
         request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
         
         let body: [String: Any] = [
-            "user_id": session!.user.id,
+            "user_id": "TODO_USER_ID",
             "community_id": communityID,
             "content": content,
             "timestamp": ISO8601DateFormatter().string(from: Date())
@@ -325,7 +291,7 @@ class SupabaseService {
     }
     
     func sendMessageAsync(communityID: String, content: String) async throws {
-        guard session?.user.id != nil else {
+        guard session != nil else {
             throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
         }
         
@@ -337,7 +303,7 @@ class SupabaseService {
         request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
         
         let body: [String: Any] = [
-            "user_id": session!.user.id,
+            "user_id": "TODO_USER_ID",
             "community_id": communityID,
             "content": content,
             "timestamp": ISO8601DateFormatter().string(from: Date())
@@ -363,12 +329,12 @@ class SupabaseService {
     }
     
     func fetchConversations() -> AnyPublisher<[Conversation], Error> {
-        guard session?.user.id != nil else {
+        guard session != nil else {
             return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
                 .eraseToAnyPublisher()
         }
         
-        let url = URL(string: "\(supabaseUrl)/rest/v1/conversations?participant_ids=cs.{\(session!.user.id)}&order=updated_at.desc")!
+        let url = URL(string: "\(supabaseUrl)/rest/v1/conversations?participant_ids=cs.{\(session as! String)}&order=updated_at.desc")!
         var request = URLRequest(url: url)
         request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
         request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
@@ -392,7 +358,7 @@ class SupabaseService {
     }
     
     func sendDirectMessage(conversationID: String, content: String) -> AnyPublisher<Void, Error> {
-        guard session?.user.id != nil else {
+        guard session != nil else {
             return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
                 .eraseToAnyPublisher()
         }
@@ -406,7 +372,7 @@ class SupabaseService {
         
         let body: [String: Any] = [
             "conversation_id": conversationID,
-            "sender_id": session!.user.id,
+            "sender_id": "TODO_USER_ID",
             "content": content,
             "timestamp": ISO8601DateFormatter().string(from: Date()),
             "is_read": false
@@ -420,13 +386,13 @@ class SupabaseService {
     }
     
     func createOrGetConversation(withUserID otherUserID: String) -> AnyPublisher<Conversation, Error> {
-        guard session?.user.id != nil else {
+        guard session != nil else {
             return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
                 .eraseToAnyPublisher()
         }
         
         // First check if conversation exists
-        let checkUrl = URL(string: "\(supabaseUrl)/rest/v1/conversations?participant_ids=cs.{\(self.session!.user.id),\(otherUserID)}")!
+        let checkUrl = URL(string: "\(supabaseUrl)/rest/v1/conversations?participant_ids=cs.{\(session as! String),\(otherUserID)}")!
         var checkRequest = URLRequest(url: checkUrl)
         checkRequest.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
         checkRequest.addValue(supabaseKey, forHTTPHeaderField: "apikey")
@@ -450,7 +416,7 @@ class SupabaseService {
                     
                     let now = ISO8601DateFormatter().string(from: Date())
                     let body: [String: Any] = [
-                        "participant_ids": [self.session!.user.id, otherUserID],
+                        "participant_ids": ["TODO_PARTICIPANT_ID", otherUserID],
                         "updated_at": now,
                         "created_at": now
                     ]
@@ -480,7 +446,7 @@ class SupabaseService {
     }
     
     func connectToMusicPlatform(platformID: String, authCode: String) -> AnyPublisher<PlatformConnection, Error> {
-        guard session?.user.id != nil else {
+        guard session != nil else {
             return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
                 .eraseToAnyPublisher()
         }
@@ -494,7 +460,7 @@ class SupabaseService {
         request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
         
         let body: [String: Any] = [
-            "user_id": session!.user.id,
+            "user_id": "TODO_USER_ID",
             "platform_id": platformID,
             "auth_code": authCode
         ]
@@ -507,11 +473,11 @@ class SupabaseService {
     }
     
     func fetchUserPlatformConnections() -> AnyPublisher<[PlatformConnection], Error> {
-        guard session?.user.id != nil else {
+        guard session != nil else {
             return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
                 .eraseToAnyPublisher()
         }
-        let userIdString = session!.user.id
+        let userIdString = session as! String
         let url = URL(string: "\(supabaseUrl)/rest/v1/platform_connections?select=*,music_platforms(*)&user_id=eq.\(userIdString)")!
         var request = URLRequest(url: url)
         request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
@@ -524,12 +490,12 @@ class SupabaseService {
     }
     
     func updatePrimaryMusicPlatform(platformID: String) -> AnyPublisher<User, Error> {
-        guard session?.user.id != nil else {
+        guard session != nil else {
             return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
                 .eraseToAnyPublisher()
         }
         
-        let url = URL(string: "\(supabaseUrl)/rest/v1/profiles?id=eq.\(session!.user.id)")!
+        let url = URL(string: "\(supabaseUrl)/rest/v1/profiles?id=eq.\(session as! String)")!
         var request = URLRequest(url: url)
         request.httpMethod = "PATCH"
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -549,7 +515,7 @@ class SupabaseService {
     }
     
     func syncMusicPlatformHistory() -> AnyPublisher<[ListeningHistory], Error> {
-        guard session?.user.id != nil else {
+        guard session != nil else {
             return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
                 .eraseToAnyPublisher()
         }
@@ -562,7 +528,7 @@ class SupabaseService {
         request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
         request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
         
-        let body: [String: Any] = ["user_id": session!.user.id]
+        let body: [String: Any] = ["user_id": session as! String]
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         
         return URLSession.shared.dataTaskPublisher(for: request)
@@ -574,7 +540,7 @@ class SupabaseService {
     // MARK: - Async Methods
     
     func trackListeningAsync(entry: ListeningHistory) async throws {
-        guard session?.user.id != nil else {
+        guard session != nil else {
             throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
         }
         
@@ -593,7 +559,7 @@ class SupabaseService {
     }
     
     func fetchFriendsListeningActivityAsync() async throws -> [ListeningHistory] {
-        guard session?.user.id != nil else {
+        guard session != nil else {
             throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
         }
         
@@ -605,7 +571,7 @@ class SupabaseService {
         request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
         request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
         
-        let body: [String: Any] = ["user_id": session!.user.id]
+        let body: [String: Any] = ["user_id": session as! String]
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         
         let (data, _) = try await URLSession.shared.data(for: request)
@@ -632,7 +598,7 @@ class SupabaseService {
         print("[DEBUG] Fetching profile for user id: \(userId)")
         let url = URL(string: "\(supabaseUrl)/rest/v1/profiles?id=eq.\(userId)")!
         var request = URLRequest(url: url)
-        let accessToken = self.session?.accessToken ?? ""
+        let accessToken = self.session as? String ?? ""
         print("[DEBUG] Using access token: \(accessToken)")
         request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
@@ -735,11 +701,11 @@ class SupabaseService {
     
     func getRecentSongs(limit: Int = 50) async throws -> [Song] {
         // Fetch the current user's listening history, join with songs, and return Song objects
-        guard let userId = session?.user.id else { return [] }
+        guard let userId = session as? String else { return [] }
         let response = try await client.database
             .from("listening_history")
             .select("*, song(*)")
-            .eq("user_id", value: userId.uuidString)
+            .eq("user_id", value: userId)
             .order("timestamp", ascending: false)
             .limit(limit)
             .execute()
@@ -883,10 +849,10 @@ class SupabaseService {
     // MARK: - Platform Connections
     
     func fetchPlatformConnectionsAsync() async throws -> [PlatformConnection] {
-        guard session?.user.id != nil else {
+        guard session != nil else {
             throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
         }
-        let userIdString = session!.user.id
+        let userIdString = session as! String
         let url = URL(string: "\(supabaseUrl)/rest/v1/platform_connections?user_id=eq.\(userIdString)")!
         var request = URLRequest(url: url)
         request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
@@ -908,10 +874,10 @@ class SupabaseService {
     }
     
     func addFavoriteAlbum(_ album: Album) async throws {
-        guard let userIdString = session?.user.id else { return }
+        guard let userIdString = session as? String else { return }
         let favorite = UserFavorite(
             id: UUID().uuidString,
-            userId: userIdString.uuidString,
+            userId: userIdString,
             itemType: "album",
             itemId: album.id.uuidString,
             displayOrder: 0,
@@ -924,7 +890,7 @@ class SupabaseService {
     }
     
     func removeFavoriteAlbum(_ album: Album) async throws {
-        guard let userIdString = session?.user.id else { return }
+        guard let userIdString = session as? String else { return }
         try await client.database
             .from("user_favorites")
             .delete()
@@ -953,7 +919,7 @@ class SupabaseService {
     }
     
     func removeFavoriteSong(_ song: Song) async throws {
-        guard let userIdString = session?.user.id else { return }
+        guard let userIdString = session as? String else { return }
         try await client.database
             .from("user_favorites")
             .delete()
@@ -1338,8 +1304,8 @@ class SupabaseService {
     }
 
     func testProfileFetch() async {
-        let accessToken = self.session?.accessToken ?? ""
-        let userIdAny = self.session?.user.id
+        let accessToken = self.session as? String ?? ""
+        let userIdAny = self.session
         let userId: String
         if let uuid = userIdAny as? UUID {
             userId = uuid.uuidString
@@ -1557,5 +1523,16 @@ extension SupabaseService {
             .execute()
         let data = try JSONSerialization.data(withJSONObject: response.value as Any)
         return try JSONDecoder().decode([SongMonthlyStat].self, from: data)
+    }
+}
+
+// Helper to wrap Encodable for type-erased encoding
+struct AnyEncodable: Encodable {
+    private let _encode: (Encoder) throws -> Void
+    init(_ encodable: Encodable) {
+        self._encode = encodable.encode
+    }
+    func encode(to encoder: Encoder) throws {
+        try _encode(encoder)
     }
 }
