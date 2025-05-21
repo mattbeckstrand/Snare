@@ -56,7 +56,6 @@ final class ListeningHistoryService {
     
     struct LastSeenSong: Codable {
         let songId: String
-        let playedAt: Date
     }
     
     private func getLastSeenAppleMusicSong() -> LastSeenSong? {
@@ -66,9 +65,8 @@ final class ListeningHistoryService {
         }
         return nil
     }
-    private func setLastSeenAppleMusicSong(_ song: Song) {
-        guard let playedAt = song.playedAt, let songId = song.appleMusicId else { return }
-        let lastSeen = LastSeenSong(songId: songId, playedAt: playedAt)
+    private func setLastSeenAppleMusicSongId(_ songId: String) {
+        let lastSeen = LastSeenSong(songId: songId)
         if let data = try? JSONEncoder().encode(lastSeen) {
             UserDefaults.standard.set(data, forKey: lastSeenAppleMusicSongKey)
         }
@@ -80,7 +78,7 @@ final class ListeningHistoryService {
 
     /// Sync Apple Music listening history using heuristics
     func syncAppleMusicHistory() async throws {
-        print("[ListeningHistoryService] Starting syncAppleMusicHistory (last seen song logic)")
+        print("[ListeningHistoryService] Starting syncAppleMusicHistory (appleMusicId only logic)")
         let status = await MusicAuthorization.currentStatus
         if status != .authorized {
             let newStatus = await MusicAuthorization.request()
@@ -90,38 +88,40 @@ final class ListeningHistoryService {
             }
         }
         let recentlyPlayed = try await appleMusicService.getRecentlyPlayed(limit: 30)
+        print("[ListeningHistoryService] Recently played queue:")
+        for song in recentlyPlayed {
+            print("  - id: \(song.appleMusicId ?? "nil"), playedAt: \(song.playedAt?.description ?? "nil")")
+        }
         let lastSeen = getLastSeenAppleMusicSong()
         var newSongs: [Song] = []
-        for song in recentlyPlayed {
-            guard let playedAt = song.playedAt, let songId = song.appleMusicId else { continue }
-            if let lastSeen = lastSeen, songId == lastSeen.songId, playedAt == lastSeen.playedAt {
-                break // Stop at the last seen song
+        for (index, song) in recentlyPlayed.enumerated() {
+            guard let songId = song.appleMusicId else { continue }
+            // Stop processing if this is the last seen song
+            if let lastSeen = lastSeen, songId == lastSeen.songId {
+                print("[ListeningHistoryService] Reached last seen: id=\(songId)")
+                break
             }
-            // --- Heuristic: If playedAt is nil, set it to now so history is populated ---
-            let songWithPlayedAt: Song
-            if song.playedAt == nil {
-                songWithPlayedAt = Song(
-                    id: song.id,
-                    title: song.title,
-                    artist: song.artist,
-                    album: song.album,
-                    albumArtUrl: song.albumArtUrl,
-                    duration: song.duration,
-                    genre: song.genre,
-                    releaseDate: song.releaseDate,
-                    createdAt: song.createdAt,
-                    spotifyId: song.spotifyId,
-                    appleMusicId: song.appleMusicId,
-                    previewUrl: song.previewUrl,
-                    externalUrls: song.externalUrls,
-                    playedAt: Date()
-                )
-            } else {
-                songWithPlayedAt = song
-            }
+            let playedAt = song.playedAt ?? Date()
+            print("[ListeningHistoryService] Considering as new: id=\(songId), playedAt=\(playedAt)")
+            let songWithPlayedAt = Song(
+                id: song.id,
+                title: song.title,
+                artist: song.artist,
+                album: song.album,
+                albumArtUrl: song.albumArtUrl,
+                duration: song.duration,
+                genre: song.genre,
+                releaseDate: song.releaseDate,
+                createdAt: song.createdAt,
+                spotifyId: song.spotifyId,
+                appleMusicId: song.appleMusicId,
+                previewUrl: song.previewUrl,
+                externalUrls: song.externalUrls,
+                playedAt: playedAt
+            )
             newSongs.append(songWithPlayedAt)
         }
-        print("[ListeningHistoryService] Apple Music new songs (last seen logic): \(newSongs.count)")
+        print("[ListeningHistoryService] Apple Music new songs (since last seen): \(newSongs.count)")
         // Store new songs as recently played (oldest first)
         let fetchTimestamp = Date()
         await withTaskGroup(of: Void.self) { group in
@@ -136,12 +136,9 @@ final class ListeningHistoryService {
                 }
             }
         }
-        // Update the last seen song (most recent in newSongs, or if none, keep previous)
-        if let mostRecent = newSongs.first {
-            setLastSeenAppleMusicSong(mostRecent)
-        } else if let first = recentlyPlayed.first, let playedAt = first.playedAt, let songId = first.appleMusicId {
-            // If no new songs, still update to the most recent fetched
-            setLastSeenAppleMusicSong(first)
+        // Update the last seen song (most recent in batch, or if none, keep previous)
+        if let mostRecent = recentlyPlayed.first, let songId = mostRecent.appleMusicId {
+            setLastSeenAppleMusicSongId(songId)
         }
     }
     
