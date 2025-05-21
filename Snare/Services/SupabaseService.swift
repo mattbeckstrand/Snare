@@ -658,14 +658,62 @@ class SupabaseService {
         }
     }
 
+    // Add a struct for song metadata (no playedAt)
+    struct SongMetadata: Codable {
+        let id: UUID
+        let title: String
+        let artist: String
+        let album: String
+        let albumArtUrl: String
+        let duration: Double
+        let genre: String?
+        let releaseDate: Date?
+        let createdAt: Date
+        let spotifyId: String?
+        let appleMusicId: String?
+        let previewUrl: String?
+        let externalUrls: [String: String]?
+        
+        enum CodingKeys: String, CodingKey {
+            case id
+            case title
+            case artist
+            case album
+            case albumArtUrl = "album_art_url"
+            case duration
+            case genre
+            case releaseDate = "release_date"
+            case createdAt = "created_at"
+            case spotifyId = "spotify_id"
+            case appleMusicId = "apple_music_id"
+            case previewUrl = "preview_url"
+            case externalUrls = "external_urls"
+        }
+    }
+
     /// Upserts a song using the correct unique identifier and verifies storage
     func storeSong(_ song: Song) async throws {
         do {
-            // Log the JSON payload being sent
+            // Only upsert song metadata (no playedAt)
+            let songMeta = SongMetadata(
+                id: song.id,
+                title: song.title,
+                artist: song.artist,
+                album: song.album,
+                albumArtUrl: song.albumArtUrl,
+                duration: song.duration,
+                genre: song.genre,
+                releaseDate: song.releaseDate,
+                createdAt: song.createdAt,
+                spotifyId: song.spotifyId,
+                appleMusicId: song.appleMusicId,
+                previewUrl: song.previewUrl,
+                externalUrls: song.externalUrls
+            )
             let encoder = JSONEncoder()
             encoder.keyEncodingStrategy = .convertToSnakeCase
             encoder.dateEncodingStrategy = .iso8601
-            let data = try encoder.encode(song)
+            let data = try encoder.encode(songMeta)
             if let jsonString = String(data: data, encoding: .utf8) {
                 print("[SupabaseService] Upsert payload: \(jsonString)")
             }
@@ -681,7 +729,7 @@ class SupabaseService {
             }
             let response = try await client.database
                 .from("songs")
-                .upsert(song, onConflict: onConflictKey)
+                .upsert(songMeta, onConflict: onConflictKey)
                 .select()
                 .single()
                 .execute()

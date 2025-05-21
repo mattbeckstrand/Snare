@@ -283,4 +283,82 @@ final class AppleMusicService {
             externalUrls: ["apple_music": "https://music.apple.com/us/album/\(album.id.rawValue)"]
         )
     }
+    
+    /// Fetch recently played tracks from backend Apple Music API and map to Song model
+    struct AppleMusicPlayEvent: Codable {
+        let id: String
+        let type: String
+        let attributes: AppleMusicPlayEventAttributes
+    }
+    struct AppleMusicPlayEventAttributes: Codable {
+        let name: String
+        let artistName: String
+        let albumName: String?
+        let durationInMillis: Int?
+        let artwork: Artwork?
+        let playParams: PlayParams?
+        let playedDate: String // ISO8601 timestamp
+    }
+    struct PlayParams: Codable {
+        let id: String
+        let kind: String
+    }
+    struct Artwork: Codable {
+        let url: String
+        let width: Int?
+        let height: Int?
+    }
+    struct AppleMusicRecentlyPlayedResponse: Codable {
+        let data: [AppleMusicPlayEvent]
+    }
+
+    func fetchRecentlyPlayedFromBackend(userToken: String, completion: @escaping (Result<[Song], Error>) -> Void) {
+        guard let url = URL(string: "https://YOUR_BACKEND_URL/applemusic/recently-played") else {
+            completion(.failure(NSError(domain: "AppleMusic", code: 2, userInfo: [NSLocalizedDescriptionKey: "Invalid backend URL"])))
+            return
+        }
+        var request = URLRequest(url: url)
+        request.setValue(userToken, forHTTPHeaderField: "music-user-token")
+        request.httpMethod = "GET"
+        let task = URLSession.shared.dataTask(with: request) { data, response, error in
+            if let error = error {
+                completion(.failure(error))
+                return
+            }
+            guard let data = data else {
+                completion(.failure(NSError(domain: "AppleMusic", code: 3, userInfo: [NSLocalizedDescriptionKey: "No data from backend"])))
+                return
+            }
+            do {
+                let apiResponse = try JSONDecoder().decode(AppleMusicRecentlyPlayedResponse.self, from: data)
+                let isoFormatter = ISO8601DateFormatter()
+                let songs: [Song] = apiResponse.data.compactMap { event in
+                    let attr = event.attributes
+                    let playedAt = isoFormatter.date(from: attr.playedDate)
+                    let id = UUID() // You may want to use a stable UUID based on event.id
+                    let albumArtUrl = attr.artwork?.url.replacingOccurrences(of: "{w}x{h}", with: "300x300") ?? ""
+                    return Song(
+                        id: id,
+                        title: attr.name,
+                        artist: attr.artistName,
+                        album: attr.albumName ?? "",
+                        albumArtUrl: albumArtUrl,
+                        duration: Double(attr.durationInMillis ?? 0) / 1000.0,
+                        genre: nil,
+                        releaseDate: nil,
+                        createdAt: Date(),
+                        spotifyId: nil,
+                        appleMusicId: event.id,
+                        previewUrl: nil,
+                        externalUrls: ["apple_music": "https://music.apple.com/us/song/\(event.id)"],
+                        playedAt: playedAt
+                    )
+                }
+                completion(.success(songs))
+            } catch {
+                completion(.failure(error))
+            }
+        }
+        task.resume()
+    }
 } 
