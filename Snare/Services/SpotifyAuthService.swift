@@ -14,6 +14,12 @@ struct SpotifyTokens: Codable {
     let refreshToken: String
 }
 
+enum SpotifyAuthError: Error {
+    case invalidURL
+    case noRefreshToken
+    case tokenRefreshFailed
+}
+
 @MainActor
 final class SpotifyAuthService: @unchecked Sendable {
     static let shared = SpotifyAuthService()
@@ -23,6 +29,9 @@ final class SpotifyAuthService: @unchecked Sendable {
     private let clientSecret = AppConfig.shared.spotifyClientSecret
     private let scopes = "user-read-private user-read-email user-top-read user-read-recently-played"
     private let secureStorage = SecureStorage.shared
+    
+    private var state: String = UUID().uuidString
+    private(set) var isAuthorized: Bool = false
     
     private init() {}
     
@@ -37,9 +46,7 @@ final class SpotifyAuthService: @unchecked Sendable {
             URLQueryItem(name: "show_dialog", value: "true")
         ]
         
-        print("Spotify redirect URI at runtime: \(redirectUri)")
         guard let url = components.url else { return }
-        print("Spotify Auth URL: \(url)")
         
         #if os(iOS)
         // Open the URL in Safari on iOS
@@ -195,7 +202,6 @@ final class SpotifyAuthService: @unchecked Sendable {
                     let newTokens = try await refreshAccessToken(refreshToken: tokens.refreshToken)
                     return newTokens.accessToken
                 } catch {
-                    print("Error refreshing token: \(error)")
                     return nil
                 }
             }
@@ -241,6 +247,58 @@ final class SpotifyAuthService: @unchecked Sendable {
         }
         
         return response
+    }
+    
+    func getAuthorizationURL() async throws -> URL {
+        let redirectUri = AppConfig.shared.spotifyRedirectUri
+        let scope = "user-read-recently-played user-read-private user-read-email"
+        
+        var components = URLComponents(string: "https://accounts.spotify.com/authorize")!
+        components.queryItems = [
+            URLQueryItem(name: "client_id", value: clientId),
+            URLQueryItem(name: "response_type", value: "code"),
+            URLQueryItem(name: "redirect_uri", value: redirectUri),
+            URLQueryItem(name: "scope", value: scope),
+            URLQueryItem(name: "state", value: state)
+        ]
+        
+        guard let url = components.url else {
+            throw SpotifyAuthError.invalidURL
+        }
+        
+        return url
+    }
+    
+    func refreshToken() async throws {
+        guard let refreshToken = UserDefaults.standard.string(forKey: "spotify_refresh_token") else {
+            throw SpotifyAuthError.noRefreshToken
+        }
+        
+        let url = URL(string: "https://accounts.spotify.com/api/token")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        
+        let credentials = "\(clientId):\(clientSecret)".data(using: .utf8)!
+        let base64Credentials = credentials.base64EncodedString()
+        request.setValue("Basic \(base64Credentials)", forHTTPHeaderField: "Authorization")
+        
+        let body = "grant_type=refresh_token&refresh_token=\(refreshToken)"
+        request.httpBody = body.data(using: .utf8)
+        
+        do {
+            let (data, _) = try await URLSession.shared.data(for: request)
+            let response = try JSONDecoder().decode(SpotifyTokenResponse.self, from: data)
+            
+            UserDefaults.standard.set(response.accessToken, forKey: "spotify_access_token")
+            if let newRefreshToken = response.refreshToken {
+                UserDefaults.standard.set(newRefreshToken, forKey: "spotify_refresh_token")
+            }
+            
+            isAuthorized = true
+        } catch {
+            throw SpotifyAuthError.tokenRefreshFailed
+        }
     }
 }
 

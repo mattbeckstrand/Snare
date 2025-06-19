@@ -94,7 +94,7 @@ struct AuthView: View {
     
     private func performAuth() {
         if isSignUp {
-            authViewModel.signUp(email: email, password: password, username: username)
+            authViewModel.signUp(email: email, password: password)
         } else {
             authViewModel.signIn(email: email, password: password)
         }

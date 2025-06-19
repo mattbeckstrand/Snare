@@ -32,4 +32,9 @@ struct Album: Identifiable, Codable {
         case previewUrl = "preview_url"
         case externalUrls = "external_urls"
     }
+}
+
+extension Album {
+    var genre: String? { genres?.first }
+    var trackCount: Int? { totalTracks }
 } 

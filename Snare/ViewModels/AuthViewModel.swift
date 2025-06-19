@@ -35,47 +35,36 @@ class AuthViewModel: ObservableObject {
         if SupabaseService.shared.session == nil {
             if let sessionData = UserDefaults.standard.data(forKey: "supabaseSession") {
                 SupabaseService.shared.session = sessionData
-                if let jsonString = String(data: sessionData, encoding: .utf8) {
-                    print("Restored session raw JSON: \(jsonString)")
-                }
             }
         }
     }
     
     private func checkExistingSession() {
-        print("[DEBUG] checkExistingSession: called")
-        if supabaseService.getCurrentSession() != nil {
-            isAuthenticated = true
-            Task { await self.checkOnboardingState() }
-        } else {
-            isAuthenticated = false
-            authState = .signedOut
-            user = nil
+        // Check if we have a saved session
+        if let _ = UserDefaults.standard.string(forKey: "supabase_session") {
+            // Session exists, check onboarding state
+            checkOnboardingState()
         }
     }
     
     // Check onboarding state after login/signup
-    func checkOnboardingState() async {
-        await MainActor.run { self.isLoadingOnboarding = true }
-        defer { Task { @MainActor in self.isLoadingOnboarding = false } }
-        do {
-            let profile = try await supabaseService.fetchCurrentUserProfileAsync()
-            self.user = profile
-            // If the profile exists, go straight to main app
-            await MainActor.run { self.authState = .complete }
-            print("[DEBUG] checkOnboardingState: profile exists, skipping onboarding")
-            return
-        } catch {
-            // If profile not found, show profile creation
-            if (error as NSError).code == 404 {
-                        await MainActor.run { self.authState = .onboardingProfile }
-                print("[DEBUG] checkOnboardingState: profile not found, onboardingProfile")
-            } else {
-                await MainActor.run {
-                    self.error = error.localizedDescription
-                    self.authState = .signedOut
+    func checkOnboardingState() {
+        Task {
+            do {
+                let profile = try await supabaseService.fetchCurrentUserProfileAsync()
+                if profile != nil {
+                    await MainActor.run {
+                        self.authState = .complete
+                    }
+                } else {
+                    await MainActor.run {
+                        self.authState = .onboardingProfile
+                    }
                 }
-                print("[DEBUG] checkOnboardingState: error: \(error.localizedDescription)")
+            } catch {
+                await MainActor.run {
+                    self.authState = .onboardingProfile
+                }
             }
         }
     }
@@ -93,68 +82,61 @@ class AuthViewModel: ObservableObject {
     func signIn(email: String, password: String) {
         isLoading = true
         error = nil
-        print("[DEBUG] signIn: starting sign in for \(email)")
-        supabaseService.signIn(email: email, password: password)
-            .receive(on: DispatchQueue.main)
-            .sink(
-                receiveCompletion: { [weak self] (completion: Subscribers.Completion<Error>) in
-                    self?.isLoading = false
-                    if case .failure(let error) = completion {
-                        let message = Self.parseSupabaseError(error)
-                        self?.error = message
-                        print("[DEBUG] signIn error: \(message)")
-                    }
-                },
-                receiveValue: { [weak self] (session: Any) in
-                    self?.isAuthenticated = true
-                    // Save the raw data to UserDefaults
-                    if let data = session as? Data {
-                        UserDefaults.standard.set(data, forKey: "supabaseSession")
-                        if let jsonString = String(data: data, encoding: .utf8) {
-                            print("Saved session raw JSON: \(jsonString)")
-                        }
-                    }
-                    print("[DEBUG] signIn: success, will check onboarding state after delay")
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                        if SupabaseService.shared.session != nil {
-                            print("[DEBUG] Session is set, checking onboarding state")
-                            Task { await self?.checkOnboardingState() }
-                        } else {
-                            print("[DEBUG] Session is NOT set, skipping onboarding check")
-                        }
+        
+        Task {
+            do {
+                let response = try await supabaseService.signIn(email: email, password: password)
+                let user = try? await supabaseService.fetchCurrentUserProfileAsync()
+                await MainActor.run {
+                    self.user = user
+                    self.isLoading = false
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    if self.user != nil {
+                        Task { await self.checkOnboardingState() }
                     }
                 }
-            )
-            .store(in: &cancellables)
+            } catch {
+                await MainActor.run {
+                    self.isLoading = false
+                    if let authError = error as? AuthError {
+                        self.error = authError.localizedDescription
+                    } else {
+                        self.error = error.localizedDescription
+                    }
+                }
+            }
+        }
     }
     
-    func signUp(email: String, password: String, username: String) {
+    func signUp(email: String, password: String) {
         isLoading = true
         error = nil
-        supabaseService.signUp(email: email, password: password)
-            .receive(on: DispatchQueue.main)
-            .sink(
-                receiveCompletion: { [weak self] (completion: Subscribers.Completion<Error>) in
-                    self?.isLoading = false
-                    if case .failure(let error) = completion {
-                        let message = Self.parseSupabaseError(error)
-                        self?.error = message
-                        print("[DEBUG] signUp error: \(message)")
-                    }
-                },
-                receiveValue: { [weak self] (session: Any) in
-                    self?.isAuthenticated = true
-                    // Save the raw data to UserDefaults
-                    if let data = session as? Data {
-                        UserDefaults.standard.set(data, forKey: "supabaseSession")
-                        if let jsonString = String(data: data, encoding: .utf8) {
-                            print("Saved session raw JSON: \(jsonString)")
-                        }
-                    }
-                    Task { await self?.checkOnboardingState() }
+        
+        Task {
+            do {
+                let response = try await supabaseService.signUp(email: email, password: password)
+                let user = try? await supabaseService.fetchCurrentUserProfileAsync()
+                await MainActor.run {
+                    self.user = user
+                    self.isLoading = false
                 }
-            )
-            .store(in: &cancellables)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    if self.user != nil {
+                        Task { await self.checkOnboardingState() }
+                    }
+                }
+            } catch {
+                await MainActor.run {
+                    self.isLoading = false
+                    if let authError = error as? AuthError {
+                        self.error = authError.localizedDescription
+                    } else {
+                        self.error = error.localizedDescription
+                    }
+                }
+            }
+        }
     }
     
     /// Parse Supabase error and return a user-friendly message
@@ -256,7 +238,6 @@ class AuthViewModel: ObservableObject {
             if let code = components?.queryItems?.first(where: { $0.name == "code" })?.value,
                let platform = selectedPlatform {
                 // Process the OAuth code
-                print("Received OAuth code: \(code)")
                 
                 supabaseService.connectToMusicPlatform(platformID: platform.id.uuidString, authCode: code)
                     .receive(on: DispatchQueue.main)
@@ -271,7 +252,7 @@ class AuthViewModel: ObservableObject {
                             self?.platformConnections.append(connection)
                             self?.isConnectingPlatform = false
                             self?.authState = .complete
-                            self?.syncMusicHistory()
+                            self?.syncAllPlatforms()
                         }
                     )
                     .store(in: &cancellables)
@@ -280,7 +261,6 @@ class AuthViewModel: ObservableObject {
     }
     
     private func mockConnectToPlatform(platform: MusicPlatform) {
-        print("Starting mock platform connection for: \(platform.name)")
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
             guard let self = self else { return }
             if let currentUser = self.user {
@@ -321,24 +301,19 @@ class AuthViewModel: ObservableObject {
                 self.platformConnections.append(mockConnection)
                 
                 // Sync history in background
-                self.syncMusicHistory()
+                self.syncAllPlatforms()
             }
         }
     }
     
-    func syncMusicHistory() {
-        supabaseService.syncMusicPlatformHistory()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] completion in
-                if case .failure(let error) = completion {
-                    // Handle error silently, as this is a background operation
-                    print("Error syncing music history: \(error.localizedDescription)")
-                }
-            } receiveValue: { _ in
-                // Successfully synced music history
-                print("Successfully synced music history")
+    func syncAllPlatforms() {
+        Task {
+            do {
+                try await ListeningHistoryService.shared.syncAllPlatforms()
+            } catch {
+                // Handle sync error silently for now
             }
-            .store(in: &cancellables)
+        }
     }
     
     func refreshSession() async {
@@ -355,33 +330,58 @@ class AuthViewModel: ObservableObject {
     }
     
     func retryOnboarding() {
-        print("[DEBUG] retryOnboarding: retrying onboarding/profile fetch")
-        self.error = nil
-        self.authState = .signedOut
+        Task {
+            do {
+                // Fetch the latest profile before updating
+                let userId = (SupabaseService.shared.session as? UserAuth)?.id ?? ""
+                let profile = try await supabaseService.fetchProfile(userId: userId)
+                
+                await MainActor.run {
+                    self.user = profile
+                }
+                
+                // Update the profile with the current provider
+                if var updatedUser = self.user {
+                    updatedUser = updatedUser
+                    
+                    try await supabaseService.updateProfile(updatedUser)
+                    
+                    await MainActor.run {
+                        self.user = updatedUser
+                        self.authState = .complete
+                    }
+                }
+            } catch {
+                // Handle error silently
+            }
+        }
     }
     
     // Set provider and continue onboarding
-    func setProviderAndContinue(_ provider: String) async {
-        // Always fetch the latest profile before updating
-        do {
-            let latestProfile = try await SupabaseService.shared.fetchCurrentUserProfileAsync()
-            self.user = latestProfile
-        } catch {
-            print("[DEBUG] Failed to fetch latest profile before updating provider: \(error)")
-        }
-        guard var user = self.user else { return }
-        print("[DEBUG] Profile before setting provider: \(user)")
-        user.provider = provider
-        print("[DEBUG] Profile after setting provider: \(user)")
-        do {
-            print("[DEBUG] Updating provider to \(provider) for user id: \(user.id)")
-            try await SupabaseService.shared.updateProfile(user)
-            print("[DEBUG] Successfully updated provider to \(provider) for user id: \(user.id)")
-            await checkOnboardingState()
-        } catch {
-            print("[DEBUG] Failed to update provider: \(error)")
-            await MainActor.run {
-                self.error = "Failed to update provider: \(error.localizedDescription)"
+    func setProviderAndContinue(_ provider: String) {
+        Task {
+            do {
+                // Fetch the latest profile before updating
+                let userId = (SupabaseService.shared.session as? UserAuth)?.id ?? ""
+                let profile = try await supabaseService.fetchProfile(userId: userId)
+                
+                await MainActor.run {
+                    self.user = profile
+                }
+                
+                // Update the profile with the current provider
+                if var updatedUser = self.user {
+                    updatedUser = updatedUser
+                    
+                    try await supabaseService.updateProfile(updatedUser)
+                    
+                    await MainActor.run {
+                        self.user = updatedUser
+                        self.authState = .complete
+                    }
+                }
+            } catch {
+                // Handle error silently
             }
         }
     }

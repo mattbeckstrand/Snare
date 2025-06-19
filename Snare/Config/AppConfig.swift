@@ -18,41 +18,27 @@ final class AppConfig: ObservableObject {
     
     private init() {
         // Load configuration from Info.plist
-        guard let infoPlist = Bundle.main.infoDictionary else {
-            fatalError("Info.plist not found")
+        guard let path = Bundle.main.path(forResource: "Info", ofType: "plist"),
+              let plist = NSDictionary(contentsOfFile: path) else {
+            fatalError("Could not load Info.plist")
         }
         
-        print("Loading Apple Music configuration from Info.plist")
+        // Load Supabase configuration
+        supabaseUrl = plist["SUPABASE_URL"] as? String ?? ""
+        supabaseAnonKey = plist["SUPABASE_ANON_KEY"] as? String ?? ""
         
-        // Supabase
-        guard let supabaseUrl = infoPlist["SUPABASE_URL"] as? String,
-              let supabaseAnonKey = infoPlist["SUPABASE_ANON_KEY"] as? String else {
-            fatalError("Supabase configuration missing in Info.plist")
-        }
-        self.supabaseUrl = supabaseUrl
-        self.supabaseAnonKey = supabaseAnonKey
+        // Load Spotify configuration
+        spotifyClientId = plist["SPOTIFY_CLIENT_ID"] as? String ?? ""
+        spotifyClientSecret = plist["SPOTIFY_CLIENT_SECRET"] as? String ?? ""
+        spotifyRedirectUri = plist["SPOTIFY_REDIRECT_URI"] as? String ?? ""
         
-        // Spotify
-        guard let spotifyClientId = infoPlist["SPOTIFY_CLIENT_ID"] as? String,
-              let spotifyClientSecret = infoPlist["SPOTIFY_CLIENT_SECRET"] as? String,
-              let spotifyRedirectUri = infoPlist["SPOTIFY_REDIRECT_URI"] as? String else {
-            fatalError("Spotify configuration missing in Info.plist")
-        }
-        self.spotifyClientId = spotifyClientId
-        self.spotifyClientSecret = spotifyClientSecret
-        self.spotifyRedirectUri = spotifyRedirectUri
+        // Load Apple Music configuration
+        appleTeamId = plist["APPLE_TEAM_ID"] as? String ?? ""
+        appleMusicDeveloperToken = plist["APPLE_MUSIC_DEVELOPER_TOKEN"] as? String ?? ""
         
-        // Apple Music
-        guard let appleTeamId = infoPlist["APPLE_TEAM_ID"] as? String else {
-            fatalError("Apple Music configuration missing in Info.plist")
+        // Validate required configuration
+        guard !supabaseUrl.isEmpty && !supabaseAnonKey.isEmpty else {
+            fatalError("Supabase configuration is missing")
         }
-        self.appleTeamId = appleTeamId
-        print("Apple Team ID loaded: \(appleTeamId)")
-        
-        guard let appleMusicDeveloperToken = infoPlist["APPLE_MUSIC_DEVELOPER_TOKEN"] as? String else {
-            fatalError("Apple Music developer token missing in Info.plist")
-        }
-        self.appleMusicDeveloperToken = appleMusicDeveloperToken
-        print("Apple Music Developer Token loaded: \(appleMusicDeveloperToken.prefix(20))...")
     }
 } 

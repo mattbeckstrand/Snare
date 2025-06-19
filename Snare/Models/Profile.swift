@@ -45,4 +45,11 @@ struct Profile: Identifiable, Codable {
         case provider
         case password
     }
+
+    var displayName: String? { display_name ?? name }
+    var avatarURL: String? { avatar_url ?? photo_url }
+    var favoriteGenre: String? { nil }
+    var favoriteArtist: String? { nil }
+    var favoriteAlbum: String? { nil }
+    var favoriteSong: String? { nil }
 } 

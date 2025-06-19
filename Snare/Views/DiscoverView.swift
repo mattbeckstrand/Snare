@@ -192,9 +192,61 @@ struct DiscoverView: View {
             } else if !viewModel.friendResults.isEmpty {
                 ForEach(viewModel.friendResults) { user in
                     if let userUUID = UUID(uuidString: user.id) {
-                        NavigationLink(destination: FriendProfileView(userID: userUUID)) {
-                            FriendResultRow(user: user, status: viewModel.friendRequestStatus[user.id] ?? "none") {
-                                viewModel.sendFriendRequest(for: user)
+                        HStack {
+                            if let url = URL(string: user.avatarUrl ?? "") {
+                                AsyncImage(url: url) { image in
+                                    image.resizable().aspectRatio(contentMode: .fill)
+                                } placeholder: {
+                                    Color.gray
+                                }
+                                .frame(width: 44, height: 44)
+                                .clipShape(Circle())
+                            } else {
+                                Image(systemName: "person.circle")
+                                    .resizable()
+                                    .frame(width: 44, height: 44)
+                                    .foregroundColor(.gray)
+                            }
+                            VStack(alignment: .leading) {
+                                Text(user.displayName ?? user.username)
+                                    .font(.body)
+                                Text("@\(user.username)")
+                                    .font(.caption)
+                                    .foregroundColor(.gray)
+                            }
+                            Spacer()
+                            if viewModel.friendRequestStatus[user.id] == "friends" {
+                                Text("Friends")
+                                    .font(.caption)
+                                    .foregroundColor(.green)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(Color.green.opacity(0.1))
+                                    .cornerRadius(8)
+                            } else if viewModel.friendRequestStatus[user.id] == "requested" {
+                                Text("Requested")
+                                    .font(.caption)
+                                    .foregroundColor(.orange)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(Color.orange.opacity(0.1))
+                                    .cornerRadius(8)
+                            } else {
+                                Button(action: { viewModel.sendFriendRequest(for: user) }) {
+                                    if viewModel.friendRequestStatus[user.id] == "loading" {
+                                        ProgressView()
+                                            .frame(width: 20, height: 20)
+                                    } else {
+                                        Text("Add Friend")
+                                            .font(.caption)
+                                            .foregroundColor(.blue)
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 4)
+                                            .background(Color.blue.opacity(0.1))
+                                            .cornerRadius(8)
+                                    }
+                                }
+                                .disabled(viewModel.friendRequestStatus[user.id] == "loading")
                             }
                         }
                         .padding(.horizontal)
@@ -206,73 +258,6 @@ struct DiscoverView: View {
                     .padding(.horizontal)
             }
         }
-    }
-}
-
-struct FriendResultRow: View {
-    let user: User
-    let status: String
-    let onAddFriend: () -> Void
-
-    var body: some View {
-        HStack(spacing: 12) {
-            if let url = URL(string: user.avatarUrl ?? "") {
-                AsyncImage(url: url) { image in
-                    image.resizable().aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    Color.gray
-                }
-                .frame(width: 44, height: 44)
-                .clipShape(Circle())
-            } else {
-                Image(systemName: "person.circle")
-                    .resizable()
-                    .frame(width: 44, height: 44)
-                    .foregroundColor(.gray)
-            }
-            VStack(alignment: .leading) {
-                Text(user.displayName ?? user.username)
-                    .font(.body)
-                Text("@\(user.username)")
-                    .font(.caption)
-                    .foregroundColor(.gray)
-            }
-            Spacer()
-            if status == "friends" {
-                Text("Friends")
-                    .font(.caption)
-                    .foregroundColor(.green)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.green.opacity(0.1))
-                    .cornerRadius(8)
-            } else if status == "requested" {
-                Text("Requested")
-                    .font(.caption)
-                    .foregroundColor(.orange)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.orange.opacity(0.1))
-                    .cornerRadius(8)
-            } else {
-                Button(action: onAddFriend) {
-                    if status == "loading" {
-                        ProgressView()
-                            .frame(width: 20, height: 20)
-                    } else {
-                        Text("Add Friend")
-                            .font(.caption)
-                            .foregroundColor(.blue)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Color.blue.opacity(0.1))
-                            .cornerRadius(8)
-                    }
-                }
-                .disabled(status == "loading")
-            }
-        }
-        .padding(.vertical, 4)
     }
 }
 

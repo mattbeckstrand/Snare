@@ -1,7 +1,7 @@
 import Foundation
 
-struct SongWithPlays: Identifiable, Decodable {
-    let id: UUID
+struct SongWithPlays: Identifiable, Codable {
+    let id: String
     let title: String
     let artist: String
     let album: String
@@ -18,28 +18,42 @@ struct SongWithPlays: Identifiable, Decodable {
     }
 }
 
-struct AlbumWithPlays: Identifiable, Decodable {
+struct AlbumWithPlays: Identifiable, Codable {
     let id = UUID()
-    let title: String
+    let album: String
     let artist: String
     let artworkUrl: String
     let playCount: Int
 
     enum CodingKeys: String, CodingKey {
-        case title = "album"
+        case album
         case artist
         case artworkUrl = "artwork_url"
         case playCount = "play_count"
     }
 }
 
-struct ArtistWithPlays: Identifiable, Decodable {
-    let id = UUID()
-    let name: String
+struct ArtistWithPlays: Identifiable, Codable {
+    var id: String { artist }
+    let artist: String
     let playCount: Int
 
     enum CodingKeys: String, CodingKey {
-        case name = "artist"
+        case artist
         case playCount = "play_count"
+    }
+}
+
+enum StatsListItem: Identifiable {
+    case song(SongWithPlays)
+    case album(AlbumWithPlays)
+    case artist(ArtistWithPlays)
+
+    var id: UUID {
+        switch self {
+        case .song(let song): return UUID(uuidString: song.id) ?? UUID()
+        case .album(let album): return album.id
+        case .artist(let artist): return UUID(uuidString: artist.id) ?? UUID()
+        }
     }
 } 

@@ -238,17 +238,7 @@ final class AppleMusicService {
         let genre = appleSong.genreNames.first ?? ""
         let releaseDate = appleSong.releaseDate ?? Date()
         let createdAt = Date()
-        // Log if any required field is empty
-        var missingFields: [String] = []
-        if title.isEmpty { missingFields.append("title") }
-        if artist.isEmpty { missingFields.append("artist") }
-        if album.isEmpty { missingFields.append("album") }
-        if albumArtUrl.isEmpty { missingFields.append("albumArtUrl") }
-        if genre.isEmpty { missingFields.append("genre") }
-        if duration == 0 { missingFields.append("duration") }
-        if !missingFields.isEmpty {
-            print("[AppleMusicService] WARNING: Required fields missing/empty for song id: \(appleSong.id.rawValue). Fields: \(missingFields.joined(separator: ", "))")
-        }
+        
         return Song(
             id: stableId,
             title: title,

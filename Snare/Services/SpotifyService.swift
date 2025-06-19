@@ -194,26 +194,21 @@ final class SpotifyService {
         // UUIDv5 URL namespace: 6ba7b811-9dad-11d1-80b4-00c04fd430c8
         let urlNamespace = UUID(uuidString: "6ba7b811-9dad-11d1-80b4-00c04fd430c8")!
         let stableId = UUIDv5.namespaceUUID(namespace: urlNamespace, name: "spotify:\(track.id)")
-        // Defensive required field mapping
-        let title = track.name.isEmpty ? "" : track.name
+        
+        let title = track.name
         let artist = track.artists.first?.name ?? ""
-        let album = track.album.name.isEmpty ? "" : track.album.name
+        let album = track.album.name
         let albumArtUrl = track.album.images.first?.url ?? ""
         let duration = Double(track.durationMs) / 1000.0
-        let genre = "" // Spotify doesn't provide genre
-        let releaseDate = Date() // Not available from track object
+        let genre = track.album.genres?.first ?? ""
+        let releaseDate: Date? = {
+            if let dateString = track.album.releaseDate {
+                return ISO8601DateFormatter().date(from: dateString)
+            }
+            return nil
+        }()
         let createdAt = Date()
-        // Log if any required field is empty
-        var missingFields: [String] = []
-        if title.isEmpty { missingFields.append("title") }
-        if artist.isEmpty { missingFields.append("artist") }
-        if album.isEmpty { missingFields.append("album") }
-        if albumArtUrl.isEmpty { missingFields.append("albumArtUrl") }
-        if genre.isEmpty { missingFields.append("genre") }
-        if duration == 0 { missingFields.append("duration") }
-        if !missingFields.isEmpty {
-            print("[SpotifyService] WARNING: Required fields missing/empty for track id: \(track.id). Fields: \(missingFields.joined(separator: ", "))")
-        }
+        
         return Song(
             id: stableId,
             title: title,
@@ -226,21 +221,27 @@ final class SpotifyService {
             createdAt: createdAt,
             spotifyId: track.id,
             appleMusicId: nil,
-            previewUrl: nil,
-            externalUrls: nil,
+            previewUrl: track.previewUrl,
+            externalUrls: track.externalUrls,
             playedAt: playedAt
         )
     }
 
     private func convertToAppAlbum(_ album: SpotifyAlbumObject) -> Album {
-        Album(
+        let releaseDate: Date? = {
+            if let dateString = album.releaseDate {
+                return ISO8601DateFormatter().date(from: dateString)
+            }
+            return nil
+        }()
+        return Album(
             id: UUID(),
             title: album.name,
             artist: "", // SpotifyAlbumObject has no 'artists' property
             artworkUrl: album.images.first?.url ?? "",
-            releaseDate: nil,
+            releaseDate: releaseDate,
             totalTracks: nil,
-            genres: nil,
+            genres: album.genres,
             createdAt: Date(),
             appleMusicId: nil,
             spotifyId: album.id,

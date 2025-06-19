@@ -1,21 +1,19 @@
-# SNARE DATABASE SETUP GUIDE
+# SNARE DATABASE SETUP GUIDE - CLEANED UP VERSION
 
-This document outlines the database structure needed for the Snare social music app using Supabase.
+This document outlines the cleaned-up database structure needed for the Snare social music app using Supabase.
 
 ## OVERVIEW
 
-Snare requires the following tables in your Supabase project:
+Snare requires the following core tables in your Supabase project:
 1. profiles
-2. music_platforms (NEW)
-3. platform_connections (NEW)
+2. music_platforms
+3. platform_connections
 4. songs
 5. listening_history
-6. communities
-7. community_members
-8. community_messages
-9. friends
-10. conversations
-11. direct_messages
+6. user_favorites (unified favorites table)
+7. friends
+8. conversations
+9. direct_messages
 
 ## DETAILED TABLE STRUCTURE
 
@@ -30,8 +28,11 @@ CREATE TABLE profiles (
   display_name TEXT,
   avatar_url TEXT,
   bio TEXT,
-  primary_music_platform UUID REFERENCES music_platforms(id),
-  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  theme_preference TEXT DEFAULT 'light',
+  notification_settings JSONB DEFAULT '{"likes": true, "comments": true, "messages": true, "listening_activity": true}',
+  privacy_settings JSONB DEFAULT '{"show_stats": true, "show_favorites": true, "show_listening_activity": true}',
+  website_links TEXT[]
 );
 
 -- Add Row Level Security (RLS) policies
@@ -44,6 +45,10 @@ CREATE POLICY "Profiles are viewable by everyone." ON profiles
 -- Allow users to update only their own profile
 CREATE POLICY "Users can update their own profile." ON profiles
   FOR UPDATE USING (auth.uid() = id);
+
+-- Allow users to insert their own profile
+CREATE POLICY "Users can insert their own profile." ON profiles
+  FOR INSERT USING (auth.uid() = id);
 ```
 
 ### 2. music_platforms
@@ -72,10 +77,6 @@ ALTER TABLE music_platforms ENABLE ROW LEVEL SECURITY;
 -- Allow anyone to view platforms
 CREATE POLICY "Music platforms are viewable by everyone." ON music_platforms
   FOR SELECT USING (true);
-
--- Only allow administrators to modify platforms
-CREATE POLICY "Only administrators can modify music platforms." ON music_platforms
-  FOR ALL USING (/* implement admin check */);
 ```
 
 ### 3. platform_connections
@@ -122,24 +123,14 @@ CREATE TABLE songs (
   artist TEXT NOT NULL,
   album TEXT NOT NULL,
   album_art_url TEXT NOT NULL,
-  duration FLOAT NOT NULL,
-  genre TEXT NOT NULL,
+  duration DOUBLE PRECISION NOT NULL,
+  genre TEXT,
   release_date TIMESTAMP WITH TIME ZONE,
-  
-  -- External IDs for platform matching
-  apple_music_id TEXT,
-  spotify_id TEXT,
-  
-  -- Ensure at least one platform ID exists
-  CONSTRAINT at_least_one_platform_id CHECK (
-    apple_music_id IS NOT NULL OR spotify_id IS NOT NULL
-  ),
-  
-  -- Ensure uniqueness across platforms
-  UNIQUE(apple_music_id),
-  UNIQUE(spotify_id),
-  
-  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  spotify_id TEXT UNIQUE,
+  apple_music_id TEXT UNIQUE,
+  preview_url TEXT,
+  external_urls JSONB
 );
 
 -- Create indexes for platform IDs
@@ -154,8 +145,8 @@ CREATE POLICY "Songs are viewable by everyone." ON songs
   FOR SELECT USING (true);
 
 -- Allow service role or admin to insert songs (when importing from music platforms)
-CREATE POLICY "Only administrators can add songs." ON songs
-  FOR INSERT USING (/* implement admin check */);
+CREATE POLICY "Service role can add songs." ON songs
+  FOR INSERT USING (auth.role() = 'service_role');
 ```
 
 ### 5. listening_history
@@ -171,15 +162,10 @@ CREATE TABLE listening_history (
   timestamp TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
   duration_seconds INTEGER,
   imported_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-  
-  -- Source of the listening data
   source TEXT NOT NULL CHECK (source IN ('manual', 'import', 'realtime')),
-  
-  -- External reference for sync/deduplication
   external_reference TEXT,
-  
-  -- Add constraint to avoid duplicated entries from same source
-  CONSTRAINT unique_platform_listen UNIQUE(user_id, external_reference, platform_id)
+  album TEXT,
+  artist TEXT
 );
 
 -- Create index for faster querying by user
@@ -201,107 +187,40 @@ CREATE POLICY "Listening history is viewable by everyone." ON listening_history
 -- Allow users to insert only their own listening history
 CREATE POLICY "Users can insert their own listening history." ON listening_history
   FOR INSERT USING (auth.uid() = user_id);
-
--- Allow system role to import listening history (via server functions)
-CREATE POLICY "System can import listening history." ON listening_history
-  FOR INSERT USING (/* implement service role check */);
 ```
 
-### 6. communities
+### 6. user_favorites
 
-This table represents music-focused groups.
+This table stores user favorites for songs, albums, and artists in a unified way.
 
 ```sql
-CREATE TABLE communities (
+CREATE TABLE user_favorites (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  name TEXT NOT NULL,
-  description TEXT NOT NULL,
-  image_url TEXT,
-  member_count INTEGER DEFAULT 0,
-  type TEXT NOT NULL CHECK (type IN ('artist', 'album', 'genre', 'custom')),
+  user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  item_type TEXT NOT NULL CHECK (item_type IN ('album', 'artist', 'song')),
+  item_id TEXT NOT NULL,
+  display_order INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
--- Add Row Level Security (RLS) policies
-ALTER TABLE communities ENABLE ROW LEVEL SECURITY;
-
--- Allow anyone to view communities
-CREATE POLICY "Communities are viewable by everyone." ON communities
-  FOR SELECT USING (true);
-```
-
-### 7. community_members
-
-This table tracks membership in communities.
-
-```sql
-CREATE TABLE community_members (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  community_id UUID NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
-  user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-  is_admin BOOLEAN DEFAULT false,
-  joined_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-  UNIQUE(community_id, user_id)
-);
-
--- Add Row Level Security (RLS) policies
-ALTER TABLE community_members ENABLE ROW LEVEL SECURITY;
-
--- Allow users to see all community memberships
-CREATE POLICY "Community memberships are viewable by everyone." ON community_members
-  FOR SELECT USING (true);
-
--- Allow users to join communities (insert their own membership)
-CREATE POLICY "Users can join communities." ON community_members
-  FOR INSERT USING (auth.uid() = user_id);
-
--- Allow users to leave communities (delete their own membership)
-CREATE POLICY "Users can leave communities." ON community_members
-  FOR DELETE USING (auth.uid() = user_id);
-```
-
-### 8. community_messages
-
-This table stores messages sent within communities.
-
-```sql
-CREATE TABLE community_messages (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  community_id UUID NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
-  user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-  content TEXT NOT NULL,
-  timestamp TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-);
-
 -- Create indexes for faster querying
-CREATE INDEX community_messages_community_id_idx ON community_messages(community_id);
-CREATE INDEX community_messages_timestamp_idx ON community_messages(timestamp);
+CREATE INDEX user_favorites_user_id_idx ON user_favorites(user_id);
+CREATE INDEX user_favorites_item_type_idx ON user_favorites(item_type);
+CREATE INDEX user_favorites_user_item_idx ON user_favorites(user_id, item_type);
 
 -- Add Row Level Security (RLS) policies
-ALTER TABLE community_messages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_favorites ENABLE ROW LEVEL SECURITY;
 
--- Allow reading messages from communities the user is in
-CREATE POLICY "Users can view messages in their communities." ON community_messages
-  FOR SELECT USING (
-    EXISTS (
-      SELECT 1 FROM community_members 
-      WHERE community_members.user_id = auth.uid() 
-      AND community_members.community_id = community_messages.community_id
-    )
-  );
+-- Allow users to view all favorites (for social features)
+CREATE POLICY "Favorites are viewable by everyone." ON user_favorites
+  FOR SELECT USING (true);
 
--- Allow users to send messages to communities they're in
-CREATE POLICY "Users can send messages to their communities." ON community_messages
-  FOR INSERT USING (
-    EXISTS (
-      SELECT 1 FROM community_members 
-      WHERE community_members.user_id = auth.uid() 
-      AND community_members.community_id = community_messages.community_id
-    )
-  );
+-- Allow users to manage only their own favorites
+CREATE POLICY "Users can manage their own favorites." ON user_favorites
+  FOR ALL USING (auth.uid() = user_id);
 ```
 
-### 9. friends
+### 7. friends
 
 This table tracks friend relationships between users.
 
@@ -335,7 +254,7 @@ CREATE POLICY "Users can accept/reject friend requests." ON friends
   FOR UPDATE USING (auth.uid() = friend_id);
 ```
 
-### 10. conversations
+### 8. conversations
 
 This table represents direct message conversations between users.
 
@@ -363,7 +282,7 @@ CREATE POLICY "Users can create conversations including themselves." ON conversa
   FOR INSERT USING (auth.uid() = ANY(participant_ids));
 ```
 
-### 11. direct_messages
+### 9. direct_messages
 
 This table stores the individual messages in direct conversations.
 
@@ -428,35 +347,6 @@ FOR EACH ROW
 EXECUTE FUNCTION update_last_message_id();
 ```
 
-### Update Community Member Count
-```sql
-CREATE OR REPLACE FUNCTION update_community_member_count()
-RETURNS TRIGGER AS $$
-BEGIN
-  IF (TG_OP = 'INSERT') THEN
-    UPDATE communities
-    SET member_count = member_count + 1
-    WHERE id = NEW.community_id;
-  ELSIF (TG_OP = 'DELETE') THEN
-    UPDATE communities
-    SET member_count = member_count - 1
-    WHERE id = OLD.community_id;
-  END IF;
-  RETURN NULL;
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE TRIGGER update_member_count_insert
-AFTER INSERT ON community_members
-FOR EACH ROW
-EXECUTE FUNCTION update_community_member_count();
-
-CREATE TRIGGER update_member_count_delete
-AFTER DELETE ON community_members
-FOR EACH ROW
-EXECUTE FUNCTION update_community_member_count();
-```
-
 ### Update Token Expiry Function
 ```sql
 CREATE OR REPLACE FUNCTION update_platform_connection_timestamp()
@@ -473,31 +363,15 @@ FOR EACH ROW
 EXECUTE FUNCTION update_platform_connection_timestamp();
 ```
 
-## EDGE FUNCTIONS (FOR MUSIC PLATFORM INTEGRATION)
-
-Implement the following Supabase Edge Functions to handle music platform integration:
-
-### 1. spotify-auth
-Handles the OAuth flow for Spotify authentication
-
-### 2. apple-music-auth
-Handles authentication for Apple Music
-
-### 3. sync-spotify-history
-Synchronizes user's listening history from Spotify
-
-### 4. sync-apple-music-history
-Synchronizes user's listening history from Apple Music
-
 ## REALTIME SUBSCRIPTIONS
 
 To enable real-time updates for the app, configure the following Supabase Realtime channels:
 
 1. Enable realtime for the following tables:
    - listening_history
-   - community_messages
    - direct_messages
    - friends
+   - user_favorites
 
 2. In your Supabase dashboard:
    - Go to Database → Replication
@@ -512,28 +386,7 @@ To enable real-time updates for the app, configure the following Supabase Realti
 5. Register apps with Spotify and Apple Music developer programs
    - Create a Spotify Developer application and note the client ID and secret
    - Register for an Apple Developer account and set up MusicKit
-6. Set up Edge Functions for music platform authentication flows
-7. Update the `SupabaseService.swift` file in your Swift project with:
-   ```swift
-   private let _useMockData = false
-
-   // Add your real credentials
-   private let supabaseUrl = "YOUR_SUPABASE_URL"
-   private let supabaseKey = "YOUR_SUPABASE_API_KEY"
-   private let spotifyClientId = "YOUR_SPOTIFY_CLIENT_ID"
-   private let appleTeamId = "YOUR_APPLE_TEAM_ID"
-   private let appleMusicKeyId = "YOUR_MUSIC_KEY_ID"
-   ```
-
-## ONBOARDING FLOW
-
-The onboarding flow should include the following steps:
-
-1. User signs up (email/password) or signs in
-2. User completes their profile (username, display name, etc.)
-3. User selects their primary music platform (Apple Music or Spotify)
-4. User authenticates with the selected music platform
-5. App imports initial listening history
+6. Update the `AppConfig.swift` file in your Swift project with your credentials
 
 ## TESTING THE SETUP
 
@@ -542,8 +395,9 @@ After configuring the database:
 1. Create a test user through the authentication API
 2. Connect to a music platform using the OAuth flow
 3. Import listening history
-4. Verify RLS policies are working correctly by testing operations as different users
-5. Test realtime subscriptions to ensure updates flow through to clients
+4. Test favorites functionality
+5. Verify RLS policies are working correctly by testing operations as different users
+6. Test realtime subscriptions to ensure updates flow through to clients
 
 ## MAINTENANCE
 
@@ -551,25 +405,4 @@ After configuring the database:
 - Monitor for performance issues
 - Adjust indexes as the data grows
 - Consider adding additional RLS policies as needed for security
-- Implement scheduled tasks to refresh music platform tokens and sync listening history
-
-## HANDLING PLATFORM-SPECIFIC FEATURES
-
-### Spotify Features
-- The Spotify API provides real-time listening data through their API
-- Implement background polling to update user's current listening track
-- Use webhooks if available for more efficient updates
-
-### Apple Music Features
-- MusicKit JS or MusicKit on iOS provides methods to get recent and current playback
-- Sync regularly to keep listening history updated
-- Use Apple's subscription mechanisms when available
-
-## ERROR HANDLING
-
-Implement robust error handling for when music platform APIs are unavailable:
-
-1. Add a status column to platform_connections to track connection health
-2. Create an error log table to record sync issues
-3. Implement exponential backoff for retrying failed API calls
-4. Add alerts for systematic failures affecting multiple users 
+- Implement scheduled tasks to refresh music platform tokens and sync listening history 

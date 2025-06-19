@@ -103,44 +103,25 @@ struct StatsView: View {
     
     private func loadStats() {
         guard let userId = authViewModel.user?.id else {
-            print("[StatsView] No user ID found! Stats will not load.")
             return
         }
-        print("[StatsView] Loading stats for userId: \(userId)")
+        let (since, limit) = rangeParams(for: selectedRange)
         isLoading = true
-        error = nil
         Task {
             do {
-                let (since, limit) = rangeParams(for: selectedRange)
-                async let songs = SupabaseService.shared.getTopSongs(userId: userId, since: since, limit: limit)
-                async let albums = SupabaseService.shared.getTopAlbums(userId: userId, since: since, limit: limit)
-                async let artistsRaw = SupabaseService.shared.getTopArtists(userId: userId, since: since, limit: limit)
-                let (s, a, ar) = try await (songs, albums, artistsRaw)
-                print("[StatsView] Top Songs: \(s)")
-                print("[StatsView] Top Albums: \(a)")
-                print("[StatsView] Top Artists: \(ar)")
-                let artistsWithPlays: [ArtistWithPlays] = ar.compactMap { artist in
-                    if let dict = artist as? [String: Any], let name = dict["artist"] as? String, let playCount = dict["play_count"] as? Int {
-                        return ArtistWithPlays(name: name, playCount: playCount)
-                    } else if let row = artist as? (artist: String, play_count: Int) {
-                        return ArtistWithPlays(name: row.artist, playCount: row.play_count)
-                    } else if let artist = artist as? String {
-                        return ArtistWithPlays(name: artist, playCount: 0)
-                    } else {
-                        return nil
-                    }
-                }
+                let topSongs = try await SupabaseService.shared.getTopSongs(userId: userId, since: since, limit: limit)
+                let topAlbums = try await SupabaseService.shared.getTopAlbums(userId: userId, since: since, limit: limit)
+                let topArtists = try await SupabaseService.shared.getTopArtists(userId: userId, since: since, limit: limit)
                 await MainActor.run {
-                    topSongs = s
-                    topAlbums = a
-                    topArtists = artistsWithPlays
-                    isLoading = false
+                    self.topSongs = topSongs
+                    self.topAlbums = topAlbums
+                    self.topArtists = topArtists
+                    self.isLoading = false
                 }
             } catch {
-                print("[StatsView] Error loading stats: \(error.localizedDescription)")
                 await MainActor.run {
+                    self.isLoading = false
                     self.error = error.localizedDescription
-                    isLoading = false
                 }
             }
         }

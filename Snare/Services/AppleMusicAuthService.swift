@@ -18,11 +18,14 @@ class AppleMusicAuthService {
     
     /// Request authorization for Apple Music
     /// - Returns: The authorization status
-    func requestAuthorization() async throws {
+    func requestAuthorization() async -> MusicAuthorization.Status {
         let status = await MusicAuthorization.request()
-        guard status == .authorized else {
-            throw AppleMusicError.notAuthorized
+        
+        if await isAuthorized() {
+            // No need to update isAuthorized property here
         }
+        
+        return status
     }
     
     /// Check if the user is authorized for Apple Music
@@ -55,7 +58,6 @@ class AppleMusicAuthService {
     func revokeAuthorization() {
         // No direct way to revoke MusicKit authorization
         // User must go to Settings > Privacy > Media & Apple Music
-        print("To revoke Apple Music authorization, go to Settings > Privacy > Media & Apple Music")
     }
     
     /// Save the developer token for Apple Music API access

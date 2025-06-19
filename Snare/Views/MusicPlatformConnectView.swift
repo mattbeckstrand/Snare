@@ -9,6 +9,8 @@ struct MusicPlatformConnectView: View {
     @State private var isSyncing = false
     @State private var syncResult: String?
     @State private var showError = false
+    @State private var spotifyAuthURL: URL? = nil
+    @State private var showingSpotifyAuth: Bool = false
     
     var body: some View {
         ZStack {
@@ -56,22 +58,7 @@ struct MusicPlatformConnectView: View {
                     Button(action: {
                         isSyncing = true
                         syncResult = nil
-                        Task {
-                            print("[DEBUG] Apple Music connect button tapped")
-                            let status = await MusicAuthorization.request()
-                            print("[DEBUG] Apple Music authorization status: \(status)")
-                            if status == .authorized {
-                                print("[DEBUG] Apple Music authorized, calling setProviderAndContinue")
-                                print("[DEBUG] Profile before update: \(String(describing: authViewModel.user))")
-                                await authViewModel.setProviderAndContinue("apple_music")
-                                print("[DEBUG] Called setProviderAndContinue for apple_music")
-                                await authViewModel.didConnectPlatform()
-                            } else {
-                                print("[DEBUG] Apple Music authorization denied")
-                                await MainActor.run { viewModel.error = "Apple Music authorization denied. Please enable access in Settings." }
-                            }
-                            isSyncing = false
-                        }
+                        connectAppleMusic()
                     }) {
                         HStack {
                             Image(systemName: "applelogo")
@@ -107,7 +94,6 @@ struct MusicPlatformConnectView: View {
         }
         .onReceive(viewModel.$isSpotifyAuthorized) { isAuthorized in
             if isAuthorized {
-                print("[DEBUG] Spotify authorized, exchanging code for tokens and updating provider")
                 isSyncing = false
                 Task {
                     // After Spotify is authorized, set provider and advance onboarding
@@ -118,26 +104,61 @@ struct MusicPlatformConnectView: View {
         }
     }
     
-    // Helper to connect Apple Music using AppleMusicAuthService and update provider
-    private func connectAppleMusicAuthServiceAndSetProvider() async -> Bool {
-        await MainActor.run { viewModel.error = nil }
-        do {
-            try await AppleMusicAuthService.shared.requestAuthorization()
-            let status = await AppleMusicAuthService.shared.getCurrentAuthStatus()
-            if status == .authorized {
-                await authViewModel.setProviderAndContinue("apple_music")
-                return true
-            } else {
-                await MainActor.run { viewModel.error = "Apple Music permission denied. Please enable access in Settings." }
-                return false
+    private func connectAppleMusic() {
+        Task {
+            do {
+                let status = await AppleMusicAuthService.shared.requestAuthorization()
+                if status == .authorized {
+                    await MainActor.run {
+                        authViewModel.setProviderAndContinue("apple_music")
+                    }
+                }
+            } catch {
+                // Handle authorization error silently
             }
-        } catch {
-            await MainActor.run { viewModel.error = error.localizedDescription }
-            return false
+        }
+    }
+    
+    private func connectSpotify() {
+        Task {
+            do {
+                let url = try await SpotifyAuthService.shared.getAuthorizationURL()
+                await MainActor.run {
+                    self.spotifyAuthURL = url
+                    self.showingSpotifyAuth = true
+                }
+            } catch {
+                // Handle authorization error silently
+            }
+        }
+    }
+    
+    private func handleSpotifyCallback(url: URL) {
+        Task {
+            do {
+                let code = try await SpotifyAuthService.shared.handleCallbackAsync(url: url)
+                let tokenResponse = try await SpotifyAuthService.shared.exchangeCodeForTokenAsync(code: code)
+                
+                // Save tokens
+                SpotifyAuthService.shared.saveTokens(
+                    accessToken: tokenResponse.accessToken,
+                    refreshToken: tokenResponse.refreshToken ?? ""
+                )
+                
+                await MainActor.run {
+                    authViewModel.setProviderAndContinue("spotify")
+                }
+            } catch {
+                await MainActor.run {
+                    viewModel.error = error.localizedDescription
+                }
+            }
         }
     }
 }
 
 #Preview {
     MusicPlatformConnectView()
+        .environmentObject(MusicPlatformAuthViewModel.shared)
+        .environmentObject(AuthViewModel())
 } 

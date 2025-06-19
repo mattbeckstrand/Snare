@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 struct FriendProfileView: View {
     let userID: UUID
@@ -11,6 +12,7 @@ struct FriendProfileView: View {
     @State private var isLoading = true
     @State private var error: String? = nil
     @EnvironmentObject var authViewModel: AuthViewModel
+    @State private var cancellables = Set<AnyCancellable>()
     
     private var avatarURL: URL? {
         if let user = user, let avatar = user.avatarUrl, !avatar.isEmpty {
@@ -82,7 +84,7 @@ struct FriendProfileView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Links:")
                     .font(.headline)
-                ForEach(links, id: \ .self) { link in
+                ForEach(links, id: \.self) { link in
                     if let url = URL(string: link), !link.isEmpty {
                         Link(link, destination: url)
                             .foregroundColor(.blue)
@@ -103,7 +105,7 @@ struct FriendProfileView: View {
                 Text("No favorite artists yet.")
                     .foregroundColor(.secondary)
             } else {
-                ForEach(favoriteArtists, id: \ .self) { artist in
+                ForEach(favoriteArtists, id: \.self) { artist in
                     Text(artist)
                         .font(.body)
                 }
@@ -151,7 +153,7 @@ struct FriendProfileView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Comments about favorites")
                 .font(.headline)
-            ForEach(comments, id: \ .id) { comment in
+            ForEach(comments, id: \.id) { comment in
                 HStack(alignment: .top) {
                     VStack(alignment: .leading) {
                         Text(comment.content)
@@ -186,18 +188,24 @@ struct FriendProfileView: View {
     
     private func loadUser() async {
         isLoading = true
-        do {
-            let fetched = try await SupabaseService.shared.fetchUserProfileAsync(userID: userID.uuidString)
-            user = fetched
-            favoriteArtists = try await SupabaseService.shared.getFavoriteArtists(for: userID)
-            favoriteSongs = try await SupabaseService.shared.getFavoriteSongs()
-            favoriteAlbums = try await SupabaseService.shared.getFavoriteAlbums()
-            comments = try await SupabaseService.shared.fetchProfileComments(profileId: userID)
-            error = nil
-        } catch {
-            self.error = error.localizedDescription
-        }
-        isLoading = false
+        SupabaseService.shared.fetchUserProfile(userID: userID.uuidString)
+            .receive(on: DispatchQueue.main)
+            .sink(receiveCompletion: { completion in
+                if case let .failure(error) = completion {
+                    self.error = error.localizedDescription
+                    self.isLoading = false
+                }
+            }, receiveValue: { fetched in
+                self.user = fetched
+                Task {
+                    self.favoriteArtists = try await SupabaseService.shared.getFavoriteArtists(for: userID)
+                    self.favoriteSongs = try await SupabaseService.shared.getFavoriteSongs()
+                    self.favoriteAlbums = try await SupabaseService.shared.getFavoriteAlbums()
+                    self.comments = try await SupabaseService.shared.fetchProfileComments(profileId: userID)
+                    self.isLoading = false
+                }
+            })
+            .store(in: &cancellables)
     }
     
     private func postComment() async {

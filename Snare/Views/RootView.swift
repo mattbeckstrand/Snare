@@ -41,9 +41,6 @@ struct RootView: View {
                 }
             }
         }
-        .onChange(of: authViewModel.authState) { newState in
-            print("[DEBUG] RootView: authState changed to \(newState)")
-        }
     }
 }
 

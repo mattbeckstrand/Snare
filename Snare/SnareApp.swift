@@ -73,12 +73,10 @@ struct RootOnboardingView: View {
     var body: some View {
         switch onboardingStep {
         case .selectProvider:
-            MusicProviderSelectionView(onProviderConnected: { provider, userID in
-                self.selectedProvider = provider
-                self.providerUserID = userID
-                self.onboardingStep = .createProfile(provider: provider, providerUserID: userID)
+            MusicProviderSelectionView(onProviderConnected: { _, _ in
+                self.onboardingStep = .createProfile(provider: .appleMusic, providerUserID: "")
             })
-        case .createProfile(let provider, let userID):
+        case .createProfile(_, _):
             ProfileCreationView()
         case .complete:
             ContentView()
@@ -118,7 +116,6 @@ struct MusicProviderSelectionView: View {
                             self.error = "Apple Music permission denied. Please enable access in Settings."
                         }
                     } catch {
-                        print("Apple Music authorization error:", error)
                         self.error = error.localizedDescription
                     }
                     isLoading = false
@@ -143,7 +140,6 @@ struct MusicProviderSelectionView: View {
                     error = nil
                     do {
                         // Spotify: Start OAuth, then fetch user ID from token
-                        print("Supabase Spotify OAuth full call: supabase.auth.signInWithOAuth(provider: .spotify, redirectTo: \(redirectURL))")
                         let session = try await supabase.auth.signInWithOAuth(provider: .spotify, redirectTo: redirectURL)
                         // Fetch Spotify user ID from session.user.id
                         onProviderConnected(.spotify, session.user.id.uuidString)
@@ -228,12 +224,13 @@ struct EmailAuthView: View {
 // MARK: - Background Sync Logic
 
 func scheduleBackgroundSync() {
-    let request = BGAppRefreshTaskRequest(identifier: "com.yourcompany.snare.sync")
-    request.earliestBeginDate = Date(timeIntervalSinceNow: 60 * 30) // 30 minutes from now
+    let request = BGAppRefreshTaskRequest(identifier: "music-sync")
+    request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60) // 15 minutes from now
+    
     do {
         try BGTaskScheduler.shared.submit(request)
     } catch {
-        print("Could not schedule app refresh: \(error)")
+        // Could not schedule app refresh
     }
 }
 
@@ -250,10 +247,30 @@ func handleSyncTask(task: BGAppRefreshTask) {
             try await ListeningHistoryService.shared.syncAllPlatforms()
             task.setTaskCompleted(success: true)
         } catch {
-            print("Background sync failed: \(error)")
             task.setTaskCompleted(success: false)
         }
     }
 }
 
 // NOTE: Add 'com.yourcompany.snare.sync' to Info.plist under 'Permitted background task scheduler identifiers' for BGTaskScheduler to work.
+
+func requestAppleMusicAuthorization(completion: @escaping (Bool, String?) -> Void) {
+    Task {
+        do {
+            let status = await MusicAuthorization.request()
+            if status == .authorized {
+                await MainActor.run {
+                    completion(true, nil)
+                }
+            } else {
+                await MainActor.run {
+                    completion(false, "Apple Music permission denied. Please enable access in Settings.")
+                }
+            }
+        } catch {
+            await MainActor.run {
+                completion(false, error.localizedDescription)
+            }
+        }
+    }
+}

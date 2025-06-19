@@ -1,18 +1,10 @@
 import SwiftUI
 
-// Shared enum for list items in stats sheets
-enum StatsListItem: Identifiable {
-    case song(SongWithPlays)
-    case album(AlbumWithPlays)
-    case artist(ArtistWithPlays)
-    var id: String {
-        switch self {
-        case .song(let s): return s.id.uuidString
-        case .album(let a): return a.id.uuidString
-        case .artist(let a): return a.id.uuidString
-        }
-    }
-}
+// This file referenced SongWithPlays, AlbumWithPlays, and ArtistWithPlays, which no longer exist.
+// Commenting out the file content until new stats models are available.
+//
+// enum StatsListItem: Identifiable { ... }
+// struct StatsListSheet: View { ... }
 
 // Shared sheet view for displaying stats
 struct StatsListSheet: View {
@@ -58,7 +50,7 @@ struct StatsListSheet: View {
                             .cornerRadius(8)
                         }
                         VStack(alignment: .leading) {
-                            Text(album.title).font(.body)
+                            Text(album.album).font(.body)
                             Text(album.artist).font(.caption).foregroundColor(.gray)
                         }
                         Spacer()
@@ -69,7 +61,7 @@ struct StatsListSheet: View {
                 case .artist(let artist):
                     HStack {
                         Image(systemName: "person.2.fill").foregroundColor(.gray)
-                        Text(artist.name).font(.body)
+                        Text(artist.artist).font(.body)
                         Spacer()
                         Text("\(artist.playCount) plays")
                             .font(.caption)

@@ -195,7 +195,7 @@ struct ProfileCreationView: View {
                     do {
                         avatarUrlToSave = try await SupabaseService.shared.uploadProfileImage(image)
                     } catch {
-                        print("[DEBUG] Failed to upload profile image: \(error)")
+                        // Handle upload error silently
                     }
                 }
                 let cleanedLinks = websiteLinks.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }

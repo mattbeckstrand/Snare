@@ -25,13 +25,13 @@ struct IdentifiableString: Identifiable, Equatable {
 
 struct ProfileView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
+    @StateObject private var profileViewModel = ProfileViewModel()
     @State private var selectedFavoritesTab: FavoritesTab = .songs
     @State private var showMusicHistory: Bool = false
     @State private var songSearchText: String = ""
     @State private var songSearchResults: [Song] = []
     @State private var isSearchingSongs: Bool = false
     @State private var songSearchCancellable: AnyCancellable? = nil
-    @State private var favoriteSongs: [Song] = []
     @State private var showFavoriteSongs: Bool = false
     @State private var selectedSong: Song? = nil
     @State private var showSongDetail: Bool = false
@@ -41,8 +41,6 @@ struct ProfileView: View {
     @State private var showFavoriteArtists: Bool = false
     @State private var selectedArtist: IdentifiableString? = nil
     @State private var showArtistDetail: Bool = false
-    @State private var favoriteAlbums: [Album] = []
-    @State private var favoriteArtists: [String] = []
     @State private var albumSearchText: String = ""
     @State private var albumSearchResults: [Album] = []
     @State private var isSearchingAlbums: Bool = false
@@ -94,7 +92,7 @@ struct ProfileView: View {
             }
         }
         .sheet(isPresented: $showFavoriteSongs) {
-            FavoriteSongsView(favoriteSongs: $favoriteSongs, onSelect: { song in selectedSong = song; showSongDetail = true })
+            FavoriteSongsView(favoriteSongs: $profileViewModel.favoriteSongs, onSelect: { song in selectedSong = song; showSongDetail = true })
         }
         .sheet(item: $selectedSong) { song in
             SongDetailView(
@@ -107,7 +105,7 @@ struct ProfileView: View {
             )
         }
         .sheet(isPresented: $showFavoriteAlbums) {
-            FavoriteAlbumsView(favoriteAlbums: $favoriteAlbums, onSelect: { album in selectedAlbum = album; showAlbumDetail = true })
+            FavoriteAlbumsView(favoriteAlbums: $profileViewModel.favoriteAlbums, onSelect: { album in selectedAlbum = album; showAlbumDetail = true })
         }
         .sheet(item: $selectedAlbum) { album in
             AlbumDetailView(album: album, isOwner: isCurrentUser, onDelete: {
@@ -116,7 +114,7 @@ struct ProfileView: View {
             })
         }
         .sheet(isPresented: $showFavoriteArtists) {
-            FavoriteArtistsView(favoriteArtists: $favoriteArtists, onSelect: { artist in selectedArtist = IdentifiableString(artist); showArtistDetail = true })
+            FavoriteArtistsView(favoriteArtists: $profileViewModel.favoriteArtists, onSelect: { artist in selectedArtist = IdentifiableString(artist); showArtistDetail = true })
         }
         .sheet(item: $selectedArtist) { identifiable in
             ArtistDetailView(
@@ -130,6 +128,15 @@ struct ProfileView: View {
         }
         .sheet(isPresented: $showEditProfile) {
             ProfileEditView()
+        }
+        .onAppear {
+            if profileViewModel.favoriteSongs.isEmpty &&
+               profileViewModel.favoriteAlbums.isEmpty &&
+               profileViewModel.favoriteArtists.isEmpty {
+                Task {
+                    await profileViewModel.fetchFavorites()
+                }
+            }
         }
     }
     
@@ -230,7 +237,7 @@ struct ProfileView: View {
     private var favoritesTabs: some View {
         VStack(spacing: 0) {
             HStack(spacing: 32) {
-                ForEach(FavoritesTab.allCases, id: \.self) { tab in
+                ForEach(FavoritesTab.allCases, id: \ .self) { tab in
                     Button(action: { selectedFavoritesTab = tab }) {
                         VStack(spacing: 4) {
                             Image(systemName: tab.icon)
@@ -247,285 +254,41 @@ struct ProfileView: View {
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 8)
-            
-            // Tab content
             Group {
                 switch selectedFavoritesTab {
                 case .songs:
-                    VStack(alignment: .leading, spacing: 12) {
-                        // --- Search bar ---
-                        HStack {
-                            Image(systemName: "magnifyingglass").foregroundColor(.gray)
-                            TextField("Search for songs...", text: $songSearchText)
-                                .autocapitalization(.none)
-                                .disableAutocorrection(true)
-                                .onChange(of: songSearchText) { newValue in
-                                    print("[DEBUG] songSearchText changed to: \(newValue)")
-                                    searchSongs(query: newValue)
-                                }
-                        }
-                        .padding(10)
-                        .background(Color(white: 0.97))
-                        .cornerRadius(10)
-                        .padding(.horizontal, 8)
-                        // --- Search results ---
-                        if isSearchingSongs {
-                            ProgressView().padding(.leading, 8)
-                        } else if !songSearchResults.isEmpty {
-                            VStack(alignment: .leading, spacing: 4) {
-                                ForEach(songSearchResults, id: \ .id) { song in
-                                    Button(action: { addSongToFavorites(song) }) {
-                                        HStack {
-                                            if let url = URL(string: song.albumArtUrl), !song.albumArtUrl.isEmpty {
-                                                AsyncImage(url: url) { image in
-                                                    image.resizable().aspectRatio(contentMode: .fill)
-                                                } placeholder: {
-                                                    Color(.systemGray5)
-                                                }
-                                                .frame(width: 36, height: 36)
-                                                .cornerRadius(6)
-                                            }
-                                            VStack(alignment: .leading) {
-                                                Text(song.title).font(.body).foregroundColor(.primary)
-                                                Text(song.artist).font(.caption).foregroundColor(.gray)
-                }
-                Spacer()
-                                            Image(systemName: "plus.circle.fill").foregroundColor(.blue)
-                                        }
-                                        .padding(.vertical, 2)
-                                    }
-                                }
-                            }
-                            .padding(.horizontal, 8)
-                        }
-                        // --- Favorites grid preview ---
-                        if !favoriteSongs.isEmpty {
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack {
-                                    Text("Your Favorite Songs")
-                                        .font(.headline)
-                                        .padding(.leading, 8)
-                                    Spacer()
-                                    if favoriteSongs.count > 6 {
-                                        Button("See All") {
-                                            showFavoriteSongs = true
-                                        }
-                                        .font(.subheadline)
-                                        .padding(.trailing, 8)
-                                    }
-                                }
-                                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                                    ForEach(favoriteSongs.prefix(6), id: \ .id) { song in
-                                        Button(action: { selectedSong = song; showSongDetail = true }) {
-                                            if let url = URL(string: song.albumArtUrl), !song.albumArtUrl.isEmpty {
-                                                AsyncImage(url: url) { image in
-                                                    image.resizable().aspectRatio(contentMode: .fill)
-                                                } placeholder: {
-                                                    Color(.systemGray5)
-                                                }
-                                                .frame(width: 80, height: 80)
-                                                .cornerRadius(10)
-                                            } else {
-                                                RoundedRectangle(cornerRadius: 10)
-                                                    .fill(Color(.systemGray5))
-                                                    .frame(width: 80, height: 80)
-                                                    .overlay(
-                                                        Image(systemName: "music.note")
-                                                            .font(.largeTitle)
-                                                            .foregroundColor(.gray)
-                                                    )
-                                            }
-                                        }
-                                    }
-                                }
-                                .padding(.horizontal, 8)
-                            }
-                        }
-                    }
-                    .padding(.top, 8)
+                    FavoriteSongsTabView(
+                        songSearchText: $songSearchText,
+                        songSearchResults: $songSearchResults,
+                        isSearchingSongs: $isSearchingSongs,
+                        showFavoriteSongs: $showFavoriteSongs,
+                        selectedSong: $selectedSong,
+                        showSongDetail: $showSongDetail,
+                        profileViewModel: profileViewModel,
+                        addSongToFavorites: addSongToFavorites
+                    )
                 case .albums:
-                    VStack(alignment: .leading, spacing: 12) {
-                        // --- Search bar ---
-                        HStack {
-                            Image(systemName: "magnifyingglass").foregroundColor(.gray)
-                            TextField("Search for albums...", text: $albumSearchText)
-                                .autocapitalization(.none)
-                                .disableAutocorrection(true)
-                                .onChange(of: albumSearchText) { newValue in
-                                    searchAlbums(query: newValue)
-                                }
-                        }
-                        .padding(10)
-                        .background(Color(white: 0.97))
-                        .cornerRadius(10)
-                        .padding(.horizontal, 8)
-                        // --- Search results ---
-                        if isSearchingAlbums {
-                            ProgressView().padding(.leading, 8)
-                        } else if !albumSearchResults.isEmpty {
-                            VStack(alignment: .leading, spacing: 4) {
-                                ForEach(albumSearchResults, id: \ .id) { album in
-                                    Button(action: { addAlbumToFavorites(album) }) {
-                                        HStack {
-                                            if let url = URL(string: album.artworkUrl), !album.artworkUrl.isEmpty {
-                                                AsyncImage(url: url) { image in
-                                                    image.resizable().aspectRatio(contentMode: .fill)
-                                                } placeholder: {
-                                                    Color(.systemGray5)
-                                                }
-                                                .frame(width: 36, height: 36)
-                                                .cornerRadius(6)
-                                            }
-                                            VStack(alignment: .leading) {
-                                                Text(album.title).font(.body).foregroundColor(.primary)
-                                                Text(album.artist).font(.caption).foregroundColor(.gray)
-                                            }
-                                            Spacer()
-                                            Image(systemName: "plus.circle.fill").foregroundColor(.blue)
-                                        }
-                                        .padding(.vertical, 2)
-                                    }
-                                }
-                            }
-                            .padding(.horizontal, 8)
-                        }
-                        // --- Favorites grid preview ---
-                        if !favoriteAlbums.isEmpty {
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack {
-                                    Text("Your Favorite Albums")
-                                        .font(.headline)
-                                        .padding(.leading, 8)
-                                    Spacer()
-                                    if favoriteAlbums.count > 6 {
-                                        Button("See All") {
-                                            showFavoriteAlbums = true
-                                        }
-                                        .font(.subheadline)
-                                        .padding(.trailing, 8)
-                                    }
-                                }
-                                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                                    ForEach(favoriteAlbums.prefix(6), id: \ .id) { album in
-                                        Button(action: { selectedAlbum = album; showAlbumDetail = true }) {
-                                            if let url = URL(string: album.artworkUrl), !album.artworkUrl.isEmpty {
-                                                AsyncImage(url: url) { image in
-                                                    image.resizable().aspectRatio(contentMode: .fill)
-                                                } placeholder: {
-                                                    Color(.systemGray5)
-                                                }
-                                                .frame(width: 80, height: 80)
-                                                .cornerRadius(10)
-                                            } else {
-                                                RoundedRectangle(cornerRadius: 10)
-                                                    .fill(Color(.systemGray5))
-                                                    .frame(width: 80, height: 80)
-                                                    .overlay(
-                                                        Image(systemName: "opticaldisc")
-                                                            .font(.largeTitle)
-                                                            .foregroundColor(.gray)
-                                                    )
-                                            }
-                                        }
-                                    }
-                                }
-                                .padding(.horizontal, 8)
-                            }
-                        }
-                    }
-                    .padding(.top, 8)
-                    .sheet(isPresented: $showFavoriteAlbums) {
-                        FavoriteAlbumsView(favoriteAlbums: $favoriteAlbums, onSelect: { album in selectedAlbum = album; showAlbumDetail = true })
-                    }
-                    .sheet(item: $selectedAlbum) { album in
-                        AlbumDetailView(album: album, isOwner: isCurrentUser, onDelete: {
-                            removeAlbumFromFavorites(album)
-                            selectedAlbum = nil
-                        })
-                    }
+                    FavoriteAlbumsTabView(
+                        albumSearchText: $albumSearchText,
+                        albumSearchResults: $albumSearchResults,
+                        isSearchingAlbums: $isSearchingAlbums,
+                        showFavoriteAlbums: $showFavoriteAlbums,
+                        selectedAlbum: $selectedAlbum,
+                        showAlbumDetail: $showAlbumDetail,
+                        profileViewModel: profileViewModel,
+                        addAlbumToFavorites: addAlbumToFavorites
+                    )
                 case .artists:
-                    VStack(alignment: .leading, spacing: 12) {
-                        // --- Search bar ---
-                        HStack {
-                            Image(systemName: "magnifyingglass").foregroundColor(.gray)
-                            TextField("Search for artists...", text: $artistSearchText)
-                                .autocapitalization(.none)
-                                .disableAutocorrection(true)
-                                .onChange(of: artistSearchText) { newValue in
-                                    searchArtists(query: newValue)
-                                }
-                        }
-                        .padding(10)
-                        .background(Color(white: 0.97))
-                        .cornerRadius(10)
-                        .padding(.horizontal, 8)
-                        // --- Search results ---
-                        if isSearchingArtists {
-                            ProgressView().padding(.leading, 8)
-                        } else if !artistSearchResults.isEmpty {
-                            VStack(alignment: .leading, spacing: 4) {
-                                ForEach(artistSearchResults, id: \ .self) { artist in
-                                    Button(action: { addArtistToFavorites(artist) }) {
-                                        HStack {
-                                            Image(systemName: "person.2.fill").foregroundColor(.gray)
-                                            Text(artist).font(.body).foregroundColor(.primary)
-                                            Spacer()
-                                            Image(systemName: "plus.circle.fill").foregroundColor(.blue)
-                                        }
-                                        .padding(.vertical, 2)
-                                    }
-                                }
-                            }
-                            .padding(.horizontal, 8)
-                        }
-                        // --- Favorites grid preview ---
-                        if !favoriteArtists.isEmpty {
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack {
-                                    Text("Your Favorite Artists")
-                                        .font(.headline)
-                                        .padding(.leading, 8)
-                                    Spacer()
-                                    if favoriteArtists.count > 6 {
-                                        Button("See All") {
-                                            showFavoriteArtists = true
-                                        }
-                                        .font(.subheadline)
-                                        .padding(.trailing, 8)
-                                    }
-                                }
-                                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                                    ForEach(favoriteArtists.prefix(6), id: \ .self) { artist in
-                                        Button(action: { selectedArtist = IdentifiableString(artist); showArtistDetail = true }) {
-                                            RoundedRectangle(cornerRadius: 10)
-                                                .fill(Color(.systemGray5))
-                                                .frame(width: 80, height: 80)
-                                                .overlay(
-                                                    Image(systemName: "person.2.fill")
-                                                        .font(.largeTitle)
-                                                        .foregroundColor(.gray)
-                                                )
-                                        }
-                                    }
-                                }
-                                .padding(.horizontal, 8)
-                            }
-                        }
-                    }
-                    .padding(.top, 8)
-                    .sheet(isPresented: $showFavoriteArtists) {
-                        FavoriteArtistsView(favoriteArtists: $favoriteArtists, onSelect: { artist in selectedArtist = IdentifiableString(artist); showArtistDetail = true })
-                    }
-                    .sheet(item: $selectedArtist) { identifiable in
-                        ArtistDetailView(
-                            artist: identifiable.value,
-                            isOwner: isCurrentUser,
-                            onDelete: {
-                                removeArtistFromFavorites(identifiable.value)
-                                selectedArtist = nil
-                            }
-                        )
-                    }
+                    FavoriteArtistsTabView(
+                        artistSearchText: $artistSearchText,
+                        artistSearchResults: $artistSearchResults,
+                        isSearchingArtists: $isSearchingArtists,
+                        showFavoriteArtists: $showFavoriteArtists,
+                        selectedArtist: $selectedArtist,
+                        showArtistDetail: $showArtistDetail,
+                        profileViewModel: profileViewModel,
+                        addArtistToFavorites: addArtistToFavorites
+                    )
                 }
             }
             .padding(.top, 8)
@@ -560,56 +323,48 @@ struct ProfileView: View {
         .padding(.top, 8)
     }
     
-    private func searchSongs(query: String) {
-        songSearchCancellable?.cancel()
-        guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+    private func performMusicBrainzSearch(query: String) {
+        guard !query.isEmpty else {
             songSearchResults = []
-            isSearchingSongs = false
-            print("[DEBUG] Search query is empty. Clearing results.")
             return
         }
-        isSearchingSongs = true
-        print("[DEBUG] Starting MusicBrainz search for query: \(query)")
-        songSearchCancellable = Just(query)
-            .delay(for: .milliseconds(300), scheduler: RunLoop.main)
-            .sink { q in
-                Task {
-                    do {
-                        let results = try await MusicBrainzService.shared.searchSongs(query: q)
-                        print("[DEBUG] MusicBrainz search returned \(results.count) songs for query: \(q)")
-                        await MainActor.run {
-                            songSearchResults = results
-                            isSearchingSongs = false
-                        }
-                    } catch {
-                        print("[DEBUG] MusicBrainz search error for query '\(q)': \(error)")
-                        await MainActor.run {
-                            songSearchResults = []
-                            isSearchingSongs = false
-                        }
-                    }
+        
+        Task {
+            do {
+                let results = try await MusicBrainzService.shared.searchSongs(query: query)
+                await MainActor.run {
+                    self.songSearchResults = results
                 }
+            } catch {
+                // Handle search error silently
             }
+        }
     }
     
     private func addSongToFavorites(_ song: Song) {
-        if !favoriteSongs.contains(where: { $0.id == song.id }) {
-            favoriteSongs.append(song)
+        Task {
+            await profileViewModel.addFavoriteSong(song)
         }
         songSearchText = ""
         songSearchResults = []
     }
     
     private func removeSongFromFavorites(_ song: Song) {
-        favoriteSongs.removeAll { $0.id == song.id }
+        Task {
+            await profileViewModel.removeFavoriteSong(song)
+        }
     }
     
     private func removeAlbumFromFavorites(_ album: Album) {
-        favoriteAlbums.removeAll { $0.id == album.id }
+        Task {
+            await profileViewModel.removeFavoriteAlbum(album)
+        }
     }
     
     private func removeArtistFromFavorites(_ artist: String) {
-        favoriteArtists.removeAll { $0 == artist }
+        Task {
+            await profileViewModel.removeFavoriteArtist(artist)
+        }
     }
     
     private var isCurrentUser: Bool {
@@ -648,8 +403,8 @@ struct ProfileView: View {
     }
     
     private func addAlbumToFavorites(_ album: Album) {
-        if !favoriteAlbums.contains(where: { $0.id == album.id }) {
-            favoriteAlbums.append(album)
+        Task {
+            await profileViewModel.addFavoriteAlbum(album)
         }
         albumSearchText = ""
         albumSearchResults = []
@@ -684,11 +439,287 @@ struct ProfileView: View {
     }
     
     private func addArtistToFavorites(_ artist: String) {
-        if !favoriteArtists.contains(where: { $0 == artist }) {
-            favoriteArtists.append(artist)
+        Task {
+            await profileViewModel.addFavoriteArtist(artist)
         }
         artistSearchText = ""
         artistSearchResults = []
+    }
+}
+
+// MARK: - Favorite Songs Tab View
+struct FavoriteSongsTabView: View {
+    @Binding var songSearchText: String
+    @Binding var songSearchResults: [Song]
+    @Binding var isSearchingSongs: Bool
+    @Binding var showFavoriteSongs: Bool
+    @Binding var selectedSong: Song?
+    @Binding var showSongDetail: Bool
+    var profileViewModel: ProfileViewModel
+    var addSongToFavorites: (Song) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundColor(.gray)
+                TextField("Search for songs...", text: $songSearchText)
+                    .autocapitalization(.none)
+                    .disableAutocorrection(true)
+            }
+            .padding(10)
+            .background(Color(white: 0.97))
+            .cornerRadius(10)
+            .padding(.horizontal, 8)
+            if isSearchingSongs {
+                ProgressView().padding(.leading, 8)
+            } else if !songSearchResults.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(songSearchResults, id: \ .id) { song in
+                        Button(action: { addSongToFavorites(song) }) {
+                            HStack {
+                                if let url = URL(string: song.albumArtUrl), !song.albumArtUrl.isEmpty {
+                                    AsyncImage(url: url) { image in
+                                        image.resizable().aspectRatio(contentMode: .fill)
+                                    } placeholder: {
+                                        Color(.systemGray5)
+                                    }
+                                    .frame(width: 36, height: 36)
+                                    .cornerRadius(6)
+                                }
+                                VStack(alignment: .leading) {
+                                    Text(song.title).font(.body).foregroundColor(.primary)
+                                    Text(song.artist).font(.caption).foregroundColor(.gray)
+                                }
+                                Spacer()
+                                Image(systemName: "plus.circle.fill").foregroundColor(.blue)
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    }
+                }
+                .padding(.horizontal, 8)
+            }
+            if !profileViewModel.favoriteSongs.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Your Favorite Songs")
+                            .font(.headline)
+                            .padding(.leading, 8)
+                        Spacer()
+                        if profileViewModel.favoriteSongs.count > 6 {
+                            Button("See All") {
+                                showFavoriteSongs = true
+                            }
+                            .font(.subheadline)
+                            .padding(.trailing, 8)
+                        }
+                    }
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                        ForEach(profileViewModel.favoriteSongs.prefix(6), id: \ .id) { song in
+                            Button(action: { selectedSong = song; showSongDetail = true }) {
+                                if let url = URL(string: song.albumArtUrl), !song.albumArtUrl.isEmpty {
+                                    AsyncImage(url: url) { image in
+                                        image.resizable().aspectRatio(contentMode: .fill)
+                                    } placeholder: {
+                                        Color(.systemGray5)
+                                    }
+                                    .frame(width: 80, height: 80)
+                                    .cornerRadius(10)
+                                } else {
+                                    RoundedRectangle(cornerRadius: 10)
+                                        .fill(Color(.systemGray5))
+                                        .frame(width: 80, height: 80)
+                                        .overlay(
+                                            Image(systemName: "music.note")
+                                                .font(.largeTitle)
+                                                .foregroundColor(.gray)
+                                        )
+                                }
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                }
+            }
+        }
+        .padding(.top, 8)
+    }
+}
+
+// MARK: - Favorite Albums Tab View
+struct FavoriteAlbumsTabView: View {
+    @Binding var albumSearchText: String
+    @Binding var albumSearchResults: [Album]
+    @Binding var isSearchingAlbums: Bool
+    @Binding var showFavoriteAlbums: Bool
+    @Binding var selectedAlbum: Album?
+    @Binding var showAlbumDetail: Bool
+    var profileViewModel: ProfileViewModel
+    var addAlbumToFavorites: (Album) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundColor(.gray)
+                TextField("Search for albums...", text: $albumSearchText)
+                    .autocapitalization(.none)
+                    .disableAutocorrection(true)
+            }
+            .padding(10)
+            .background(Color(white: 0.97))
+            .cornerRadius(10)
+            .padding(.horizontal, 8)
+            if isSearchingAlbums {
+                ProgressView().padding(.leading, 8)
+            } else if !albumSearchResults.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(albumSearchResults, id: \ .id) { album in
+                        Button(action: { addAlbumToFavorites(album) }) {
+                            HStack {
+                                if let url = URL(string: album.artworkUrl), !album.artworkUrl.isEmpty {
+                                    AsyncImage(url: url) { image in
+                                        image.resizable().aspectRatio(contentMode: .fill)
+                                    } placeholder: {
+                                        Color(.systemGray5)
+                                    }
+                                    .frame(width: 36, height: 36)
+                                    .cornerRadius(6)
+                                }
+                                VStack(alignment: .leading) {
+                                    Text(album.title).font(.body).foregroundColor(.primary)
+                                    Text(album.artist).font(.caption).foregroundColor(.gray)
+                                }
+                                Spacer()
+                                Image(systemName: "plus.circle.fill").foregroundColor(.blue)
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    }
+                }
+                .padding(.horizontal, 8)
+            }
+            if !profileViewModel.favoriteAlbums.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Your Favorite Albums")
+                            .font(.headline)
+                            .padding(.leading, 8)
+                        Spacer()
+                        if profileViewModel.favoriteAlbums.count > 6 {
+                            Button("See All") {
+                                showFavoriteAlbums = true
+                            }
+                            .font(.subheadline)
+                            .padding(.trailing, 8)
+                        }
+                    }
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                        ForEach(profileViewModel.favoriteAlbums.prefix(6), id: \ .id) { album in
+                            Button(action: { selectedAlbum = album; showAlbumDetail = true }) {
+                                if let url = URL(string: album.artworkUrl), !album.artworkUrl.isEmpty {
+                                    AsyncImage(url: url) { image in
+                                        image.resizable().aspectRatio(contentMode: .fill)
+                                    } placeholder: {
+                                        Color(.systemGray5)
+                                    }
+                                    .frame(width: 80, height: 80)
+                                    .cornerRadius(10)
+                                } else {
+                                    RoundedRectangle(cornerRadius: 10)
+                                        .fill(Color(.systemGray5))
+                                        .frame(width: 80, height: 80)
+                                        .overlay(
+                                            Image(systemName: "opticaldisc")
+                                                .font(.largeTitle)
+                                                .foregroundColor(.gray)
+                                        )
+                                }
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                }
+            }
+        }
+        .padding(.top, 8)
+    }
+}
+
+// MARK: - Favorite Artists Tab View
+struct FavoriteArtistsTabView: View {
+    @Binding var artistSearchText: String
+    @Binding var artistSearchResults: [String]
+    @Binding var isSearchingArtists: Bool
+    @Binding var showFavoriteArtists: Bool
+    @Binding var selectedArtist: IdentifiableString?
+    @Binding var showArtistDetail: Bool
+    var profileViewModel: ProfileViewModel
+    var addArtistToFavorites: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundColor(.gray)
+                TextField("Search for artists...", text: $artistSearchText)
+                    .autocapitalization(.none)
+                    .disableAutocorrection(true)
+            }
+            .padding(10)
+            .background(Color(white: 0.97))
+            .cornerRadius(10)
+            .padding(.horizontal, 8)
+            if isSearchingArtists {
+                ProgressView().padding(.leading, 8)
+            } else if !artistSearchResults.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(artistSearchResults, id: \ .self) { artist in
+                        Button(action: { addArtistToFavorites(artist) }) {
+                            HStack {
+                                Image(systemName: "person.2.fill").foregroundColor(.gray)
+                                Text(artist).font(.body).foregroundColor(.primary)
+                                Spacer()
+                                Image(systemName: "plus.circle.fill").foregroundColor(.blue)
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    }
+                }
+                .padding(.horizontal, 8)
+            }
+            if !profileViewModel.favoriteArtists.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Your Favorite Artists")
+                            .font(.headline)
+                            .padding(.leading, 8)
+                        Spacer()
+                        if profileViewModel.favoriteArtists.count > 6 {
+                            Button("See All") {
+                                showFavoriteArtists = true
+                            }
+                            .font(.subheadline)
+                            .padding(.trailing, 8)
+                        }
+                    }
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                        ForEach(profileViewModel.favoriteArtists.prefix(6), id: \ .self) { artist in
+                            Button(action: { selectedArtist = IdentifiableString(artist); showArtistDetail = true }) {
+                                RoundedRectangle(cornerRadius: 10)
+                                    .fill(Color(.systemGray5))
+                                    .frame(width: 80, height: 80)
+                                    .overlay(
+                                        Image(systemName: "person.2.fill")
+                                            .font(.largeTitle)
+                                            .foregroundColor(.gray)
+                                    )
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                }
+            }
+        }
+        .padding(.top, 8)
     }
 }
 
@@ -756,7 +787,7 @@ struct MusicHistoryView: View {
                 ProgressView("Loading stats...")
                     .padding()
             } else if let error = viewModel.error {
-                Text(error).foregroundColor(.red).padding()
+                Text("Music history error: \(error)").foregroundColor(.red).padding()
             }
             Button("Refresh") {
                 viewModel.loadStats(userId: authViewModel.user?.id, interval: selectedInterval)
@@ -869,7 +900,6 @@ class MusicHistoryViewModel: ObservableObject {
     @Published var topArtists: [ArtistWithPlays] = []
 
     func loadStats(userId: String?, interval: MusicHistoryView.Interval) {
-        print("[MusicHistoryViewModel] loadStats called with userId: \(String(describing: userId)), interval: \(interval)")
         guard let userId = userId else { return }
         isLoading = true
         error = nil
@@ -882,7 +912,7 @@ class MusicHistoryViewModel: ObservableObject {
                 let (songs, albums, artists) = try await (songsRaw, albumsRaw, artistsRaw)
                 await MainActor.run {
                     self.topSongs = songs.map { SongWithPlays(id: $0.id, title: $0.title, artist: $0.artist, album: $0.album, albumArtUrl: $0.albumArtUrl, playCount: $0.playCount) }
-                    self.topAlbums = albums.map { AlbumWithPlays(title: $0.title, artist: $0.artist, artworkUrl: $0.artworkUrl, playCount: $0.playCount) }
+                    self.topAlbums = albums.map { AlbumWithPlays(album: $0.album, artist: $0.artist, artworkUrl: $0.artworkUrl, playCount: $0.playCount) }
                     self.topArtists = artists
                     self.isLoading = false
                 }

@@ -30,7 +30,7 @@ class ProfileViewModel: ObservableObject {
     private var albumSearchTask: Task<Void, Never>?
     private var artistSearchTask: Task<Void, Never>?
     
-    init(supabaseService: SupabaseService = .shared) {
+    init(supabaseService: SupabaseService = SupabaseService.shared) {
         self.supabaseService = supabaseService
         $songSearchText
             .debounce(for: .milliseconds(350), scheduler: RunLoop.main)
@@ -52,17 +52,16 @@ class ProfileViewModel: ObservableObject {
             }.store(in: &cancellables)
     }
     
-    func fetchUserProfile() async {
-        isLoading = true
-        defer { isLoading = false }
-        do {
-            user = try await supabaseService.fetchCurrentUserProfileAsync()
-            print("Fetched user profile: \(String(describing: user))")
-            // Fetch favorite songs and albums
-            await fetchFavorites()
-        } catch {
-            self.error = error
-            print("Error fetching user profile: \(error)")
+    func fetchUserProfile() {
+        Task {
+            do {
+                let profile = try await supabaseService.fetchCurrentUserProfileAsync()
+                await MainActor.run {
+                    self.user = profile
+                }
+            } catch {
+                // Handle error silently
+            }
         }
     }
     
@@ -106,19 +105,21 @@ class ProfileViewModel: ObservableObject {
                 password: nil
             )
             try await supabaseService.updateProfile(updatedProfile)
-            print("Updated profile: \(updatedProfile)")
             await fetchUserProfile()
         } catch {
             self.error = error
-            print("Error updating profile: \(error)")
         }
     }
     
-    private func fetchFavorites() async {
+    func fetchFavorites() async {
         do {
-            // Implement these methods in SupabaseService
             favoriteSongs = try await supabaseService.getFavoriteSongs()
             favoriteAlbums = try await supabaseService.getFavoriteAlbums()
+            if let currentUser = user, let userUUID = UUID(uuidString: currentUser.id) {
+                favoriteArtists = try await supabaseService.getFavoriteArtists(for: userUUID)
+            } else {
+                favoriteArtists = []
+            }
         } catch {
             self.error = error
         }
@@ -136,6 +137,16 @@ class ProfileViewModel: ObservableObject {
     func addFavoriteAlbum(_ album: Album) async {
         do {
             try await supabaseService.addFavoriteAlbum(album)
+            await fetchFavorites()
+        } catch {
+            self.error = error
+        }
+    }
+    
+    func addFavoriteArtist(_ artist: String) async {
+        do {
+            // Save artist to backend (implement this in SupabaseService)
+            try await supabaseService.addFavoriteArtist(artist)
             await fetchFavorites()
         } catch {
             self.error = error
@@ -160,6 +171,15 @@ class ProfileViewModel: ObservableObject {
         }
     }
     
+    func removeFavoriteArtist(_ artist: String) async {
+        do {
+            try await supabaseService.removeFavoriteArtist(artist)
+            await fetchFavorites()
+        } catch {
+            self.error = error
+        }
+    }
+    
     // Save profile with image, bio, and website links
     func saveProfile(profileImage: UIImage?, bio: String, websiteLinks: [String]) async {
         isLoading = true
@@ -176,16 +196,6 @@ class ProfileViewModel: ObservableObject {
                 websiteLinks: websiteLinks
             )
             await fetchUserProfile()
-        } catch {
-            self.error = error
-        }
-    }
-    
-    func addFavoriteArtist(_ artist: String) async {
-        do {
-            // Save artist to backend (implement this in SupabaseService)
-            try await supabaseService.addFavoriteArtist(artist)
-            await fetchFavorites()
         } catch {
             self.error = error
         }
@@ -309,11 +319,10 @@ class ProfileViewModel: ObservableObject {
         defer { isLoading = false }
         do {
             guard let userId = try? await supabaseService.getCurrentUserId() else {
-                print("[ERROR] No authenticated user/session found. Cannot create profile.")
                 self.error = NSError(domain: "Profile", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
                 return
             }
-            print("\n********** [DEBUG] Creating profile for userId: \(userId) **********\n")
+            
             var avatarUrl: String? = nil
             if let image = image {
                 avatarUrl = try await supabaseService.uploadProfileImage(image)
@@ -334,13 +343,24 @@ class ProfileViewModel: ObservableObject {
                 provider: nil,
                 password: nil
             )
-            print("Creating profile with: \(newProfile)")
+            
             try await supabaseService.createProfile(newProfile)
-            print("Created profile: \(newProfile)")
             await fetchUserProfile()
         } catch {
             self.error = error
-            print("Error creating profile: \(error)")
+        }
+    }
+    
+    func updateProfile(_ profile: Profile) {
+        Task {
+            do {
+                try await supabaseService.updateProfile(profile)
+                await MainActor.run {
+                    self.user = profile
+                }
+            } catch {
+                // Handle error silently
+            }
         }
     }
 } 
