@@ -33,7 +33,7 @@ final class AppleMusicService {
         var searchRequest = MusicCatalogSearchRequest(term: query, types: [
             MusicKit.Song.self,
             MusicKit.Album.self,
-            Artist.self
+            MusicKit.Artist.self
         ])
         searchRequest.limit = limit
         do {
