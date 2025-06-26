@@ -121,7 +121,14 @@ final class SpotifyService {
     
     // MARK: - Search Stubs for ProfileViewModel
     func searchSongs(query: String, limit: Int = 25) async throws -> [Song] {
-        guard let accessToken = await authService.getAccessToken() else {
+        let userToken = await authService.getAccessToken()
+        let accessToken: String?
+        if let token = userToken {
+            accessToken = token
+        } else {
+            accessToken = await authService.getAppAccessToken()
+        }
+        guard let accessToken else {
             throw SpotifyError.notAuthorized
         }
         var components = URLComponents(string: "https://api.spotify.com/v1/search")!
@@ -141,7 +148,14 @@ final class SpotifyService {
     }
 
     func searchAlbums(query: String, limit: Int = 25) async throws -> [Album] {
-        guard let accessToken = await authService.getAccessToken() else {
+        let userToken = await authService.getAccessToken()
+        let accessToken: String?
+        if let token = userToken {
+            accessToken = token
+        } else {
+            accessToken = await authService.getAppAccessToken()
+        }
+        guard let accessToken else {
             throw SpotifyError.notAuthorized
         }
         var components = URLComponents(string: "https://api.spotify.com/v1/search")!
@@ -161,7 +175,14 @@ final class SpotifyService {
     }
 
     func searchArtists(query: String, limit: Int = 25) async throws -> [String] {
-        guard let accessToken = await authService.getAccessToken() else {
+        let userToken = await authService.getAccessToken()
+        let accessToken: String?
+        if let token = userToken {
+            accessToken = token
+        } else {
+            accessToken = await authService.getAppAccessToken()
+        }
+        guard let accessToken else {
             throw SpotifyError.notAuthorized
         }
         var components = URLComponents(string: "https://api.spotify.com/v1/search")!

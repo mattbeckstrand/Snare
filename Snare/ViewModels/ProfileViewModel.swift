@@ -202,37 +202,18 @@ class ProfileViewModel: ObservableObject {
     }
     
     func searchArtists(query: String) async throws -> [String] {
-        // Use Apple Music or Spotify based on user's connected platform
-        if let platform = try? await supabaseService.getPrimaryMusicPlatform() {
-            if platform.apiIdentifier == "spotify" {
-                return try await SpotifyService.shared.searchArtists(query: query)
-            } else {
-                return try await AppleMusicService.shared.searchArtists(query: query)
-            }
-        }
-        return []
+        // Always use SpotifyService for global search
+        return try await SpotifyService.shared.searchArtists(query: query)
     }
     
     func searchSongs(query: String) async throws -> [Song] {
-        if let platform = try? await supabaseService.getPrimaryMusicPlatform() {
-            if platform.apiIdentifier == "spotify" {
-                return try await SpotifyService.shared.searchSongs(query: query)
-            } else {
-                return try await AppleMusicService.shared.searchSongs(query: query)
-            }
-        }
-        return []
+        // Always use SpotifyService for global search
+        return try await SpotifyService.shared.searchSongs(query: query)
     }
 
     func searchAlbums(query: String) async throws -> [Album] {
-        if let platform = try? await supabaseService.getPrimaryMusicPlatform() {
-            if platform.apiIdentifier == "spotify" {
-                return try await SpotifyService.shared.searchAlbums(query: query)
-            } else {
-                return try await AppleMusicService.shared.searchAlbums(query: query)
-            }
-        }
-        return []
+        // Always use SpotifyService for global search
+        return try await SpotifyService.shared.searchAlbums(query: query)
     }
     
     func performSongSearch(query: String) {

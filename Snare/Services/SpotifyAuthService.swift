@@ -33,6 +33,10 @@ final class SpotifyAuthService: @unchecked Sendable {
     private var state: String = UUID().uuidString
     private(set) var isAuthorized: Bool = false
     
+    // MARK: - Client Credentials (App Token) Flow
+    private var appAccessToken: String? = nil
+    private var appTokenExpiration: Date? = nil
+    
     private init() {}
     
     /// Start the Spotify OAuth flow
@@ -300,6 +304,32 @@ final class SpotifyAuthService: @unchecked Sendable {
             throw SpotifyAuthError.tokenRefreshFailed
         }
     }
+    
+    /// Get an app-level access token using the client credentials flow
+    func getAppAccessToken() async -> String? {
+        // If we have a valid, non-expired token, return it
+        if let token = appAccessToken, let expiration = appTokenExpiration, expiration > Date() {
+            return token
+        }
+        // Request a new token
+        let url = URL(string: "https://accounts.spotify.com/api/token")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        let authString = "\(clientId):\(clientSecret)".data(using: .utf8)!.base64EncodedString()
+        request.addValue("Basic \(authString)", forHTTPHeaderField: "Authorization")
+        let body = "grant_type=client_credentials"
+        request.httpBody = body.data(using: .utf8)
+        request.addValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        do {
+            let (data, _) = try await URLSession.shared.data(for: request)
+            let response = try JSONDecoder().decode(SpotifyAppTokenResponse.self, from: data)
+            self.appAccessToken = response.accessToken
+            self.appTokenExpiration = Date().addingTimeInterval(TimeInterval(response.expiresIn - 60)) // 60s buffer
+            return response.accessToken
+        } catch {
+            return nil
+        }
+    }
 }
 
 struct SpotifyTokenResponse: Codable {
@@ -315,5 +345,16 @@ struct SpotifyTokenResponse: Codable {
         case expiresIn = "expires_in"
         case refreshToken = "refresh_token"
         case scope
+    }
+}
+
+struct SpotifyAppTokenResponse: Codable {
+    let accessToken: String
+    let tokenType: String
+    let expiresIn: Int
+    enum CodingKeys: String, CodingKey {
+        case accessToken = "access_token"
+        case tokenType = "token_type"
+        case expiresIn = "expires_in"
     }
 } 

@@ -28,10 +28,6 @@ struct ProfileView: View {
     @StateObject private var profileViewModel = ProfileViewModel()
     @State private var selectedFavoritesTab: FavoritesTab = .songs
     @State private var showMusicHistory: Bool = false
-    @State private var songSearchText: String = ""
-    @State private var songSearchResults: [Song] = []
-    @State private var isSearchingSongs: Bool = false
-    @State private var songSearchCancellable: AnyCancellable? = nil
     @State private var showFavoriteSongs: Bool = false
     @State private var selectedSong: Song? = nil
     @State private var showSongDetail: Bool = false
@@ -41,14 +37,6 @@ struct ProfileView: View {
     @State private var showFavoriteArtists: Bool = false
     @State private var selectedArtist: IdentifiableString? = nil
     @State private var showArtistDetail: Bool = false
-    @State private var albumSearchText: String = ""
-    @State private var albumSearchResults: [Album] = []
-    @State private var isSearchingAlbums: Bool = false
-    @State private var albumSearchCancellable: AnyCancellable? = nil
-    @State private var artistSearchText: String = ""
-    @State private var artistSearchResults: [String] = []
-    @State private var isSearchingArtists: Bool = false
-    @State private var artistSearchCancellable: AnyCancellable? = nil
     @State private var showEditProfile: Bool = false
     
     enum FavoritesTab: String, CaseIterable {
@@ -258,9 +246,9 @@ struct ProfileView: View {
                 switch selectedFavoritesTab {
                 case .songs:
                     FavoriteSongsTabView(
-                        songSearchText: $songSearchText,
-                        songSearchResults: $songSearchResults,
-                        isSearchingSongs: $isSearchingSongs,
+                        songSearchText: $profileViewModel.songSearchText,
+                        songSearchResults: $profileViewModel.debouncedSongResults,
+                        isSearchingSongs: $profileViewModel.isSearchingSongs,
                         showFavoriteSongs: $showFavoriteSongs,
                         selectedSong: $selectedSong,
                         showSongDetail: $showSongDetail,
@@ -269,9 +257,9 @@ struct ProfileView: View {
                     )
                 case .albums:
                     FavoriteAlbumsTabView(
-                        albumSearchText: $albumSearchText,
-                        albumSearchResults: $albumSearchResults,
-                        isSearchingAlbums: $isSearchingAlbums,
+                        albumSearchText: $profileViewModel.albumSearchText,
+                        albumSearchResults: $profileViewModel.debouncedAlbumResults,
+                        isSearchingAlbums: $profileViewModel.isSearchingAlbums,
                         showFavoriteAlbums: $showFavoriteAlbums,
                         selectedAlbum: $selectedAlbum,
                         showAlbumDetail: $showAlbumDetail,
@@ -280,9 +268,9 @@ struct ProfileView: View {
                     )
                 case .artists:
                     FavoriteArtistsTabView(
-                        artistSearchText: $artistSearchText,
-                        artistSearchResults: $artistSearchResults,
-                        isSearchingArtists: $isSearchingArtists,
+                        artistSearchText: $profileViewModel.artistSearchText,
+                        artistSearchResults: $profileViewModel.debouncedArtistResults,
+                        isSearchingArtists: $profileViewModel.isSearchingArtists,
                         showFavoriteArtists: $showFavoriteArtists,
                         selectedArtist: $selectedArtist,
                         showArtistDetail: $showArtistDetail,
@@ -325,7 +313,7 @@ struct ProfileView: View {
     
     private func performMusicBrainzSearch(query: String) {
         guard !query.isEmpty else {
-            songSearchResults = []
+            profileViewModel.debouncedSongResults = []
             return
         }
         
@@ -333,7 +321,7 @@ struct ProfileView: View {
             do {
                 let results = try await MusicBrainzService.shared.searchSongs(query: query)
                 await MainActor.run {
-                    self.songSearchResults = results
+                    self.profileViewModel.debouncedSongResults = results
                 }
             } catch {
                 // Handle search error silently
@@ -345,8 +333,8 @@ struct ProfileView: View {
         Task {
             await profileViewModel.addFavoriteSong(song)
         }
-        songSearchText = ""
-        songSearchResults = []
+        profileViewModel.songSearchText = ""
+        profileViewModel.debouncedSongResults = []
     }
     
     private func removeSongFromFavorites(_ song: Song) {
@@ -375,75 +363,65 @@ struct ProfileView: View {
     
     // Add search functions and add-to-favorites for albums and artists
     private func searchAlbums(query: String) {
-        albumSearchCancellable?.cancel()
+        profileViewModel.isSearchingAlbums = false
         guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            albumSearchResults = []
-            isSearchingAlbums = false
+            profileViewModel.debouncedAlbumResults = []
             return
         }
-        isSearchingAlbums = true
-        albumSearchCancellable = Just(query)
-            .delay(for: .milliseconds(300), scheduler: RunLoop.main)
-            .sink { q in
-                Task {
-                    do {
-                        let results = try await MusicBrainzAlbumService.shared.searchAlbums(query: q)
-                        await MainActor.run {
-                            albumSearchResults = results
-                            isSearchingAlbums = false
-                        }
-                    } catch {
-                        await MainActor.run {
-                            albumSearchResults = []
-                            isSearchingAlbums = false
-                        }
-                    }
+        profileViewModel.isSearchingAlbums = true
+        Task {
+            do {
+                let results = try await MusicBrainzAlbumService.shared.searchAlbums(query: query)
+                await MainActor.run {
+                    profileViewModel.debouncedAlbumResults = results
+                    profileViewModel.isSearchingAlbums = false
+                }
+            } catch {
+                await MainActor.run {
+                    profileViewModel.debouncedAlbumResults = []
+                    profileViewModel.isSearchingAlbums = false
                 }
             }
+        }
     }
     
     private func addAlbumToFavorites(_ album: Album) {
         Task {
             await profileViewModel.addFavoriteAlbum(album)
         }
-        albumSearchText = ""
-        albumSearchResults = []
+        profileViewModel.albumSearchText = ""
+        profileViewModel.debouncedAlbumResults = []
     }
     
     private func searchArtists(query: String) {
-        artistSearchCancellable?.cancel()
+        profileViewModel.isSearchingArtists = false
         guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            artistSearchResults = []
-            isSearchingArtists = false
+            profileViewModel.debouncedArtistResults = []
             return
         }
-        isSearchingArtists = true
-        artistSearchCancellable = Just(query)
-            .delay(for: .milliseconds(300), scheduler: RunLoop.main)
-            .sink { q in
-                Task {
-                    do {
-                        let results = try await MusicBrainzArtistService.shared.searchArtists(query: q)
-                        await MainActor.run {
-                            artistSearchResults = results
-                            isSearchingArtists = false
-                        }
-                    } catch {
-                        await MainActor.run {
-                            artistSearchResults = []
-                            isSearchingArtists = false
-                        }
-                    }
+        profileViewModel.isSearchingArtists = true
+        Task {
+            do {
+                let results = try await MusicBrainzArtistService.shared.searchArtists(query: query)
+                await MainActor.run {
+                    profileViewModel.debouncedArtistResults = results
+                    profileViewModel.isSearchingArtists = false
+                }
+            } catch {
+                await MainActor.run {
+                    profileViewModel.debouncedArtistResults = []
+                    profileViewModel.isSearchingArtists = false
                 }
             }
+        }
     }
     
     private func addArtistToFavorites(_ artist: String) {
         Task {
             await profileViewModel.addFavoriteArtist(artist)
         }
-        artistSearchText = ""
-        artistSearchResults = []
+        profileViewModel.artistSearchText = ""
+        profileViewModel.debouncedArtistResults = []
     }
 }
 
