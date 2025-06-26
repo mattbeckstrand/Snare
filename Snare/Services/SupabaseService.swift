@@ -759,70 +759,87 @@ class SupabaseService {
     
     func getFavoriteSongs() async throws -> [Song] {
         let userId = try await client.auth.session.user.id
-        let query = client.database
-            .from("user_favorites")
-            .select("item_id")
-            .eq("user_id", value: userId.uuidString)
-            .eq("item_type", value: "song")
-        let favorites: [UserFavorite] = try await query.execute().value
-        
-        // Get the actual song data for each favorite
+        let favorites: [UserFavorite] = try await fetchFavorites(userId: userId, itemType: "song")
+
         var songs: [Song] = []
         for favorite in favorites {
-            if let songId = UUID(uuidString: favorite.itemId) {
-                let songQuery = client.database
-                    .from("songs")
-                    .select("*")
-                    .eq("id", value: songId.uuidString)
-                let songResults: [Song] = try await songQuery.execute().value
-                if let song = songResults.first {
-                    songs.append(song)
-                }
+            var albumArtUrl: String = ""
+            var title: String = ""
+            var artist: String = ""
+            var album: String = ""
+            if let metadataString = favorite.itemMetadata,
+               let metadataData = metadataString.data(using: .utf8),
+               let metadata = try? JSONSerialization.jsonObject(with: metadataData) as? [String: Any] {
+                albumArtUrl = metadata["albumArtUrl"] as? String ?? ""
+                title = metadata["title"] as? String ?? ""
+                artist = metadata["artist"] as? String ?? ""
+                album = metadata["album"] as? String ?? ""
             }
+            if title.isEmpty { title = favorite.title ?? "" }
+            if artist.isEmpty { artist = favorite.artist ?? "" }
+            if album.isEmpty { album = favorite.album ?? "" }
+            let id = UUID(uuidString: favorite.itemId) ?? UUID()
+            print("[DEBUG] Song: \(title), albumArtUrl: \(albumArtUrl)")
+            let song = Song(
+                id: id,
+                title: title,
+                artist: artist,
+                album: album,
+                albumArtUrl: albumArtUrl,
+                duration: 0,
+                genre: nil,
+                releaseDate: nil,
+                createdAt: Date(),
+                spotifyId: nil,
+                appleMusicId: nil,
+                previewUrl: nil,
+                externalUrls: nil,
+                playedAt: nil
+            )
+            songs.append(song)
         }
+        print("[DEBUG] Total favorite songs: \(songs.count)")
         return songs
     }
     
     func getFavoriteAlbums() async throws -> [Album] {
         let userId = try await client.auth.session.user.id
-        let query = client.database
-            .from("user_favorites")
-            .select("item_id")
-            .eq("user_id", value: userId.uuidString)
-            .eq("item_type", value: "album")
-        let favorites: [UserFavorite] = try await query.execute().value
-        
-        // Convert item_id to Album objects
-        return favorites.compactMap { favorite in
-            guard let data = favorite.itemId.data(using: .utf8),
-                  let albumData = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let title = albumData["title"] as? String,
-                  let artist = albumData["artist"] as? String,
-                  let artworkUrl = albumData["artworkUrl"] as? String else {
-                return nil
+        let favorites: [UserFavorite] = try await fetchFavorites(userId: userId, itemType: "album")
+
+        var albums: [Album] = []
+        for favorite in favorites {
+            var artworkUrl: String = ""
+            var title: String = ""
+            var artist: String = ""
+            if let metadataString = favorite.itemMetadata,
+               let metadataData = metadataString.data(using: .utf8),
+               let metadata = try? JSONSerialization.jsonObject(with: metadataData) as? [String: Any] {
+                artworkUrl = metadata["artworkUrl"] as? String ?? ""
+                title = metadata["title"] as? String ?? ""
+                artist = metadata["artist"] as? String ?? ""
             }
-            // Convert releaseDate to Date? if needed
-            var releaseDate: Date? = nil
-            if let releaseDateString = albumData["releaseDate"] as? String {
-                releaseDate = ISO8601DateFormatter().date(from: releaseDateString)
-            }
-            let genres = albumData["genre"] as? [String]
-            let totalTracks = albumData["trackCount"] as? Int
-            return Album(
-                id: UUID(),
+            if title.isEmpty { title = favorite.title ?? "" }
+            if artist.isEmpty { artist = favorite.artist ?? "" }
+            let id = UUID()
+            print("[DEBUG] Album: \(title), artworkUrl: \(artworkUrl)")
+            let album = Album(
+                id: id,
                 title: title,
                 artist: artist,
                 artworkUrl: artworkUrl,
-                releaseDate: releaseDate,
-                totalTracks: totalTracks,
-                genres: genres,
+                releaseDate: nil,
+                totalTracks: nil,
+                genres: nil,
                 createdAt: Date(),
                 appleMusicId: nil,
                 spotifyId: nil,
                 previewUrl: nil,
                 externalUrls: nil
             )
+            albums.append(album)
         }
+        print("[DEBUG] Total favorite albums: \(albums.count)")
+        return albums
     }
     
     func getFavoriteArtists(for userId: UUID) async throws -> [String] {
@@ -837,34 +854,56 @@ class SupabaseService {
         return favorites.map { $0.itemId }
     }
     
+    struct UserFavoriteInsert: Encodable {
+        let id: String
+        let user_id: String
+        let item_type: String
+        let item_id: String
+        let display_order: Int
+        let created_at: String
+        let item_metadata: String?
+    }
+
     func addFavoriteSong(_ song: Song) async throws {
         let userId = try await client.auth.session.user.id
-        
-        // First, ensure the song exists in the songs table
+
+        // Ensure the song exists in the songs table (as before)
         let songQuery = client.database
             .from("songs")
             .select("id")
             .eq("id", value: song.id.uuidString)
         let existingSongs: [Song] = try await songQuery.execute().value
-        
+
         if existingSongs.isEmpty {
-            // Insert the song if it doesn't exist
             try await client.database
                 .from("songs")
                 .insert(song)
                 .execute()
         }
-        
-        // Add to favorites
-        let favorite = UserFavorite(
+
+        // Prepare metadata
+        let metadata: [String: Any] = [
+            "title": song.title,
+            "artist": song.artist,
+            "album": song.album,
+            "albumArtUrl": song.albumArtUrl,
+            "spotifyId": song.spotifyId ?? "",
+            "appleMusicId": song.appleMusicId ?? ""
+        ]
+        let metadataData = try JSONSerialization.data(withJSONObject: metadata)
+        let metadataJson = String(data: metadataData, encoding: .utf8)
+
+        // Add to favorites with metadata using struct
+        let favorite = UserFavoriteInsert(
             id: UUID().uuidString,
-            userId: userId.uuidString,
-            itemType: "song",
-            itemId: song.id.uuidString,
-            displayOrder: 0,
-            createdAt: Date()
+            user_id: userId.uuidString,
+            item_type: "song",
+            item_id: song.id.uuidString,
+            display_order: 0,
+            created_at: Date().iso8601String,
+            item_metadata: metadataJson
         )
-        
+
         try await client.database
             .from("user_favorites")
             .insert(favorite)
@@ -873,31 +912,41 @@ class SupabaseService {
     
     func addFavoriteAlbum(_ album: Album) async throws {
         let userId = try await client.auth.session.user.id
-        
-        // For albums, we'll store the album data as JSON in item_id
+
+        // Prepare metadata
+        let metadata: [String: Any] = [
+            "title": album.title,
+            "artist": album.artist,
+            "artworkUrl": album.artworkUrl,
+            "spotifyId": album.spotifyId ?? "",
+            "appleMusicId": album.appleMusicId ?? ""
+        ]
+        let metadataData = try JSONSerialization.data(withJSONObject: metadata)
+        let metadataJson = String(data: metadataData, encoding: .utf8)
+
+        // For albums, we'll store the album data as JSON in item_id (for legacy reasons)
         let albumData: [String: Any] = [
             "title": album.title,
             "artist": album.artist,
             "artworkUrl": album.artworkUrl,
-            "releaseDate": album.releaseDate,
-            "genre": album.genre,
-            "trackCount": album.trackCount
+            "releaseDate": album.releaseDate?.iso8601String ?? "",
+            "genre": album.genres?.first ?? "",
+            "trackCount": album.totalTracks ?? 0
         ]
-        
-        guard let jsonData = try? JSONSerialization.data(withJSONObject: albumData),
-              let jsonString = String(data: jsonData, encoding: .utf8) else {
-            throw NSError(domain: "SupabaseService", code: 400, userInfo: [NSLocalizedDescriptionKey: "Failed to serialize album data"])
-        }
-        
-        let favorite = UserFavorite(
+        let jsonData = try JSONSerialization.data(withJSONObject: albumData)
+        let jsonString = String(data: jsonData, encoding: .utf8)
+
+        // Add to favorites with metadata using struct
+        let favorite = UserFavoriteInsert(
             id: UUID().uuidString,
-            userId: userId.uuidString,
-            itemType: "album",
-            itemId: jsonString,
-            displayOrder: 0,
-            createdAt: Date()
+            user_id: userId.uuidString,
+            item_type: "album",
+            item_id: jsonString ?? "",
+            display_order: 0,
+            created_at: Date().iso8601String,
+            item_metadata: metadataJson
         )
-        
+
         try await client.database
             .from("user_favorites")
             .insert(favorite)
@@ -913,7 +962,11 @@ class SupabaseService {
             itemType: "artist",
             itemId: artist,
             displayOrder: 0,
-            createdAt: Date()
+            createdAt: Date(),
+            itemMetadata: nil,
+            title: nil,
+            artist: nil,
+            album: nil
         )
         
         try await client.database
@@ -1089,7 +1142,11 @@ class SupabaseService {
             itemType: itemType,
             itemId: itemId.uuidString,
             displayOrder: 0,
-            createdAt: Date()
+            createdAt: Date(),
+            itemMetadata: nil,
+            title: nil,
+            artist: nil,
+            album: nil
         )
         try await client.database
             .from("user_favorites")
@@ -1599,4 +1656,10 @@ struct AnyEncodable: Encodable {
 
 enum DatabaseError: Error {
     case updateFailed(String)
+}
+
+extension Date {
+    var iso8601String: String {
+        ISO8601DateFormatter().string(from: self)
+    }
 }

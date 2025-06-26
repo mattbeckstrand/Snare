@@ -7,6 +7,10 @@ struct UserFavorite: Identifiable, Codable {
     let itemId: String
     let displayOrder: Int
     let createdAt: Date
+    let itemMetadata: String?
+    let title: String?
+    let artist: String?
+    let album: String?
     
     enum CodingKeys: String, CodingKey {
         case id
@@ -15,5 +19,9 @@ struct UserFavorite: Identifiable, Codable {
         case itemId = "item_id"
         case displayOrder = "display_order"
         case createdAt = "created_at"
+        case itemMetadata = "item_metadata"
+        case title
+        case artist
+        case album
     }
 } 

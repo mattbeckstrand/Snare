@@ -477,47 +477,36 @@ struct FavoriteSongsTabView: View {
                 }
                 .padding(.horizontal, 8)
             }
+            // 3x3 grid of all favorite songs directly below the search bar/results
             if !profileViewModel.favoriteSongs.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text("Your Favorite Songs")
-                            .font(.headline)
-                            .padding(.leading, 8)
-                        Spacer()
-                        if profileViewModel.favoriteSongs.count > 6 {
-                            Button("See All") {
-                                showFavoriteSongs = true
-                            }
-                            .font(.subheadline)
-                            .padding(.trailing, 8)
-                        }
-                    }
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                        ForEach(profileViewModel.favoriteSongs.prefix(6), id: \ .id) { song in
-                            Button(action: { selectedSong = song; showSongDetail = true }) {
-                                if let url = URL(string: song.albumArtUrl), !song.albumArtUrl.isEmpty {
-                                    AsyncImage(url: url) { image in
-                                        image.resizable().aspectRatio(contentMode: .fill)
-                                    } placeholder: {
-                                        Color(.systemGray5)
-                                    }
-                                    .frame(width: 80, height: 80)
-                                    .cornerRadius(10)
-                                } else {
-                                    RoundedRectangle(cornerRadius: 10)
-                                        .fill(Color(.systemGray5))
-                                        .frame(width: 80, height: 80)
-                                        .overlay(
-                                            Image(systemName: "music.note")
-                                                .font(.largeTitle)
-                                                .foregroundColor(.gray)
-                                        )
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 12) {
+                    ForEach(profileViewModel.favoriteSongs.prefix(9), id: \ .id) { song in
+                        Button(action: { selectedSong = song; showSongDetail = true }) {
+                            if let url = URL(string: song.albumArtUrl), !song.albumArtUrl.isEmpty {
+                                AsyncImage(url: url) { image in
+                                    image.resizable().aspectRatio(contentMode: .fill)
+                                } placeholder: {
+                                    Color(.systemGray5)
                                 }
+                                .frame(width: 80, height: 80)
+                                .cornerRadius(10)
+                                .onAppear {
+                                    print("[DEBUG] Song: \(song.title), albumArtUrl: \(song.albumArtUrl)")
+                                }
+                            } else {
+                                RoundedRectangle(cornerRadius: 10)
+                                    .fill(Color(.systemGray5))
+                                    .frame(width: 80, height: 80)
+                                    .overlay(
+                                        Image(systemName: "music.note")
+                                            .font(.largeTitle)
+                                            .foregroundColor(.gray)
+                                    )
                             }
                         }
                     }
-                    .padding(.horizontal, 8)
                 }
+                .padding(.horizontal, 8)
             }
         }
         .padding(.top, 8)
@@ -576,47 +565,36 @@ struct FavoriteAlbumsTabView: View {
                 }
                 .padding(.horizontal, 8)
             }
+            // 3x3 grid of all favorite albums directly below the search bar/results
             if !profileViewModel.favoriteAlbums.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text("Your Favorite Albums")
-                            .font(.headline)
-                            .padding(.leading, 8)
-                        Spacer()
-                        if profileViewModel.favoriteAlbums.count > 6 {
-                            Button("See All") {
-                                showFavoriteAlbums = true
-                            }
-                            .font(.subheadline)
-                            .padding(.trailing, 8)
-                        }
-                    }
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                        ForEach(profileViewModel.favoriteAlbums.prefix(6), id: \ .id) { album in
-                            Button(action: { selectedAlbum = album; showAlbumDetail = true }) {
-                                if let url = URL(string: album.artworkUrl), !album.artworkUrl.isEmpty {
-                                    AsyncImage(url: url) { image in
-                                        image.resizable().aspectRatio(contentMode: .fill)
-                                    } placeholder: {
-                                        Color(.systemGray5)
-                                    }
-                                    .frame(width: 80, height: 80)
-                                    .cornerRadius(10)
-                                } else {
-                                    RoundedRectangle(cornerRadius: 10)
-                                        .fill(Color(.systemGray5))
-                                        .frame(width: 80, height: 80)
-                                        .overlay(
-                                            Image(systemName: "opticaldisc")
-                                                .font(.largeTitle)
-                                                .foregroundColor(.gray)
-                                        )
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 12) {
+                    ForEach(profileViewModel.favoriteAlbums.prefix(9), id: \ .id) { album in
+                        Button(action: { selectedAlbum = album; showAlbumDetail = true }) {
+                            if let url = URL(string: album.artworkUrl), !album.artworkUrl.isEmpty {
+                                AsyncImage(url: url) { image in
+                                    image.resizable().aspectRatio(contentMode: .fill)
+                                } placeholder: {
+                                    Color(.systemGray5)
                                 }
+                                .frame(width: 80, height: 80)
+                                .cornerRadius(10)
+                                .onAppear {
+                                    print("[DEBUG] Album: \(album.title), artworkUrl: \(album.artworkUrl)")
+                                }
+                            } else {
+                                RoundedRectangle(cornerRadius: 10)
+                                    .fill(Color(.systemGray5))
+                                    .frame(width: 80, height: 80)
+                                    .overlay(
+                                        Image(systemName: "opticaldisc")
+                                            .font(.largeTitle)
+                                            .foregroundColor(.gray)
+                                    )
                             }
                         }
                     }
-                    .padding(.horizontal, 8)
                 }
+                .padding(.horizontal, 8)
             }
         }
         .padding(.top, 8)
@@ -664,37 +642,23 @@ struct FavoriteArtistsTabView: View {
                 }
                 .padding(.horizontal, 8)
             }
+            // 3x3 grid of all favorite artists directly below the search bar/results
             if !profileViewModel.favoriteArtists.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text("Your Favorite Artists")
-                            .font(.headline)
-                            .padding(.leading, 8)
-                        Spacer()
-                        if profileViewModel.favoriteArtists.count > 6 {
-                            Button("See All") {
-                                showFavoriteArtists = true
-                            }
-                            .font(.subheadline)
-                            .padding(.trailing, 8)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 12) {
+                    ForEach(profileViewModel.favoriteArtists.prefix(9), id: \ .self) { artist in
+                        Button(action: { selectedArtist = IdentifiableString(artist); showArtistDetail = true }) {
+                            RoundedRectangle(cornerRadius: 10)
+                                .fill(Color(.systemGray5))
+                                .frame(width: 80, height: 80)
+                                .overlay(
+                                    Image(systemName: "person.2.fill")
+                                        .font(.largeTitle)
+                                        .foregroundColor(.gray)
+                                )
                         }
                     }
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                        ForEach(profileViewModel.favoriteArtists.prefix(6), id: \ .self) { artist in
-                            Button(action: { selectedArtist = IdentifiableString(artist); showArtistDetail = true }) {
-                                RoundedRectangle(cornerRadius: 10)
-                                    .fill(Color(.systemGray5))
-                                    .frame(width: 80, height: 80)
-                                    .overlay(
-                                        Image(systemName: "person.2.fill")
-                                            .font(.largeTitle)
-                                            .foregroundColor(.gray)
-                                    )
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 8)
                 }
+                .padding(.horizontal, 8)
             }
         }
         .padding(.top, 8)
