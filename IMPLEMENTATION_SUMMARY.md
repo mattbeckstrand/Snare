@@ -44,6 +44,7 @@ CREATE TABLE user_favorites (
   item_type TEXT NOT NULL CHECK (item_type IN ('album', 'artist', 'song')),
   item_id TEXT NOT NULL,
   display_order INTEGER NOT NULL DEFAULT 0,
+  review TEXT,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 ```
@@ -70,6 +71,24 @@ CREATE TABLE user_favorites (
 - Connected to ProfileViewModel for favorites management
 - Added task to load favorites on view appearance
 - Updated UI to reflect changes from backend
+
+### Review Functionality
+Added comprehensive review system for all favorite types:
+
+**Database Operations:**
+- `updateSongReview()` - Save user review for a favorite song
+- `updateAlbumReview()` - Save user review for a favorite album  
+- `updateArtistReview()` - Save user review for a favorite artist
+- `getSongReview()` - Retrieve existing review for a song
+- `getAlbumReview()` - Retrieve existing review for an album
+- `getArtistReview()` - Retrieve existing review for an artist
+
+**UI Integration:**
+- **SongDetailView**: Loads and saves reviews in "Your Note" section
+- **AlbumDetailView**: Loads and saves reviews in "Your Review" section
+- **ArtistDetailView**: Loads and saves reviews in "Your Note" section
+- **Auto-save**: Reviews are saved automatically as user types
+- **Loading states**: Shows progress indicators while loading existing reviews
 
 ## File Cleanup
 

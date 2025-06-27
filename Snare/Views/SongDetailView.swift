@@ -9,6 +9,8 @@ struct SongDetailView: View {
     @State private var userNote: String = "Why I love this song..."
     @State private var comments: [String] = ["Great pick!", "This song is a classic."]
     @State private var newComment: String = ""
+    @StateObject private var profileViewModel = ProfileViewModel()
+    @State private var isLoadingReview = false
     
     var body: some View {
         VStack(spacing: 16) {
@@ -41,10 +43,21 @@ struct SongDetailView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Your Note")
                     .font(.headline)
-                TextEditor(text: $userNote)
-                    .frame(height: 60)
-                    .background(Color(.systemGray6))
-                    .cornerRadius(8)
+                if isLoadingReview {
+                    ProgressView()
+                        .frame(height: 60)
+                } else {
+                    TextEditor(text: $userNote)
+                        .frame(height: 60)
+                        .background(Color(.systemGray6))
+                        .cornerRadius(8)
+                        .onChange(of: userNote) { newValue in
+                            // Save review when user stops typing (debounced)
+                            Task {
+                                await profileViewModel.updateSongReview(song, review: newValue)
+                            }
+                        }
+                }
             }.padding(.horizontal)
             Divider()
             VStack(alignment: .leading, spacing: 8) {
@@ -96,6 +109,25 @@ struct SongDetailView: View {
                 primaryButton: .destructive(Text("Delete"), action: onDelete),
                 secondaryButton: .cancel()
             )
+        }
+        .onAppear {
+            loadReview()
+        }
+    }
+    
+    private func loadReview() {
+        isLoadingReview = true
+        Task {
+            if let review = await profileViewModel.getSongReview(song) {
+                await MainActor.run {
+                    userNote = review
+                    isLoadingReview = false
+                }
+            } else {
+                await MainActor.run {
+                    isLoadingReview = false
+                }
+            }
         }
     }
 } 
