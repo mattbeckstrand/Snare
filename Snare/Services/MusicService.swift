@@ -323,38 +323,5 @@ class MusicService {
         return try await client.database.from("user_favorites").select().eq("user_id", value: userId.uuidString).eq("item_type", value: itemType).order("display_order", ascending: true).execute().value
     }
 
-    // MARK: - Listening Stats
-    
-    private struct TopItemsParams: Encodable {
-        let p_user_id: String
-        let p_limit: Int
-        let p_since: String?
-    }
-    
-    func getTopSongs(userId: String, since: Date? = nil, limit: Int = 10) async throws -> [SongWithPlays] {
-        let params = TopItemsParams(
-            p_user_id: userId,
-            p_limit: limit,
-            p_since: since.map { ISO8601DateFormatter().string(from: $0) }
-        )
-        return try await client.rpc("get_top_songs", params: params).execute().value
-    }
 
-    func getTopAlbums(userId: String, since: Date? = nil, limit: Int = 10) async throws -> [AlbumWithPlays] {
-        let params = TopItemsParams(
-            p_user_id: userId,
-            p_limit: limit,
-            p_since: since.map { ISO8601DateFormatter().string(from: $0) }
-        )
-        return try await client.rpc("get_top_albums", params: params).execute().value
-    }
-
-    func getTopArtists(userId: String, since: Date? = nil, limit: Int = 10) async throws -> [ArtistWithPlays] {
-        let params = TopItemsParams(
-            p_user_id: userId,
-            p_limit: limit,
-            p_since: since.map { ISO8601DateFormatter().string(from: $0) }
-        )
-        return try await client.rpc("get_top_artists", params: params).execute().value
-    }
 } 

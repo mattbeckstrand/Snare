@@ -185,4 +185,60 @@ class ProfileService {
             .execute()
             .value
     }
+    
+    // MARK: - Additional Profile Operations
+    
+    // Update user profile with bio, avatarUrl, and websiteLinks
+    struct UserProfileUpdate: Encodable {
+        let bio: String
+        let avatar_url: String?
+        let website_links: [String]
+    }
+    
+    func updateUserProfileWithLinks(bio: String, avatarUrl: String?, websiteLinks: [String]) async throws {
+        let session = try await client.auth.session
+        let userIdString = session.user.id
+        let updateStruct = UserProfileUpdate(bio: bio, avatar_url: avatarUrl, website_links: websiteLinks)
+        let query = try client.database
+            .from("profiles")
+            .update(updateStruct)
+            .eq("id", value: userIdString)
+        try await query.execute()
+    }
+    
+    // Fetch the user's primary music platform
+    func getPrimaryMusicPlatform() async throws -> MusicPlatform? {
+        let user = try await fetchCurrentUserProfileAsync()
+        guard let platformID = user.provider else { return nil }
+        let url = URL(string: "\(AppConfig.shared.supabaseUrl)/rest/v1/music_platforms?id=eq.\(platformID)")!
+        var request = URLRequest(url: url)
+        request.addValue("Bearer \(AppConfig.shared.supabaseAnonKey)", forHTTPHeaderField: "Authorization")
+        request.addValue(AppConfig.shared.supabaseAnonKey, forHTTPHeaderField: "apikey")
+        let (data, _) = try await URLSession.shared.data(for: request)
+        let platforms = try JSONDecoder().decode([MusicPlatform].self, from: data)
+        return platforms.first
+    }
+    
+    // Helper to get the current authenticated user's UUID
+    func getCurrentUserId() async throws -> UUID {
+        let userIdValue = try await client.auth.session.user.id
+        guard let userId = UUID(uuidString: "\(userIdValue)") else {
+            throw NSError(domain: "ProfileService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
+        }
+        return userId
+    }
+    
+    func testProfileFetch() async throws {
+        guard let accessToken = await SpotifyAuthService.shared.getAccessToken() else {
+            throw AuthError.notAuthenticated
+        }
+        
+        let response: [Profile] = try await client
+            .from("profiles")
+            .select()
+            .execute()
+            .value
+        
+        // Test successful
+    }
 } 

@@ -72,8 +72,8 @@ class DiscoverViewModel: ObservableObject {
             friendResults = try await userService.searchUsers(query: query)
             // Optionally, fetch friend status for each result
             for user in friendResults {
-                if let userUUID = UUID(uuidString: user.id),
-                   let status = try? await supabaseService.getFriendStatus(for: userUUID) {
+                                    if let userUUID = UUID(uuidString: user.id),
+                       let status = try? await FriendsService.shared.getFriendStatus(for: userUUID) {
                     friendRequestStatus[user.id] = status
                 } else {
                     friendRequestStatus[user.id] = "none"
@@ -88,7 +88,7 @@ class DiscoverViewModel: ObservableObject {
         Task {
             do {
                 if let userUUID = UUID(uuidString: user.id) {
-                    try await supabaseService.sendFriendRequest(to: userUUID)
+                    try await FriendsService.shared.sendFriendRequest(to: userUUID)
                     friendRequestStatus[user.id] = "requested"
                 } else {
                     friendRequestStatus[user.id] = "none"
