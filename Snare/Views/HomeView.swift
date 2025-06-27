@@ -155,49 +155,148 @@ struct HomeView: View {
     @State private var includeMyActivity = true
     @State private var showingAuthAlert = false
     @State private var showProfileEdit = false
+    @State private var scrollOffset: CGFloat = 0
     
     var body: some View {
         NavigationView {
-            ScrollView {
-                if viewModel.isSyncing {
-                    ProgressView("Syncing...")
-                        .padding(.top, 8)
+            ZStack {
+                Color.white.ignoresSafeArea()
+                
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        // Header with greeting
+                        headerSection
+                            .offset(y: -scrollOffset * 0.3)
+                        
+                        // Syncing indicator
+                        if viewModel.isSyncing {
+                            syncingIndicator
+                        }
+                        
+                        // Main content
+                        content
+                            .padding(.top, 20)
+                    }
                 }
-                content
+                .coordinateSpace(name: "scroll")
+                .onPreferenceChange(ScrollOffsetPreferenceKey.self) { value in
+                    scrollOffset = value
+                }
+                .refreshable {
+                    await viewModel.refreshAll()
+                }
             }
+            .navigationBarHidden(true)
             .onAppear {
                 Task {
                     await viewModel.checkAppleMusicAuthStatus()
                 }
             }
-            .refreshable {
-                do {
-                    await viewModel.refreshAll()
-                } catch {
-                    await MainActor.run {
-                        viewModel.error = "Refresh failed: \(error.localizedDescription)"
-                        viewModel.isSyncing = false
-                    }
+        }
+        .navigationViewStyle(StackNavigationViewStyle())
+    }
+    
+    private var headerSection: some View {
+        VStack(spacing: 16) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(greetingMessage)
+                        .font(.system(size: 24, weight: .bold, design: .rounded))
+                        .foregroundColor(.black)
+                    
+                    Text("Discover what's playing")
+                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .foregroundColor(.gray)
                 }
+                
+                Spacer()
+                
+                Button(action: {
+                    showProfileEdit = true
+                }) {
+                    Image(systemName: "person.circle")
+                        .font(.system(size: 28))
+                        .foregroundColor(.black)
+                }
+                .buttonStyle(PlainButtonStyle())
             }
+            .padding(.horizontal, 20)
+            .padding(.top, 20)
+        }
+        .background(Color.white)
+    }
+    
+    private var syncingIndicator: some View {
+        HStack(spacing: 12) {
+            LoadingView()
+                .scaleEffect(0.7)
+            
+            Text("Syncing your music...")
+                .font(.system(size: 14, weight: .medium, design: .rounded))
+                .foregroundColor(.gray)
+        }
+        .padding(.vertical, 12)
+        .padding(.horizontal, 20)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color.gray.opacity(0.05))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .stroke(Color.gray.opacity(0.1), lineWidth: 1)
+                )
+        )
+        .padding(.horizontal, 20)
+        .transition(.scale.combined(with: .opacity))
+    }
+    
+    private var greetingMessage: String {
+        let hour = Calendar.current.component(.hour, from: Date())
+        switch hour {
+        case 0..<12:
+            return "Good morning"
+        case 12..<17:
+            return "Good afternoon"
+        default:
+            return "Good evening"
         }
     }
     
     @ViewBuilder
     private var content: some View {
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: 32) {
             // Recently Played Section
-            Section(header: Text("Recently Played").font(.headline).padding(.leading)) {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Text("Recently Played")
+                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .foregroundColor(.black)
+                    
+                    Spacer()
+                    
+                    Button(action: {
+                        // Navigate to full list
+                    }) {
+                        Text("View All")
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            .foregroundColor(.gray)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+                .padding(.horizontal, 20)
+                
                 if viewModel.recentlyPlayed.isEmpty {
-                    ProgressView()
-                        .frame(maxWidth: .infinity)
-                        .padding()
+                    EmptyMusicStateView(
+                        icon: "music.note",
+                        title: "No Recent Activity",
+                        subtitle: "Start listening to see your music here"
+                    )
+                    .padding(.horizontal, 20)
                 } else {
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(spacing: 16) {
                             ForEach(viewModel.recentlyPlayed) { song in
-                                SongCard(song: song)
-                                    .padding(.vertical, 8)
+                                SongCard(song: song, width: 160, height: 160)
+                                    .padding(.vertical, 4)
                             }
                         }
                         .padding(.horizontal)
@@ -212,9 +311,55 @@ struct HomeView: View {
                 }
             }
             // Friends' Activity Section
-            Section(header: Text("Friends' Activity").font(.headline).padding(.leading)) {
-                ForEach(viewModel.friendsActivity.sorted(by: { $0.timestamp > $1.timestamp })) { activity in
-                    HomeFeedActivityRow(activity: activity)
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Text("Friends' Activity")
+                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .foregroundColor(.black)
+                    
+                    Spacer()
+                    
+                    Button(action: {
+                        Task {
+                            await viewModel.fetchFriendsActivity()
+                        }
+                    }) {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(.gray)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+                .padding(.horizontal, 20)
+                
+                if viewModel.friendsActivity.isEmpty {
+                    EmptyFriendsStateView()
+                        .padding(.horizontal, 20)
+                } else {
+                    VStack(spacing: 12) {
+                        ForEach(viewModel.friendsActivity.sorted(by: { $0.timestamp > $1.timestamp }).prefix(5)) { activity in
+                            EnhancedFriendActivityRow(activity: activity)
+                                .padding(.horizontal, 20)
+                        }
+                        
+                        if viewModel.friendsActivity.count > 5 {
+                            Button(action: {
+                                // Navigate to full activity feed
+                            }) {
+                                Text("View All Activity")
+                                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                                    .foregroundColor(.black)
+                                    .padding(.vertical, 12)
+                                    .padding(.horizontal, 24)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 10)
+                                            .fill(Color.gray.opacity(0.1))
+                                    )
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                            .padding(.horizontal, 20)
+                        }
+                    }
                 }
             }
         }
@@ -532,6 +677,206 @@ struct FriendActivityCard: View {
             }
         }
         .padding(.vertical, 8)
+    }
+}
+
+// Enhanced Empty State Views
+struct EmptyMusicStateView: View {
+    let icon: String
+    let title: String
+    let subtitle: String
+    
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: icon)
+                .font(.system(size: 48))
+                .foregroundColor(.gray.opacity(0.5))
+                .padding(.bottom, 8)
+            
+            VStack(spacing: 8) {
+                Text(title)
+                    .font(.system(size: 18, weight: .semibold, design: .rounded))
+                    .foregroundColor(.black)
+                
+                Text(subtitle)
+                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                    .foregroundColor(.gray)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .padding(.vertical, 32)
+        .frame(maxWidth: .infinity)
+    }
+}
+
+struct EmptyFriendsStateView: View {
+    var body: some View {
+        VStack(spacing: 20) {
+            Image(systemName: "person.2.circle")
+                .font(.system(size: 48))
+                .foregroundColor(.gray.opacity(0.5))
+            
+            VStack(spacing: 8) {
+                Text("No Friend Activity")
+                    .font(.system(size: 18, weight: .semibold, design: .rounded))
+                    .foregroundColor(.black)
+                
+                Text("Find friends to see what they're listening to")
+                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                    .foregroundColor(.gray)
+                    .multilineTextAlignment(.center)
+            }
+            
+            Button(action: {
+                // Navigate to discover/friends
+            }) {
+                Text("Find Friends")
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .foregroundColor(.white)
+                    .padding(.vertical, 10)
+                    .padding(.horizontal, 20)
+                    .background(Color.black)
+                    .cornerRadius(8)
+            }
+            .buttonStyle(PlainButtonStyle())
+        }
+        .padding(.vertical, 32)
+        .frame(maxWidth: .infinity)
+    }
+}
+
+// Enhanced Friend Activity Row
+struct EnhancedFriendActivityRow: View {
+    let activity: ListeningHistory
+    @State private var isLiked = false
+    
+    private func timeAgo(from date: Date) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .abbreviated
+        return formatter.localizedString(for: date, relativeTo: Date())
+    }
+    
+    var body: some View {
+        HStack(spacing: 12) {
+            // User avatar
+            Button(action: {
+                // Navigate to user profile
+            }) {
+                if let avatarUrl = activity.user?.avatarURL, let url = URL(string: avatarUrl) {
+                    AsyncImage(url: url) { image in
+                        image
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                    } placeholder: {
+                        Circle()
+                            .fill(Color.gray.opacity(0.2))
+                            .overlay(
+                                Image(systemName: "person.fill")
+                                    .font(.system(size: 16))
+                                    .foregroundColor(.gray.opacity(0.6))
+                            )
+                    }
+                    .frame(width: 40, height: 40)
+                    .clipShape(Circle())
+                } else {
+                    Circle()
+                        .fill(Color.gray.opacity(0.2))
+                        .frame(width: 40, height: 40)
+                        .overlay(
+                            Image(systemName: "person.fill")
+                                .font(.system(size: 16))
+                                .foregroundColor(.gray.opacity(0.6))
+                        )
+                }
+            }
+            .buttonStyle(PlainButtonStyle())
+            
+            // Song artwork
+            if let song = activity.song {
+                AsyncImage(url: URL(string: song.albumArtUrl)) { image in
+                    image
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    Rectangle()
+                        .fill(Color.gray.opacity(0.2))
+                        .overlay(
+                            Image(systemName: "music.note")
+                                .font(.system(size: 16))
+                                .foregroundColor(.gray.opacity(0.6))
+                        )
+                }
+                .frame(width: 44, height: 44)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+            
+            // Activity content
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(activity.user?.displayName ?? "Someone")
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .foregroundColor(.black)
+                    
+                    Text("is listening to")
+                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                        .foregroundColor(.gray)
+                }
+                
+                Text(activity.song?.title ?? "Unknown Song")
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundColor(.black)
+                    .lineLimit(1)
+                
+                HStack {
+                    Text("by \(activity.song?.artist ?? "Unknown Artist")")
+                        .font(.system(size: 13, weight: .medium, design: .rounded))
+                        .foregroundColor(.gray)
+                    
+                    Text("•")
+                        .font(.system(size: 13))
+                        .foregroundColor(.gray.opacity(0.6))
+                    
+                    Text(timeAgo(from: activity.timestamp))
+                        .font(.system(size: 13, weight: .medium, design: .rounded))
+                        .foregroundColor(.gray)
+                }
+            }
+            
+            Spacer()
+            
+            // Like button
+            Button(action: {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+                    isLiked.toggle()
+                }
+            }) {
+                Image(systemName: isLiked ? "heart.fill" : "heart")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(isLiked ? .red : .gray)
+                    .scaleEffect(isLiked ? 1.2 : 1.0)
+            }
+            .buttonStyle(PlainButtonStyle())
+        }
+        .padding(.vertical, 12)
+        .padding(.horizontal, 16)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color.white)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .stroke(Color.gray.opacity(0.1), lineWidth: 1)
+                )
+                .shadow(color: Color.black.opacity(0.04), radius: 4, x: 0, y: 2)
+        )
+    }
+}
+
+// Scroll Offset Preference Key
+struct ScrollOffsetPreferenceKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
     }
 }
 

@@ -1,6 +1,6 @@
 import Foundation
 
-struct Album: Identifiable, Codable {
+struct Album: Identifiable, Codable, Equatable {
     let id: UUID
     let title: String
     let artist: String
