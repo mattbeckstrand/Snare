@@ -348,4 +348,57 @@ class ProfileViewModel: ObservableObject {
             }
         }
     }
+    
+    // MARK: - Review Operations
+    
+    func updateSongReview(_ song: Song, review: String) async {
+        do {
+            try await supabaseService.updateSongReview(song, review: review)
+        } catch {
+            self.error = error
+        }
+    }
+    
+    func updateAlbumReview(_ album: Album, review: String) async {
+        do {
+            try await supabaseService.updateAlbumReview(album, review: review)
+        } catch {
+            self.error = error
+        }
+    }
+    
+    func updateArtistReview(_ artist: String, review: String) async {
+        do {
+            try await supabaseService.updateArtistReview(artist, review: review)
+        } catch {
+            self.error = error
+        }
+    }
+    
+    func getSongReview(_ song: Song) async -> String? {
+        do {
+            return try await supabaseService.getSongReview(song)
+        } catch {
+            self.error = error
+            return nil
+        }
+    }
+    
+    func getAlbumReview(_ album: Album) async -> String? {
+        do {
+            return try await supabaseService.getAlbumReview(album)
+        } catch {
+            self.error = error
+            return nil
+        }
+    }
+    
+    func getArtistReview(_ artist: String) async -> String? {
+        do {
+            return try await supabaseService.getArtistReview(artist)
+        } catch {
+            self.error = error
+            return nil
+        }
+    }
 } 

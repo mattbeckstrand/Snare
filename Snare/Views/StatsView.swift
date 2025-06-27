@@ -22,7 +22,12 @@ struct StatsView: View {
     
     var body: some View {
         NavigationView {
-            VStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 0) {
+                // Large, bold header
+                Text("Listening History")
+                    .font(.system(size: 36, weight: .bold))
+                    .foregroundColor(.black)
+                    .padding(.horizontal)
                 Picker("Range", selection: $selectedRange) {
                     ForEach(RangeType.allCases) { range in
                         Text(range.rawValue).tag(range)
@@ -30,27 +35,24 @@ struct StatsView: View {
                 }
                 .pickerStyle(SegmentedPickerStyle())
                 .padding(.horizontal)
-                .padding(.top, 8)
+                .padding(.top, 6)
                 
-                Button(action: syncNow) {
-                    if isSyncing {
+                if isSyncing {
+                    HStack {
                         ProgressView().padding(.trailing, 4)
                         Text("Syncing...")
-                    } else {
-                        Image(systemName: "arrow.clockwise")
-                        Text("Sync Now")
                     }
+                    .padding(.horizontal)
+                    .padding(.top, 8)
                 }
-                .disabled(isSyncing)
-                .padding(.bottom, 8)
-                
                 if isLoading {
                     ProgressView("Loading stats...")
-                        .padding()
+                        .padding(.top, 8)
                 } else if let error = error {
-                    Text(error).foregroundColor(.red).padding()
+                    Text(error).foregroundColor(.red).padding(.top, 8)
                 } else {
-                    VStack(spacing: 20) {
+                    VStack(spacing: 12) {
+                        Spacer().frame(height: 24)
                         Button(action: { showSongsSheet = true }) {
                             HStack {
                                 Image(systemName: "music.note.list").foregroundColor(.black)
@@ -98,11 +100,13 @@ struct StatsView: View {
                         }
                     }
                     .padding(.horizontal)
+                    .padding(.top, 16)
                 }
                 Spacer()
             }
-            .navigationTitle("Listening History")
+            .frame(maxHeight: .infinity, alignment: .top)
             .background(Color.white)
+            .navigationBarTitleDisplayMode(.inline)
         }
         .onAppear { 
             loadStats()
