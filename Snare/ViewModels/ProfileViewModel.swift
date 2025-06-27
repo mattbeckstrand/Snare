@@ -369,7 +369,7 @@ class ProfileViewModel: ObservableObject {
     
     func updateArtistReview(_ artist: String, review: String) async {
         do {
-            try await supabaseService.updateArtistReview(artist, review: review)
+            try await ReviewService.shared.updateArtistReview(artist, review: review)
         } catch {
             self.error = error
         }
@@ -395,7 +395,7 @@ class ProfileViewModel: ObservableObject {
     
     func getArtistReview(_ artist: String) async -> String? {
         do {
-            return try await supabaseService.getArtistReview(artist)
+            return try await ReviewService.shared.getArtistReview(artist)
         } catch {
             self.error = error
             return nil

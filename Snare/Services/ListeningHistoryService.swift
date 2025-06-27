@@ -1,6 +1,7 @@
 import Foundation
 import Combine
 import MusicKit
+import Supabase
 
 // Add notification name extension
 extension Notification.Name {
@@ -581,7 +582,7 @@ private func processAndStoreSong(_ song: Song) async throws {
         externalReference = "hash:\(hash)"
     }
     // Check if this exact play already exists
-                let exists = try await listeningHistoryExternalReferenceExists(externalReference: externalReference)
+    let exists = try await ListeningHistoryService.shared.listeningHistoryExternalReferenceExists(externalReference: externalReference)
     print("[DEBUG] externalReferenceExists for \(song.title): \(exists)")
     if exists {
         print("[DEBUG] Skipping (already exists by externalReference): \(song.title)")
@@ -589,7 +590,7 @@ private func processAndStoreSong(_ song: Song) async throws {
     }
     // Check for recent plays of the same song to avoid duplicates from rapid refreshes
     do {
-                        let recentPlays = try await getRecentPlaysForSong(
+        let recentPlays = try await ListeningHistoryService.shared.getRecentPlaysForSong(
             songId: song.id.uuidString,
             userId: userId,
             withinSeconds: 300 // 5 minutes
