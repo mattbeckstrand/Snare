@@ -574,9 +574,3 @@ struct AnyEncodable: Encodable {
 enum DatabaseError: Error {
     case updateFailed(String)
 }
-
-extension Date {
-var iso8601String: String {
-    ISO8601DateFormatter().string(from: self)
-}
-}

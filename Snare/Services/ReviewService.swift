@@ -197,9 +197,3 @@ struct UserFavoriteInsert: Encodable {
     let review: String?
     let rating: Int?
 }
-
-extension Date {
-    var iso8601String: String {
-        ISO8601DateFormatter().string(from: self)
-    }
-}
