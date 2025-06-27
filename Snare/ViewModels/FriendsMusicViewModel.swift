@@ -11,7 +11,7 @@ class FriendsMusicViewModel: ObservableObject {
     func loadFriends() async {
         isLoading = true
         do {
-            friends = try await SupabaseService.shared.fetchFriendsAsync()
+            friends = try await FriendsService.shared.fetchFriendsAsync()
             isLoading = false
         } catch {
             self.error = error.localizedDescription

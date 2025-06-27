@@ -194,7 +194,7 @@ class ProfileViewModel: ObservableObject {
                 avatarUrl = try await profileService.uploadProfileImage(image)
             }
             // Update the user profile, including website links if supported
-            try await supabaseService.updateUserProfileWithLinks(
+            try await ProfileService.shared.updateUserProfileWithLinks(
                 bio: bio,
                 avatarUrl: avatarUrl,
                 websiteLinks: websiteLinks
@@ -303,7 +303,7 @@ class ProfileViewModel: ObservableObject {
         isLoading = true
         defer { isLoading = false }
         
-        guard let _ = try? await supabaseService.getCurrentUserId() else {
+        guard let _ = try? await ProfileService.shared.getCurrentUserId() else {
             self.error = NSError(domain: "Profile", code: 401, userInfo: [NSLocalizedDescriptionKey: "User not authenticated"])
             return
         }
@@ -353,7 +353,7 @@ class ProfileViewModel: ObservableObject {
     
     func updateSongReview(_ song: Song, review: String) async {
         do {
-            try await supabaseService.updateSongReview(song, review: review)
+            try await ReviewService.shared.updateSongReview(song, review: review)
         } catch {
             self.error = error
         }
@@ -361,7 +361,7 @@ class ProfileViewModel: ObservableObject {
     
     func updateAlbumReview(_ album: Album, review: String) async {
         do {
-            try await supabaseService.updateAlbumReview(album, review: review)
+            try await ReviewService.shared.updateAlbumReview(album, review: review)
         } catch {
             self.error = error
         }
@@ -377,7 +377,7 @@ class ProfileViewModel: ObservableObject {
     
     func getSongReview(_ song: Song) async -> String? {
         do {
-            return try await supabaseService.getSongReview(song)
+            return try await ReviewService.shared.getSongReview(song)
         } catch {
             self.error = error
             return nil
@@ -386,7 +386,7 @@ class ProfileViewModel: ObservableObject {
     
     func getAlbumReview(_ album: Album) async -> String? {
         do {
-            return try await supabaseService.getAlbumReview(album)
+            return try await ReviewService.shared.getAlbumReview(album)
         } catch {
             self.error = error
             return nil

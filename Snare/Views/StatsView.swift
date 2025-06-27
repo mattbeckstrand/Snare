@@ -129,9 +129,9 @@ struct StatsView: View {
         isLoading = true
         Task {
             do {
-                let topSongs = try await MusicService.shared.getTopSongs(userId: userId, since: since, limit: limit)
-                let topAlbums = try await MusicService.shared.getTopAlbums(userId: userId, since: since, limit: limit)
-                let topArtists = try await MusicService.shared.getTopArtists(userId: userId, since: since, limit: limit)
+                            let topSongs = try await ListeningStatsService.shared.getTopSongs(userId: userId, since: since, limit: limit)
+            let topAlbums = try await ListeningStatsService.shared.getTopAlbums(userId: userId, since: since, limit: limit)
+                let topArtists = try await ListeningStatsService.shared.getTopArtists(userId: userId, since: since, limit: limit)
                 await MainActor.run {
                     self.topSongs = topSongs
                     self.topAlbums = topAlbums

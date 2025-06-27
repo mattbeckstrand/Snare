@@ -11,6 +11,7 @@ extension Notification.Name {
 final class ListeningHistoryService {
     static let shared = ListeningHistoryService()
     
+    private let client: SupabaseClient
     private let supabaseService = SupabaseService.shared
     private let profileService = ProfileService.shared
     private let musicService = MusicService.shared
@@ -23,6 +24,11 @@ final class ListeningHistoryService {
     private let spotifyPlatformId = "b715612c-4085-45a6-9894-83c77448d6e5"
     
     private init() {
+        guard let supabaseUrl = URL(string: AppConfig.shared.supabaseUrl) else {
+            fatalError("Supabase URL is invalid")
+        }
+        self.client = SupabaseClient(supabaseURL: supabaseUrl, supabaseKey: AppConfig.shared.supabaseAnonKey)
+        
         dateFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         // Load last sync timestamp from UserDefaults
         if let timestamp = UserDefaults.standard.object(forKey: "lastSyncTimestamp") as? Date {
@@ -179,6 +185,64 @@ final class ListeningHistoryService {
         UserDefaults.standard.removeObject(forKey: "apple_music_last_seen_id")
         print("[DEBUG] Reset Apple Music lastSeenId")
     }
+    
+    // MARK: - Listening History Database Operations
+    
+    /// Checks if a listening history entry exists for a given user, song, and timestamp
+    func listeningHistoryExists(userId: String, songId: UUID, timestamp: Date) async throws -> Bool {
+        let isoFormatter = ISO8601DateFormatter()
+        let timestampString = isoFormatter.string(from: timestamp)
+        let response = try await client.database
+            .from("listening_history")
+            .select()
+            .eq("user_id", value: userId)
+            .eq("song_id", value: songId.uuidString)
+            .eq("timestamp", value: timestampString)
+            .execute()
+        return !((response.value as? [[String: Any]])?.isEmpty ?? true)
+    }
+    
+    /// Checks if a listening history entry exists for a given external_reference
+    func listeningHistoryExternalReferenceExists(externalReference: String) async throws -> Bool {
+        let response = try await client.database
+            .from("listening_history")
+            .select()
+            .eq("external_reference", value: externalReference)
+            .execute()
+        return !((response.value as? [[String: Any]])?.isEmpty ?? true)
+    }
+    
+    /// Get recent plays of a song within a time window
+    /// - Parameters:
+    ///   - songId: The ID of the song to check
+    ///   - userId: The ID of the user
+    ///   - withinSeconds: The time window in seconds to check for recent plays
+    /// - Returns: Array of listening history entries
+    func getRecentPlaysForSong(songId: String, userId: String, withinSeconds: Int) async throws -> [ListeningHistory] {
+        let now = Date()
+        let cutoffTime = now.addingTimeInterval(-Double(withinSeconds))
+        
+        let response = try await client.database
+            .from("listening_history")
+            .select()
+            .eq("song_id", value: songId)
+            .eq("user_id", value: userId)
+            .gte("timestamp", value: cutoffTime)
+            .execute()
+        
+        // Safely handle the response data
+        guard let responseData = response.value as? [[String: Any]] else {
+            return []
+        }
+        
+        // Convert the response data to JSON data
+        let jsonData = try JSONSerialization.data(withJSONObject: responseData)
+        
+        // Decode the JSON data into ListeningHistory objects
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode([ListeningHistory].self, from: jsonData)
+    }
 
     /// Get recent listening history from all platforms
     /// - Parameter limit: Maximum number of items to return
@@ -260,13 +324,13 @@ final class ListeningHistoryService {
             let externalReference = "\(source)-\(user.id)-\(song.spotifyId ?? song.appleMusicId ?? song.id.uuidString)-\(Int(playedAt.timeIntervalSince1970))"
             
             // Check if this exact play has already been recorded
-            let exists = try await supabaseService.listeningHistoryExternalReferenceExists(externalReference: externalReference)
+            let exists = try await listeningHistoryExternalReferenceExists(externalReference: externalReference)
             if exists {
                 return
             }
             // Check if this song was played very recently (within last 30 seconds)
             do {
-                let recentPlays = try await supabaseService.getRecentPlaysForSong(
+                let recentPlays = try await getRecentPlaysForSong(
                     songId: song.id.uuidString,
                     userId: user.id,
                     withinSeconds: 30
@@ -344,7 +408,7 @@ final class ListeningHistoryService {
             
             // Check if this exact play has already been recorded
             print("[DEBUG] Checking if play already exists for: \(song.title)")
-            let exists = try await supabaseService.listeningHistoryExternalReferenceExists(externalReference: externalReference)
+            let exists = try await listeningHistoryExternalReferenceExists(externalReference: externalReference)
             print("[DEBUG] Play already exists: \(exists) for: \(song.title)")
             if exists {
                 print("[DEBUG] Apple Music play already exists: \(song.title)")
@@ -354,7 +418,7 @@ final class ListeningHistoryService {
             // Check if this song was played very recently (within last 5 minutes)
             print("[DEBUG] Checking recent plays for: \(song.title)")
             do {
-                let recentPlays = try await supabaseService.getRecentPlaysForSong(
+                let recentPlays = try await getRecentPlaysForSong(
                     songId: song.id.uuidString,
                     userId: user.id,
                     withinSeconds: 300
@@ -517,7 +581,7 @@ private func processAndStoreSong(_ song: Song) async throws {
         externalReference = "hash:\(hash)"
     }
     // Check if this exact play already exists
-    let exists = try await SupabaseService.shared.listeningHistoryExternalReferenceExists(externalReference: externalReference)
+                let exists = try await listeningHistoryExternalReferenceExists(externalReference: externalReference)
     print("[DEBUG] externalReferenceExists for \(song.title): \(exists)")
     if exists {
         print("[DEBUG] Skipping (already exists by externalReference): \(song.title)")
@@ -525,7 +589,7 @@ private func processAndStoreSong(_ song: Song) async throws {
     }
     // Check for recent plays of the same song to avoid duplicates from rapid refreshes
     do {
-        let recentPlays = try await SupabaseService.shared.getRecentPlaysForSong(
+                        let recentPlays = try await getRecentPlaysForSong(
             songId: song.id.uuidString,
             userId: userId,
             withinSeconds: 300 // 5 minutes

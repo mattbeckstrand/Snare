@@ -45,7 +45,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     
     func loadCurrentUser() async {
         do {
-            let userId = try await supabaseService.getCurrentUserId()
+            let userId = try await ProfileService.shared.getCurrentUserId()
             await MainActor.run {
                 self.currentUserID = userId.uuidString
             }
