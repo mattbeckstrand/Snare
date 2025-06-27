@@ -879,7 +879,8 @@ class SupabaseService {
             display_order: 0,
             created_at: Date().iso8601String,
             item_metadata: metadataJson,
-            review: review
+            review: review,
+            rating: nil
         )
         
         try await client.database
@@ -916,7 +917,8 @@ class SupabaseService {
             display_order: 0,
             created_at: Date().iso8601String,
             item_metadata: metadataJson,
-            review: review
+            review: review,
+            rating: nil
         )
         
         try await client.database
@@ -939,7 +941,8 @@ class SupabaseService {
             display_order: 0,
             created_at: Date().iso8601String,
             item_metadata: nil,
-            review: review
+            review: review,
+            rating: nil
         )
         
         try await client.database
@@ -1001,6 +1004,18 @@ class SupabaseService {
 }
 
 // MARK: - Supporting Data Structures
+
+struct UserFavoriteInsert: Encodable {
+    let id: String
+    let user_id: String
+    let item_type: String
+    let item_id: String
+    let display_order: Int
+    let created_at: String
+    let item_metadata: String?
+    let review: String?
+    let rating: Int?
+}
 
 struct FavoriteSongRecord: Codable {
     let id: String

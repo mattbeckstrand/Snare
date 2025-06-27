@@ -184,7 +184,7 @@ class MusicService {
                 album: album,
                 albumArtUrl: albumArtUrl,
                 duration: 0,
-                genre: nil,
+                genre: nil as String?,
                 releaseDate: nil,
                 createdAt: Date(),
                 spotifyId: nil,
@@ -249,6 +249,8 @@ class MusicService {
         let display_order: Int
         let created_at: String
         let item_metadata: String?
+        let review: String?
+        let rating: Int?
     }
 
     func addFavoriteSong(_ song: Song) async throws {
@@ -267,7 +269,7 @@ class MusicService {
         let metadataData = try JSONSerialization.data(withJSONObject: metadata)
         let metadataJson = String(data: metadataData, encoding: .utf8)
 
-        let favorite = UserFavoriteInsert(id: UUID().uuidString, user_id: userId.uuidString, item_type: "song", item_id: song.id.uuidString, display_order: 0, created_at: Date().iso8601String, item_metadata: metadataJson)
+        let favorite = UserFavoriteInsert(id: UUID().uuidString, user_id: userId.uuidString, item_type: "song", item_id: song.id.uuidString, display_order: 0, created_at: Date().iso8601String, item_metadata: metadataJson, review: nil, rating: nil)
         try await client.database.from("user_favorites").insert(favorite).execute()
     }
     
@@ -279,13 +281,13 @@ class MusicService {
         let albumData: [String: Any] = ["title": album.title, "artist": album.artist, "artworkUrl": album.artworkUrl, "releaseDate": album.releaseDate?.iso8601String ?? "", "genre": album.genres?.first ?? "", "trackCount": album.totalTracks ?? 0]
         let jsonData = try JSONSerialization.data(withJSONObject: albumData)
         let jsonString = String(data: jsonData, encoding: .utf8)
-        let favorite = UserFavoriteInsert(id: UUID().uuidString, user_id: userId.uuidString, item_type: "album", item_id: jsonString ?? "", display_order: 0, created_at: Date().iso8601String, item_metadata: metadataJson)
+        let favorite = UserFavoriteInsert(id: UUID().uuidString, user_id: userId.uuidString, item_type: "album", item_id: jsonString ?? "", display_order: 0, created_at: Date().iso8601String, item_metadata: metadataJson, review: nil, rating: nil)
         try await client.database.from("user_favorites").insert(favorite).execute()
     }
     
     func addFavoriteArtist(_ artistName: String) async throws {
         let userId = try await client.auth.session.user.id
-        let favorite = UserFavorite(id: UUID().uuidString, userId: userId.uuidString, itemType: "artist", itemId: artistName, displayOrder: 0, createdAt: Date(), itemMetadata: nil, title: nil, artist: nil, album: nil)
+        let favorite = UserFavoriteInsert(id: UUID().uuidString, user_id: userId.uuidString, item_type: "artist", item_id: artistName, display_order: 0, created_at: Date().iso8601String, item_metadata: nil, review: nil, rating: nil)
         try await client.database.from("user_favorites").insert(favorite).execute()
     }
     
@@ -309,7 +311,7 @@ class MusicService {
     }
     
     func addFavorite(userId: UUID, itemType: String, itemId: UUID) async throws {
-        let favorite = UserFavorite(id: UUID().uuidString, userId: userId.uuidString, itemType: itemType, itemId: itemId.uuidString, displayOrder: 0, createdAt: Date(), itemMetadata: nil, title: nil, artist: nil, album: nil)
+        let favorite = UserFavorite(id: UUID().uuidString, userId: userId.uuidString, itemType: itemType, itemId: itemId.uuidString, displayOrder: 0, createdAt: Date(), itemMetadata: nil, title: nil, artist: nil, album: nil, review: nil)
         try await client.database.from("user_favorites").insert(favorite).execute()
     }
     
