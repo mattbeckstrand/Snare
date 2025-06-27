@@ -35,6 +35,17 @@ struct StatsView: View {
                 }
                 .pickerStyle(SegmentedPickerStyle())
                 .padding(.horizontal)
+
+                .padding(.top, 6)
+                
+                if isLoading {
+                    ProgressView("Loading stats...")
+                        .padding(.top, 8)
+                } else if let error = error {
+                    Text(error).foregroundColor(.red).padding(.top, 8)
+                } else {
+                    VStack(spacing: 12) {
+                        Spacer().frame(height: 24)
                 .padding(.top, 4)
                 if isSyncing {
                     HStack {
@@ -54,6 +65,7 @@ struct StatsView: View {
                         .padding(.top, 8)
                 } else {
                     VStack(spacing: 12) {
+
                         Button(action: { showSongsSheet = true }) {
                             HStack {
                                 Image(systemName: "music.note.list").foregroundColor(.black)
@@ -105,6 +117,7 @@ struct StatsView: View {
                 }
                 Spacer()
             }
+            .frame(maxHeight: .infinity, alignment: .top)
             .background(Color.white)
             .navigationBarTitleDisplayMode(.inline)
         }
