@@ -7,7 +7,7 @@ struct AlbumDetailView: View {
     @State private var showMenu = false
     @State private var showDeleteAlert = false
     @State private var rating: Int = 0
-    @State private var review: String = "Why I love this album..."
+    @State private var review: String = ""
     @State private var comments: [Comment] = [
         Comment(id: UUID(), user: UserStub(name: "Alice", avatarUrl: nil), text: "Classic!"),
         Comment(id: UUID(), user: UserStub(name: "Bob", avatarUrl: nil), text: "One of my favorites.")
@@ -15,6 +15,7 @@ struct AlbumDetailView: View {
     @State private var newComment: String = ""
     @StateObject private var profileViewModel = ProfileViewModel()
     @State private var isLoadingReview = false
+    @State private var saveTask: Task<Void, Never>?
 
     var body: some View {
         VStack(spacing: 16) {
@@ -57,13 +58,30 @@ struct AlbumDetailView: View {
                     ProgressView()
                         .frame(minHeight: 40, maxHeight: 160)
                 } else {
-                    ExpandingTextEditor(text: $review, placeholder: "Why I love this album...")
-                        .onChange(of: review) { newValue in
-                            // Save review when user stops typing (debounced)
-                            Task {
-                                await profileViewModel.updateAlbumReview(album, review: newValue)
-                            }
+                    ZStack(alignment: .topLeading) {
+                        if review.isEmpty {
+                            Text("Leave a review")
+                                .foregroundColor(.gray)
+                                .padding(.horizontal, 4)
+                                .padding(.vertical, 8)
                         }
+                        TextEditor(text: $review)
+                            .frame(minHeight: 40, maxHeight: 160)
+                            .background(Color(.systemGray6))
+                            .cornerRadius(8)
+                            .onChange(of: review) { newValue in
+                                // Cancel previous save task
+                                saveTask?.cancel()
+                                
+                                // Create new debounced save task
+                                saveTask = Task {
+                                    try? await Task.sleep(nanoseconds: 1_000_000_000) // 1 second delay
+                                    if !Task.isCancelled {
+                                        await profileViewModel.updateAlbumReview(album, review: newValue)
+                                    }
+                                }
+                            }
+                    }
                 }
             }.padding(.horizontal)
             Divider()
@@ -141,6 +159,13 @@ struct AlbumDetailView: View {
         .onAppear {
             loadReview()
         }
+        .onDisappear {
+            // Save immediately when view disappears
+            saveTask?.cancel()
+            Task {
+                await profileViewModel.updateAlbumReview(album, review: review)
+            }
+        }
     }
     
     private func loadReview() {
@@ -153,6 +178,7 @@ struct AlbumDetailView: View {
                 }
             } else {
                 await MainActor.run {
+                    review = ""
                     isLoadingReview = false
                 }
             }

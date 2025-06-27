@@ -850,24 +850,15 @@ class SupabaseService {
         let metadataData = try JSONSerialization.data(withJSONObject: metadata)
         let metadataJson = String(data: metadataData, encoding: .utf8)
 
-        // For albums, we'll store the album data as JSON in item_id (for legacy reasons)
-        let albumData: [String: Any] = [
-            "title": album.title,
-            "artist": album.artist,
-            "artworkUrl": album.artworkUrl,
-            "releaseDate": album.releaseDate?.iso8601String ?? "",
-            "genre": album.genres?.first ?? "",
-            "trackCount": album.totalTracks ?? 0
-        ]
-        let jsonData = try JSONSerialization.data(withJSONObject: albumData)
-        let jsonString = String(data: jsonData, encoding: .utf8)
+        // Use consistent album identifier
+        let albumIdentifier = try createAlbumIdentifier(album)
 
         // Add to favorites with metadata using struct
         let favorite = UserFavoriteInsert(
             id: UUID().uuidString,
             user_id: userId.uuidString,
             item_type: "album",
-            item_id: jsonString ?? "",
+            item_id: albumIdentifier,
             display_order: 0,
             created_at: Date().iso8601String,
             item_metadata: metadataJson,
@@ -917,24 +908,15 @@ class SupabaseService {
     func removeFavoriteAlbum(_ album: Album) async throws {
         let userId = try await client.auth.session.user.id
         
-        // Find the favorite by matching album data
-        let albumData: [String: Any] = [
-            "title": album.title,
-            "artist": album.artist,
-            "artworkUrl": album.artworkUrl
-        ]
-        
-        guard let jsonData = try? JSONSerialization.data(withJSONObject: albumData),
-              let jsonString = String(data: jsonData, encoding: .utf8) else {
-            throw NSError(domain: "SupabaseService", code: 400, userInfo: [NSLocalizedDescriptionKey: "Failed to serialize album data"])
-        }
+        // Use consistent album identifier
+        let albumIdentifier = try createAlbumIdentifier(album)
         
         try await client.database
             .from("user_favorites")
             .delete()
             .eq("user_id", value: userId.uuidString)
             .eq("item_type", value: "album")
-            .eq("item_id", value: jsonString)
+            .eq("item_id", value: albumIdentifier)
             .execute()
     }
     
@@ -1528,49 +1510,114 @@ class SupabaseService {
 
     // MARK: - Review Operations
     
-    func updateSongReview(_ song: Song, review: String) async throws {
-        let userId = try await client.auth.session.user.id
-        try await client.database
-            .from("user_favorites")
-            .update(["review": review])
-            .eq("user_id", value: userId.uuidString)
-            .eq("item_type", value: "song")
-            .eq("item_id", value: song.id.uuidString)
-            .execute()
-    }
-    
-    func updateAlbumReview(_ album: Album, review: String) async throws {
-        let userId = try await client.auth.session.user.id
-        
-        // Find the favorite by matching album data
+    // Helper method to create consistent album identifier
+    private func createAlbumIdentifier(_ album: Album) throws -> String {
+        // Use only essential fields that uniquely identify an album
         let albumData: [String: Any] = [
             "title": album.title,
             "artist": album.artist,
             "artworkUrl": album.artworkUrl
         ]
         
-        guard let jsonData = try? JSONSerialization.data(withJSONObject: albumData),
-              let jsonString = String(data: jsonData, encoding: .utf8) else {
+        let jsonData = try JSONSerialization.data(withJSONObject: albumData)
+        guard let jsonString = String(data: jsonData, encoding: .utf8) else {
             throw NSError(domain: "SupabaseService", code: 400, userInfo: [NSLocalizedDescriptionKey: "Failed to serialize album data"])
         }
         
+        print("[DEBUG] Created album identifier for '\(album.title)' by '\(album.artist)': \(jsonString)")
+        return jsonString
+    }
+    
+    func updateSongReview(_ song: Song, review: String) async throws {
+        let userId = try await client.auth.session.user.id
+        
+        // Prepare metadata
+        let metadata: [String: Any] = [
+            "title": song.title,
+            "artist": song.artist,
+            "album": song.album,
+            "albumArtUrl": song.albumArtUrl,
+            "spotifyId": song.spotifyId ?? "",
+            "appleMusicId": song.appleMusicId ?? ""
+        ]
+        let metadataData = try JSONSerialization.data(withJSONObject: metadata)
+        let metadataJson = String(data: metadataData, encoding: .utf8)
+        
+        // Use upsert to create or update the favorite with review
+        let favorite = UserFavoriteInsert(
+            id: UUID().uuidString,
+            user_id: userId.uuidString,
+            item_type: "song",
+            item_id: song.id.uuidString,
+            display_order: 0,
+            created_at: Date().iso8601String,
+            item_metadata: metadataJson,
+            review: review
+        )
+        
         try await client.database
             .from("user_favorites")
-            .update(["review": review])
-            .eq("user_id", value: userId.uuidString)
-            .eq("item_type", value: "album")
-            .eq("item_id", value: jsonString)
+            .upsert(favorite, onConflict: "user_id,item_type,item_id")
             .execute()
+    }
+    
+    func updateAlbumReview(_ album: Album, review: String) async throws {
+        let userId = try await client.auth.session.user.id
+        
+        // Prepare metadata
+        let metadata: [String: Any] = [
+            "title": album.title,
+            "artist": album.artist,
+            "artworkUrl": album.artworkUrl,
+            "spotifyId": album.spotifyId ?? "",
+            "appleMusicId": album.appleMusicId ?? ""
+        ]
+        let metadataData = try JSONSerialization.data(withJSONObject: metadata)
+        let metadataJson = String(data: metadataData, encoding: .utf8)
+        
+        // Use consistent album identifier
+        let albumIdentifier = try createAlbumIdentifier(album)
+        
+        print("[DEBUG] Updating album review with identifier: \(albumIdentifier)")
+        
+        // Use upsert to create or update the favorite with review
+        let favorite = UserFavoriteInsert(
+            id: UUID().uuidString,
+            user_id: userId.uuidString,
+            item_type: "album",
+            item_id: albumIdentifier,
+            display_order: 0,
+            created_at: Date().iso8601String,
+            item_metadata: metadataJson,
+            review: review
+        )
+        
+        try await client.database
+            .from("user_favorites")
+            .upsert(favorite, onConflict: "user_id,item_type,item_id")
+            .execute()
+        
+        print("[DEBUG] Successfully updated album review")
     }
     
     func updateArtistReview(_ artist: String, review: String) async throws {
         let userId = try await client.auth.session.user.id
+        
+        // Use upsert to create or update the favorite with review
+        let favorite = UserFavoriteInsert(
+            id: UUID().uuidString,
+            user_id: userId.uuidString,
+            item_type: "artist",
+            item_id: artist,
+            display_order: 0,
+            created_at: Date().iso8601String,
+            item_metadata: nil,
+            review: review
+        )
+        
         try await client.database
             .from("user_favorites")
-            .update(["review": review])
-            .eq("user_id", value: userId.uuidString)
-            .eq("item_type", value: "artist")
-            .eq("item_id", value: artist)
+            .upsert(favorite, onConflict: "user_id,item_type,item_id")
             .execute()
     }
     
@@ -1591,28 +1638,24 @@ class SupabaseService {
     func getAlbumReview(_ album: Album) async throws -> String? {
         let userId = try await client.auth.session.user.id
         
-        // Find the favorite by matching album data
-        let albumData: [String: Any] = [
-            "title": album.title,
-            "artist": album.artist,
-            "artworkUrl": album.artworkUrl
-        ]
+        // Use consistent album identifier
+        let albumIdentifier = try createAlbumIdentifier(album)
         
-        guard let jsonData = try? JSONSerialization.data(withJSONObject: albumData),
-              let jsonString = String(data: jsonData, encoding: .utf8) else {
-            throw NSError(domain: "SupabaseService", code: 400, userInfo: [NSLocalizedDescriptionKey: "Failed to serialize album data"])
-        }
+        print("[DEBUG] Looking for album review with identifier: \(albumIdentifier)")
         
         let favorites: [UserFavorite] = try await client.database
             .from("user_favorites")
             .select()
             .eq("user_id", value: userId.uuidString)
             .eq("item_type", value: "album")
-            .eq("item_id", value: jsonString)
+            .eq("item_id", value: albumIdentifier)
             .execute()
             .value
         
-        return favorites.first?.review
+        let review = favorites.first?.review
+        print("[DEBUG] Found \(favorites.count) album favorites, review: \(review ?? "nil")")
+        
+        return review
     }
     
     func getArtistReview(_ artist: String) async throws -> String? {
