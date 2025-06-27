@@ -13,6 +13,8 @@ struct AlbumDetailView: View {
         Comment(id: UUID(), user: UserStub(name: "Bob", avatarUrl: nil), text: "One of my favorites.")
     ]
     @State private var newComment: String = ""
+    @StateObject private var profileViewModel = ProfileViewModel()
+    @State private var isLoadingReview = false
 
     var body: some View {
         VStack(spacing: 16) {
@@ -51,38 +53,51 @@ struct AlbumDetailView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Your Review")
                     .font(.headline)
-                ExpandingTextEditor(text: $review, placeholder: "Why I love this album...")
+                if isLoadingReview {
+                    ProgressView()
+                        .frame(minHeight: 40, maxHeight: 160)
+                } else {
+                    ExpandingTextEditor(text: $review, placeholder: "Why I love this album...")
+                        .onChange(of: review) { newValue in
+                            // Save review when user stops typing (debounced)
+                            Task {
+                                await profileViewModel.updateAlbumReview(album, review: newValue)
+                            }
+                        }
+                }
             }.padding(.horizontal)
             Divider()
             // --- Comments section ---
             VStack(alignment: .leading, spacing: 8) {
                 Text("Comments")
                     .font(.headline)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(comments) { comment in
-                            HStack(alignment: .top, spacing: 8) {
-                                if let avatarUrl = comment.user.avatarUrl, let url = URL(string: avatarUrl) {
-                                    AsyncImage(url: url) { image in
-                                        image.resizable().aspectRatio(contentMode: .fill)
-                                    } placeholder: {
-                                        Color(.systemGray5)
-                                    }
-                                    .frame(width: 32, height: 32)
-                                    .clipShape(Circle())
-                                } else {
-                                    Circle().fill(Color(.systemGray5)).frame(width: 32, height: 32)
-                                        .overlay(Image(systemName: "person.fill").foregroundColor(.gray))
+                ForEach(comments, id: \ .id) { comment in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            if let avatarUrl = comment.user.avatarUrl, let url = URL(string: avatarUrl) {
+                                AsyncImage(url: url) { image in
+                                    image.resizable().aspectRatio(contentMode: .fill)
+                                } placeholder: {
+                                    Color.gray
                                 }
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(comment.user.name).font(.subheadline).bold()
-                                    Text(comment.text).font(.body)
-                                }
-                                Spacer()
+                                .frame(width: 24, height: 24)
+                                .clipShape(Circle())
+                            } else {
+                                Image(systemName: "person.circle.fill")
+                                    .foregroundColor(.gray)
+                                    .frame(width: 24, height: 24)
                             }
+                            Text(comment.user.name)
+                                .font(.caption)
+                                .foregroundColor(.gray)
                         }
+                        Text(comment.text)
+                            .padding(8)
+                            .background(Color(.systemGray6))
+                            .cornerRadius(8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                }.frame(maxHeight: 120)
+                }
                 HStack {
                     TextField("Add a comment...", text: $newComment)
                         .textFieldStyle(RoundedBorderTextFieldStyle())
@@ -122,6 +137,25 @@ struct AlbumDetailView: View {
                 primaryButton: .destructive(Text("Delete"), action: onDelete),
                 secondaryButton: .cancel()
             )
+        }
+        .onAppear {
+            loadReview()
+        }
+    }
+    
+    private func loadReview() {
+        isLoadingReview = true
+        Task {
+            if let savedReview = await profileViewModel.getAlbumReview(album) {
+                await MainActor.run {
+                    review = savedReview
+                    isLoadingReview = false
+                }
+            } else {
+                await MainActor.run {
+                    isLoadingReview = false
+                }
+            }
         }
     }
 } 

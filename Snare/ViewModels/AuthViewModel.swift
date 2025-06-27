@@ -24,6 +24,7 @@ class AuthViewModel: ObservableObject {
     @Published var authState: AuthState = .signedOut
     
     private var cancellables = Set<AnyCancellable>()
+    private let authService = AuthService.shared
     private let supabaseService = SupabaseService.shared
     
     init() {
@@ -32,9 +33,9 @@ class AuthViewModel: ObservableObject {
     }
     
     private func restoreSessionIfNeeded() {
-        if SupabaseService.shared.session == nil {
+        if authService.session == nil {
             if let sessionData = UserDefaults.standard.data(forKey: "supabaseSession") {
-                SupabaseService.shared.session = sessionData
+                authService.session = sessionData
             }
         }
     }
@@ -85,7 +86,7 @@ class AuthViewModel: ObservableObject {
         
         Task {
             do {
-                let response = try await supabaseService.signIn(email: email, password: password)
+                let response = try await authService.signIn(email: email, password: password)
                 let user = try? await supabaseService.fetchCurrentUserProfileAsync()
                 await MainActor.run {
                     self.user = user
@@ -115,7 +116,7 @@ class AuthViewModel: ObservableObject {
         
         Task {
             do {
-                let response = try await supabaseService.signUp(email: email, password: password)
+                let response = try await authService.signUp(email: email, password: password)
                 let user = try? await supabaseService.fetchCurrentUserProfileAsync()
                 await MainActor.run {
                     self.user = user
@@ -156,11 +157,15 @@ class AuthViewModel: ObservableObject {
     }
     
     func signOut() {
-        UserDefaults.standard.removeObject(forKey: "supabaseSession")
-        SupabaseService.shared.session = nil
-        isAuthenticated = false
-        authState = .signedOut
-        user = nil
+        authService.signOut()
+            .receive(on: DispatchQueue.main)
+            .sink(receiveCompletion: { _ in }, receiveValue: { [weak self] in
+                UserDefaults.standard.removeObject(forKey: "supabaseSession")
+                self?.isAuthenticated = false
+                self?.authState = .signedOut
+                self?.user = nil
+            })
+            .store(in: &cancellables)
     }
     
     func fetchAvailableMusicPlatforms() {
@@ -317,7 +322,7 @@ class AuthViewModel: ObservableObject {
     }
     
     func refreshSession() async {
-        if supabaseService.getCurrentSession() != nil {
+        if authService.getCurrentSession() != nil {
             await MainActor.run { self.isAuthenticated = true }
             await checkOnboardingState()
         } else {
@@ -333,7 +338,7 @@ class AuthViewModel: ObservableObject {
         Task {
             do {
                 // Fetch the latest profile before updating
-                let userId = (SupabaseService.shared.session as? UserAuth)?.id ?? ""
+                let userId = (authService.session as? UserAuth)?.id ?? ""
                 let profile = try await supabaseService.fetchProfile(userId: userId)
                 
                 await MainActor.run {
@@ -362,7 +367,7 @@ class AuthViewModel: ObservableObject {
         Task {
             do {
                 // Fetch the latest profile before updating
-                let userId = (SupabaseService.shared.session as? UserAuth)?.id ?? ""
+                let userId = (authService.session as? UserAuth)?.id ?? ""
                 let profile = try await supabaseService.fetchProfile(userId: userId)
                 
                 await MainActor.run {

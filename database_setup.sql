@@ -158,6 +158,7 @@ CREATE TABLE user_favorites (
   item_type TEXT NOT NULL CHECK (item_type IN ('album', 'artist', 'song')),
   item_id TEXT NOT NULL,
   display_order INTEGER NOT NULL DEFAULT 0,
+  review TEXT,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
