@@ -25,6 +25,7 @@ class AuthViewModel: ObservableObject {
     
     private var cancellables = Set<AnyCancellable>()
     private let authService = AuthService.shared
+    private let profileService = ProfileService.shared
     private let supabaseService = SupabaseService.shared
     
     init() {
@@ -52,7 +53,7 @@ class AuthViewModel: ObservableObject {
     func checkOnboardingState() {
         Task {
             do {
-                let profile = try await supabaseService.fetchCurrentUserProfileAsync()
+                let profile = try await profileService.fetchCurrentUserProfileAsync()
                 if profile != nil {
                     await MainActor.run {
                         self.authState = .complete
@@ -87,7 +88,7 @@ class AuthViewModel: ObservableObject {
         Task {
             do {
                 let response = try await authService.signIn(email: email, password: password)
-                let user = try? await supabaseService.fetchCurrentUserProfileAsync()
+                let user = try? await profileService.fetchCurrentUserProfileAsync()
                 await MainActor.run {
                     self.user = user
                     self.isLoading = false
@@ -117,7 +118,7 @@ class AuthViewModel: ObservableObject {
         Task {
             do {
                 let response = try await authService.signUp(email: email, password: password)
-                let user = try? await supabaseService.fetchCurrentUserProfileAsync()
+                let user = try? await profileService.fetchCurrentUserProfileAsync()
                 await MainActor.run {
                     self.user = user
                     self.isLoading = false
@@ -339,7 +340,7 @@ class AuthViewModel: ObservableObject {
             do {
                 // Fetch the latest profile before updating
                 let userId = (authService.session as? UserAuth)?.id ?? ""
-                let profile = try await supabaseService.fetchProfile(userId: userId)
+                let profile = try await profileService.fetchUserProfile(userId: userId)
                 
                 await MainActor.run {
                     self.user = profile
@@ -349,7 +350,7 @@ class AuthViewModel: ObservableObject {
                 if var updatedUser = self.user {
                     updatedUser = updatedUser
                     
-                    try await supabaseService.updateProfile(updatedUser)
+                    try await profileService.updateProfile(updatedUser)
                     
                     await MainActor.run {
                         self.user = updatedUser
@@ -368,7 +369,7 @@ class AuthViewModel: ObservableObject {
             do {
                 // Fetch the latest profile before updating
                 let userId = (authService.session as? UserAuth)?.id ?? ""
-                let profile = try await supabaseService.fetchProfile(userId: userId)
+                let profile = try await profileService.fetchUserProfile(userId: userId)
                 
                 await MainActor.run {
                     self.user = profile
@@ -378,7 +379,7 @@ class AuthViewModel: ObservableObject {
                 if var updatedUser = self.user {
                     updatedUser = updatedUser
                     
-                    try await supabaseService.updateProfile(updatedUser)
+                    try await profileService.updateProfile(updatedUser)
                     
                     await MainActor.run {
                         self.user = updatedUser

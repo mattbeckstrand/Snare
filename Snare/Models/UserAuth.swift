@@ -22,5 +22,26 @@ struct AuthResponse: Codable {
     let error: String?
 }
 
+struct ProfileComment: Codable, Identifiable {
+    let id: UUID
+    let profileId: UUID
+    let authorId: UUID
+    let content: String
+    let createdAt: Date
+
+    enum CodingKeys: String, CodingKey {
+        case id, content
+        case profileId = "profile_id"
+        case authorId = "author_id"
+        case createdAt = "created_at"
+    }
+}
+
+struct ProfileCommentInsert: Encodable {
+    let profile_id: String
+    let author_id: String
+    let content: String
+}
+
 // If needed for compatibility, add:
 typealias SnareAuthResponse = AuthResponse 

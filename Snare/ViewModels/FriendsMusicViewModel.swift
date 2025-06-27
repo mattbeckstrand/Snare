@@ -2,8 +2,8 @@ import Foundation
 
 @MainActor
 class FriendsMusicViewModel: ObservableObject {
-    @Published var friends: [User] = []
-    @Published var selectedFriend: User?
+    @Published var friends: [Profile] = []
+    @Published var selectedFriend: Profile?
     @Published var friendHistory: [ListeningHistory] = []
     @Published var isLoading = false
     @Published var error: String?
@@ -19,7 +19,7 @@ class FriendsMusicViewModel: ObservableObject {
         }
     }
 
-    func selectFriend(_ friend: User) async {
+    func selectFriend(_ friend: Profile) async {
         selectedFriend = friend
         isLoading = true
         do {

@@ -17,9 +17,9 @@ class DirectMessageViewModel: ObservableObject {
     @Published var isLoading: Bool = false
     @Published var error: String? = nil
     
-    let otherUser: User
+    let otherUser: Profile
     
-    init(otherUser: User) {
+    init(otherUser: Profile) {
         self.otherUser = otherUser
         // In a real app, we would load conversation history from Supabase
         loadMockMessages()
@@ -105,12 +105,12 @@ class DirectMessageViewModel: ObservableObject {
 }
 
 struct DirectMessageView: View {
-    let otherUser: User
+    let otherUser: Profile
     @StateObject private var viewModel: DirectMessageViewModel
     @Environment(\.dismiss) private var dismiss
     @FocusState private var isTextFieldFocused: Bool
     
-    init(otherUser: User) {
+    init(otherUser: Profile) {
         self.otherUser = otherUser
         _viewModel = StateObject(wrappedValue: DirectMessageViewModel(otherUser: otherUser))
     }
@@ -153,7 +153,7 @@ struct DirectMessageView: View {
             }
             
             // User avatar
-            if let avatarUrl = otherUser.avatarUrl, let url = URL(string: avatarUrl) {
+            if let avatarUrl = otherUser.avatarURL, let url = URL(string: avatarUrl) {
                 AsyncImage(url: url) { image in
                     image
                         .resizable()
@@ -176,7 +176,7 @@ struct DirectMessageView: View {
             
             // User info
             VStack(alignment: .leading, spacing: 2) {
-                Text(otherUser.displayName ?? otherUser.username)
+                Text(otherUser.displayName ?? otherUser.username ?? "Unknown User")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(.primary)
                 
@@ -217,7 +217,7 @@ struct DirectMessageView: View {
         VStack(spacing: 16) {
             Spacer()
             
-            if let avatarUrl = otherUser.avatarUrl, let url = URL(string: avatarUrl) {
+            if let avatarUrl = otherUser.avatarURL, let url = URL(string: avatarUrl) {
                 AsyncImage(url: url) { image in
                     image
                         .resizable()
@@ -240,11 +240,11 @@ struct DirectMessageView: View {
                     .padding(.bottom, 8)
             }
             
-            Text(otherUser.displayName ?? otherUser.username)
+            Text(otherUser.displayName ?? otherUser.username ?? "Unknown User")
                 .font(.title3)
                 .fontWeight(.semibold)
             
-            Text("@\(otherUser.username)")
+            Text("@\(otherUser.username ?? "unknown")")
                 .font(.subheadline)
                 .foregroundColor(.gray)
             

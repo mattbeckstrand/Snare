@@ -14,6 +14,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     @Published var error: String?
     @Published var appleMusicAuthStatus: AppleMusicAuthStatus = .notDetermined
     @Published var isSyncing = false
+    @Published var currentUserID: String = ""
     
     private let supabaseService = SupabaseService.shared
     private let appleMusicService = AppleMusicService.shared
@@ -25,6 +26,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         loadRecentlyPlayedCache()
         Task {
             await checkAppleMusicAuthStatus()
+            await loadCurrentUser()
         }
     }
     
@@ -41,8 +43,17 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         }
     }
     
-    var currentUserID: String {
-        supabaseService.currentUser?.id ?? ""
+    func loadCurrentUser() async {
+        do {
+            let userId = try await supabaseService.getCurrentUserId()
+            await MainActor.run {
+                self.currentUserID = userId.uuidString
+            }
+        } catch {
+            await MainActor.run {
+                self.currentUserID = ""
+            }
+        }
     }
     
     func checkAppleMusicAuthStatus() async {
@@ -354,7 +365,7 @@ struct FriendActivityCard: View {
                 // User avatar with navigation to profile
                 if let userUUID = UUID(uuidString: activity.userId) {
                     NavigationLink(destination: FriendProfileView(userID: userUUID)) {
-                        if let avatarUrl = activity.user?.avatarUrl, let url = URL(string: avatarUrl) {
+                        if let avatarUrl = activity.user?.avatarURL, let url = URL(string: avatarUrl) {
                             AsyncImage(url: url) { image in
                                 image
                                     .resizable()
@@ -372,7 +383,7 @@ struct FriendActivityCard: View {
                         }
                     }
                 } else {
-                    if let avatarUrl = activity.user?.avatarUrl, let url = URL(string: avatarUrl) {
+                    if let avatarUrl = activity.user?.avatarURL, let url = URL(string: avatarUrl) {
                         AsyncImage(url: url) { image in
                             image
                                 .resizable()

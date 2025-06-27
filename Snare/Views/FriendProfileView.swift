@@ -1,21 +1,19 @@
 import SwiftUI
-import Combine
 
 struct FriendProfileView: View {
     let userID: UUID
-    @State private var user: User? = nil
+    @State private var user: Profile? = nil
     @State private var favoriteSongs: [Song] = []
     @State private var favoriteAlbums: [Album] = []
     @State private var favoriteArtists: [String] = []
     @State private var newComment: String = ""
-    @State private var comments: [SupabaseService.ProfileComment] = []
+    @State private var comments: [ProfileComment] = []
     @State private var isLoading = true
     @State private var error: String? = nil
     @EnvironmentObject var authViewModel: AuthViewModel
-    @State private var cancellables = Set<AnyCancellable>()
     
     private var avatarURL: URL? {
-        if let user = user, let avatar = user.avatarUrl, !avatar.isEmpty {
+        if let user = user, let avatar = user.avatarURL, !avatar.isEmpty {
             return URL(string: avatar)
         }
         return nil
@@ -27,9 +25,12 @@ struct FriendProfileView: View {
                 ProgressView("Loading...")
             } else if let user = user {
                 avatarSection
-                Text(user.displayName ?? user.username)
-                    .font(.title)
-                    .fontWeight(.bold)
+                if let name = user.displayName ?? user.username {
+                    Text(name)
+                        .font(.title)
+                        .fontWeight(.bold)
+                }
+
                 bioSection(for: user)
                 linksSection(for: user)
                 Spacer()
@@ -68,7 +69,7 @@ struct FriendProfileView: View {
     }
     
     @ViewBuilder
-    private func bioSection(for user: User) -> some View {
+    private func bioSection(for user: Profile) -> some View {
         if let bio = user.bio, !bio.isEmpty {
             Text(bio)
                 .font(.subheadline)
@@ -79,8 +80,8 @@ struct FriendProfileView: View {
     }
     
     @ViewBuilder
-    private func linksSection(for user: User) -> some View {
-        if let links = user.websiteLinks, !links.isEmpty {
+    private func linksSection(for user: Profile) -> some View {
+        if let links = user.website_links, !links.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Links:")
                     .font(.headline)
@@ -188,42 +189,44 @@ struct FriendProfileView: View {
     
     private func loadUser() async {
         isLoading = true
-        SupabaseService.shared.fetchUserProfile(userID: userID.uuidString)
-            .receive(on: DispatchQueue.main)
-            .sink(receiveCompletion: { completion in
-                if case let .failure(error) = completion {
-                    self.error = error.localizedDescription
-                    self.isLoading = false
-                }
-            }, receiveValue: { fetched in
-                self.user = fetched
-                Task {
-                    self.favoriteArtists = try await SupabaseService.shared.getFavoriteArtists(for: userID)
-                    self.favoriteSongs = try await SupabaseService.shared.getFavoriteSongs()
-                    self.favoriteAlbums = try await SupabaseService.shared.getFavoriteAlbums()
-                    self.comments = try await SupabaseService.shared.fetchProfileComments(profileId: userID)
-                    self.isLoading = false
-                }
-            })
-            .store(in: &cancellables)
+        do {
+            self.user = try await ProfileService.shared.fetchUserProfile(userId: userID.uuidString)
+            self.favoriteArtists = try await MusicService.shared.getFavoriteArtists(for: userID)
+            self.favoriteSongs = try await MusicService.shared.getFavoriteSongs()
+            self.favoriteAlbums = try await MusicService.shared.getFavoriteAlbums()
+            self.comments = try await ProfileService.shared.fetchProfileComments(profileId: userID)
+            self.isLoading = false
+        } catch {
+            self.error = error.localizedDescription
+            self.isLoading = false
+        }
     }
     
     private func postComment() async {
         let trimmed = newComment.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         do {
-            try await SupabaseService.shared.addProfileComment(profileId: userID, content: trimmed)
+            // Get the current user ID for the author
+            guard let currentUserId = authViewModel.user?.id else { return }
+            
+            let commentInsert = ProfileCommentInsert(
+                profile_id: userID.uuidString,
+                author_id: currentUserId,
+                content: trimmed
+            )
+            
+            try await ProfileService.shared.addProfileComment(comment: commentInsert)
             newComment = ""
-            comments = try await SupabaseService.shared.fetchProfileComments(profileId: userID)
+            comments = try await ProfileService.shared.fetchProfileComments(profileId: userID)
         } catch {
             self.error = error.localizedDescription
         }
     }
     
-    private func deleteComment(_ comment: SupabaseService.ProfileComment) async {
+    private func deleteComment(_ comment: ProfileComment) async {
         do {
-            try await SupabaseService.shared.deleteProfileComment(commentId: comment.id)
-            comments = try await SupabaseService.shared.fetchProfileComments(profileId: userID)
+            try await ProfileService.shared.deleteProfileComment(commentId: comment.id)
+            comments = try await ProfileService.shared.fetchProfileComments(profileId: userID)
         } catch {
             self.error = error.localizedDescription
         }
