@@ -132,12 +132,12 @@ class ProfileService {
     }
 
     func isUsernameTaken(_ username: String) async throws -> Bool {
-        let url = URL(string: "\(AppConfig.shared.supabaseUrl)/rest/v1/profiles?username=eq.\(username)")!
-        var request = URLRequest(url: url)
-        request.addValue("Bearer \(AppConfig.shared.supabaseAnonKey)", forHTTPHeaderField: "Authorization")
-        request.addValue(AppConfig.shared.supabaseAnonKey, forHTTPHeaderField: "apikey")
-        let (data, _) = try await URLSession.shared.data(for: request)
-        let profiles = try JSONDecoder().decode([Profile].self, from: data)
+        let profiles: [Profile] = try await client.database
+            .from("profiles")
+            .select()
+            .eq("username", value: username)
+            .execute()
+            .value
         return !profiles.isEmpty
     }
 
@@ -172,5 +172,17 @@ class ProfileService {
             .delete()
             .eq("id", value: commentId.uuidString)
             .execute()
+    }
+    
+    // Search users by username or display name
+    func searchUsers(query: String) async throws -> [User] {
+        guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
+
+        return try await client.database
+            .from("profiles")
+            .select()
+            .or("username.ilike.%\(query)%,display_name.ilike.%\(query)%")
+            .execute()
+            .value
     }
 } 

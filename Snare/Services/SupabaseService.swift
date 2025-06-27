@@ -542,18 +542,6 @@ class SupabaseService {
         return platforms.first
     }
     
-    // Search users by username or display name
-    func searchUsers(query: String) async throws -> [User] {
-        guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
-        let encodedQuery = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-        let url = URL(string: "\(supabaseUrl)/rest/v1/profiles?or=(username.ilike.*\(encodedQuery)*,display_name.ilike.*\(encodedQuery)*)&select=*")!
-        var request = URLRequest(url: url)
-        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
-        request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
-        let (data, _) = try await URLSession.shared.data(for: request)
-        return try JSONDecoder().decode([User].self, from: data)
-    }
-    
     // Send a friend request to another user
     func sendFriendRequest(to userId: UUID) async throws {
         let currentUserId = try await client.auth.session.user.id
@@ -598,24 +586,6 @@ class SupabaseService {
         return "none"
     }
     
-    // Create a new profile in the database
-    func createProfile(_ profile: Profile) async throws {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        let data = try encoder.encode(profile)
-        let url = URL(string: "\(supabaseUrl)/rest/v1/profiles")!
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
-        request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
-        request.httpBody = data
-        let (_, response) = try await URLSession.shared.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode < 300 else {
-            throw NSError(domain: "SupabaseService", code: 500, userInfo: [NSLocalizedDescriptionKey: "Failed to create profile"])
-        }
-    }
-    
     // Helper to get the current authenticated user's UUID
     func getCurrentUserId() async throws -> UUID {
         let userIdValue = try await client.auth.session.user.id
@@ -637,17 +607,6 @@ class SupabaseService {
             .value
         
         // Test successful
-    }
-    
-    // Check if a username is already taken
-    func isUsernameTaken(_ username: String) async throws -> Bool {
-        let url = URL(string: "\(supabaseUrl)/rest/v1/profiles?username=eq.\(username)")!
-        var request = URLRequest(url: url)
-        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
-        request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
-        let (data, _) = try await URLSession.shared.data(for: request)
-        let profiles = try JSONDecoder().decode([Profile].self, from: data)
-        return !profiles.isEmpty
     }
     
     // MARK: - Listening Stats

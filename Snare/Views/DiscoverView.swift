@@ -22,6 +22,8 @@ class DiscoverViewModel: ObservableObject {
     private let appleMusicService = AppleMusicService.shared
     private let supabaseService = SupabaseService.shared
     private let listeningHistoryService = ListeningHistoryService.shared
+    private let userService = ProfileService.shared
+    
     
     let genres = ["Pop", "Rock", "Hip-Hop", "Electronic", "R&B", "Country", "Jazz", "Classical", "Indie", "Metal", "All"]
     
@@ -67,7 +69,7 @@ class DiscoverViewModel: ObservableObject {
     func searchFriends(query: String) {
         isSearchingFriends = true
         Task {
-            friendResults = try await supabaseService.searchUsers(query: query)
+            friendResults = try await userService.searchUsers(query: query)
             // Optionally, fetch friend status for each result
             for user in friendResults {
                 if let userUUID = UUID(uuidString: user.id),
