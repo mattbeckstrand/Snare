@@ -36,6 +36,11 @@ struct RootView: View {
                 case .complete:
                     ContentView()
                         .environmentObject(authViewModel)
+                        .onAppear {
+                            Task {
+                                await ListeningHistoryService.shared.syncAllPlatforms()
+                            }
+                        }
                 default:
                     ProgressView("Loading...")
                 }
