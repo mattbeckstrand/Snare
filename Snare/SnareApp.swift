@@ -38,6 +38,10 @@ struct SnareApp: App {
 
 class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey : Any]? = nil) -> Bool {
+        // Trigger initial sync when app opens
+        Task {
+            await ListeningHistoryService.shared.syncAllPlatforms()
+        }
         return true
     }
     

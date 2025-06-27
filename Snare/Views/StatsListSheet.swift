@@ -50,8 +50,8 @@ struct StatsListSheet: View {
                             .cornerRadius(8)
                         }
                         VStack(alignment: .leading) {
-                            Text(album.album).font(.body)
-                            Text(album.artist).font(.caption).foregroundColor(.gray)
+                            Text(album.albumDisplay).font(.body)
+                            Text(album.artistDisplay).font(.caption).foregroundColor(.gray)
                         }
                         Spacer()
                         Text("\(album.playCount) plays")
@@ -61,7 +61,7 @@ struct StatsListSheet: View {
                 case .artist(let artist):
                     HStack {
                         Image(systemName: "person.2.fill").foregroundColor(.gray)
-                        Text(artist.artist).font(.body)
+                        Text(artist.artistDisplay).font(.body)
                         Spacer()
                         Text("\(artist.playCount) plays")
                             .font(.caption)

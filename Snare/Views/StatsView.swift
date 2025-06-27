@@ -29,7 +29,9 @@ struct StatsView: View {
                     }
                 }
                 .pickerStyle(SegmentedPickerStyle())
-                .padding()
+                .padding(.horizontal)
+                .padding(.top, 8)
+                
                 Button(action: syncNow) {
                     if isSyncing {
                         ProgressView().padding(.trailing, 4)
@@ -41,6 +43,7 @@ struct StatsView: View {
                 }
                 .disabled(isSyncing)
                 .padding(.bottom, 8)
+                
                 if isLoading {
                     ProgressView("Loading stats...")
                         .padding()
@@ -50,42 +53,45 @@ struct StatsView: View {
                     VStack(spacing: 20) {
                         Button(action: { showSongsSheet = true }) {
                             HStack {
-                                Image(systemName: "music.note.list").foregroundColor(.purple)
-                                Text("Top Songs").font(.headline)
+                                Image(systemName: "music.note.list").foregroundColor(.black)
+                                Text("Top Songs").font(.headline).foregroundColor(.black)
                                 Spacer()
-                                Image(systemName: "chevron.right").foregroundColor(.gray)
+                                Image(systemName: "chevron.right").foregroundColor(.black)
                             }
                             .padding()
-                            .background(Color(white: 0.97))
+                            .background(Color.white)
                             .cornerRadius(12)
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.black, lineWidth: 1))
                         }
                         .sheet(isPresented: $showSongsSheet) {
                             StatsListSheet(title: "Top Songs", items: topSongs.map { .song($0) })
                         }
                         Button(action: { showAlbumsSheet = true }) {
                             HStack {
-                                Image(systemName: "opticaldisc").foregroundColor(.blue)
-                                Text("Top Albums").font(.headline)
+                                Image(systemName: "opticaldisc").foregroundColor(.black)
+                                Text("Top Albums").font(.headline).foregroundColor(.black)
                                 Spacer()
-                                Image(systemName: "chevron.right").foregroundColor(.gray)
+                                Image(systemName: "chevron.right").foregroundColor(.black)
                             }
                             .padding()
-                            .background(Color(white: 0.97))
+                            .background(Color.white)
                             .cornerRadius(12)
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.black, lineWidth: 1))
                         }
                         .sheet(isPresented: $showAlbumsSheet) {
                             StatsListSheet(title: "Top Albums", items: topAlbums.map { .album($0) })
                         }
                         Button(action: { showArtistsSheet = true }) {
                             HStack {
-                                Image(systemName: "person.2.fill").foregroundColor(.green)
-                                Text("Top Artists").font(.headline)
+                                Image(systemName: "person.2.fill").foregroundColor(.black)
+                                Text("Top Artists").font(.headline).foregroundColor(.black)
                                 Spacer()
-                                Image(systemName: "chevron.right").foregroundColor(.gray)
+                                Image(systemName: "chevron.right").foregroundColor(.black)
                             }
                             .padding()
-                            .background(Color(white: 0.97))
+                            .background(Color.white)
                             .cornerRadius(12)
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.black, lineWidth: 1))
                         }
                         .sheet(isPresented: $showArtistsSheet) {
                             StatsListSheet(title: "Top Artists", items: topArtists.map { .artist($0) })
@@ -95,9 +101,19 @@ struct StatsView: View {
                 }
                 Spacer()
             }
-            .navigationTitle("My Music Stats")
+            .navigationTitle("Listening History")
+            .background(Color.white)
         }
-        .onAppear { loadStats() }
+        .onAppear { 
+            loadStats()
+            // Trigger sync when modal opens
+            Task {
+                await ListeningHistoryService.shared.syncAllPlatforms()
+                await MainActor.run {
+                    loadStats() // Reload stats after sync
+                }
+            }
+        }
         .onChange(of: selectedRange) { _ in loadStats() }
     }
     

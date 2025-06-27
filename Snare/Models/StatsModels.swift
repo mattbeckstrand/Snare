@@ -20,8 +20,8 @@ struct SongWithPlays: Identifiable, Codable {
 
 struct AlbumWithPlays: Identifiable, Codable {
     let id = UUID()
-    let album: String
-    let artist: String
+    let album: String?
+    let artist: String?
     let artworkUrl: String
     let playCount: Int
 
@@ -31,17 +31,22 @@ struct AlbumWithPlays: Identifiable, Codable {
         case artworkUrl = "artwork_url"
         case playCount = "play_count"
     }
+    
+    var albumDisplay: String { album ?? "Unknown Album" }
+    var artistDisplay: String { artist ?? "Unknown Artist" }
 }
 
 struct ArtistWithPlays: Identifiable, Codable {
-    var id: String { artist }
-    let artist: String
+    var id: String { artist ?? "unknown" }
+    let artist: String?
     let playCount: Int
 
     enum CodingKeys: String, CodingKey {
         case artist
         case playCount = "play_count"
     }
+    
+    var artistDisplay: String { artist ?? "Unknown Artist" }
 }
 
 enum StatsListItem: Identifiable {

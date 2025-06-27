@@ -1408,6 +1408,10 @@ class SupabaseService {
         }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, _) = try await URLSession.shared.data(for: request)
+        // DEBUG: Print raw JSON response
+        if let jsonString = String(data: data, encoding: .utf8) {
+            print("[DEBUG] getTopSongs raw response: \(jsonString)")
+        }
         let rows = try JSONDecoder().decode([SongWithPlays].self, from: data)
         return rows
     }
@@ -1430,6 +1434,10 @@ class SupabaseService {
         }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, _) = try await URLSession.shared.data(for: request)
+        // DEBUG: Print raw JSON response
+        if let jsonString = String(data: data, encoding: .utf8) {
+            print("[DEBUG] getTopAlbums raw response: \(jsonString)")
+        }
         let rows = try JSONDecoder().decode([AlbumWithPlays].self, from: data)
         return rows
     }
@@ -1452,6 +1460,10 @@ class SupabaseService {
         }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, _) = try await URLSession.shared.data(for: request)
+        // DEBUG: Print raw JSON response
+        if let jsonString = String(data: data, encoding: .utf8) {
+            print("[DEBUG] getTopArtists raw response: \(jsonString)")
+        }
         let rows = try JSONDecoder().decode([ArtistWithPlays].self, from: data)
         return rows
     }
