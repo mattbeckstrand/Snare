@@ -12,6 +12,8 @@ final class ListeningHistoryService {
     static let shared = ListeningHistoryService()
     
     private let supabaseService = SupabaseService.shared
+    private let profileService = ProfileService.shared
+    private let musicService = MusicService.shared
     private let appleMusicService = AppleMusicService.shared
     private let spotifyService = SpotifyService.shared
     private let dateFormatter = ISO8601DateFormatter()
@@ -182,7 +184,7 @@ final class ListeningHistoryService {
     /// - Parameter limit: Maximum number of items to return
     /// - Returns: Array of recently played songs
     func getRecentHistory(limit: Int = 50) async throws -> [Song] {
-        return try await supabaseService.getRecentSongs(limit: limit)
+        return try await musicService.getRecentSongs(limit: limit)
     }
     
     /// Get listening history for a specific date range
@@ -191,21 +193,21 @@ final class ListeningHistoryService {
     ///   - endDate: End date of the range
     /// - Returns: Array of songs played in the date range
     func getHistoryForDateRange(startDate: Date, endDate: Date) async throws -> [Song] {
-        return try await supabaseService.getSongsInDateRange(startDate: startDate, endDate: endDate)
+        return try await musicService.getSongsInDateRange(startDate: startDate, endDate: endDate)
     }
     
     /// Get listening history for a specific artist
     /// - Parameter artist: Name of the artist
     /// - Returns: Array of songs by the artist
     func getHistoryForArtist(_ artist: String) async throws -> [Song] {
-        return try await supabaseService.getSongsByArtist(artist)
+        return try await musicService.getSongsByArtist(artist)
     }
     
     /// Get listening history for a specific album
     /// - Parameter album: Name of the album
     /// - Returns: Array of songs from the album
     func getHistoryForAlbum(_ album: String) async throws -> [Song] {
-        return try await supabaseService.getSongsByAlbum(album)
+        return try await musicService.getSongsByAlbum(album)
     }
     
     // Insert struct matching Supabase schema
@@ -236,15 +238,15 @@ final class ListeningHistoryService {
         
         do {
             // First verify the song exists in the songs table
-            let songExists = try await supabaseService.verifySongExists(song: song)
+            let songExists = try await musicService.verifySongExists(song: song)
             if !songExists {
-                try await supabaseService.storeSong(song)
-                let verifiedAfterStore = try await supabaseService.verifySongExists(song: song)
+                try await musicService.storeSong(song)
+                let verifiedAfterStore = try await musicService.verifySongExists(song: song)
                 if !verifiedAfterStore {
                     return
                 }
             }
-            guard let user = try? await supabaseService.fetchCurrentUserProfileAsync() else { return }
+            guard let user = try? await profileService.fetchCurrentUserProfileAsync() else { return }
             let platformId: String
             if source == "apple_music" {
                 platformId = appleMusicPlatformId
@@ -315,13 +317,13 @@ final class ListeningHistoryService {
         do {
             print("[DEBUG] Checking if song exists in DB: \(song.title)")
             // First verify the song exists in the songs table
-            let songExists = try await supabaseService.verifySongExists(song: song)
+            let songExists = try await musicService.verifySongExists(song: song)
             print("[DEBUG] Song exists in DB: \(songExists) for: \(song.title)")
             
             if !songExists {
                 print("[DEBUG] Apple Music song does not exist in DB, storing: \(song.title)")
-                try await supabaseService.storeSong(song)
-                let verifiedAfterStore = try await supabaseService.verifySongExists(song: song)
+                try await musicService.storeSong(song)
+                let verifiedAfterStore = try await musicService.verifySongExists(song: song)
                 print("[DEBUG] Song stored, verify result: \(verifiedAfterStore) for: \(song.title)")
                 if !verifiedAfterStore {
                     print("[DEBUG] Failed to verify Apple Music song after storage: \(song.title)")
@@ -330,7 +332,7 @@ final class ListeningHistoryService {
             }
             
             print("[DEBUG] Fetching current user for: \(song.title)")
-            guard let user = try? await supabaseService.fetchCurrentUserProfileAsync() else { 
+            guard let user = try? await profileService.fetchCurrentUserProfileAsync() else { 
                 print("[DEBUG] No user found for Apple Music play: \(song.title)")
                 return 
             }
@@ -489,11 +491,11 @@ private func processAndStoreSong(_ song: Song) async throws {
         return
     }
     // Check if song exists in database, if not store it first
-    let songExists = try await SupabaseService.shared.verifySongExists(song: song)
+    let songExists = try await MusicService.shared.verifySongExists(song: song)
     if !songExists {
         print("[DEBUG] Song does not exist in DB, storing: \(song.title)")
-        try await SupabaseService.shared.storeSong(song)
-        let verified = try await SupabaseService.shared.verifySongExists(song: song)
+        try await MusicService.shared.storeSong(song)
+        let verified = try await MusicService.shared.verifySongExists(song: song)
         print("[DEBUG] Song stored, verify result: \(verified)")
         if !verified {
             print("[DEBUG] Failed to verify song after storage: \(song.title)")

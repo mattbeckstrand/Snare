@@ -1,0 +1,176 @@
+import Foundation
+import Supabase
+import SwiftUI
+
+@MainActor
+class ProfileService {
+    static let shared = ProfileService()
+
+    private let client: SupabaseClient
+
+    private init() {
+        guard let supabaseUrl = URL(string: AppConfig.shared.supabaseUrl) else {
+            fatalError("Supabase URL is invalid")
+        }
+        self.client = SupabaseClient(supabaseURL: supabaseUrl, supabaseKey: AppConfig.shared.supabaseAnonKey)
+    }
+
+    // MARK: - Profile Operations
+
+    func fetchCurrentUserProfileAsync() async throws -> Profile {
+        let userId = try await client.auth.session.user.id
+        let url = URL(string: "\(AppConfig.shared.supabaseUrl)/rest/v1/profiles?id=eq.\(userId)")!
+        var request = URLRequest(url: url)
+        let accessToken = AuthService.shared.session as? String ?? ""
+        request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.addValue(AppConfig.shared.supabaseAnonKey, forHTTPHeaderField: "apikey")
+        let (data, _) = try await URLSession.shared.data(for: request)
+        let profiles = try JSONDecoder().decode([Profile].self, from: data)
+        guard let profile = profiles.first else {
+            throw NSError(domain: "ProfileService", code: 404, userInfo: [NSLocalizedDescriptionKey: "User not found"])
+        }
+        return profile
+    }
+
+    func fetchUserProfile(userId: String) async throws -> Profile {
+        guard let accessToken = await SpotifyAuthService.shared.getAccessToken() else {
+            throw AuthError.notAuthenticated
+        }
+        
+        let response: [Profile] = try await client
+            .from("profiles")
+            .select()
+            .eq("id", value: userId)
+            .execute()
+            .value
+        
+        guard let profile = response.first else {
+            throw AuthError.profileNotFound
+        }
+        
+        return profile
+    }
+
+    func updateProfile(_ profile: Profile) async throws {
+        let idString: String
+        if let uuid = profile.id as? UUID {
+            idString = uuid.uuidString
+        } else {
+            idString = String(describing: profile.id)
+        }
+        
+        struct ProfileUpdate: Encodable {
+            let id: String
+            let username: String?
+            let display_name: String?
+            let bio: String?
+            let avatar_url: String?
+            let favorite_genre: String?
+            let favorite_artist: String?
+            let favorite_album: String?
+            let favorite_song: String?
+        }
+        
+        let profileData = ProfileUpdate(
+            id: idString,
+            username: profile.username,
+            display_name: profile.displayName,
+            bio: profile.bio,
+            avatar_url: profile.avatarURL,
+            favorite_genre: profile.favoriteGenre,
+            favorite_artist: profile.favoriteArtist,
+            favorite_album: profile.favoriteAlbum,
+            favorite_song: profile.favoriteSong
+        )
+        
+        _ = try await client.database
+            .from("profiles")
+            .update(profileData)
+            .eq("id", value: idString)
+            .execute()
+            .value
+    }
+
+    func createProfile(_ profile: Profile) async throws {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(profile)
+        let url = URL(string: "\(AppConfig.shared.supabaseUrl)/rest/v1/profiles")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.addValue("Bearer \(AppConfig.shared.supabaseAnonKey)", forHTTPHeaderField: "Authorization")
+        request.addValue(AppConfig.shared.supabaseAnonKey, forHTTPHeaderField: "apikey")
+        request.httpBody = data
+        let (_, response) = try await URLSession.shared.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode < 300 else {
+            throw NSError(domain: "ProfileService", code: 500, userInfo: [NSLocalizedDescriptionKey: "Failed to create profile"])
+        }
+    }
+
+    func uploadProfileImage(_ image: UIImage) async throws -> String {
+        guard let imageData = image.jpegData(compressionQuality: 0.8) else {
+            throw NSError(domain: "ProfileService", code: 400, userInfo: [NSLocalizedDescriptionKey: "Failed to convert image to data"])
+        }
+        
+        let fileName = "\(UUID().uuidString).jpg"
+        let path = "profile_images/\(fileName)"
+        
+        try await client.storage
+            .from("profile-images")
+            .upload(
+                path: path,
+                file: imageData,
+                options: FileOptions(contentType: "image/jpeg")
+            )
+        
+        let url = try client.storage
+            .from("profile-images")
+            .getPublicURL(path: path)
+        
+        return url.absoluteString
+    }
+
+    func isUsernameTaken(_ username: String) async throws -> Bool {
+        let url = URL(string: "\(AppConfig.shared.supabaseUrl)/rest/v1/profiles?username=eq.\(username)")!
+        var request = URLRequest(url: url)
+        request.addValue("Bearer \(AppConfig.shared.supabaseAnonKey)", forHTTPHeaderField: "Authorization")
+        request.addValue(AppConfig.shared.supabaseAnonKey, forHTTPHeaderField: "apikey")
+        let (data, _) = try await URLSession.shared.data(for: request)
+        let profiles = try JSONDecoder().decode([Profile].self, from: data)
+        return !profiles.isEmpty
+    }
+
+    // MARK: - Profile Comments
+    
+    func addProfileComment(comment: ProfileCommentInsert) async throws -> ProfileComment {
+        let response: [ProfileComment] = try await client.database
+            .from("profile_comments")
+            .insert(comment)
+            .execute()
+            .value
+        
+        guard let newComment = response.first else {
+            throw NSError(domain: "ProfileService", code: 500, userInfo: [NSLocalizedDescriptionKey: "Failed to add comment"])
+        }
+        return newComment
+    }
+    
+    func fetchProfileComments(profileId: UUID) async throws -> [ProfileComment] {
+        let response: [ProfileComment] = try await client.database
+            .from("profile_comments")
+            .select()
+            .eq("profile_id", value: profileId.uuidString)
+            .execute()
+            .value
+        return response
+    }
+    
+    func deleteProfileComment(commentId: UUID) async throws {
+        _ = try await client.database
+            .from("profile_comments")
+            .delete()
+            .eq("id", value: commentId.uuidString)
+            .execute()
+    }
+} 

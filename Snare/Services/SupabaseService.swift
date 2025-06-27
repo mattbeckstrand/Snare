@@ -26,20 +26,6 @@ class SupabaseService {
         }
         self.client = SupabaseClient(supabaseURL: supabaseUrl, supabaseKey: supabaseAnonKey)
     }
-     
-    // MARK: - User Profile
-    
-    // Placeholder: currentUser cannot be implemented until the correct session type is known
-    var currentUser: UserAuth? {
-        // TODO: Implement this once the correct session type is known
-        return nil
-    }
-    
-    func fetchCurrentUserProfile() -> AnyPublisher<User, Error> {
-        // TODO: Implement this once the correct session type is known
-        return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
-            .eraseToAnyPublisher()
-    }
     
     // MARK: - Music Listening
     
@@ -268,9 +254,9 @@ class SupabaseService {
             }
             .eraseToAnyPublisher()
     }
-    
+
     // MARK: - Music Platform Integration
-    
+
     func fetchMusicPlatforms() -> AnyPublisher<[MusicPlatform], Error> {
         let url = URL(string: "\(supabaseUrl)/rest/v1/music_platforms?select=*&is_active=eq.true")!
         var request = URLRequest(url: url)
@@ -346,8 +332,8 @@ class SupabaseService {
         return URLSession.shared.dataTaskPublisher(for: request)
             .map(\.data)
             .mapError { $0 as Error }
-            .flatMap { _ -> AnyPublisher<User, Error> in 
-                return self.fetchCurrentUserProfile() 
+            .flatMap { _ -> AnyPublisher<User, Error> in
+                return self.fetchUserProfile(userID: AuthService.shared.session as! String)
             }
             .eraseToAnyPublisher()
     }
@@ -431,21 +417,6 @@ class SupabaseService {
         case profileNotFound
     }
     
-    func fetchCurrentUserProfileAsync() async throws -> Profile {
-        let userId = try await client.auth.session.user.id
-        let url = URL(string: "\(supabaseUrl)/rest/v1/profiles?id=eq.\(userId)")!
-        var request = URLRequest(url: url)
-        let accessToken = AuthService.shared.session as? String ?? ""
-        request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
-        let (data, _) = try await URLSession.shared.data(for: request)
-        let profiles = try JSONDecoder().decode([Profile].self, from: data)
-        guard let profile = profiles.first else {
-            throw NSError(domain: "SupabaseService", code: 404, userInfo: [NSLocalizedDescriptionKey: "User not found"])
-        }
-        return profile
-    }
-    
     func fetchUserListeningHistoryAsync(userID: String) async throws -> [ListeningHistory] {
         let url = URL(string: "\(supabaseUrl)/rest/v1/listening_history?user_id=eq.\(userID)&order=timestamp.desc")!
         var request = URLRequest(url: url)
@@ -454,213 +425,6 @@ class SupabaseService {
         
         let (data, _) = try await URLSession.shared.data(for: request)
         return try JSONDecoder().decode([ListeningHistory].self, from: data)
-    }
-    
-    // MARK: - Song Operations
-    
-    /// Verifies if a song exists in the database by its unique identifier (apple_music_id, spotify_id, or id)
-    func verifySongExists(song: Song) async throws -> Bool {
-        if let appleMusicId = song.appleMusicId, !appleMusicId.isEmpty {
-            let response = try await client.database
-                .from("songs")
-                .select()
-                .eq("apple_music_id", value: appleMusicId)
-                .single()
-                .execute()
-            return response.value != nil
-        } else if let spotifyId = song.spotifyId, !spotifyId.isEmpty {
-            let response = try await client.database
-                .from("songs")
-                .select()
-                .eq("spotify_id", value: spotifyId)
-                .single()
-                .execute()
-            return response.value != nil
-        } else {
-            let response = try await client.database
-                .from("songs")
-                .select()
-                .eq("id", value: song.id.uuidString)
-                .single()
-                .execute()
-            return response.value != nil
-        }
-    }
-
-    // Add a struct for song metadata (no playedAt)
-    struct SongMetadata: Codable {
-        let id: UUID
-        let title: String
-        let artist: String
-        let album: String
-        let albumArtUrl: String
-        let duration: Double
-        let genre: String?
-        let releaseDate: Date?
-        let createdAt: Date
-        let spotifyId: String?
-        let appleMusicId: String?
-        let previewUrl: String?
-        let externalUrls: [String: String]?
-        
-        enum CodingKeys: String, CodingKey {
-            case id
-            case title
-            case artist
-            case album
-            case albumArtUrl = "album_art_url"
-            case duration
-            case genre
-            case releaseDate = "release_date"
-            case createdAt = "created_at"
-            case spotifyId = "spotify_id"
-            case appleMusicId = "apple_music_id"
-            case previewUrl = "preview_url"
-            case externalUrls = "external_urls"
-        }
-    }
-
-    /// Upserts a song using the correct unique identifier and verifies storage
-    func storeSong(_ song: Song) async throws {
-        do {
-            // Only upsert song metadata (no playedAt)
-            let songMeta = SongMetadata(
-                id: song.id,
-                title: song.title,
-                artist: song.artist,
-                album: song.album,
-                albumArtUrl: song.albumArtUrl,
-                duration: song.duration,
-                genre: song.genre,
-                releaseDate: song.releaseDate,
-                createdAt: song.createdAt,
-                spotifyId: song.spotifyId,
-                appleMusicId: song.appleMusicId,
-                previewUrl: song.previewUrl,
-                externalUrls: song.externalUrls
-            )
-            let encoder = JSONEncoder()
-            encoder.keyEncodingStrategy = .convertToSnakeCase
-            encoder.dateEncodingStrategy = .iso8601
-            let data = try encoder.encode(songMeta)
-            
-            // Determine onConflict key
-            var onConflictKey = "id"
-            if let appleMusicId = song.appleMusicId, !appleMusicId.isEmpty {
-                onConflictKey = "apple_music_id"
-            } else if let spotifyId = song.spotifyId, !spotifyId.isEmpty {
-                onConflictKey = "spotify_id"
-            }
-            let response = try await client.database
-                .from("songs")
-                .upsert(songMeta, onConflict: onConflictKey)
-                .select()
-                .single()
-                .execute()
-            
-            // Add a short delay to avoid race conditions
-            try? await Task.sleep(nanoseconds: 300_000_000) // 0.3 seconds
-            // Verify if the song was actually stored
-            let exists = try await verifySongExists(song: song)
-            if !exists {
-                throw NSError(domain: "SupabaseService", code: 404, userInfo: [NSLocalizedDescriptionKey: "Failed to verify song after storage"])
-            }
-        } catch {
-            throw error
-        }
-    }
-    
-    func getRecentSongs(limit: Int = 50) async throws -> [Song] {
-        // Fetch the current user's listening history, join with songs, and return Song objects
-        guard let userId = AuthService.shared.session as? String else { return [] }
-        let response = try await client.database
-            .from("listening_history")
-            .select("*, song(*)")
-            .eq("user_id", value: userId)
-            .order("timestamp", ascending: false)
-            .limit(limit)
-            .execute()
-        
-        // Parse the response to extract Song objects
-        guard let rows = response.value as? [[String: Any]] else { 
-            return []
-        }
-        
-        var songs: [Song] = []
-        for row in rows {
-            if let songDict = row["song"] as? [String: Any] {
-                
-                // Extract required fields with default values if nil
-                let idString = songDict["id"] as? String ?? UUID().uuidString
-                let id = UUID(uuidString: idString) ?? UUID()
-                let title = songDict["title"] as? String ?? "Unknown Title"
-                let artist = songDict["artist"] as? String ?? "Unknown Artist"
-                let album = songDict["album"] as? String ?? "Unknown Album"
-                let albumArtUrl = songDict["album_art_url"] as? String ?? ""
-                
-                // Extract optional fields
-                let duration = songDict["duration"] as? Double ?? 0
-                let genre = songDict["genre"] as? String
-                
-                // Handle date fields safely
-                let dateFormatter = ISO8601DateFormatter()
-                var releaseDate: Date? = nil
-                if let releaseDateString = songDict["release_date"] as? String {
-                    releaseDate = dateFormatter.date(from: releaseDateString)
-                }
-                
-                var createdAt = Date()
-                if let createdAtString = songDict["created_at"] as? String {
-                    createdAt = dateFormatter.date(from: createdAtString) ?? Date()
-                }
-                
-                let spotifyId = songDict["spotify_id"] as? String
-                let appleMusicId = songDict["apple_music_id"] as? String
-                let previewUrl = songDict["preview_url"] as? String
-                let externalUrls = songDict["external_urls"] as? [String: String]
-                
-                let song = Song(
-                    id: id,
-                    title: title,
-                    artist: artist,
-                    album: album,
-                    albumArtUrl: albumArtUrl,
-                    duration: duration,
-                    genre: genre,
-                    releaseDate: releaseDate,
-                    createdAt: createdAt,
-                    spotifyId: spotifyId,
-                    appleMusicId: appleMusicId,
-                    previewUrl: previewUrl,
-                    externalUrls: externalUrls,
-                    playedAt: nil
-                )
-                songs.append(song)
-            }
-        }
-        
-        return songs
-    }
-    
-    func getSongsInDateRange(startDate: Date, endDate: Date) async throws -> [Song] {
-        // TODO: Implement actual Supabase query
-        // This would involve making a GET request to your Supabase songs table
-        // with a date range filter
-        return []
-    }
-    
-    func getSongsByArtist(_ artist: String) async throws -> [Song] {
-        // TODO: Implement actual Supabase query
-        // This would involve making a GET request to your Supabase songs table
-        // filtered by artist name
-        return []
-    }
-    
-    func getSongsByAlbum(_ album: String) async throws -> [Song] {
-        // TODO: Implement actual Supabase query
-        // This would involve making a GET request to your Supabase songs table
-        // filtered by album name
-        return []
     }
     
     // MARK: - Platform Connections
@@ -679,355 +443,6 @@ class SupabaseService {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return try decoder.decode([PlatformConnection].self, from: data)
-    }
-    
-    func getFavoriteSongs() async throws -> [Song] {
-        let userId = try await client.auth.session.user.id
-        let favorites: [UserFavorite] = try await fetchFavorites(userId: userId, itemType: "song")
-
-        var songs: [Song] = []
-        for favorite in favorites {
-            var albumArtUrl: String = ""
-            var title: String = ""
-            var artist: String = ""
-            var album: String = ""
-            if let metadataString = favorite.itemMetadata,
-               let metadataData = metadataString.data(using: .utf8),
-               let metadata = try? JSONSerialization.jsonObject(with: metadataData) as? [String: Any] {
-                albumArtUrl = metadata["albumArtUrl"] as? String ?? ""
-                title = metadata["title"] as? String ?? ""
-                artist = metadata["artist"] as? String ?? ""
-                album = metadata["album"] as? String ?? ""
-            }
-            if title.isEmpty { title = favorite.title ?? "" }
-            if artist.isEmpty { artist = favorite.artist ?? "" }
-            if album.isEmpty { album = favorite.album ?? "" }
-            let id = UUID(uuidString: favorite.itemId) ?? UUID()
-            print("[DEBUG] Song: \(title), albumArtUrl: \(albumArtUrl)")
-            let song = Song(
-                id: id,
-                title: title,
-                artist: artist,
-                album: album,
-                albumArtUrl: albumArtUrl,
-                duration: 0,
-                genre: nil,
-                releaseDate: nil,
-                createdAt: Date(),
-                spotifyId: nil,
-                appleMusicId: nil,
-                previewUrl: nil,
-                externalUrls: nil,
-                playedAt: nil
-            )
-            songs.append(song)
-        }
-        print("[DEBUG] Total favorite songs: \(songs.count)")
-        return songs
-    }
-    
-    func getFavoriteAlbums() async throws -> [Album] {
-        let userId = try await client.auth.session.user.id
-        let favorites: [UserFavorite] = try await fetchFavorites(userId: userId, itemType: "album")
-
-        var albums: [Album] = []
-        for favorite in favorites {
-            var artworkUrl: String = ""
-            var title: String = ""
-            var artist: String = ""
-            if let metadataString = favorite.itemMetadata,
-               let metadataData = metadataString.data(using: .utf8),
-               let metadata = try? JSONSerialization.jsonObject(with: metadataData) as? [String: Any] {
-                artworkUrl = metadata["artworkUrl"] as? String ?? ""
-                title = metadata["title"] as? String ?? ""
-                artist = metadata["artist"] as? String ?? ""
-            }
-            if title.isEmpty { title = favorite.title ?? "" }
-            if artist.isEmpty { artist = favorite.artist ?? "" }
-            let id = UUID()
-            print("[DEBUG] Album: \(title), artworkUrl: \(artworkUrl)")
-            let album = Album(
-                id: id,
-                title: title,
-                artist: artist,
-                artworkUrl: artworkUrl,
-                releaseDate: nil,
-                totalTracks: nil,
-                genres: nil,
-                createdAt: Date(),
-                appleMusicId: nil,
-                spotifyId: nil,
-                previewUrl: nil,
-                externalUrls: nil
-            )
-            albums.append(album)
-        }
-        print("[DEBUG] Total favorite albums: \(albums.count)")
-        return albums
-    }
-    
-    func getFavoriteArtists(for userId: UUID) async throws -> [String] {
-        let query = client.database
-            .from("user_favorites")
-            .select("item_id")
-            .eq("user_id", value: userId.uuidString)
-            .eq("item_type", value: "artist")
-        let favorites: [UserFavorite] = try await query.execute().value
-        
-        // For artists, item_id contains the artist name
-        return favorites.map { $0.itemId }
-    }
-    
-    struct UserFavoriteInsert: Encodable {
-        let id: String
-        let user_id: String
-        let item_type: String
-        let item_id: String
-        let display_order: Int
-        let created_at: String
-        let item_metadata: String?
-    }
-
-    func addFavoriteSong(_ song: Song) async throws {
-        let userId = try await client.auth.session.user.id
-
-        // Ensure the song exists in the songs table (as before)
-        let songQuery = client.database
-            .from("songs")
-            .select("id")
-            .eq("id", value: song.id.uuidString)
-        let existingSongs: [Song] = try await songQuery.execute().value
-
-        if existingSongs.isEmpty {
-            try await client.database
-                .from("songs")
-                .insert(song)
-                .execute()
-        }
-
-        // Prepare metadata
-        let metadata: [String: Any] = [
-            "title": song.title,
-            "artist": song.artist,
-            "album": song.album,
-            "albumArtUrl": song.albumArtUrl,
-            "spotifyId": song.spotifyId ?? "",
-            "appleMusicId": song.appleMusicId ?? ""
-        ]
-        let metadataData = try JSONSerialization.data(withJSONObject: metadata)
-        let metadataJson = String(data: metadataData, encoding: .utf8)
-
-        // Add to favorites with metadata using struct
-        let favorite = UserFavoriteInsert(
-            id: UUID().uuidString,
-            user_id: userId.uuidString,
-            item_type: "song",
-            item_id: song.id.uuidString,
-            display_order: 0,
-            created_at: Date().iso8601String,
-            item_metadata: metadataJson
-        )
-
-        try await client.database
-            .from("user_favorites")
-            .insert(favorite)
-            .execute()
-    }
-    
-    func addFavoriteAlbum(_ album: Album) async throws {
-        let userId = try await client.auth.session.user.id
-
-        // Prepare metadata
-        let metadata: [String: Any] = [
-            "title": album.title,
-            "artist": album.artist,
-            "artworkUrl": album.artworkUrl,
-            "spotifyId": album.spotifyId ?? "",
-            "appleMusicId": album.appleMusicId ?? ""
-        ]
-        let metadataData = try JSONSerialization.data(withJSONObject: metadata)
-        let metadataJson = String(data: metadataData, encoding: .utf8)
-
-        // For albums, we'll store the album data as JSON in item_id (for legacy reasons)
-        let albumData: [String: Any] = [
-            "title": album.title,
-            "artist": album.artist,
-            "artworkUrl": album.artworkUrl,
-            "releaseDate": album.releaseDate?.iso8601String ?? "",
-            "genre": album.genres?.first ?? "",
-            "trackCount": album.totalTracks ?? 0
-        ]
-        let jsonData = try JSONSerialization.data(withJSONObject: albumData)
-        let jsonString = String(data: jsonData, encoding: .utf8)
-
-        // Add to favorites with metadata using struct
-        let favorite = UserFavoriteInsert(
-            id: UUID().uuidString,
-            user_id: userId.uuidString,
-            item_type: "album",
-            item_id: jsonString ?? "",
-            display_order: 0,
-            created_at: Date().iso8601String,
-            item_metadata: metadataJson
-        )
-
-        try await client.database
-            .from("user_favorites")
-            .insert(favorite)
-            .execute()
-    }
-    
-    func addFavoriteArtist(_ artist: String) async throws {
-        let userId = try await client.auth.session.user.id
-        
-        let favorite = UserFavorite(
-            id: UUID().uuidString,
-            userId: userId.uuidString,
-            itemType: "artist",
-            itemId: artist,
-            displayOrder: 0,
-            createdAt: Date(),
-            itemMetadata: nil,
-            title: nil,
-            artist: nil,
-            album: nil
-        )
-        
-        try await client.database
-            .from("user_favorites")
-            .insert(favorite)
-            .execute()
-    }
-    
-    func removeFavoriteSong(_ song: Song) async throws {
-        let userId = try await client.auth.session.user.id
-        try await client.database
-            .from("user_favorites")
-            .delete()
-            .eq("user_id", value: userId.uuidString)
-            .eq("item_type", value: "song")
-            .eq("item_id", value: song.id.uuidString)
-            .execute()
-    }
-    
-    func removeFavoriteAlbum(_ album: Album) async throws {
-        let userId = try await client.auth.session.user.id
-        
-        // Find the favorite by matching album data
-        let albumData: [String: Any] = [
-            "title": album.title,
-            "artist": album.artist,
-            "artworkUrl": album.artworkUrl
-        ]
-        
-        guard let jsonData = try? JSONSerialization.data(withJSONObject: albumData),
-              let jsonString = String(data: jsonData, encoding: .utf8) else {
-            throw NSError(domain: "SupabaseService", code: 400, userInfo: [NSLocalizedDescriptionKey: "Failed to serialize album data"])
-        }
-        
-        try await client.database
-            .from("user_favorites")
-            .delete()
-            .eq("user_id", value: userId.uuidString)
-            .eq("item_type", value: "album")
-            .eq("item_id", value: jsonString)
-            .execute()
-    }
-    
-    func removeFavoriteArtist(_ artist: String) async throws {
-        let userId = try await client.auth.session.user.id
-        try await client.database
-            .from("user_favorites")
-            .delete()
-            .eq("user_id", value: userId.uuidString)
-            .eq("item_type", value: "artist")
-            .eq("item_id", value: artist)
-            .execute()
-    }
-    
-    func uploadProfileImage(_ image: UIImage) async throws -> String {
-        guard let imageData = image.jpegData(compressionQuality: 0.8) else {
-            throw NSError(domain: "SupabaseService", code: 400, userInfo: [NSLocalizedDescriptionKey: "Failed to convert image to data"])
-        }
-        
-        let fileName = "\(UUID().uuidString).jpg"
-        let path = "profile_images/\(fileName)"
-        
-        try await client.storage
-            .from("profile-images")
-            .upload(
-                path: path,
-                file: imageData,
-                options: FileOptions(contentType: "image/jpeg")
-            )
-        
-        let url = try client.storage
-            .from("profile-images")
-            .getPublicURL(path: path)
-        
-        return url.absoluteString
-    }
-    
-    // MARK: - Profile Operations
-    
-    func fetchProfile(userId: String) async throws -> Profile {
-        guard let accessToken = await SpotifyAuthService.shared.getAccessToken() else {
-            throw AuthError.notAuthenticated
-        }
-        
-        let response: [Profile] = try await client
-            .from("profiles")
-            .select()
-            .eq("id", value: userId)
-            .execute()
-            .value
-        
-        guard let profile = response.first else {
-            throw AuthError.profileNotFound
-        }
-        
-        return profile
-    }
-    
-    func updateProfile(_ profile: Profile) async throws {
-        // If profile.id is String, use it directly. If UUID, use .uuidString
-        let idString: String
-        if let uuid = profile.id as? UUID {
-            idString = uuid.uuidString
-        } else {
-            idString = String(describing: profile.id)
-        }
-        // Use a struct for update to conform to Encodable
-        struct ProfileUpdate: Encodable {
-            let id: String
-            let username: String?
-            let display_name: String?
-            let bio: String?
-            let avatar_url: String?
-            let favorite_genre: String?
-            let favorite_artist: String?
-            let favorite_album: String?
-            let favorite_song: String?
-        }
-        let profileData = ProfileUpdate(
-            id: idString,
-            username: profile.username,
-            display_name: profile.displayName,
-            bio: profile.bio,
-            avatar_url: profile.avatarURL,
-            favorite_genre: profile.favoriteGenre,
-            favorite_artist: profile.favoriteArtist,
-            favorite_album: profile.favoriteAlbum,
-            favorite_song: profile.favoriteSong
-        )
-        do {
-            let response: [Profile] = try await client.database
-                .from("profiles")
-                .update(profileData)
-                .eq("id", value: idString)
-                .execute()
-                .value
-        }
     }
     
     // MARK: - Platform Connection Operations
@@ -1055,48 +470,6 @@ class SupabaseService {
             .update(connection)
             .eq("id", value: connection.id)
             .execute()
-    }
-    
-    // MARK: - Favorites Operations
-    
-    func addFavorite(userId: UUID, itemType: String, itemId: UUID) async throws {
-        let favorite = UserFavorite(
-            id: UUID().uuidString,
-            userId: userId.uuidString,
-            itemType: itemType,
-            itemId: itemId.uuidString,
-            displayOrder: 0,
-            createdAt: Date(),
-            itemMetadata: nil,
-            title: nil,
-            artist: nil,
-            album: nil
-        )
-        try await client.database
-            .from("user_favorites")
-            .insert(favorite)
-            .execute()
-    }
-    
-    func removeFavorite(userId: UUID, itemType: String, itemId: UUID) async throws {
-        try await client.database
-            .from("user_favorites")
-            .delete()
-            .eq("user_id", value: userId.uuidString)
-            .eq("item_type", value: itemType)
-            .eq("item_id", value: itemId.uuidString)
-            .execute()
-    }
-    
-    func fetchFavorites(userId: UUID, itemType: String) async throws -> [UserFavorite] {
-        return try await client.database
-            .from("user_favorites")
-            .select()
-            .eq("user_id", value: userId.uuidString)
-            .eq("item_type", value: itemType)
-            .order("display_order", ascending: true)
-            .execute()
-            .value
     }
     
     // MARK: - Listening History Operations
@@ -1137,9 +510,10 @@ class SupabaseService {
         let avatar_url: String?
         let website_links: [String]
     }
-
+    
     func updateUserProfileWithLinks(bio: String, avatarUrl: String?, websiteLinks: [String]) async throws {
-        let userIdString = try await client.auth.session.user.id
+        let session = try await client.auth.session
+        let userIdString = session.user.id
         let updateStruct = UserProfileUpdate(bio: bio, avatar_url: avatarUrl, website_links: websiteLinks)
         let query = try client.database
             .from("profiles")
@@ -1148,53 +522,14 @@ class SupabaseService {
         try await query.execute()
     }
     
-    // Fetch comments for a profile
-    func fetchProfileComments(profileId: UUID) async throws -> [ProfileComment] {
-        let query = client.database
-            .from("profile_comments")
-            .select("*")
-            .eq("profile_id", value: profileId.uuidString)
-            .order("created_at", ascending: false)
-        return try await query.execute().value
-    }
-
-    // Add a comment to a profile
-    struct ProfileCommentInsert: Encodable {
-        let profile_id: String
-        let author_id: String
-        let content: String
-    }
-
-    func addProfileComment(profileId: UUID, content: String) async throws {
-        let authorId = try await client.auth.session.user.id
-        let comment = ProfileCommentInsert(
-            profile_id: profileId.uuidString,
-            author_id: authorId.uuidString,
-            content: content
-        )
-        try await client.database
-            .from("profile_comments")
-            .insert(comment)
-            .execute()
-    }
-
-    // Delete a comment (if current user is the author)
-    func deleteProfileComment(commentId: UUID) async throws {
-        try await client.database
-            .from("profile_comments")
-            .delete()
-            .eq("id", value: commentId.uuidString)
-            .execute()
-    }
-
     struct FavoriteArtistInsert: Encodable {
         let user_id: String
         let artist: String
     }
-
+    
     // Fetch the user's primary music platform
     func getPrimaryMusicPlatform() async throws -> MusicPlatform? {
-        let user = try await fetchCurrentUserProfileAsync()
+        let user = try await ProfileService.shared.fetchCurrentUserProfileAsync()
         guard let platformID = user.provider else { return nil }
         let url = URL(string: "\(supabaseUrl)/rest/v1/music_platforms?id=eq.\(platformID)")!
         var request = URLRequest(url: url)
@@ -1204,7 +539,7 @@ class SupabaseService {
         let platforms = try JSONDecoder().decode([MusicPlatform].self, from: data)
         return platforms.first
     }
-
+    
     // Search users by username or display name
     func searchUsers(query: String) async throws -> [User] {
         guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
@@ -1216,7 +551,7 @@ class SupabaseService {
         let (data, _) = try await URLSession.shared.data(for: request)
         return try JSONDecoder().decode([User].self, from: data)
     }
-
+    
     // Send a friend request to another user
     func sendFriendRequest(to userId: UUID) async throws {
         let currentUserId = try await client.auth.session.user.id
@@ -1237,7 +572,7 @@ class SupabaseService {
             throw NSError(domain: "SupabaseService", code: 500, userInfo: [NSLocalizedDescriptionKey: "Failed to send friend request"])
         }
     }
-
+    
     // Get friend status for a user: 'friends', 'requested', or 'none'
     func getFriendStatus(for userId: UUID) async throws -> String {
         let currentUserId = try await client.auth.session.user.id
@@ -1260,7 +595,7 @@ class SupabaseService {
         }
         return "none"
     }
-
+    
     // Create a new profile in the database
     func createProfile(_ profile: Profile) async throws {
         let encoder = JSONEncoder()
@@ -1278,15 +613,16 @@ class SupabaseService {
             throw NSError(domain: "SupabaseService", code: 500, userInfo: [NSLocalizedDescriptionKey: "Failed to create profile"])
         }
     }
-
+    
     // Helper to get the current authenticated user's UUID
     func getCurrentUserId() async throws -> UUID {
-        guard let userId = try await client.auth.session.user.id as? UUID else {
+        let userIdValue = try await client.auth.session.user.id
+        guard let userId = UUID(uuidString: "\(userIdValue)") else {
             throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
         }
         return userId
     }
-
+    
     func testProfileFetch() async throws {
         guard let accessToken = await SpotifyAuthService.shared.getAccessToken() else {
             throw AuthError.notAuthenticated
@@ -1300,7 +636,7 @@ class SupabaseService {
         
         // Test successful
     }
-
+    
     // Check if a username is already taken
     func isUsernameTaken(_ username: String) async throws -> Bool {
         let url = URL(string: "\(supabaseUrl)/rest/v1/profiles?username=eq.\(username)")!
@@ -1311,9 +647,9 @@ class SupabaseService {
         let profiles = try JSONDecoder().decode([Profile].self, from: data)
         return !profiles.isEmpty
     }
-
+    
     // MARK: - Listening Stats
-
+    
     // Fetch top songs for a user since a given date
     func getTopSongs(userId: String, since: Date? = nil, limit: Int = 10) async throws -> [SongWithPlays] {
         let url = URL(string: "\(supabaseUrl)/rest/v1/rpc/get_top_songs")!
@@ -1339,7 +675,7 @@ class SupabaseService {
         let rows = try JSONDecoder().decode([SongWithPlays].self, from: data)
         return rows
     }
-
+    
     // Fetch top albums for a user since a given date
     func getTopAlbums(userId: String, since: Date? = nil, limit: Int = 10) async throws -> [AlbumWithPlays] {
         let url = URL(string: "\(supabaseUrl)/rest/v1/rpc/get_top_albums")!
@@ -1365,7 +701,7 @@ class SupabaseService {
         let rows = try JSONDecoder().decode([AlbumWithPlays].self, from: data)
         return rows
     }
-
+    
     // Fetch top artists for a user since a given date
     func getTopArtists(userId: String, since: Date? = nil, limit: Int = 10) async throws -> [ArtistWithPlays] {
         let url = URL(string: "\(supabaseUrl)/rest/v1/rpc/get_top_artists")!
@@ -1391,7 +727,7 @@ class SupabaseService {
         let rows = try JSONDecoder().decode([ArtistWithPlays].self, from: data)
         return rows
     }
-
+    
     /// Checks if a listening history entry exists for a given user, song, and timestamp
     func listeningHistoryExists(userId: String, songId: UUID, timestamp: Date) async throws -> Bool {
         let isoFormatter = ISO8601DateFormatter()
@@ -1405,7 +741,7 @@ class SupabaseService {
             .execute()
         return !((response.value as? [[String: Any]])?.isEmpty ?? true)
     }
-
+    
     /// Checks if a listening history entry exists for a given external_reference
     func listeningHistoryExternalReferenceExists(externalReference: String) async throws -> Bool {
         let response = try await client.database
@@ -1447,9 +783,9 @@ class SupabaseService {
         decoder.dateDecodingStrategy = .iso8601
         return try decoder.decode([ListeningHistory].self, from: jsonData)
     }
-
+    
     // Fetch all friends for the current user (accepted status)
-    func fetchFriendsAsync() async throws -> [User] {
+    func fetchFriendsAsync() async throws -> [Profile] {
         let currentUserId = try await client.auth.session.user.id
         let url = URL(string: "\(supabaseUrl)/rest/v1/friends?or=(user_id.eq.\(currentUserId.uuidString),friend_id.eq.\(currentUserId.uuidString))&status=eq.accepted")!
         var request = URLRequest(url: url)
@@ -1474,19 +810,20 @@ class SupabaseService {
         profilesRequest.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
         profilesRequest.addValue(supabaseKey, forHTTPHeaderField: "apikey")
         let (profilesData, _) = try await URLSession.shared.data(for: profilesRequest)
-        return try JSONDecoder().decode([User].self, from: profilesData)
+        return try JSONDecoder().decode([Profile].self, from: profilesData)
     }
-
-    // MARK: - Profile Comments
     
-    struct ProfileComment: Identifiable, Codable, Hashable {
-        let id: UUID
-        let profileId: UUID
-        let authorId: UUID
-        let content: String
-        let createdAt: Date
+    // MARK: - Platform Connections
+    
+    func fetchPlatformConnections() async throws -> [PlatformConnection] {
+        let userIdString = try await client.auth.session.user.id
+        let query = client.database
+            .from("platform_connections")
+            .select("*, music_platforms(*)")
+            .eq("user_id", value: userIdString)
+        return try await query.execute().value
     }
-
+    
     func getPlatformConnections() async throws -> [PlatformConnection] {
         let userIdString = try await client.auth.session.user.id
         let query = client.database
@@ -1495,32 +832,9 @@ class SupabaseService {
             .eq("user_id", value: userIdString)
         return try await query.execute().value
     }
-
-    // MARK: - Friends and Social
-    
-    func fetchFriends() -> AnyPublisher<[User], Error> {
-        // TODO: Implement this once the correct session type is known
-        guard AuthService.shared.session != nil else {
-            return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
-                .eraseToAnyPublisher()
-        }
-        
-        let url = URL(string: "\(supabaseUrl)/rest/v1/rpc/get_friends")!
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
-        request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
-        
-        let body: [String: Any] = ["user_id": "TODO_USER_ID"]
-        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        
-        return URLSession.shared.dataTaskPublisher(for: request)
-            .map(\.data)
-            .decode(type: [User].self, decoder: JSONDecoder())
-            .eraseToAnyPublisher()
-    }
 }
+
+// MARK: - Supporting Data Structures
 
 struct FavoriteSongRecord: Codable {
     let id: String
@@ -1555,7 +869,7 @@ struct SongMonthlyStat: Decodable, Identifiable {
     let albumArtUrl: String
     let month: String // ISO8601 string
     let playCount: Int
-
+    
     enum CodingKeys: String, CodingKey {
         case userId = "user_id"
         case username
@@ -1566,16 +880,6 @@ struct SongMonthlyStat: Decodable, Identifiable {
         case albumArtUrl = "album_art_url"
         case month
         case playCount = "play_count"
-    }
-}
-
-extension SupabaseService {
-    func fetchUserSongStatsByMonth(userId: String) async throws -> [SongMonthlyStat] {
-        let response = try await client
-            .rpc("get_user_song_stats_by_month", params: ["user_id": userId])
-            .execute()
-        let data = try JSONSerialization.data(withJSONObject: response.value as Any)
-        return try JSONDecoder().decode([SongMonthlyStat].self, from: data)
     }
 }
 
@@ -1594,8 +898,20 @@ enum DatabaseError: Error {
     case updateFailed(String)
 }
 
-extension Date {
-    var iso8601String: String {
-        ISO8601DateFormatter().string(from: self)
+// MARK: - Extensions
+
+extension SupabaseService {
+    func fetchUserSongStatsByMonth(userId: String) async throws -> [SongMonthlyStat] {
+        let response = try await client
+            .rpc("get_user_song_stats_by_month", params: ["user_id": userId])
+            .execute()
+        let data = try JSONSerialization.data(withJSONObject: response.value as Any)
+        return try JSONDecoder().decode([SongMonthlyStat].self, from: data)
     }
+}
+
+extension Date {
+var iso8601String: String {
+    ISO8601DateFormatter().string(from: self)
+}
 }

@@ -11,7 +11,7 @@ struct ListeningHistory: Identifiable, Codable {
     let source: String
     let externalReference: String?
     // Relationships (optional)
-    var user: User?
+    var user: Profile?
     var song: Song?
     var platform: MusicPlatform?
     

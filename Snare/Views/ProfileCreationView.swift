@@ -126,7 +126,11 @@ struct ProfileCreationView: View {
                             .font(.callout)
                             .multilineTextAlignment(.center)
                 }
-                Button(action: saveProfile) {
+                Button(action: {
+                    Task {
+                        await saveProfile()
+                    }
+                }) {
                     if isSaving {
                         ProgressView()
                     } else {
@@ -166,7 +170,7 @@ struct ProfileCreationView: View {
         isUsernameUnique = true
         Task {
             do {
-                let exists = try await SupabaseService.shared.isUsernameTaken(trimmed)
+                let exists = try await ProfileService.shared.isUsernameTaken(trimmed)
                 await MainActor.run {
                     isUsernameUnique = !exists
                     isCheckingUsername = false
@@ -180,7 +184,7 @@ struct ProfileCreationView: View {
         }
     }
 
-    private func saveProfile() {
+    private func saveProfile() async {
         isSaving = true
         error = nil
         guard isUsernameValid(username) else {
@@ -188,33 +192,40 @@ struct ProfileCreationView: View {
             isSaving = false
             return
         }
-        Task {
-            do {
-                var avatarUrlToSave: String? = avatarUrl
-                if let image = profileImage {
-                    do {
-                        avatarUrlToSave = try await SupabaseService.shared.uploadProfileImage(image)
-                    } catch {
-                        // Handle upload error silently
-                    }
-                }
-                let cleanedLinks = websiteLinks.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-                try await SupabaseService.shared.updateUserProfileWithLinks(
-                    bio: bio,
-                    avatarUrl: avatarUrlToSave,
-                    websiteLinks: cleanedLinks
-                )
-                await MainActor.run {
-                    authViewModel.authState = .complete
-                }
-            } catch {
-                await MainActor.run {
-                    self.error = error.localizedDescription
-                }
+        do {
+            var avatarUrlToSave: String? = avatarUrl
+            if let image = profileImage {
+                avatarUrlToSave = try? await ProfileService.shared.uploadProfileImage(image)
             }
+
+            let newProfile = Profile(
+                id: "", // The service should handle the ID from the authenticated user
+                username: username,
+                display_name: displayName,
+                avatar_url: avatarUrlToSave,
+                bio: bio,
+                created_at: nil,
+                theme_preference: nil,
+                notification_settings: nil,
+                privacy_settings: nil,
+                website_links: websiteLinks.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty },
+                name: displayName,
+                photo_url: avatarUrlToSave,
+                provider: nil,
+                password: nil
+            )
+            
+            try await ProfileService.shared.createProfile(newProfile)
+            
+            // Call the async method directly since we're already in an async context
+            await authViewModel.didCreateProfile()
+        } catch {
             await MainActor.run {
-                isSaving = false
+                self.error = error.localizedDescription
             }
+        }
+        await MainActor.run {
+            isSaving = false
         }
     }
 } 
