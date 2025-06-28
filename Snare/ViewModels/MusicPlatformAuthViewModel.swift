@@ -36,16 +36,10 @@ class MusicPlatformAuthViewModel: ObservableObject {
     func connectAppleMusic() {
         Task { [weak self] in
             guard let self = self else { return }
-            do {
-                try await self.appleMusicService.requestAuthorization()
-                let status = await self.appleMusicService.getCurrentAuthStatus()
-                self.isAppleMusicAuthorized = status == .authorized
-                if status != .authorized {
-                    self.error = "Apple Music authorization failed. Please check your settings and try again."
-                }
-            } catch {
-                self.error = "Apple Music authorization failed: \(error.localizedDescription)"
-                self.isAppleMusicAuthorized = false
+            let status = await self.appleMusicService.requestAuthorization()
+            self.isAppleMusicAuthorized = status == .authorized
+            if status != .authorized {
+                self.error = "Apple Music authorization failed. Please check your settings and try again."
             }
         }
     }
@@ -85,19 +79,14 @@ class MusicPlatformAuthViewModel: ObservableObject {
     
     // New: Async OAuth sign-in for Apple Music
     func signInWithAppleMusic() async throws {
-        do {
-            try await appleMusicService.requestAuthorization()
-            let status = await appleMusicService.getCurrentAuthStatus()
+        let status = await appleMusicService.requestAuthorization()
+        await MainActor.run {
+            self.isAppleMusicAuthorized = status == .authorized
+        }
+        if status != .authorized {
+            let error = NSError(domain: "MusicPlatformAuth", code: 401, userInfo: [NSLocalizedDescriptionKey: "Apple Music authorization failed. Please check your settings and try again."])
             await MainActor.run {
-                self.isAppleMusicAuthorized = status == .authorized
-            }
-            if status != .authorized {
-                throw NSError(domain: "MusicPlatformAuth", code: 401, userInfo: [NSLocalizedDescriptionKey: "Apple Music authorization failed. Please check your settings and try again."])
-            }
-        } catch {
-            await MainActor.run {
-                self.isAppleMusicAuthorized = false
-                self.error = "Apple Music authorization failed: \(error.localizedDescription)"
+                self.error = error.localizedDescription
             }
             throw error
         }
@@ -114,19 +103,11 @@ class MusicPlatformAuthViewModel: ObservableObject {
     
     // Async version for Swift Concurrency
     func connectAppleMusicAsync() async {
-        do {
-            try await self.appleMusicService.requestAuthorization()
-            let status = await self.appleMusicService.getCurrentAuthStatus()
-            await MainActor.run {
-                self.isAppleMusicAuthorized = status == .authorized
-                if status != .authorized {
-                    self.error = "Apple Music authorization failed. Please check your settings and try again."
-                }
-            }
-        } catch {
-            await MainActor.run {
-                self.error = "Apple Music authorization failed: \(error.localizedDescription)"
-                self.isAppleMusicAuthorized = false
+        let status = await self.appleMusicService.requestAuthorization()
+        await MainActor.run {
+            self.isAppleMusicAuthorized = status == .authorized
+            if status != .authorized {
+                self.error = "Apple Music authorization failed. Please check your settings and try again."
             }
         }
     }

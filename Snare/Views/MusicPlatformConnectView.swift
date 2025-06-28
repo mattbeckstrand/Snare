@@ -58,7 +58,7 @@ struct MusicPlatformConnectView: View {
                     Button(action: {
                         isSyncing = true
                         syncResult = nil
-                        connectAppleMusic()
+                        viewModel.connectAppleMusic()
                     }) {
                         HStack {
                             Image(systemName: "applelogo")
@@ -83,20 +83,31 @@ struct MusicPlatformConnectView: View {
                         .progressViewStyle(CircularProgressViewStyle(tint: .black))
                         .padding()
                 }
-                if let error = viewModel.error {
+                if let error = viewModel.error, !error.isEmpty {
                     Text(error)
                         .foregroundColor(.red)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal)
+                        .onAppear {
+                            isSyncing = false
+                        }
                 }
                 Spacer()
+            }
+        }
+        .onReceive(viewModel.$isAppleMusicAuthorized) { isAuthorized in
+            if isAuthorized {
+                isSyncing = false
+                Task {
+                    await authViewModel.setProviderAndContinue("apple_music")
+                    await authViewModel.didConnectPlatform()
+                }
             }
         }
         .onReceive(viewModel.$isSpotifyAuthorized) { isAuthorized in
             if isAuthorized {
                 isSyncing = false
                 Task {
-                    // After Spotify is authorized, set provider and advance onboarding
                     await authViewModel.setProviderAndContinue("spotify")
                     await authViewModel.didConnectPlatform()
                 }
@@ -106,16 +117,7 @@ struct MusicPlatformConnectView: View {
     
     private func connectAppleMusic() {
         Task {
-            do {
-                let status = await AppleMusicAuthService.shared.requestAuthorization()
-                if status == .authorized {
-                    await MainActor.run {
-                        authViewModel.setProviderAndContinue("apple_music")
-                    }
-                }
-            } catch {
-                // Handle authorization error silently
-            }
+            await viewModel.connectAppleMusicAsync()
         }
     }
     
