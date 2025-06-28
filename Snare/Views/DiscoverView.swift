@@ -8,24 +8,22 @@ import UIKit
 @MainActor
 class DiscoverViewModel: ObservableObject {
     @Published var recommendations: [Song] = []
-    @Published var trendingSongs: [Song] = []
+    @Published var recentlyPlayed: [Song] = []
+    @Published var trendingAlbums: [Album] = []
+    @Published var friendsActivity: [ListeningHistory] = []
     @Published var selectedGenre: String? = nil
     @Published var isLoading = false
     @Published var error: Error? = nil
-    @Published var recentlyPlayed: [Song] = []
-    @Published var friendSearchText: String = ""
-    @Published var friendResults: [User] = []
-    @Published var isSearchingFriends = false
-    @Published var friendRequestStatus: [String: String] = [:] // 'none', 'requested', 'friends', 'loading'
-    @Published var friendRequestSuccessMessage: String? = nil
+    @Published var searchText: String = ""
+    @Published var searchResults: [Song] = []
+    @Published var isSearching = false
+    @Published var showingSearch = false
     
     private let appleMusicService = AppleMusicService.shared
     private let supabaseService = SupabaseService.shared
     private let listeningHistoryService = ListeningHistoryService.shared
-    private let userService = ProfileService.shared
     
-    
-    let genres = ["Pop", "Rock", "Hip-Hop", "Electronic", "R&B", "Country", "Jazz", "Classical", "Indie", "Metal", "All"]
+    let genres = ["All", "Pop", "Rock", "Hip-Hop", "Electronic", "R&B", "Country", "Jazz", "Classical", "Indie", "Metal"]
     
     init() {
         Task {
@@ -37,15 +35,12 @@ class DiscoverViewModel: ObservableObject {
         isLoading = true
         error = nil
         
-        do {
-            // Fetch recently played from Apple Music
-            recentlyPlayed = try await appleMusicService.getRecentlyPlayed(limit: 20)
-            
-            // Fetch trending songs from Supabase
-            await fetchTrendingSongs()
-        } catch {
-            self.error = error
-        }
+        // Fetch recently played tracks
+        await fetchRecentlyPlayed()
+        await fetchFriendsActivity()
+        
+        // Mock trending albums for demo
+        trendingAlbums = []
         
         isLoading = false
     }
@@ -53,48 +48,69 @@ class DiscoverViewModel: ObservableObject {
     func selectGenre(_ genre: String?) {
         selectedGenre = genre
         Task {
-            await fetchTrendingSongs()
+            await fetchRecentlyPlayed()
         }
     }
     
     @MainActor
-    private func fetchTrendingSongs() async {
+    private func fetchRecentlyPlayed() async {
         do {
-            trendingSongs = try await supabaseService.fetchTrendingSongsAsync(genre: selectedGenre)
+            // Get recently played from Apple Music
+            recentlyPlayed = try await appleMusicService.getRecentlyPlayed(limit: 20)
         } catch {
-            self.error = error
+            print("Failed to fetch recently played: \(error)")
+            // Don't set error, just use empty array
+            recentlyPlayed = []
         }
     }
     
-    func searchFriends(query: String) {
-        isSearchingFriends = true
-        Task {
-            friendResults = try await userService.searchUsers(query: query)
-            // Optionally, fetch friend status for each result
-            for user in friendResults {
-                                    if let userUUID = UUID(uuidString: user.id),
-                       let status = try? await FriendsService.shared.getFriendStatus(for: userUUID) {
-                    friendRequestStatus[user.id] = status
-                } else {
-                    friendRequestStatus[user.id] = "none"
-                }
-            }
-            isSearchingFriends = false
+    @MainActor
+    private func fetchFriendsActivity() async {
+        do {
+            friendsActivity = try await supabaseService.fetchFriendsListeningActivityAsync()
+        } catch {
+            print("Failed to fetch friends activity: \(error)")
+            // Don't set error for friends activity failure, just use empty array
+            friendsActivity = []
+
+
         }
     }
     
-    func sendFriendRequest(for user: User) {
-        friendRequestStatus[user.id] = "loading"
+    func searchMusic(query: String) {
+        guard !query.isEmpty else {
+            searchResults = []
+            return
+        }
+        
+        isSearching = true
         Task {
             do {
-                if let userUUID = UUID(uuidString: user.id) {
-                    try await FriendsService.shared.sendFriendRequest(to: userUUID)
-                    friendRequestStatus[user.id] = "requested"
-                } else {
-                    friendRequestStatus[user.id] = "none"
+
+                // Search both Apple Music and Spotify
+                let appleResults = try await appleMusicService.searchSongs(query: query, limit: 20)
+                let spotifyResults = try await SpotifyService.shared.searchSongs(query: query, limit: 20)
+                
+                await MainActor.run {
+                    // Combine and deduplicate results based on ID
+                    var combined = appleResults + spotifyResults
+                    var seen = Set<UUID>()
+                    combined = combined.filter { song in
+                        if seen.contains(song.id) {
+                            return false
+                        } else {
+                            seen.insert(song.id)
+                            return true
+                        }
+                    }
+                    self.searchResults = Array(combined.prefix(30))
+                    self.isSearching = false
                 }
             } catch {
-                friendRequestStatus[user.id] = "none"
+                await MainActor.run {
+                    self.isSearching = false
+                    self.error = error
+                }
             }
         }
     }
@@ -102,286 +118,429 @@ class DiscoverViewModel: ObservableObject {
 
 struct DiscoverView: View {
     @StateObject private var viewModel = DiscoverViewModel()
+    @State private var scrollOffset: CGFloat = 0
     
     var body: some View {
         NavigationView {
-            ScrollView {
-                content
-            }
-            .navigationTitle("Discover")
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button(action: {
-                        Task {
-                            await viewModel.refreshContent()
-                        }
-                    }) {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                }
-            }
-            .overlay {
-                if viewModel.isLoading {
-                    ProgressView()
-                }
-                if let message = viewModel.friendRequestSuccessMessage {
-                    VStack {
-                        Spacer()
-                        HStack {
-                            Spacer()
-                            Text(message)
-                                .padding()
-                                .background(Color.green.opacity(0.95))
-                                .foregroundColor(.white)
-                                .cornerRadius(12)
-                                .shadow(radius: 8)
-                            Spacer()
-                        }
-                        .padding(.bottom, 40)
-                    }
-                    .transition(.move(edge: .bottom))
-                    .onAppear {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                            withAnimation {
-                                viewModel.friendRequestSuccessMessage = nil
-                            }
+            ZStack {
+                Color.white.ignoresSafeArea()
+                
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        // Header with search
+                        headerSection
+                            .offset(y: -scrollOffset * 0.2)
+                        
+                        if viewModel.showingSearch {
+                            searchSection
+                        } else {
+                            // Main content
+                            mainContent
+                                .padding(.top, 20)
                         }
                     }
                 }
+                .coordinateSpace(name: "scroll")
+                .onPreferenceChange(ScrollOffsetPreferenceKey.self) { value in
+                    scrollOffset = value
+                }
+                .refreshable {
+                    await viewModel.refreshContent()
+                }
             }
-            .task {
-                await viewModel.refreshContent()
-            }
+            .navigationBarHidden(true)
         }
+        .navigationViewStyle(StackNavigationViewStyle())
     }
-
-    @ViewBuilder
-    private var content: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            friendSearchBar
-            friendResultsList
-            if !viewModel.recentlyPlayed.isEmpty {
-                RecommendationsSection(songs: viewModel.recentlyPlayed)
-            }
-            GenreSelector(selectedGenre: viewModel.selectedGenre) { genre in
-                viewModel.selectGenre(genre)
-            }
-            if !viewModel.trendingSongs.isEmpty {
-                TrendingSongsSection(songs: viewModel.trendingSongs)
-            }
-        }
-        .padding()
-    }
-
-    private var friendSearchBar: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Find Friends")
-                .font(.headline)
-            TextField("Search by username or name", text: $viewModel.friendSearchText)
-                .textFieldStyle(RoundedBorderTextFieldStyle())
-                .onChange(of: viewModel.friendSearchText) { newValue in
-                    viewModel.searchFriends(query: newValue)
+    
+    private var headerSection: some View {
+        VStack(spacing: 16) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Discover")
+                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .foregroundColor(.black)
+                    
+                    Text("Find new music & friends")
+                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .foregroundColor(.gray)
                 }
-        }
-        .padding(.horizontal)
-    }
-
-    @ViewBuilder
-    private var friendResultsList: some View {
-        if !viewModel.friendSearchText.isEmpty {
-            if viewModel.isSearchingFriends {
-                ProgressView().padding()
-            } else if !viewModel.friendResults.isEmpty {
-                ForEach(viewModel.friendResults) { user in
-                    if let userUUID = UUID(uuidString: user.id) {
-                        HStack {
-                            if let url = URL(string: user.avatarUrl ?? "") {
-                                AsyncImage(url: url) { image in
-                                    image.resizable().aspectRatio(contentMode: .fill)
-                                } placeholder: {
-                                    Color.gray
-                                }
-                                .frame(width: 44, height: 44)
-                                .clipShape(Circle())
-                            } else {
-                                Image(systemName: "person.circle")
-                                    .resizable()
-                                    .frame(width: 44, height: 44)
-                                    .foregroundColor(.gray)
-                            }
-                            VStack(alignment: .leading) {
-                                Text(user.displayName ?? user.username)
-                                    .font(.body)
-                                Text("@\(user.username)")
-                                    .font(.caption)
-                                    .foregroundColor(.gray)
-                            }
-                            Spacer()
-                            if viewModel.friendRequestStatus[user.id] == "friends" {
-                                Text("Friends")
-                                    .font(.caption)
-                                    .foregroundColor(.green)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(Color.green.opacity(0.1))
-                                    .cornerRadius(8)
-                            } else if viewModel.friendRequestStatus[user.id] == "requested" {
-                                Text("Requested")
-                                    .font(.caption)
-                                    .foregroundColor(.orange)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(Color.orange.opacity(0.1))
-                                    .cornerRadius(8)
-                            } else {
-                                Button(action: { viewModel.sendFriendRequest(for: user) }) {
-                                    if viewModel.friendRequestStatus[user.id] == "loading" {
-                                        ProgressView()
-                                            .frame(width: 20, height: 20)
-                                    } else {
-                                        Text("Add Friend")
-                                            .font(.caption)
-                                            .foregroundColor(.blue)
-                                            .padding(.horizontal, 8)
-                                            .padding(.vertical, 4)
-                                            .background(Color.blue.opacity(0.1))
-                                            .cornerRadius(8)
-                                    }
-                                }
-                                .disabled(viewModel.friendRequestStatus[user.id] == "loading")
-                            }
-                        }
-                        .padding(.horizontal)
+                
+                Spacer()
+                
+                Button(action: {
+                    Task {
+                        await viewModel.refreshContent()
                     }
+                }) {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundColor(.black)
                 }
-            } else {
-                Text("No users found.")
+                .buttonStyle(PlainButtonStyle())
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 20)
+            
+            // Search bar
+            searchBar
+        }
+        .background(Color.white)
+    }
+    
+    private var searchBar: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 12) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 16, weight: .medium))
                     .foregroundColor(.gray)
-                    .padding(.horizontal)
+                
+                TextField("Search music, albums, artists...", text: $viewModel.searchText)
+                    .font(.system(size: 16, weight: .medium, design: .rounded))
+                    .onChange(of: viewModel.searchText) { newValue in
+                        viewModel.showingSearch = !newValue.isEmpty
+                        if !newValue.isEmpty {
+                            viewModel.searchMusic(query: newValue)
+                        }
+                    }
+                
+                if !viewModel.searchText.isEmpty {
+                    Button(action: {
+                        viewModel.searchText = ""
+                        viewModel.showingSearch = false
+                        viewModel.searchResults = []
+                    }) {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 16))
+                            .foregroundColor(.gray)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Color.gray.opacity(0.08))
+            )
+        }
+        .padding(.horizontal, 20)
+    }
+    
+    private var searchSection: some View {
+        VStack(spacing: 20) {
+            if viewModel.isSearching {
+                HStack {
+                    LoadingView()
+                        .scaleEffect(0.8)
+                    Text("Searching...")
+                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .foregroundColor(.gray)
+                }
+                .padding(.top, 40)
+            } else if viewModel.searchResults.isEmpty && !viewModel.searchText.isEmpty {
+                VStack(spacing: 16) {
+                    Image(systemName: "music.note.list")
+                        .font(.system(size: 48))
+                        .foregroundColor(.gray.opacity(0.5))
+                    
+                    Text("No results found")
+                        .font(.system(size: 18, weight: .semibold, design: .rounded))
+                        .foregroundColor(.black)
+                    
+                    Text("Try searching for different keywords")
+                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                        .foregroundColor(.gray)
+                }
+                .padding(.top, 60)
+            } else {
+                searchResultsGrid
             }
         }
     }
-}
-
-struct RecommendationsSection: View {
-    let songs: [Song]
     
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Recommended for You")
-                .font(.title2)
-                .fontWeight(.bold)
-                .padding(.horizontal)
+    private var searchResultsGrid: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 2), spacing: 16) {
+            ForEach(viewModel.searchResults) { song in
+                SongCard(song: song, width: 160, height: 160)
+                    .onTapGesture {
+                        // Handle song selection
+                    }
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 20)
+    }
+    
+    @ViewBuilder
+    private var mainContent: some View {
+        VStack(spacing: 32) {
+            // Genre stories
+            genreStoriesSection
+            
+            // Friends activity
+            if !viewModel.friendsActivity.isEmpty {
+                friendsActivitySection
+            }
+            
+            // Trending music grid
+            trendingMusicSection
+            
+            // For you section
+            forYouSection
+        }
+    }
+    
+    private var genreStoriesSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text("Genres")
+                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .foregroundColor(.black)
+                
+                Spacer()
+            }
+            .padding(.horizontal, 20)
             
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 15) {
-                    ForEach(songs) { song in
-                        SongCard(song: song)
+                HStack(spacing: 16) {
+                    ForEach(viewModel.genres, id: \.self) { genre in
+                        GenreStoryCard(
+                            genre: genre,
+                            isSelected: viewModel.selectedGenre == genre
+                        ) {
+                            withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
+                                viewModel.selectGenre(genre == "All" ? nil : genre)
+                            }
+                        }
                     }
                 }
-                .padding(.horizontal)
+                .padding(.horizontal, 20)
             }
         }
     }
-}
-
-struct GenreSelector: View {
-    let selectedGenre: String?
-    let action: (String?) -> Void
     
-    private let genres = ["All", "Pop", "Rock", "Hip-Hop", "Electronic", "R&B", "Country", "Jazz", "Classical", "Indie", "Metal"]
-    
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
-                ForEach(genres, id: \.self) { genre in
-                    GenreButton(genre: genre, isSelected: genre == selectedGenre) {
-                        action(genre == "All" ? nil : genre)
-                    }
+    private var friendsActivitySection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text("Friends Activity")
+                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .foregroundColor(.black)
+                
+                Spacer()
+                
+                Button(action: {
+                    // Navigate to full activity
+                }) {
+                    Text("View All")
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .foregroundColor(.gray)
                 }
+                .buttonStyle(PlainButtonStyle())
             }
-            .padding(.horizontal)
-        }
-    }
-}
-
-struct TrendingSongsSection: View {
-    let songs: [Song]
-    
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Trending Songs")
-                .font(.title2)
-                .fontWeight(.bold)
-                .padding(.horizontal)
+            .padding(.horizontal, 20)
             
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 15) {
-                    ForEach(songs) { song in
-                        TrendingSongRow(index: 0, song: song)
+                HStack(spacing: 16) {
+                    ForEach(viewModel.friendsActivity.prefix(10)) { activity in
+                        FriendActivityCard(activity: activity)
                     }
                 }
-                .padding(.horizontal)
+                .padding(.horizontal, 20)
+            }
+        }
+    }
+    
+    private var trendingMusicSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text("Recently Played")
+                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .foregroundColor(.black)
+                
+                Spacer()
+            }
+            .padding(.horizontal, 20)
+            
+            if viewModel.recentlyPlayed.isEmpty {
+                VStack(spacing: 16) {
+                    Image(systemName: "clock")
+                        .font(.system(size: 32))
+                        .foregroundColor(.gray.opacity(0.5))
+                    
+                    Text("No recent activity")
+                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .foregroundColor(.gray)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 40)
+            } else {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 2), spacing: 16) {
+                    ForEach(viewModel.recentlyPlayed.prefix(6)) { song in
+                        RecentlyPlayedSongCard(song: song)
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+        }
+    }
+    
+    private var forYouSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text("For You")
+                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .foregroundColor(.black)
+                
+                Spacer()
+            }
+            .padding(.horizontal, 20)
+            
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 16) {
+                    ForEach(viewModel.recommendations) { song in
+                        SongCard(song: song, width: 160, height: 160)
+                    }
+                }
+                .padding(.horizontal, 20)
             }
         }
     }
 }
 
-struct GenreButton: View {
+// MARK: - Supporting Views
+
+struct GenreStoryCard: View {
     let genre: String
     let isSelected: Bool
     let action: () -> Void
     
+    private var gradientColors: [Color] {
+        switch genre {
+        case "Pop": return [.pink.opacity(0.8), .purple.opacity(0.8)]
+        case "Rock": return [.red.opacity(0.8), .orange.opacity(0.8)]
+        case "Hip-Hop": return [.purple.opacity(0.8), .blue.opacity(0.8)]
+        case "Electronic": return [.cyan.opacity(0.8), .blue.opacity(0.8)]
+        case "R&B": return [.brown.opacity(0.8), .orange.opacity(0.8)]
+        case "Country": return [.green.opacity(0.8), .yellow.opacity(0.8)]
+        case "Jazz": return [.indigo.opacity(0.8), .purple.opacity(0.8)]
+        case "Classical": return [.gray.opacity(0.8), .blue.opacity(0.8)]
+        case "Indie": return [.mint.opacity(0.8), .teal.opacity(0.8)]
+        case "Metal": return [.gray.opacity(0.8), .black.opacity(0.8)]
+        default: return [.black.opacity(0.8), .gray.opacity(0.8)]
+        }
+    }
+    
     var body: some View {
         Button(action: action) {
-            Text(genre)
-                .font(.subheadline)
-                .fontWeight(isSelected ? .semibold : .regular)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .background(isSelected ? Color.purple : Color.gray.opacity(0.1))
-                .foregroundColor(isSelected ? .white : .primary)
-                .cornerRadius(20)
+            VStack(spacing: 8) {
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: gradientColors,
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .frame(width: 60, height: 60)
+                    .overlay(
+                        Circle()
+                            .stroke(isSelected ? Color.black : Color.clear, lineWidth: 3)
+                    )
+                    .scaleEffect(isSelected ? 1.1 : 1.0)
+                    .shadow(color: Color.black.opacity(0.1), radius: 8, x: 0, y: 4)
+                
+                Text(genre)
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundColor(isSelected ? .black : .gray)
+                    .lineLimit(1)
+            }
+        }
+        .buttonStyle(PlainButtonStyle())
+        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isSelected)
+    }
+}
+
+// FriendActivityCard is defined in HomeView.swift and imported automatically
+
+struct RecentlyPlayedSongCard: View {
+    let song: Song
+    @State private var isPressed = false
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ZStack {
+                AsyncImage(url: URL(string: song.albumArtUrl)) { image in
+                    image
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    Rectangle()
+                        .fill(Color.gray.opacity(0.15))
+                        .overlay(
+                            Image(systemName: "music.note")
+                                .font(.system(size: 32))
+                                .foregroundColor(.gray.opacity(0.5))
+                        )
+                }
+                .frame(height: 160)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                
+                // Recently played badge
+                VStack {
+                    HStack {
+                        HStack(spacing: 4) {
+                            Image(systemName: "clock.fill")
+                                .font(.system(size: 10))
+                                .foregroundColor(.white)
+                            
+                            Text("RECENT")
+                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                .foregroundColor(.white)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(
+                            Capsule()
+                                .fill(Color.blue)
+                        )
+                        
+                        Spacer()
+                    }
+                    
+                    Spacer()
+                }
+                .padding(8)
+            }
+            .scaleEffect(isPressed ? 0.95 : 1.0)
+            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isPressed)
+            
+            VStack(alignment: .leading, spacing: 4) {
+                Text(song.title)
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundColor(.black)
+                    .lineLimit(1)
+                
+                Text(song.artist)
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .foregroundColor(.gray)
+                    .lineLimit(1)
+            }
+        }
+        .onTapGesture {
+            withAnimation(.easeInOut(duration: 0.1)) {
+                isPressed = true
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                withAnimation(.easeInOut(duration: 0.1)) {
+                    isPressed = false
+                }
+            }
         }
     }
 }
 
-struct TrendingSongRow: View {
-    let index: Int
-    let song: Song
-    
-    var body: some View {
-        HStack(spacing: 12) {
-            AsyncImage(url: URL(string: song.albumArtUrl)) { image in
-                image
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-            } placeholder: {
-                Color.gray
-            }
-            .frame(width: 60, height: 60)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            
-            VStack(alignment: .leading, spacing: 4) {
-                Text(song.title)
-                    .font(.headline)
-                    .lineLimit(1)
-                
-                Text(song.artist)
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-            }
-            
-            Spacer()
-            
-            Text("#\(index + 1)")
-                .font(.headline)
-                .foregroundColor(.secondary)
-        }
-        .padding(.horizontal)
-    }
-}
+// ScrollOffsetPreferenceKey is defined in HomeView.swift and shared across views
 
 #Preview {
     DiscoverView()

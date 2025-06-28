@@ -280,6 +280,7 @@ final class SpotifyService {
     struct SpotifyPagingObject<T: Codable>: Codable {
         let items: [T]
         let total: Int
+        
         let limit: Int
         let offset: Int
     }

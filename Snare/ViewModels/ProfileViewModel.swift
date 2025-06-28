@@ -10,6 +10,7 @@ class ProfileViewModel: ObservableObject {
     @Published var favoriteSongs: [Song] = []
     @Published var favoriteAlbums: [Album] = []
     @Published var favoriteArtists: [String] = []
+    @Published var listeningHistory: [ListeningHistory] = []
     @Published var showingActivitySheet = false
     @Published var isLoading = false
     @Published var error: Error?
@@ -126,6 +127,20 @@ class ProfileViewModel: ObservableObject {
             }
         } catch {
             self.error = error
+        }
+    }
+    
+    func fetchListeningHistory() async {
+        do {
+            if let currentUser = user, let userUUID = UUID(uuidString: currentUser.id) {
+                listeningHistory = try await supabaseService.fetchListeningHistory(userId: userUUID, limit: 50)
+            } else {
+                let currentUserId = try await supabaseService.getCurrentUserId()
+                listeningHistory = try await supabaseService.fetchListeningHistory(userId: currentUserId, limit: 50)
+            }
+        } catch {
+            print("Failed to fetch listening history: \(error)")
+            listeningHistory = []
         }
     }
     

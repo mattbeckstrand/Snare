@@ -47,17 +47,17 @@ struct AuthView: View {
                 VStack(spacing: 20) {
                     if isSignUp {
                         TextField("Username", text: $username)
-                            .textFieldStyle(RoundedTextFieldStyle())
+                            .textFieldStyle(RoundedBorderTextFieldStyle())
                             .foregroundColor(.black)
                     }
                     TextField("Email", text: $email)
-                        .textFieldStyle(RoundedTextFieldStyle())
+                        .textFieldStyle(RoundedBorderTextFieldStyle())
                         .foregroundColor(.black)
                         .disableAutocorrection(true)
                         .autocapitalization(.none)
                         .keyboardType(.emailAddress)
                     SecureField("Password", text: $password)
-                        .textFieldStyle(RoundedTextFieldStyle())
+                        .textFieldStyle(RoundedBorderTextFieldStyle())
                         .foregroundColor(.black)
                 }
                 .padding(.horizontal, 30)
