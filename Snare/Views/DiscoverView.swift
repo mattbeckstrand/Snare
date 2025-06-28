@@ -72,6 +72,8 @@ class DiscoverViewModel: ObservableObject {
             print("Failed to fetch friends activity: \(error)")
             // Don't set error for friends activity failure, just use empty array
             friendsActivity = []
+
+
         }
     }
     
@@ -84,6 +86,7 @@ class DiscoverViewModel: ObservableObject {
         isSearching = true
         Task {
             do {
+
                 // Search both Apple Music and Spotify
                 let appleResults = try await appleMusicService.searchSongs(query: query, limit: 20)
                 let spotifyResults = try await SpotifyService.shared.searchSongs(query: query, limit: 20)
