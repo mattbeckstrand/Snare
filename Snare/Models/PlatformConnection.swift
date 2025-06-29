@@ -1,9 +1,9 @@
 import Foundation
 
 struct PlatformConnection: Identifiable, Codable {
-    let id: String
-    let userId: String
-    let platformId: String
+    let id: UUID
+    let userId: UUID
+    let platformId: UUID
     let accessToken: String
     let refreshToken: String?
     let tokenExpiresAt: Date

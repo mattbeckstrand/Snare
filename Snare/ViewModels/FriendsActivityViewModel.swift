@@ -15,12 +15,14 @@ final class FriendsActivityViewModel: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     
     init() {
-        checkSpotifyConnection()
+        Task {
+            await checkSpotifyConnection()
+        }
         loadFriendsActivity()
     }
     
-    private func checkSpotifyConnection() {
-        if let _ = spotifyService.getTokens() {
+    private func checkSpotifyConnection() async {
+        if let _ = try? await spotifyService.getTokens() {
             isSpotifyConnected = true
         } else {
             isSpotifyConnected = false
@@ -90,9 +92,10 @@ final class FriendsActivityViewModel: ObservableObject {
                 let code = try await spotifyService.handleCallbackAsync(url: url)
                 let response = try await spotifyService.exchangeCodeForTokenAsync(code: code)
                 
-                spotifyService.saveTokens(
+                try await spotifyService.saveTokens(
                     accessToken: response.accessToken,
-                    refreshToken: response.refreshToken ?? ""
+                    refreshToken: response.refreshToken ?? "",
+                    expiresIn: response.expiresIn
                 )
                 self.isSpotifyConnected = true
                 self.showConnectSpotify = false

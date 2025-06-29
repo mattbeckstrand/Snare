@@ -41,16 +41,37 @@ final class ListeningHistoryService {
     func syncAllPlatforms() async {
         print("[DEBUG] Starting syncAllPlatforms")
         var totalNewPlays = 0
-        do {
-            let applePlays = try await syncAppleMusic()
-            print("[DEBUG] Apple Music sync fetched \(applePlays) new plays")
-            let spotifyPlays = try await syncSpotify()
-            print("[DEBUG] Spotify sync fetched \(spotifyPlays) new plays")
-            totalNewPlays = applePlays + spotifyPlays
-            print("[DEBUG] Total new plays inserted: \(totalNewPlays)")
-        } catch {
-            print("[DEBUG] Error during syncAllPlatforms: \(error)")
+
+        if await AppleMusicAuthService.shared.isAuthorized() {
+            do {
+                let applePlays = try await syncAppleMusic()
+                print("[DEBUG] Apple Music sync fetched \(applePlays) new plays")
+                totalNewPlays += applePlays
+            } catch {
+                print("[DEBUG] Error during Apple Music sync: \(error.localizedDescription)")
+            }
+        } else {
+            print("[DEBUG] Skipping Apple Music sync: not authorized.")
         }
+
+        // Check if Spotify tokens exist before attempting sync
+        do {
+            if let _ = try await SpotifyAuthService.shared.getTokens() {
+                do {
+                    let spotifyPlays = try await syncSpotify()
+                    print("[DEBUG] Spotify sync fetched \(spotifyPlays) new plays")
+                    totalNewPlays += spotifyPlays
+                } catch {
+                    print("[DEBUG] Error during Spotify sync: \(error.localizedDescription)")
+                }
+            } else {
+                print("[DEBUG] Skipping Spotify sync: not authorized or token expired.")
+            }
+        } catch {
+            print("[DEBUG] Error checking Spotify tokens: \(error.localizedDescription)")
+        }
+
+        print("[DEBUG] Total new plays inserted: \(totalNewPlays)")
         print("[DEBUG] Finished syncAllPlatforms")
         NotificationCenter.default.post(name: .listeningHistorySynced, object: nil)
     }
@@ -59,10 +80,6 @@ final class ListeningHistoryService {
     private func syncAppleMusic() async throws -> Int {
         print("[DEBUG] Starting Apple Music sync")
         var newPlaysCount = 0
-        guard await AppleMusicAuthService.shared.isAuthorized() else {
-            print("[DEBUG] Apple Music not authorized")
-            return 0
-        }
         
         // Get recently played songs from Apple Music
         let recentlyPlayed = try await AppleMusicService.shared.getRecentlyPlayed(limit: 30)
@@ -123,9 +140,6 @@ final class ListeningHistoryService {
     private func syncSpotify() async throws -> Int {
         print("[DEBUG] Starting Spotify sync")
         var newPlaysCount = 0
-        guard SpotifyAuthService.shared.getTokens() != nil else {
-            return 0
-        }
         
         // Get recently played songs from Spotify
         let recentlyPlayed = try await SpotifyService.shared.getRecentlyPlayed(limit: 100)

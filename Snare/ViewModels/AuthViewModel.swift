@@ -331,9 +331,9 @@ class AuthViewModel: ObservableObject {
                 
                 // Create mock platform connection
                 let mockConnection = PlatformConnection(
-                    id: UUID().uuidString,
-                    userId: userId.uuidString,
-                    platformId: platform.id.uuidString,
+                    id: UUID(),
+                    userId: userId,
+                    platformId: platform.id,
                     accessToken: "mock-access-token",
                     refreshToken: "mock-refresh-token",
                     tokenExpiresAt: Date().addingTimeInterval(3600),

@@ -3,15 +3,24 @@ import Combine
 import MusicKit
 
 struct MusicPlatformConnectView: View {
+    enum ConnectContext {
+        case onboarding
+        case profile
+    }
+    
+    let context: ConnectContext
+    var onConnection: (() -> Void)? = nil
+    
     @EnvironmentObject var viewModel: MusicPlatformAuthViewModel
     @EnvironmentObject var authViewModel: AuthViewModel
     @Environment(\.dismiss) private var dismiss
-    @State private var isSyncing = false
-    @State private var syncResult: String?
-    @State private var showError = false
+    @State private var isConnecting = false
+    @State private var errorMessage: String?
+    
+    // Spotify-specific state
     @State private var spotifyAuthURL: URL? = nil
     @State private var showingSpotifyAuth: Bool = false
-    
+
     var body: some View {
         ZStack {
             Color.white.ignoresSafeArea()
@@ -33,13 +42,14 @@ struct MusicPlatformConnectView: View {
                     .padding(.horizontal)
                 Spacer()
                 VStack(spacing: 20) {
+                    // Spotify Button
                     Button(action: {
-                        isSyncing = true
-                        syncResult = nil
-                        viewModel.connectSpotify()
+                        Task {
+                            await connectToSpotify()
+                        }
                     }) {
                         HStack {
-                            Image(systemName: "music.note")
+                            Image(systemName: "music.note") // Replace with Spotify logo if available
                                 .foregroundColor(.black)
                             Text("Connect Spotify")
                                 .fontWeight(.semibold)
@@ -54,11 +64,13 @@ struct MusicPlatformConnectView: View {
                         )
                     }
                     .padding(.horizontal)
-                    .disabled(isSyncing)
+                    .disabled(isConnecting)
+
+                    // Apple Music Button
                     Button(action: {
-                        isSyncing = true
-                        syncResult = nil
-                        viewModel.connectAppleMusic()
+                        Task {
+                            await connectToAppleMusic()
+                        }
                     }) {
                         HStack {
                             Image(systemName: "applelogo")
@@ -76,91 +88,92 @@ struct MusicPlatformConnectView: View {
                         )
                     }
                     .padding(.horizontal)
-                    .disabled(isSyncing)
+                    .disabled(isConnecting)
                 }
-                if isSyncing {
+
+                if isConnecting {
                     ProgressView("Connecting...")
                         .progressViewStyle(CircularProgressViewStyle(tint: .black))
                         .padding()
                 }
-                if let error = viewModel.error, !error.isEmpty {
-                    Text(error)
+
+                if let errorMessage = errorMessage {
+                    Text(errorMessage)
                         .foregroundColor(.red)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal)
-                        .onAppear {
-                            isSyncing = false
-                        }
                 }
+
                 Spacer()
             }
         }
-        .onReceive(viewModel.$isAppleMusicAuthorized) { isAuthorized in
-            if isAuthorized {
-                isSyncing = false
-                Task {
-                    await authViewModel.setProviderAndContinue("apple_music")
-                    await authViewModel.didConnectPlatform()
-                }
+        .sheet(isPresented: $showingSpotifyAuth) {
+            if let url = spotifyAuthURL {
+                SafariView(url: url)
+                    .ignoresSafeArea()
             }
         }
         .onReceive(viewModel.$isSpotifyAuthorized) { isAuthorized in
-            if isAuthorized {
-                isSyncing = false
+            if isAuthorized && showingSpotifyAuth {
+                showingSpotifyAuth = false
                 Task {
-                    await authViewModel.setProviderAndContinue("spotify")
-                    await authViewModel.didConnectPlatform()
+                    await handleSuccessfulConnection(platform: "spotify")
                 }
             }
         }
     }
-    
-    private func connectAppleMusic() {
-        Task {
-            await viewModel.connectAppleMusicAsync()
+
+    private func connectToAppleMusic() async {
+        isConnecting = true
+        errorMessage = nil
+        do {
+            try await viewModel.signInWithAppleMusic()
+            await handleSuccessfulConnection(platform: "apple_music")
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        isConnecting = false
+    }
+
+    private func connectToSpotify() async {
+        isConnecting = true
+        errorMessage = nil
+        
+        do {
+            let url = try await SpotifyAuthService.shared.getAuthorizationURL()
+            self.spotifyAuthURL = url
+            self.showingSpotifyAuth = true
+        } catch {
+            self.errorMessage = "Could not get Spotify authorization URL."
+            self.isConnecting = false
         }
     }
     
-    private func connectSpotify() {
-        Task {
-            do {
-                let url = try await SpotifyAuthService.shared.getAuthorizationURL()
-                await MainActor.run {
-                    self.spotifyAuthURL = url
-                    self.showingSpotifyAuth = true
-                }
-            } catch {
-                // Handle authorization error silently
+    private func handleSuccessfulConnection(platform: String) async {
+        isConnecting = false
+        print("[Debug] Handling successful connection for \(platform)")
+        switch context {
+        case .onboarding:
+            Task {
+                await authViewModel.setProviderAndContinue(platform)
+                await authViewModel.didConnectPlatform()
             }
+        case .profile:
+            onConnection?()
+            dismiss()
         }
-    }
-    
-    private func handleSpotifyCallback(url: URL) {
+        
+        // Always trigger a sync after successful connection
         Task {
-            do {
-                let code = try await SpotifyAuthService.shared.handleCallbackAsync(url: url)
-                let tokenResponse = try await SpotifyAuthService.shared.exchangeCodeForTokenAsync(code: code)
-                
-                // Save tokens
-                SpotifyAuthService.shared.saveTokens(
-                    accessToken: tokenResponse.accessToken,
-                    refreshToken: tokenResponse.refreshToken ?? ""
-                )
-                
-                await MainActor.run {
-                    authViewModel.setProviderAndContinue("spotify")
-                }
-            } catch {
-                await MainActor.run {
-                    viewModel.error = error.localizedDescription
-                }
-            }
+            print("[Debug] Triggering data sync...")
+            await ListeningHistoryService.shared.syncAllPlatforms()
+            print("[Debug] Data sync finished.")
         }
     }
 }
 
 #Preview {
-    MusicPlatformConnectView()
+    MusicPlatformConnectView(context: .onboarding)
         .environmentObject(MusicPlatformAuthViewModel.shared)
         .environmentObject(AuthViewModel())
 } 

@@ -7,8 +7,11 @@ struct ProfileEditView: View {
     @State private var websiteLinks: [String] = [""]
     @State private var showingImagePicker = false
     @State private var selectedPhoto: PhotosPickerItem? = nil
+    @State private var showingMusicPlatformConnect = false
+    @State private var newConnectionAdded = false
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var profileViewModel: ProfileViewModel
+    @EnvironmentObject var authViewModel: AuthViewModel
     
     var body: some View {
         NavigationView {
@@ -60,6 +63,39 @@ struct ProfileEditView: View {
                         }
                     }
                 }
+                
+                Section(header: Text("Music Platforms")) {
+                    if profileViewModel.platformConnections.isEmpty {
+                        Text("No music platforms connected.")
+                            .foregroundColor(.secondary)
+                    } else {
+                        ForEach(profileViewModel.platformConnections) { connection in
+                            HStack {
+                                Text(connection.platformId.uuidString) // Displaying platformId, you might want to resolve this to a name
+                                Spacer()
+                                Text(connection.isActive ? "Connected" : "Disconnected")
+                                    .foregroundColor(connection.isActive ? .green : .red)
+                            }
+                        }
+                    }
+                    Button("Connect Music Platform") {
+                        showingMusicPlatformConnect = true
+                    }
+                }
+
+                Section {
+                    Button(action: {
+                        authViewModel.signOut()
+                        dismiss()
+                    }) {
+                        HStack {
+                            Image(systemName: "rectangle.portrait.and.arrow.right")
+                                .foregroundColor(.red)
+                            Text("Sign Out")
+                                .foregroundColor(.red)
+                        }
+                    }
+                }
             }
             .navigationTitle("Edit Profile")
             .navigationBarTitleDisplayMode(.inline)
@@ -72,6 +108,25 @@ struct ProfileEditView: View {
                     }
                 })
             )
+            .sheet(isPresented: $showingMusicPlatformConnect, onDismiss: {
+                if newConnectionAdded {
+                    Task {
+                        await profileViewModel.fetchPlatformConnections()
+                        newConnectionAdded = false // Reset after refresh
+                    }
+                }
+            }) {
+                MusicPlatformConnectView(context: .profile, onConnection: {
+                    newConnectionAdded = true
+                })
+                .environmentObject(authViewModel)
+                .environmentObject(MusicPlatformAuthViewModel.shared)
+            }
+            .onAppear {
+                Task {
+                    await profileViewModel.fetchPlatformConnections()
+                }
+            }
         }
     }
 }

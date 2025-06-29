@@ -13,7 +13,7 @@ struct AuthView: View {
                 // Show appropriate screen based on auth state
                 switch authViewModel.authState {
                 case .onboardingPlatform:
-                    MusicPlatformConnectView()
+                    MusicPlatformConnectView(context: .onboarding)
                 default:
                     // Main app content is handled by ContentView
                     EmptyView()

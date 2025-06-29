@@ -69,7 +69,20 @@ final class SpotifyService {
         var request = URLRequest(url: url)
         request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         
-        let (data, _) = try await URLSession.shared.data(for: request)
+        let (data, urlResponse) = try await URLSession.shared.data(for: request)
+        
+        guard let httpResponse = urlResponse as? HTTPURLResponse, httpResponse.statusCode == 200 else {
+            if let jsonString = String(data: data, encoding: .utf8) {
+                print("[Debug] Spotify API Error: \(jsonString)")
+            }
+            throw SpotifyError.apiError("Failed to fetch recently played tracks.")
+        }
+        
+        // Add detailed logging for the raw data
+        if let jsonString = String(data: data, encoding: .utf8) {
+            print("[Debug] Raw recently played response from Spotify: \(jsonString)")
+        }
+        
         let response = try JSONDecoder().decode(SpotifyRecentlyPlayedResponse.self, from: data)
         let isoFormatter = ISO8601DateFormatter()
         return response.items.map { item in

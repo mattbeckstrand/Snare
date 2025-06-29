@@ -16,6 +16,7 @@ import BackgroundTasks
 struct SnareApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @Environment(\.scenePhase) var scenePhase
+    @StateObject private var musicPlatformAuthViewModel = MusicPlatformAuthViewModel.shared
     
     init() {
         // Register background sync task
@@ -27,6 +28,15 @@ struct SnareApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .environmentObject(musicPlatformAuthViewModel)
+                .onOpenURL { url in
+                    print("[Debug] Received URL: \(url)")
+                    // Handle the callback URL from Spotify
+                    if url.scheme == "snare" && url.host == "callback" {
+                        print("[Debug] URL is a Spotify callback. Handling...")
+                        musicPlatformAuthViewModel.handleSpotifyCallback(url: url)
+                    }
+                }
                 .onChange(of: scenePhase) { newPhase in
                     if newPhase == .background {
                         scheduleBackgroundSync()

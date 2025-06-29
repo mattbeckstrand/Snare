@@ -126,6 +126,8 @@ struct ProfileView: View {
         }
         .sheet(isPresented: $showEditProfile) {
             ProfileEditView()
+                .environmentObject(profileViewModel)
+                .environmentObject(authViewModel)
         }
         .onAppear {
             if profileViewModel.favoriteSongs.isEmpty &&

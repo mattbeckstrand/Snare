@@ -3,6 +3,9 @@ import SwiftUI
 struct FriendsActivityView: View {
     @StateObject private var viewModel = FriendsActivityViewModel()
     @State private var showingMusicPlatformConnect = false
+    @State private var newConnectionAdded = false
+    @EnvironmentObject var authViewModel: AuthViewModel
+    @EnvironmentObject var musicPlatformAuthViewModel: MusicPlatformAuthViewModel
     
     var body: some View {
         NavigationView {
@@ -33,8 +36,17 @@ struct FriendsActivityView: View {
                     }
                 }
             }
-            .sheet(isPresented: $showingMusicPlatformConnect) {
-                MusicPlatformConnectView()
+            .sheet(isPresented: $showingMusicPlatformConnect, onDismiss: {
+                if newConnectionAdded {
+                    viewModel.refreshActivity()
+                    newConnectionAdded = false // Reset
+                }
+            }) {
+                MusicPlatformConnectView(context: .profile) {
+                    newConnectionAdded = true
+                }
+                .environmentObject(authViewModel)
+                .environmentObject(musicPlatformAuthViewModel)
             }
             .alert("Error", isPresented: .constant(viewModel.error != nil)) {
                 Button("OK") {

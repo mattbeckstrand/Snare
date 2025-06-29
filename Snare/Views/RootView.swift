@@ -27,7 +27,7 @@ struct RootView: View {
                     AuthView()
                         .environmentObject(authViewModel)
                 case .onboardingPlatform:
-                    MusicPlatformConnectView()
+                    MusicPlatformConnectView(context: .onboarding)
                         .environmentObject(authViewModel)
                         .environmentObject(MusicPlatformAuthViewModel.shared)
                 case .onboardingProfile:
@@ -44,6 +44,11 @@ struct RootView: View {
                 default:
                     ProgressView("Loading...")
                 }
+            }
+        }
+        .onOpenURL { url in
+            if url.scheme == "snare", url.host == "callback" {
+                MusicPlatformAuthViewModel.shared.handleSpotifyCallback(url: url)
             }
         }
     }

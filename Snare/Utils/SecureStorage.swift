@@ -72,57 +72,16 @@ class SecureStorage {
     /// - Returns: True if successful, false otherwise
     @discardableResult
     func deleteString(forKey key: String, service: String) -> Bool {
-        // Create query dictionary
+        let service = "me.Snare.\(service)"
+
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: key
         ]
-        
+
         // Delete the item
         let status = SecItemDelete(query as CFDictionary)
         return status == errSecSuccess || status == errSecItemNotFound
-    }
-    
-    /// Save tokens for a music platform
-    /// - Parameters:
-    ///   - tokens: The tokens to save
-    ///   - service: The service name (e.g., "spotify", "apple_music")
-    /// - Returns: True if successful, false otherwise
-    @discardableResult
-    func saveTokens(tokens: SpotifyTokens, service: String) -> Bool {
-        let service = "me.Snare.\(service)"
-        
-        let accessTokenSuccess = saveString(tokens.accessToken, forKey: "accessToken", service: service)
-        let refreshTokenSuccess = saveString(tokens.refreshToken, forKey: "refreshToken", service: service)
-        
-        return accessTokenSuccess && refreshTokenSuccess
-    }
-    
-    /// Get tokens for a music platform
-    /// - Parameter service: The service name (e.g., "spotify", "apple_music")
-    /// - Returns: The tokens if found, nil otherwise
-    func getTokens(service: String) -> SpotifyTokens? {
-        let service = "me.Snare.\(service)"
-        
-        guard let accessToken = getString(forKey: "accessToken", service: service),
-              let refreshToken = getString(forKey: "refreshToken", service: service) else {
-            return nil
-        }
-        
-        return SpotifyTokens(accessToken: accessToken, refreshToken: refreshToken)
-    }
-    
-    /// Delete tokens for a music platform
-    /// - Parameter service: The service name (e.g., "spotify", "apple_music")
-    /// - Returns: True if successful, false otherwise
-    @discardableResult
-    func deleteTokens(service: String) -> Bool {
-        let service = "me.Snare.\(service)"
-        
-        let accessTokenSuccess = deleteString(forKey: "accessToken", service: service)
-        let refreshTokenSuccess = deleteString(forKey: "refreshToken", service: service)
-        
-        return accessTokenSuccess && refreshTokenSuccess
     }
 } 

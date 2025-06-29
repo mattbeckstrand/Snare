@@ -9,14 +9,17 @@ class MusicPlatformAuthViewModel: ObservableObject {
     @Published var isAppleMusicAuthorized = false
     @Published var error: String?
     @Published var isInitialized = false
+    @Published var isLoading = false
+    @Published var isLoadingOnboarding = false
     
     private let spotifyService = SpotifyAuthService.shared
     private let appleMusicService = AppleMusicAuthService.shared
     private var cancellables = Set<AnyCancellable>()
+    private var isHandlingCallback = false
     
     private func checkExistingAuthorizations() async {
         // Check Spotify
-        if let _ = spotifyService.getTokens() {
+        if let _ = try? await spotifyService.getTokens() {
             isSpotifyAuthorized = true
         }
         
@@ -58,31 +61,48 @@ class MusicPlatformAuthViewModel: ObservableObject {
     }
     
     func handleSpotifyCallback(url: URL) {
-        spotifyService.handleCallback(url: url)
-            .flatMap { code in
-                self.spotifyService.exchangeCodeForToken(code: code)
-            }
-            .receive(on: DispatchQueue.main)
-            .sink(
-                receiveCompletion: { [weak self] completion in
-                    if case .failure(let error) = completion {
-                        self?.error = "Failed to authenticate with Spotify: \(error.localizedDescription)"
-                    }
-                },
-                receiveValue: { [weak self] response in
-                    self?.spotifyService.saveTokens(
-                        accessToken: response.accessToken,
-                        refreshToken: response.refreshToken ?? ""
-                    )
-                    self?.isSpotifyAuthorized = true
+        guard !isHandlingCallback else {
+            print("[Debug] Callback handling already in progress. Ignoring.")
+            return
+        }
+        isHandlingCallback = true
+        
+        Task {
+            do {
+                let code = try await spotifyService.handleCallbackAsync(url: url)
+                let response = try await spotifyService.exchangeCodeForTokenAsync(code: code)
+                
+                print("[Debug] Spotify auth successful. Saving tokens.")
+                try await self.spotifyService.saveTokens(
+                    accessToken: response.accessToken,
+                    refreshToken: response.refreshToken ?? "",
+                    expiresIn: response.expiresIn
+                )
+                
+                await MainActor.run {
+                    self.isSpotifyAuthorized = true
+                    print("[Debug] isSpotifyAuthorized set to true.")
                 }
-            )
-            .store(in: &cancellables)
+            } catch {
+                await MainActor.run {
+                    self.error = "Failed to authenticate with Spotify: \(error.localizedDescription)"
+                    print("[Debug] Spotify auth failed: \(error.localizedDescription)")
+                }
+            }
+            
+            await MainActor.run {
+                self.isHandlingCallback = false
+            }
+        }
     }
     
     func disconnectSpotify() {
-        spotifyService.deleteTokens()
-        isSpotifyAuthorized = false
+        Task {
+            try? await spotifyService.deleteTokens()
+            await MainActor.run {
+                self.isSpotifyAuthorized = false
+            }
+        }
     }
     
     func disconnectAppleMusic() {
