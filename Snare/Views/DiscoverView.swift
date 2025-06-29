@@ -382,7 +382,7 @@ struct RecentlyPlayedSongCard: View {
 
 struct UserRowView: View {
     let user: Profile
-    @State private var friendStatus: String = "none"
+    @State private var friendStatus: FriendStatus = .none
     
     var body: some View {
         HStack {
@@ -413,7 +413,12 @@ struct UserRowView: View {
         }
         .onAppear {
             Task {
-                friendStatus = try await FriendsService.shared.getFriendStatus(for: UUID(uuidString: user.id)!)
+                do {
+                    self.friendStatus = try await FriendsService.shared.getFriendStatus(for: UUID(uuidString: user.id)!)
+                } catch {
+                    print("[UserRowView] Error getting friend status: \(error.localizedDescription)")
+                    self.friendStatus = .none
+                }
             }
         }
     }
@@ -421,33 +426,68 @@ struct UserRowView: View {
     @ViewBuilder
     private var friendStatusButton: some View {
         switch friendStatus {
-        case "friends":
+        case .friends:
             Button("Friends") {
                 Task {
-                    try await FriendsService.shared.removeFriend(userId: UUID(uuidString: user.id)!)
-                    friendStatus = "none"
+                    do {
+                        print("[UserRowView] Attempting to remove friend: \(user.id)")
+                        try await FriendsService.shared.removeFriend(userId: UUID(uuidString: user.id)!)
+                        self.friendStatus = .none
+                        print("[UserRowView] Successfully removed friend.")
+                    } catch {
+                        print("[UserRowView] Error removing friend: \(error.localizedDescription)")
+                    }
                 }
             }
             .buttonStyle(.bordered)
             .tint(.gray)
-        case "requested":
+        case .requested:
             Button("Requested") {
                 Task {
-                    try await FriendsService.shared.removeFriend(userId: UUID(uuidString: user.id)!)
-                    friendStatus = "none"
+                    do {
+                        print("[UserRowView] Attempting to cancel friend request for: \(user.id)")
+                        try await FriendsService.shared.removeFriend(userId: UUID(uuidString: user.id)!)
+                        self.friendStatus = .none
+                        print("[UserRowView] Successfully canceled friend request.")
+                    } catch {
+                        print("[UserRowView] Error canceling friend request: \(error.localizedDescription)")
+                    }
                 }
             }
             .buttonStyle(.bordered)
             .tint(.blue)
-        default:
+        case .incoming:
+            Button("Accept") {
+                Task {
+                    do {
+                        print("[UserRowView] Attempting to accept friend request from: \(user.id)")
+                        try await FriendsService.shared.acceptFriendRequest(from: UUID(uuidString: user.id)!)
+                        self.friendStatus = .friends
+                        print("[UserRowView] Successfully accepted friend request.")
+                    } catch {
+                        print("[UserRowView] Error accepting friend request: \(error.localizedDescription)")
+                    }
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.green)
+        case .none:
             Button("Add") {
                 Task {
-                    try await FriendsService.shared.sendFriendRequest(to: UUID(uuidString: user.id)!)
-                    friendStatus = "requested"
+                    do {
+                        print("[UserRowView] Attempting to send friend request to: \(user.id)")
+                        try await FriendsService.shared.sendFriendRequest(to: UUID(uuidString: user.id)!)
+                        self.friendStatus = .requested
+                        print("[UserRowView] Successfully sent friend request.")
+                    } catch {
+                        print("[UserRowView] Error sending friend request: \(error.localizedDescription)")
+                    }
                 }
             }
             .buttonStyle(.borderedProminent)
             .tint(.blue)
+        default:
+            EmptyView()
         }
     }
 }

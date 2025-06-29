@@ -14,7 +14,7 @@ class SupabaseService {
     private let spotifyClientId = AppConfig.shared.spotifyClientId
     private let appleTeamId = AppConfig.shared.appleTeamId
     
-    private let client: SupabaseClient
+    let client: SupabaseClient
     
     public var useMockData: Bool = false
     

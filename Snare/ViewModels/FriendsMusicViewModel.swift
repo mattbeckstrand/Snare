@@ -11,7 +11,7 @@ class FriendsMusicViewModel: ObservableObject {
     func loadFriends() async {
         isLoading = true
         do {
-            friends = try await FriendsService.shared.fetchFriendsAsync()
+            friends = try await FriendsService.shared.fetchFriends()
             isLoading = false
         } catch {
             self.error = error.localizedDescription
@@ -23,7 +23,12 @@ class FriendsMusicViewModel: ObservableObject {
         selectedFriend = friend
         isLoading = true
         do {
-            friendHistory = try await SupabaseService.shared.fetchUserListeningHistoryAsync(userID: friend.id)
+            guard let userId = UUID(uuidString: friend.id) else {
+                self.error = "Invalid user ID"
+                isLoading = false
+                return
+            }
+            friendHistory = try await SupabaseService.shared.fetchListeningHistory(userId: userId)
             isLoading = false
         } catch {
             self.error = error.localizedDescription
