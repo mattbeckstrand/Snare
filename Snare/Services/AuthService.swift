@@ -8,86 +8,65 @@ class AuthService {
     static let shared = AuthService()
 
     private let client: SupabaseClient
-    var session: Any? // This is from the original SupabaseService, likely for session state
+    var session: Session?
+
+    var authStateChanges: AsyncStream<(event: AuthChangeEvent, session: Session?)> {
+        client.auth.authStateChanges
+    }
 
     private init() {
         guard let supabaseUrl = URL(string: AppConfig.shared.supabaseUrl) else {
             fatalError("Supabase URL is invalid")
         }
         self.client = SupabaseClient(supabaseURL: supabaseUrl, supabaseKey: AppConfig.shared.supabaseAnonKey)
+        
+        // Try to restore existing session
+        Task {
+            await restoreSession()
+        }
     }
 
     // MARK: - Authentication
 
-    func getCurrentSession() -> Any? {
+    func getCurrentSession() -> Session? {
         return session
     }
 
-    func signIn(email: String, password: String) async throws -> AuthResponse {
-        // TODO: The return type from supabase-swift's signIn is a Session object. This reflection-based mapping is brittle and likely incorrect. Refactor to directly use the Session object and adapt the AuthResponse or call site.
-        let result = try await client.auth.signIn(email: email, password: password)
-        if let authResponse = result as? AuthResponse {
-            return authResponse
-        } else if let session = result as? UserAuth {
-            return AuthResponse(session: session, error: nil)
-        } else if let errorString = result as? String {
-            return AuthResponse(session: nil, error: errorString)
-        } else {
-            // Fallback: try to extract session and error fields
-            let mirror = Mirror(reflecting: result)
-            var session: UserAuth? = nil
-            var error: String? = nil
-            for child in mirror.children {
-                if child.label == "session", let s = child.value as? UserAuth {
-                    session = s
-                }
-                if child.label == "error", let e = child.value as? String {
-                    error = e
-                }
-            }
-            return AuthResponse(session: session, error: error)
-        }
+    func signIn(email: String, password: String) async throws -> Session {
+        let session = try await client.auth.signIn(email: email, password: password)
+        self.session = session
+        return session
     }
 
-    func signUp(email: String, password: String) async throws -> AuthResponse {
-        // TODO: Same as signIn, this reflection logic needs to be refactored.
-        let result = try await client.auth.signUp(email: email, password: password)
-        if let authResponse = result as? AuthResponse {
-            return authResponse
-        } else if let session = result as? UserAuth {
-            return AuthResponse(session: session, error: nil)
-        } else if let errorString = result as? String {
-            return AuthResponse(session: nil, error: errorString)
-        } else {
-            let mirror = Mirror(reflecting: result)
-            var session: UserAuth? = nil
-            var error: String? = nil
-            for child in mirror.children {
-                if child.label == "session", let s = child.value as? UserAuth {
-                    session = s
-                }
-                if child.label == "error", let e = child.value as? String {
-                    error = e
-                }
-            }
-            return AuthResponse(session: session, error: error)
-        }
-    }
-
-    func signOut() -> AnyPublisher<Void, Error> {
-        // TODO: Refactor this to use `client.auth.signOut()` and async/await.
-        let url = URL(string: "\(AppConfig.shared.supabaseUrl)/auth/v1/logout")!
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.addValue("Bearer \(AppConfig.shared.supabaseAnonKey)", forHTTPHeaderField: "Authorization")
-        request.addValue(AppConfig.shared.supabaseAnonKey, forHTTPHeaderField: "apikey")
+    func signUp(email: String, password: String) async throws -> Session {
+        let response = try await client.auth.signUp(email: email, password: password)
         
-        return URLSession.shared.dataTaskPublisher(for: request)
-            .map { _ in () }
-            .handleEvents(receiveOutput: { [weak self] _ in
-                self?.session = nil
-            })
-            .mapError { $0 as Error }
-            .eraseToAnyPublisher()
+        guard let session = response.session else {
+            throw NSError(domain: "AuthService", code: -1, userInfo: [NSLocalizedDescriptionKey: "User registration successful, but session is missing. Email confirmation might be required."])
+        }
+        
+        self.session = session
+        return session
+    }
+
+    func signOut() async throws {
+        try await client.auth.signOut()
+        self.session = nil
+    }
+
+    // MARK: - Session Management
+    
+    private func restoreSession() async {
+        do {
+            let session = try await client.auth.session
+            await MainActor.run {
+                self.session = session
+            }
+        } catch {
+            // No existing session, that's okay
+            await MainActor.run {
+                self.session = nil
+            }
+        }
     }
 }
