@@ -30,6 +30,11 @@ class ProfileViewModel: ObservableObject {
     @Published var isSearchingArtists = false
     @Published var searchError: String?
     
+    @Published var followers: [Profile] = []
+    @Published var following: [Profile] = []
+    @Published var followerCount: Int = 0
+    @Published var followingCount: Int = 0
+    
     private let supabaseService: SupabaseService
     private let profileService: ProfileService
     private let musicService: MusicService
@@ -62,14 +67,15 @@ class ProfileViewModel: ObservableObject {
             }.store(in: &cancellables)
     }
     
-    func fetchUserProfile() async {
+    func fetchUserProfile() async throws {
         do {
             let profile = try await profileService.fetchCurrentUserProfileAsync()
             await MainActor.run {
                 self.user = profile
             }
         } catch {
-            // Handle error silently
+            // Re-throw the error to be handled by the caller
+            throw error
         }
     }
     
@@ -108,12 +114,11 @@ class ProfileViewModel: ObservableObject {
                 privacy_settings: nil,
                 website_links: nil,
                 name: nil,
-                photo_url: nil,
                 provider: nil,
                 password: nil
             )
             try await profileService.updateProfile(updatedProfile)
-            await fetchUserProfile()
+            try await fetchUserProfile()
         } catch {
             self.error = error
         }
@@ -154,12 +159,14 @@ class ProfileViewModel: ObservableObject {
     }
     
     func fetchData() async {
+        print("Debug: fetchData started.")
         isLoading = true
         error = nil
         
         do {
             // Fetch user profile
-            await fetchUserProfile()
+            try await fetchUserProfile()
+            print("Debug: fetchUserProfile completed. User is \(user?.display_name ?? "nil")")
             
             // Fetch listening history
             await fetchListeningHistory()
@@ -170,11 +177,43 @@ class ProfileViewModel: ObservableObject {
             // Fetch platform connections
             await fetchPlatformConnections()
             
+            // Fetch follower info
+            await fetchFollowerInfo()
+            
         } catch {
             self.error = error
         }
         
         isLoading = false
+        print("Debug: fetchData finished.")
+    }
+    
+    func fetchFollowerInfo() async {
+        guard let userId = user?.id else {
+            print("Debug: fetchFollowerInfo returned because user.id is nil.")
+            return
+        }
+        print("Debug: fetchFollowerInfo for userId: \(userId)")
+        
+        do {
+            guard let userUUID = UUID(uuidString: userId) else {
+                print("Debug: fetchFollowerInfo returned because userId is not a valid UUID.")
+                return
+            }
+            let followers = try await profileService.getFollowers(userId: userUUID)
+            let following = try await profileService.getFollowing(userId: userUUID)
+            
+            await MainActor.run {
+                print("Debug: Fetched \(followers.count) followers and \(following.count) following.")
+                self.followers = followers
+                self.following = following
+                self.followerCount = followers.count
+                self.followingCount = following.count
+            }
+        } catch {
+            // For now, fail silently
+            print("Error fetching follower info: \(error.localizedDescription)")
+        }
     }
     
     func addFavoriteSong(_ song: Song) async {
@@ -233,7 +272,7 @@ class ProfileViewModel: ObservableObject {
     }
     
     // Save profile with image, bio, and website links
-    func saveProfile(profileImage: UIImage?, bio: String, websiteLinks: [String]) async {
+    func saveProfile(profileImage: UIImage?, bio: String, websiteLinks: [String], authViewModel: AuthViewModel) async {
         isLoading = true
         defer { isLoading = false }
         do {
@@ -247,7 +286,8 @@ class ProfileViewModel: ObservableObject {
                 avatarUrl: avatarUrl,
                 websiteLinks: websiteLinks
             )
-            await fetchUserProfile()
+            try await fetchUserProfile()
+            await authViewModel.refreshUser()
         } catch {
             self.error = error
         }
@@ -374,13 +414,12 @@ class ProfileViewModel: ObservableObject {
                 privacy_settings: nil,
                 website_links: nil,
                 name: name,
-                photo_url: nil,
                 provider: nil,
                 password: nil
             )
             
             try await profileService.createProfile(newProfile)
-            await fetchUserProfile()
+            try await fetchUserProfile()
         } catch {
             self.error = error
         }
@@ -390,7 +429,7 @@ class ProfileViewModel: ObservableObject {
         Task {
             do {
                 try await profileService.updateProfile(profile)
-                await fetchUserProfile()
+                try await fetchUserProfile()
             } catch {
                 self.error = error
             }

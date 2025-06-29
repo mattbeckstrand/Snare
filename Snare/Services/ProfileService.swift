@@ -186,23 +186,58 @@ class ProfileService {
             .value
     }
     
+    // MARK: - Followers
+
+    func getFollowers(userId: UUID) async throws -> [Profile] {
+        struct FollowerWithProfile: Codable {
+            let follower: Profile
+        }
+        let response: [FollowerWithProfile] = try await client.database
+            .from("user_relationships")
+            .select("follower:follower_id(*)")
+            .eq("following_id", value: userId.uuidString)
+            .execute()
+            .value
+        return response.map { $0.follower }
+    }
+
+    func getFollowing(userId: UUID) async throws -> [Profile] {
+        struct FollowingWithProfile: Codable {
+            let following: Profile
+        }
+        let response: [FollowingWithProfile] = try await client.database
+            .from("user_relationships")
+            .select("following:following_id(*)")
+            .eq("follower_id", value: userId.uuidString)
+            .execute()
+            .value
+        return response.map { $0.following }
+    }
+    
     // MARK: - Additional Profile Operations
     
     // Update user profile with bio, avatarUrl, and websiteLinks
     struct UserProfileUpdate: Encodable {
         let bio: String
-        let avatar_url: String?
+        var avatar_url: String?
         let website_links: [String]
     }
     
     func updateUserProfileWithLinks(bio: String, avatarUrl: String?, websiteLinks: [String]) async throws {
         let session = try await client.auth.session
-        let userIdString = session.user.id
-        let updateStruct = UserProfileUpdate(bio: bio, avatar_url: avatarUrl, website_links: websiteLinks)
+        let userId = session.user.id
+        
+        var updateStruct = UserProfileUpdate(bio: bio, avatar_url: avatarUrl, website_links: websiteLinks)
+        
+        if avatarUrl == nil {
+            let existingProfile: Profile = try await fetchUserProfile(userId: userId.uuidString)
+            updateStruct.avatar_url = existingProfile.avatar_url
+        }
+
         let query = try client.database
             .from("profiles")
             .update(updateStruct)
-            .eq("id", value: userIdString)
+            .eq("id", value: userId.uuidString)
         try await query.execute()
     }
     

@@ -435,7 +435,7 @@ struct UserRowView: View {
                 Task {
                     do {
                         try await RelationshipService.shared.follow(userId: UUID(uuidString: user.id)!)
-                        self.relationshipStatus = .following
+                        self.relationshipStatus = .pending
                     } catch {
                         print("[UserRowView] Error following user: \(error.localizedDescription)")
                     }
@@ -445,6 +445,11 @@ struct UserRowView: View {
             .tint(.blue)
         case .isSelf:
             EmptyView()
+        case .pending:
+            Button("Pending") { }
+                .buttonStyle(.bordered)
+                .tint(.gray)
+                .disabled(true)
         }
     }
 }
