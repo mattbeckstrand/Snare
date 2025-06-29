@@ -1,7 +1,7 @@
 {
   "name": "snare",
   "version": "1.0.0",
-  "description": "Snare is a social music app that allows you to track what you and your friends are listening to, discover trending music, and join communities to discuss your favorite artists and albums.",
+  "description": "Snare is a social music app that allows you to track what the people you follow are listening to, discover trending music, and join communities to discuss your favorite artists and albums.",
   "main": "generate-apple-secret.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"

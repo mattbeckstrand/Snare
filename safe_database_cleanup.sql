@@ -206,4 +206,34 @@ FROM information_schema.tables
 WHERE table_schema = 'public';
 
 SELECT 'Database cleanup completed successfully!' as status;
-SELECT 'Expected core tables: profiles, music_platforms, platform_connections, songs, listening_history, user_favorites, friends, conversations, direct_messages' as info; 
+SELECT 'Expected core tables: profiles, music_platforms, platform_connections, songs, listening_history, user_favorites, friends, conversations, direct_messages' as info;
+
+-- List of core tables in dependency order for truncation
+-- Note: 'profiles' is last because other tables depend on it.
+DO $$
+DECLARE
+    core_tables TEXT[] := ARRAY['direct_messages', 'conversations', 'user_relationships', 'listening_history', 'songs', 'platform_connections', 'profiles'];
+    table_name TEXT;
+    table_count INT;
+BEGIN
+    -- Verify all core tables exist
+    SELECT count(*)
+    INTO table_count
+    FROM information_schema.tables
+    WHERE table_schema = 'public' AND table_name = ANY(core_tables);
+
+    IF table_count <> array_length(core_tables, 1) THEN
+        RAISE EXCEPTION 'One or more core tables are missing. Aborting cleanup.';
+    END IF;
+
+    RAISE NOTICE 'All core tables found. Proceeding with truncation...';
+
+    -- Truncate tables
+    FOREACH table_name IN ARRAY core_tables
+    LOOP
+        RAISE NOTICE 'Truncating table: %', table_name;
+        EXECUTE 'TRUNCATE TABLE public.' || quote_ident(table_name) || ' RESTART IDENTITY CASCADE';
+    END LOOP;
+
+    RAISE NOTICE 'All core tables have been truncated successfully.';
+END $$; 

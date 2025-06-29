@@ -15,9 +15,9 @@ The database schema has been simplified to focus on core functionality:
 4. `songs` - Song information with platform IDs
 5. `listening_history` - User listening activity
 6. `user_favorites` - **NEW**: Unified favorites table for songs, albums, and artists
-7. `friends` - Friend relationships
+7. `user_relationships` - Follower/following relationships
 8. `conversations` - Direct message conversations
-9. `direct_messages` - Individual messages
+9. `direct_messages` - Individual messages in conversations
 
 **Removed Tables:**
 - `communities` - Not implemented in current app
@@ -125,12 +125,32 @@ RootView
 ```
 
 ### Core Features
-1. **User Authentication** - Email/password with Supabase Auth
-2. **Music Platform Integration** - Spotify and Apple Music
-3. **Profile Management** - Bio, avatar, website links
-4. **Favorites System** - Songs, albums, and artists
-5. **Listening History** - Track user music activity
-6. **Friends System** - Friend requests and connections
+1. **User Authentication** - Secure user sign-up and sign-in.
+2. **Music Platform Integration** - Connect to Spotify and Apple Music.
+3. **Profile Management** - Users can create and manage their profiles.
+4. **Listening History** - Automatically sync and display listening history.
+5. **Favorites** - Users can mark favorite songs, albums, and artists.
+6. **Social Following** - Users can follow and unfollow others.
+7. **Activity Feed** - View a feed of listening activity from followed users.
+8. **Search** - Search for music and other users.
+9. **Direct Messaging** - Basic 1-on-1 conversations.
+
+## Implementation Plan
+
+### Phase 1: Core Functionality (Complete)
+- [x] **Setup Supabase Project**: Initialize the backend.
+- [x] **Implement Favorites**: Allow users to save their favorite music.
+- [x] **Implement Following System**: Allow users to follow each other.
+- [x] **Basic UI**: Create the main views for the app.
+
+### Phase 2: Social and Discovery Features
+- [ ] **Implement Activity Feed**: Create a view to show what followed users are listening to.
+- [ ] **Implement User Search**: Allow users to find and view other profiles.
+- [ ] **Implement Direct Messaging**: Build out the conversations and messaging UI.
+- [ ] **Trending/Discovery**: Develop algorithms and UI for music discovery.
+
+### Phase 3: Polish and Production
+- [ ] **UI/UX Refinement**: Improve the overall look and feel of the app.
 
 ## Database Setup Instructions
 

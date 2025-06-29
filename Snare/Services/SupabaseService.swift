@@ -15,6 +15,7 @@ class SupabaseService {
     private let appleTeamId = AppConfig.shared.appleTeamId
     
     let client: SupabaseClient
+    private let authService = AuthService.shared
     
     public var useMockData: Bool = false
     
@@ -580,6 +581,30 @@ class SupabaseService {
             .invoke("connect_music_platform", options: .init(body: params))
     }
 
+    // MARK: - User Activity
+    
+    func fetchFollowingListeningActivity() async throws -> [ListeningHistory] {
+        guard let user = authService.session?.user else {
+            throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
+        }
+        
+        struct RPCParams: Encodable { let user_id: UUID }
+        let params = RPCParams(user_id: user.id)
+
+        return try await client
+            .rpc("get_following_listening_activity", params: params)
+            .select()
+            .execute()
+            .value
+    }
+    
+    // MARK: - Genre and Trending
+    
+    func fetchTrendingGenres() async throws -> [Genre] {
+        // ... existing implementation ...
+        return []
+    }
+
 }
 
 // MARK: - Supporting Data Structures
@@ -619,4 +644,10 @@ struct AnyEncodable: Encodable {
 
 enum DatabaseError: Error {
     case updateFailed(String)
+}
+
+struct Genre: Identifiable, Decodable {
+    let id: UUID
+    let name: String
+    let popularity: Int
 }

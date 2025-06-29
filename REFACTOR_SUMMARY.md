@@ -5,12 +5,14 @@ Completed a comprehensive refactor of the SupabaseService to improve code organi
 
 ## New Services Created
 
-### 1. FriendsService.swift
-**Purpose**: Handle all friend-related functionality
-**Functions moved from SupabaseService**:
-- `sendFriendRequest(to userId: UUID)`
-- `getFriendStatus(for userId: UUID)`
-- `fetchFriendsAsync()`
+### 1. RelationshipService.swift
+**Purpose**: Handle all user relationship functionality (following/unfollowing).
+**Key Methods**:
+- `follow(userId: UUID)`
+- `unfollow(userId: UUID)`
+- `fetchFollowers(for: UUID)`
+- `fetchFollowing(for: UUID)`
+- `getRelationshipStatus(for: UUID)`
 
 ### 2. ListeningStatsService.swift
 **Purpose**: Handle all listening statistics and analytics
@@ -59,14 +61,13 @@ Completed a comprehensive refactor of the SupabaseService to improve code organi
 
 ### Files Updated with New Service References:
 1. **Snare/Views/DiscoverView.swift**
-   - Updated to use `FriendsService.shared` for friend requests and status checks
+   - Updated to use `RelationshipService.shared` for following/unfollowing users and checking relationship status.
 
-2. **Snare/ViewModels/FriendsMusicViewModel.swift**
-   - Updated to use `FriendsService.shared.fetchFriendsAsync()`
+2. **Snare/ViewModels/FollowingMusicViewModel.swift**
+   - Updated to use `RelationshipService.shared.fetchFollowing()` to get a list of users the current user is following.
 
-3. **Snare/ViewModels/ProfileViewModel.swift**
-   - Updated to use `ProfileService.shared` for profile updates and user ID retrieval
-   - Updated to use `ReviewService.shared` for all review operations
+3. **Snare/Views/UserProfileView.swift**
+   - Now displays follower/following counts and provides follow/unfollow buttons.
 
 4. **Snare/Views/HomeView.swift**
    - Updated to use `ProfileService.shared.getCurrentUserId()`
@@ -120,18 +121,18 @@ Snare/Services/
 ├── AppleMusicAuthService.swift
 ├── AppleMusicService.swift
 ├── AuthService.swift
-├── FriendsService.swift          ← NEW
-├── ListeningHistoryService.swift ← ENHANCED
-├── ListeningStatsService.swift   ← NEW
+├── RelationshipService.swift
+├── ListeningHistoryService.swift
+├── ListeningStatsService.swift
 ├── MusicBrainzAlbumService.swift
 ├── MusicBrainzArtistService.swift
 ├── MusicBrainzService.swift
-├── MusicService.swift            ← CLEANED UP
-├── ProfileService.swift          ← ENHANCED
-├── ReviewService.swift           ← NEW
+├── MusicService.swift
+├── ProfileService.swift
+├── ReviewService.swift
 ├── SpotifyAuthService.swift
 ├── SpotifyService.swift
-└── SupabaseService.swift         ← REFACTORED
+└── SupabaseService.swift
 ```
 
 This refactor significantly improves the codebase organization and maintainability while preserving all existing functionality.

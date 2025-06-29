@@ -178,34 +178,33 @@ CREATE POLICY "Favorites are viewable by everyone." ON user_favorites
 CREATE POLICY "Users can manage their own favorites." ON user_favorites
   FOR ALL USING (auth.uid() = user_id);
 
--- 7. FRIENDS TABLE
-CREATE TABLE friends (
+-- 7. USER RELATIONSHIPS TABLE (Followers/Following)
+CREATE TABLE user_relationships (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-  friend_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-  status TEXT NOT NULL CHECK (status IN ('pending', 'accepted', 'rejected')),
+  follower_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  following_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-  UNIQUE(user_id, friend_id)
+  UNIQUE(follower_id, following_id)
 );
 
 -- Create indexes for faster querying
-CREATE INDEX friends_user_id_idx ON friends(user_id);
-CREATE INDEX friends_friend_id_idx ON friends(friend_id);
+CREATE INDEX relationships_follower_id_idx ON user_relationships(follower_id);
+CREATE INDEX relationships_following_id_idx ON user_relationships(following_id);
 
--- Add Row Level Security (RLS) policies for friends
-ALTER TABLE friends ENABLE ROW LEVEL SECURITY;
+-- Add Row Level Security (RLS) policies for user_relationships
+ALTER TABLE user_relationships ENABLE ROW LEVEL SECURITY;
 
--- Allow users to view their own friend connections
-CREATE POLICY "Users can view their own friend connections." ON friends
-  FOR SELECT USING (auth.uid() = user_id OR auth.uid() = friend_id);
+-- Users can see all relationships. This is public data (who follows whom).
+CREATE POLICY "Relationships are public." ON user_relationships
+  FOR SELECT USING (true);
 
--- Allow users to send friend requests (insert)
-CREATE POLICY "Users can send friend requests." ON friends
-  FOR INSERT USING (auth.uid() = user_id);
+-- Users can only follow others from their own account.
+CREATE POLICY "Users can only follow from their own account." ON user_relationships
+  FOR INSERT WITH CHECK (auth.uid() = follower_id);
 
--- Allow users to accept/reject friend requests (update)
-CREATE POLICY "Users can accept/reject friend requests." ON friends
-  FOR UPDATE USING (auth.uid() = friend_id);
+-- Users can only unfollow if they were the original follower.
+CREATE POLICY "Users can only unfollow for themselves." ON user_relationships
+  FOR DELETE USING (auth.uid() = follower_id);
 
 -- 8. CONVERSATIONS TABLE
 CREATE TABLE conversations (
@@ -358,7 +357,7 @@ COMMENT ON TABLE platform_connections IS 'User connections to music platforms wi
 COMMENT ON TABLE songs IS 'Song information with platform-specific IDs';
 COMMENT ON TABLE listening_history IS 'User listening activity tracking';
 COMMENT ON TABLE user_favorites IS 'Unified favorites table for songs, albums, and artists';
-COMMENT ON TABLE friends IS 'Friend relationships between users';
+COMMENT ON TABLE user_relationships IS 'User relationships (followers/following)';
 COMMENT ON TABLE conversations IS 'Direct message conversations between users';
 COMMENT ON TABLE direct_messages IS 'Individual messages in conversations';
 

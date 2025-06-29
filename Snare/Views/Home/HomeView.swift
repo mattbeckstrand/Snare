@@ -13,14 +13,14 @@ struct HomeView: View {
     @State private var showProfileEdit = false
     @State private var scrollOffset: CGFloat = 0
     
-    private var filteredFriendsActivity: [ListeningHistory] {
+    private var filteredFollowingActivity: [ListeningHistory] {
         if includeMyActivity {
-            return viewModel.friendsActivity
+            return viewModel.followingActivity
         }
         guard let currentUserID = viewModel.currentUserID else {
-            return viewModel.friendsActivity // Don't filter if no user is logged in
+            return viewModel.followingActivity // Don't filter if no user is logged in
         }
-        return viewModel.friendsActivity.filter { $0.userId != currentUserID }
+        return viewModel.followingActivity.filter { $0.userId != currentUserID }
     }
     
     var body: some View {
@@ -161,10 +161,10 @@ struct HomeView: View {
                 }
             }
             
-            // Friends Activity Section
+            // Following Activity Section
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
-                    Text("Friends Activity")
+                    Text("Following Activity")
                         .font(.system(size: 20, weight: .bold, design: .rounded))
                     Spacer()
                     Button(action: { showMyActivitySheet = true }) {
@@ -174,19 +174,19 @@ struct HomeView: View {
                 }
                 .padding(.horizontal, 20)
                 
-                if viewModel.isLoading && viewModel.friendsActivity.isEmpty {
+                if viewModel.isLoading && viewModel.followingActivity.isEmpty {
                     LoadingView()
-                } else if let error = viewModel.error, viewModel.friendsActivity.isEmpty {
+                } else if let error = viewModel.error, viewModel.followingActivity.isEmpty {
                     Text(error)
-                } else if viewModel.friendsActivity.isEmpty {
-                    Text("No friends activity yet. Add some friends to see what they're listening to!")
+                } else if viewModel.followingActivity.isEmpty {
+                    Text("No activity yet. Follow some people to see what they're listening to!")
                         .font(.system(size: 14, weight: .medium, design: .rounded))
                         .foregroundColor(.gray)
                         .padding(.horizontal, 20)
                 } else {
-                    let activities = filteredFriendsActivity
+                    let activities = filteredFollowingActivity
                     ForEach(activities) { activity in
-                        friendsActivityRow(for: activity)
+                        followingActivityRow(for: activity)
                     }
                     .padding(.horizontal, 20)
                 }
@@ -198,11 +198,11 @@ struct HomeView: View {
     }
     
     @ViewBuilder
-    private func friendsActivityRow(for activity: ListeningHistory) -> some View {
+    private func followingActivityRow(for activity: ListeningHistory) -> some View {
         if let userProfile = activity.user, let song = activity.song {
             let user = User(from: userProfile)
-            NavigationLink(destination: FriendProfileView(userID: UUID(uuidString: user.id) ?? UUID())) {
-                FriendsActivityRow(user: user, song: song, timestamp: activity.timestamp)
+            NavigationLink(destination: UserProfileView(userID: UUID(uuidString: user.id) ?? UUID())) {
+                ActivityRow(user: user, song: song, timestamp: activity.timestamp)
             }
         }
     }
