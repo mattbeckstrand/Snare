@@ -1,8 +1,9 @@
 import SwiftUI
 
-struct FriendProfileView: View {
+struct UserProfileView: View {
     let userID: UUID
     @State private var user: Profile? = nil
+    @State private var relationshipStatus: RelationshipStatus = .notFollowing
     @State private var favoriteSongs: [Song] = []
     @State private var favoriteAlbums: [Album] = []
     @State private var favoriteArtists: [String] = []
@@ -30,7 +31,9 @@ struct FriendProfileView: View {
                         .font(.title)
                         .fontWeight(.bold)
                 }
-
+                
+                relationshipSection
+                
                 bioSection(for: user)
                 linksSection(for: user)
                 Spacer()
@@ -44,7 +47,7 @@ struct FriendProfileView: View {
             }
         }
         .padding()
-        .navigationTitle("Friend Profile")
+        .navigationTitle("Profile")
         .task {
             await loadUser()
         }
@@ -54,17 +57,68 @@ struct FriendProfileView: View {
     private var avatarSection: some View {
         if let url = avatarURL {
             AsyncImage(url: url) { image in
-                image.resizable().aspectRatio(contentMode: .fill)
+                image.resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: 120, height: 120)
+                    .clipShape(Circle())
             } placeholder: {
-                Color.gray
+                ProgressView()
+                    .frame(width: 120, height: 120)
             }
-            .frame(width: 100, height: 100)
-            .clipShape(Circle())
         } else {
-            Image(systemName: "person.circle")
+            Image(systemName: "person.crop.circle.fill")
                 .resizable()
-                .frame(width: 100, height: 100)
+                .frame(width: 120, height: 120)
                 .foregroundColor(.gray)
+        }
+    }
+    
+    @ViewBuilder
+    private var relationshipSection: some View {
+        HStack(spacing: 30) {
+            NavigationLink(destination: FollowListView(userId: userID, listType: .followers)) {
+                VStack {
+                    // TODO: Fetch and display count
+                    Text("0").font(.headline)
+                    Text("Followers").font(.subheadline)
+                }
+            }
+            
+            NavigationLink(destination: FollowListView(userId: userID, listType: .following)) {
+                VStack {
+                    // TODO: Fetch and display count
+                    Text("0").font(.headline)
+                    Text("Following").font(.subheadline)
+                }
+            }
+            
+            if relationshipStatus != .isSelf {
+                relationshipStatusButton
+            }
+        }
+    }
+    
+    @ViewBuilder
+    private var relationshipStatusButton: some View {
+        switch relationshipStatus {
+        case .following:
+            Button("Following") {
+                Task {
+                    await unfollowUser()
+                }
+            }
+            .buttonStyle(.bordered)
+            .tint(.gray)
+        case .notFollowing:
+            Button("Follow") {
+                Task {
+                    await followUser()
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.blue)
+        case .isSelf:
+            EmptyView()
         }
     }
     
@@ -190,11 +244,20 @@ struct FriendProfileView: View {
     private func loadUser() async {
         isLoading = true
         do {
-            self.user = try await ProfileService.shared.fetchUserProfile(userId: userID.uuidString)
-            self.favoriteArtists = try await MusicService.shared.getFavoriteArtists(for: userID)
-            self.favoriteSongs = try await MusicService.shared.getFavoriteSongs()
-            self.favoriteAlbums = try await MusicService.shared.getFavoriteAlbums()
-            self.comments = try await ProfileService.shared.fetchProfileComments(profileId: userID)
+            async let userProfileTask = ProfileService.shared.fetchUserProfile(userId: userID.uuidString)
+            async let relationshipStatusTask = RelationshipService.shared.getRelationshipStatus(for: userID)
+            async let favoriteArtistsTask = MusicService.shared.getFavoriteArtists(for: userID)
+            async let favoriteSongsTask = MusicService.shared.getFavoriteSongs()
+            async let favoriteAlbumsTask = MusicService.shared.getFavoriteAlbums()
+            async let commentsTask = ProfileService.shared.fetchProfileComments(profileId: userID)
+            
+            self.user = try await userProfileTask
+            self.relationshipStatus = try await relationshipStatusTask
+            self.favoriteArtists = try await favoriteArtistsTask
+            self.favoriteSongs = try await favoriteSongsTask
+            self.favoriteAlbums = try await favoriteAlbumsTask
+            self.comments = try await commentsTask
+            
             self.isLoading = false
         } catch {
             self.error = error.localizedDescription
@@ -231,8 +294,26 @@ struct FriendProfileView: View {
             self.error = error.localizedDescription
         }
     }
+    
+    private func followUser() async {
+        do {
+            try await RelationshipService.shared.follow(userId: userID)
+            relationshipStatus = .following
+        } catch {
+            self.error = "Error following user: \(error.localizedDescription)"
+        }
+    }
+    
+    private func unfollowUser() async {
+        do {
+            try await RelationshipService.shared.unfollow(userId: userID)
+            relationshipStatus = .notFollowing
+        } catch {
+            self.error = "Error unfollowing user: \(error.localizedDescription)"
+        }
+    }
 }
 
 #Preview {
-    FriendProfileView(userID: UUID())
+    UserProfileView(userID: UUID())
 } 

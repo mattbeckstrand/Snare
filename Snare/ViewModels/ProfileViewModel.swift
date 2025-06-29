@@ -62,16 +62,14 @@ class ProfileViewModel: ObservableObject {
             }.store(in: &cancellables)
     }
     
-    func fetchUserProfile() {
-        Task {
-            do {
-                let profile = try await profileService.fetchCurrentUserProfileAsync()
-                await MainActor.run {
-                    self.user = profile
-                }
-            } catch {
-                // Handle error silently
+    func fetchUserProfile() async {
+        do {
+            let profile = try await profileService.fetchCurrentUserProfileAsync()
+            await MainActor.run {
+                self.user = profile
             }
+        } catch {
+            // Handle error silently
         }
     }
     
@@ -161,7 +159,7 @@ class ProfileViewModel: ObservableObject {
         
         do {
             // Fetch user profile
-            fetchUserProfile()
+            await fetchUserProfile()
             
             // Fetch listening history
             await fetchListeningHistory()

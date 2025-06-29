@@ -11,7 +11,7 @@ Snare requires the following core tables in your Supabase project:
 4. songs
 5. listening_history
 6. user_favorites (unified favorites table)
-7. friends
+7. user_relationships (new friends table)
 8. conversations
 9. direct_messages
 
@@ -227,12 +227,12 @@ CREATE POLICY "Users can manage their own favorites." ON user_favorites
 - **Display order**: Supports custom ordering of favorites
 - **Metadata support**: Stores additional item information as JSON
 
-### 7. friends
+### 7. user_relationships
 
 This table tracks friend relationships between users.
 
 ```sql
-CREATE TABLE friends (
+CREATE TABLE user_relationships (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
   friend_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
@@ -242,22 +242,22 @@ CREATE TABLE friends (
 );
 
 -- Create indexes for faster querying
-CREATE INDEX friends_user_id_idx ON friends(user_id);
-CREATE INDEX friends_friend_id_idx ON friends(friend_id);
+CREATE INDEX user_relationships_user_id_idx ON user_relationships(user_id);
+CREATE INDEX user_relationships_friend_id_idx ON user_relationships(friend_id);
 
 -- Add Row Level Security (RLS) policies
-ALTER TABLE friends ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_relationships ENABLE ROW LEVEL SECURITY;
 
 -- Allow users to view their own friend connections
-CREATE POLICY "Users can view their own friend connections." ON friends
+CREATE POLICY "Users can view their own friend connections." ON user_relationships
   FOR SELECT USING (auth.uid() = user_id OR auth.uid() = friend_id);
 
 -- Allow users to send friend requests (insert)
-CREATE POLICY "Users can send friend requests." ON friends
+CREATE POLICY "Users can send friend requests." ON user_relationships
   FOR INSERT USING (auth.uid() = user_id);
 
 -- Allow users to accept/reject friend requests (update)
-CREATE POLICY "Users can accept/reject friend requests." ON friends
+CREATE POLICY "Users can accept/reject friend requests." ON user_relationships
   FOR UPDATE USING (auth.uid() = friend_id);
 ```
 
@@ -377,7 +377,7 @@ To enable real-time updates for the app, configure the following Supabase Realti
 1. Enable realtime for the following tables:
    - listening_history
    - direct_messages
-   - friends
+   - user_relationships
    - user_favorites
 
 2. In your Supabase dashboard:
@@ -413,3 +413,25 @@ After configuring the database:
 - Adjust indexes as the data grows
 - Consider adding additional RLS policies as needed for security
 - Implement scheduled tasks to refresh music platform tokens and sync listening history 
+
+COMMENT ON TABLE listening_history IS 'User listening activity tracking';
+COMMENT ON TABLE user_favorites IS 'Unified favorites table for songs, albums, and artists';
+COMMENT ON TABLE user_relationships IS 'User relationships (followers/following)';
+COMMENT ON TABLE conversations IS 'Direct message conversations between users';
+COMMENT ON TABLE direct_messages IS 'Individual messages in conversations';
+
+-- =====================================================================================
+-- STEP 6: Further Database Enhancements (Optional but Recommended)
+-- =====================================================================================
+
+-- For a production environment, you might consider:
+-- - More specific RLS policies
+-- - Additional indexes for performance
+-- - Database functions (RPC) for complex operations
+-- - Backups and disaster recovery plans
+-- - Using a connection pooler like PgBouncer
+-- - Read replicas for scaling read-heavy workloads
+
+-- Example of enabling realtime on a table
+-- ALTER PUBLICATION supabase_realtime ADD TABLE listening_history, direct_messages, user_favorites;
+ALTER PUBLICATION supabase_realtime ADD TABLE listening_history, direct_messages, user_favorites; 

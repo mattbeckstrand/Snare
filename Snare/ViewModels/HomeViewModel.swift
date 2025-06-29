@@ -7,8 +7,8 @@ import UIKit
 
 @MainActor
 class HomeViewModel: ObservableObject, @unchecked Sendable {
-    @Published var friendsActivity: [ListeningHistory] = []
     @Published var recentlyPlayed: [Song] = []
+    @Published var followingActivity: [ListeningHistory] = []
     @Published var isLoading = false
     @Published var isRefreshing = false
     @Published var error: String?
@@ -19,78 +19,64 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     private let supabaseService = SupabaseService.shared
     private let appleMusicService = AppleMusicService.shared
     private let listeningHistoryService = ListeningHistoryService.shared
+    private let authService = AuthService.shared
     private var cancellables = Set<AnyCancellable>()
     
     init() {
+        self.currentUserID = authService.session?.user.id
+        
         Task {
-            await checkAppleMusicAuthStatus()
-            await loadCurrentUser()
-            await refreshAll()
+            await loadAllData()
         }
     }
     
-    func loadCurrentUser() async {
+    func loadAllData() async {
+        self.isLoading = true
+        self.error = nil
+        
+        async let recentlyPlayedTask = fetchRecentlyPlayed()
+        async let followingActivityTask = fetchFollowingActivity()
+        
+        await recentlyPlayedTask
+        await followingActivityTask
+        
+        self.isLoading = false
+    }
+    
+    private func fetchRecentlyPlayed() async {
         do {
-            let userId = try await ProfileService.shared.getCurrentUserId()
+            guard let currentUserID = self.currentUserID else {
+                // Can't fetch history if we don't know who the user is
+                await MainActor.run { self.recentlyPlayed = [] }
+                return
+            }
+            let history = try await supabaseService.fetchListeningHistory(userId: currentUserID)
             await MainActor.run {
-                self.currentUserID = userId
+                self.recentlyPlayed = history.compactMap { $0.song }.removingDuplicates()
             }
         } catch {
             await MainActor.run {
-                self.currentUserID = nil
+                self.error = "Failed to load your listening history."
+            }
+        }
+    }
+    
+    private func fetchFollowingActivity() async {
+        do {
+            let activity = try await supabaseService.fetchFollowingListeningActivity()
+            await MainActor.run {
+                self.followingActivity = activity
+            }
+        } catch {
+            // It's okay if this fails, we can just show an empty list.
+            await MainActor.run {
+                self.followingActivity = []
             }
         }
     }
     
     func checkAppleMusicAuthStatus() async {
         appleMusicAuthStatus = await appleMusicService.authService.getCurrentAuthStatus()
-    }
-    
-    func fetchRecentlyPlayed() async {
-        guard let currentUserID = currentUserID else { return }
-        isRefreshing = true
-        error = nil
-        
-        do {
-            let history = try await supabaseService.fetchListeningHistory(userId: currentUserID, limit: 20)
-            
-            var uniqueSongs: [Song] = []
-            var seenSongIDs = Set<UUID>()
-            
-            for entry in history {
-                if let song = entry.song, !seenSongIDs.contains(song.id) {
-                    uniqueSongs.append(song)
-                    seenSongIDs.insert(song.id)
-                }
-            }
-            
-            await MainActor.run {
-                self.recentlyPlayed = uniqueSongs
-                self.isRefreshing = false
-            }
-        } catch {
-            await MainActor.run {
-                self.error = "Failed to fetch recently played music. \(error.localizedDescription)"
-                self.isRefreshing = false
-            }
-        }
-    }
-    
-    func fetchFriendsActivity() async {
-        isLoading = true
-        error = nil
-        do {
-            let activities = try await listeningHistoryService.fetchCombinedActivityFeed()
-            await MainActor.run {
-                self.friendsActivity = activities
-                self.isLoading = false
-            }
-        } catch {
-            await MainActor.run {
-                self.error = error.localizedDescription
-                self.isLoading = false
-            }
-        }
     }
     
     func fetchRecentlyPlayedAppleMusic() async {
@@ -124,9 +110,16 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     func refreshAll() async {
         isSyncing = true
         await withTaskGroup(of: Void.self) { group in
-            group.addTask { await self.fetchFriendsActivity() }
+            group.addTask { await self.fetchFollowingActivity() }
             group.addTask { await self.fetchRecentlyPlayed() }
         }
         isSyncing = false
+    }
+}
+
+fileprivate extension Array where Element == Song {
+    func removingDuplicates() -> [Element] {
+        var seen = Set<Element.ID>()
+        return filter { seen.insert($0.id).inserted }
     }
 } 

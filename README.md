@@ -1,10 +1,10 @@
 # Snare - Social Music App
 
-Snare is a social music app that allows you to track what you and your friends are listening to, discover trending music, and join communities to discuss your favorite artists and albums.
+Snare is a social music app that allows you to track what you and the people you follow are listening to, discover trending music, and join communities to discuss your favorite artists and albums.
 
 ## Features
 
-- **Friend Activity**: See what your friends are currently listening to in real-time
+- **Following Activity**: See what people you follow are currently listening to in real-time
 - **Listening Statistics**: View your personal listening statistics with detailed charts and data
 - **Music Discovery**: Explore trending songs across different genres based on what people in the app are listening to
 - **Communities**: Join communities centered around artists, albums, and genres to chat with like-minded music lovers
@@ -90,12 +90,12 @@ The app requires the following tables in your Supabase project:
 - content (text)
 - timestamp (timestamp with timezone)
 
-### 6. friends
-- id (UUID)
-- user_id (UUID, references profiles.id)
-- friend_id (UUID, references profiles.id)
-- status (text, enum: 'pending', 'accepted', 'rejected')
-- created_at (timestamp with timezone)
+### 6. user_relationships
+- **follower_id** (UUID, references profiles.id)
+- **following_id** (UUID, references profiles.id)
+
+### 7. conversations
+- **participant_ids** (ARRAY of UUIDs, references profiles.id)
 
 ## Future Enhancements
 
