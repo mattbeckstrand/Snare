@@ -41,6 +41,9 @@ struct ProfileView: View {
     @State private var showAlbumDetail: Bool = false
     @State private var selectedArtist: IdentifiableString? = nil
     @State private var showArtistDetail: Bool = false
+    @State private var showFollowRequests: Bool = false
+    @State private var showFollowers: Bool = false
+    @State private var showFollowing: Bool = false
     
     enum FavoritesTab: String, CaseIterable {
         case songs, albums, artists
@@ -64,29 +67,43 @@ struct ProfileView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
-                    ProfileHeaderView(showMusicHistory: $showMusicHistory, showEditProfile: $showEditProfile)
-                    
-                    if let profile = viewModel.user {
-                        ProfileBioView(profile: profile)
-                    }
+                    ProfileHeaderView(viewModel: viewModel, showMusicHistory: $showMusicHistory, showEditProfile: $showEditProfile, showFollowRequests: $showFollowRequests, showFollowers: $showFollowers, showFollowing: $showFollowing)
                     
                     // Music Overview Section - commented out until ProfileViewModel is properly set up
                     musicOverviewSection
                     
-                    // Favorites Section - commented out until ProfileViewModel is properly set up  
-                    favoritesSection
+                    // Favorites Section
+                    FavoritesView(
+                        profileViewModel: viewModel,
+                        selectedFavoritesTab: $selectedFavoritesTab,
+                        selectedSong: $selectedSong,
+                        showSongDetail: $showSongDetail,
+                        selectedAlbum: $selectedAlbum,
+                        showAlbumDetail: $showAlbumDetail,
+                        selectedArtist: $selectedArtist,
+                        showArtistDetail: $showArtistDetail
+                    )
                     
                 }
                 .padding(.vertical)
             }
             .navigationBarHidden(true)
             .sheet(isPresented: $showEditProfile) {
-                EditProfileView()
+                ProfileEditView()
                     .environmentObject(authViewModel)
+                    .environmentObject(viewModel)
+            }
+            .sheet(isPresented: $showFollowRequests) {
+                FollowRequestView()
             }
             .sheet(isPresented: $showMusicHistory) {
-                MyListeningHistoryView()
-                    .environmentObject(authViewModel)
+                ModernListeningHistoryView()
+            }
+            .sheet(isPresented: $showFollowers) {
+                FollowListView(profiles: viewModel.followers, listType: .followers)
+            }
+            .sheet(isPresented: $showFollowing) {
+                FollowListView(profiles: viewModel.following, listType: .following)
             }
             .task {
                 await viewModel.fetchData()
@@ -141,16 +158,6 @@ struct ProfileView: View {
 
 // MARK: - ProfileView Extension
 private extension ProfileView {
-        var favoritesSection: some View {
-            VStack {
-                Text("Favorites Section")
-                    .font(.headline)
-                Text("Coming soon...")
-                    .foregroundColor(.secondary)
-            }
-            .padding()
-        }
-        
         var isCurrentUser: Bool {
             return authViewModel.user?.id == viewModel.user?.id
         }
@@ -552,12 +559,6 @@ private extension ProfileView {
                         .foregroundColor(.gray)
                 }
                 VStack(spacing: 4) {
-                    Text((user.displayName?.isEmpty == false ? user.displayName : user.username) ?? "No Name")
-                        .font(.title2)
-                        .fontWeight(.bold)
-                    Text("@\(user.username)")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
                     if let bio = user.bio, !bio.isEmpty {
                         Text(bio)
                             .font(.subheadline)
@@ -1147,8 +1148,6 @@ private extension ProfileView {
         let profile: Profile
         var body: some View {
             VStack(alignment: .leading) {
-                Text(profile.displayName ?? profile.username ?? "No name")
-                    .font(.title)
                 if let bio = profile.bio {
                     Text(bio)
                         .font(.subheadline)
@@ -1156,18 +1155,6 @@ private extension ProfileView {
                 }
             }
             .padding(.horizontal)
-        }
-    }
-
-    struct EditProfileView: View {
-        var body: some View {
-            Text("Edit Profile View")
-        }
-    }
-
-    struct MyListeningHistoryView: View {
-        var body: some View {
-            Text("My Listening History View")
         }
     }
 

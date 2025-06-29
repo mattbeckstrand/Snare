@@ -103,7 +103,7 @@ struct ProfileEditView: View {
                 leading: Button("Cancel", action: { dismiss() }),
                 trailing: Button("Save", action: {
                     Task {
-                        await profileViewModel.saveProfile(profileImage: profileImage, bio: bio, websiteLinks: websiteLinks)
+                        await profileViewModel.saveProfile(profileImage: profileImage, bio: bio, websiteLinks: websiteLinks, authViewModel: authViewModel)
                         dismiss()
                     }
                 })

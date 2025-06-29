@@ -38,7 +38,6 @@ public class Profile: Identifiable, Codable {
     public var privacy_settings: PrivacySettings?
     public var website_links: [String]?
     public var name: String?
-    public var photo_url: String?
     public var provider: String?
     public var password: String?
 
@@ -54,19 +53,18 @@ public class Profile: Identifiable, Codable {
         case privacy_settings
         case website_links
         case name
-        case photo_url
         case provider
         case password
     }
 
     public var displayName: String? { display_name ?? name }
-    public var avatarURL: String? { avatar_url ?? photo_url }
+    public var avatarURL: String? { avatar_url }
     public var favoriteGenre: String? { nil }
     public var favoriteArtist: String? { nil }
     public var favoriteAlbum: String? { nil }
     public var favoriteSong: String? { nil }
 
-    public init(id: String, username: String?, display_name: String?, avatar_url: String?, bio: String?, created_at: String?, theme_preference: String?, notification_settings: NotificationSettings?, privacy_settings: PrivacySettings?, website_links: [String]?, name: String?, photo_url: String?, provider: String?, password: String?) {
+    public init(id: String, username: String?, display_name: String?, avatar_url: String?, bio: String?, created_at: String?, theme_preference: String?, notification_settings: NotificationSettings?, privacy_settings: PrivacySettings?, website_links: [String]?, name: String?, provider: String?, password: String?) {
         self.id = id
         self.username = username
         self.display_name = display_name
@@ -78,7 +76,6 @@ public class Profile: Identifiable, Codable {
         self.privacy_settings = privacy_settings
         self.website_links = website_links
         self.name = name
-        self.photo_url = photo_url
         self.provider = provider
         self.password = password
     }
