@@ -90,4 +90,92 @@ class FriendsService {
         let (profilesData, _) = try await URLSession.shared.data(for: profilesRequest)
         return try JSONDecoder().decode([Profile].self, from: profilesData)
     }
+
+    // Accept a friend request from another user
+    func acceptFriendRequest(from userId: UUID) async throws {
+        let currentUserId = try await client.auth.session.user.id
+        let body: [String: Any] = ["status": "accepted"]
+        let url = URL(string: "\(supabaseUrl)/rest/v1/friends?user_id=eq.\(userId.uuidString)&friend_id=eq.\(currentUserId.uuidString)")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "PATCH"
+        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        let (_, response) = try await URLSession.shared.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode < 300 else {
+            throw NSError(domain: "FriendsService", code: 500, userInfo: [NSLocalizedDescriptionKey: "Failed to accept friend request"])
+        }
+    }
+
+    // Reject a friend request or remove a friend
+    func removeFriend(userId: UUID) async throws {
+        let currentUserId = try await client.auth.session.user.id
+        let url = URL(string: "\(supabaseUrl)/rest/v1/friends?or=(and(user_id.eq.\(currentUserId.uuidString),friend_id.eq.\(userId.uuidString)),and(user_id.eq.\(userId.uuidString),friend_id.eq.\(currentUserId.uuidString)))")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "DELETE"
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
+        let (_, response) = try await URLSession.shared.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode < 300 else {
+            throw NSError(domain: "FriendsService", code: 500, userInfo: [NSLocalizedDescriptionKey: "Failed to remove friend"])
+        }
+    }
+
+    // Fetch incoming friend requests for the current user
+    func fetchIncomingRequests() async throws -> [Profile] {
+        let currentUserId = try await client.auth.session.user.id
+        let url = URL(string: "\(supabaseUrl)/rest/v1/friends?friend_id=eq.\(currentUserId.uuidString)&status=eq.pending&select=user_id")!
+        var request = URLRequest(url: url)
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
+        let (data, _) = try await URLSession.shared.data(for: request)
+        let requestRows = try JSONSerialization.jsonObject(with: data, options: []) as? [[String: Any]] ?? []
+        let requesterIds = requestRows.compactMap { $0["user_id"] as? String }
+        if requesterIds.isEmpty { return [] }
+
+        // Fetch user profiles for these IDs
+        let idsString = requesterIds.map { "'\($0)'" }.joined(separator: ",")
+        let profilesUrl = URL(string: "\(supabaseUrl)/rest/v1/profiles?id=in.(\(idsString))")!
+        var profilesRequest = URLRequest(url: profilesUrl)
+        profilesRequest.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        profilesRequest.addValue(supabaseKey, forHTTPHeaderField: "apikey")
+        let (profilesData, _) = try await URLSession.shared.data(for: profilesRequest)
+        return try JSONDecoder().decode([Profile].self, from: profilesData)
+    }
+
+    // Search for users by username
+    func searchUsers(query: String) async throws -> [Profile] {
+        print("[FriendsService] Searching for users with query: '\(query)'")
+        guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
+        let pattern = "*\(query)*"
+        let encodedPattern = pattern.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        let urlString = "\(supabaseUrl)/rest/v1/profiles?username=ilike.\(encodedPattern)&limit=10"
+        
+        print("[FriendsService] Request URL: \(urlString)")
+        
+        guard let url = URL(string: urlString) else {
+            print("[FriendsService] Error: Invalid URL")
+            throw NSError(domain: "FriendsService", code: 400, userInfo: [NSLocalizedDescriptionKey: "Invalid URL"])
+        }
+
+        var request = URLRequest(url: url)
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
+        
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            if let httpResponse = response as? HTTPURLResponse {
+                print("[FriendsService] HTTP Status Code: \(httpResponse.statusCode)")
+            }
+            print("[FriendsService] Received data: \(String(data: data, encoding: .utf8) ?? "Unable to decode data")")
+            
+            let profiles = try JSONDecoder().decode([Profile].self, from: data)
+            print("[FriendsService] Successfully decoded \(profiles.count) profiles.")
+            return profiles
+        } catch {
+            print("[FriendsService] An error occurred: \(error.localizedDescription)")
+            throw error
+        }
+    }
 }

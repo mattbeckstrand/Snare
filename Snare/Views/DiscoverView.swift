@@ -49,46 +49,63 @@ struct DiscoverView: View {
     private var searchSection: some View {
         VStack(spacing: 20) {
             if viewModel.isSearching {
-                HStack {
-                    LoadingView()
-                        .scaleEffect(0.8)
-                    Text("Searching...")
-                        .font(.system(size: 16, weight: .medium, design: .rounded))
-                        .foregroundColor(.gray)
-                }
-                .padding(.top, 40)
-            } else if viewModel.searchResults.isEmpty && !viewModel.searchText.isEmpty {
-                VStack(spacing: 16) {
-                    Image(systemName: "music.note.list")
-                        .font(.system(size: 48))
-                        .foregroundColor(.gray.opacity(0.5))
-                    
-                    Text("No results found")
-                        .font(.system(size: 18, weight: .semibold, design: .rounded))
-                        .foregroundColor(.black)
-                    
-                    Text("Try searching for different keywords")
-                        .font(.system(size: 14, weight: .medium, design: .rounded))
-                        .foregroundColor(.gray)
-                }
-                .padding(.top, 60)
+                ProgressView().padding(.top, 40)
             } else {
-                searchResultsGrid
+                switch viewModel.searchScope {
+                case .music:
+                    if viewModel.searchResults.isEmpty && !viewModel.searchText.isEmpty {
+                        emptyResultsView(for: .music)
+                    } else {
+                        musicResultsGrid
+                    }
+                case .people:
+                    if viewModel.userSearchResults.isEmpty && !viewModel.searchText.isEmpty {
+                        emptyResultsView(for: .people)
+                    } else {
+                        peopleResultsList
+                    }
+                }
             }
         }
     }
     
-    private var searchResultsGrid: some View {
+    private var musicResultsGrid: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 2), spacing: 16) {
             ForEach(viewModel.searchResults) { song in
-                SongCard(song: song, width: 160, height: 160)
-                    .onTapGesture {
-                        // Handle song selection
-                    }
+                SongCardView(song: song)
             }
         }
         .padding(.horizontal, 20)
         .padding(.top, 20)
+    }
+    
+    private var peopleResultsList: some View {
+        VStack {
+            ForEach(viewModel.userSearchResults) { user in
+                UserRowView(user: user)
+                    .padding(.vertical, 4)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 20)
+    }
+    
+    @ViewBuilder
+    private func emptyResultsView(for scope: DiscoverViewModel.SearchScope) -> some View {
+        VStack(spacing: 16) {
+            Image(systemName: scope == .music ? "music.note.list" : "person.3.fill")
+                .font(.system(size: 48))
+                .foregroundColor(.gray.opacity(0.5))
+            
+            Text("No results found")
+                .font(.system(size: 18, weight: .semibold, design: .rounded))
+                .foregroundColor(.black)
+            
+            Text(scope == .music ? "Try searching for different keywords" : "Try searching for a different username")
+                .font(.system(size: 14, weight: .medium, design: .rounded))
+                .foregroundColor(.gray)
+        }
+        .padding(.top, 60)
     }
     
     @ViewBuilder
@@ -363,7 +380,80 @@ struct RecentlyPlayedSongCard: View {
 
 // ScrollOffsetPreferenceKey is defined in HomeView.swift and shared across views
 
+struct UserRowView: View {
+    let user: Profile
+    @State private var friendStatus: String = "none"
+    
+    var body: some View {
+        HStack {
+            if let avatarUrl = user.avatar_url, let url = URL(string: avatarUrl) {
+                AsyncImage(url: url) { image in
+                    image.resizable().aspectRatio(contentMode: .fill)
+                } placeholder: { Color.gray }
+                .frame(width: 40, height: 40)
+                .clipShape(Circle())
+            } else {
+                Image(systemName: "person.crop.circle.fill")
+                    .resizable()
+                    .frame(width: 40, height: 40)
+                    .foregroundColor(.gray)
+            }
+            
+            VStack(alignment: .leading) {
+                Text(user.display_name ?? user.username ?? "Unknown")
+                    .font(.headline)
+                Text(user.username ?? "")
+                    .font(.subheadline)
+                    .foregroundColor(.gray)
+            }
+            
+            Spacer()
+            
+            friendStatusButton
+        }
+        .onAppear {
+            Task {
+                friendStatus = try await FriendsService.shared.getFriendStatus(for: UUID(uuidString: user.id)!)
+            }
+        }
+    }
+    
+    @ViewBuilder
+    private var friendStatusButton: some View {
+        switch friendStatus {
+        case "friends":
+            Button("Friends") {
+                Task {
+                    try await FriendsService.shared.removeFriend(userId: UUID(uuidString: user.id)!)
+                    friendStatus = "none"
+                }
+            }
+            .buttonStyle(.bordered)
+            .tint(.gray)
+        case "requested":
+            Button("Requested") {
+                Task {
+                    try await FriendsService.shared.removeFriend(userId: UUID(uuidString: user.id)!)
+                    friendStatus = "none"
+                }
+            }
+            .buttonStyle(.bordered)
+            .tint(.blue)
+        default:
+            Button("Add") {
+                Task {
+                    try await FriendsService.shared.sendFriendRequest(to: UUID(uuidString: user.id)!)
+                    friendStatus = "requested"
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.blue)
+        }
+    }
+}
+
 #Preview {
     DiscoverView()
         .environmentObject(AuthViewModel())
 } 
+

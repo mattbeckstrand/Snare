@@ -4,6 +4,7 @@ struct ProfileHeaderView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     @Binding var showMusicHistory: Bool
     @Binding var showEditProfile: Bool
+    @Binding var showFriendRequests: Bool
 
     var body: some View {
         VStack(spacing: 24) {
@@ -16,6 +17,13 @@ struct ProfileHeaderView: View {
                 Spacer()
                 
                 HStack(spacing: 16) {
+                    Button(action: { showFriendRequests = true }) {
+                        Image(systemName: "person.2.fill")
+                            .font(.system(size: 20, weight: .medium))
+                            .foregroundColor(.black)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    
                     Button(action: { showMusicHistory = true }) {
                         Image(systemName: "chart.line.uptrend.xyaxis")
                             .font(.system(size: 20, weight: .medium))

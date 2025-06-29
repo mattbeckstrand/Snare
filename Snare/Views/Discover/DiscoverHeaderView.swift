@@ -34,6 +34,15 @@ struct DiscoverHeaderView: View {
             
             // Search bar
             searchBar
+
+            // Scope Picker
+            Picker("Search Scope", selection: $viewModel.searchScope) {
+                ForEach(DiscoverViewModel.SearchScope.allCases, id: \.self) { scope in
+                    Text(scope.rawValue).tag(scope)
+                }
+            }
+            .pickerStyle(SegmentedPickerStyle())
+            .padding(.horizontal, 20)
         }
         .background(Color.white)
     }
@@ -50,7 +59,7 @@ struct DiscoverHeaderView: View {
                     .onChange(of: viewModel.searchText) { newValue in
                         viewModel.showingSearch = !newValue.isEmpty
                         if !newValue.isEmpty {
-                            viewModel.searchMusic(query: newValue)
+                            viewModel.search(query: newValue)
                         }
                     }
                 
@@ -59,6 +68,7 @@ struct DiscoverHeaderView: View {
                         viewModel.searchText = ""
                         viewModel.showingSearch = false
                         viewModel.searchResults = []
+                        viewModel.userSearchResults = []
                     }) {
                         Image(systemName: "xmark.circle.fill")
                             .font(.system(size: 16))

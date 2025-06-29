@@ -18,13 +18,21 @@ class DiscoverViewModel: ObservableObject {
     @Published var searchResults: [Song] = []
     @Published var isSearching = false
     @Published var showingSearch = false
+    @Published var searchScope: SearchScope = .music
+    @Published var userSearchResults: [Profile] = []
     
     private var currentUserID: UUID?
     private let appleMusicService = AppleMusicService.shared
     private let supabaseService = SupabaseService.shared
     private let listeningHistoryService = ListeningHistoryService.shared
+    private let friendsService = FriendsService.shared
     
     let genres = ["All", "Pop", "Rock", "Hip-Hop", "Electronic", "R&B", "Country", "Jazz", "Classical", "Indie", "Metal"]
+    
+    enum SearchScope: String, CaseIterable {
+        case music = "Music"
+        case people = "People"
+    }
     
     init() {
         Task {
@@ -107,39 +115,66 @@ class DiscoverViewModel: ObservableObject {
         }
     }
     
-    func searchMusic(query: String) {
+    func search(query: String) {
         guard !query.isEmpty else {
-            searchResults = []
+            self.searchResults = []
+            self.userSearchResults = []
             return
         }
         
         isSearching = true
         Task {
-            do {
-                // Search both Apple Music and Spotify
-                let appleResults = try await appleMusicService.searchSongs(query: query, limit: 20)
-                let spotifyResults = try await SpotifyService.shared.searchSongs(query: query, limit: 20)
-                
-                await MainActor.run {
-                    // Combine and deduplicate results based on ID
-                    var combined = appleResults + spotifyResults
-                    var seen = Set<UUID>()
-                    combined = combined.filter { song in
-                        if seen.contains(song.id) {
-                            return false
-                        } else {
-                            seen.insert(song.id)
-                            return true
-                        }
+            switch searchScope {
+            case .music:
+                await searchMusic(query: query)
+            case .people:
+                await searchUsers(query: query)
+            }
+            await MainActor.run {
+                self.isSearching = false
+            }
+        }
+    }
+    
+    private func searchMusic(query: String) async {
+        do {
+            // Search both Apple Music and Spotify
+            let appleResults = try await appleMusicService.searchSongs(query: query, limit: 20)
+            let spotifyResults = try await SpotifyService.shared.searchSongs(query: query, limit: 20)
+            
+            await MainActor.run {
+                // Combine and deduplicate results based on ID
+                var combined = appleResults + spotifyResults
+                var seen = Set<UUID>()
+                combined = combined.filter { song in
+                    if seen.contains(song.id) {
+                        return false
+                    } else {
+                        seen.insert(song.id)
+                        return true
                     }
-                    self.searchResults = Array(combined.prefix(30))
-                    self.isSearching = false
                 }
-            } catch {
-                await MainActor.run {
-                    self.isSearching = false
-                    self.error = error
-                }
+                self.searchResults = Array(combined.prefix(30))
+            }
+        } catch {
+            await MainActor.run {
+                self.error = error
+            }
+        }
+    }
+    
+    private func searchUsers(query: String) async {
+        print("[DiscoverViewModel] Searching for users with query: '\(query)'")
+        do {
+            let users = try await friendsService.searchUsers(query: query)
+            await MainActor.run {
+                print("[DiscoverViewModel] Found \(users.count) users.")
+                self.userSearchResults = users
+            }
+        } catch {
+            print("[DiscoverViewModel] Error searching for users: \(error.localizedDescription)")
+            await MainActor.run {
+                self.error = error
             }
         }
     }

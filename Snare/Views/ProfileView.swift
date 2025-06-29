@@ -38,6 +38,7 @@ struct ProfileView: View {
     @State private var selectedArtist: IdentifiableString? = nil
     @State private var showArtistDetail: Bool = false
     @State private var showEditProfile: Bool = false
+    @State private var showFriendRequests: Bool = false
     
     enum FavoritesTab: String, CaseIterable {
         case songs, albums, artists
@@ -65,7 +66,7 @@ struct ProfileView: View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         // Clean profile header
-                        ProfileHeaderView(showMusicHistory: $showMusicHistory, showEditProfile: $showEditProfile)
+                        ProfileHeaderView(showMusicHistory: $showMusicHistory, showEditProfile: $showEditProfile, showFriendRequests: $showFriendRequests)
                         
                         // Music overview cards
                         musicOverviewSection
@@ -137,6 +138,9 @@ struct ProfileView: View {
             ProfileEditView()
                 .environmentObject(profileViewModel)
                 .environmentObject(authViewModel)
+        }
+        .sheet(isPresented: $showFriendRequests) {
+            FriendRequestsView()
         }
         .onAppear {
             print("[Debug] ProfileView: .onAppear triggered.")
