@@ -120,8 +120,8 @@ class ProfileViewModel: ObservableObject {
         do {
             favoriteSongs = try await musicService.getFavoriteSongs()
             favoriteAlbums = try await musicService.getFavoriteAlbums()
-            if let currentUser = user, let userUUID = UUID(uuidString: currentUser.id) {
-                favoriteArtists = try await musicService.getFavoriteArtists(for: userUUID)
+            if let userId = AuthService.shared.session?.user.id {
+                favoriteArtists = try await musicService.getFavoriteArtists(for: userId)
             } else {
                 favoriteArtists = []
             }
@@ -132,11 +132,10 @@ class ProfileViewModel: ObservableObject {
     
     func fetchListeningHistory() async {
         do {
-            if let currentUser = user, let userUUID = UUID(uuidString: currentUser.id) {
-                listeningHistory = try await supabaseService.fetchListeningHistory(userId: userUUID, limit: 50)
+            if let userId = AuthService.shared.session?.user.id {
+                listeningHistory = try await supabaseService.fetchListeningHistory(userId: userId, limit: 50)
             } else {
-                let currentUserId = try await supabaseService.getCurrentUserId()
-                listeningHistory = try await supabaseService.fetchListeningHistory(userId: currentUserId, limit: 50)
+                listeningHistory = []
             }
         } catch {
             print("Failed to fetch listening history: \(error)")

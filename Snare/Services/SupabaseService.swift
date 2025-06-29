@@ -297,12 +297,12 @@ class SupabaseService {
     }
     
     func fetchUserPlatformConnections() -> AnyPublisher<[PlatformConnection], Error> {
-        guard AuthService.shared.session != nil else {
+        guard let session = AuthService.shared.session else {
             return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
                 .eraseToAnyPublisher()
         }
-        let userIdString = AuthService.shared.session as! String
-        let url = URL(string: "\(supabaseUrl)/rest/v1/platform_connections?select=*,music_platforms(*)&user_id=eq.\(userIdString)")!
+        
+        let url = URL(string: "\(supabaseUrl)/rest/v1/platform_connections?user_id=eq.\(session.user.id)")!
         var request = URLRequest(url: url)
         request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
         request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
@@ -311,6 +311,19 @@ class SupabaseService {
             .map(\.data)
             .decode(type: [PlatformConnection].self, decoder: JSONDecoder())
             .eraseToAnyPublisher()
+    }
+    
+    func fetchUserPlatformConnectionsAsync() async throws -> [PlatformConnection] {
+        guard let session = AuthService.shared.session else {
+            throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
+        }
+
+        return try await client.database
+            .from("platform_connections")
+            .select()
+            .eq("user_id", value: session.user.id.uuidString)
+            .execute()
+            .value
     }
     
     func updatePrimaryMusicPlatform(platformID: String) -> AnyPublisher<User, Error> {
@@ -545,6 +558,26 @@ class SupabaseService {
         return try await query.execute().value
     }
 
+    func connectToMusicPlatformAsync(platformID: String, authCode: String) async throws -> PlatformConnection {
+        guard let session = AuthService.shared.session else {
+            throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
+        }
+
+        struct ConnectParams: Encodable {
+            let platform_id: String
+            let auth_code: String
+            let user_id: String
+        }
+
+        let params = ConnectParams(
+            platform_id: platformID,
+            auth_code: authCode,
+            user_id: session.user.id.uuidString
+        )
+
+        return try await client.functions
+            .invoke("connect_music_platform", options: .init(body: params))
+    }
 
 }
 

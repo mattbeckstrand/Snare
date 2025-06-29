@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import Supabase
 
 @MainActor
 class AuthViewModel: ObservableObject {
@@ -29,43 +30,104 @@ class AuthViewModel: ObservableObject {
     private let supabaseService = SupabaseService.shared
     
     init() {
-        restoreSessionIfNeeded()
-        checkExistingSession()
+        listenToAuthState()
+        
+        // Check for existing session on startup
+        Task {
+            await checkExistingSession()
+        }
     }
     
-    private func restoreSessionIfNeeded() {
-        if authService.session == nil {
-            if let sessionData = UserDefaults.standard.data(forKey: "supabaseSession") {
-                authService.session = sessionData
+    private func listenToAuthState() {
+        Task {
+            for await (event, session) in authService.authStateChanges {
+                await MainActor.run {
+                    switch event {
+                    case .signedIn:
+                        if let session = session {
+                            self.authService.session = session
+                            self.checkOnboardingState()
+                        }
+                    case .signedOut:
+                        self.authService.session = nil
+                        self.authState = .signedOut
+                    case .userUpdated:
+                        if let session = session {
+                            self.authService.session = session
+                        }
+                    default:
+                        break
+                    }
+                }
             }
         }
     }
     
-    private func checkExistingSession() {
-        // Check if we have a saved session
-        if let _ = UserDefaults.standard.string(forKey: "supabase_session") {
-            // Session exists, check onboarding state
+    private func checkExistingSession() async {
+        await MainActor.run {
+            self.isLoadingOnboarding = true
+        }
+        
+        // Give the AuthService a moment to restore session
+        try? await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
+        
+        if let _ = authService.session {
+            await MainActor.run {
+                self.isAuthenticated = true
+            }
             checkOnboardingState()
+        } else {
+            await MainActor.run {
+                self.isLoadingOnboarding = false
+                self.authState = .signedOut
+            }
         }
     }
     
     // Check onboarding state after login/signup
     func checkOnboardingState() {
         Task {
+            await MainActor.run {
+                self.isLoadingOnboarding = true
+            }
+            
             do {
+                // First ensure the platform auth view model has checked existing authorizations
+                let platformAuthViewModel = MusicPlatformAuthViewModel.shared
+                await platformAuthViewModel.ensureInitialized()
+                
+                let hasLocalAuth = platformAuthViewModel.isSpotifyAuthorized || platformAuthViewModel.isAppleMusicAuthorized
+                
+                // Also check database for platform connections
+                let connections = try await supabaseService.fetchUserPlatformConnectionsAsync()
+                let hasDbConnections = !connections.isEmpty
+                
+                // If user has either local auth OR database connections, they're connected
+                if !hasLocalAuth && !hasDbConnections {
+                    await MainActor.run {
+                        self.isLoadingOnboarding = false
+                        self.authState = .onboardingPlatform
+                    }
+                    return
+                }
+                
                 let profile = try await profileService.fetchCurrentUserProfileAsync()
                 if profile != nil {
                     await MainActor.run {
+                        self.isLoadingOnboarding = false
                         self.authState = .complete
                     }
                 } else {
                     await MainActor.run {
+                        self.isLoadingOnboarding = false
                         self.authState = .onboardingProfile
                     }
                 }
             } catch {
                 await MainActor.run {
-                    self.authState = .onboardingProfile
+                    self.isLoadingOnboarding = false
+                    self.error = "Failed to check onboarding state: \(error.localizedDescription)"
+                    self.authState = .signedOut // Or some other error state
                 }
             }
         }
@@ -87,16 +149,9 @@ class AuthViewModel: ObservableObject {
         
         Task {
             do {
-                let response = try await authService.signIn(email: email, password: password)
-                let user = try? await profileService.fetchCurrentUserProfileAsync()
+                _ = try await authService.signIn(email: email, password: password)
                 await MainActor.run {
-                    self.user = user
                     self.isLoading = false
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                    if self.user != nil {
-                        Task { await self.checkOnboardingState() }
-                    }
                 }
             } catch {
                 await MainActor.run {
@@ -117,16 +172,9 @@ class AuthViewModel: ObservableObject {
         
         Task {
             do {
-                let response = try await authService.signUp(email: email, password: password)
-                let user = try? await profileService.fetchCurrentUserProfileAsync()
+                _ = try await authService.signUp(email: email, password: password)
                 await MainActor.run {
-                    self.user = user
                     self.isLoading = false
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                    if self.user != nil {
-                        Task { await self.checkOnboardingState() }
-                    }
                 }
             } catch {
                 await MainActor.run {
@@ -158,15 +206,21 @@ class AuthViewModel: ObservableObject {
     }
     
     func signOut() {
-        authService.signOut()
-            .receive(on: DispatchQueue.main)
-            .sink(receiveCompletion: { _ in }, receiveValue: { [weak self] in
-                UserDefaults.standard.removeObject(forKey: "supabaseSession")
-                self?.isAuthenticated = false
-                self?.authState = .signedOut
-                self?.user = nil
-            })
-            .store(in: &cancellables)
+        Task {
+            do {
+                try await authService.signOut()
+                await MainActor.run {
+                    UserDefaults.standard.removeObject(forKey: "supabaseSession")
+                    self.isAuthenticated = false
+                    self.authState = .signedOut
+                    self.user = nil
+                }
+            } catch {
+                await MainActor.run {
+                    self.error = error.localizedDescription
+                }
+            }
+        }
     }
     
     func fetchAvailableMusicPlatforms() {
@@ -181,19 +235,6 @@ class AuthViewModel: ObservableObject {
                 if platforms.count > 0 {
                     self?.selectedPlatform = platforms.first
                 }
-            }
-            .store(in: &cancellables)
-    }
-    
-    func fetchUserPlatformConnections() {
-        supabaseService.fetchUserPlatformConnections()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] completion in
-                if case .failure(let error) = completion {
-                    self?.error = error.localizedDescription
-                }
-            } receiveValue: { [weak self] connections in
-                self?.platformConnections = connections
             }
             .store(in: &cancellables)
     }
@@ -244,24 +285,22 @@ class AuthViewModel: ObservableObject {
             if let code = components?.queryItems?.first(where: { $0.name == "code" })?.value,
                let platform = selectedPlatform {
                 // Process the OAuth code
-                
-                supabaseService.connectToMusicPlatform(platformID: platform.id.uuidString, authCode: code)
-                    .receive(on: DispatchQueue.main)
-                    .sink(
-                        receiveCompletion: { [weak self] completion in
-                            if case .failure(let error) = completion {
-                                self?.error = error.localizedDescription
-                                self?.isConnectingPlatform = false
-                            }
-                        },
-                        receiveValue: { [weak self] connection in
-                            self?.platformConnections.append(connection)
-                            self?.isConnectingPlatform = false
-                            self?.authState = .complete
-                            self?.syncAllPlatforms()
+                Task {
+                    do {
+                        let connection = try await supabaseService.connectToMusicPlatformAsync(platformID: platform.id.uuidString, authCode: code)
+                        await MainActor.run {
+                            self.platformConnections.append(connection)
+                            self.isConnectingPlatform = false
+                            self.authState = .complete
                         }
-                    )
-                    .store(in: &cancellables)
+                        await self.syncAllPlatforms()
+                    } catch {
+                        await MainActor.run {
+                            self.error = error.localizedDescription
+                            self.isConnectingPlatform = false
+                        }
+                    }
+                }
             }
         }
     }
@@ -269,22 +308,22 @@ class AuthViewModel: ObservableObject {
     private func mockConnectToPlatform(platform: MusicPlatform) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
             guard let self = self else { return }
-            if let currentUser = self.user {
+            if let userId = self.authService.session?.user.id {
                 let updatedUser = Profile(
-                    id: currentUser.id,
-                    username: currentUser.username,
-                    display_name: currentUser.display_name,
-                    avatar_url: currentUser.avatar_url,
-                    bio: currentUser.bio ?? "I love music!",
-                    created_at: currentUser.created_at,
-                    theme_preference: currentUser.theme_preference,
-                    notification_settings: currentUser.notification_settings,
-                    privacy_settings: currentUser.privacy_settings,
-                    website_links: currentUser.website_links,
-                    name: currentUser.name,
-                    photo_url: currentUser.photo_url,
+                    id: userId.uuidString,
+                    username: self.user?.username ?? "New User",
+                    display_name: self.user?.display_name ?? "New User",
+                    avatar_url: self.user?.avatar_url,
+                    bio: self.user?.bio ?? "I love music!",
+                    created_at: self.user?.created_at ?? ISO8601DateFormatter().string(from: Date()),
+                    theme_preference: self.user?.theme_preference,
+                    notification_settings: self.user?.notification_settings,
+                    privacy_settings: self.user?.privacy_settings,
+                    website_links: self.user?.website_links,
+                    name: self.user?.name,
+                    photo_url: self.user?.photo_url,
                     provider: platform.id.uuidString,
-                    password: currentUser.password
+                    password: self.user?.password
                 )
                 self.user = updatedUser
                 self.isConnectingPlatform = false
@@ -293,7 +332,7 @@ class AuthViewModel: ObservableObject {
                 // Create mock platform connection
                 let mockConnection = PlatformConnection(
                     id: UUID().uuidString,
-                    userId: currentUser.id,
+                    userId: userId.uuidString,
                     platformId: platform.id.uuidString,
                     accessToken: "mock-access-token",
                     refreshToken: "mock-refresh-token",
@@ -339,8 +378,8 @@ class AuthViewModel: ObservableObject {
         Task {
             do {
                 // Fetch the latest profile before updating
-                let userId = (authService.session as? UserAuth)?.id ?? ""
-                let profile = try await profileService.fetchUserProfile(userId: userId)
+                let userId = authService.session?.user.id ?? UUID()
+                let profile = try await profileService.fetchUserProfile(userId: userId.uuidString)
                 
                 await MainActor.run {
                     self.user = profile
@@ -368,8 +407,8 @@ class AuthViewModel: ObservableObject {
         Task {
             do {
                 // Fetch the latest profile before updating
-                let userId = (authService.session as? UserAuth)?.id ?? ""
-                let profile = try await profileService.fetchUserProfile(userId: userId)
+                let userId = authService.session?.user.id ?? UUID()
+                let profile = try await profileService.fetchUserProfile(userId: userId.uuidString)
                 
                 await MainActor.run {
                     self.user = profile

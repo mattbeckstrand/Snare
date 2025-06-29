@@ -8,6 +8,7 @@ class MusicPlatformAuthViewModel: ObservableObject {
     @Published var isSpotifyAuthorized = false
     @Published var isAppleMusicAuthorized = false
     @Published var error: String?
+    @Published var isInitialized = false
     
     private let spotifyService = SpotifyAuthService.shared
     private let appleMusicService = AppleMusicAuthService.shared
@@ -21,10 +22,22 @@ class MusicPlatformAuthViewModel: ObservableObject {
         
         // Check Apple Music
         isAppleMusicAuthorized = await appleMusicService.isAuthorized()
+        
+        // Mark as initialized
+        await MainActor.run {
+            self.isInitialized = true
+        }
     }
     
     init() {
         Task {
+            await checkExistingAuthorizations()
+        }
+    }
+    
+    // Method to ensure authorization check is complete
+    func ensureInitialized() async {
+        if !isInitialized {
             await checkExistingAuthorizations()
         }
     }
