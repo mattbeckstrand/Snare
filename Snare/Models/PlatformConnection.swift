@@ -6,7 +6,7 @@ struct PlatformConnection: Identifiable, Codable {
     let platformId: UUID
     let accessToken: String
     let refreshToken: String?
-    let tokenExpiresAt: Date
+    let tokenExpiresAt: Date?
     let isActive: Bool
     let createdAt: Date
     let updatedAt: Date

@@ -131,7 +131,7 @@ struct HomeView: View {
                 }
                 .padding(.horizontal, 20)
                 
-                if viewModel.isRefreshing && viewModel.recentlyPlayed.isEmpty {
+                if viewModel.isLoading && viewModel.recentlyPlayed.isEmpty {
                     LoadingView()
                 } else if let error = viewModel.error, viewModel.recentlyPlayed.isEmpty {
                     VStack {

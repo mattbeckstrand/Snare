@@ -178,7 +178,11 @@ final class SpotifyAuthService: @unchecked Sendable {
     
     private func shouldRefreshToken(connection: PlatformConnection) -> Bool {
         // Refresh if the token will expire in the next 60 seconds
-        return connection.tokenExpiresAt < Date().addingTimeInterval(60)
+        guard let expiresAt = connection.tokenExpiresAt else {
+            // If there's no expiration date, assume it needs refresh (shouldn't happen for Spotify)
+            return true
+        }
+        return expiresAt < Date().addingTimeInterval(60)
     }
     
     private func refreshAccessToken(refreshToken: String) async throws -> SpotifyTokenResponse {

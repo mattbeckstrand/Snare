@@ -5,8 +5,8 @@ private struct PlatformConnectionUpsert: Encodable {
     let user_id: UUID
     let platform_id: UUID
     let access_token: String
-    let refresh_token: String
-    let token_expires_at: Date
+    let refresh_token: String?
+    let token_expires_at: Date?
     let is_active: Bool
 }
 
@@ -21,6 +21,7 @@ class PlatformConnectionService {
     
     // Hardcoded platform IDs. Consider moving these to a shared config.
     private let spotifyPlatformId = "b715612c-4085-45a6-9894-83c77448d6e5"
+    private let appleMusicPlatformId = "245d86e8-4d9a-4e6b-8c6c-551b3830f4af"
 
     private init() {}
 
@@ -37,8 +38,10 @@ class PlatformConnectionService {
         switch platform.lowercased() {
         case "spotify":
             platformId = UUID(uuidString: spotifyPlatformId)!
+        case "apple_music":
+            platformId = UUID(uuidString: appleMusicPlatformId)!
         default:
-            throw NSError(domain: "PlatformConnectionService", code: 0, userInfo: [NSLocalizedDescriptionKey: "Unsupported platform"])
+            throw NSError(domain: "PlatformConnectionService", code: 0, userInfo: [NSLocalizedDescriptionKey: "Unsupported platform: \(platform)"])
         }
 
         let connection = PlatformConnectionUpsert(
@@ -57,14 +60,36 @@ class PlatformConnectionService {
             .execute()
     }
 
+    /// Create or update a platform connection for Apple Music (which doesn't use traditional tokens)
+    func createOrUpdateAppleMusicConnection(userId: UUID) async throws {
+        let platformId = UUID(uuidString: appleMusicPlatformId)!
+        
+        let connection = PlatformConnectionUpsert(
+            user_id: userId,
+            platform_id: platformId,
+            access_token: "apple_music_authorized", // Apple Music uses system-level auth
+            refresh_token: nil,
+            token_expires_at: nil, // Apple Music authorization doesn't expire in the traditional sense
+            is_active: true
+        )
+        
+        // Use upsert to either create a new record or update an existing one
+        try await client.database
+            .from("platform_connections")
+            .upsert(connection, onConflict: "user_id, platform_id")
+            .execute()
+    }
+
     /// Fetch a user's platform connection
     func getConnection(userId: UUID, platform: String) async throws -> PlatformConnection? {
         let platformId: UUID
         switch platform.lowercased() {
         case "spotify":
             platformId = UUID(uuidString: spotifyPlatformId)!
+        case "apple_music":
+            platformId = UUID(uuidString: appleMusicPlatformId)!
         default:
-            throw NSError(domain: "PlatformConnectionService", code: 0, userInfo: [NSLocalizedDescriptionKey: "Unsupported platform"])
+            throw NSError(domain: "PlatformConnectionService", code: 0, userInfo: [NSLocalizedDescriptionKey: "Unsupported platform: \(platform)"])
         }
 
         let response: [PlatformConnection] = try await client.database
@@ -86,8 +111,10 @@ class PlatformConnectionService {
         switch platform.lowercased() {
         case "spotify":
             platformId = UUID(uuidString: spotifyPlatformId)!
+        case "apple_music":
+            platformId = UUID(uuidString: appleMusicPlatformId)!
         default:
-            throw NSError(domain: "PlatformConnectionService", code: 0, userInfo: [NSLocalizedDescriptionKey: "Unsupported platform"])
+            throw NSError(domain: "PlatformConnectionService", code: 0, userInfo: [NSLocalizedDescriptionKey: "Unsupported platform: \(platform)"])
         }
 
         let updates = ["is_active": false]

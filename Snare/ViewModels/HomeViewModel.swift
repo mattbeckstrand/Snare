@@ -47,31 +47,24 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     }
     
     func fetchRecentlyPlayed() async {
-        guard let currentUserID = currentUserID else { return }
-        isRefreshing = true
+        isLoading = true
         error = nil
         
+        // First, sync Apple Music history to get the latest plays
+        if appleMusicAuthStatus == .authorized {
+            await listeningHistoryService.syncAppleMusicHistory()
+        }
+        
         do {
-            let history = try await supabaseService.fetchListeningHistory(userId: currentUserID, limit: 20)
-            
-            var uniqueSongs: [Song] = []
-            var seenSongIDs = Set<UUID>()
-            
-            for entry in history {
-                if let song = entry.song, !seenSongIDs.contains(song.id) {
-                    uniqueSongs.append(song)
-                    seenSongIDs.insert(song.id)
-                }
-            }
-            
+            let songs = try await listeningHistoryService.getRecentHistory(limit: 20)
             await MainActor.run {
-                self.recentlyPlayed = uniqueSongs
-                self.isRefreshing = false
+                self.recentlyPlayed = songs
+                self.isLoading = false
             }
         } catch {
             await MainActor.run {
                 self.error = "Failed to fetch recently played music. \(error.localizedDescription)"
-                self.isRefreshing = false
+                self.isLoading = false
             }
         }
     }
@@ -93,22 +86,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         }
     }
     
-    func fetchRecentlyPlayedAppleMusic() async {
-        isLoading = true
-        error = nil
-        do {
-            let songs = try await appleMusicService.getRecentlyPlayed(limit: 20)
-            await MainActor.run {
-                self.recentlyPlayed = songs
-                self.isLoading = false
-            }
-        } catch {
-            await MainActor.run {
-                self.error = "Failed to fetch recently played music from Apple Music. \(error.localizedDescription)"
-                self.isLoading = false
-            }
-        }
-    }
+
     
     func requestAppleMusicAuth() async {
         appleMusicAuthStatus = .authorizing
@@ -120,6 +98,8 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             appleMusicAuthStatus = .notAuthorized
         }
     }
+    
+
     
     func refreshAll() async {
         isSyncing = true

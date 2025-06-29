@@ -126,15 +126,22 @@ final class AppleMusicService {
         guard await authService.isAuthorized() else {
             throw AppleMusicError.notAuthorized
         }
-        // PlayHistoryItem is not available in MusicKit for Swift as of now.
-        // Fallback: Use MusicRecentlyPlayedRequest without a generic, which returns MusicKit.Song (playedAt will be nil)
+        
         var request = MusicRecentlyPlayedRequest<MusicKit.Song>()
         request.limit = limit
         let response = try await request.response()
-        // playedAt will be nil for all items. If Apple exposes PlayHistoryItem in the future, update this logic.
-        return response.items.map { song in
-            convertToAppSong(song)
+        
+        // Since Apple Music doesn't provide playedAt timestamps, we'll estimate them
+        // by assigning recent timestamps in reverse chronological order
+        let now = Date()
+        let songs = response.items.enumerated().map { index, song in
+            // Estimate playedAt by subtracting minutes from now for each song
+            // More recent songs (lower index) get more recent timestamps
+            let estimatedPlayedAt = now.addingTimeInterval(-Double(index * 3 * 60)) // 3 minutes apart
+            return convertToAppSong(song, playedAt: estimatedPlayedAt)
         }
+        
+        return songs
     }
     
     /// Get detailed information about a specific song
