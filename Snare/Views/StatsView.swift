@@ -149,8 +149,7 @@ struct StatsView: View {
     
     private func rangeParams(for range: RangeType) -> (Date?, Int) {
         let now = Date()
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        var calendar = Calendar.current
         switch range {
         case .allTime:
             return (nil, 10)

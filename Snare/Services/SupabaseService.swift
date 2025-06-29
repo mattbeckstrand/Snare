@@ -511,7 +511,7 @@ class SupabaseService {
     func fetchListeningHistory(userId: UUID, limit: Int = 50) async throws -> [ListeningHistory] {
         return try await client.database
             .from("listening_history")
-            .select("*, song(*), platform(*)")
+            .select("*, song:songs(*), music_platforms(*)")
             .eq("user_id", value: userId.uuidString)
             .order("timestamp", ascending: false)
             .limit(limit)

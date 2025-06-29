@@ -42,38 +42,49 @@ final class ListeningHistoryService {
         print("[DEBUG] Starting syncAllPlatforms")
         var totalNewPlays = 0
 
-        if await AppleMusicAuthService.shared.isAuthorized() {
-            do {
-                let applePlays = try await syncAppleMusic()
-                print("[DEBUG] Apple Music sync fetched \(applePlays) new plays")
-                totalNewPlays += applePlays
-            } catch {
-                print("[DEBUG] Error during Apple Music sync: \(error.localizedDescription)")
-            }
-        } else {
-            print("[DEBUG] Skipping Apple Music sync: not authorized.")
-        }
-
-        // Check if Spotify tokens exist before attempting sync
-        do {
-            if let _ = try await SpotifyAuthService.shared.getTokens() {
-                do {
-                    let spotifyPlays = try await syncSpotify()
-                    print("[DEBUG] Spotify sync fetched \(spotifyPlays) new plays")
-                    totalNewPlays += spotifyPlays
-                } catch {
-                    print("[DEBUG] Error during Spotify sync: \(error.localizedDescription)")
-                }
-            } else {
-                print("[DEBUG] Skipping Spotify sync: not authorized or token expired.")
-            }
-        } catch {
-            print("[DEBUG] Error checking Spotify tokens: \(error.localizedDescription)")
-        }
+        totalNewPlays += await syncAppleMusicHistory()
+        totalNewPlays += await syncSpotifyHistory()
 
         print("[DEBUG] Total new plays inserted: \(totalNewPlays)")
         print("[DEBUG] Finished syncAllPlatforms")
-        NotificationCenter.default.post(name: .listeningHistorySynced, object: nil)
+    }
+    
+    // MARK: - Platform-Specific Sync
+    
+    /// Syncs only Apple Music history if the user is authorized.
+    func syncAppleMusicHistory() async -> Int {
+        guard await AppleMusicAuthService.shared.isAuthorized() else {
+            print("[DEBUG] Skipping Apple Music sync: not authorized.")
+            return 0
+        }
+        
+        do {
+            let applePlays = try await syncAppleMusic()
+            print("[DEBUG] Apple Music sync fetched \(applePlays) new plays.")
+            NotificationCenter.default.post(name: .listeningHistorySynced, object: nil)
+            return applePlays
+        } catch {
+            print("[DEBUG] Error during Apple Music sync: \(error.localizedDescription)")
+            return 0
+        }
+    }
+    
+    /// Syncs only Spotify history if the user is authorized.
+    func syncSpotifyHistory() async -> Int {
+        do {
+            if let _ = try await SpotifyAuthService.shared.getTokens() {
+                let spotifyPlays = try await syncSpotify()
+                print("[DEBUG] Spotify sync fetched \(spotifyPlays) new plays.")
+                NotificationCenter.default.post(name: .listeningHistorySynced, object: nil)
+                return spotifyPlays
+            } else {
+                print("[DEBUG] Skipping Spotify sync: not authorized or token expired.")
+                return 0
+            }
+        } catch {
+            print("[DEBUG] Error checking Spotify tokens: \(error.localizedDescription)")
+            return 0
+        }
     }
     
     // Example Apple Music sync method with debug logging
@@ -142,15 +153,22 @@ final class ListeningHistoryService {
         var newPlaysCount = 0
         
         // Get recently played songs from Spotify
-        let recentlyPlayed = try await SpotifyService.shared.getRecentlyPlayed(limit: 100)
+        let recentlyPlayed = try await SpotifyService.shared.getRecentlyPlayed(limit: 50)
         print("[DEBUG] Spotify fetched \(recentlyPlayed.count) plays from API")
         
         // Filter to only new songs since last sync
         let lastSyncTimestamp = UserDefaults.standard.object(forKey: "spotify_last_sync_timestamp") as? Date
+        print("[DEBUG] Last sync timestamp: \(lastSyncTimestamp?.description ?? "nil")")
         let newSongs = recentlyPlayed.filter { song in
-            guard let playedAt = song.playedAt else { return false }
-            return lastSyncTimestamp == nil || playedAt > lastSyncTimestamp!
+            guard let playedAt = song.playedAt else { 
+                print("[DEBUG] Song \(song.title) has no playedAt timestamp")
+                return false 
+            }
+            let isNew = lastSyncTimestamp == nil || playedAt > lastSyncTimestamp!
+            print("[DEBUG] Song \(song.title) playedAt: \(playedAt), isNew: \(isNew)")
+            return isNew
         }
+        print("[DEBUG] Filtered to \(newSongs.count) new songs out of \(recentlyPlayed.count) total")
         
         // Store new songs and their listening history
         for song in newSongs {
@@ -163,8 +181,12 @@ final class ListeningHistoryService {
             }
         }
         
-        // Update last sync timestamp
-        UserDefaults.standard.set(Date(), forKey: "spotify_last_sync_timestamp")
+        // Update last sync timestamp to the timestamp of the most recent track from this fetch
+        if let mostRecentSong = recentlyPlayed.first, let mostRecentPlayedAt = mostRecentSong.playedAt {
+            UserDefaults.standard.set(mostRecentPlayedAt, forKey: "spotify_last_sync_timestamp")
+            print("[DEBUG] Updated Spotify last sync timestamp to: \(mostRecentPlayedAt.description)")
+        }
+        
         print("[DEBUG] Finished Spotify sync, inserted \(newPlaysCount) new plays")
         return newPlaysCount
     }
@@ -493,6 +515,111 @@ final class ListeningHistoryService {
         UserDefaults.standard.removeObject(forKey: "apple_music_last_sync_timestamp")
         UserDefaults.standard.removeObject(forKey: "spotify_last_sync_timestamp")
     }
+    
+    // MARK: - Private Helper Functions
+    
+    private func processAndStoreSong(_ song: Song) async throws {
+        // Skip songs with duration less than 15 seconds (likely skips)
+        if song.duration < 15 {
+            print("[DEBUG] Skipping song (duration < 15s): \(song.title)")
+            return
+        }
+        // Skip songs without playedAt timestamp
+        guard let playedAt = song.playedAt else {
+            print("[DEBUG] Skipping song (no playedAt): \(song.title)")
+            return
+        }
+        // Check if song exists in database, if not store it first
+        let songExists = try await MusicService.shared.verifySongExists(song: song)
+        if !songExists {
+            print("[DEBUG] Song does not exist in DB, storing: \(song.title)")
+            try await MusicService.shared.storeSong(song)
+            let verified = try await MusicService.shared.verifySongExists(song: song)
+            print("[DEBUG] Song stored, verify result: \(verified)")
+            if !verified {
+                print("[DEBUG] Failed to verify song after storage: \(song.title)")
+                return
+            }
+        }
+        // Get user ID
+        let userId = await getCurrentUserId()
+        print("[DEBUG] Using userId: \(userId) for song: \(song.title)")
+        // Create external reference for deduplication
+        let externalReference: String
+        if let appleMusicId = song.appleMusicId, !appleMusicId.isEmpty {
+            externalReference = "apple_music:\(appleMusicId):\(playedAt.timeIntervalSince1970)"
+        } else if let spotifyId = song.spotifyId, !spotifyId.isEmpty {
+            externalReference = "spotify:\(spotifyId):\(playedAt.timeIntervalSince1970)"
+        } else {
+            let hashInput = "\(song.id.uuidString):\(song.album):\(song.artist):\(Int(playedAt.timeIntervalSince1970 / 60))"
+            let hash = hashInput.data(using: .utf8)?.base64EncodedString() ?? hashInput
+            externalReference = "hash:\(hash)"
+        }
+        // Check if this exact play already exists
+        let exists = try await listeningHistoryExternalReferenceExists(externalReference: externalReference)
+        print("[DEBUG] externalReferenceExists for \(song.title): \(exists)")
+        if exists {
+            print("[DEBUG] Skipping (already exists by externalReference): \(song.title)")
+            return
+        }
+        // Check for recent plays of the same song to avoid duplicates from rapid refreshes
+        do {
+            let recentPlays = try await getRecentPlaysForSong(
+                songId: song.id.uuidString,
+                userId: userId,
+                withinSeconds: 300 // 5 minutes
+            )
+            print("[DEBUG] recentPlays count for \(song.title): \(recentPlays.count)")
+            if !recentPlays.isEmpty {
+                print("[DEBUG] Skipping (recent play exists): \(song.title)")
+                return
+            }
+        } catch {
+            print("[DEBUG] Error checking recent plays for \(song.title): \(error)")
+        }
+        // Store the listening history entry
+        let listeningHistory = ListeningHistoryInsert(
+            id: UUID().uuidString,
+            user_id: userId,
+            song_id: song.id.uuidString,
+            platform_id: getPlatformId(for: song),
+            timestamp: playedAt,
+            duration_seconds: Int(song.duration),
+            imported_at: Date(),
+            source: "realtime",
+            external_reference: externalReference,
+            album: song.album,
+            artist: song.artist
+        )
+        print("[DEBUG] Attempting to insert listening history: userId=\(listeningHistory.user_id), songId=\(listeningHistory.song_id), timestamp=\(listeningHistory.timestamp)")
+        do {
+            try await supabaseService.saveListeningHistory(listeningHistory)
+            print("[DEBUG] Successfully inserted listening history for song: \(song.title)")
+        } catch {
+            print("[DEBUG] Error inserting listening history for song: \(song.title): \(error)")
+            throw error
+        }
+    }
+    
+    private func getCurrentUserId() async -> String {
+        do {
+            let userId = try await profileService.getCurrentUserId()
+            return userId.uuidString
+        } catch {
+            print("[DEBUG] Error getting current user ID: \(error)")
+            return ""
+        }
+    }
+
+    private func getPlatformId(for song: Song) -> String {
+        if song.spotifyId != nil {
+            return spotifyPlatformId
+        } else if song.appleMusicId != nil {
+            return appleMusicPlatformId
+        } else {
+            return spotifyPlatformId // Default to Spotify for now
+        }
+    }
 }
 
 // MARK: - Spotify API Response Types
@@ -558,98 +685,4 @@ struct SpotifyImageObject: Codable {
     let height: Int?
 }
 
-private func processAndStoreSong(_ song: Song) async throws {
-    // Skip songs with duration less than 15 seconds (likely skips)
-    if song.duration < 15 {
-        print("[DEBUG] Skipping song (duration < 15s): \(song.title)")
-        return
-    }
-    // Skip songs without playedAt timestamp
-    guard let playedAt = song.playedAt else {
-        print("[DEBUG] Skipping song (no playedAt): \(song.title)")
-        return
-    }
-    // Check if song exists in database, if not store it first
-    let songExists = try await MusicService.shared.verifySongExists(song: song)
-    if !songExists {
-        print("[DEBUG] Song does not exist in DB, storing: \(song.title)")
-        try await MusicService.shared.storeSong(song)
-        let verified = try await MusicService.shared.verifySongExists(song: song)
-        print("[DEBUG] Song stored, verify result: \(verified)")
-        if !verified {
-            print("[DEBUG] Failed to verify song after storage: \(song.title)")
-            return
-        }
-    }
-    // Get user ID
-    let userId = await getCurrentUserId()
-    print("[DEBUG] Using userId: \(userId) for song: \(song.title)")
-    // Create external reference for deduplication
-    let externalReference: String
-    if let appleMusicId = song.appleMusicId, !appleMusicId.isEmpty {
-        externalReference = "apple_music:\(appleMusicId):\(playedAt.timeIntervalSince1970)"
-    } else if let spotifyId = song.spotifyId, !spotifyId.isEmpty {
-        externalReference = "spotify:\(spotifyId):\(playedAt.timeIntervalSince1970)"
-    } else {
-        let hashInput = "\(song.id.uuidString):\(song.album):\(song.artist):\(Int(playedAt.timeIntervalSince1970 / 60))"
-        let hash = hashInput.data(using: .utf8)?.base64EncodedString() ?? hashInput
-        externalReference = "hash:\(hash)"
-    }
-    // Check if this exact play already exists
-    let exists = try await ListeningHistoryService.shared.listeningHistoryExternalReferenceExists(externalReference: externalReference)
-    print("[DEBUG] externalReferenceExists for \(song.title): \(exists)")
-    if exists {
-        print("[DEBUG] Skipping (already exists by externalReference): \(song.title)")
-        return
-    }
-    // Check for recent plays of the same song to avoid duplicates from rapid refreshes
-    do {
-        let recentPlays = try await ListeningHistoryService.shared.getRecentPlaysForSong(
-            songId: song.id.uuidString,
-            userId: userId,
-            withinSeconds: 300 // 5 minutes
-        )
-        print("[DEBUG] recentPlays count for \(song.title): \(recentPlays.count)")
-        if !recentPlays.isEmpty {
-            print("[DEBUG] Skipping (recent play exists): \(song.title)")
-            return
-        }
-    } catch {
-        print("[DEBUG] Error checking recent plays for \(song.title): \(error)")
-    }
-    // Store the listening history entry
-    let listeningHistory = ListeningHistory(
-        id: UUID().uuidString,
-        userId: userId,
-        songId: song.id.uuidString,
-        platformId: getPlatformId(for: song),
-        timestamp: playedAt,
-        durationSeconds: Int(song.duration),
-        importedAt: Date(),
-        source: "realtime",
-        externalReference: externalReference,
-        user: nil,
-        song: nil,
-        platform: nil
-    )
-    print("[DEBUG] Attempting to insert listening history: userId=\(listeningHistory.userId), songId=\(listeningHistory.songId), timestamp=\(listeningHistory.timestamp)")
-    do {
-        try await SupabaseService.shared.saveListeningHistory(listeningHistory)
-        print("[DEBUG] Successfully inserted listening history for song: \(song.title)")
-    } catch {
-        print("[DEBUG] Error inserting listening history for song: \(song.title): \(error)")
-        throw error
-    }
-}
 
-private func getCurrentUserId() async -> String {
-    // Implementation of getCurrentUserId function
-    // This is a placeholder and should be replaced with the actual implementation
-    return ""
-}
-
-private func getPlatformId(for song: Song) -> String {
-    // Implementation of getPlatformId function
-    // This is a placeholder and should be replaced with the actual implementation
-    return ""
-} 

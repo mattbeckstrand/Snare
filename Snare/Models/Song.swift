@@ -16,6 +16,13 @@ struct Song: Identifiable, Codable, Hashable {
     let externalUrls: [String: String]?
     let playedAt: Date?
     
+    var artworkURL: URL? {
+        if albumArtUrl.hasPrefix("http") {
+            return URL(string: albumArtUrl)
+        }
+        return nil
+    }
+    
     enum CodingKeys: String, CodingKey {
         case id
         case title

@@ -124,6 +124,22 @@ struct SearchView: View {
 
 struct SongRow: View {
     let song: Song
+    let timestamp: Date?
+    let source: String?
+    
+    // Convenience initializer for simple usage without timestamp/source
+    init(song: Song) {
+        self.song = song
+        self.timestamp = nil
+        self.source = nil
+    }
+    
+    // Full initializer for usage with timestamp and source
+    init(song: Song, timestamp: Date?, source: String?) {
+        self.song = song
+        self.timestamp = timestamp
+        self.source = source
+    }
     
     private var systemBackground: Color {
         #if canImport(UIKit)
@@ -133,14 +149,47 @@ struct SongRow: View {
         #endif
     }
     
+    // Computed property to get the appropriate artwork URL based on source
+    private var artworkURL: URL? {
+        // If we have a source, use it to determine the appropriate artwork URL
+        if let source = source {
+            switch source.lowercased() {
+            case "spotify":
+                // For Spotify, use the albumArtUrl directly if it's a valid URL
+                if song.albumArtUrl.hasPrefix("http") {
+                    return URL(string: song.albumArtUrl)
+                }
+                return nil
+            case "apple_music", "applemusic":
+                // For Apple Music, use the albumArtUrl directly if it's a valid URL
+                if song.albumArtUrl.hasPrefix("http") {
+                    return URL(string: song.albumArtUrl)
+                }
+                return nil
+            default:
+                // For unknown sources, fall back to the song's artworkURL
+                return song.artworkURL
+            }
+        }
+        
+        // Default to the song's artworkURL
+        return song.artworkURL
+    }
+    
     var body: some View {
         HStack(spacing: 12) {
-            AsyncImage(url: URL(string: song.albumArtUrl)) { image in
+            AsyncImage(url: artworkURL) { image in
                 image
                     .resizable()
                     .aspectRatio(contentMode: .fill)
             } placeholder: {
-                Color.gray
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color.gray.opacity(0.3))
+                    .overlay(
+                        Image(systemName: "music.note")
+                            .font(.system(size: 20))
+                            .foregroundColor(.gray)
+                    )
             }
             .frame(width: 50, height: 50)
             .cornerRadius(8)
@@ -150,10 +199,29 @@ struct SongRow: View {
                     .font(.headline)
                     .lineLimit(1)
                 
-                Text(song.artist)
-                    .font(.subheadline)
-                    .foregroundColor(.gray)
-                    .lineLimit(1)
+                HStack {
+                    Text(song.artist)
+                        .font(.subheadline)
+                        .foregroundColor(.gray)
+                        .lineLimit(1)
+                    
+                    if let source = source {
+                        Spacer()
+                        Text(source.capitalized)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.gray.opacity(0.2))
+                            .cornerRadius(4)
+                    }
+                }
+                
+                if let timestamp = timestamp {
+                    Text(timestamp, style: .relative)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
             }
             
             Spacer()

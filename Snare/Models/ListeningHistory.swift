@@ -1,10 +1,10 @@
 import Foundation
 
 struct ListeningHistory: Identifiable, Codable {
-    let id: String
-    let userId: String
-    let songId: String
-    let platformId: String?
+    let id: UUID
+    let userId: UUID
+    let songId: UUID
+    let platformId: UUID?
     let timestamp: Date
     let durationSeconds: Int?
     let importedAt: Date?

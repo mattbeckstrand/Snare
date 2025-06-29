@@ -19,6 +19,7 @@ class DiscoverViewModel: ObservableObject {
     @Published var isSearching = false
     @Published var showingSearch = false
     
+    private var currentUserID: UUID?
     private let appleMusicService = AppleMusicService.shared
     private let supabaseService = SupabaseService.shared
     private let listeningHistoryService = ListeningHistoryService.shared
@@ -27,7 +28,21 @@ class DiscoverViewModel: ObservableObject {
     
     init() {
         Task {
+            await loadCurrentUser()
             await refreshContent()
+        }
+    }
+    
+    func loadCurrentUser() async {
+        do {
+            let userId = try await ProfileService.shared.getCurrentUserId()
+            await MainActor.run {
+                self.currentUserID = userId
+            }
+        } catch {
+            await MainActor.run {
+                self.currentUserID = nil
+            }
         }
     }
     
@@ -54,12 +69,29 @@ class DiscoverViewModel: ObservableObject {
     
     @MainActor
     private func fetchRecentlyPlayed() async {
+        guard let currentUserID = currentUserID else {
+            recentlyPlayed = []
+            return
+        }
+        
         do {
-            // Get recently played from Apple Music
-            recentlyPlayed = try await appleMusicService.getRecentlyPlayed(limit: 20)
+            let history = try await supabaseService.fetchListeningHistory(userId: currentUserID, limit: 20)
+            
+            var uniqueSongs: [Song] = []
+            var seenSongIDs = Set<UUID>()
+            
+            for entry in history {
+                if let song = entry.song, !seenSongIDs.contains(song.id) {
+                    uniqueSongs.append(song)
+                    seenSongIDs.insert(song.id)
+                }
+            }
+            
+            await MainActor.run {
+                self.recentlyPlayed = uniqueSongs
+            }
         } catch {
             print("Failed to fetch recently played: \(error)")
-            // Don't set error, just use empty array
             recentlyPlayed = []
         }
     }
@@ -72,8 +104,6 @@ class DiscoverViewModel: ObservableObject {
             print("Failed to fetch friends activity: \(error)")
             // Don't set error for friends activity failure, just use empty array
             friendsActivity = []
-
-
         }
     }
     
@@ -86,7 +116,6 @@ class DiscoverViewModel: ObservableObject {
         isSearching = true
         Task {
             do {
-
                 // Search both Apple Music and Spotify
                 let appleResults = try await appleMusicService.searchSongs(query: query, limit: 20)
                 let spotifyResults = try await SpotifyService.shared.searchSongs(query: query, limit: 20)
@@ -343,7 +372,9 @@ struct DiscoverView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 16) {
                     ForEach(viewModel.friendsActivity.prefix(10)) { activity in
-                        FriendActivityCard(activity: activity)
+                        if let userProfile = activity.user, let song = activity.song {
+                            FriendsActivityRow(user: User(from: userProfile), song: song, timestamp: activity.timestamp)
+                        }
                     }
                 }
                 .padding(.horizontal, 20)

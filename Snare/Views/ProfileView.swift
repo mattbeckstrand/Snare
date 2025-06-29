@@ -130,11 +130,16 @@ struct ProfileView: View {
                 .environmentObject(authViewModel)
         }
         .onAppear {
-            if profileViewModel.favoriteSongs.isEmpty &&
-               profileViewModel.favoriteAlbums.isEmpty &&
-               profileViewModel.favoriteArtists.isEmpty {
-                Task {
+            print("[Debug] ProfileView: .onAppear triggered.")
+            Task {
+                if profileViewModel.favoriteSongs.isEmpty &&
+                   profileViewModel.favoriteAlbums.isEmpty &&
+                   profileViewModel.favoriteArtists.isEmpty {
+                    print("[Debug] ProfileView: Fetching favorites.")
                     await profileViewModel.fetchFavorites()
+                }
+                if profileViewModel.listeningHistory.isEmpty {
+                    print("[Debug] ProfileView: Fetching listening history.")
                     await profileViewModel.fetchListeningHistory()
                 }
             }

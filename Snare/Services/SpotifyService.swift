@@ -85,6 +85,8 @@ final class SpotifyService {
         
         let response = try JSONDecoder().decode(SpotifyRecentlyPlayedResponse.self, from: data)
         let isoFormatter = ISO8601DateFormatter()
+        isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        
         return response.items.map { item in
             let playedAtDate = isoFormatter.date(from: item.playedAt)
             return convertToAppSong(item.track, playedAt: playedAtDate)
@@ -236,8 +238,15 @@ final class SpotifyService {
         let duration = Double(track.durationMs) / 1000.0
         let genre = track.album.genres?.first ?? ""
         let releaseDate: Date? = {
+            let formatter = ISO8601DateFormatter()
             if let dateString = track.album.releaseDate {
-                return ISO8601DateFormatter().date(from: dateString)
+                // Handle both yyyy-MM-dd and yyyy formats
+                if dateString.count == 10 {
+                    formatter.formatOptions = [.withFullDate]
+                } else if dateString.count == 4 {
+                    return formatter.date(from: "\(dateString)-01-01T00:00:00Z")
+                }
+                return formatter.date(from: dateString)
             }
             return nil
         }()
@@ -263,8 +272,15 @@ final class SpotifyService {
 
     private func convertToAppAlbum(_ album: SpotifyAlbumObject) -> Album {
         let releaseDate: Date? = {
+            let formatter = ISO8601DateFormatter()
             if let dateString = album.releaseDate {
-                return ISO8601DateFormatter().date(from: dateString)
+                // Handle both yyyy-MM-dd and yyyy formats
+                if dateString.count == 10 {
+                    formatter.formatOptions = [.withFullDate]
+                } else if dateString.count == 4 {
+                    return formatter.date(from: "\(dateString)-01-01T00:00:00Z")
+                }
+                return formatter.date(from: dateString)
             }
             return nil
         }()
@@ -282,6 +298,29 @@ final class SpotifyService {
             previewUrl: nil,
             externalUrls: ["spotify": "https://open.spotify.com/album/\(album.id)"]
         )
+    }
+    
+    private func date(from string: String) -> Date? {
+        let isoFormatter = ISO8601DateFormatter()
+        isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = isoFormatter.date(from: string) {
+            return date
+        }
+        
+        // Fallback for yyyy-MM-dd
+        isoFormatter.formatOptions = [.withFullDate]
+        if let date = isoFormatter.date(from: string) {
+            return date
+        }
+        
+        // Fallback for yyyy
+        if let year = Int(string), string.count == 4 {
+            var components = DateComponents()
+            components.year = year
+            return Calendar.current.date(from: components)
+        }
+        
+        return nil
     }
     
     // MARK: - Response Types

@@ -166,34 +166,6 @@ struct AlbumCard: View {
     }
 }
 
-// Enhanced Loading View
-struct LoadingView: View {
-    @State private var isAnimating = false
-    
-    var body: some View {
-        VStack(spacing: 16) {
-            Circle()
-                .trim(from: 0, to: 0.8)
-                .stroke(
-                    AngularGradient(
-                        colors: [.black, .gray.opacity(0.3)],
-                        center: .center
-                    ),
-                    style: StrokeStyle(lineWidth: 3, lineCap: .round)
-                )
-                .frame(width: 32, height: 32)
-                .rotationEffect(.degrees(isAnimating ? 360 : 0))
-                .animation(.linear(duration: 1).repeatForever(autoreverses: false), value: isAnimating)
-                .onAppear {
-                    isAnimating = true
-                }
-            
-            Text("Loading...")
-                .font(.system(size: 14, weight: .medium, design: .rounded))
-                .foregroundColor(.gray)
-        }
-    }
-}
 
 // Enhanced Text Field Style
 struct ModernTextFieldStyle: TextFieldStyle {

@@ -15,6 +15,11 @@ class ProfileViewModel: ObservableObject {
     @Published var isLoading = false
     @Published var error: Error?
     @Published var songSearchText: String = ""
+    
+    // Computed property to get error message string
+    var errorMessage: String? {
+        return error?.localizedDescription
+    }
     @Published var albumSearchText: String = ""
     @Published var artistSearchText: String = ""
     @Published var debouncedSongResults: [Song] = []
@@ -131,16 +136,47 @@ class ProfileViewModel: ObservableObject {
     }
     
     func fetchListeningHistory() async {
+        print("[Debug] ProfileViewModel: Starting to fetch listening history.")
         do {
             if let userId = AuthService.shared.session?.user.id {
+                print("[Debug] ProfileViewModel: Fetching listening history for userId: \(userId)")
                 listeningHistory = try await supabaseService.fetchListeningHistory(userId: userId, limit: 50)
+                print("[Debug] ProfileViewModel: Successfully fetched \(listeningHistory.count) listening history items.")
+                for item in listeningHistory {
+                    print("[Debug] ProfileViewModel: Fetched item: \(item.song?.title ?? "N/A") played at \(item.timestamp)")
+                }
             } else {
+                print("[Debug] ProfileViewModel: No user ID found. Setting listening history to empty.")
                 listeningHistory = []
             }
         } catch {
-            print("Failed to fetch listening history: \(error)")
+            print("[Debug] ProfileViewModel: Failed to fetch listening history: \(error)")
             listeningHistory = []
         }
+    }
+    
+    func fetchData() async {
+        isLoading = true
+        error = nil
+        
+        do {
+            // Fetch user profile
+            fetchUserProfile()
+            
+            // Fetch listening history
+            await fetchListeningHistory()
+            
+            // Fetch favorites
+            await fetchFavorites()
+            
+            // Fetch platform connections
+            await fetchPlatformConnections()
+            
+        } catch {
+            self.error = error
+        }
+        
+        isLoading = false
     }
     
     func addFavoriteSong(_ song: Song) async {
