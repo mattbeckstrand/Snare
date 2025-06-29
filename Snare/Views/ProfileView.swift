@@ -39,6 +39,7 @@ struct ProfileView: View {
     @State private var showArtistDetail: Bool = false
     @State private var showEditProfile: Bool = false
     @State private var showFriendRequests: Bool = false
+    @State private var refreshTrigger: Bool = false
     
     enum FavoritesTab: String, CaseIterable {
         case songs, albums, artists
@@ -81,7 +82,8 @@ struct ProfileView: View {
                             selectedAlbum: $selectedAlbum,
                             showAlbumDetail: $showAlbumDetail,
                             selectedArtist: $selectedArtist,
-                            showArtistDetail: $showArtistDetail
+                            showArtistDetail: $showArtistDetail,
+                            refreshTrigger: $refreshTrigger
                         )
                         .padding(.bottom, 32)
                     }
@@ -109,17 +111,85 @@ struct ProfileView: View {
                 onDelete: {
                     removeSongFromFavorites(song)
                     selectedSong = nil
+                },
+                onDone: {
+                    // Clear search and close sheet
+                    profileViewModel.songSearchText = ""
+                    profileViewModel.debouncedSongResults = []
+                    selectedSong = nil
+                },
+                onUpdate: {
+                    // Clear search and refresh when review/rating is updated
+                    profileViewModel.songSearchText = ""
+                    profileViewModel.debouncedSongResults = []
+                    Task {
+                        // Small delay to ensure database update completes
+                        try? await Task.sleep(nanoseconds: 250_000_000) // 0.25 seconds
+                        await profileViewModel.fetchFavorites()
+                        await MainActor.run {
+                            refreshTrigger.toggle()
+                        }
+                    }
                 }
             )
+            .onDisappear {
+                // Clear search and trigger refresh when song detail sheet is dismissed
+                print("[DEBUG] ProfileView: Song detail sheet dismissed, clearing search and triggering refresh")
+                profileViewModel.songSearchText = ""
+                profileViewModel.debouncedSongResults = []
+                Task {
+                    // Small delay to ensure database updates complete
+                    try? await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
+                    await MainActor.run {
+                        refreshTrigger.toggle()
+                    }
+                }
+            }
         }
         .sheet(isPresented: $showFavoriteAlbums) {
             FavoriteAlbumsView(favoriteAlbums: $profileViewModel.favoriteAlbums, onSelect: { album in selectedAlbum = album; showAlbumDetail = true })
         }
         .sheet(item: $selectedAlbum) { album in
-            AlbumDetailView(album: album, isOwner: isCurrentUser, onDelete: {
-                removeAlbumFromFavorites(album)
-                selectedAlbum = nil
-            })
+            AlbumDetailView(
+                album: album, 
+                isOwner: isCurrentUser, 
+                onDelete: {
+                    removeAlbumFromFavorites(album)
+                    selectedAlbum = nil
+                },
+                onDone: {
+                    // Clear search and close sheet
+                    profileViewModel.albumSearchText = ""
+                    profileViewModel.debouncedAlbumResults = []
+                    selectedAlbum = nil
+                },
+                onUpdate: {
+                    // Clear search and refresh when review/rating is updated
+                    profileViewModel.albumSearchText = ""
+                    profileViewModel.debouncedAlbumResults = []
+                    Task {
+                        // Small delay to ensure database update completes
+                        try? await Task.sleep(nanoseconds: 250_000_000) // 0.25 seconds
+                        await profileViewModel.fetchFavorites()
+                        await MainActor.run {
+                            refreshTrigger.toggle()
+                        }
+                    }
+                }
+            )
+            .onDisappear {
+                // Clear search and trigger refresh when album detail sheet is dismissed
+                print("[DEBUG] ProfileView: Album detail sheet dismissed, clearing search and triggering refresh")
+                profileViewModel.albumSearchText = ""
+                profileViewModel.debouncedAlbumResults = []
+                Task {
+                    // Small delay to ensure database updates complete
+                    try? await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
+                    await MainActor.run {
+                        refreshTrigger.toggle()
+                    }
+                }
+            }
         }
         .sheet(isPresented: $showFavoriteArtists) {
             FavoriteArtistsView(favoriteArtists: $profileViewModel.favoriteArtists, onSelect: { artist in selectedArtist = IdentifiableString(artist); showArtistDetail = true })
@@ -131,8 +201,40 @@ struct ProfileView: View {
                 onDelete: {
                     removeArtistFromFavorites(identifiable.value)
                     selectedArtist = nil
+                },
+                onDone: {
+                    // Clear search and close sheet
+                    profileViewModel.artistSearchText = ""
+                    profileViewModel.debouncedArtistResults = []
+                    selectedArtist = nil
+                },
+                onUpdate: {
+                    // Clear search and refresh when review/rating is updated
+                    profileViewModel.artistSearchText = ""
+                    profileViewModel.debouncedArtistResults = []
+                    Task {
+                        // Small delay to ensure database update completes
+                        try? await Task.sleep(nanoseconds: 250_000_000) // 0.25 seconds
+                        await profileViewModel.fetchFavorites()
+                        await MainActor.run {
+                            refreshTrigger.toggle()
+                        }
+                    }
                 }
             )
+            .onDisappear {
+                // Clear search and trigger refresh when artist detail sheet is dismissed
+                print("[DEBUG] ProfileView: Artist detail sheet dismissed, clearing search and triggering refresh")
+                profileViewModel.artistSearchText = ""
+                profileViewModel.debouncedArtistResults = []
+                Task {
+                    // Small delay to ensure database updates complete
+                    try? await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
+                    await MainActor.run {
+                        refreshTrigger.toggle()
+                    }
+                }
+            }
         }
         .sheet(isPresented: $showEditProfile) {
             ProfileEditView()
@@ -155,6 +257,12 @@ struct ProfileView: View {
                     print("[Debug] ProfileView: Fetching listening history.")
                     await profileViewModel.fetchListeningHistory()
                 }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+            print("[Debug] ProfileView: App entering foreground, refreshing favorites data.")
+            Task {
+                await profileViewModel.refreshFavoritesData()
             }
         }
     }
@@ -205,16 +313,17 @@ struct ProfileView: View {
     
     // MARK: - Favorites Section
     private var favoritesSection: some View {
-        FavoritesView(
-            profileViewModel: profileViewModel,
-            selectedFavoritesTab: $selectedFavoritesTab,
-            selectedSong: $selectedSong,
-            showSongDetail: $showSongDetail,
-            selectedAlbum: $selectedAlbum,
-            showAlbumDetail: $showAlbumDetail,
-            selectedArtist: $selectedArtist,
-            showArtistDetail: $showArtistDetail
-        )
+                                FavoritesView(
+                            profileViewModel: profileViewModel,
+                            selectedFavoritesTab: $selectedFavoritesTab,
+                            selectedSong: $selectedSong,
+                            showSongDetail: $showSongDetail,
+                            selectedAlbum: $selectedAlbum,
+                            showAlbumDetail: $showAlbumDetail,
+                            selectedArtist: $selectedArtist,
+                            showArtistDetail: $showArtistDetail,
+                            refreshTrigger: $refreshTrigger
+                        )
     }
 
     private var isCurrentUser: Bool {

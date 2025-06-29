@@ -12,6 +12,7 @@ struct UserFavorite: Identifiable, Codable {
     let artist: String?
     let album: String?
     let review: String?
+    let rating: Int?
     
     enum CodingKeys: String, CodingKey {
         case id
@@ -25,5 +26,6 @@ struct UserFavorite: Identifiable, Codable {
         case artist
         case album
         case review
+        case rating
     }
 } 
