@@ -210,7 +210,6 @@ struct ProfileCreationView: View {
                 privacy_settings: nil,
                 website_links: websiteLinks.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty },
                 name: displayName,
-                photo_url: avatarUrlToSave,
                 provider: nil,
                 password: nil
             )

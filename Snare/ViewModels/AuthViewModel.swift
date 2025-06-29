@@ -143,6 +143,18 @@ class AuthViewModel: ObservableObject {
         await checkOnboardingState()
     }
     
+    func refreshUser() async {
+        do {
+            let profile = try await profileService.fetchCurrentUserProfileAsync()
+            await MainActor.run {
+                self.user = profile
+            }
+        } catch {
+            // Handle or log the error
+            print("Error refreshing user in AuthViewModel: \(error.localizedDescription)")
+        }
+    }
+    
     func signIn(email: String, password: String) {
         isLoading = true
         error = nil
@@ -321,7 +333,6 @@ class AuthViewModel: ObservableObject {
                     privacy_settings: self.user?.privacy_settings,
                     website_links: self.user?.website_links,
                     name: self.user?.name,
-                    photo_url: self.user?.photo_url,
                     provider: platform.id.uuidString,
                     password: self.user?.password
                 )

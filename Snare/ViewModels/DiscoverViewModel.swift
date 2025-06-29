@@ -10,14 +10,14 @@ class DiscoverViewModel: ObservableObject {
     @Published var recommendations: [Song] = []
     @Published var recentlyPlayed: [Song] = []
     @Published var trendingAlbums: [Album] = []
-    @Published var friendsActivity: [ListeningHistory] = []
+    @Published var followingActivity: [ListeningHistory] = []
     @Published var selectedGenre: String? = nil
     @Published var isLoading = false
-    @Published var error: Error? = nil
+    @Published var error: String? = nil
     @Published var searchText: String = ""
     @Published var searchResults: [Song] = []
-    @Published var isSearching = false
-    @Published var showingSearch = false
+    @Published var isSearching: Bool = false
+    @Published var showingSearch: Bool = false
     @Published var searchScope: SearchScope = .music
     @Published var userSearchResults: [Profile] = []
     
@@ -25,7 +25,7 @@ class DiscoverViewModel: ObservableObject {
     private let appleMusicService = AppleMusicService.shared
     private let supabaseService = SupabaseService.shared
     private let listeningHistoryService = ListeningHistoryService.shared
-    private let friendsService = FriendsService.shared
+    private let relationshipService = RelationshipService.shared
     
     let genres = ["All", "Pop", "Rock", "Hip-Hop", "Electronic", "R&B", "Country", "Jazz", "Classical", "Indie", "Metal"]
     
@@ -60,7 +60,7 @@ class DiscoverViewModel: ObservableObject {
         
         // Fetch recently played tracks
         await fetchRecentlyPlayed()
-        await fetchFriendsActivity()
+        await fetchFollowingActivity()
         
         // Mock trending albums for demo
         trendingAlbums = []
@@ -105,13 +105,13 @@ class DiscoverViewModel: ObservableObject {
     }
     
     @MainActor
-    private func fetchFriendsActivity() async {
+    private func fetchFollowingActivity() async {
         do {
-            friendsActivity = try await supabaseService.fetchFriendsListeningActivityAsync()
+            followingActivity = try await supabaseService.fetchFollowingListeningActivity()
         } catch {
-            print("Failed to fetch friends activity: \(error)")
-            // Don't set error for friends activity failure, just use empty array
-            friendsActivity = []
+            print("Failed to fetch following activity: \(error)")
+            // Don't set error for activity failure, just use empty array
+            followingActivity = []
         }
     }
     
@@ -158,7 +158,7 @@ class DiscoverViewModel: ObservableObject {
             }
         } catch {
             await MainActor.run {
-                self.error = error
+                self.error = "Search failed: \(error.localizedDescription)"
             }
         }
     }
@@ -166,7 +166,7 @@ class DiscoverViewModel: ObservableObject {
     private func searchUsers(query: String) async {
         print("[DiscoverViewModel] Searching for users with query: '\(query)'")
         do {
-            let users = try await friendsService.searchUsers(query: query)
+            let users = try await relationshipService.searchUsers(query: query)
             await MainActor.run {
                 print("[DiscoverViewModel] Found \(users.count) users.")
                 self.userSearchResults = users
@@ -174,7 +174,7 @@ class DiscoverViewModel: ObservableObject {
         } catch {
             print("[DiscoverViewModel] Error searching for users: \(error.localizedDescription)")
             await MainActor.run {
-                self.error = error
+                self.error = "Search failed: \(error.localizedDescription)"
             }
         }
     }

@@ -114,9 +114,9 @@ struct DiscoverView: View {
             // Genre stories
             genreStoriesSection
             
-            // Friends activity
-            if !viewModel.friendsActivity.isEmpty {
-                friendsActivitySection
+            // Following activity
+            if !viewModel.followingActivity.isEmpty {
+                followingActivitySection
             }
             
             // Trending music grid
@@ -156,35 +156,24 @@ struct DiscoverView: View {
         }
     }
     
-    private var friendsActivitySection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("Friends Activity")
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
-                    .foregroundColor(.black)
-                
-                Spacer()
-                
-                Button(action: {
-                    // Navigate to full activity
-                }) {
-                    Text("View All")
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
-                        .foregroundColor(.gray)
-                }
-                .buttonStyle(PlainButtonStyle())
-            }
-            .padding(.horizontal, 20)
+    private var followingActivitySection: some View {
+        VStack(alignment: .leading) {
+            Text("Following Activity")
+                .font(.headline)
+                .padding(.horizontal)
             
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 16) {
-                    ForEach(viewModel.friendsActivity.prefix(10)) { activity in
+                    ForEach(viewModel.followingActivity.prefix(10)) { activity in
                         if let userProfile = activity.user, let song = activity.song {
-                            FriendsActivityRow(user: User(from: userProfile), song: song, timestamp: activity.timestamp)
+                            let user = User(from: userProfile)
+                            NavigationLink(destination: UserProfileView(userID: UUID(uuidString: user.id) ?? UUID())) {
+                                ActivityRow(user: user, song: song, timestamp: activity.timestamp)
+                            }
                         }
                     }
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal)
             }
         }
     }
@@ -382,7 +371,7 @@ struct RecentlyPlayedSongCard: View {
 
 struct UserRowView: View {
     let user: Profile
-    @State private var friendStatus: FriendStatus = .none
+    @State private var relationshipStatus: RelationshipStatus = .notFollowing
     
     var body: some View {
         HStack {
@@ -409,85 +398,58 @@ struct UserRowView: View {
             
             Spacer()
             
-            friendStatusButton
+            relationshipStatusButton
         }
         .onAppear {
             Task {
                 do {
-                    self.friendStatus = try await FriendsService.shared.getFriendStatus(for: UUID(uuidString: user.id)!)
+                    let status = try await RelationshipService.shared.getRelationshipStatus(for: UUID(uuidString: user.id)!)
+                    await MainActor.run {
+                        self.relationshipStatus = status
+                    }
                 } catch {
-                    print("[UserRowView] Error getting friend status: \(error.localizedDescription)")
-                    self.friendStatus = .none
+                    print("[UserRowView] Error getting relationship status: \(error.localizedDescription)")
                 }
             }
         }
     }
     
     @ViewBuilder
-    private var friendStatusButton: some View {
-        switch friendStatus {
-        case .friends:
-            Button("Friends") {
+    private var relationshipStatusButton: some View {
+        switch relationshipStatus {
+        case .following:
+            Button("Following") {
                 Task {
                     do {
-                        print("[UserRowView] Attempting to remove friend: \(user.id)")
-                        try await FriendsService.shared.removeFriend(userId: UUID(uuidString: user.id)!)
-                        self.friendStatus = .none
-                        print("[UserRowView] Successfully removed friend.")
+                        try await RelationshipService.shared.unfollow(userId: UUID(uuidString: user.id)!)
+                        self.relationshipStatus = .notFollowing
                     } catch {
-                        print("[UserRowView] Error removing friend: \(error.localizedDescription)")
+                        print("[UserRowView] Error unfollowing user: \(error.localizedDescription)")
                     }
                 }
             }
             .buttonStyle(.bordered)
             .tint(.gray)
-        case .requested:
-            Button("Requested") {
+        case .notFollowing:
+            Button("Follow") {
                 Task {
                     do {
-                        print("[UserRowView] Attempting to cancel friend request for: \(user.id)")
-                        try await FriendsService.shared.removeFriend(userId: UUID(uuidString: user.id)!)
-                        self.friendStatus = .none
-                        print("[UserRowView] Successfully canceled friend request.")
+                        try await RelationshipService.shared.follow(userId: UUID(uuidString: user.id)!)
+                        self.relationshipStatus = .pending
                     } catch {
-                        print("[UserRowView] Error canceling friend request: \(error.localizedDescription)")
-                    }
-                }
-            }
-            .buttonStyle(.bordered)
-            .tint(.blue)
-        case .incoming:
-            Button("Accept") {
-                Task {
-                    do {
-                        print("[UserRowView] Attempting to accept friend request from: \(user.id)")
-                        try await FriendsService.shared.acceptFriendRequest(from: UUID(uuidString: user.id)!)
-                        self.friendStatus = .friends
-                        print("[UserRowView] Successfully accepted friend request.")
-                    } catch {
-                        print("[UserRowView] Error accepting friend request: \(error.localizedDescription)")
-                    }
-                }
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(.green)
-        case .none:
-            Button("Add") {
-                Task {
-                    do {
-                        print("[UserRowView] Attempting to send friend request to: \(user.id)")
-                        try await FriendsService.shared.sendFriendRequest(to: UUID(uuidString: user.id)!)
-                        self.friendStatus = .requested
-                        print("[UserRowView] Successfully sent friend request.")
-                    } catch {
-                        print("[UserRowView] Error sending friend request: \(error.localizedDescription)")
+                        print("[UserRowView] Error following user: \(error.localizedDescription)")
                     }
                 }
             }
             .buttonStyle(.borderedProminent)
             .tint(.blue)
-        default:
+        case .isSelf:
             EmptyView()
+        case .pending:
+            Button("Pending") { }
+                .buttonStyle(.bordered)
+                .tint(.gray)
+                .disabled(true)
         }
     }
 }

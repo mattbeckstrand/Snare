@@ -1,6 +1,6 @@
 import SwiftUI
 
-public struct FriendsActivityRow: View {
+public struct ActivityRow: View {
     let user: User
     let song: Song
     let timestamp: Date

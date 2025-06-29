@@ -60,7 +60,7 @@ struct AppConfig {
 The `database_setup.sql` script creates:
 
 ### Tables
-- **profiles** - User profile information
+- **profiles** - User profile data
 - **music_platforms** - Available music platforms (Spotify, Apple Music)
 - **platform_connections** - User connections to music platforms
 - **songs** - Song information with platform IDs
@@ -68,7 +68,7 @@ The `database_setup.sql` script creates:
 - **user_favorites** - **NEW**: Unified favorites table
 - **friends** - Friend relationships
 - **conversations** - Direct message conversations
-- **direct_messages** - Individual messages
+- **direct_messages** - Individual messages within conversations
 
 ### Security
 - Row Level Security (RLS) policies for all tables
@@ -127,11 +127,10 @@ SELECT * FROM music_platforms;
 
 After setting up the database:
 
-1. **Test the favorites functionality** in your app
-2. **Configure music platform credentials** (Spotify, Apple Music)
-3. **Set up real-time subscriptions** for live updates
-4. **Implement the friends system** using the friends table
-5. **Add listening history sync** from music platforms
+1. **Customize the UI** to match your brand identity.
+2. **Add more music platforms** by implementing new `MusicPlatformService` concrete classes.
+3. **Expand the social features** with group chats or a public feed.
+4. **Implement push notifications** for new messages or friend requests.
 
 ## Support
 
