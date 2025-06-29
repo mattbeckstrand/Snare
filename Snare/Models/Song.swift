@@ -1,29 +1,29 @@
 import Foundation
 
-struct Song: Identifiable, Codable, Hashable {
-    let id: UUID
-    let title: String
-    let artist: String
-    let album: String
-    let albumArtUrl: String
-    let duration: Double
-    let genre: String?
-    let releaseDate: Date?
-    let createdAt: Date
-    let spotifyId: String?
-    let appleMusicId: String?
-    let previewUrl: String?
-    let externalUrls: [String: String]?
-    let playedAt: Date?
+public struct Song: Identifiable, Codable, Hashable {
+    public let id: UUID
+    public let title: String
+    public let artist: String
+    public let album: String
+    public let albumArtUrl: String
+    public let duration: Double
+    public let genre: String?
+    public let releaseDate: Date?
+    public let createdAt: Date
+    public let spotifyId: String?
+    public let appleMusicId: String?
+    public let previewUrl: String?
+    public let externalUrls: [String: String]?
+    public let playedAt: Date?
     
-    var artworkURL: URL? {
+    public var artworkURL: URL? {
         if albumArtUrl.hasPrefix("http") {
             return URL(string: albumArtUrl)
         }
         return nil
     }
     
-    enum CodingKeys: String, CodingKey {
+    public enum CodingKeys: String, CodingKey {
         case id
         case title
         case artist
@@ -38,5 +38,22 @@ struct Song: Identifiable, Codable, Hashable {
         case previewUrl = "preview_url"
         case externalUrls = "external_urls"
         case playedAt = "played_at"
+    }
+
+    public init(id: UUID, title: String, artist: String, album: String, albumArtUrl: String, duration: Double, genre: String?, releaseDate: Date?, createdAt: Date, spotifyId: String?, appleMusicId: String?, previewUrl: String?, externalUrls: [String : String]?, playedAt: Date?) {
+        self.id = id
+        self.title = title
+        self.artist = artist
+        self.album = album
+        self.albumArtUrl = albumArtUrl
+        self.duration = duration
+        self.genre = genre
+        self.releaseDate = releaseDate
+        self.createdAt = createdAt
+        self.spotifyId = spotifyId
+        self.appleMusicId = appleMusicId
+        self.previewUrl = previewUrl
+        self.externalUrls = externalUrls
+        self.playedAt = playedAt
     }
 } 

@@ -65,15 +65,24 @@ struct ProfileView: View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         // Clean profile header
-                        profileHeader
+                        ProfileHeaderView(showMusicHistory: $showMusicHistory, showEditProfile: $showEditProfile)
                         
                         // Music overview cards
                         musicOverviewSection
                             .padding(.vertical, 24)
                         
                         // Favorites section
-                        favoritesSection
-                            .padding(.bottom, 32)
+                        FavoritesView(
+                            profileViewModel: profileViewModel,
+                            selectedFavoritesTab: $selectedFavoritesTab,
+                            selectedSong: $selectedSong,
+                            showSongDetail: $showSongDetail,
+                            selectedAlbum: $selectedAlbum,
+                            showAlbumDetail: $showAlbumDetail,
+                            selectedArtist: $selectedArtist,
+                            showArtistDetail: $showArtistDetail
+                        )
+                        .padding(.bottom, 32)
                     }
                 }
                 .refreshable {
@@ -146,175 +155,6 @@ struct ProfileView: View {
         }
     }
     
-    // MARK: - Clean Profile Header
-    private var profileHeader: some View {
-        VStack(spacing: 24) {
-            // Top bar with actions
-            HStack {
-                Text(authViewModel.user?.username ?? "Profile")
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
-                    .foregroundColor(.black)
-                
-                Spacer()
-                
-                HStack(spacing: 16) {
-                    Button(action: { showMusicHistory = true }) {
-                        Image(systemName: "chart.line.uptrend.xyaxis")
-                            .font(.system(size: 20, weight: .medium))
-                            .foregroundColor(.black)
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                    
-                    Button(action: { showEditProfile = true }) {
-                        Image(systemName: "slider.horizontal.3")
-                            .font(.system(size: 20, weight: .medium))
-                            .foregroundColor(.black)
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 20)
-            
-            // Profile info section
-            VStack(spacing: 20) {
-                // Profile image and basic info
-                HStack(spacing: 20) {
-                    // Profile image
-                    if let avatarUrl = authViewModel.user?.avatar_url, let url = URL(string: avatarUrl) {
-                        AsyncImage(url: url) { image in
-                            image
-                                .resizable()
-                                .aspectRatio(contentMode: .fill)
-                        } placeholder: {
-                            Circle()
-                                .fill(Color.gray.opacity(0.1))
-                                .overlay(
-                                    Image(systemName: "person.crop.circle.fill")
-                                        .font(.system(size: 35))
-                                        .foregroundColor(.gray.opacity(0.5))
-                                )
-                        }
-                        .frame(width: 90, height: 90)
-                        .clipShape(Circle())
-                        .overlay(
-                            Circle()
-                                .stroke(Color.black, lineWidth: 2)
-                        )
-                    } else {
-                        Circle()
-                            .fill(Color.gray.opacity(0.1))
-                            .frame(width: 90, height: 90)
-                            .overlay(
-                                Image(systemName: "person.crop.circle.fill")
-                                    .font(.system(size: 35))
-                                    .foregroundColor(.gray.opacity(0.5))
-                            )
-                            .overlay(
-                                Circle()
-                                    .stroke(Color.black, lineWidth: 2)
-                            )
-                    }
-                    
-                    Spacer()
-                    
-                    // Social stats
-                    HStack(spacing: 40) {
-                        VStack(spacing: 4) {
-                            Text("0")
-                                .font(.system(size: 22, weight: .bold, design: .rounded))
-                                .foregroundColor(.black)
-                            
-                            Text("Followers")
-                                .font(.system(size: 13, weight: .medium, design: .rounded))
-                                .foregroundColor(.gray)
-                        }
-                        
-                        VStack(spacing: 4) {
-                            Text("0")
-                                .font(.system(size: 22, weight: .bold, design: .rounded))
-                                .foregroundColor(.black)
-                            
-                            Text("Following")
-                                .font(.system(size: 13, weight: .medium, design: .rounded))
-                                .foregroundColor(.gray)
-                        }
-                    }
-                    
-                    Spacer()
-                }
-                .padding(.horizontal, 20)
-                
-                // Name, bio, and details
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        if let displayName = authViewModel.user?.display_name, !displayName.isEmpty {
-                            Text(displayName)
-                                .font(.system(size: 18, weight: .semibold, design: .rounded))
-                                .foregroundColor(.black)
-                        }
-                        Spacer()
-                    }
-                    
-                    if let bio = authViewModel.user?.bio, !bio.isEmpty {
-                        HStack {
-                            Text(bio)
-                                .font(.system(size: 15, weight: .regular, design: .rounded))
-                                .foregroundColor(.black.opacity(0.8))
-                                .multilineTextAlignment(.leading)
-                            Spacer()
-                        }
-                    }
-                    
-                    if let websites = authViewModel.user?.website_links, !websites.isEmpty {
-                        HStack {
-                            ForEach(websites.prefix(1), id: \.self) { site in
-                                let urlString = site.hasPrefix("http") ? site : "https://\(site)"
-                                if let url = URL(string: urlString) {
-                                    Link(site, destination: url)
-                                        .font(.system(size: 14, weight: .regular, design: .rounded))
-                                        .foregroundColor(.blue)
-                                }
-                            }
-                            Spacer()
-                        }
-                    }
-                }
-                .padding(.horizontal, 20)
-                
-                // Action buttons
-                HStack(spacing: 12) {
-                    Button(action: { showEditProfile = true }) {
-                        Text("Edit Profile")
-                            .font(.system(size: 15, weight: .semibold, design: .rounded))
-                            .foregroundColor(.black)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                            .background(
-                                RoundedRectangle(cornerRadius: 8)
-                                    .stroke(Color.black, lineWidth: 1.5)
-                            )
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                    
-                    Button(action: { /* share profile */ }) {
-                        Text("Share Profile")
-                            .font(.system(size: 15, weight: .semibold, design: .rounded))
-                            .foregroundColor(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                            .background(
-                                RoundedRectangle(cornerRadius: 8)
-                                    .fill(Color.black)
-                            )
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                }
-                .padding(.horizontal, 20)
-            }
-        }
-    }
-    
     // MARK: - Music Overview Section
     private var musicOverviewSection: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -361,196 +201,21 @@ struct ProfileView: View {
     
     // MARK: - Favorites Section
     private var favoritesSection: some View {
-        VStack(spacing: 20) {
-            // Section header
-            HStack {
-                Text("Favorites")
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
-                    .foregroundColor(.black)
-                
-                Spacer()
-            }
-            .padding(.horizontal, 20)
-            
-            // Tab selector with underline style
-            VStack(spacing: 0) {
-                HStack(spacing: 0) {
-                    ForEach(FavoritesTab.allCases, id: \.self) { tab in
-                        Button(action: {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                selectedFavoritesTab = tab
-                            }
-                        }) {
-                            VStack(spacing: 8) {
-                                Text(tab.label)
-                                    .font(.system(size: 16, weight: selectedFavoritesTab == tab ? .bold : .medium, design: .rounded))
-                                    .foregroundColor(selectedFavoritesTab == tab ? .black : .gray)
-                                
-                                Rectangle()
-                                    .fill(Color.black)
-                                    .frame(height: 2)
-                                    .opacity(selectedFavoritesTab == tab ? 1 : 0)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                    }
-                }
-                
-                Divider()
-                    .padding(.horizontal, 20)
-            }
-            
-            // Content
-            favoritesContent
-        }
-    }
-    
-    @ViewBuilder
-    private var favoritesContent: some View {
-        switch selectedFavoritesTab {
-        case .songs:
-            if profileViewModel.favoriteSongs.isEmpty {
-                EmptyFavoritesView(
-                    icon: "music.note",
-                    title: "No Favorite Songs",
-                    subtitle: "Songs you favorite will appear here"
-                )
-            } else {
-                SongFavoritesGridView(
-                    songs: Array(profileViewModel.favoriteSongs.prefix(6)),
-                    profileViewModel: profileViewModel,
-                    onSongTap: { song in
-                        selectedSong = song
-                        showSongDetail = true
-                    }
-                )
-                .padding(.horizontal, 20)
-                
-                if profileViewModel.favoriteSongs.count > 6 {
-                    Button(action: {
-                        showFavoriteSongs = true
-                    }) {
-                        Text("View All Songs (\(profileViewModel.favoriteSongs.count))")
-                            .font(.system(size: 15, weight: .semibold, design: .rounded))
-                            .foregroundColor(.black)
-                            .padding(.vertical, 12)
-                            .padding(.horizontal, 24)
-                            .background(
-                                RoundedRectangle(cornerRadius: 8)
-                                    .stroke(Color.black, lineWidth: 1.5)
-                            )
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                    .padding(.top, 16)
-                }
-            }
-            
-        case .albums:
-            if profileViewModel.favoriteAlbums.isEmpty {
-                EmptyFavoritesView(
-                    icon: "opticaldisc",
-                    title: "No Favorite Albums",
-                    subtitle: "Albums you favorite will appear here"
-                )
-            } else {
-                AlbumFavoritesGridView(
-                    albums: Array(profileViewModel.favoriteAlbums.prefix(6)),
-                    profileViewModel: profileViewModel,
-                    onAlbumTap: { album in
-                        selectedAlbum = album
-                        showAlbumDetail = true
-                    }
-                )
-                .padding(.horizontal, 20)
-                
-                if profileViewModel.favoriteAlbums.count > 6 {
-                    Button(action: {
-                        showFavoriteAlbums = true
-                    }) {
-                        Text("View All Albums (\(profileViewModel.favoriteAlbums.count))")
-                            .font(.system(size: 15, weight: .semibold, design: .rounded))
-                            .foregroundColor(.black)
-                            .padding(.vertical, 12)
-                            .padding(.horizontal, 24)
-                            .background(
-                                RoundedRectangle(cornerRadius: 8)
-                                    .stroke(Color.black, lineWidth: 1.5)
-                            )
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                    .padding(.top, 16)
-                }
-            }
-            
-        case .artists:
-            if profileViewModel.favoriteArtists.isEmpty {
-                EmptyFavoritesView(
-                    icon: "person.2.fill",
-                    title: "No Favorite Artists",
-                    subtitle: "Artists you favorite will appear here"
-                )
-            } else {
-                VStack(spacing: 12) {
-                    ForEach(profileViewModel.favoriteArtists.prefix(5), id: \.self) { artist in
-                        HStack {
-                            Circle()
-                                .fill(Color.black)
-                                .frame(width: 40, height: 40)
-                                .overlay(
-                                    Image(systemName: "person.fill")
-                                        .font(.system(size: 18))
-                                        .foregroundColor(.white)
-                                )
-                            
-                            Text(artist)
-                                .font(.system(size: 16, weight: .semibold, design: .rounded))
-                                .foregroundColor(.black)
-                            
-                            Spacer()
-                            
-                            Button(action: {
-                                selectedArtist = IdentifiableString(artist)
-                                showArtistDetail = true
-                            }) {
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 14, weight: .medium))
-                                    .foregroundColor(.gray)
-                            }
-                            .buttonStyle(PlainButtonStyle())
-                        }
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 12)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12)
-                                .stroke(Color.gray.opacity(0.2), lineWidth: 1)
-                        )
-                        .padding(.horizontal, 20)
-                    }
-                }
-                
-                if profileViewModel.favoriteArtists.count > 5 {
-                    Button(action: {
-                        showFavoriteArtists = true
-                    }) {
-                        Text("View All Artists (\(profileViewModel.favoriteArtists.count))")
-                            .font(.system(size: 15, weight: .semibold, design: .rounded))
-                            .foregroundColor(.black)
-                            .padding(.vertical, 12)
-                            .padding(.horizontal, 24)
-                            .background(
-                                RoundedRectangle(cornerRadius: 8)
-                                    .stroke(Color.black, lineWidth: 1.5)
-                            )
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                    .padding(.top, 16)
-                }
-            }
-        }
+        FavoritesView(
+            profileViewModel: profileViewModel,
+            selectedFavoritesTab: $selectedFavoritesTab,
+            selectedSong: $selectedSong,
+            showSongDetail: $showSongDetail,
+            selectedAlbum: $selectedAlbum,
+            showAlbumDetail: $showAlbumDetail,
+            selectedArtist: $selectedArtist,
+            showArtistDetail: $showArtistDetail
+        )
     }
 
+    private var isCurrentUser: Bool {
+        return authViewModel.user?.id == profileViewModel.user?.id
+    }
     
     private func performMusicBrainzSearch(query: String) {
         guard !query.isEmpty else {
@@ -594,12 +259,6 @@ struct ProfileView: View {
         Task {
             await profileViewModel.removeFavoriteArtist(artist)
         }
-    }
-    
-    private var isCurrentUser: Bool {
-        // If you only show the current user's profile, just return true.
-        // If you support viewing other users' profiles, compare IDs here.
-        return true
     }
     
     // Add search functions and add-to-favorites for albums and artists

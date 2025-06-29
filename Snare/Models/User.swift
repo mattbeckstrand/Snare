@@ -1,16 +1,16 @@
 import Foundation
 
-struct User: Identifiable, Codable {
-    let id: String
-    let username: String
-    let displayName: String?
-    let avatarUrl: String?
-    let bio: String?
-    let websiteLinks: [String]?
-    let primaryMusicPlatformID: String?
-    let createdAt: Date
+public struct User: Identifiable, Codable {
+    public let id: String
+    public let username: String
+    public let displayName: String?
+    public let avatarUrl: String?
+    public let bio: String?
+    public let websiteLinks: [String]?
+    public let primaryMusicPlatformID: String?
+    public let createdAt: Date
     
-    enum CodingKeys: String, CodingKey {
+    public enum CodingKeys: String, CodingKey {
         case id
         case username
         case displayName = "display_name"
@@ -21,7 +21,7 @@ struct User: Identifiable, Codable {
         case createdAt = "created_at"
     }
     
-    init(from profile: Profile) {
+    public init(from profile: Profile) {
         self.id = profile.id
         self.username = profile.username ?? "Unknown"
         self.displayName = profile.displayName
@@ -46,7 +46,7 @@ struct User: Identifiable, Codable {
         }
     }
     
-    init(id: String, email: String?) {
+    public init(id: String, email: String?) {
         self.id = id
         self.username = ""
         self.displayName = nil

@@ -49,6 +49,33 @@ final class ListeningHistoryService {
         print("[DEBUG] Finished syncAllPlatforms")
     }
     
+    func fetchCombinedActivityFeed() async throws -> [ListeningHistory] {
+        // Fetch friends' activity
+        let friendsHistory = try await supabaseService.fetchFriendsListeningActivityAsync()
+        
+        // Fetch current user's activity
+        var currentUserHistory: [ListeningHistory] = []
+        if let currentUserID = try? await ProfileService.shared.getCurrentUserId() {
+            currentUserHistory = try await supabaseService.fetchListeningHistory(userId: currentUserID, limit: 20)
+        }
+        
+        // Combine and sort by timestamp
+        let combinedActivities = (friendsHistory + currentUserHistory)
+            .sorted { $0.timestamp > $1.timestamp }
+        
+        // Remove duplicates, keeping the first occurrence
+        var uniqueActivities: [ListeningHistory] = []
+        var seenIDs = Set<UUID>()
+        for activity in combinedActivities {
+            if !seenIDs.contains(activity.id) {
+                uniqueActivities.append(activity)
+                seenIDs.insert(activity.id)
+            }
+        }
+        
+        return uniqueActivities
+    }
+    
     // MARK: - Platform-Specific Sync
     
     /// Syncs only Apple Music history if the user is authorized.

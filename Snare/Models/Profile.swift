@@ -1,35 +1,48 @@
 import Foundation
 
-struct NotificationSettings: Codable {
-    var likes: Bool?
-    var comments: Bool?
-    var messages: Bool?
-    var listening_activity: Bool?
+public struct NotificationSettings: Codable {
+    public var likes: Bool?
+    public var comments: Bool?
+    public var messages: Bool?
+    public var listening_activity: Bool?
+
+    public init(likes: Bool? = nil, comments: Bool? = nil, messages: Bool? = nil, listening_activity: Bool? = nil) {
+        self.likes = likes
+        self.comments = comments
+        self.messages = messages
+        self.listening_activity = listening_activity
+    }
 }
 
-struct PrivacySettings: Codable {
-    var show_stats: Bool?
-    var show_favorites: Bool?
-    var show_listening_activity: Bool?
+public struct PrivacySettings: Codable {
+    public var show_stats: Bool?
+    public var show_favorites: Bool?
+    public var show_listening_activity: Bool?
+
+    public init(show_stats: Bool? = nil, show_favorites: Bool? = nil, show_listening_activity: Bool? = nil) {
+        self.show_stats = show_stats
+        self.show_favorites = show_favorites
+        self.show_listening_activity = show_listening_activity
+    }
 }
 
-struct Profile: Identifiable, Codable {
-    let id: String
-    var username: String?
-    var display_name: String?
-    var avatar_url: String?
-    var bio: String?
-    var created_at: String?
-    var theme_preference: String?
-    var notification_settings: NotificationSettings?
-    var privacy_settings: PrivacySettings?
-    var website_links: [String]?
-    var name: String?
-    var photo_url: String?
-    var provider: String?
-    var password: String?
+public class Profile: Identifiable, Codable {
+    public let id: String
+    public var username: String?
+    public var display_name: String?
+    public var avatar_url: String?
+    public var bio: String?
+    public var created_at: String?
+    public var theme_preference: String?
+    public var notification_settings: NotificationSettings?
+    public var privacy_settings: PrivacySettings?
+    public var website_links: [String]?
+    public var name: String?
+    public var photo_url: String?
+    public var provider: String?
+    public var password: String?
 
-    enum CodingKeys: String, CodingKey {
+    public enum CodingKeys: String, CodingKey {
         case id
         case username
         case display_name
@@ -46,10 +59,27 @@ struct Profile: Identifiable, Codable {
         case password
     }
 
-    var displayName: String? { display_name ?? name }
-    var avatarURL: String? { avatar_url ?? photo_url }
-    var favoriteGenre: String? { nil }
-    var favoriteArtist: String? { nil }
-    var favoriteAlbum: String? { nil }
-    var favoriteSong: String? { nil }
+    public var displayName: String? { display_name ?? name }
+    public var avatarURL: String? { avatar_url ?? photo_url }
+    public var favoriteGenre: String? { nil }
+    public var favoriteArtist: String? { nil }
+    public var favoriteAlbum: String? { nil }
+    public var favoriteSong: String? { nil }
+
+    public init(id: String, username: String?, display_name: String?, avatar_url: String?, bio: String?, created_at: String?, theme_preference: String?, notification_settings: NotificationSettings?, privacy_settings: PrivacySettings?, website_links: [String]?, name: String?, photo_url: String?, provider: String?, password: String?) {
+        self.id = id
+        self.username = username
+        self.display_name = display_name
+        self.avatar_url = avatar_url
+        self.bio = bio
+        self.created_at = created_at
+        self.theme_preference = theme_preference
+        self.notification_settings = notification_settings
+        self.privacy_settings = privacy_settings
+        self.website_links = website_links
+        self.name = name
+        self.photo_url = photo_url
+        self.provider = provider
+        self.password = password
+    }
 } 
