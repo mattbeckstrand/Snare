@@ -44,19 +44,19 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     }
     
     private func fetchRecentlyPlayed() async {
+        // First, sync Apple Music history to get the latest plays
+        if appleMusicAuthStatus == .authorized {
+            await listeningHistoryService.syncAppleMusicHistory()
+        }
+        
         do {
-            guard let currentUserID = self.currentUserID else {
-                // Can't fetch history if we don't know who the user is
-                await MainActor.run { self.recentlyPlayed = [] }
-                return
-            }
-            let history = try await supabaseService.fetchListeningHistory(userId: currentUserID)
+            let songs = try await listeningHistoryService.getRecentHistory(limit: 20)
             await MainActor.run {
-                self.recentlyPlayed = history.compactMap { $0.song }.removingDuplicates()
+                self.recentlyPlayed = songs
             }
         } catch {
             await MainActor.run {
-                self.error = "Failed to load your listening history."
+                self.error = "Failed to fetch recently played music. \(error.localizedDescription)"
             }
         }
     }
