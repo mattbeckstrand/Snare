@@ -48,6 +48,12 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         if appleMusicAuthStatus == .authorized {
             await listeningHistoryService.syncAppleMusicHistory()
         }
+
+        
+        // First, sync Apple Music history to get the latest plays
+        if appleMusicAuthStatus == .authorized {
+            await listeningHistoryService.syncAppleMusicHistory()
+        }
         
         do {
             let songs = try await listeningHistoryService.getRecentHistory(limit: 20)
@@ -57,6 +63,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         } catch {
             await MainActor.run {
                 self.error = "Failed to fetch recently played music. \(error.localizedDescription)"
+
             }
         }
     }
@@ -95,7 +102,9 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             }
         }
     }
-    
+
+
+
     func requestAppleMusicAuth() async {
         appleMusicAuthStatus = .authorizing
         let status = await appleMusicService.authService.requestAuthorization()
@@ -106,6 +115,8 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             appleMusicAuthStatus = .notAuthorized
         }
     }
+    
+
     
     func refreshAll() async {
         isSyncing = true

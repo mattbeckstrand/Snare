@@ -321,8 +321,9 @@ class SupabaseService {
 
         return try await client.database
             .from("platform_connections")
-            .select()
+            .select("*, music_platforms(*)")
             .eq("user_id", value: session.user.id.uuidString)
+            .eq("is_active", value: true)
             .execute()
             .value
     }

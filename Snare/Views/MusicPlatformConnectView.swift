@@ -152,6 +152,28 @@ struct MusicPlatformConnectView: View {
     private func handleSuccessfulConnection(platform: String) async {
         isConnecting = false
         print("[Debug] Handling successful connection for \(platform)")
+        
+        // Save platform connection to database
+        do {
+            if let userId = AuthService.shared.session?.user.id {
+                switch platform.lowercased() {
+                case "apple_music":
+                    try await PlatformConnectionService.shared.createOrUpdateAppleMusicConnection(userId: userId)
+                    print("[Debug] Successfully saved Apple Music platform connection to database")
+                case "spotify":
+                    // Spotify connections are handled by SpotifyAuthService.saveTokens()
+                    print("[Debug] Spotify connection already saved via SpotifyAuthService")
+                default:
+                    print("[Debug] Unknown platform: \(platform)")
+                }
+            } else {
+                print("[Debug] Warning: No user session found, cannot save platform connection")
+            }
+        } catch {
+            print("[Debug] Error saving platform connection for \(platform): \(error)")
+            // Don't fail the entire flow if database save fails
+        }
+        
         switch context {
         case .onboarding:
             Task {
