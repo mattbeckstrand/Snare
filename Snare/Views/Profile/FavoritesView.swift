@@ -181,11 +181,11 @@ struct FavoriteSongsSection: View {
         }
         .onChange(of: songRatings) { _ in
             // Force view refresh when ratings change
-            print("Song ratings updated: \(songRatings)")
+    
         }
         .onChange(of: refreshTrigger) { _ in
             // Refresh ratings when trigger changes
-            print("[DEBUG] FavoritesView: Refresh trigger fired for songs")
+
             Task {
                 await loadSongRatings()
             }
@@ -384,11 +384,11 @@ struct FavoriteAlbumsSection: View {
         }
         .onChange(of: albumRatings) { _ in
             // Force view refresh when ratings change
-            print("Album ratings updated: \(albumRatings)")
+    
         }
         .onChange(of: refreshTrigger) { _ in
             // Refresh ratings when trigger changes
-            print("[DEBUG] FavoritesView: Refresh trigger fired for albums")
+
             loadAlbumRatings()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
@@ -437,7 +437,7 @@ struct FavoriteAlbumsSection: View {
         loadingTask = Task {
             var ratings: [String: Int] = [:]
             
-            print("Loading ratings for \(profileViewModel.favoriteAlbums.count) favorite albums")
+    
             
             for album in profileViewModel.favoriteAlbums {
                 // Check if task was cancelled
@@ -446,13 +446,13 @@ struct FavoriteAlbumsSection: View {
                 do {
                     if let rating = try await profileViewModel.getAlbumRating(album) {
                         ratings[album.id.uuidString] = rating
-                        print("Loaded rating \(rating) for album: \(album.title)")
+    
                     } else {
-                        print("No rating found for album: \(album.title)")
+
                     }
                 } catch {
                     // Handle error silently, continue with other albums
-                    print("Error loading rating for album \(album.title): \(error)")
+
                     continue
                 }
             }
@@ -460,7 +460,7 @@ struct FavoriteAlbumsSection: View {
             // Only update if task wasn't cancelled
             if !Task.isCancelled {
                 await MainActor.run {
-                    print("Updating albumRatings with \(ratings.count) ratings: \(ratings)")
+        
                     self.albumRatings = ratings
                 }
             }
@@ -584,7 +584,7 @@ struct FavoriteArtistsSection: View {
         }
         .onChange(of: artistRatings) { _ in
             // Force view refresh when ratings change
-            print("Artist ratings updated: \(artistRatings)")
+    
         }
         .onChange(of: refreshTrigger) { _ in
             // Refresh ratings when trigger changes

@@ -8,7 +8,7 @@ import UIKit
 @MainActor
 class HomeViewModel: ObservableObject, @unchecked Sendable {
     @Published var recentlyPlayed: [Song] = []
-    @Published var followingActivity: [ListeningHistory] = []
+    @Published var followingActivity: [FeedItem] = []
     @Published var isLoading = false
     @Published var isRefreshing = false
     @Published var error: String?
@@ -22,10 +22,16 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     private let authService = AuthService.shared
     private var cancellables = Set<AnyCancellable>()
     
+    // Task management to prevent duplicate execution
+    private var loadDataTask: Task<Void, Never>?
+    private var refreshTask: Task<Void, Never>?
+    
     init() {
         self.currentUserID = authService.session?.user.id
         
-        Task {
+        // Cancel any existing task and start new one
+        loadDataTask?.cancel()
+        loadDataTask = Task {
             await loadAllData()
         }
     }
@@ -69,13 +75,89 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     }
     
     private func fetchFollowingActivity() async {
+        print("📱 [Following Feed] Step 1: Fetching users you follow...")
+        
         do {
-            let activity = try await supabaseService.fetchFollowingListeningActivity()
-            await MainActor.run {
-                self.followingActivity = activity
+            guard let currentUser = authService.session?.user else {
+                print("❌ [Following Feed] No authenticated user")
+                await MainActor.run {
+                    self.followingActivity = []
+                }
+                return
             }
+            
+            let followingUsers = try await RelationshipService.shared.fetchFollowing(for: currentUser.id)
+            
+            print("✅ [Following Feed] Found \(followingUsers.count) users you follow")
+            for user in followingUsers {
+                print("   - \(user.username ?? "Unknown") (ID: \(user.id))")
+            }
+            
+            print("📱 [Following Feed] Step 2: Fetching their recent activity...")
+            
+            var allFeedItems: [FeedItem] = []
+            let followingUserIds = followingUsers.compactMap { UUID(uuidString: $0.id) }
+            
+            // Fetch most recent song for each user (limit 1)
+            for user in followingUsers {
+                do {
+                    guard let userUUID = UUID(uuidString: user.id) else {
+                        print("   ⚠️ Invalid UUID for user: \(user.username ?? "Unknown")")
+                        continue
+                    }
+                    
+                    let userHistory = try await supabaseService.fetchListeningHistory(userId: userUUID, limit: 1)
+                    
+                    if let mostRecentSong = userHistory.first {
+                        allFeedItems.append(.listening(mostRecentSong))
+                        if let song = mostRecentSong.song {
+                            print("   🎵 \(user.username ?? "Unknown"): \(song.title) by \(song.artist)")
+                        }
+                    } else {
+                        print("   🎵 \(user.username ?? "Unknown"): No recent songs")
+                    }
+                    
+                } catch {
+                    print("   ❌ Failed to fetch listening history for \(user.username ?? "Unknown"): \(error)")
+                }
+            }
+            
+            // Fetch recent reviews from all followed users
+            do {
+                let recentReviews = try await supabaseService.fetchRecentReviewsFromUsers(followingUserIds)
+                
+                // Filter out reviews without meaningful content
+                let meaningfulReviews = recentReviews.filter { review in
+                    if let reviewText = review.review, !reviewText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        return true
+                    }
+                    return false
+                }
+                
+                print("   📝 Found \(meaningfulReviews.count) meaningful reviews (filtered from \(recentReviews.count) total)")
+                
+                for review in meaningfulReviews {
+                    // Find the profile for this review
+                    if let userProfile = followingUsers.first(where: { $0.id == review.userId }) {
+                        allFeedItems.append(.review(review, userProfile))
+                        print("   ⭐ \(userProfile.username ?? "Unknown"): reviewed \(review.itemType) - \(review.review?.prefix(30) ?? "")...")
+                    }
+                }
+                
+            } catch {
+                print("   ❌ Failed to fetch reviews: \(error)")
+            }
+            
+            // Sort all activity by timestamp (most recent first)
+            let sortedActivity = allFeedItems.sorted { $0.timestamp > $1.timestamp }
+            
+            await MainActor.run {
+                print("📱 [Following Feed] Step 2 complete - showing \(sortedActivity.count) total items in feed")
+                self.followingActivity = sortedActivity
+            }
+            
         } catch {
-            // It's okay if this fails, we can just show an empty list.
+            print("❌ [Following Feed] Error: \(error)")
             await MainActor.run {
                 self.followingActivity = []
             }
@@ -125,6 +207,25 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             group.addTask { await self.fetchRecentlyPlayed() }
         }
         isSyncing = false
+    }
+    
+    func refresh() async {
+        // Cancel any existing refresh task
+        refreshTask?.cancel()
+        
+        refreshTask = Task {
+            await MainActor.run {
+                self.isRefreshing = true
+            }
+            
+            await loadAllData()
+            
+            await MainActor.run {
+                self.isRefreshing = false
+            }
+        }
+        
+        await refreshTask?.value
     }
 }
 
