@@ -243,21 +243,6 @@ class MusicService {
         return favorites.map { $0.itemId }
     }
 
-    struct UserFavoriteInsert: Encodable {
-        let id: String
-        let user_id: String
-        let item_type: String
-        let item_id: String
-        let display_order: Int
-        let created_at: String
-        let item_metadata: String?
-        let title: String?        // ✅ Add title field
-        let artist: String?       // ✅ Add artist field  
-        let album: String?        // ✅ Add album field
-        let review: String?
-        let rating: Int?
-    }
-
     func addFavoriteSong(_ song: Song) async throws {
         let userId = try await client.auth.session.user.id
         
@@ -321,9 +306,9 @@ class MusicService {
             display_order: 0, 
             created_at: Date().iso8601String, 
             item_metadata: metadataJson, 
-            title: album.title,          // ✅ Add title
-            artist: album.artist,        // ✅ Add artist  
-            album: nil,                  // ✅ Add album (nil for album items)
+            title: album.title,
+            artist: album.artist,
+            album: album.title,
             review: nil as String?, 
             rating: nil as Int?
         )
@@ -344,9 +329,9 @@ class MusicService {
             display_order: 0,
             created_at: Date().iso8601String,
             item_metadata: nil as String?,
-            title: artistName,        // Artist's name is the title
-            artist: nil,              // N/A for artist favorites
-            album: nil,               // N/A for artist favorites
+            title: artistName,
+            artist: artistName,
+            album: nil,
             review: nil as String?,
             rating: nil as Int?
         )
