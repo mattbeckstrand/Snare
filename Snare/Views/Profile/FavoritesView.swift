@@ -448,7 +448,7 @@ struct FavoriteAlbumsSection: View {
                             }
                         }) {
                             HStack {
-                                AsyncImage(url: URL(string: album.artworkUrl)) { image in
+                                CachedAsyncImage(urlString: album.artworkUrl) { image in
                                     image.resizable().aspectRatio(contentMode: .fill)
                                 } placeholder: {
                                     Color(.systemGray5)
@@ -976,7 +976,7 @@ struct FavoriteAlbumCard: View {
     var body: some View {
         VStack(spacing: 6) {
             Button(action: onTap) {
-                AsyncImage(url: URL(string: album.artworkUrl)) { image in
+                CachedAsyncImage(urlString: album.artworkUrl) { image in
                     image.resizable().aspectRatio(contentMode: .fill)
                 } placeholder: {
                     Color(.systemGray5)
@@ -1083,6 +1083,7 @@ struct FavoriteArtistCard: View {
     }
 }
 
+
 // MARK: - Compact Card Components (for profile page)
 struct CompactFavoriteSongCard: View {
     let song: Song
@@ -1149,104 +1150,38 @@ struct CompactFavoriteAlbumCard: View {
     let profileViewModel: ProfileViewModel
     let onTap: () -> Void
     let onDelete: (() -> Void)?
+
     
     var body: some View {
         VStack(spacing: 6) {
             Button(action: onTap) {
-                AsyncImage(url: URL(string: album.artworkUrl)) { image in
+                CachedAsyncImage(urlString: album.artworkUrl) { image in
+
                     image.resizable().aspectRatio(contentMode: .fill)
                 } placeholder: {
                     Color(.systemGray5)
                         .overlay(
                             Image(systemName: "opticaldisc")
-                                .font(.title2)
+                                .font(.largeTitle)
                                 .foregroundColor(.gray)
                         )
                 }
-                .frame(width: 100, height: 100)
+                .frame(width: 120, height: 120)
                 .cornerRadius(12)
             }
             
-            VStack(spacing: 4) {
+            VStack(spacing: 2) {
                 Text(album.title)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(.black)
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
                 
                 Text(album.artist)
-                    .font(.system(size: 10))
+                    .font(.system(size: 12))
                     .foregroundColor(.gray)
                     .lineLimit(1)
-                
-                // Rating stars
-                if rating > 0 {
-                    HStack(spacing: 1) {
-                        ForEach(1...5, id: \.self) { star in
-                            Image(systemName: star <= rating ? "star.fill" : "star")
-                                .font(.system(size: 10))
-                                .foregroundColor(star <= rating ? .yellow : .gray.opacity(0.3))
-                        }
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .contextMenu {
-            if let onDelete = onDelete {
-                Button(role: .destructive, action: onDelete) {
-                    Label("Remove from Favorites", systemImage: "heart.slash")
-                }
-            }
-        }
-    }
-}
 
-struct CompactFavoriteArtistCard: View {
-    let artist: String
-    @Binding var rating: Int
-    let profileViewModel: ProfileViewModel
-    let onTap: () -> Void
-    let onDelete: (() -> Void)?
-    
-    var body: some View {
-        VStack(spacing: 6) {
-            Button(action: onTap) {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(Color(.systemGray5))
-                    .frame(width: 100, height: 100)
-                    .overlay(
-                        Image(systemName: "person.2.fill")
-                            .font(.title2)
-                            .foregroundColor(.gray)
-                    )
-            }
-            
-            VStack(spacing: 4) {
-                Text(artist)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.black)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-                
-                // Rating stars
-                if rating > 0 {
-                    HStack(spacing: 1) {
-                        ForEach(1...5, id: \.self) { star in
-                            Image(systemName: star <= rating ? "star.fill" : "star")
-                                .font(.system(size: 10))
-                                .foregroundColor(star <= rating ? .yellow : .gray.opacity(0.3))
-                        }
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .contextMenu {
-            if let onDelete = onDelete {
-                Button(role: .destructive, action: onDelete) {
-                    Label("Remove from Favorites", systemImage: "heart.slash")
-                }
             }
         }
     }

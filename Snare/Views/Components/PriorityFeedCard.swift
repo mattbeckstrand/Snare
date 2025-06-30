@@ -105,7 +105,7 @@ struct PriorityFeedCard: View {
     
     private var bodyView: some View {
         HStack(spacing: 16) {
-            AsyncImage(url: URL(string: albumArtUrl)) { image in
+            CachedAsyncImage(urlString: albumArtUrl) { image in
                 image.resizable().aspectRatio(contentMode: .fill)
             } placeholder: {
                 Color(.systemGray5)

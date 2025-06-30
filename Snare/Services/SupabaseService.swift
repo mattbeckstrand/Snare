@@ -560,18 +560,21 @@ class SupabaseService {
             .value
         
         if let history = existingHistory.first {
-            // Update existing record
+            // If a record exists, update it to become a share.
+            // Importantly, we update the timestamp so it appears as a new feed item.
             print("🔄 [SupabaseService] Updating existing history record: \(history.id)")
             struct UpdateParams: Encodable {
                 let share_type: String
                 let share_message: String?
                 let is_promoted: Bool
+                let timestamp: Date // Update timestamp to bring it to the front of the feed
             }
             
             let params = UpdateParams(
                 share_type: shareType.rawValue,
                 share_message: message,
-                is_promoted: true
+                is_promoted: true,
+                timestamp: Date()
             )
             
             try await client.database
@@ -579,46 +582,44 @@ class SupabaseService {
                 .update(params)
                 .eq("id", value: history.id.uuidString)
                 .execute()
+            
             print("✅ [SupabaseService] Updated existing record successfully")
+            
         } else {
-            // Create new listening history record as an intentional share
-            print("➕ [SupabaseService] Creating new listening history record")
+            // No existing record, so create a new one as an intentional share.
+            print("➕ [SupabaseService] No existing history, creating new share record")
+            
             struct ShareHistoryInsert: Codable {
-                let id: String
-                let user_id: String
-                let song_id: String
-                let platform_id: String?
+                let user_id: UUID
+                let song_id: UUID
                 let timestamp: Date
-                let duration_seconds: Int
-                let imported_at: Date
                 let source: String
-                let external_reference: String
-                let album: String
-                let artist: String
                 let share_type: String
                 let share_message: String?
                 let is_promoted: Bool
+                // Add other necessary fields from your ListeningHistory model if they are not optional
+                let duration_seconds: Int?
+                let external_reference: String?
             }
             
             let newHistory = ShareHistoryInsert(
-                id: UUID().uuidString,
-                user_id: userId.uuidString,
-                song_id: song.id.uuidString,
-                platform_id: nil,
+                user_id: userId,
+                song_id: song.id,
                 timestamp: Date(),
-                duration_seconds: Int(song.duration),
-                imported_at: Date(),
                 source: "manual_share",
-                external_reference: "share-\(userId.uuidString)-\(song.id.uuidString)-\(Date().timeIntervalSince1970)",
-                album: song.album,
-                artist: song.artist,
                 share_type: shareType.rawValue,
                 share_message: message,
-                is_promoted: false
+                is_promoted: true, // It's a share, so it should be promoted
+                duration_seconds: Int(song.duration),
+                external_reference: "share-\(userId.uuidString)-\(song.id.uuidString)-\(Date().timeIntervalSince1970)"
             )
             
-            try await saveListeningHistory(newHistory)
-            print("✅ [SupabaseService] Created new record successfully")
+            try await client.database
+                .from("listening_history")
+                .insert(newHistory)
+                .execute()
+            
+            print("✅ [SupabaseService] Created new share record successfully")
         }
         print("🎉 [SupabaseService] promoteToShare completed successfully")
     }

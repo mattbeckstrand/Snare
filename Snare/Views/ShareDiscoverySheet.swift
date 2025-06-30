@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ShareDiscoverySheet: View {
     let song: Song
+    var onShare: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     
     @State private var selectedShareType: ShareType = .discovery
@@ -13,8 +14,8 @@ struct ShareDiscoverySheet: View {
             VStack(spacing: 24) {
                 // Song info
                 HStack(spacing: 16) {
-                    if let url = URL(string: song.albumArtUrl), !song.albumArtUrl.isEmpty {
-                        AsyncImage(url: url) { image in
+                    if !song.albumArtUrl.isEmpty {
+                        CachedAsyncImage(urlString: song.albumArtUrl) { image in
                             image.resizable().aspectRatio(contentMode: .fit)
                         } placeholder: {
                             Color(.systemGray5)
@@ -160,6 +161,7 @@ struct ShareDiscoverySheet: View {
                 
                 await MainActor.run {
                     dismiss()
+                    onShare?()
                 }
             } catch {
                 print("❌ [ShareDiscovery] Failed: \(error)")

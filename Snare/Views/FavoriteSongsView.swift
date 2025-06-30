@@ -13,11 +13,11 @@ struct FavoriteSongsView: View {
     var body: some View {
         NavigationView {
             ScrollView {
-                LazyVGrid(columns: columns, spacing: 20) {
-                    ForEach(favoriteSongs, id: \.id) { song in
-                        VStack(spacing: 8) {
-                            Button(action: { onSelect(song) }) {
-                                AsyncImage(url: URL(string: song.albumArtUrl)) { image in
+                LazyVGrid(columns: columns, spacing: 16) {
+                    ForEach(favoriteSongs, id: \ .id) { song in
+                        Button(action: { onSelect(song) }) {
+                            if !song.albumArtUrl.isEmpty {
+                                CachedAsyncImage(urlString: song.albumArtUrl) { image in
                                     image.resizable().aspectRatio(contentMode: .fill)
                                 } placeholder: {
                                     Color(.systemGray5)

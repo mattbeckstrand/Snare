@@ -23,8 +23,8 @@ struct SongDetailView: View {
     
     var body: some View {
         VStack(spacing: 16) {
-            if let url = URL(string: song.albumArtUrl), !song.albumArtUrl.isEmpty {
-                AsyncImage(url: url) { image in
+            if !song.albumArtUrl.isEmpty {
+                CachedAsyncImage(urlString: song.albumArtUrl) { image in
                     image.resizable().aspectRatio(contentMode: .fit)
                 } placeholder: {
                     Color(.systemGray5)
@@ -180,7 +180,9 @@ struct SongDetailView: View {
             )
         }
         .sheet(isPresented: $showShareDiscoverySheet) {
-            ShareDiscoverySheet(song: song)
+            ShareDiscoverySheet(song: song, onShare: {
+                onUpdate?()
+            })
         }
         .onAppear {
             loadReviewAndRating()

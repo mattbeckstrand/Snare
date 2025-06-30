@@ -125,12 +125,22 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
 }
 
 // Convenience initializer for simpler usage
-extension CachedAsyncImage where Content == Image, Placeholder == Color {
-    init(urlString: String?) {
+extension CachedAsyncImage where Content == Image, Placeholder == AnyView {
+    init(urlString: String?, defaultImage: String = "photo") {
         self.init(
             urlString: urlString,
-            content: { $0 },
-            placeholder: { Color.gray.opacity(0.2) }
+            content: { $0.resizable() },
+            placeholder: {
+                AnyView(
+                    Rectangle()
+                        .fill(Color.gray.opacity(0.1))
+                        .overlay(
+                            Image(systemName: defaultImage)
+                                .font(.largeTitle)
+                                .foregroundColor(.gray)
+                        )
+                )
+            }
         )
     }
 } 
