@@ -158,7 +158,12 @@ struct ProfileHeaderView: View {
     }
     
     private var profileImage: some View {
-        ProfileAvatar.large(avatarUrl: viewModel.user?.avatarURL)
+        if viewModel.user != nil {
+            ProfileAvatar.large(avatarUrl: viewModel.user?.avatarURL)
+        } else {
+            // Show placeholder while loading
+            ProfileAvatar.large(avatarUrl: nil)
+        }
     }
 }
 

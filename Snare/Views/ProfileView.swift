@@ -138,6 +138,11 @@ struct ProfileView: View {
                         Task {
                             await viewModel.removeFavoriteSong(song)
                         }
+                    },
+                    onUpdate: {
+                        Task {
+                            await viewModel.fetchFavorites()
+                        }
                     }
                 )
             case .favoriteAlbums:
@@ -150,6 +155,11 @@ struct ProfileView: View {
                         Task {
                             await viewModel.removeFavoriteAlbum(album)
                         }
+                    },
+                    onUpdate: {
+                        Task {
+                            await viewModel.fetchFavorites()
+                        }
                     }
                 )
             case .favoriteArtists:
@@ -161,6 +171,11 @@ struct ProfileView: View {
                     onDelete: { artist in
                         Task {
                             await viewModel.removeFavoriteArtist(artist)
+                        }
+                    },
+                    onUpdate: {
+                        Task {
+                            await viewModel.fetchFavorites()
                         }
                     }
                 )
