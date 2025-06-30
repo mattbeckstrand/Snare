@@ -334,6 +334,27 @@ final class ListeningHistoryService {
         return try await musicService.getSongsByAlbum(album)
     }
     
+    func getRecentActivityForUsers(userIds: [UUID]) async throws -> [ListeningHistory] {
+        if userIds.isEmpty {
+            return []
+        }
+        
+        let uuidStrings = userIds.map { $0.uuidString }
+        
+        let response: [ListeningHistory] = try await client.database
+            .from("listening_history")
+            .select("*, song:songs(*), user:profiles(*)")
+            .in("user_id", value: uuidStrings)
+            .order("timestamp", ascending: false)
+            .limit(50)
+            .execute()
+            .value
+        
+        print("✅ [ListeningHistoryService] Fetched \(response.count) items from the database.")
+        
+        return response
+    }
+    
     // Insert struct matching Supabase schema
     struct ListeningHistoryInsert: Codable {
         let id: String
@@ -347,6 +368,27 @@ final class ListeningHistoryService {
         let external_reference: String?
         let album: String
         let artist: String
+        let share_type: String
+        let share_message: String?
+        let is_promoted: Bool
+        
+        // Default initializer for routine listening
+        init(id: String, user_id: String, song_id: String, platform_id: String?, timestamp: Date, duration_seconds: Int, imported_at: Date, source: String, external_reference: String?, album: String, artist: String, share_type: String = "routine", share_message: String? = nil, is_promoted: Bool = false) {
+            self.id = id
+            self.user_id = user_id
+            self.song_id = song_id
+            self.platform_id = platform_id
+            self.timestamp = timestamp
+            self.duration_seconds = duration_seconds
+            self.imported_at = imported_at
+            self.source = source
+            self.external_reference = external_reference
+            self.album = album
+            self.artist = artist
+            self.share_type = share_type
+            self.share_message = share_message
+            self.is_promoted = is_promoted
+        }
     }
     
     // Store a song as recently played

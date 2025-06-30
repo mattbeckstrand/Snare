@@ -1,0 +1,219 @@
+import SwiftUI
+
+struct PriorityFeedCard: View {
+    // This card can display either a shared song or a review
+    let listeningHistory: ListeningHistory?
+    let userFavorite: UserFavorite?
+    let profile: Profile
+    
+    // Extracted properties for easier access
+    private var songTitle: String
+    private var artistName: String
+    private var albumArtUrl: String
+    private var shareType: ShareType?
+    private var shareMessage: String?
+    private var reviewText: String?
+    private var rating: Int?
+    private var timestamp: Date
+    
+    init(listeningHistory: ListeningHistory) {
+        self.listeningHistory = listeningHistory
+        self.userFavorite = nil
+        
+        guard let user = listeningHistory.user, let song = listeningHistory.song else {
+            // This should not happen if data is fetched correctly
+            self.profile = Profile(id: "", username: "Unknown", display_name: "Unknown", avatar_url: nil, bio: nil, created_at: nil, theme_preference: nil, notification_settings: nil, privacy_settings: nil, website_links: nil, name: nil, provider: nil, password: nil)
+            self.songTitle = "Unknown Song"
+            self.artistName = "Unknown Artist"
+            self.albumArtUrl = ""
+            self.timestamp = Date()
+            return
+        }
+        
+        self.profile = user
+        self.songTitle = song.title
+        self.artistName = song.artist
+        self.albumArtUrl = song.albumArtUrl
+        self.shareType = listeningHistory.shareType
+        self.shareMessage = listeningHistory.shareMessage
+        self.reviewText = nil
+        self.rating = nil
+        self.timestamp = listeningHistory.timestamp
+    }
+    
+    init(review: UserFavorite, profile: Profile) {
+        self.listeningHistory = nil
+        self.userFavorite = review
+        self.profile = profile
+        
+        self.songTitle = review.title ?? "Unknown"
+        self.artistName = review.artist ?? "Unknown"
+        self.albumArtUrl = "" // Default value
+        if let metadataString = review.itemMetadata,
+           let metadataData = metadataString.data(using: .utf8),
+           let metadata = try? JSONDecoder().decode([String: String].self, from: metadataData) {
+            self.albumArtUrl = metadata["albumArtUrl"] ?? ""
+        }
+        self.shareType = nil
+        self.shareMessage = nil
+        self.reviewText = review.review
+        self.rating = review.rating
+        self.timestamp = review.createdAt
+    }
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // Header: User Info + Timestamp
+            headerView
+            
+            // Body: Song Info
+            bodyView
+            
+            // Footer: Message or Review
+            if shareMessage != nil || reviewText != nil {
+                footerView
+            }
+        }
+        .background(Color(.systemBackground))
+        .cornerRadius(16)
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(Color(.systemGray5), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 4)
+    }
+    
+    private var headerView: some View {
+        HStack {
+            ProfileAvatar.medium(avatarUrl: profile.avatar_url)
+            VStack(alignment: .leading) {
+                Text(profile.display_name ?? profile.username ?? "Unknown")
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                Text(timestamp, style: .time)
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .foregroundColor(.secondary)
+            }
+            Spacer()
+            if let shareType = shareType {
+                shareTypePill(for: shareType)
+            } else if reviewText != nil {
+                reviewPill
+            }
+        }
+        .padding(20)
+    }
+    
+    private var bodyView: some View {
+        HStack(spacing: 16) {
+            AsyncImage(url: URL(string: albumArtUrl)) { image in
+                image.resizable().aspectRatio(contentMode: .fill)
+            } placeholder: {
+                Color(.systemGray5)
+            }
+            .frame(width: 80, height: 80)
+            .cornerRadius(8)
+            
+            VStack(alignment: .leading, spacing: 4) {
+                Text(songTitle)
+                    .font(.system(size: 18, weight: .bold, design: .rounded))
+                    .lineLimit(2)
+                Text(artistName)
+                    .font(.system(size: 15, weight: .medium, design: .rounded))
+                    .foregroundColor(.secondary)
+                if let rating = rating {
+                    starRating(rating)
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 20)
+    }
+    
+    @ViewBuilder
+    private var footerView: some View {
+        VStack(spacing: 0) {
+            Divider().background(Color(.systemGray4))
+            
+            HStack {
+                if let shareMessage = shareMessage, !shareMessage.isEmpty {
+                    Text(shareMessage)
+                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                        .foregroundColor(.secondary)
+                        .padding(20)
+                } else if let reviewText = reviewText, !reviewText.isEmpty {
+                    Text(reviewText)
+                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                        .foregroundColor(.secondary)
+                        .padding(20)
+                }
+                Spacer()
+            }
+        }
+    }
+    
+    private func shareTypePill(for type: ShareType) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: type.icon)
+            Text(type.displayName)
+        }
+        .font(.system(size: 12, weight: .medium, design: .rounded))
+        .foregroundColor(type.color)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(type.color.opacity(0.1))
+        .clipShape(Capsule())
+    }
+    
+    private var reviewPill: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "star.bubble")
+            Text("Review")
+        }
+        .font(.system(size: 12, weight: .medium, design: .rounded))
+        .foregroundColor(.amber)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(Color.amber.opacity(0.1))
+        .clipShape(Capsule())
+    }
+    
+    private func starRating(_ rating: Int) -> some View {
+        HStack(spacing: 2) {
+            ForEach(0..<5) { index in
+                Image(systemName: index < rating ? "star.fill" : "star")
+                    .font(.system(size: 12))
+                    .foregroundColor(.amber)
+            }
+        }
+        .padding(.top, 2)
+    }
+}
+
+extension ShareType {
+    var displayName: String {
+        switch self {
+        case .discovery: return "Discovery"
+        case .recommendation: return "Recommended"
+        case .favorite: return "Favorite"
+        case .routine: return "Listened" // Should not be shown
+        }
+    }
+    
+    var icon: String {
+        switch self {
+        case .discovery: return "sparkles"
+        case .recommendation: return "hand.thumbsup.fill"
+        case .favorite: return "heart.fill"
+        case .routine: return "headphones"
+        }
+    }
+    
+    var color: Color {
+        switch self {
+        case .discovery: return .purple
+        case .recommendation: return .blue
+        case .favorite: return .pink
+        case .routine: return .secondary
+        }
+    }
+} 

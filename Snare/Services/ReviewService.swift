@@ -44,6 +44,9 @@ class ReviewService {
             display_order: 0,
             created_at: Date().iso8601String,
             item_metadata: metadataJson,
+            title: song.title,           // ✅ Add title
+            artist: song.artist,         // ✅ Add artist  
+            album: song.album,           // ✅ Add album
             review: review,
             rating: nil as Int?
         )
@@ -78,6 +81,9 @@ class ReviewService {
             display_order: 0,
             created_at: Date().iso8601String,
             item_metadata: metadataJson,
+            title: song.title,           // ✅ Add title
+            artist: song.artist,         // ✅ Add artist  
+            album: song.album,           // ✅ Add album
             review: nil as String?,
             rating: rating
         )
@@ -112,6 +118,9 @@ class ReviewService {
             display_order: 0,
             created_at: Date().iso8601String,
             item_metadata: metadataJson,
+            title: song.title,           // ✅ Add title
+            artist: song.artist,         // ✅ Add artist  
+            album: song.album,           // ✅ Add album
             review: review,
             rating: rating
         )
@@ -129,8 +138,6 @@ class ReviewService {
         
         // Use album ID for consistency with MusicService
         let albumId = album.id.uuidString
-        
-
         
         // Prepare metadata
         let metadata: [String: Any] = [
@@ -152,6 +159,9 @@ class ReviewService {
             display_order: 0,
             created_at: Date().iso8601String,
             item_metadata: metadataJson,
+            title: album.title,
+            artist: album.artist,
+            album: album.title,
             review: review,
             rating: nil as Int?
         )
@@ -161,11 +171,8 @@ class ReviewService {
             .upsert(favorite, onConflict: "user_id,item_type,item_id")
             .execute()
         
-
-        
         // Verify the update by reading it back
         let verification = try await getAlbumReview(album)
-
     }
     
     func updateAlbumRating(_ album: Album, rating: Int) async throws {
@@ -194,6 +201,9 @@ class ReviewService {
             display_order: 0,
             created_at: Date().iso8601String,
             item_metadata: metadataJson,
+            title: album.title,
+            artist: album.artist,
+            album: album.title,
             review: nil as String?,
             rating: rating
         )
@@ -230,6 +240,9 @@ class ReviewService {
             display_order: 0,
             created_at: Date().iso8601String,
             item_metadata: metadataJson,
+            title: album.title,
+            artist: album.artist,
+            album: album.title,
             review: review,
             rating: rating
         )
@@ -252,6 +265,9 @@ class ReviewService {
             display_order: 0,
             created_at: Date().iso8601String,
             item_metadata: nil as String?,
+            title: artist,
+            artist: artist,
+            album: nil,
             review: review,
             rating: nil as Int?
         )
@@ -274,6 +290,9 @@ class ReviewService {
             display_order: 0,
             created_at: Date().iso8601String,
             item_metadata: nil as String?,
+            title: artist,
+            artist: artist,
+            album: nil,
             review: nil as String?,
             rating: rating
         )
@@ -296,6 +315,9 @@ class ReviewService {
             display_order: 0,
             created_at: Date().iso8601String,
             item_metadata: nil as String?,
+            title: artist,
+            artist: artist,
+            album: nil,
             review: review,
             rating: rating
         )
@@ -323,8 +345,6 @@ class ReviewService {
     func getSongRating(_ song: Song) async throws -> Int? {
         let userId = try await client.auth.session.user.id
         
-
-        
         let favorites: [UserFavorite] = try await client.database
             .from("user_favorites")
             .select()
@@ -335,8 +355,6 @@ class ReviewService {
             .value
         
         let rating = favorites.first?.rating
-
-        
         return rating
     }
     
@@ -345,8 +363,6 @@ class ReviewService {
         
         // Use album ID for consistency with MusicService
         let albumId = album.id.uuidString
-        
-
         
         let favorites: [UserFavorite] = try await client.database
             .from("user_favorites")
@@ -358,8 +374,6 @@ class ReviewService {
             .value
         
         let review = favorites.first?.review
-
-        
         return review
     }
     
@@ -368,8 +382,6 @@ class ReviewService {
         
         // Use album ID for consistency with MusicService
         let albumId = album.id.uuidString
-        
-
         
         let favorites: [UserFavorite] = try await client.database
             .from("user_favorites")
@@ -381,8 +393,6 @@ class ReviewService {
             .value
         
         let rating = favorites.first?.rating
-
-        
         return rating
     }
     
@@ -403,8 +413,6 @@ class ReviewService {
     func getArtistRating(_ artist: String) async throws -> Int? {
         let userId = try await client.auth.session.user.id
         
-
-        
         let favorites: [UserFavorite] = try await client.database
             .from("user_favorites")
             .select()
@@ -415,8 +423,6 @@ class ReviewService {
             .value
         
         let rating = favorites.first?.rating
-
-        
         return rating
     }
 }
@@ -431,6 +437,9 @@ public struct UserFavoriteInsert: Encodable {
     let display_order: Int
     let created_at: String
     let item_metadata: String?
+    let title: String?        // ✅ Add title field
+    let artist: String?       // ✅ Add artist field  
+    let album: String?        // ✅ Add album field
     let review: String?
     let rating: Int?
 }

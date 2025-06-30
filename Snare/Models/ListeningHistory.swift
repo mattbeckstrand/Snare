@@ -1,5 +1,12 @@
 import Foundation
 
+enum ShareType: String, CaseIterable, Codable {
+    case routine = "routine"           // Auto-tracked listening
+    case discovery = "discovery"       // "Just discovered this!"
+    case recommendation = "recommendation" // "You should hear this"
+    case favorite = "favorite"         // "This is amazing"
+}
+
 struct ListeningHistory: Identifiable, Codable {
     let id: UUID
     let userId: UUID
@@ -10,6 +17,9 @@ struct ListeningHistory: Identifiable, Codable {
     let importedAt: Date?
     let source: String
     let externalReference: String?
+    let shareType: ShareType
+    let shareMessage: String?
+    let isPromoted: Bool
     // Relationships (optional)
     var user: Profile?
     var song: Song?
@@ -25,6 +35,9 @@ struct ListeningHistory: Identifiable, Codable {
         case importedAt = "imported_at"
         case source
         case externalReference = "external_reference"
+        case shareType = "share_type"
+        case shareMessage = "share_message"
+        case isPromoted = "is_promoted"
         case user
         case song
         case platform

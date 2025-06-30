@@ -19,6 +19,7 @@ struct SongDetailView: View {
     @State private var hasLoadedInitialData = false
     @State private var isFavorite = false
     @State private var isAddingToFavorites = false
+    @State private var showShareDiscoverySheet = false
     
     var body: some View {
         VStack(spacing: 16) {
@@ -125,6 +126,25 @@ struct SongDetailView: View {
                     }
                 }
             }.padding(.horizontal)
+            
+            // Share Discovery Button
+            Button(action: {
+                showShareDiscoverySheet = true
+            }) {
+                HStack {
+                    Image(systemName: "heart.circle.fill")
+                        .font(.system(size: 16))
+                    Text("Share Discovery")
+                        .font(.system(size: 16, weight: .semibold))
+                }
+                .foregroundColor(.white)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 12)
+                .background(Color.blue)
+                .cornerRadius(25)
+            }
+            .padding(.top, 8)
+            
             Spacer()
         }
         .padding(.top)
@@ -158,6 +178,9 @@ struct SongDetailView: View {
                 primaryButton: .destructive(Text("Delete"), action: onDelete),
                 secondaryButton: .cancel()
             )
+        }
+        .sheet(isPresented: $showShareDiscoverySheet) {
+            ShareDiscoverySheet(song: song)
         }
         .onAppear {
             loadReviewAndRating()

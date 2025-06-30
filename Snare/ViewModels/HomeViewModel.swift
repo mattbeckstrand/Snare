@@ -81,128 +81,72 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     }
     
     private func fetchFollowingActivity() async {
-        print("📱 [Following Feed] Step 1: Fetching users you follow...")
-        
+        print("📱 [Following Feed] Fetching following activity...")
         do {
-            guard let currentUser = authService.session?.user else {
+            guard let currentUserId = authService.session?.user.id else {
                 print("❌ [Following Feed] No authenticated user")
-                await MainActor.run {
-                    self.followingActivity = []
-                }
+                self.followingActivity = []
                 return
             }
+
+            // 1. Get the list of users the current user is following.
+            let followingUsers = try await RelationshipService.shared.fetchFollowing(for: currentUserId)
+            var userIdsToFetch = followingUsers.map { $0.id }
+            userIdsToFetch.append(currentUserId.uuidString) // Include current user's activity
+
+            // 2. Fetch both listening activity and reviews for followed users
+            let allHistory = try await listeningHistoryService.getRecentActivityForUsers(userIds: userIdsToFetch.compactMap(UUID.init))
             
-            let followingUsers = try await RelationshipService.shared.fetchFollowing(for: currentUser.id)
-            
-            print("✅ [Following Feed] Found \(followingUsers.count) users you follow")
-            
-            guard !followingUsers.isEmpty else {
-                await MainActor.run {
-                    self.followingActivity = []
-                }
-                return
+            // Fetch reviews separately with error handling
+            var allReviews: [UserFavorite] = []
+            do {
+                allReviews = try await supabaseService.fetchRecentReviewsFromUsers(userIdsToFetch.compactMap(UUID.init))
+            } catch {
+                print("⚠️ [HomeViewModel] Failed to fetch reviews: \(error). Continuing with shares only.")
             }
             
-            print("📱 [Following Feed] Step 2: Fetching their recent activity...")
+            print("📱 [HomeViewModel] Received \(allHistory.count) listening items and \(allReviews.count) reviews from the service.")
+
+            // 3. Filter to only intentional shares (exclude routine listening)
+            let intentionalHistory = allHistory.filter { $0.shareType != .routine }
             
-            let followingUserIds = followingUsers.compactMap { UUID(uuidString: $0.id) }
-            
-            // PERFORMANCE FIX: Use parallel task groups instead of sequential loops
-            let allFeedItems = await withTaskGroup(of: [FeedItem].self) { group in
-                var feedItems: [FeedItem] = []
-                
-                // Add task for fetching listening history for all users in parallel
-                group.addTask {
-                    do {
-                        // PERFORMANCE OPTIMIZATION: Use bulk fetch instead of individual queries
-                        let bulkHistory = try await self.supabaseService.fetchBulkMostRecentListeningHistory(userIds: followingUserIds)
-                        
-                        // Group by user and get most recent for each
-                        var userToMostRecent: [String: ListeningHistory] = [:]
-                        for history in bulkHistory {
-                            let userId = history.userId.uuidString
-                            if let existing = userToMostRecent[userId] {
-                                if history.timestamp > existing.timestamp {
-                                    userToMostRecent[userId] = history
-                                }
-                            } else {
-                                userToMostRecent[userId] = history
-                            }
-                        }
-                        
-                        // Convert to feed items and log
-                        var listeningItems: [FeedItem] = []
-                        for (userId, mostRecentHistory) in userToMostRecent {
-                            if let user = followingUsers.first(where: { $0.id == userId }) {
-                                if let song = mostRecentHistory.song {
-                                    print("   🎵 \(user.username ?? "Unknown"): \(song.title) by \(song.artist)")
-                                }
-                                listeningItems.append(.listening(mostRecentHistory))
-                            }
-                        }
-                        
-                        // Log users with no recent songs
-                        for user in followingUsers {
-                            if userToMostRecent[user.id] == nil {
-                                print("   🎵 \(user.username ?? "Unknown"): No recent songs")
-                            }
-                        }
-                        
-                        return listeningItems
-                        
-                    } catch {
-                        print("   ❌ Failed to fetch bulk listening history: \(error)")
-                        return []
-                    }
-                }
-                
-                // Add task for fetching reviews in parallel
-                group.addTask {
-                    do {
-                        let recentReviews = try await self.supabaseService.fetchRecentReviewsFromUsers(followingUserIds)
-                        
-                        // Filter out reviews without meaningful content
-                        let meaningfulReviews = recentReviews.filter { review in
-                            if let reviewText = review.review, !reviewText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                return true
-                            }
-                            return false
-                        }
-                        
-                        print("   📝 Found \(meaningfulReviews.count) meaningful reviews (filtered from \(recentReviews.count) total)")
-                        
-                        return meaningfulReviews.compactMap { review in
-                            if let userProfile = followingUsers.first(where: { $0.id == review.userId }) {
-                                print("   ⭐ \(userProfile.username ?? "Unknown"): reviewed \(review.itemType) - \(review.review?.prefix(30) ?? "")...")
-                                return .review(review, userProfile)
-                            }
-                            return nil
-                        }
-                        
-                    } catch {
-                        print("   ❌ Failed to fetch reviews: \(error)")
-                        return []
-                    }
-                }
-                
-                // Collect all results
-                for await taskResult in group {
-                    feedItems.append(contentsOf: taskResult)
-                }
-                
-                return feedItems
+            // 4. Filter to only reviews that have content (review text or rating)
+            let meaningfulReviews = allReviews.filter { review in
+                let hasReviewText = review.review != nil && !review.review!.isEmpty
+                let hasRating = review.rating != nil && review.rating! > 0
+                return hasReviewText || hasRating
             }
             
-            // Sort all activity by timestamp (most recent first)
-            let sortedActivity = allFeedItems.sorted { $0.timestamp > $1.timestamp }
+            print("📱 [HomeViewModel] Filtered to \(intentionalHistory.count) intentional shares and \(meaningfulReviews.count) meaningful reviews.")
+
+            // 5. Create FeedItems for both types
+            var processedFeed: [FeedItem] = []
             
+            // Add intentional shares
+            let shareFeedItems = intentionalHistory.map { FeedItem.listening($0) }
+            
+            // Add reviews (user profiles should be loaded via join)
+            let reviewFeedItems = meaningfulReviews.compactMap { review -> FeedItem? in
+                if let userProfile = review.user {
+                    return FeedItem.review(review, userProfile)
+                } else {
+                    print("⚠️ [HomeViewModel] Review missing user profile: \(review.id)")
+                    return nil
+                }
+            }
+            
+            // Combine and sort by timestamp
+            processedFeed = (shareFeedItems + reviewFeedItems).sorted { $0.timestamp > $1.timestamp }
+
+            print("📱 [HomeViewModel] Finished processing. Produced \(processedFeed.count) final feed items.")
+
             await MainActor.run {
-                print("📱 [Following Feed] Step 2 complete - showing \(sortedActivity.count) total items in feed")
-                self.followingActivity = sortedActivity
+                print("✅ [Following Feed] Processed \(processedFeed.count) feed items.")
+                self.followingActivity = processedFeed
             }
-            
+
         } catch {
-            print("❌ [Following Feed] Error: \(error)")
+            print("❌ [HomeViewModel] An error occurred in fetchFollowingActivity: \(error)")
             await MainActor.run {
                 self.followingActivity = []
             }

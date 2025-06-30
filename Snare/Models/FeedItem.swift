@@ -1,22 +1,22 @@
 import Foundation
 
-enum FeedItem: Identifiable {
-    case listening(ListeningHistory)
+enum FeedItem: Identifiable, Equatable {
+    case listening(ListeningHistory)  // Only intentional shares now
     case review(UserFavorite, Profile)
     
     var id: String {
         switch self {
         case .listening(let history):
-            return "listening_\(history.id)"
+            return history.id.uuidString
         case .review(let favorite, _):
-            return "review_\(favorite.id)"
+            return favorite.id
         }
     }
     
     var timestamp: Date {
         switch self {
-        case .listening(let history):
-            return history.timestamp
+        case .listening(let activity):
+            return activity.timestamp
         case .review(let favorite, _):
             return favorite.createdAt
         }
@@ -38,5 +38,9 @@ enum FeedItem: Identifiable {
         case .review(_, let profile):
             return profile
         }
+    }
+    
+    static func == (lhs: FeedItem, rhs: FeedItem) -> Bool {
+        lhs.id == rhs.id
     }
 } 
