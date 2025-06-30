@@ -108,7 +108,7 @@ struct ProfileView: View {
             case .musicHistory:
                 ModernListeningHistoryView()
             case .editProfile:
-                ProfileEditView()
+                SettingsView()
                     .environmentObject(viewModel)
                     .environmentObject(authViewModel)
             case .followRequests:

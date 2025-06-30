@@ -108,14 +108,14 @@ class ProfileViewModel: ObservableObject {
                 display_name: name,
                 avatar_url: avatarUrl ?? currentUser.avatar_url,
                 bio: bio,
-                created_at: ISO8601DateFormatter().string(from: Date()),
-                theme_preference: nil,
-                notification_settings: nil,
-                privacy_settings: nil,
-                website_links: nil,
-                name: nil,
-                provider: nil,
-                password: nil
+                created_at: currentUser.created_at,
+                theme_preference: currentUser.theme_preference,
+                notification_settings: currentUser.notification_settings,
+                privacy_settings: currentUser.privacy_settings,
+                website_links: currentUser.website_links,
+                name: currentUser.name,
+                provider: currentUser.provider,
+                password: currentUser.password
             )
             try await profileService.updateProfile(updatedProfile)
             try await fetchUserProfile()
@@ -252,8 +252,8 @@ class ProfileViewModel: ObservableObject {
         }
     }
     
-    // Save profile with image, bio, and website links
-    func saveProfile(profileImage: UIImage?, bio: String, websiteLinks: [String], authViewModel: AuthViewModel) async {
+    // Save profile with image, bio, website links, and name
+    func saveProfile(name: String, profileImage: UIImage?, bio: String, websiteLinks: [String], authViewModel: AuthViewModel) async {
         isLoading = true
         defer { isLoading = false }
         do {
@@ -261,12 +261,30 @@ class ProfileViewModel: ObservableObject {
             if let image = profileImage {
                 avatarUrl = try await profileService.uploadProfileImage(image)
             }
-            // Update the user profile, including website links if supported
-            try await ProfileService.shared.updateUserProfileWithLinks(
+            
+            // Get current profile to preserve existing data
+            guard let currentUser = try? await profileService.fetchCurrentUserProfileAsync() else {
+                throw NSError(domain: "Profile", code: 404, userInfo: [NSLocalizedDescriptionKey: "User not found"])
+            }
+            
+            // Create updated profile with all fields
+            let updatedProfile = Profile(
+                id: currentUser.id,
+                username: currentUser.username,
+                display_name: name,
+                avatar_url: avatarUrl ?? currentUser.avatar_url,
                 bio: bio,
-                avatarUrl: avatarUrl,
-                websiteLinks: websiteLinks
+                created_at: currentUser.created_at,
+                theme_preference: currentUser.theme_preference,
+                notification_settings: currentUser.notification_settings,
+                privacy_settings: currentUser.privacy_settings,
+                website_links: websiteLinks.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty },
+                name: currentUser.name,
+                provider: currentUser.provider,
+                password: currentUser.password
             )
+            
+            try await profileService.updateProfile(updatedProfile)
             try await fetchUserProfile()
             await authViewModel.refreshUser()
         } catch {
