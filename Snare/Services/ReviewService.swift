@@ -130,10 +130,7 @@ class ReviewService {
         // Use album ID for consistency with MusicService
         let albumId = album.id.uuidString
         
-        print("[DEBUG] updateAlbumReview - Album: '\(album.title)' by '\(album.artist)'")
-        print("[DEBUG] updateAlbumReview - Album ID: \(albumId)")
-        print("[DEBUG] updateAlbumReview - Review text: '\(review)'")
-        print("[DEBUG] updateAlbumReview - User ID: \(userId.uuidString)")
+
         
         // Prepare metadata
         let metadata: [String: Any] = [
@@ -164,11 +161,11 @@ class ReviewService {
             .upsert(favorite, onConflict: "user_id,item_type,item_id")
             .execute()
         
-        print("[DEBUG] updateAlbumReview - Successfully updated album review")
+
         
         // Verify the update by reading it back
         let verification = try await getAlbumReview(album)
-        print("[DEBUG] updateAlbumReview - Verification read back: '\(verification ?? "nil")'")
+
     }
     
     func updateAlbumRating(_ album: Album, rating: Int) async throws {
@@ -326,9 +323,7 @@ class ReviewService {
     func getSongRating(_ song: Song) async throws -> Int? {
         let userId = try await client.auth.session.user.id
         
-        print("[DEBUG] getSongRating - Song: '\(song.title)' by '\(song.artist)'")
-        print("[DEBUG] getSongRating - Song ID: \(song.id.uuidString)")
-        print("[DEBUG] getSongRating - User ID: \(userId.uuidString)")
+
         
         let favorites: [UserFavorite] = try await client.database
             .from("user_favorites")
@@ -340,8 +335,7 @@ class ReviewService {
             .value
         
         let rating = favorites.first?.rating
-        print("[DEBUG] getSongRating - Found \(favorites.count) song favorites")
-        print("[DEBUG] getSongRating - Rating: \(rating ?? 0)")
+
         
         return rating
     }
@@ -352,9 +346,7 @@ class ReviewService {
         // Use album ID for consistency with MusicService
         let albumId = album.id.uuidString
         
-        print("[DEBUG] getAlbumReview - Album: '\(album.title)' by '\(album.artist)'")
-        print("[DEBUG] getAlbumReview - Album ID: \(albumId)")
-        print("[DEBUG] getAlbumReview - User ID: \(userId.uuidString)")
+
         
         let favorites: [UserFavorite] = try await client.database
             .from("user_favorites")
@@ -366,8 +358,7 @@ class ReviewService {
             .value
         
         let review = favorites.first?.review
-        print("[DEBUG] getAlbumReview - Found \(favorites.count) album favorites")
-        print("[DEBUG] getAlbumReview - Review: '\(review ?? "nil")'")
+
         
         return review
     }
@@ -378,9 +369,7 @@ class ReviewService {
         // Use album ID for consistency with MusicService
         let albumId = album.id.uuidString
         
-        print("[DEBUG] getAlbumRating - Album: '\(album.title)' by '\(album.artist)'")
-        print("[DEBUG] getAlbumRating - Album ID: \(albumId)")
-        print("[DEBUG] getAlbumRating - User ID: \(userId.uuidString)")
+
         
         let favorites: [UserFavorite] = try await client.database
             .from("user_favorites")
@@ -392,8 +381,7 @@ class ReviewService {
             .value
         
         let rating = favorites.first?.rating
-        print("[DEBUG] getAlbumRating - Found \(favorites.count) album favorites")
-        print("[DEBUG] getAlbumRating - Rating: \(rating ?? 0)")
+
         
         return rating
     }
@@ -415,8 +403,7 @@ class ReviewService {
     func getArtistRating(_ artist: String) async throws -> Int? {
         let userId = try await client.auth.session.user.id
         
-        print("[DEBUG] getArtistRating - Artist: '\(artist)'")
-        print("[DEBUG] getArtistRating - User ID: \(userId.uuidString)")
+
         
         let favorites: [UserFavorite] = try await client.database
             .from("user_favorites")
@@ -428,8 +415,7 @@ class ReviewService {
             .value
         
         let rating = favorites.first?.rating
-        print("[DEBUG] getArtistRating - Found \(favorites.count) artist favorites")
-        print("[DEBUG] getArtistRating - Rating: \(rating ?? 0)")
+
         
         return rating
     }

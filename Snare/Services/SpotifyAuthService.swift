@@ -131,7 +131,7 @@ final class SpotifyAuthService: @unchecked Sendable {
             
             guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
                 if let data = try? JSONSerialization.jsonObject(with: data, options: []) {
-                    print("[Debug] Spotify token exchange error response: \(data)")
+        
                 }
                 throw SpotifyAuthError.tokenRefreshFailed
             }

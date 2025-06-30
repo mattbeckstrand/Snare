@@ -598,6 +598,21 @@ class SupabaseService {
             .value
     }
     
+    func fetchRecentReviewsFromUsers(_ userIds: [UUID]) async throws -> [UserFavorite] {
+        guard !userIds.isEmpty else { return [] }
+        
+        let userIdStrings = userIds.map { $0.uuidString }
+        
+        return try await client.database
+            .from("user_favorites")
+            .select("*, profiles!user_id(*)")
+            .in("user_id", values: userIdStrings)
+            .order("created_at", ascending: false)
+            .limit(50)
+            .execute()
+            .value
+    }
+    
     // MARK: - Genre and Trending
     
     func fetchTrendingGenres() async throws -> [Genre] {

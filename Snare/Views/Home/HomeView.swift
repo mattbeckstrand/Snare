@@ -13,14 +13,21 @@ struct HomeView: View {
     @State private var showProfileEdit = false
     @State private var scrollOffset: CGFloat = 0
     
-    private var filteredFollowingActivity: [ListeningHistory] {
+    private var filteredFollowingActivity: [FeedItem] {
         if includeMyActivity {
             return viewModel.followingActivity
         }
         guard let currentUserID = viewModel.currentUserID else {
             return viewModel.followingActivity // Don't filter if no user is logged in
         }
-        return viewModel.followingActivity.filter { $0.userId != currentUserID }
+        return viewModel.followingActivity.filter { feedItem in
+            switch feedItem {
+            case .listening(let activity):
+                return activity.userId != currentUserID
+            case .review(let review, _):
+                return UUID(uuidString: review.userId) != currentUserID
+            }
+        }
     }
     
     var body: some View {
@@ -49,13 +56,13 @@ struct HomeView: View {
                     scrollOffset = value
                 }
                 .refreshable {
-                    await viewModel.refreshAll()
+                    await viewModel.refresh()
                 }
             }
             .navigationBarHidden(true)
             .onAppear {
                 Task {
-                    await viewModel.refreshAll()
+                    await viewModel.refresh()
                 }
             }
         }
@@ -198,11 +205,19 @@ struct HomeView: View {
     }
     
     @ViewBuilder
-    private func followingActivityRow(for activity: ListeningHistory) -> some View {
-        if let userProfile = activity.user, let song = activity.song {
-            let user = User(from: userProfile)
+    private func followingActivityRow(for activity: FeedItem) -> some View {
+        switch activity {
+        case .listening(let listeningActivity):
+            if let userProfile = listeningActivity.user, let song = listeningActivity.song {
+                let user = User(from: userProfile)
+                NavigationLink(destination: UserProfileView(userID: UUID(uuidString: user.id) ?? UUID())) {
+                    ActivityRow(user: user, song: song, timestamp: listeningActivity.timestamp)
+                }
+            }
+        case .review(let review, let profile):
+            let user = User(from: profile)
             NavigationLink(destination: UserProfileView(userID: UUID(uuidString: user.id) ?? UUID())) {
-                ActivityRow(user: user, song: song, timestamp: activity.timestamp)
+                ReviewActivityRow(user: user, review: review, timestamp: review.createdAt) 
             }
         }
     }

@@ -59,10 +59,6 @@ class RelationshipService {
     func acceptFollowRequest(from followerId: UUID) async throws {
         let currentUserId = try await client.auth.user().id
         
-        print("[RelationshipService] Accepting follow request:")
-        print("  - followerId: \(followerId)")
-        print("  - currentUserId: \(currentUserId)")
-        
         do {
             let result = try await client
                 .from("user_relationships")
@@ -72,13 +68,8 @@ class RelationshipService {
                 .select()
                 .execute()
             
-            print("[RelationshipService] Accept request SUCCESS:")
-            print("  - Result: \(result)")
-            
         } catch {
-            print("[RelationshipService] Accept request FAILED:")
-            print("  - Error: \(error)")
-            print("  - Error description: \(error.localizedDescription)")
+            print("❌ Failed to accept follow request: \(error)")
             throw error
         }
     }
@@ -99,8 +90,6 @@ class RelationshipService {
     func fetchPendingFollowRequests() async throws -> [Profile] {
         let currentUserId = try await client.auth.user().id
         
-        print("[RelationshipService] Fetching pending follow requests for userId: \(currentUserId)")
-        
         let pendingRequests: [UserRelationship] = try await client
             .from("user_relationships")
             .select("*")
@@ -108,11 +97,6 @@ class RelationshipService {
             .eq("status", value: "pending")
             .execute()
             .value
-            
-        print("[RelationshipService] Found \(pendingRequests.count) pending requests:")
-        for request in pendingRequests {
-            print("  - Request: follower=\(request.followerId), following=\(request.followingId), status=\(request.status)")
-        }
             
         let ids = pendingRequests.map { $0.followerId }
         if ids.isEmpty { return [] }

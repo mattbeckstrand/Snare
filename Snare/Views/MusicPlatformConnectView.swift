@@ -151,7 +151,7 @@ struct MusicPlatformConnectView: View {
     
     private func handleSuccessfulConnection(platform: String) async {
         isConnecting = false
-        print("[Debug] Handling successful connection for \(platform)")
+
         
         // Save platform connection to database
         do {
@@ -159,18 +159,18 @@ struct MusicPlatformConnectView: View {
                 switch platform.lowercased() {
                 case "apple_music":
                     try await PlatformConnectionService.shared.createOrUpdateAppleMusicConnection(userId: userId)
-                    print("[Debug] Successfully saved Apple Music platform connection to database")
-                case "spotify":
-                    // Spotify connections are handled by SpotifyAuthService.saveTokens()
-                    print("[Debug] Spotify connection already saved via SpotifyAuthService")
-                default:
-                    print("[Debug] Unknown platform: \(platform)")
-                }
+    
+                                  case "spotify":
+                      // Spotify connections are handled by SpotifyAuthService.saveTokens()
+                      break
+                  default:
+                      break
+                  }
             } else {
-                print("[Debug] Warning: No user session found, cannot save platform connection")
+
             }
         } catch {
-            print("[Debug] Error saving platform connection for \(platform): \(error)")
+
             // Don't fail the entire flow if database save fails
         }
         
@@ -187,9 +187,7 @@ struct MusicPlatformConnectView: View {
         
         // Always trigger a sync after successful connection
         Task {
-            print("[Debug] Triggering data sync...")
-            await ListeningHistoryService.shared.syncAllPlatforms()
-            print("[Debug] Data sync finished.")
+                    await ListeningHistoryService.shared.syncAllPlatforms()
         }
     }
 }

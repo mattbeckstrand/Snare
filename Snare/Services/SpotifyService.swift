@@ -73,14 +73,14 @@ final class SpotifyService {
         
         guard let httpResponse = urlResponse as? HTTPURLResponse, httpResponse.statusCode == 200 else {
             if let jsonString = String(data: data, encoding: .utf8) {
-                print("[Debug] Spotify API Error: \(jsonString)")
+    
             }
             throw SpotifyError.apiError("Failed to fetch recently played tracks.")
         }
         
         // Add detailed logging for the raw data
         if let jsonString = String(data: data, encoding: .utf8) {
-            print("[Debug] Raw recently played response from Spotify: \(jsonString)")
+    
         }
         
         let response = try JSONDecoder().decode(SpotifyRecentlyPlayedResponse.self, from: data)
