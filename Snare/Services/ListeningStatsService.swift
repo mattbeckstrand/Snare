@@ -16,6 +16,7 @@ class ListeningStatsService {
         self.client = SupabaseClient(supabaseURL: supabaseUrl, supabaseKey: AppConfig.shared.supabaseAnonKey)
     }
     
+    
     // MARK: - Listening Stats
     
     // Fetch top songs for a user since a given date
