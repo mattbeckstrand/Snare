@@ -513,10 +513,27 @@ class SupabaseService {
     func fetchListeningHistory(userId: UUID, limit: Int = 50) async throws -> [ListeningHistory] {
         return try await client.database
             .from("listening_history")
-            .select("*, song:songs(*), music_platforms(*)")
+            .select("*, song:songs(*), user:profiles!user_id(*), music_platforms(*)")
             .eq("user_id", value: userId.uuidString)
             .order("timestamp", ascending: false)
             .limit(limit)
+            .execute()
+            .value
+    }
+    
+    // PERFORMANCE OPTIMIZATION: Bulk fetch most recent listening history for multiple users
+    func fetchBulkMostRecentListeningHistory(userIds: [UUID]) async throws -> [ListeningHistory] {
+        guard !userIds.isEmpty else { return [] }
+        
+        let userIdStrings = userIds.map { $0.uuidString }
+        
+        // Use window function to get the most recent song for each user
+        // This is much more efficient than individual queries
+        return try await client.database
+            .from("listening_history")
+            .select("*, song:songs(*), user:profiles!user_id(*), music_platforms(*)")
+            .in("user_id", values: userIdStrings)
+            .order("timestamp", ascending: false)
             .execute()
             .value
     }

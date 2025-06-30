@@ -59,25 +59,7 @@ struct ProfileHeaderView: View {
     }
     
     private var profileImage: some View {
-        AsyncImage(url: URL(string: viewModel.user?.avatarURL ?? "")) { image in
-            image
-                .resizable()
-                .aspectRatio(contentMode: .fill)
-        } placeholder: {
-            Circle()
-                .fill(Color.gray.opacity(0.1))
-                .overlay(
-                    Image(systemName: "person.crop.circle.fill")
-                        .font(.system(size: 35))
-                        .foregroundColor(.gray.opacity(0.5))
-                )
-        }
-        .frame(width: 90, height: 90)
-        .clipShape(Circle())
-        .overlay(
-            Circle()
-                .stroke(Color.black, lineWidth: 2)
-        )
+        ProfileAvatar.large(avatarUrl: viewModel.user?.avatarURL)
     }
     
     private var socialStats: some View {

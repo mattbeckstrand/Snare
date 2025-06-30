@@ -90,19 +90,7 @@ struct FollowRequestRow: View {
 
     var body: some View {
         HStack {
-            // You can use your existing UserRowView or a similar component here
-            if let avatarUrl = user.avatar_url, let url = URL(string: avatarUrl) {
-                AsyncImage(url: url) { image in
-                    image.resizable().aspectRatio(contentMode: .fill)
-                } placeholder: { Color.gray }
-                .frame(width: 40, height: 40)
-                .clipShape(Circle())
-            } else {
-                Image(systemName: "person.crop.circle.fill")
-                    .resizable()
-                    .frame(width: 40, height: 40)
-                    .foregroundColor(.gray)
-            }
+            ProfileAvatar.small(avatarUrl: user.avatar_url)
 
             VStack(alignment: .leading) {
                 Text(user.display_name ?? user.username ?? "Unknown")
