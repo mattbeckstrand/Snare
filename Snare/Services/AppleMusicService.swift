@@ -123,25 +123,53 @@ final class AppleMusicService {
     /// - Parameter limit: Maximum number of items to return
     /// - Returns: Array of recently played songs with full details
     func getRecentlyPlayed(limit: Int = 20) async throws -> [Song] {
+        print("[DEBUG] Apple Music: Starting getRecentlyPlayed with limit: \(limit)")
+        
         guard await authService.isAuthorized() else {
+            print("[DEBUG] Apple Music: Not authorized, throwing error")
             throw AppleMusicError.notAuthorized
         }
         
-        var request = MusicRecentlyPlayedRequest<MusicKit.Song>()
-        request.limit = limit
-        let response = try await request.response()
+        print("[DEBUG] Apple Music: Authorization confirmed, creating request")
         
-        // Since Apple Music doesn't provide playedAt timestamps, we'll estimate them
-        // by assigning recent timestamps in reverse chronological order
-        let now = Date()
-        let songs = response.items.enumerated().map { index, song in
-            // Estimate playedAt by subtracting minutes from now for each song
-            // More recent songs (lower index) get more recent timestamps
-            let estimatedPlayedAt = now.addingTimeInterval(-Double(index * 3 * 60)) // 3 minutes apart
-            return convertToAppSong(song, playedAt: estimatedPlayedAt)
+        do {
+            var request = MusicRecentlyPlayedRequest<MusicKit.Song>()
+            request.limit = limit
+            print("[DEBUG] Apple Music: Making API request...")
+            
+            let response = try await request.response()
+            print("[DEBUG] Apple Music: API response received")
+            print("[DEBUG] Apple Music: Response items count: \(response.items.count)")
+            
+            if response.items.isEmpty {
+                print("[DEBUG] Apple Music: No items in response - user may have no recent playback history")
+                print("[DEBUG] Apple Music: This could mean:")
+                print("[DEBUG] Apple Music:   1. User hasn't played music recently")
+                print("[DEBUG] Apple Music:   2. User hasn't played music through Apple Music app")
+                print("[DEBUG] Apple Music:   3. User's Apple Music subscription is inactive")
+                print("[DEBUG] Apple Music:   4. Privacy settings are blocking access")
+                return []
+            }
+            
+            // Since Apple Music doesn't provide playedAt timestamps, we'll estimate them
+            // by assigning recent timestamps in reverse chronological order
+            let now = Date()
+            let songs = response.items.enumerated().map { index, song in
+                // Estimate playedAt by subtracting minutes from now for each song
+                // More recent songs (lower index) get more recent timestamps
+                let estimatedPlayedAt = now.addingTimeInterval(-Double(index * 3 * 60)) // 3 minutes apart
+                print("[DEBUG] Apple Music: Processing song \(index + 1): \(song.title) by \(song.artistName)")
+                return convertToAppSong(song, playedAt: estimatedPlayedAt)
+            }
+            
+            print("[DEBUG] Apple Music: Successfully converted \(songs.count) songs")
+            return songs
+            
+        } catch {
+            print("[DEBUG] Apple Music: Error in getRecentlyPlayed: \(error.localizedDescription)")
+            print("[DEBUG] Apple Music: Error type: \(type(of: error))")
+            throw AppleMusicError.apiError("Failed to fetch recently played: \(error.localizedDescription)")
         }
-        
-        return songs
     }
     
     /// Get detailed information about a specific song

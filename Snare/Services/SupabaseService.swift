@@ -476,14 +476,14 @@ class SupabaseService {
     // MARK: - Platform Connection Operations
     
     func savePlatformConnection(_ connection: PlatformConnection) async throws {
-        try await client.database
+        try await client
             .from("platform_connections")
             .insert(connection)
             .execute()
     }
     
     func fetchPlatformConnections(userId: UUID) async throws -> [PlatformConnection] {
-        return try await client.database
+        return try await client
             .from("platform_connections")
             .select("*, music_platforms(*)")
             .eq("user_id", value: userId.uuidString)
@@ -493,7 +493,7 @@ class SupabaseService {
     }
     
     func updatePlatformConnection(_ connection: PlatformConnection) async throws {
-        try await client.database
+        try await client
             .from("platform_connections")
             .update(connection)
             .eq("id", value: connection.id)
