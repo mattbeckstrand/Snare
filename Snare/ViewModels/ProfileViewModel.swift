@@ -138,6 +138,11 @@ class ProfileViewModel: ObservableObject {
         }
     }
     
+    func refreshFavoritesData() async {
+        // Clear any cached data and refresh from database
+        await fetchFavorites()
+    }
+    
     func fetchListeningHistory() async {
         print("[Debug] ProfileViewModel: Starting to fetch listening history.")
         do {
@@ -250,6 +255,7 @@ class ProfileViewModel: ObservableObject {
             await fetchFavorites()
         } catch {
             self.error = error
+            print("Error removing favorite song: \(error)")
         }
     }
     
@@ -259,6 +265,7 @@ class ProfileViewModel: ObservableObject {
             await fetchFavorites()
         } catch {
             self.error = error
+            print("Error removing favorite album: \(error)")
         }
     }
     
@@ -268,6 +275,7 @@ class ProfileViewModel: ObservableObject {
             await fetchFavorites()
         } catch {
             self.error = error
+            print("Error removing favorite artist: \(error)")
         }
     }
     
@@ -483,6 +491,57 @@ class ProfileViewModel: ObservableObject {
     func getArtistReview(_ artist: String) async -> String? {
         do {
             return try await ReviewService.shared.getArtistReview(artist)
+        } catch {
+            self.error = error
+            return nil
+        }
+    }
+    
+    func updateSongRating(_ song: Song, rating: Int) async {
+        do {
+            try await ReviewService.shared.updateSongRating(song, rating: rating)
+        } catch {
+            self.error = error
+        }
+    }
+    
+    func updateAlbumRating(_ album: Album, rating: Int) async {
+        do {
+            try await ReviewService.shared.updateAlbumRating(album, rating: rating)
+        } catch {
+            self.error = error
+        }
+    }
+    
+    func updateArtistRating(_ artist: String, rating: Int) async {
+        do {
+            try await ReviewService.shared.updateArtistRating(artist, rating: rating)
+        } catch {
+            self.error = error
+        }
+    }
+    
+    func getSongRating(_ song: Song) async -> Int? {
+        do {
+            return try await ReviewService.shared.getSongRating(song)
+        } catch {
+            self.error = error
+            return nil
+        }
+    }
+    
+    func getAlbumRating(_ album: Album) async -> Int? {
+        do {
+            return try await ReviewService.shared.getAlbumRating(album)
+        } catch {
+            self.error = error
+            return nil
+        }
+    }
+    
+    func getArtistRating(_ artist: String) async -> Int? {
+        do {
+            return try await ReviewService.shared.getArtistRating(artist)
         } catch {
             self.error = error
             return nil

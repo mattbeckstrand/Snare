@@ -284,10 +284,15 @@ final class SpotifyService {
             }
             return nil
         }()
+        
+        // Extract artist names from the artists array
+        let artistNames = album.artists?.map { $0.name } ?? []
+        let artistString = artistNames.joined(separator: ", ")
+        
         return Album(
             id: UUID(),
             title: album.name,
-            artist: "", // SpotifyAlbumObject has no 'artists' property
+            artist: artistString,
             artworkUrl: album.images.first?.url ?? "",
             releaseDate: releaseDate,
             totalTracks: nil,

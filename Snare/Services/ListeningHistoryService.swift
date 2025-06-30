@@ -579,6 +579,7 @@ struct SpotifyArtistObject: Codable {
 struct SpotifyAlbumObject: Codable {
     let id: String
     let name: String
+    let artists: [SpotifyArtistObject]?
     let images: [SpotifyImageObject]
     let genres: [String]?
     let releaseDate: String?
@@ -586,6 +587,7 @@ struct SpotifyAlbumObject: Codable {
     enum CodingKeys: String, CodingKey {
         case id
         case name
+        case artists
         case images
         case genres
         case releaseDate = "release_date"

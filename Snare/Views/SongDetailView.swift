@@ -4,14 +4,21 @@ struct SongDetailView: View {
     let song: Song
     let isOwner: Bool
     var onDelete: () -> Void
+    var onDone: (() -> Void)? = nil
+    var onUpdate: (() -> Void)? = nil
     @State private var showMenu = false
     @State private var showDeleteAlert = false
     @State private var userNote: String = ""
-    @State private var comments: [String] = ["Great pick!", "This song is a classic."]
-    @State private var newComment: String = ""
+    @State private var originalNote: String = "" // Track original note to detect changes
+
     @StateObject private var profileViewModel = ProfileViewModel()
     @State private var isLoadingReview = false
     @State private var saveTask: Task<Void, Never>?
+    @State private var userRating: Int = 0
+    @State private var isLoadingRating = false
+    @State private var hasLoadedInitialData = false
+    @State private var isFavorite = false
+    @State private var isAddingToFavorites = false
     
     var body: some View {
         VStack(spacing: 16) {
@@ -40,6 +47,38 @@ struct SongDetailView: View {
                 .font(.headline).foregroundColor(.secondary)
             Text(song.album)
                 .font(.subheadline).foregroundColor(.gray)
+            
+
+            
+            // Star Rating
+            VStack(spacing: 8) {
+                Text("Your Rating")
+                    .font(.headline)
+                if isLoadingRating {
+                    ProgressView()
+                } else {
+                    StarRatingView(
+                        rating: $userRating,
+                        onRatingChanged: { newRating in
+                            print("[DEBUG] SongDetailView: Rating changed to \(newRating) for song \(song.title)")
+                            Task {
+                                // If not already a favorite, add it first
+                                if !isFavorite {
+                                    await addToFavoritesAsync()
+                                }
+                                await profileViewModel.updateSongRating(song, rating: newRating)
+                                print("[DEBUG] SongDetailView: Successfully updated rating in database")
+                                // Notify parent to refresh
+                                await MainActor.run {
+                                    onUpdate?()
+                                }
+                            }
+                        },
+                        size: 24
+                    )
+                }
+            }
+            
             Divider()
             VStack(alignment: .leading, spacing: 8) {
                 Text("Your Note")
@@ -60,6 +99,9 @@ struct SongDetailView: View {
                             .background(Color(.systemGray6))
                             .cornerRadius(8)
                             .onChange(of: userNote) { newValue in
+                                // Only save if we've loaded initial data and the note actually changed
+                                guard hasLoadedInitialData && newValue != originalNote else { return }
+                                
                                 // Cancel previous save task
                                 saveTask?.cancel()
                                 
@@ -67,32 +109,19 @@ struct SongDetailView: View {
                                 saveTask = Task {
                                     try? await Task.sleep(nanoseconds: 1_000_000_000) // 1 second delay
                                     if !Task.isCancelled {
+                                        // If not already a favorite, add it first
+                                        if !isFavorite {
+                                            await addToFavoritesAsync()
+                                        }
                                         await profileViewModel.updateSongReview(song, review: newValue)
+                                        await MainActor.run {
+                                            originalNote = newValue // Update original after successful save
+                                            // Notify parent to refresh
+                                            onUpdate?()
+                                        }
                                     }
                                 }
                             }
-                    }
-                }
-            }.padding(.horizontal)
-            Divider()
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Comments")
-                    .font(.headline)
-                ForEach(comments, id: \.self) { comment in
-                    Text(comment)
-                        .padding(8)
-                        .background(Color(.systemGray6))
-                        .cornerRadius(8)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                HStack {
-                    TextField("Add a comment...", text: $newComment)
-                        .textFieldStyle(RoundedBorderTextFieldStyle())
-                    Button("Send") {
-                        if !newComment.trimmingCharacters(in: .whitespaces).isEmpty {
-                            comments.append(newComment)
-                            newComment = ""
-                        }
                     }
                 }
             }.padding(.horizontal)
@@ -102,8 +131,8 @@ struct SongDetailView: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if isOwner {
-                ToolbarItem(placement: .navigationBarTrailing) {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                if isOwner {
                     Menu {
                         Button(role: .destructive) {
                             showDeleteAlert = true
@@ -114,6 +143,11 @@ struct SongDetailView: View {
                         Image(systemName: "ellipsis.circle")
                             .font(.title2)
                     }
+                } else {
+                    Button("Done") {
+                        onDone?()
+                    }
+                    .font(.headline)
                 }
             }
         }
@@ -126,31 +160,71 @@ struct SongDetailView: View {
             )
         }
         .onAppear {
-            loadReview()
+            loadReviewAndRating()
         }
         .onDisappear {
-            // Save immediately when view disappears
+            // Cancel any pending save tasks
             saveTask?.cancel()
-            Task {
-                await profileViewModel.updateSongReview(song, review: userNote)
+            
+            // Only save if the note actually changed from the original
+            if hasLoadedInitialData && userNote != originalNote {
+                Task {
+                    await profileViewModel.updateSongReview(song, review: userNote)
+                    // Notify parent to refresh
+                    await MainActor.run {
+                        onUpdate?()
+                    }
+                }
             }
         }
     }
     
-    private func loadReview() {
+    private func loadReviewAndRating() {
+        // Reset state for new song
+        hasLoadedInitialData = false
         isLoadingReview = true
+        isLoadingRating = true
+        
         Task {
-            if let review = await profileViewModel.getSongReview(song) {
-                await MainActor.run {
-                    userNote = review
-                    isLoadingReview = false
-                }
-            } else {
-                await MainActor.run {
-                    userNote = ""
-                    isLoadingReview = false
-                }
+            // Check if song is already a favorite
+            let isAlreadyFavorite = profileViewModel.favoriteSongs.contains { $0.id == song.id }
+            
+            // Load both review and rating concurrently
+            async let reviewTask = profileViewModel.getSongReview(song)
+            async let ratingTask = profileViewModel.getSongRating(song)
+            
+            let savedReview = await reviewTask ?? ""
+            let savedRating = await ratingTask ?? 0
+            
+            await MainActor.run {
+                isFavorite = isAlreadyFavorite
+                userNote = savedReview
+                originalNote = savedReview // Set original to compare against changes
+                userRating = savedRating
+                isLoadingReview = false
+                isLoadingRating = false
+                hasLoadedInitialData = true // Mark as loaded
             }
+        }
+    }
+    
+    private func addToFavorites() {
+        Task {
+            await addToFavoritesAsync()
+        }
+    }
+    
+    private func addToFavoritesAsync() async {
+        await MainActor.run {
+            isAddingToFavorites = true
+        }
+        
+        await profileViewModel.addFavoriteSong(song)
+        await profileViewModel.fetchFavorites() // Refresh the favorites list
+        
+        await MainActor.run {
+            isFavorite = true
+            isAddingToFavorites = false
         }
     }
 } 

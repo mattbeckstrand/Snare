@@ -539,4 +539,38 @@ struct SongCardWithReview: View {
             }
         }
     }
+}
+
+struct StarRatingView: View {
+    @Binding var rating: Int
+    let maxRating: Int = 5
+    let onRatingChanged: ((Int) -> Void)?
+    let isEditable: Bool
+    let size: CGFloat
+    
+    init(rating: Binding<Int>, onRatingChanged: ((Int) -> Void)? = nil, isEditable: Bool = true, size: CGFloat = 16) {
+        self._rating = rating
+        self.onRatingChanged = onRatingChanged
+        self.isEditable = isEditable
+        self.size = size
+    }
+    
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(1...maxRating, id: \.self) { index in
+                Button(action: {
+                    if isEditable {
+                        rating = index
+                        onRatingChanged?(index)
+                    }
+                }) {
+                    Image(systemName: index <= rating ? "star.fill" : "star")
+                        .foregroundColor(index <= rating ? .yellow : .gray)
+                        .font(.system(size: size))
+                }
+                .disabled(!isEditable)
+                .buttonStyle(PlainButtonStyle())
+            }
+        }
+    }
 } 
