@@ -14,55 +14,75 @@ public struct ActivityRow: View {
     public var body: some View {
         HStack(spacing: 16) {
             // User avatar
-            if let avatarURLString = user.avatarUrl, let url = URL(string: avatarURLString) {
-                AsyncImage(url: url) { image in
-                    image.resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .frame(width: 48, height: 48)
-                        .clipShape(Circle())
-                } placeholder: {
-                    Circle()
-                        .fill(Color.gray.opacity(0.2))
-                        .frame(width: 48, height: 48)
-                }
-            } else {
-                Image(systemName: "person.crop.circle.fill")
-                    .resizable()
-                    .frame(width: 48, height: 48)
-                    .foregroundColor(.gray)
-            }
+            userAvatar
             
-            // Song info
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(user.username)
-                        .font(.system(size: 15, weight: .bold, design: .rounded))
-                    Text("listened to")
-                        .font(.system(size: 15, weight: .medium, design: .rounded))
-                        .foregroundColor(.gray)
-                }
+            // Content section - flexible layout
+            VStack(alignment: .leading, spacing: 8) {
+                // Username only - no action text needed since icon shows activity type
+                Text(user.username)
+                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .foregroundColor(.primary)
                 
-                Text(song.title)
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .foregroundColor(.black)
-                
-                Text(song.artist)
-                    .font(.system(size: 13, weight: .medium, design: .rounded))
-                    .foregroundColor(.gray)
+                // Song info
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(song.title)
+                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        .foregroundColor(.primary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    
+                    Text(song.artist)
+                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             
-            Spacer()
-            
-            // Timestamp
-            Text(timestamp, style: .time)
-                .font(.system(size: 13, weight: .medium, design: .rounded))
-                .foregroundColor(.gray)
+            // Right side - timestamp and type indicator
+            VStack(alignment: .trailing, spacing: 8) {
+                Text(timestamp, style: .time)
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundColor(.secondary)
+                
+                // Activity type indicator
+                HStack(spacing: 4) {
+                    Image(systemName: "headphones")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.blue)
+                    
+                    Text("Listening")
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .foregroundColor(.blue)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(
+                    Capsule()
+                        .fill(Color.blue.opacity(0.08))
+                )
+            }
         }
-        .padding(12)
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color.white)
-                .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
-        )
+        .padding(20)
+        .background(backgroundView)
+    }
+    
+    private var userAvatar: some View {
+        ProfileAvatar.medium(avatarUrl: user.avatarUrl)
+    }
+    
+    private var backgroundView: some View {
+        RoundedRectangle(cornerRadius: 16)
+            .fill(Color(.systemBackground))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16)
+                    .stroke(Color(.systemGray5), lineWidth: 1)
+            )
+            .shadow(
+                color: Color.black.opacity(0.04),
+                radius: 8,
+                x: 0,
+                y: 2
+            )
     }
 } 

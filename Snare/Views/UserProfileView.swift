@@ -68,22 +68,7 @@ struct UserProfileView: View {
     
     @ViewBuilder
     private var avatarSection: some View {
-        if let urlString = viewModel.user?.avatarURL, let url = URL(string: urlString) {
-            AsyncImage(url: url) { image in
-                image.resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: 120, height: 120)
-                    .clipShape(Circle())
-            } placeholder: {
-                ProgressView()
-                    .frame(width: 120, height: 120)
-            }
-        } else {
-            Image(systemName: "person.crop.circle.fill")
-                .resizable()
-                .frame(width: 120, height: 120)
-                .foregroundColor(.gray)
-        }
+        ProfileAvatar.extraLarge(avatarUrl: viewModel.user?.avatarURL)
     }
     
     @ViewBuilder

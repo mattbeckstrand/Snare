@@ -96,25 +96,7 @@ struct EditProfileView: View {
                                     .stroke(Color.black, lineWidth: 3)
                             )
                     } else {
-                        AsyncImage(url: URL(string: profileViewModel.user?.avatarURL ?? "")) { image in
-                            image
-                                .resizable()
-                                .aspectRatio(contentMode: .fill)
-                        } placeholder: {
-                            Circle()
-                                .fill(Color.gray.opacity(0.1))
-                                .overlay(
-                                    Image(systemName: "person.crop.circle.fill")
-                                        .font(.system(size: 50))
-                                        .foregroundColor(.gray.opacity(0.5))
-                                )
-                        }
-                        .frame(width: 120, height: 120)
-                        .clipShape(Circle())
-                        .overlay(
-                            Circle()
-                                .stroke(Color.black, lineWidth: 2)
-                        )
+                        ProfileAvatar.extraLarge(avatarUrl: profileViewModel.user?.avatarURL)
                     }
                     
                     // Camera overlay

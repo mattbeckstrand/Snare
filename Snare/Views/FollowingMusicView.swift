@@ -37,13 +37,7 @@ struct FollowingMusicView: View {
             Task { await viewModel.selectUser(user) }
         }) {
             VStack {
-                AsyncImage(url: URL(string: user.avatar_url ?? "")) { image in
-                    image.resizable()
-                } placeholder: {
-                    Color.gray
-                }
-                .frame(width: 60, height: 60)
-                .clipShape(Circle())
+                ProfileAvatar(avatarUrl: user.avatar_url, size: 60)
                 Text(user.display_name ?? user.username ?? "Unknown")
                     .font(.caption)
                     .lineLimit(1)
