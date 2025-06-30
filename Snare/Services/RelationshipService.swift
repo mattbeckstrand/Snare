@@ -169,6 +169,27 @@ class RelationshipService {
             return .notFollowing
         }
     }
+    
+    /// Get relationship status with explicit current user ID (for viewing other profiles)
+    func getRelationshipStatus(for userId: UUID, currentUserId: UUID) async throws -> RelationshipStatus {
+        if currentUserId == userId { return .isSelf }
+
+        // Check if the current user is following the target user
+        let followingResponse: [UserRelationship] = try await client
+            .from("user_relationships")
+            .select()
+            .eq("follower_id", value: currentUserId)
+            .eq("following_id", value: userId)
+            .limit(1)
+            .execute()
+            .value
+
+        if let relationship = followingResponse.first {
+            return relationship.status
+        } else {
+            return .notFollowing
+        }
+    }
 
     func searchUsers(query: String) async throws -> [Profile] {
         guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
