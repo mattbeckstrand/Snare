@@ -1168,7 +1168,7 @@ struct ModernListeningHistoryView: View {
                 // Modern Album Art
                 Group {
                     if let url = URL(string: item.song.albumArtUrl), !item.song.albumArtUrl.isEmpty {
-                        AsyncImage(url: url) { image in
+                        CachedAsyncImage(urlString: item.song.albumArtUrl) { image in
                             image
                                 .resizable()
                                 .aspectRatio(contentMode: .fill)
@@ -1188,6 +1188,7 @@ struct ModernListeningHistoryView: View {
                                 )
                         }
                     } else {
+                        // Placeholder when there's no URL
                         RoundedRectangle(cornerRadius: 12)
                             .fill(
                                 LinearGradient(
@@ -1203,10 +1204,10 @@ struct ModernListeningHistoryView: View {
                             )
                     }
                 }
-                .frame(width: 60, height: 60)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .frame(width: 64, height: 64)
+                .cornerRadius(12)
+                .shadow(color: .black.opacity(0.1), radius: 5, x: 0, y: 2)
                 
-                // Content
                 VStack(alignment: .leading, spacing: 6) {
                     Text(item.song.title)
                         .font(.system(size: 17, weight: .semibold))
@@ -1284,7 +1285,7 @@ struct ModernListeningHistoryView: View {
                 // Modern Album Art
                 Group {
                     if let url = URL(string: item.albumArtUrl), !item.albumArtUrl.isEmpty {
-                        AsyncImage(url: url) { image in
+                        CachedAsyncImage(urlString: item.albumArtUrl) { image in
                             image
                                 .resizable()
                                 .aspectRatio(contentMode: .fill)
@@ -1304,6 +1305,7 @@ struct ModernListeningHistoryView: View {
                                 )
                         }
                     } else {
+                        // Placeholder when there's no URL
                         RoundedRectangle(cornerRadius: 12)
                             .fill(
                                 LinearGradient(
@@ -1319,10 +1321,10 @@ struct ModernListeningHistoryView: View {
                             )
                     }
                 }
-                .frame(width: 60, height: 60)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .frame(width: 64, height: 64)
+                .cornerRadius(12)
+                .shadow(color: .black.opacity(0.1), radius: 5, x: 0, y: 2)
                 
-                // Content
                 VStack(alignment: .leading, spacing: 6) {
                     Text(item.albumName)
                         .font(.system(size: 17, weight: .semibold))
@@ -1588,7 +1590,7 @@ struct ModernListeningHistoryView: View {
             // Album art or placeholder
             Group {
                 if let url = URL(string: item.song.albumArtUrl), !item.song.albumArtUrl.isEmpty {
-                    AsyncImage(url: url) { image in
+                    CachedAsyncImage(urlString: item.song.albumArtUrl) { image in
                         image
                             .resizable()
                             .aspectRatio(contentMode: .fill)
@@ -1663,7 +1665,7 @@ struct ModernListeningHistoryView: View {
             // Album art or placeholder
             Group {
                 if let url = URL(string: item.albumArtUrl), !item.albumArtUrl.isEmpty {
-                    AsyncImage(url: url) { image in
+                    CachedAsyncImage(urlString: item.albumArtUrl) { image in
                         image
                             .resizable()
                             .aspectRatio(contentMode: .fill)

@@ -12,8 +12,8 @@ struct FavoriteSongsView: View {
                 LazyVGrid(columns: columns, spacing: 16) {
                     ForEach(favoriteSongs, id: \ .id) { song in
                         Button(action: { onSelect(song) }) {
-                            if let url = URL(string: song.albumArtUrl), !song.albumArtUrl.isEmpty {
-                                AsyncImage(url: url) { image in
+                            if !song.albumArtUrl.isEmpty {
+                                CachedAsyncImage(urlString: song.albumArtUrl) { image in
                                     image.resizable().aspectRatio(contentMode: .fill)
                                 } placeholder: {
                                     Color(.systemGray5)

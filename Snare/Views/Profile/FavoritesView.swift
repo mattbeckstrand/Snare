@@ -300,7 +300,7 @@ struct FavoriteAlbumsSection: View {
                             }
                         }) {
                             HStack {
-                                AsyncImage(url: URL(string: album.artworkUrl)) { image in
+                                CachedAsyncImage(urlString: album.artworkUrl) { image in
                                     image.resizable().aspectRatio(contentMode: .fill)
                                 } placeholder: {
                                     Color(.systemGray5)
@@ -746,7 +746,7 @@ struct FavoriteAlbumCard: View {
     var body: some View {
         VStack(spacing: 6) {
             Button(action: onTap) {
-                AsyncImage(url: URL(string: album.artworkUrl)) { image in
+                CachedAsyncImage(urlString: album.artworkUrl) { image in
                     image.resizable().aspectRatio(contentMode: .fill)
                 } placeholder: {
                     Color(.systemGray5)
@@ -848,6 +848,43 @@ struct FavoriteArtistCard: View {
                 Button(role: .destructive, action: onDelete) {
                     Label("Remove from Favorites", systemImage: "heart.slash")
                 }
+            }
+        }
+    }
+}
+
+struct AlbumSearchResultRow: View {
+    let album: Album
+    let onTap: () -> Void
+    
+    var body: some View {
+        VStack(spacing: 6) {
+            Button(action: onTap) {
+                CachedAsyncImage(urlString: album.artworkUrl) { image in
+                    image.resizable().aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    Color(.systemGray5)
+                        .overlay(
+                            Image(systemName: "opticaldisc")
+                                .font(.largeTitle)
+                                .foregroundColor(.gray)
+                        )
+                }
+                .frame(width: 120, height: 120)
+                .cornerRadius(12)
+            }
+            
+            VStack(spacing: 2) {
+                Text(album.title)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.black)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                
+                Text(album.artist)
+                    .font(.system(size: 12))
+                    .foregroundColor(.gray)
+                    .lineLimit(1)
             }
         }
     }

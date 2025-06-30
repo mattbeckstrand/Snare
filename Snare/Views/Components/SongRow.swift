@@ -27,60 +27,23 @@ public struct SongRow: View {
         #endif
     }
     
-    // Computed property to get the appropriate artwork URL based on source
-    private var artworkURL: URL? {
-        // If we have a source, use it to determine the appropriate artwork URL
-        if let source = source {
-            switch source.lowercased() {
-            case "spotify":
-                // For Spotify, use the albumArtUrl directly if it's a valid URL
-                if song.albumArtUrl.hasPrefix("http") {
-                    return URL(string: song.albumArtUrl)
-                }
-                return nil
-            case "apple_music", "applemusic":
-                // For Apple Music, use the albumArtUrl directly if it's a valid URL
-                if song.albumArtUrl.hasPrefix("http") {
-                    return URL(string: song.albumArtUrl)
-                }
-                return nil
-            default:
-                // For unknown sources, fall back to the song's artworkURL
-                return song.artworkURL
-            }
-        }
-        
-        // Default to the song's artworkURL
-        return song.artworkURL
-    }
-    
     public var body: some View {
         HStack(spacing: 16) {
             // Album Artwork
-            AsyncImage(url: artworkURL) { phase in
-                switch phase {
-                case .success(let image):
-                    image
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .frame(width: 50, height: 50)
-                        .cornerRadius(6)
-                        .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
-                case .failure:
-                    Image(systemName: "photo")
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(width: 50, height: 50)
-                        .background(Color.gray.opacity(0.1))
-                        .cornerRadius(6)
-                case .empty:
-                    ProgressView()
-                        .frame(width: 50, height: 50)
-                        .background(Color.gray.opacity(0.1))
-                        .cornerRadius(6)
-                @unknown default:
-                    EmptyView()
-                }
+            CachedAsyncImage(urlString: song.albumArtUrl) { image in
+                image
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: 50, height: 50)
+                    .cornerRadius(6)
+                    .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+            } placeholder: {
+                Image(systemName: "photo")
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 50, height: 50)
+                    .background(Color.gray.opacity(0.1))
+                    .cornerRadius(6)
             }
             
             // Song Info

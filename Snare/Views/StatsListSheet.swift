@@ -40,8 +40,8 @@ struct StatsListSheet: View {
                     }
                 case .album(let album):
                     HStack {
-                        if let url = URL(string: album.artworkUrl), !album.artworkUrl.isEmpty {
-                            AsyncImage(url: url) { image in
+                        if !album.artworkUrl.isEmpty {
+                            CachedAsyncImage(urlString: album.artworkUrl) { image in
                                 image.resizable().aspectRatio(contentMode: .fill)
                             } placeholder: {
                                 Color(.systemGray5)

@@ -144,7 +144,16 @@ struct HomeView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 16) {
                             ForEach(viewModel.recentlyPlayed) { song in
-                                NavigationLink(destination: SongDetailView(song: song, isOwner: true, onDelete: {})) {
+                                NavigationLink(destination: SongDetailView(
+                                    song: song,
+                                    isOwner: true,
+                                    onDelete: {},
+                                    onUpdate: {
+                                        Task {
+                                            await viewModel.loadAllData()
+                                        }
+                                    }
+                                )) {
                                     SongCardView(song: song)
                                 }
                             }
@@ -197,10 +206,24 @@ struct HomeView: View {
     private func followingActivityRow(for activity: FeedItem) -> some View {
         switch activity {
         case .listening(let listeningActivity):
-            // All listening items are now intentional shares
-            PriorityFeedCard(listeningHistory: listeningActivity)
+            if let song = listeningActivity.song {
+                NavigationLink(destination: SongDetailView(
+                    song: song,
+                    isOwner: viewModel.currentUserID == listeningActivity.userId,
+                    onDelete: { /* TODO: Handle deletion from feed? */ },
+                    onUpdate: {
+                        Task {
+                            await viewModel.loadAllData()
+                        }
+                    }
+                )) {
+                    PriorityFeedCard(listeningHistory: listeningActivity)
+                }
+                .buttonStyle(PlainButtonStyle())
+            }
         case .review(let review, let profile):
-            // Use the priority card for reviews
+            // TODO: Need a way to get a full Song object from a review to make it tappable.
+            // For now, it remains non-interactive.
             PriorityFeedCard(review: review, profile: profile)
         }
     }

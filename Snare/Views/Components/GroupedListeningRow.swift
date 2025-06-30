@@ -1,5 +1,4 @@
 import SwiftUI
-import Kingfisher
 
 struct GroupedListeningRow: View {
     let user: Profile
@@ -40,12 +39,24 @@ struct GroupedListeningRow: View {
 
     private var albumDetailsView: some View {
         HStack(alignment: .top, spacing: 16) {
-            KFImage(albumArtURL)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
-                .frame(width: 80, height: 80)
-                .cornerRadius(8)
-                .clipped()
+            CachedAsyncImage(urlString: albumArtURL?.absoluteString) { image in
+                image
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: 80, height: 80)
+                    .cornerRadius(8)
+                    .clipped()
+            } placeholder: {
+                Rectangle()
+                    .fill(Color.gray.opacity(0.15))
+                    .frame(width: 80, height: 80)
+                    .cornerRadius(8)
+                    .overlay(
+                        Image(systemName: "opticaldisc")
+                            .font(.system(size: 40))
+                            .foregroundColor(.gray.opacity(0.5))
+                    )
+            }
 
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(items.prefix(4)) { item in

@@ -21,8 +21,8 @@ struct AlbumDetailView: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            if let url = URL(string: album.artworkUrl), !album.artworkUrl.isEmpty {
-                AsyncImage(url: url) { image in
+            if !album.artworkUrl.isEmpty {
+                CachedAsyncImage(urlString: album.artworkUrl) { image in
                     image.resizable().aspectRatio(contentMode: .fit)
                 } placeholder: {
                     Color(.systemGray5)
