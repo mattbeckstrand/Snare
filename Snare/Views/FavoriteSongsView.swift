@@ -6,6 +6,7 @@ struct FavoriteSongsView: View {
     let profileViewModel: ProfileViewModel
     var onSelect: (Song) -> Void
     var onDelete: ((Song) -> Void)?
+    var onUpdate: (() -> Void)?
     
     let columns = [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())]
     @Environment(\.dismiss) private var dismiss

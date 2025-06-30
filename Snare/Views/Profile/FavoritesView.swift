@@ -653,181 +653,41 @@ struct FavoriteArtistsSection: View {
     
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            // Header with See All button
-            HStack {
-                Text("Artists")
-                    .font(.system(size: 18, weight: .semibold, design: .rounded))
-                    .foregroundColor(.black)
-                
-                Spacer()
-                
-                if !profileViewModel.favoriteArtists.isEmpty && profileViewModel.favoriteArtists.count > 6 {
-                    Button("See All") {
-                        showAllArtists = true
-                    }
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(.blue)
-                }
-            }
-            .padding(.horizontal, 24)
+            headerView
             
-            // Search bar (only when adding new artists)
             if !profileViewModel.artistSearchText.isEmpty || profileViewModel.isSearchingArtists {
-                HStack {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundColor(.gray)
-                        .font(.system(size: 16))
-                    TextField("Search for artists...", text: $profileViewModel.artistSearchText)
-                        .autocapitalization(.none)
-                        .disableAutocorrection(true)
-                        .font(.system(size: 16, design: .rounded))
-                }
-                .padding(16)
-                .background(Color.gray.opacity(0.06))
-                .cornerRadius(12)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(Color.gray.opacity(0.1), lineWidth: 1)
-                )
-                .padding(.horizontal, 24)
+                searchBar
             }
             
-            // Add artist button
             if profileViewModel.artistSearchText.isEmpty && !profileViewModel.isSearchingArtists {
-                Button(action: {
-                    profileViewModel.artistSearchText = " " // Trigger search
-                }) {
-                    HStack {
-                        Image(systemName: "plus.circle.fill")
-                            .foregroundColor(.blue)
-                        Text("Add Artist")
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundColor(.blue)
-                    }
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 12)
-                    .background(Color.blue.opacity(0.1))
-                    .cornerRadius(8)
-                }
-                .padding(.horizontal, 24)
+                addArtistButton
             }
             
-            // Search results
-            if profileViewModel.isSearchingArtists {
-                ProgressView()
-                    .padding(.leading, 24)
-            } else if !profileViewModel.debouncedArtistResults.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(profileViewModel.debouncedArtistResults, id: \.self) { artist in
-                        let isAlreadyFavorited = profileViewModel.favoriteArtists.contains(artist)
-                        
-                        Button(action: { 
-                            if !isAlreadyFavorited {
-                                selectedArtist = IdentifiableString(artist)
-                            }
-                        }) {
-                            HStack {
-                                Image(systemName: "person.2.fill")
-                                    .foregroundColor(.gray)
-                                    .frame(width: 40, height: 40)
-                                
-                                Text(artist)
-                                    .font(.body)
-                                    .foregroundColor(.primary)
-                                Spacer()
-                                
-                                if isAlreadyFavorited {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .foregroundColor(.green)
-                                } else {
-                                    Image(systemName: "plus.circle.fill")
-                                        .foregroundColor(.blue)
-                                }
-                            }
-                            .padding(.vertical, 4)
-                        }
-                        .disabled(isAlreadyFavorited)
-                        .opacity(isAlreadyFavorited ? 0.6 : 1.0)
-                    }
-                }
-                .padding(.horizontal, 24)
-            }
+            searchResults
             
-            // Favorites grid (limited to 6 items)
-            if profileViewModel.favoriteArtists.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "person.2.fill")
-                        .font(.system(size: 32))
-                        .foregroundColor(.gray.opacity(0.5))
-                    Text("No favorite artists yet")
-                        .font(.system(size: 16, weight: .medium, design: .rounded))
-                        .foregroundColor(.gray)
-                    Text("Add artists you love to see them here")
-                        .font(.system(size: 14, design: .rounded))
-                        .foregroundColor(.gray.opacity(0.7))
-                        .multilineTextAlignment(.center)
-                }
-                .padding(.horizontal, 24)
-                .padding(.vertical, 32)
-            } else {
-                let displayedArtists = Array(profileViewModel.favoriteArtists.prefix(6))
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 3), spacing: 16) {
-                    ForEach(displayedArtists, id: \.self) { artist in
-                        CompactFavoriteArtistCard(
-                            artist: artist,
-                            rating: Binding(
-                                get: { artistRatings[artist] ?? 0 },
-                                set: { newRating in
-                                    artistRatings[artist] = newRating
-                                    Task {
-                                        await profileViewModel.updateArtistRating(artist, rating: newRating)
-                                    }
-                                }
-                            ),
-                            profileViewModel: profileViewModel,
-                            onTap: { selectedArtist = IdentifiableString(artist) },
-                            onDelete: {
-                                artistToDelete = artist
-                                showDeleteConfirmation = true
-                            }
-                        )
-                    }
-                }
-                .padding(.horizontal, 24)
-            }
+            favoritesGrid
         }
         .sheet(isPresented: $showAllArtists) {
-            FavoriteArtistsView(favoriteArtists: $profileViewModel.favoriteArtists, 
+            FavoriteArtistsView(favoriteArtists: $profileViewModel.favoriteArtists,
                                ratings: $artistRatings,
                                profileViewModel: profileViewModel,
                                onSelect: { artist in selectedArtist = IdentifiableString(artist) },
-                               onDelete: { artist in 
+                               onDelete: { artist in
                                  artistToDelete = artist
                                  showDeleteConfirmation = true
+                               },
+                               onUpdate: {
+                                   Task {
+                                       await profileViewModel.fetchFavorites()
+                                   }
                                })
         }
-        .onAppear {
-            loadArtistRatings()
-        }
-        .onChange(of: profileViewModel.favoriteArtists) { _ in
-            loadArtistRatings()
-        }
-        .onChange(of: artistRatings) { _ in
-            // Force view refresh when ratings change
-    
-        }
-        .onChange(of: refreshTrigger) { _ in
-            // Refresh ratings when trigger changes
-            print("[DEBUG] FavoritesView: Refresh trigger fired for artists")
-            loadArtistRatings()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
-            // Refresh ratings when app comes to foreground
-            loadArtistRatings()
-        }
-        .onDisappear {
-            loadingTask?.cancel()
-        }
+        .onAppear(perform: loadArtistRatings)
+        .onChange(of: profileViewModel.favoriteArtists) { _ in loadArtistRatings() }
+        .onChange(of: artistRatings) { _ in }
+        .onChange(of: refreshTrigger) { _ in loadArtistRatings() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in loadArtistRatings() }
+        .onDisappear { loadingTask?.cancel() }
         .confirmationDialog(
             "Remove from Favorites",
             isPresented: $showDeleteConfirmation,
@@ -839,11 +699,157 @@ struct FavoriteArtistsSection: View {
                     artistToDelete = nil
                 }
             }
-            Button("Cancel", role: .cancel) { 
+            Button("Cancel", role: .cancel) {
                 artistToDelete = nil
             }
         } message: { artist in
             Text("Are you sure you want to remove \"\(artist)\" from your favorites?")
+        }
+    }
+    
+    private var headerView: some View {
+        HStack {
+            Text("Artists")
+                .font(.system(size: 18, weight: .semibold, design: .rounded))
+                .foregroundColor(.black)
+            
+            Spacer()
+            
+            if !profileViewModel.favoriteArtists.isEmpty && profileViewModel.favoriteArtists.count > 6 {
+                Button("See All") {
+                    showAllArtists = true
+                }
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(.blue)
+            }
+        }
+        .padding(.horizontal, 24)
+    }
+    
+    private var searchBar: some View {
+        HStack {
+            Image(systemName: "magnifyingglass")
+                .foregroundColor(.gray)
+                .font(.system(size: 16))
+            TextField("Search for artists...", text: $profileViewModel.artistSearchText)
+                .autocapitalization(.none)
+                .disableAutocorrection(true)
+                .font(.system(size: 16, design: .rounded))
+        }
+        .padding(16)
+        .background(Color.gray.opacity(0.06))
+        .cornerRadius(12)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(Color.gray.opacity(0.1), lineWidth: 1)
+        )
+        .padding(.horizontal, 24)
+    }
+    
+    private var addArtistButton: some View {
+        Button(action: {
+            profileViewModel.artistSearchText = " " // Trigger search
+        }) {
+            HStack {
+                Image(systemName: "plus.circle.fill")
+                    .foregroundColor(.blue)
+                Text("Add Artist")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(.blue)
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 12)
+            .background(Color.blue.opacity(0.1))
+            .cornerRadius(8)
+        }
+        .padding(.horizontal, 24)
+    }
+    
+    @ViewBuilder
+    private var searchResults: some View {
+        if profileViewModel.isSearchingArtists {
+            ProgressView()
+                .padding(.leading, 24)
+        } else if !profileViewModel.debouncedArtistResults.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(profileViewModel.debouncedArtistResults, id: \.self) { artist in
+                    let isAlreadyFavorited = profileViewModel.favoriteArtists.contains(artist)
+                    
+                    Button(action: {
+                        if !isAlreadyFavorited {
+                            selectedArtist = IdentifiableString(artist)
+                        }
+                    }) {
+                        HStack {
+                            Image(systemName: "person.fill")
+                                .foregroundColor(.gray)
+                                .frame(width: 40, height: 40)
+                            
+                            Text(artist)
+                                .font(.body)
+                                .foregroundColor(.primary)
+                            Spacer()
+                            
+                            if isAlreadyFavorited {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundColor(.green)
+                            } else {
+                                Image(systemName: "plus.circle.fill")
+                                    .foregroundColor(.blue)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                    .disabled(isAlreadyFavorited)
+                    .opacity(isAlreadyFavorited ? 0.6 : 1.0)
+                }
+            }
+            .padding(.horizontal, 24)
+        }
+    }
+    
+    @ViewBuilder
+    private var favoritesGrid: some View {
+        if profileViewModel.favoriteArtists.isEmpty {
+            VStack(spacing: 8) {
+                Image(systemName: "person.2.fill")
+                    .font(.system(size: 32))
+                    .foregroundColor(.gray.opacity(0.5))
+                Text("No favorite artists yet")
+                    .font(.system(size: 16, weight: .medium, design: .rounded))
+                    .foregroundColor(.gray)
+                Text("Add artists you love to see them here")
+                    .font(.system(size: 14, design: .rounded))
+                    .foregroundColor(.gray.opacity(0.7))
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 32)
+        } else {
+            let displayedArtists = Array(profileViewModel.favoriteArtists.prefix(6))
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 3), spacing: 16) {
+                ForEach(displayedArtists, id: \.self) { artist in
+                    CompactFavoriteArtistCard(
+                        artist: artist,
+                        rating: Binding(
+                            get: { artistRatings[artist] ?? 0 },
+                            set: { newRating in
+                                artistRatings[artist] = newRating
+                                Task {
+                                    await profileViewModel.updateArtistRating(artist, rating: newRating)
+                                }
+                            }
+                        ),
+                        profileViewModel: profileViewModel,
+                        onTap: { selectedArtist = IdentifiableString(artist) },
+                        onDelete: {
+                            artistToDelete = artist
+                            showDeleteConfirmation = true
+                        }
+                    )
+                }
+            }
+            .padding(.horizontal, 24)
         }
     }
     
@@ -1182,6 +1188,56 @@ struct CompactFavoriteAlbumCard: View {
                     .foregroundColor(.gray)
                     .lineLimit(1)
 
+            }
+        }
+    }
+}
+
+struct CompactFavoriteArtistCard: View {
+    let artist: String
+    @Binding var rating: Int
+    let profileViewModel: ProfileViewModel
+    let onTap: () -> Void
+    let onDelete: (() -> Void)?
+    
+    var body: some View {
+        VStack(spacing: 6) {
+            Button(action: onTap) {
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Color(.systemGray5))
+                    .frame(width: 100, height: 100)
+                    .overlay(
+                        Image(systemName: "person.fill")
+                            .font(.title2)
+                            .foregroundColor(.gray)
+                    )
+            }
+            
+            VStack(spacing: 4) {
+                Text(artist)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.black)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                
+                // Rating stars
+                if rating > 0 {
+                    HStack(spacing: 1) {
+                        ForEach(1...5, id: \.self) { star in
+                            Image(systemName: star <= rating ? "star.fill" : "star")
+                                .font(.system(size: 10))
+                                .foregroundColor(star <= rating ? .yellow : .gray.opacity(0.3))
+                        }
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .contextMenu {
+            if let onDelete = onDelete {
+                Button(role: .destructive, action: onDelete) {
+                    Label("Remove from Favorites", systemImage: "heart.slash")
+                }
             }
         }
     }
