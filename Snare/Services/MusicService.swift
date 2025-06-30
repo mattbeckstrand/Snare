@@ -251,6 +251,9 @@ class MusicService {
         let display_order: Int
         let created_at: String
         let item_metadata: String?
+        let title: String?        // ✅ Add title field
+        let artist: String?       // ✅ Add artist field  
+        let album: String?        // ✅ Add album field
         let review: String?
         let rating: Int?
     }
@@ -282,6 +285,9 @@ class MusicService {
             display_order: 0, 
             created_at: Date().iso8601String, 
             item_metadata: metadataJson, 
+            title: song.title,           // ✅ Add title
+            artist: song.artist,         // ✅ Add artist  
+            album: song.album,           // ✅ Add album
             review: nil as String?, 
             rating: nil as Int?
         )
@@ -315,6 +321,9 @@ class MusicService {
             display_order: 0, 
             created_at: Date().iso8601String, 
             item_metadata: metadataJson, 
+            title: album.title,          // ✅ Add title
+            artist: album.artist,        // ✅ Add artist  
+            album: nil,                  // ✅ Add album (nil for album items)
             review: nil as String?, 
             rating: nil as Int?
         )
@@ -328,17 +337,20 @@ class MusicService {
     func addFavoriteArtist(_ artistName: String) async throws {
         let userId = try await client.auth.session.user.id
         let favorite = UserFavoriteInsert(
-            id: UUID().uuidString, 
-            user_id: userId.uuidString, 
-            item_type: "artist", 
-            item_id: artistName, 
-            display_order: 0, 
-            created_at: Date().iso8601String, 
-            item_metadata: nil as String?, 
-            review: nil as String?, 
+            id: UUID().uuidString,
+            user_id: userId.uuidString,
+            item_type: "artist",
+            item_id: artistName,
+            display_order: 0,
+            created_at: Date().iso8601String,
+            item_metadata: nil as String?,
+            title: artistName,        // Artist's name is the title
+            artist: nil,              // N/A for artist favorites
+            album: nil,               // N/A for artist favorites
+            review: nil as String?,
             rating: nil as Int?
         )
-        
+
         try await client.database
             .from("user_favorites")
             .upsert(favorite, onConflict: "user_id,item_type,item_id")

@@ -13,6 +13,7 @@
 		EBE325912DC72A3100784985 /* Realtime in Frameworks */ = {isa = PBXBuildFile; productRef = EBE325902DC72A3100784985 /* Realtime */; };
 		EBE325932DC72A3100784985 /* Storage in Frameworks */ = {isa = PBXBuildFile; productRef = EBE325922DC72A3100784985 /* Storage */; };
 		EBE325952DC72A3100784985 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = EBE325942DC72A3100784985 /* Supabase */; };
+		F1226ABB2E13201C00EF3863 /* Kingfisher in Frameworks */ = {isa = PBXBuildFile; productRef = F1226ABA2E13201C00EF3863 /* Kingfisher */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -76,6 +77,7 @@
 			files = (
 				EBE3258F2DC72A3100784985 /* PostgREST in Frameworks */,
 				EBE3258D2DC72A3100784985 /* Functions in Frameworks */,
+				F1226ABB2E13201C00EF3863 /* Kingfisher in Frameworks */,
 				EBE325952DC72A3100784985 /* Supabase in Frameworks */,
 				EBE3258B2DC72A3100784985 /* Auth in Frameworks */,
 				EBE325932DC72A3100784985 /* Storage in Frameworks */,
@@ -106,6 +108,7 @@
 				EBFE92F42D978F48005AA086 /* Snare */,
 				EBFE93062D978F4A005AA086 /* SnareTests */,
 				EBFE93102D978F4A005AA086 /* SnareUITests */,
+				F1226AB92E13201C00EF3863 /* Frameworks */,
 				EBFE92F32D978F48005AA086 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -118,6 +121,13 @@
 				EBFE930D2D978F4A005AA086 /* SnareUITests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		F1226AB92E13201C00EF3863 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			name = Frameworks;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -146,6 +156,7 @@
 				EBE325902DC72A3100784985 /* Realtime */,
 				EBE325922DC72A3100784985 /* Storage */,
 				EBE325942DC72A3100784985 /* Supabase */,
+				F1226ABA2E13201C00EF3863 /* Kingfisher */,
 			);
 			productName = Snare;
 			productReference = EBFE92F22D978F48005AA086 /* Snare.app */;
@@ -231,6 +242,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				EBE325892DC72A3100784985 /* XCRemoteSwiftPackageReference "supabase-swift" */,
+				F1226AB82E131FBE00EF3863 /* XCRemoteSwiftPackageReference "Kingfisher" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = EBFE92F32D978F48005AA086 /* Products */;
@@ -639,6 +651,14 @@
 				minimumVersion = 2.5.1;
 			};
 		};
+		F1226AB82E131FBE00EF3863 /* XCRemoteSwiftPackageReference "Kingfisher" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/onevcat/Kingfisher.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 8.3.3;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -671,6 +691,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = EBE325892DC72A3100784985 /* XCRemoteSwiftPackageReference "supabase-swift" */;
 			productName = Supabase;
+		};
+		F1226ABA2E13201C00EF3863 /* Kingfisher */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F1226AB82E131FBE00EF3863 /* XCRemoteSwiftPackageReference "Kingfisher" */;
+			productName = Kingfisher;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

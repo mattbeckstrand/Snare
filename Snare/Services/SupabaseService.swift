@@ -538,6 +538,91 @@ class SupabaseService {
             .value
     }
     
+    // SHARE DISCOVERY: Promote a song from routine listening to intentional sharing
+    func promoteToShare(song: Song, shareType: ShareType, message: String?) async throws {
+        print("🔥 [SupabaseService] promoteToShare called for: \(song.title) - \(shareType.rawValue)")
+        
+        guard let session = authService.session else {
+            throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
+        }
+        
+        let userId = session.user.id
+        
+        // First, try to find an existing listening history record for this song by this user
+        let existingHistory: [ListeningHistory] = try await client.database
+            .from("listening_history")
+            .select("*")
+            .eq("user_id", value: userId.uuidString)
+            .eq("song_id", value: song.id.uuidString)
+            .order("timestamp", ascending: false)
+            .limit(1)
+            .execute()
+            .value
+        
+        if let history = existingHistory.first {
+            // Update existing record
+            print("🔄 [SupabaseService] Updating existing history record: \(history.id)")
+            struct UpdateParams: Encodable {
+                let share_type: String
+                let share_message: String?
+                let is_promoted: Bool
+            }
+            
+            let params = UpdateParams(
+                share_type: shareType.rawValue,
+                share_message: message,
+                is_promoted: true
+            )
+            
+            try await client.database
+                .from("listening_history")
+                .update(params)
+                .eq("id", value: history.id.uuidString)
+                .execute()
+            print("✅ [SupabaseService] Updated existing record successfully")
+        } else {
+            // Create new listening history record as an intentional share
+            print("➕ [SupabaseService] Creating new listening history record")
+            struct ShareHistoryInsert: Codable {
+                let id: String
+                let user_id: String
+                let song_id: String
+                let platform_id: String?
+                let timestamp: Date
+                let duration_seconds: Int
+                let imported_at: Date
+                let source: String
+                let external_reference: String
+                let album: String
+                let artist: String
+                let share_type: String
+                let share_message: String?
+                let is_promoted: Bool
+            }
+            
+            let newHistory = ShareHistoryInsert(
+                id: UUID().uuidString,
+                user_id: userId.uuidString,
+                song_id: song.id.uuidString,
+                platform_id: nil,
+                timestamp: Date(),
+                duration_seconds: Int(song.duration),
+                imported_at: Date(),
+                source: "manual_share",
+                external_reference: "share-\(userId.uuidString)-\(song.id.uuidString)-\(Date().timeIntervalSince1970)",
+                album: song.album,
+                artist: song.artist,
+                share_type: shareType.rawValue,
+                share_message: message,
+                is_promoted: false
+            )
+            
+            try await saveListeningHistory(newHistory)
+            print("✅ [SupabaseService] Created new record successfully")
+        }
+        print("🎉 [SupabaseService] promoteToShare completed successfully")
+    }
+    
     // MARK: - Song Operations
     
     func fetchSong(id: UUID) async throws -> Song {
@@ -620,14 +705,19 @@ class SupabaseService {
         
         let userIdStrings = userIds.map { $0.uuidString }
         
-        return try await client.database
+        print("🔍 [SupabaseService] Fetching reviews for \(userIdStrings.count) users")
+        
+        let reviews: [UserFavorite] = try await client.database
             .from("user_favorites")
-            .select("*, profiles!user_id(*)")
+            .select("*, user:profiles!user_id(*)")
             .in("user_id", values: userIdStrings)
             .order("created_at", ascending: false)
             .limit(50)
             .execute()
             .value
+            
+        print("✅ [SupabaseService] Fetched \(reviews.count) review records")
+        return reviews
     }
     
     // MARK: - Genre and Trending

@@ -14,20 +14,7 @@ struct HomeView: View {
     @State private var scrollOffset: CGFloat = 0
     
     private var filteredFollowingActivity: [FeedItem] {
-        if includeMyActivity {
-            return viewModel.followingActivity
-        }
-        guard let currentUserID = viewModel.currentUserID else {
-            return viewModel.followingActivity // Don't filter if no user is logged in
-        }
-        return viewModel.followingActivity.filter { feedItem in
-            switch feedItem {
-            case .listening(let activity):
-                return activity.userId != currentUserID
-            case .review(let review, _):
-                return UUID(uuidString: review.userId) != currentUserID
-            }
-        }
+        return viewModel.followingActivity
     }
     
     var body: some View {
@@ -210,17 +197,11 @@ struct HomeView: View {
     private func followingActivityRow(for activity: FeedItem) -> some View {
         switch activity {
         case .listening(let listeningActivity):
-            if let userProfile = listeningActivity.user, let song = listeningActivity.song {
-                let user = User(from: userProfile)
-                NavigationLink(destination: UserProfileView(userID: UUID(uuidString: user.id) ?? UUID())) {
-                    ActivityRow(user: user, song: song, timestamp: listeningActivity.timestamp)
-                }
-            }
+            // All listening items are now intentional shares
+            PriorityFeedCard(listeningHistory: listeningActivity)
         case .review(let review, let profile):
-            let user = User(from: profile)
-            NavigationLink(destination: UserProfileView(userID: UUID(uuidString: user.id) ?? UUID())) {
-                ReviewActivityRow(user: user, review: review, timestamp: review.createdAt) 
-            }
+            // Use the priority card for reviews
+            PriorityFeedCard(review: review, profile: profile)
         }
     }
     
