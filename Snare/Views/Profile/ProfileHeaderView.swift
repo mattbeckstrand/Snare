@@ -32,7 +32,7 @@ struct ProfileHeaderView: View {
                 .buttonStyle(HeaderActionButtonStyle())
                 
                 Button(action: { activeSheet = .editProfile }) {
-                    Image(systemName: "slider.horizontal.3")
+                    Image(systemName: "gearshape")
                 }
                 .buttonStyle(HeaderActionButtonStyle())
             }
@@ -122,6 +122,38 @@ struct ProfileHeaderView: View {
                 .font(.system(size: 14, weight: .regular, design: .rounded))
                 .foregroundColor(.gray)
                 .lineLimit(3)
+            
+            // Website Links
+            if let websiteLinks = viewModel.user?.website_links, !websiteLinks.isEmpty {
+                HStack(spacing: 8) {
+                    Image(systemName: "link")
+                        .font(.system(size: 12))
+                        .foregroundColor(.gray)
+                    
+                    ForEach(websiteLinks.prefix(2), id: \.self) { website in
+                        let urlString = website.hasPrefix("http") ? website : "https://\(website)"
+                        if let url = URL(string: urlString) {
+                            Link(destination: url) {
+                                Text(website)
+                                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                                    .foregroundColor(.blue)
+                                    .underline()
+                            }
+                        } else {
+                            Text(website)
+                                .font(.system(size: 13, weight: .medium, design: .rounded))
+                                .foregroundColor(.gray)
+                        }
+                    }
+                    
+                    if websiteLinks.count > 2 {
+                        Text("+\(websiteLinks.count - 2) more")
+                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                            .foregroundColor(.gray)
+                    }
+                }
+                .padding(.top, 4)
+            }
         }
         .padding(.horizontal, 20)
     }

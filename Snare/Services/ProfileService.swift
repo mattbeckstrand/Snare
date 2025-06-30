@@ -65,6 +65,7 @@ class ProfileService {
             let display_name: String?
             let bio: String?
             let avatar_url: String?
+            let website_links: [String]?
             let favorite_genre: String?
             let favorite_artist: String?
             let favorite_album: String?
@@ -77,6 +78,7 @@ class ProfileService {
             display_name: profile.displayName,
             bio: profile.bio,
             avatar_url: profile.avatarURL,
+            website_links: profile.website_links,
             favorite_genre: profile.favoriteGenre,
             favorite_artist: profile.favoriteArtist,
             favorite_album: profile.favoriteAlbum,
