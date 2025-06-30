@@ -408,7 +408,7 @@ struct UserRowView: View {
                         self.relationshipStatus = status
                     }
                 } catch {
-                    print("[UserRowView] Error getting relationship status: \(error.localizedDescription)")
+                    // Error handling
                 }
             }
         }
@@ -424,7 +424,7 @@ struct UserRowView: View {
                         try await RelationshipService.shared.unfollow(userId: UUID(uuidString: user.id)!)
                         self.relationshipStatus = .notFollowing
                     } catch {
-                        print("[UserRowView] Error unfollowing user: \(error.localizedDescription)")
+                        // Error handling
                     }
                 }
             }
@@ -437,7 +437,7 @@ struct UserRowView: View {
                         try await RelationshipService.shared.follow(userId: UUID(uuidString: user.id)!)
                         self.relationshipStatus = .pending
                     } catch {
-                        print("[UserRowView] Error following user: \(error.localizedDescription)")
+                        // Error handling
                     }
                 }
             }

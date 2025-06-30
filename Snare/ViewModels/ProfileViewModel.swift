@@ -144,79 +144,52 @@ class ProfileViewModel: ObservableObject {
     }
     
     func fetchListeningHistory() async {
-        print("[Debug] ProfileViewModel: Starting to fetch listening history.")
-        do {
-            if let userId = AuthService.shared.session?.user.id {
-                print("[Debug] ProfileViewModel: Fetching listening history for userId: \(userId)")
-                listeningHistory = try await supabaseService.fetchListeningHistory(userId: userId, limit: 50)
-                print("[Debug] ProfileViewModel: Successfully fetched \(listeningHistory.count) listening history items.")
-                for item in listeningHistory {
-                    print("[Debug] ProfileViewModel: Fetched item: \(item.song?.title ?? "N/A") played at \(item.timestamp)")
-                }
-            } else {
-                print("[Debug] ProfileViewModel: No user ID found. Setting listening history to empty.")
-                listeningHistory = []
-            }
-        } catch {
-            print("[Debug] ProfileViewModel: Failed to fetch listening history: \(error)")
+        guard let userId = user?.id else {
             listeningHistory = []
+            return
+        }
+        
+        do {
+            listeningHistory = try await supabaseService.fetchListeningHistory(userId: UUID(uuidString: userId) ?? UUID(), limit: 20)
+        } catch {
+            // Keep essential error logging only
+            self.error = error
         }
     }
     
     func fetchData() async {
-        print("Debug: fetchData started.")
         isLoading = true
-        error = nil
         
-        do {
-            // Fetch user profile
-            try await fetchUserProfile()
-            print("Debug: fetchUserProfile completed. User is \(user?.display_name ?? "nil")")
-            
-            // Fetch listening history
-            await fetchListeningHistory()
-            
-            // Fetch favorites
-            await fetchFavorites()
-            
-            // Fetch platform connections
-            await fetchPlatformConnections()
-            
-            // Fetch follower info
-            await fetchFollowerInfo()
-            
-        } catch {
-            self.error = error
-        }
+        // Parallel async execution
+        async let userTask = fetchUserProfile()
+        async let favoritesTask = fetchFavorites()
+        
+        try? await userTask
+        try? await favoritesTask
         
         isLoading = false
-        print("Debug: fetchData finished.")
     }
     
     func fetchFollowerInfo() async {
         guard let userId = user?.id else {
-            print("Debug: fetchFollowerInfo returned because user.id is nil.")
             return
         }
-        print("Debug: fetchFollowerInfo for userId: \(userId)")
         
         do {
             guard let userUUID = UUID(uuidString: userId) else {
-                print("Debug: fetchFollowerInfo returned because userId is not a valid UUID.")
                 return
             }
             let followers = try await profileService.getFollowers(userId: userUUID)
             let following = try await profileService.getFollowing(userId: userUUID)
             
             await MainActor.run {
-                print("Debug: Fetched \(followers.count) followers and \(following.count) following.")
                 self.followers = followers
                 self.following = following
                 self.followerCount = followers.count
                 self.followingCount = following.count
             }
         } catch {
-            // For now, fail silently
+            // Keep essential error logging only
             print("Error fetching follower info: \(error.localizedDescription)")
         }
     }

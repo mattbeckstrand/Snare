@@ -4,11 +4,8 @@ struct FavoritesView: View {
     @ObservedObject var profileViewModel: ProfileViewModel
     @Binding var selectedFavoritesTab: ProfileView.FavoritesTab
     @Binding var selectedSong: Song?
-    @Binding var showSongDetail: Bool
     @Binding var selectedAlbum: Album?
-    @Binding var showAlbumDetail: Bool
     @Binding var selectedArtist: IdentifiableString?
-    @Binding var showArtistDetail: Bool
     @Binding var refreshTrigger: Bool
     @Environment(\.scenePhase) private var scenePhase
 
@@ -30,21 +27,18 @@ struct FavoritesView: View {
                     FavoriteSongsSection(
                         profileViewModel: profileViewModel,
                         selectedSong: $selectedSong,
-                        showSongDetail: $showSongDetail,
                         refreshTrigger: $refreshTrigger
                     )
                 case .albums:
                     FavoriteAlbumsSection(
                         profileViewModel: profileViewModel,
                         selectedAlbum: $selectedAlbum,
-                        showAlbumDetail: $showAlbumDetail,
                         refreshTrigger: $refreshTrigger
                     )
                 case .artists:
                     FavoriteArtistsSection(
                         profileViewModel: profileViewModel,
                         selectedArtist: $selectedArtist,
-                        showArtistDetail: $showArtistDetail,
                         refreshTrigger: $refreshTrigger
                     )
                 }
@@ -57,24 +51,6 @@ struct FavoritesView: View {
                 refreshTrigger.toggle()
             }
         }
-        .onChange(of: showSongDetail) { isShowing in
-            if !isShowing {
-                // Refresh when returning from song detail
-                refreshTrigger.toggle()
-            }
-        }
-        .onChange(of: showAlbumDetail) { isShowing in
-            if !isShowing {
-                // Refresh when returning from album detail
-                refreshTrigger.toggle()
-            }
-        }
-        .onChange(of: showArtistDetail) { isShowing in
-            if !isShowing {
-                // Refresh when returning from artist detail
-                refreshTrigger.toggle()
-            }
-        }
     }
 }
 
@@ -82,9 +58,8 @@ struct FavoritesView: View {
 struct FavoriteSongsSection: View {
     @ObservedObject var profileViewModel: ProfileViewModel
     @Binding var selectedSong: Song?
-    @Binding var showSongDetail: Bool
     @Binding var refreshTrigger: Bool
-    @State private var songRatings: [String: Int] = [:]
+    @State private var songRatings: [UUID: Int] = [:]
     @State private var loadingTask: Task<Void, Never>?
     @State private var songToDelete: Song?
     @State private var showDeleteConfirmation = false
@@ -121,7 +96,6 @@ struct FavoriteSongsSection: View {
                         Button(action: { 
                             if !isAlreadyFavorited {
                                 selectedSong = song
-                                showSongDetail = true
                             }
                         }) {
                             HStack {
@@ -173,16 +147,16 @@ struct FavoriteSongsSection: View {
                         FavoriteSongCard(
                             song: song,
                             rating: Binding(
-                                get: { songRatings[song.id.uuidString] ?? 0 },
+                                get: { songRatings[song.id] ?? 0 },
                                 set: { newRating in
-                                    songRatings[song.id.uuidString] = newRating
+                                    songRatings[song.id] = newRating
                                     Task {
                                         await profileViewModel.updateSongRating(song, rating: newRating)
                                     }
                                 }
                             ),
                             profileViewModel: profileViewModel,
-                            onTap: { selectedSong = song; showSongDetail = true },
+                            onTap: { selectedSong = song },
                             onDelete: {
                                 songToDelete = song
                                 showDeleteConfirmation = true
@@ -194,10 +168,16 @@ struct FavoriteSongsSection: View {
             }
         }
         .onAppear {
-            loadSongRatings()
+            if songRatings.isEmpty {
+                Task {
+                    await loadSongRatings()
+                }
+            }
         }
         .onChange(of: profileViewModel.favoriteSongs) { _ in
-            loadSongRatings()
+            Task {
+                await loadSongRatings()
+            }
         }
         .onChange(of: songRatings) { _ in
             // Force view refresh when ratings change
@@ -206,11 +186,15 @@ struct FavoriteSongsSection: View {
         .onChange(of: refreshTrigger) { _ in
             // Refresh ratings when trigger changes
             print("[DEBUG] FavoritesView: Refresh trigger fired for songs")
-            loadSongRatings()
+            Task {
+                await loadSongRatings()
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
             // Refresh ratings when app comes to foreground
-            loadSongRatings()
+            Task {
+                await loadSongRatings()
+            }
         }
         .onDisappear {
             loadingTask?.cancel()
@@ -247,45 +231,27 @@ struct FavoriteSongsSection: View {
         profileViewModel.debouncedSongResults = []
     }
     
-    private func loadSongRatings() {
-        // Cancel any existing loading task
-        loadingTask?.cancel()
+    private func loadSongRatings() async {
+        var ratings: [UUID: Int] = [:]
         
-        loadingTask = Task {
-            var ratings: [String: Int] = [:]
-            
-            print("Loading ratings for \(profileViewModel.favoriteSongs.count) favorite songs")
-            
-            for song in profileViewModel.favoriteSongs {
-                // Check if task was cancelled
-                if Task.isCancelled { return }
-                
-                do {
-                    if let rating = try await profileViewModel.getSongRating(song) {
-                        ratings[song.id.uuidString] = rating
-                        print("Loaded rating \(rating) for song: \(song.title)")
-                    } else {
-                        print("No rating found for song: \(song.title)")
-                    }
-                } catch {
-                    // Handle error silently, continue with other songs
-                    print("Error loading rating for song \(song.title): \(error)")
-                    continue
-                }
+        for song in profileViewModel.favoriteSongs {
+            do {
+                let rating = try await ReviewService.shared.getSongRating(song)
+                ratings[song.id] = rating
+            } catch {
+                // Silent error handling
             }
-            
-            // Only update if task wasn't cancelled
-            if !Task.isCancelled {
-                await MainActor.run {
-                    print("Updating songRatings with \(ratings.count) ratings: \(ratings)")
-                    self.songRatings = ratings
-                }
-            }
+        }
+        
+        await MainActor.run {
+            self.songRatings = ratings
         }
     }
     
     func refreshRatings() {
-        loadSongRatings()
+        Task {
+            await loadSongRatings()
+        }
     }
 }
 
@@ -293,7 +259,6 @@ struct FavoriteSongsSection: View {
 struct FavoriteAlbumsSection: View {
     @ObservedObject var profileViewModel: ProfileViewModel
     @Binding var selectedAlbum: Album?
-    @Binding var showAlbumDetail: Bool
     @Binding var refreshTrigger: Bool
     @State private var albumRatings: [String: Int] = [:]
     @State private var loadingTask: Task<Void, Never>?
@@ -332,7 +297,6 @@ struct FavoriteAlbumsSection: View {
                         Button(action: { 
                             if !isAlreadyFavorited {
                                 selectedAlbum = album
-                                showAlbumDetail = true
                             }
                         }) {
                             HStack {
@@ -401,7 +365,7 @@ struct FavoriteAlbumsSection: View {
                                 }
                             ),
                             profileViewModel: profileViewModel,
-                            onTap: { selectedAlbum = album; showAlbumDetail = true },
+                            onTap: { selectedAlbum = album },
                             onDelete: {
                                 albumToDelete = album
                                 showDeleteConfirmation = true
@@ -512,7 +476,6 @@ struct FavoriteAlbumsSection: View {
 struct FavoriteArtistsSection: View {
     @ObservedObject var profileViewModel: ProfileViewModel
     @Binding var selectedArtist: IdentifiableString?
-    @Binding var showArtistDetail: Bool
     @Binding var refreshTrigger: Bool
     @State private var artistRatings: [String: Int] = [:]
     @State private var loadingTask: Task<Void, Never>?
@@ -551,7 +514,6 @@ struct FavoriteArtistsSection: View {
                         Button(action: { 
                             if !isAlreadyFavorited {
                                 selectedArtist = IdentifiableString(artist)
-                                showArtistDetail = true
                             }
                         }) {
                             HStack {
@@ -603,7 +565,7 @@ struct FavoriteArtistsSection: View {
                                 }
                             ),
                             profileViewModel: profileViewModel,
-                            onTap: { selectedArtist = IdentifiableString(artist); showArtistDetail = true },
+                            onTap: { selectedArtist = IdentifiableString(artist) },
                             onDelete: {
                                 artistToDelete = artist
                                 showDeleteConfirmation = true

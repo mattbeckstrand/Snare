@@ -34,13 +34,35 @@ struct UserProfileView: View {
             } else if let error = viewModel.error {
                 Text(error)
                     .foregroundColor(.red)
+            } else {
+                Text("No data loaded")
+                    .foregroundColor(.gray)
             }
         }
         .padding()
         .navigationTitle("Profile")
         .task {
-            guard let currentUserID = authViewModel.user?.id else { return }
+            print("[UserProfileView] Task started for userID: \(userID)")
+            print("[UserProfileView] AuthViewModel.user: \(authViewModel.user?.id ?? "nil")")
+            
+            // If authViewModel.user is nil but we're authenticated, try refreshing user data
+            if authViewModel.user?.id == nil && authViewModel.isAuthenticated {
+                print("[UserProfileView] User is nil but authenticated - refreshing user data")
+                await authViewModel.refreshUser()
+                print("[UserProfileView] After refresh - AuthViewModel.user: \(authViewModel.user?.id ?? "still nil")")
+            }
+            
+            guard let currentUserID = authViewModel.user?.id else { 
+                print("[UserProfileView] ERROR: authViewModel.user?.id is nil - cannot load data")
+                return 
+            }
+            
+            print("[UserProfileView] Loading data for userID: \(userID), currentUserID: \(currentUserID)")
             await viewModel.loadData(for: userID, currentUserID: currentUserID)
+            print("[UserProfileView] Data loading completed. User: \(viewModel.user?.username ?? "nil")")
+        }
+        .onAppear {
+            print("[UserProfileView] onAppear - AuthViewModel state: isAuthenticated=\(authViewModel.isAuthenticated), authState=\(authViewModel.authState)")
         }
     }
     

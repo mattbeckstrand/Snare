@@ -196,6 +196,7 @@ class ProfileService {
             .from("user_relationships")
             .select("follower:follower_id(*)")
             .eq("following_id", value: userId.uuidString)
+            .eq("status", value: "following")
             .execute()
             .value
         return response.map { $0.follower }
@@ -209,6 +210,7 @@ class ProfileService {
             .from("user_relationships")
             .select("following:following_id(*)")
             .eq("follower_id", value: userId.uuidString)
+            .eq("status", value: "following")
             .execute()
             .value
         return response.map { $0.following }

@@ -10,13 +10,16 @@ struct FollowListView: View {
     }
     
     var body: some View {
-        VStack {
-            List(profiles) { profile in
-                NavigationLink(destination: UserProfileView(userID: UUID(uuidString: profile.id)!)) {
-                    UserRowView(user: profile)
+        NavigationView {
+            VStack {
+                List(profiles) { profile in
+                    NavigationLink(destination: UserProfileView(userID: UUID(uuidString: profile.id) ?? UUID())) {
+                        UserRowView(user: profile)
+                    }
                 }
+                .listStyle(PlainListStyle())
             }
+            .navigationTitle(listType == .followers ? "Followers" : "Following")
         }
-        .navigationTitle(listType == .followers ? "Followers" : "Following")
     }
 } 

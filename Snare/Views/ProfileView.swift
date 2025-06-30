@@ -28,22 +28,19 @@ struct ProfileView: View {
     @EnvironmentObject var musicPlatformAuthViewModel: MusicPlatformAuthViewModel
     @StateObject private var viewModel = ProfileViewModel()
     
+    enum ActiveSheet: Identifiable {
+        case musicHistory, editProfile, followRequests, followers, following
+        case favoriteSongs, favoriteAlbums, favoriteArtists
+        
+        var id: Self { self }
+    }
+    
     // State for showing various sheets
-    @State private var showMusicHistory: Bool = false
-    @State private var showEditProfile: Bool = false
+    @State private var activeSheet: ActiveSheet?
     @State private var selectedFavoritesTab: FavoritesTab = .songs
-    @State private var showFavoriteSongs: Bool = false
-    @State private var showFavoriteAlbums: Bool = false
-    @State private var showFavoriteArtists: Bool = false
     @State private var selectedSong: Song? = nil
-    @State private var showSongDetail: Bool = false
     @State private var selectedAlbum: Album? = nil
-    @State private var showAlbumDetail: Bool = false
     @State private var selectedArtist: IdentifiableString? = nil
-    @State private var showArtistDetail: Bool = false
-    @State private var showFollowRequests: Bool = false
-    @State private var showFollowers: Bool = false
-    @State private var showFollowing: Bool = false
     @State private var refreshTrigger: Bool = false
 
     
@@ -73,7 +70,10 @@ struct ProfileView: View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         // Clean profile header
-                        ProfileHeaderView(viewModel: viewModel, showMusicHistory: $showMusicHistory, showEditProfile: $showEditProfile, showFollowRequests: $showFollowRequests, showFollowers: $showFollowers, showFollowing: $showFollowing)
+                        ProfileHeaderView(
+                            viewModel: viewModel,
+                            activeSheet: $activeSheet
+                        )
                         
                         // Music overview cards
                         musicOverviewSection
@@ -84,11 +84,8 @@ struct ProfileView: View {
                             profileViewModel: viewModel,
                             selectedFavoritesTab: $selectedFavoritesTab,
                             selectedSong: $selectedSong,
-                            showSongDetail: $showSongDetail,
                             selectedAlbum: $selectedAlbum,
-                            showAlbumDetail: $showAlbumDetail,
                             selectedArtist: $selectedArtist,
-                            showArtistDetail: $showArtistDetail,
                             refreshTrigger: $refreshTrigger
                         )
                         .padding(.bottom, 32)
@@ -106,11 +103,27 @@ struct ProfileView: View {
             .navigationBarHidden(true)
         }
         .navigationViewStyle(StackNavigationViewStyle())
-        .sheet(isPresented: $showMusicHistory) {
-            ModernListeningHistoryView()
-        }
-        .sheet(isPresented: $showFavoriteSongs) {
-            FavoriteSongsView(favoriteSongs: $viewModel.favoriteSongs, onSelect: { song in selectedSong = song; showSongDetail = true })
+        .sheet(item: $activeSheet) { sheet in
+            switch sheet {
+            case .musicHistory:
+                ModernListeningHistoryView()
+            case .editProfile:
+                ProfileEditView()
+                    .environmentObject(viewModel)
+                    .environmentObject(authViewModel)
+            case .followRequests:
+                FollowRequestView() // Changed from FollowRequestsView
+            case .followers:
+                FollowListView(profiles: viewModel.followers, listType: .followers)
+            case .following:
+                FollowListView(profiles: viewModel.following, listType: .following)
+            case .favoriteSongs:
+                FavoriteSongsView(favoriteSongs: $viewModel.favoriteSongs, onSelect: { song in selectedSong = song })
+            case .favoriteAlbums:
+                FavoriteAlbumsView(favoriteAlbums: $viewModel.favoriteAlbums, onSelect: { album in selectedAlbum = album })
+            case .favoriteArtists:
+                FavoriteArtistsView(favoriteArtists: $viewModel.favoriteArtists, onSelect: { artist in selectedArtist = IdentifiableString(artist) })
+            }
         }
         .sheet(item: $selectedSong) { song in
             SongDetailView(
@@ -142,7 +155,6 @@ struct ProfileView: View {
             )
             .onDisappear {
                 // Clear search and trigger refresh when song detail sheet is dismissed
-                print("[DEBUG] ProfileView: Song detail sheet dismissed, clearing search and triggering refresh")
                 viewModel.songSearchText = ""
                 viewModel.debouncedSongResults = []
                 Task {
@@ -153,9 +165,6 @@ struct ProfileView: View {
                     }
                 }
             }
-        }
-        .sheet(isPresented: $showFavoriteAlbums) {
-            FavoriteAlbumsView(favoriteAlbums: $viewModel.favoriteAlbums, onSelect: { album in selectedAlbum = album; showAlbumDetail = true })
         }
         .sheet(item: $selectedAlbum) { album in
             AlbumDetailView(
@@ -187,7 +196,6 @@ struct ProfileView: View {
             )
             .onDisappear {
                 // Clear search and trigger refresh when album detail sheet is dismissed
-                print("[DEBUG] ProfileView: Album detail sheet dismissed, clearing search and triggering refresh")
                 viewModel.albumSearchText = ""
                 viewModel.debouncedAlbumResults = []
                 Task {
@@ -198,9 +206,6 @@ struct ProfileView: View {
                     }
                 }
             }
-        }
-        .sheet(isPresented: $showFavoriteArtists) {
-            FavoriteArtistsView(favoriteArtists: $viewModel.favoriteArtists, onSelect: { artist in selectedArtist = IdentifiableString(artist); showArtistDetail = true })
         }
         .sheet(item: $selectedArtist) { identifiable in
             ArtistDetailView(
@@ -232,7 +237,6 @@ struct ProfileView: View {
             )
             .onDisappear {
                 // Clear search and trigger refresh when artist detail sheet is dismissed
-                print("[DEBUG] ProfileView: Artist detail sheet dismissed, clearing search and triggering refresh")
                 viewModel.artistSearchText = ""
                 viewModel.debouncedArtistResults = []
                 Task {
@@ -244,40 +248,37 @@ struct ProfileView: View {
                 }
             }
         }
-        .sheet(isPresented: $showEditProfile) {
-            ProfileEditView()
-                .environmentObject(viewModel)
-                .environmentObject(authViewModel)
-        }
-        .sheet(isPresented: $showFollowRequests) {
-            FollowRequestView()
-        }
-        .sheet(isPresented: $showFollowers) {
-            FollowListView(profiles: viewModel.followers, listType: .followers)
-        }
-        .sheet(isPresented: $showFollowing) {
-            FollowListView(profiles: viewModel.following, listType: .following)
-        }
         .onAppear {
-            print("[Debug] ProfileView: .onAppear triggered.")
             Task {
+                // Fetch user profile first (includes avatar URL)
+                if viewModel.user == nil {
+                    try? await viewModel.fetchUserProfile()
+                }
+                
+                // Fetch follower info after user profile is loaded
+                if viewModel.followerCount == 0 && viewModel.followingCount == 0 {
+                    await viewModel.fetchFollowerInfo()
+                }
+                
                 if viewModel.favoriteSongs.isEmpty &&
                    viewModel.favoriteAlbums.isEmpty &&
                    viewModel.favoriteArtists.isEmpty {
-                    print("[Debug] ProfileView: Fetching favorites.")
                     await viewModel.fetchFavorites()
                 }
                 if viewModel.listeningHistory.isEmpty {
-                    print("[Debug] ProfileView: Fetching listening history.")
                     await viewModel.fetchListeningHistory()
                 }
 
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
-            print("[Debug] ProfileView: App entering foreground, refreshing favorites data.")
             Task {
                 await viewModel.refreshFavoritesData()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .followerCountsChanged)) { _ in
+            Task {
+                await viewModel.fetchFollowerInfo()
             }
         }
     }
@@ -298,28 +299,28 @@ struct ProfileView: View {
                     title: "Songs",
                     count: viewModel.favoriteSongs.count,
                     icon: "music.note",
-                    action: { showFavoriteSongs = true }
+                    action: { activeSheet = .favoriteSongs }
                 )
                 
                 OverviewCard(
                     title: "Albums",
                     count: viewModel.favoriteAlbums.count,
                     icon: "opticaldisc",
-                    action: { showFavoriteAlbums = true }
+                    action: { activeSheet = .favoriteAlbums }
                 )
                 
                 OverviewCard(
                     title: "Artists",
                     count: viewModel.favoriteArtists.count,
                     icon: "person.2",
-                    action: { showFavoriteArtists = true }
+                    action: { activeSheet = .favoriteArtists }
                 )
                 
                 OverviewCard(
                     title: "History",
                     count: viewModel.listeningHistory.count,
                     icon: "clock",
-                    action: { showMusicHistory = true }
+                    action: { activeSheet = .musicHistory }
                 )
             }
             .padding(.horizontal, 20)

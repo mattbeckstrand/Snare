@@ -1,5 +1,9 @@
 import SwiftUI
 
+extension Notification.Name {
+    static let followerCountsChanged = Notification.Name("followerCountsChanged")
+}
+
 @MainActor
 class FollowRequestViewModel: ObservableObject {
     @Published var followRequests: [Profile] = []
@@ -24,6 +28,8 @@ class FollowRequestViewModel: ObservableObject {
         do {
             try await relationshipService.acceptFollowRequest(from: userId)
             followRequests.removeAll { $0.id == user.id }
+            // Notify that follower counts should be refreshed
+            NotificationCenter.default.post(name: .followerCountsChanged, object: nil)
         } catch {
             self.error = "Failed to accept request: \(error.localizedDescription)"
         }
@@ -34,6 +40,8 @@ class FollowRequestViewModel: ObservableObject {
         do {
             try await relationshipService.declineFollowRequest(from: userId)
             followRequests.removeAll { $0.id == user.id }
+            // Notify that follower counts should be refreshed
+            NotificationCenter.default.post(name: .followerCountsChanged, object: nil)
         } catch {
             self.error = "Failed to decline request: \(error.localizedDescription)"
         }
