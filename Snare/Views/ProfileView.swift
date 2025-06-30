@@ -42,6 +42,11 @@ struct ProfileView: View {
     @State private var selectedAlbum: Album? = nil
     @State private var selectedArtist: IdentifiableString? = nil
     @State private var refreshTrigger: Bool = false
+    
+    // Ratings state for the favorite views
+    @State private var songRatings: [UUID: Int] = [:]
+    @State private var albumRatings: [String: Int] = [:]
+    @State private var artistRatings: [String: Int] = [:]
 
     
     enum FavoritesTab: String, CaseIterable {
@@ -84,7 +89,7 @@ struct ProfileView: View {
                             selectedArtist: $selectedArtist,
                             refreshTrigger: $refreshTrigger
                         )
-                        .padding(.top, 32)
+                        .padding(.top, 16)
                         .padding(.bottom, 32)
                     }
                 }
@@ -124,11 +129,41 @@ struct ProfileView: View {
             case .following:
                 FollowListView(profiles: viewModel.following, listType: .following)
             case .favoriteSongs:
-                FavoriteSongsView(favoriteSongs: $viewModel.favoriteSongs, onSelect: { song in selectedSong = song })
+                FavoriteSongsView(
+                    favoriteSongs: $viewModel.favoriteSongs,
+                    ratings: $songRatings,
+                    profileViewModel: viewModel,
+                    onSelect: { song in selectedSong = song },
+                    onDelete: { song in
+                        Task {
+                            await viewModel.removeFavoriteSong(song)
+                        }
+                    }
+                )
             case .favoriteAlbums:
-                FavoriteAlbumsView(favoriteAlbums: $viewModel.favoriteAlbums, onSelect: { album in selectedAlbum = album })
+                FavoriteAlbumsView(
+                    favoriteAlbums: $viewModel.favoriteAlbums,
+                    ratings: $albumRatings,
+                    profileViewModel: viewModel,
+                    onSelect: { album in selectedAlbum = album },
+                    onDelete: { album in
+                        Task {
+                            await viewModel.removeFavoriteAlbum(album)
+                        }
+                    }
+                )
             case .favoriteArtists:
-                FavoriteArtistsView(favoriteArtists: $viewModel.favoriteArtists, onSelect: { artist in selectedArtist = IdentifiableString(artist) })
+                FavoriteArtistsView(
+                    favoriteArtists: $viewModel.favoriteArtists,
+                    ratings: $artistRatings,
+                    profileViewModel: viewModel,
+                    onSelect: { artist in selectedArtist = IdentifiableString(artist) },
+                    onDelete: { artist in
+                        Task {
+                            await viewModel.removeFavoriteArtist(artist)
+                        }
+                    }
+                )
             }
         }
         .sheet(item: $selectedSong) { song in
@@ -273,6 +308,9 @@ struct ProfileView: View {
                     await viewModel.fetchFavorites()
                 }
                 
+                // Load ratings for favorites
+                await loadAllRatings()
+                
                 // Fetch listening history if not already loaded
                 if viewModel.listeningHistory.isEmpty {
                     // Try to sync first, then fetch
@@ -284,6 +322,7 @@ struct ProfileView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
             Task {
                 await viewModel.refreshFavoritesData()
+                await loadAllRatings()
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .followerCountsChanged)) { _ in
@@ -296,6 +335,11 @@ struct ProfileView: View {
                 await viewModel.fetchListeningHistory()
             }
         }
+        .onChange(of: refreshTrigger) { _ in
+            Task {
+                await loadAllRatings()
+            }
+        }
     }
 
 }
@@ -304,6 +348,69 @@ struct ProfileView: View {
 private extension ProfileView {
     var isCurrentUser: Bool {
         return authViewModel.user?.id == viewModel.user?.id
+    }
+    
+    func loadAllRatings() async {
+        await loadSongRatings()
+        await loadAlbumRatings()
+        await loadArtistRatings()
+    }
+    
+    func loadSongRatings() async {
+        var ratings: [UUID: Int] = [:]
+        
+        for song in viewModel.favoriteSongs {
+            do {
+                if let rating = try await viewModel.getSongRating(song) {
+                    ratings[song.id] = rating
+                }
+            } catch {
+                // Handle error silently, continue with other songs
+                continue
+            }
+        }
+        
+        await MainActor.run {
+            self.songRatings = ratings
+        }
+    }
+    
+    func loadAlbumRatings() async {
+        var ratings: [String: Int] = [:]
+        
+        for album in viewModel.favoriteAlbums {
+            do {
+                if let rating = try await viewModel.getAlbumRating(album) {
+                    ratings[album.id.uuidString] = rating
+                }
+            } catch {
+                // Handle error silently, continue with other albums
+                continue
+            }
+        }
+        
+        await MainActor.run {
+            self.albumRatings = ratings
+        }
+    }
+    
+    func loadArtistRatings() async {
+        var ratings: [String: Int] = [:]
+        
+        for artist in viewModel.favoriteArtists {
+            do {
+                if let rating = try await viewModel.getArtistRating(artist) {
+                    ratings[artist] = rating
+                }
+            } catch {
+                // Handle error silently, continue with other artists
+                continue
+            }
+        }
+        
+        await MainActor.run {
+            self.artistRatings = ratings
+        }
     }
     
     func performMusicBrainzSearch(query: String) {
