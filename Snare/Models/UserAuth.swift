@@ -43,5 +43,31 @@ struct ProfileCommentInsert: Encodable {
     let content: String
 }
 
+// Review Comment Models (for commenting on user's reviews)
+struct ReviewComment: Codable, Identifiable {
+    let id: UUID
+    let reviewId: String // This references the UserFavorite.id
+    let authorId: UUID
+    let content: String
+    let createdAt: Date
+    
+    // Optional relationship data
+    var author: Profile?
+
+    enum CodingKeys: String, CodingKey {
+        case id, content
+        case reviewId = "review_id"
+        case authorId = "author_id"
+        case createdAt = "created_at"
+        case author
+    }
+}
+
+struct ReviewCommentInsert: Encodable {
+    let review_id: String
+    let author_id: String
+    let content: String
+}
+
 // If needed for compatibility, add:
 typealias SnareAuthResponse = AuthResponse 

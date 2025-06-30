@@ -33,10 +33,6 @@ class ProfileService {
     }
 
     func fetchUserProfile(userId: String) async throws -> Profile {
-        guard let accessToken = await SpotifyAuthService.shared.getAccessToken() else {
-            throw AuthError.notAuthenticated
-        }
-        
         let response: [Profile] = try await client
             .from("profiles")
             .select()

@@ -8,9 +8,15 @@ class UserProfileViewModel: ObservableObject {
     @Published var following: [Profile] = []
     @Published var isLoading = true
     @Published var error: String?
+    
+    // User's favorites/reviews
+    @Published var favoriteSongs: [UserFavorite] = []
+    @Published var favoriteAlbums: [UserFavorite] = []
+    @Published var favoriteArtists: [UserFavorite] = []
 
     private let profileService = ProfileService.shared
     private let relationshipService = RelationshipService.shared
+    private let musicService = MusicService.shared
 
     func loadData(for userID: UUID, currentUserID: String) async {
         print("[UserProfileViewModel] Starting loadData for userID: \(userID), currentUserID: \(currentUserID)")
@@ -20,19 +26,32 @@ class UserProfileViewModel: ObservableObject {
 
         do {
             print("[UserProfileViewModel] Fetching user profile...")
-            // Fetch user profile, followers, and following in parallel
+            // Convert currentUserID string to UUID for relationship status check
+            guard let currentUserUUID = UUID(uuidString: currentUserID) else {
+                throw NSError(domain: "UserProfileViewModel", code: 400, userInfo: [NSLocalizedDescriptionKey: "Invalid current user ID"])
+            }
+            
+            // Fetch user profile, followers, following, and favorites in parallel
             async let userProfile = profileService.fetchUserProfile(userId: userID.uuidString)
             async let followersList = relationshipService.fetchFollowers(for: userID)
             async let followingList = relationshipService.fetchFollowing(for: userID)
-            async let status = relationshipService.getRelationshipStatus(for: userID)
+            async let status = relationshipService.getRelationshipStatus(for: userID, currentUserId: currentUserUUID)
+            async let favorites = musicService.fetchUserFavorites(for: userID.uuidString)
 
             self.user = try await userProfile
             self.followers = try await followersList
             self.following = try await followingList
             self.relationshipStatus = try await status
+            let userFavorites = try await favorites
+            
+            // Organize favorites by type
+            self.favoriteSongs = userFavorites.filter { $0.itemType == "song" }
+            self.favoriteAlbums = userFavorites.filter { $0.itemType == "album" }
+            self.favoriteArtists = userFavorites.filter { $0.itemType == "artist" }
             
             print("[UserProfileViewModel] Successfully loaded user: \(self.user?.username ?? "nil")")
             print("[UserProfileViewModel] Followers: \(self.followers.count), Following: \(self.following.count)")
+            print("[UserProfileViewModel] Favorites - Songs: \(self.favoriteSongs.count), Albums: \(self.favoriteAlbums.count), Artists: \(self.favoriteArtists.count)")
             print("[UserProfileViewModel] Relationship status: \(self.relationshipStatus)")
             
         } catch let fetchError {

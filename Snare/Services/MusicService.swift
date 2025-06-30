@@ -375,6 +375,18 @@ class MusicService {
     func fetchFavorites(userId: UUID, itemType: String) async throws -> [UserFavorite] {
         return try await client.database.from("user_favorites").select().eq("user_id", value: userId.uuidString).eq("item_type", value: itemType).order("display_order", ascending: true).execute().value
     }
-
+    
+    // MARK: - Public Profile Methods
+    
+    /// Fetch another user's favorites for public viewing (no authentication required)
+    func fetchUserFavorites(for userID: String) async throws -> [UserFavorite] {
+        return try await client.database
+            .from("user_favorites")
+            .select("*, user:profiles(*)")
+            .eq("user_id", value: userID)
+            .order("created_at", ascending: false)
+            .execute()
+            .value
+    }
 
 } 
