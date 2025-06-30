@@ -49,7 +49,7 @@ struct ProfileView: View {
         var icon: String {
             switch self {
             case .songs: return "music.note"
-            case .albums: return "opticaldisc"
+            case .albums: return "square.stack"
             case .artists: return "person.2.fill"
             }
         }
@@ -75,10 +75,6 @@ struct ProfileView: View {
                             activeSheet: $activeSheet
                         )
                         
-                        // Music overview cards
-                        musicOverviewSection
-                            .padding(.vertical, 24)
-                        
                         // Favorites section
                         FavoritesView(
                             profileViewModel: viewModel,
@@ -88,6 +84,7 @@ struct ProfileView: View {
                             selectedArtist: $selectedArtist,
                             refreshTrigger: $refreshTrigger
                         )
+                        .padding(.top, 32)
                         .padding(.bottom, 32)
                     }
                 }
@@ -300,50 +297,7 @@ struct ProfileView: View {
             }
         }
     }
-    
-    // MARK: - Music Overview Section
-    private var musicOverviewSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("Music Overview")
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
-                    .foregroundColor(.black)
-                Spacer()
-            }
-            .padding(.horizontal, 20)
-            
-            HStack(spacing: 16) {
-                OverviewCard(
-                    title: "Songs",
-                    count: viewModel.favoriteSongs.count,
-                    icon: "music.note",
-                    action: { activeSheet = .favoriteSongs }
-                )
-                
-                OverviewCard(
-                    title: "Albums",
-                    count: viewModel.favoriteAlbums.count,
-                    icon: "opticaldisc",
-                    action: { activeSheet = .favoriteAlbums }
-                )
-                
-                OverviewCard(
-                    title: "Artists",
-                    count: viewModel.favoriteArtists.count,
-                    icon: "person.2",
-                    action: { activeSheet = .favoriteArtists }
-                )
-                
-                OverviewCard(
-                    title: "History",
-                    count: viewModel.listeningHistory.count,
-                    icon: "clock",
-                    action: { activeSheet = .musicHistory }
-                )
-            }
-            .padding(.horizontal, 20)
-        }
-    }
+
 }
 
 // MARK: - ProfileView Extension
@@ -460,36 +414,7 @@ private extension ProfileView {
     }
 }
 
-// MARK: - Overview Card
-struct OverviewCard: View {
-    let title: String
-    let count: Int
-    let icon: String
-    let action: () -> Void
-    
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 8) {
-                Image(systemName: icon)
-                    .font(.title2)
-                    .foregroundColor(.blue)
-                
-                Text("\(count)")
-                    .font(.system(size: 18, weight: .bold, design: .rounded))
-                    .foregroundColor(.black)
-                
-                Text(title)
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundColor(.gray)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 16)
-            .background(Color(white: 0.98))
-            .cornerRadius(12)
-        }
-        .buttonStyle(PlainButtonStyle())
-    }
-}
+
 
 // MARK: - Debug Music History View
 struct MusicHistoryDebugView: View {

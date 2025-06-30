@@ -14,7 +14,7 @@ struct ProfileHeaderView: View {
     
     private var topBar: some View {
         HStack {
-            Text(viewModel.user?.displayName ?? "Profile")
+            Text("Profile")
                 .font(.system(size: 28, weight: .bold, design: .rounded))
                 .foregroundColor(.black)
             
@@ -134,7 +134,7 @@ struct ProfileHeaderView: View {
                             .foregroundColor(.gray)
                     }
                 }
-                .padding(.top, 4)
+                .padding(.top, 2)
             }
         }
         .padding(.horizontal, 20)

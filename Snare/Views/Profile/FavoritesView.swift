@@ -11,16 +11,50 @@ struct FavoritesView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Favorites picker
-            Picker("Favorites", selection: $selectedFavoritesTab) {
+            // Favorites header
+            HStack {
+                Text("Favorites")
+                    .font(.system(size: 24, weight: .semibold, design: .rounded))
+                    .foregroundColor(.black)
+                    .tracking(0.5)
+                Spacer()
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 24)
+            
+            // Icon-based favorites navigation
+            HStack(spacing: 12) {
                 ForEach(ProfileView.FavoritesTab.allCases, id: \.self) { tab in
-                    Text(tab.label).tag(tab)
+                    Button(action: { 
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            selectedFavoritesTab = tab
+                        }
+                    }) {
+                        VStack(spacing: 10) {
+                            ZStack {
+                                Circle()
+                                    .fill(selectedFavoritesTab == tab ? Color.black : Color.gray.opacity(0.08))
+                                    .frame(width: 56, height: 56)
+                                
+                                Image(systemName: tab.icon)
+                                    .font(.system(size: 22, weight: .medium))
+                                    .foregroundColor(selectedFavoritesTab == tab ? .white : .gray)
+                            }
+                            
+                            Text(tab.label)
+                                .font(.system(size: 13, weight: .medium, design: .rounded))
+                                .foregroundColor(selectedFavoritesTab == tab ? .black : .gray)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                    }
+                    .buttonStyle(PlainButtonStyle())
                 }
             }
-            .pickerStyle(SegmentedPickerStyle())
             .padding(.horizontal, 20)
+            .padding(.bottom, 16)
             
-            // Content based on picker
+            // Content based on selection
             VStack(alignment: .leading, spacing: 12) {
                 switch selectedFavoritesTab {
                 case .songs:
@@ -43,7 +77,7 @@ struct FavoritesView: View {
                     )
                 }
             }
-            .padding(.top, 20)
+            .padding(.top, 12)
         }
         .onChange(of: scenePhase) { newPhase in
             if newPhase == .active {
@@ -66,22 +100,23 @@ struct FavoriteSongsSection: View {
     
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Favorite Songs")
-                .font(.system(size: 20, weight: .bold, design: .rounded))
-                .foregroundColor(.black)
-                .padding(.horizontal, 20)
-            
             // Search bar
             HStack {
                 Image(systemName: "magnifyingglass")
                     .foregroundColor(.gray)
+                    .font(.system(size: 16))
                 TextField("Search for songs...", text: $profileViewModel.songSearchText)
                     .autocapitalization(.none)
                     .disableAutocorrection(true)
+                    .font(.system(size: 16, design: .rounded))
             }
-            .padding(12)
-            .background(Color(white: 0.97))
-            .cornerRadius(10)
+            .padding(16)
+            .background(Color.gray.opacity(0.06))
+            .cornerRadius(12)
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(Color.gray.opacity(0.1), lineWidth: 1)
+            )
             .padding(.horizontal, 20)
             
             // Search results
@@ -267,22 +302,23 @@ struct FavoriteAlbumsSection: View {
     
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Favorite Albums")
-                .font(.system(size: 20, weight: .bold, design: .rounded))
-                .foregroundColor(.black)
-                .padding(.horizontal, 20)
-            
             // Search bar
             HStack {
                 Image(systemName: "magnifyingglass")
                     .foregroundColor(.gray)
+                    .font(.system(size: 16))
                 TextField("Search for albums...", text: $profileViewModel.albumSearchText)
                     .autocapitalization(.none)
                     .disableAutocorrection(true)
+                    .font(.system(size: 16, design: .rounded))
             }
-            .padding(12)
-            .background(Color(white: 0.97))
-            .cornerRadius(10)
+            .padding(16)
+            .background(Color.gray.opacity(0.06))
+            .cornerRadius(12)
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(Color.gray.opacity(0.1), lineWidth: 1)
+            )
             .padding(.horizontal, 20)
             
             // Search results
@@ -484,22 +520,23 @@ struct FavoriteArtistsSection: View {
     
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Favorite Artists")
-                .font(.system(size: 20, weight: .bold, design: .rounded))
-                .foregroundColor(.black)
-                .padding(.horizontal, 20)
-            
             // Search bar
             HStack {
                 Image(systemName: "magnifyingglass")
                     .foregroundColor(.gray)
+                    .font(.system(size: 16))
                 TextField("Search for artists...", text: $profileViewModel.artistSearchText)
                     .autocapitalization(.none)
                     .disableAutocorrection(true)
+                    .font(.system(size: 16, design: .rounded))
             }
-            .padding(12)
-            .background(Color(white: 0.97))
-            .cornerRadius(10)
+            .padding(16)
+            .background(Color.gray.opacity(0.06))
+            .cornerRadius(12)
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(Color.gray.opacity(0.1), lineWidth: 1)
+            )
             .padding(.horizontal, 20)
             
             // Search results
