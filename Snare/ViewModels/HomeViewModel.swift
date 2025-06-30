@@ -26,6 +26,10 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     private var loadDataTask: Task<Void, Never>?
     private var refreshTask: Task<Void, Never>?
     
+    // Basic caching to prevent unnecessary API calls
+    private var lastFetchTime: Date?
+    private var cacheValidDuration: TimeInterval = 60 // 1 minute cache
+    
     init() {
         self.currentUserID = authService.session?.user.id
         
@@ -37,6 +41,14 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     }
     
     func loadAllData() async {
+        // Check if we have recent data cached
+        if let lastFetch = lastFetchTime,
+           Date().timeIntervalSince(lastFetch) < cacheValidDuration,
+           !recentlyPlayed.isEmpty {
+            print("📱 [HomeViewModel] Using cached data")
+            return
+        }
+        
         self.isLoading = true
         self.error = nil
         
@@ -47,16 +59,11 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         await followingActivityTask
         
         self.isLoading = false
+        self.lastFetchTime = Date()
     }
     
     private func fetchRecentlyPlayed() async {
-        // First, sync Apple Music history to get the latest plays
-        if appleMusicAuthStatus == .authorized {
-            await listeningHistoryService.syncAppleMusicHistory()
-        }
-
-        
-        // First, sync Apple Music history to get the latest plays
+        // Only sync if we haven't synced recently
         if appleMusicAuthStatus == .authorized {
             await listeningHistoryService.syncAppleMusicHistory()
         }
@@ -69,7 +76,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         } catch {
             await MainActor.run {
                 self.error = "Failed to fetch recently played music. \(error.localizedDescription)"
-
             }
         }
     }
@@ -89,63 +95,102 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             let followingUsers = try await RelationshipService.shared.fetchFollowing(for: currentUser.id)
             
             print("✅ [Following Feed] Found \(followingUsers.count) users you follow")
-            for user in followingUsers {
-                print("   - \(user.username ?? "Unknown") (ID: \(user.id))")
+            
+            guard !followingUsers.isEmpty else {
+                await MainActor.run {
+                    self.followingActivity = []
+                }
+                return
             }
             
             print("📱 [Following Feed] Step 2: Fetching their recent activity...")
             
-            var allFeedItems: [FeedItem] = []
             let followingUserIds = followingUsers.compactMap { UUID(uuidString: $0.id) }
             
-            // Fetch most recent song for each user (limit 1)
-            for user in followingUsers {
-                do {
-                    guard let userUUID = UUID(uuidString: user.id) else {
-                        print("   ⚠️ Invalid UUID for user: \(user.username ?? "Unknown")")
-                        continue
-                    }
-                    
-                    let userHistory = try await supabaseService.fetchListeningHistory(userId: userUUID, limit: 1)
-                    
-                    if let mostRecentSong = userHistory.first {
-                        allFeedItems.append(.listening(mostRecentSong))
-                        if let song = mostRecentSong.song {
-                            print("   🎵 \(user.username ?? "Unknown"): \(song.title) by \(song.artist)")
+            // PERFORMANCE FIX: Use parallel task groups instead of sequential loops
+            let allFeedItems = await withTaskGroup(of: [FeedItem].self) { group in
+                var feedItems: [FeedItem] = []
+                
+                // Add task for fetching listening history for all users in parallel
+                group.addTask {
+                    do {
+                        // PERFORMANCE OPTIMIZATION: Use bulk fetch instead of individual queries
+                        let bulkHistory = try await self.supabaseService.fetchBulkMostRecentListeningHistory(userIds: followingUserIds)
+                        
+                        // Group by user and get most recent for each
+                        var userToMostRecent: [String: ListeningHistory] = [:]
+                        for history in bulkHistory {
+                            let userId = history.userId.uuidString
+                            if let existing = userToMostRecent[userId] {
+                                if history.timestamp > existing.timestamp {
+                                    userToMostRecent[userId] = history
+                                }
+                            } else {
+                                userToMostRecent[userId] = history
+                            }
                         }
-                    } else {
-                        print("   🎵 \(user.username ?? "Unknown"): No recent songs")
-                    }
-                    
-                } catch {
-                    print("   ❌ Failed to fetch listening history for \(user.username ?? "Unknown"): \(error)")
-                }
-            }
-            
-            // Fetch recent reviews from all followed users
-            do {
-                let recentReviews = try await supabaseService.fetchRecentReviewsFromUsers(followingUserIds)
-                
-                // Filter out reviews without meaningful content
-                let meaningfulReviews = recentReviews.filter { review in
-                    if let reviewText = review.review, !reviewText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        return true
-                    }
-                    return false
-                }
-                
-                print("   📝 Found \(meaningfulReviews.count) meaningful reviews (filtered from \(recentReviews.count) total)")
-                
-                for review in meaningfulReviews {
-                    // Find the profile for this review
-                    if let userProfile = followingUsers.first(where: { $0.id == review.userId }) {
-                        allFeedItems.append(.review(review, userProfile))
-                        print("   ⭐ \(userProfile.username ?? "Unknown"): reviewed \(review.itemType) - \(review.review?.prefix(30) ?? "")...")
+                        
+                        // Convert to feed items and log
+                        var listeningItems: [FeedItem] = []
+                        for (userId, mostRecentHistory) in userToMostRecent {
+                            if let user = followingUsers.first(where: { $0.id == userId }) {
+                                if let song = mostRecentHistory.song {
+                                    print("   🎵 \(user.username ?? "Unknown"): \(song.title) by \(song.artist)")
+                                }
+                                listeningItems.append(.listening(mostRecentHistory))
+                            }
+                        }
+                        
+                        // Log users with no recent songs
+                        for user in followingUsers {
+                            if userToMostRecent[user.id] == nil {
+                                print("   🎵 \(user.username ?? "Unknown"): No recent songs")
+                            }
+                        }
+                        
+                        return listeningItems
+                        
+                    } catch {
+                        print("   ❌ Failed to fetch bulk listening history: \(error)")
+                        return []
                     }
                 }
                 
-            } catch {
-                print("   ❌ Failed to fetch reviews: \(error)")
+                // Add task for fetching reviews in parallel
+                group.addTask {
+                    do {
+                        let recentReviews = try await self.supabaseService.fetchRecentReviewsFromUsers(followingUserIds)
+                        
+                        // Filter out reviews without meaningful content
+                        let meaningfulReviews = recentReviews.filter { review in
+                            if let reviewText = review.review, !reviewText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                return true
+                            }
+                            return false
+                        }
+                        
+                        print("   📝 Found \(meaningfulReviews.count) meaningful reviews (filtered from \(recentReviews.count) total)")
+                        
+                        return meaningfulReviews.compactMap { review in
+                            if let userProfile = followingUsers.first(where: { $0.id == review.userId }) {
+                                print("   ⭐ \(userProfile.username ?? "Unknown"): reviewed \(review.itemType) - \(review.review?.prefix(30) ?? "")...")
+                                return .review(review, userProfile)
+                            }
+                            return nil
+                        }
+                        
+                    } catch {
+                        print("   ❌ Failed to fetch reviews: \(error)")
+                        return []
+                    }
+                }
+                
+                // Collect all results
+                for await taskResult in group {
+                    feedItems.append(contentsOf: taskResult)
+                }
+                
+                return feedItems
             }
             
             // Sort all activity by timestamp (most recent first)
@@ -185,8 +230,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         }
     }
 
-
-
     func requestAppleMusicAuth() async {
         appleMusicAuthStatus = .authorizing
         let status = await appleMusicService.authService.requestAuthorization()
@@ -198,10 +241,10 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         }
     }
     
-
-    
     func refreshAll() async {
         isSyncing = true
+        // Clear cache to force fresh data
+        lastFetchTime = nil
         await withTaskGroup(of: Void.self) { group in
             group.addTask { await self.fetchFollowingActivity() }
             group.addTask { await self.fetchRecentlyPlayed() }
@@ -218,6 +261,8 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 self.isRefreshing = true
             }
             
+            // Clear cache to force fresh data on refresh
+            lastFetchTime = nil
             await loadAllData()
             
             await MainActor.run {

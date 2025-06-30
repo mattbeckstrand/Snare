@@ -192,8 +192,10 @@ struct HomeView: View {
                         .padding(.horizontal, 20)
                 } else {
                     let activities = filteredFollowingActivity
-                    ForEach(activities) { activity in
-                        followingActivityRow(for: activity)
+                    LazyVStack(spacing: 16) {
+                        ForEach(activities) { activity in
+                            followingActivityRow(for: activity)
+                        }
                     }
                     .padding(.horizontal, 20)
                 }
