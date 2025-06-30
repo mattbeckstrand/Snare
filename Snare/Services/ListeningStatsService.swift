@@ -45,6 +45,7 @@ class ListeningStatsService {
         return rows
     }
     
+    
     // Fetch top albums for a user since a given date
     func getTopAlbums(userId: String, since: Date? = nil, limit: Int = 10) async throws -> [AlbumWithPlays] {
         let url = URL(string: "\(supabaseUrl)/rest/v1/rpc/get_top_albums")!
