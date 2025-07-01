@@ -12,6 +12,10 @@ extension Notification.Name {
 final class ListeningHistoryService {
     static let shared = ListeningHistoryService()
     
+    // Add sync lock to prevent concurrent syncs
+    private var isSyncInProgress = false
+    private let syncLock = NSLock()
+    
     private let client: SupabaseClient
     private let supabaseService = SupabaseService.shared
     private let profileService = ProfileService.shared
@@ -37,14 +41,30 @@ final class ListeningHistoryService {
         }
     }
     
-    // Sync both Spotify and Apple Music history
+    // Sync both Spotify and Apple Music history with concurrency protection
     func syncAllPlatforms() async {
+        // Check if sync is already in progress
+        syncLock.lock()
+        if isSyncInProgress {
+            print("[DEBUG] Sync already in progress, skipping duplicate request")
+            syncLock.unlock()
+            return
+        }
+        isSyncInProgress = true
+        syncLock.unlock()
+        
+        defer {
+            syncLock.lock()
+            isSyncInProgress = false
+            syncLock.unlock()
+        }
+        
         var totalNewPlays = 0
         
         print("[DEBUG] Starting sync for all platforms")
 
-        totalNewPlays += await syncAppleMusicHistory()
-        totalNewPlays += await syncSpotifyHistory()
+        totalNewPlays += await performAppleMusicSync()
+        totalNewPlays += await performSpotifySync()
         
         print("[DEBUG] Completed sync for all platforms. Total new plays: \(totalNewPlays)")
         
@@ -85,6 +105,63 @@ final class ListeningHistoryService {
     
     /// Syncs only Apple Music history if the user is authorized.
     func syncAppleMusicHistory() async -> Int {
+        // Check if any sync is already in progress
+        syncLock.lock()
+        if isSyncInProgress {
+            print("[DEBUG] Sync already in progress, skipping Apple Music sync request")
+            syncLock.unlock()
+            return 0
+        }
+        isSyncInProgress = true
+        syncLock.unlock()
+        
+        defer {
+            syncLock.lock()
+            isSyncInProgress = false
+            syncLock.unlock()
+        }
+        
+        let result = await performAppleMusicSync()
+        
+        // Post notification if any new plays were synced
+        if result > 0 {
+            NotificationCenter.default.post(name: .listeningHistorySynced, object: nil)
+        }
+        
+        return result
+    }
+    
+    /// Syncs only Spotify history if the user is authorized.
+    func syncSpotifyHistory() async -> Int {
+        // Check if any sync is already in progress
+        syncLock.lock()
+        if isSyncInProgress {
+            print("[DEBUG] Sync already in progress, skipping Spotify sync request")
+            syncLock.unlock()
+            return 0
+        }
+        isSyncInProgress = true
+        syncLock.unlock()
+        
+        defer {
+            syncLock.lock()
+            isSyncInProgress = false
+            syncLock.unlock()
+        }
+        
+        let result = await performSpotifySync()
+        
+        // Post notification if any new plays were synced
+        if result > 0 {
+            NotificationCenter.default.post(name: .listeningHistorySynced, object: nil)
+        }
+        
+        return result
+    }
+    
+    // MARK: - Internal Sync Methods (no concurrency protection)
+    
+    private func performAppleMusicSync() async -> Int {
         print("[DEBUG] Starting Apple Music sync")
         guard await AppleMusicAuthService.shared.isAuthorized() else {
             print("[DEBUG] Apple Music not authorized, skipping sync")
@@ -94,7 +171,6 @@ final class ListeningHistoryService {
         do {
             let applePlays = try await syncAppleMusic()
             print("[DEBUG] Apple Music sync completed successfully: \(applePlays) new plays")
-            NotificationCenter.default.post(name: .listeningHistorySynced, object: nil)
             return applePlays
         } catch {
             print("[DEBUG] Apple Music sync failed with error: \(error.localizedDescription)")
@@ -102,15 +178,13 @@ final class ListeningHistoryService {
         }
     }
     
-    /// Syncs only Spotify history if the user is authorized.
-    func syncSpotifyHistory() async -> Int {
+    private func performSpotifySync() async -> Int {
         print("[DEBUG] Starting Spotify sync")
         do {
             if let _ = try await SpotifyAuthService.shared.getTokens() {
                 print("[DEBUG] Spotify tokens available, proceeding with sync")
                 let spotifyPlays = try await syncSpotify()
                 print("[DEBUG] Spotify sync completed successfully: \(spotifyPlays) new plays")
-                NotificationCenter.default.post(name: .listeningHistorySynced, object: nil)
                 return spotifyPlays
             } else {
                 print("[DEBUG] No Spotify tokens available, skipping sync")
