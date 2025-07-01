@@ -150,13 +150,13 @@ struct FriendProfileView: View {
         }
         // Present separate review feeds
         .fullScreenCover(isPresented: $showSongReviews) {
-            SongReviewsFeedView(profileViewModel: nil, startingSong: startingSong)
+            SongReviewsFeedView(profileViewModel: ProfileViewModel.shared, startingSong: startingSong)
         }
         .fullScreenCover(isPresented: $showAlbumReviews) {
-            AlbumReviewsFeedView(profileViewModel: nil, startingAlbum: startingAlbum)
+            AlbumReviewsFeedView(profileViewModel: ProfileViewModel.shared, startingAlbum: startingAlbum)
         }
         .fullScreenCover(isPresented: $showArtistReviews) {
-            ArtistReviewsFeedView(profileViewModel: nil, startingArtist: startingArtist)
+            ArtistReviewsFeedView(profileViewModel: ProfileViewModel.shared, startingArtist: startingArtist)
         }
     }
 }
@@ -230,6 +230,9 @@ struct FriendProfileHeaderView: View {
                             case .pending:
                                 // Could implement cancel follow request here
                                 break
+                            case .isSelf:
+                                // Could navigate to edit profile
+                                break
                             }
                         }
                     }) {
@@ -300,6 +303,8 @@ struct FriendProfileHeaderView: View {
             return "Following"
         case .pending:
             return "Requested"
+        case .isSelf:
+            return "Edit Profile"
         }
     }
     
@@ -311,6 +316,8 @@ struct FriendProfileHeaderView: View {
             return "person.badge.checkmark"
         case .pending:
             return "person.badge.clock"
+        case .isSelf:
+            return "pencil"
         }
     }
     
@@ -318,7 +325,7 @@ struct FriendProfileHeaderView: View {
         switch viewModel.relationshipStatus {
         case .notFollowing:
             return .white
-        case .following, .pending:
+        case .following, .pending, .isSelf:
             return .black
         }
     }
@@ -327,7 +334,7 @@ struct FriendProfileHeaderView: View {
         switch viewModel.relationshipStatus {
         case .notFollowing:
             return .blue
-        case .following, .pending:
+        case .following, .pending, .isSelf:
             return Color(.systemGray6)
         }
     }
@@ -436,9 +443,9 @@ struct FriendProfileSheetManager: View {
     var body: some View {
         switch sheet {
         case .followers:
-            FollowListView(users: viewModel.followers, title: "Followers")
+            FollowListView(profiles: viewModel.followers, listType: .followers)
         case .following:
-            FollowListView(users: viewModel.following, title: "Following")
+            FollowListView(profiles: viewModel.following, listType: .following)
         case .favoriteSongs:
             // Show read-only favorite songs
             Text("Favorite Songs")
