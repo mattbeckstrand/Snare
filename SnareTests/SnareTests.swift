@@ -2,10 +2,11 @@
 //  SnareTests.swift
 //  SnareTests
 //
-//  Created by Jack Cook on 3/28/25.
+//  Created by Matt Beckatrand on 7/1/25.
 //
 
 import Testing
+@testable import Snare
 
 struct SnareTests {
 
