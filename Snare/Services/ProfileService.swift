@@ -283,15 +283,9 @@ class ProfileService {
         let session = try await client.auth.session
         let userId = session.user.id
         
-        struct PrivacySettingsUpdate: Encodable {
-            let privacy_settings: PrivacySettings
-        }
-        
-        let updateData = PrivacySettingsUpdate(privacy_settings: privacySettings)
-        
         _ = try await client.database
             .from("profiles")
-            .update(updateData)
+            .update(["privacy_settings": privacySettings])
             .eq("id", value: userId.uuidString)
             .execute()
     }
