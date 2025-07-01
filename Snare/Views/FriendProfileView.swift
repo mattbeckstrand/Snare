@@ -55,6 +55,10 @@ struct FriendProfileView: View {
                     ProgressView("Loading...")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let user = viewModel.user {
+                    // Determine whether the viewer is allowed to see full profile content
+                    let isPrivate = user.privacy_settings?.is_private_account ?? false
+                    let canViewProfile = !isPrivate || viewModel.relationshipStatus == .following || viewModel.relationshipStatus == .isSelf
+
                     ScrollView {
                         LazyVStack(spacing: 0) {
                             // Profile header (read-only version)
@@ -66,23 +70,42 @@ struct FriendProfileView: View {
                             )
                             .environmentObject(authViewModel)
                             
-                            // Favorites section (read-only version)
-                            FriendFavoritesView(
-                                viewModel: viewModel,
-                                selectedFavoritesTab: $selectedFavoritesTab,
-                                selectedSong: $selectedSong,
-                                selectedAlbum: $selectedAlbum,
-                                selectedArtist: $selectedArtist,
-                                refreshTrigger: $refreshTrigger,
-                                showSongReviews: $showSongReviews,
-                                showAlbumReviews: $showAlbumReviews,
-                                showArtistReviews: $showArtistReviews,
-                                startingSong: $startingSong,
-                                startingAlbum: $startingAlbum,
-                                startingArtist: $startingArtist
-                            )
-                            .padding(.top, 16)
-                            .padding(.bottom, 32)
+                            if canViewProfile {
+                                // Favorites section (read-only version)
+                                FriendFavoritesView(
+                                    viewModel: viewModel,
+                                    selectedFavoritesTab: $selectedFavoritesTab,
+                                    selectedSong: $selectedSong,
+                                    selectedAlbum: $selectedAlbum,
+                                    selectedArtist: $selectedArtist,
+                                    refreshTrigger: $refreshTrigger,
+                                    showSongReviews: $showSongReviews,
+                                    showAlbumReviews: $showAlbumReviews,
+                                    showArtistReviews: $showArtistReviews,
+                                    startingSong: $startingSong,
+                                    startingAlbum: $startingAlbum,
+                                    startingArtist: $startingArtist
+                                )
+                                .padding(.top, 16)
+                                .padding(.bottom, 32)
+                            } else {
+                                Spacer(minLength: 60)
+                                Image(systemName: "lock.fill")
+                                    .font(.system(size: 40, weight: .bold))
+                                    .foregroundColor(.secondary)
+
+                                Text("This Account is Private")
+                                    .font(.title2)
+                                    .fontWeight(.bold)
+                                    .padding(.top, 8)
+
+                                Text("Follow this account to see their favorites and activity.")
+                                    .font(.subheadline)
+                                    .foregroundColor(.secondary)
+                                    .multilineTextAlignment(.center)
+                                    .padding(.horizontal, 40)
+                                Spacer(minLength: 60)
+                            }
                         }
                     }
                     .refreshable {

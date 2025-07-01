@@ -86,7 +86,8 @@ struct PrivacySettingsView: View {
                 Text("Control what information about your music listening is visible to other users.")
             }
             
-            // Messages & Communication Section
+            /*
+            // Messages & Communication Section (temporarily removed)
             Section {
                 Toggle("Allow Messages from Everyone", isOn: $allowMessagesFromEveryone)
                     .onChange(of: allowMessagesFromEveryone) { newValue in
@@ -113,31 +114,10 @@ struct PrivacySettingsView: View {
             } footer: {
                 Text(allowMessagesFromEveryone ? "Anyone can send you messages." : "Only people you follow can send you messages.")
             }
+            */
             
-            // Blocked Users Section
-            Section {
-                NavigationLink(destination: BlockedUsersView()) {
-                    HStack {
-                        Text("Blocked Users")
-                        Spacer()
-                        Text("0") // TODO: Get actual count from database
-                            .foregroundColor(.secondary)
-                    }
-                }
-                
-                NavigationLink(destination: MutedUsersView()) {
-                    HStack {
-                        Text("Muted Users")
-                        Spacer()
-                        Text("0") // TODO: Get actual count from database
-                            .foregroundColor(.secondary)
-                    }
-                }
-            } header: {
-                Text("Blocked & Muted")
-            }
-            
-            // Data & Downloads Section
+            /*
+            // Data & Downloads Section (temporarily removed)
             Section {
                 NavigationLink(destination: DataDownloadView()) {
                     Text("Download Your Data")
@@ -152,6 +132,7 @@ struct PrivacySettingsView: View {
             } footer: {
                 Text("You can request a copy of your data or ask us to delete your account and all associated data.")
             }
+            */
         }
         .navigationTitle("Privacy & Security")
         .navigationBarTitleDisplayMode(.large)
