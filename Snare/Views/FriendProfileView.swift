@@ -13,6 +13,7 @@ struct FriendProfileView: View {
         var id: Self { self }
     }
     
+    
     // State for showing various sheets
     @State private var activeSheet: ActiveSheet?
     @State private var selectedFavoritesTab: FavoritesTab = .songs
