@@ -114,6 +114,7 @@ class AuthViewModel: ObservableObject {
                 let profile = try await profileService.fetchCurrentUserProfileAsync()
                 if profile != nil {
                     await MainActor.run {
+                        self.user = profile  // FIX: Set the user property!
                         self.isLoadingOnboarding = false
                         self.authState = .complete
                     }

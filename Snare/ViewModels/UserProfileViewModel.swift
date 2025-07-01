@@ -28,13 +28,10 @@ class UserProfileViewModel: ObservableObject {
     private let supabaseService = SupabaseService.shared
 
     func loadData(for userID: UUID, currentUserID: String) async {
-        print("[UserProfileViewModel] Starting loadData for userID: \(userID), currentUserID: \(currentUserID)")
-        
         self.isLoading = true
         self.error = nil
 
         do {
-            print("[UserProfileViewModel] Fetching user profile...")
             // Convert currentUserID string to UUID for relationship status check
             guard let currentUserUUID = UUID(uuidString: currentUserID) else {
                 throw NSError(domain: "UserProfileViewModel", code: 400, userInfo: [NSLocalizedDescriptionKey: "Invalid current user ID"])
@@ -58,18 +55,11 @@ class UserProfileViewModel: ObservableObject {
             self.favoriteAlbums = userFavorites.filter { $0.itemType == "album" }
             self.favoriteArtists = userFavorites.filter { $0.itemType == "artist" }
             
-            print("[UserProfileViewModel] Successfully loaded user: \(self.user?.username ?? "nil")")
-            print("[UserProfileViewModel] Followers: \(self.followers.count), Following: \(self.following.count)")
-            print("[UserProfileViewModel] Favorites - Songs: \(self.favoriteSongs.count), Albums: \(self.favoriteAlbums.count), Artists: \(self.favoriteArtists.count)")
-            print("[UserProfileViewModel] Relationship status: \(self.relationshipStatus)")
-            
         } catch let fetchError {
-            print("[UserProfileViewModel] Error loading profile: \(fetchError.localizedDescription)")
             self.error = "Failed to load profile: \(fetchError.localizedDescription)"
         }
 
         self.isLoading = false
-        print("[UserProfileViewModel] loadData completed. isLoading: \(self.isLoading)")
     }
 
     func followUser(targetUserID: UUID) async {
@@ -95,14 +85,11 @@ class UserProfileViewModel: ObservableObject {
     
     func fetchListeningHistory(for userID: UUID) async {
         do {
-            print("[UserProfileViewModel] Fetching listening history for user: \(userID)")
             listeningHistory = try await supabaseService.fetchListeningHistory(userId: userID, limit: 500)
-            print("[UserProfileViewModel] Fetched \(listeningHistory.count) listening history entries")
             
             // Create enhanced display items
             updateDisplayItems()
         } catch {
-            print("Error fetching user's listening history: \(error.localizedDescription)")
             self.error = "Failed to load listening history: \(error.localizedDescription)"
         }
     }
@@ -113,8 +100,6 @@ class UserProfileViewModel: ObservableObject {
         songDisplayItems = createSongDisplayItems(from: filteredHistory)
         albumDisplayItems = createAlbumDisplayItems(from: filteredHistory)
         artistDisplayItems = createArtistDisplayItems(from: filteredHistory)
-        
-        print("[UserProfileViewModel] Updated display items - Songs: \(songDisplayItems.count), Albums: \(albumDisplayItems.count), Artists: \(artistDisplayItems.count)")
     }
     
     private func filterHistoryByTimePeriod(_ history: [ListeningHistory], period: TimePeriod) -> [ListeningHistory] {
