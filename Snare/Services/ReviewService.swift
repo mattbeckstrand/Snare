@@ -425,6 +425,19 @@ class ReviewService {
         let rating = favorites.first?.rating
         return rating
     }
+    
+    // MARK: - Fetch community reviews
+    func fetchReviewsForSong(_ song: Song, limit: Int = 20) async throws -> [UserFavorite] {
+        try await client.database
+            .from("user_favorites")
+            .select("* , profiles(*)")
+            .eq("item_type", value: "song")
+            .eq("item_id", value: song.id.uuidString)
+            .order("created_at", ascending: false)
+            .limit(limit)
+            .execute()
+            .value
+    }
 }
 
 // MARK: - Supporting Data Structures

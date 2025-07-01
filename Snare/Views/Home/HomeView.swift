@@ -14,8 +14,8 @@ struct HomeView: View {
     @State private var showProfileEdit = false
     @State private var scrollOffset: CGFloat = 0
     @State private var selectedProfileId: String? = nil
-    @State private var showSongPreview = false
-    @State private var selectedSong: Song? = nil
+    @State private var selectedSongForPreview: Song? = nil
+    @State private var selectedFeedItem: FeedItem? = nil
     
     private var filteredFollowingActivity: [FeedItem] {
         return viewModel.followingActivity
@@ -79,38 +79,31 @@ struct HomeView: View {
             )
         }
         .navigationViewStyle(StackNavigationViewStyle())
-        .fullScreenCover(isPresented: $showSongPreview) {
-            if let song = selectedSong {
-                SongPreviewModal(
-                    song: song,
-                    isOwner: true,
-                    isPresented: $showSongPreview,
-                    onAddReview: {
-                        // Review modal will be handled within SongPreviewModal
-                    },
-                    onViewDetails: {
-                        // Close preview and navigate to detail view
-                        showSongPreview = false
-                        // You might want to add navigation to SongDetailView here
-                    },
-                    onShare: {
-                        // Handle sharing
-                        showSongPreview = false
-                    },
-                    onAddToFavorites: {
-                        // Handle adding to favorites
-                        Task {
-                            await ProfileViewModel.shared.addFavoriteSong(song)
-                        }
+        .sheet(item: $selectedSongForPreview) { song in
+            SongPreviewModal(
+                song: song,
+                isOwner: true,
+                isPresented: .constant(true),
+                onAddReview: {
+                    // Logic is inside the modal
+                },
+                onViewDetails: {
+                    selectedSongForPreview = nil
+                    // TODO: Handle navigation to full details
+                },
+                onShare: {
+                    selectedSongForPreview = nil
+                },
+                onAddToFavorites: {
+                    Task {
+                        await ProfileViewModel.shared.addFavoriteSong(song)
                     }
-                )
-                .background(Color.clear)
-            }
+                }
+            )
         }
-        .onChange(of: showSongPreview) { newValue in
-            if !newValue {
-                selectedSong = nil
-            }
+        .sheet(item: $selectedFeedItem) { item in
+            PostDetailSheet(feedItem: item)
+                .environmentObject(authViewModel)
         }
     }
     
@@ -203,8 +196,7 @@ struct HomeView: View {
                         HStack(spacing: 16) {
                             ForEach(viewModel.recentlyPlayed) { song in
                                 Button(action: {
-                                    selectedSong = song
-                                    showSongPreview = true
+                                    selectedSongForPreview = song
                                 }) {
                                     SongCardView(song: song)
                                 }
@@ -259,37 +251,31 @@ struct HomeView: View {
     private func followingActivityRow(for activity: FeedItem) -> some View {
         switch activity {
         case .listening(let listeningActivity):
-            if let song = listeningActivity.song, let user = listeningActivity.user {
-                NavigationLink(destination: SongDetailView(
-                    song: song,
-                    isOwner: viewModel.currentUserID == listeningActivity.userId,
-                    onDelete: { /* TODO: Handle deletion from feed? */ },
-                    onUpdate: {
-                        Task {
-                            await viewModel.loadAllData()
-                        }
-                    }
-                )) {
-                    PriorityFeedCard(
-                        listeningHistory: listeningActivity,
-                        onProfileTapped: {
-                            selectedProfileId = user.id
-                        }
-                    )
-                }
-                .buttonStyle(PlainButtonStyle())
-            }
-        case .review(let review, let profile):
-            // Navigate to appropriate detail view based on item type
-            NavigationLink(destination: destinationViewForReview(review: review, profile: profile)) {
+            if let _ = listeningActivity.song, let user = listeningActivity.user {
                 PriorityFeedCard(
-                    review: review,
-                    profile: profile,
+                    listeningHistory: listeningActivity,
                     onProfileTapped: {
-                        selectedProfileId = profile.id
+                        selectedProfileId = user.id
+                    },
+                    onCardTapped: {
+                        selectedFeedItem = activity
                     }
                 )
+                .buttonStyle(PlainButtonStyle())
+            } else {
+                EmptyView()
             }
+        case .review(let review, let profile):
+            PriorityFeedCard(
+                review: review,
+                profile: profile,
+                onProfileTapped: {
+                    selectedProfileId = profile.id
+                },
+                onCardTapped: {
+                    selectedFeedItem = activity
+                }
+            )
             .buttonStyle(PlainButtonStyle())
         }
     }

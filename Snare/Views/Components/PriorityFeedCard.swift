@@ -6,6 +6,7 @@ struct PriorityFeedCard: View {
     let userFavorite: UserFavorite?
     let profile: Profile
     let onProfileTapped: (() -> Void)?
+    let onCardTapped: (() -> Void)?
     
     // Extracted properties for easier access
     private var songTitle: String
@@ -17,10 +18,11 @@ struct PriorityFeedCard: View {
     private var rating: Int?
     private var timestamp: Date
     
-    init(listeningHistory: ListeningHistory, onProfileTapped: (() -> Void)? = nil) {
+    init(listeningHistory: ListeningHistory, onProfileTapped: (() -> Void)? = nil, onCardTapped: (() -> Void)? = nil) {
         self.listeningHistory = listeningHistory
         self.userFavorite = nil
         self.onProfileTapped = onProfileTapped
+        self.onCardTapped = onCardTapped
         
         guard let user = listeningHistory.user, let song = listeningHistory.song else {
             // This should not happen if data is fetched correctly
@@ -43,11 +45,12 @@ struct PriorityFeedCard: View {
         self.timestamp = listeningHistory.timestamp
     }
     
-    init(review: UserFavorite, profile: Profile, onProfileTapped: (() -> Void)? = nil) {
+    init(review: UserFavorite, profile: Profile, onProfileTapped: (() -> Void)? = nil, onCardTapped: (() -> Void)? = nil) {
         self.listeningHistory = nil
         self.userFavorite = review
         self.profile = profile
         self.onProfileTapped = onProfileTapped
+        self.onCardTapped = onCardTapped
         
         self.songTitle = review.title ?? "Unknown"
         self.artistName = review.artist ?? "Unknown"
@@ -84,6 +87,10 @@ struct PriorityFeedCard: View {
                 .stroke(Color(.systemGray5), lineWidth: 1)
         )
         .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 4)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            onCardTapped?()
+        }
     }
     
     private var headerView: some View {
