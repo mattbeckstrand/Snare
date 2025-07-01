@@ -54,6 +54,12 @@ class AuthService {
         self.session = nil
     }
 
+    func updatePassword(newPassword: String) async throws {
+        // Supabase requires the user to be authenticated. This will update the current user password.
+        let attributes = UserAttributes(password: newPassword)
+        _ = try await client.auth.update(user: attributes)
+    }
+
     // MARK: - Session Management
     
     private func restoreSession() async {

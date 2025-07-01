@@ -30,14 +30,12 @@ struct PrivacySettingsView: View {
                         }
                     }
                 
-                if !isPrivateAccount {
-                    Toggle("Show in Discovery", isOn: $showInDiscovery)
-                        .onChange(of: showInDiscovery) { newValue in
-                            if hasLoaded {
-                                savePrivacySettings()
-                            }
+                Toggle("Show in Discovery", isOn: $showInDiscovery)
+                    .onChange(of: showInDiscovery) { newValue in
+                        if hasLoaded {
+                            savePrivacySettings()
                         }
-                }
+                    }
                 
                 Toggle("Allow Follow Requests", isOn: $allowFollowRequests)
                     .onChange(of: allowFollowRequests) { newValue in
@@ -48,7 +46,7 @@ struct PrivacySettingsView: View {
             } header: {
                 Text("Account Privacy")
             } footer: {
-                Text(isPrivateAccount ? "When your account is private, only followers can see your activity and music." : "Your profile and activity are visible to all users.")
+                Text(isPrivateAccount ? "When your account is private, only followers can see your activity and music. You will still appear in discovery searches unless you disable \"Show in Discovery\"." : "Your profile and activity are visible to all users. Toggle \"Show in Discovery\" off to hide from search results.")
             }
             
             // Activity Visibility Section

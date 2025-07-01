@@ -36,50 +36,48 @@ class UserProfileViewModel: ObservableObject {
             guard let currentUserUUID = UUID(uuidString: currentUserID) else {
                 throw NSError(domain: "UserProfileViewModel", code: 400, userInfo: [NSLocalizedDescriptionKey: "Invalid current user ID"])
             }
-            
-            // Fetch user profile, followers, following, and favorites in parallel
-            async let userProfile = profileService.fetchUserProfile(userId: userID.uuidString)
-            async let followersList = relationshipService.fetchFollowers(for: userID)
-            async let followingList = relationshipService.fetchFollowing(for: userID)
-            async let status = relationshipService.getRelationshipStatus(for: userID, currentUserId: currentUserUUID)
-            async let favorites = musicService.fetchUserFavorites(for: userID.uuidString)
 
-            self.user = try await userProfile
-            self.followers = try await followersList
-            self.following = try await followingList
-            self.relationshipStatus = try await status
-            let userFavorites = try await favorites
-            
-            // Check if the profile can be viewed
-            let isPrivate = self.user?.privacy_settings?.is_private_account ?? false
-            let canViewProfile = !isPrivate || self.relationshipStatus == .following || self.relationshipStatus == .isSelf
-            
+            // Phase 1 – minimal data needed to calculate privacy / relationship
+            async let userProfileTask = profileService.fetchUserProfile(userId: userID.uuidString)
+            async let relationshipStatusTask = relationshipService.getRelationshipStatus(for: userID, currentUserId: currentUserUUID)
+
+            let profile = try await userProfileTask
+            let status = try await relationshipStatusTask
+
+            // Update published properties from phase 1
+            self.user = profile
+            self.relationshipStatus = status
+
+            // Determine if viewer can see full content
+            let isPrivate = profile.privacy_settings?.is_private_account ?? false
+            let canViewProfile = !isPrivate || status == .following || status == .isSelf
+
+            // Phase 2 – data that is always safe to expose (followers / following counts)
+            async let followersListTask = relationshipService.fetchFollowers(for: userID)
+            async let followingListTask = relationshipService.fetchFollowing(for: userID)
+
+            self.followers = try await followersListTask
+            self.following = try await followingListTask
+
+            // Phase 3 – heavy / private data fetched only if viewer is allowed
             if canViewProfile {
+                async let favoritesTask = musicService.fetchUserFavorites(for: userID.uuidString)
+                let userFavorites = try await favoritesTask
+
                 // Only show favorites if allowed by privacy settings
-                if self.user?.privacy_settings?.show_favorites ?? true {
+                if profile.privacy_settings?.show_favorites ?? true {
                     self.favoriteSongs = userFavorites.filter { $0.itemType == "song" }
                     self.favoriteAlbums = userFavorites.filter { $0.itemType == "album" }
                     self.favoriteArtists = userFavorites.filter { $0.itemType == "artist" }
-                } else {
-                    self.favoriteSongs = []
-                    self.favoriteAlbums = []
-                    self.favoriteArtists = []
                 }
-                
+
                 // Respect privacy settings for listening history
-                if let privacy = self.user?.privacy_settings,
+                if let privacy = profile.privacy_settings,
                    (privacy.share_listening_stats ?? true) && (privacy.show_listening_activity ?? true) {
                     await fetchListeningHistory(for: userID)
-                } else {
-                    self.listeningHistory = []
-                    self.songDisplayItems = []
-                    self.albumDisplayItems = []
-                    self.artistDisplayItems = []
                 }
             } else {
-                // Clear all sensitive data for private profiles
-                self.followers = []
-                self.following = []
+                // Ensure sensitive collections are empty
                 self.favoriteSongs = []
                 self.favoriteAlbums = []
                 self.favoriteArtists = []
@@ -88,7 +86,6 @@ class UserProfileViewModel: ObservableObject {
                 self.albumDisplayItems = []
                 self.artistDisplayItems = []
             }
-            
         } catch let fetchError {
             self.error = "Failed to load profile: \(fetchError.localizedDescription)"
         }

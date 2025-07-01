@@ -2,49 +2,38 @@ import SwiftUI
 
 // MARK: - Account Management
 struct AccountManagementView: View {
+    @EnvironmentObject var authViewModel: AuthViewModel
+    
     var body: some View {
         List {
             Section("Email & Password") {
+                // Email row (read-only for now)
                 HStack {
                     Text("Email")
                     Spacer()
-                    Text("user@example.com")
-                        .foregroundColor(.secondary)
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
+                    Text(AuthService.shared.session?.user.email ?? "Unknown")
                         .foregroundColor(.secondary)
                 }
                 
-                HStack {
-                    Text("Password")
-                    Spacer()
-                    Text("••••••••")
-                        .foregroundColor(.secondary)
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                // Navigate to change password
+                NavigationLink(destination: ChangePasswordView()) {
+                    HStack {
+                        Text("Password")
+                        Spacer()
+                        Text("Change")
+                            .foregroundColor(.secondary)
+                    }
                 }
             }
             
-            Section("Account Security") {
-                HStack {
-                    Text("Two-Factor Authentication")
-                    Spacer()
-                    Text("Off")
-                        .foregroundColor(.red)
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-                
-                HStack {
+            // Additional account-related actions can go here in the future
+            /* Example template
+            Section("Account Activity") {
+                NavigationLink(destination: LoginActivityView()) {
                     Text("Login Activity")
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
                 }
             }
+            */
         }
         .navigationTitle("Account Management")
         .navigationBarTitleDisplayMode(.large)
