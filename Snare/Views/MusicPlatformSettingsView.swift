@@ -5,11 +5,7 @@ struct MusicPlatformSettingsView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     @State private var showingMusicPlatformConnect = false
     @State private var newConnectionAdded = false
-    @State private var autoSyncEnabled = true
-    @State private var syncFrequency = "Daily"
     @State private var includePrivateListening = false
-    
-    let syncFrequencyOptions = ["Real-time", "Hourly", "Daily", "Weekly", "Manual"]
     
     var body: some View {
         List {
@@ -38,25 +34,18 @@ struct MusicPlatformSettingsView: View {
                 Text("Connected Platforms")
             }
             
-            // Sync Settings Section
+            // Sync Settings Section – auto sync is always on
             Section {
-                Toggle("Auto Sync", isOn: $autoSyncEnabled)
-                
-                if autoSyncEnabled {
-                    HStack {
-                        Text("Sync Frequency")
-                        Spacer()
-                        Picker("Sync Frequency", selection: $syncFrequency) {
-                            ForEach(syncFrequencyOptions, id: \.self) { option in
-                                Text(option).tag(option)
-                            }
-                        }
-                        .pickerStyle(MenuPickerStyle())
-                    }
+                HStack {
+                    Text("Auto Sync")
+                    Spacer()
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundColor(.green)
                 }
-                
+                .accessibilityLabel("Auto Sync is On")
+
                 Toggle("Include Private Listening", isOn: $includePrivateListening)
-                
+
                 Button("Sync Now") {
                     Task {
                         await ListeningHistoryService.shared.syncAllPlatforms()
@@ -66,7 +55,7 @@ struct MusicPlatformSettingsView: View {
             } header: {
                 Text("Sync Settings")
             } footer: {
-                Text("Auto sync will automatically update your listening history. Private listening sessions will be excluded unless enabled above.")
+                Text("Your listening history will be synced automatically in the background. Private listening sessions will be excluded unless enabled above.")
             }
             
             // Data Management Section
@@ -84,11 +73,6 @@ struct MusicPlatformSettingsView: View {
                     Text("2 hours ago") // TODO: Get actual last sync time
                         .foregroundColor(.secondary)
                 }
-                
-                Button("Clear Listening History") {
-                    // TODO: Implement clear history
-                }
-                .foregroundColor(.red)
             } header: {
                 Text("Data")
             }
@@ -186,19 +170,35 @@ struct PlatformConnectionRow: View {
         }
     }
     
+    // Derive platform display properties from connection data
+    private var apiIdentifier: String {
+        connection.platform?.apiIdentifier.lowercased() ?? ""
+    }
+
     private var platformName: String {
-        // TODO: Map platform ID to name
-        return "Spotify" // Placeholder
+        connection.platform?.name ?? "Unknown Platform"
     }
-    
+
     private var platformIcon: String {
-        // TODO: Map platform ID to icon
-        return "music.note"
+        switch apiIdentifier {
+        case "spotify":
+            return "music.note"
+        case "apple_music":
+            return "applelogo"
+        default:
+            return "music.note"
+        }
     }
-    
+
     private var platformColor: Color {
-        // TODO: Map platform ID to color
-        return .green
+        switch apiIdentifier {
+        case "spotify":
+            return Color.green
+        case "apple_music":
+            return Color.red
+        default:
+            return Color.blue
+        }
     }
     
     private func disconnectPlatform() async {
