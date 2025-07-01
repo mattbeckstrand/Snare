@@ -342,7 +342,7 @@ class AuthViewModel: ObservableObject {
                 
                 // Create mock platform connection
                 let mockConnection = PlatformConnection(
-                    id: UUID(),
+                    id: Foundation.UUID(),
                     userId: userId,
                     platformId: platform.id,
                     accessToken: "mock-access-token",
@@ -389,7 +389,7 @@ class AuthViewModel: ObservableObject {
         Task {
             do {
                 // Fetch the latest profile before updating
-                let userId = authService.session?.user.id ?? UUID()
+                let userId = authService.session?.user.id ?? Foundation.UUID()
                 let profile = try await profileService.fetchUserProfile(userId: userId.uuidString)
                 
                 await MainActor.run {

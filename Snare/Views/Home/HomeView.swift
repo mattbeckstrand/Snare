@@ -7,11 +7,15 @@ import UIKit
 
 struct HomeView: View {
     @StateObject private var viewModel = HomeViewModel()
+    @EnvironmentObject var authViewModel: AuthViewModel
     @State private var showMyActivitySheet = false
     @State private var includeMyActivity = true
     @State private var showingAuthAlert = false
     @State private var showProfileEdit = false
     @State private var scrollOffset: CGFloat = 0
+    @State private var selectedProfileId: String? = nil
+    @State private var showSongPreview = false
+    @State private var selectedSong: Song? = nil
     
     private var filteredFollowingActivity: [FeedItem] {
         return viewModel.followingActivity
@@ -52,8 +56,62 @@ struct HomeView: View {
                     await viewModel.refresh()
                 }
             }
+            // Hidden NavigationLink for programmatic profile navigation
+            .background(
+                NavigationLink(
+                    destination: Group {
+                        if let profileId = selectedProfileId,
+                           let uuid = UUID(uuidString: profileId) {
+                            UserProfileView(userID: uuid)
+                                .environmentObject(authViewModel)
+                        } else {
+                            EmptyView()
+                        }
+                    },
+                    isActive: Binding(
+                        get: { selectedProfileId != nil },
+                        set: { if !$0 { selectedProfileId = nil } }
+                    )
+                ) {
+                    EmptyView()
+                }
+                .hidden()
+            )
         }
         .navigationViewStyle(StackNavigationViewStyle())
+        .fullScreenCover(isPresented: $showSongPreview) {
+            if let song = selectedSong {
+                SongPreviewModal(
+                    song: song,
+                    isOwner: true,
+                    isPresented: $showSongPreview,
+                    onAddReview: {
+                        // Review modal will be handled within SongPreviewModal
+                    },
+                    onViewDetails: {
+                        // Close preview and navigate to detail view
+                        showSongPreview = false
+                        // You might want to add navigation to SongDetailView here
+                    },
+                    onShare: {
+                        // Handle sharing
+                        showSongPreview = false
+                    },
+                    onAddToFavorites: {
+                        // Handle adding to favorites
+                        Task {
+                            await ProfileViewModel.shared.addFavoriteSong(song)
+                        }
+                    }
+                )
+                .background(Color.clear)
+            }
+        }
+        .onChange(of: showSongPreview) { newValue in
+            if !newValue {
+                selectedSong = nil
+            }
+        }
     }
     
     private var headerSection: some View {
@@ -144,18 +202,13 @@ struct HomeView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 16) {
                             ForEach(viewModel.recentlyPlayed) { song in
-                                NavigationLink(destination: SongDetailView(
-                                    song: song,
-                                    isOwner: true,
-                                    onDelete: {},
-                                    onUpdate: {
-                                        Task {
-                                            await viewModel.loadAllData()
-                                        }
-                                    }
-                                )) {
+                                Button(action: {
+                                    selectedSong = song
+                                    showSongPreview = true
+                                }) {
                                     SongCardView(song: song)
                                 }
+                                .buttonStyle(PlainButtonStyle())
                             }
                         }
                         .padding(.horizontal, 20)
@@ -206,7 +259,7 @@ struct HomeView: View {
     private func followingActivityRow(for activity: FeedItem) -> some View {
         switch activity {
         case .listening(let listeningActivity):
-            if let song = listeningActivity.song {
+            if let song = listeningActivity.song, let user = listeningActivity.user {
                 NavigationLink(destination: SongDetailView(
                     song: song,
                     isOwner: viewModel.currentUserID == listeningActivity.userId,
@@ -217,14 +270,122 @@ struct HomeView: View {
                         }
                     }
                 )) {
-                    PriorityFeedCard(listeningHistory: listeningActivity)
+                    PriorityFeedCard(
+                        listeningHistory: listeningActivity,
+                        onProfileTapped: {
+                            selectedProfileId = user.id
+                        }
+                    )
                 }
                 .buttonStyle(PlainButtonStyle())
             }
         case .review(let review, let profile):
-            // TODO: Need a way to get a full Song object from a review to make it tappable.
-            // For now, it remains non-interactive.
-            PriorityFeedCard(review: review, profile: profile)
+            // Navigate to appropriate detail view based on item type
+            NavigationLink(destination: destinationViewForReview(review: review, profile: profile)) {
+                PriorityFeedCard(
+                    review: review,
+                    profile: profile,
+                    onProfileTapped: {
+                        selectedProfileId = profile.id
+                    }
+                )
+            }
+            .buttonStyle(PlainButtonStyle())
+        }
+    }
+    
+    @ViewBuilder
+    private func destinationViewForReview(review: UserFavorite, profile: Profile) -> some View {
+        let isOwner = viewModel.currentUserID?.uuidString == review.userId
+        
+        switch review.itemType {
+        case "song":
+            if isOwner {
+                // User's own review - show editable version
+                if let song = review.toSong() {
+                    SongDetailView(
+                        song: song,
+                        isOwner: true,
+                        onDelete: { /* Handle deletion */ },
+                        onUpdate: {
+                            Task {
+                                await viewModel.loadAllData()
+                            }
+                        }
+                    )
+                } else {
+                    // Fallback for invalid song data
+                    Text("Unable to load song details")
+                }
+            } else {
+                // Other user's review - show read-only version with comments
+                if let song = review.toSong() {
+                    OtherUserSongDetailView(
+                        song: song,
+                        userFavorite: review,
+                        onDone: { /* No action needed in navigation context */ }
+                    )
+                } else {
+                    Text("Unable to load song details")
+                }
+            }
+        case "album":
+            if isOwner {
+                if let album = review.toAlbum() {
+                    AlbumDetailView(
+                        album: album,
+                        isOwner: true,
+                        onDelete: { /* Handle deletion */ },
+                        onUpdate: {
+                            Task {
+                                await viewModel.loadAllData()
+                            }
+                        }
+                    )
+                } else {
+                    Text("Unable to load album details")
+                }
+            } else {
+                if let album = review.toAlbum() {
+                    OtherUserAlbumDetailView(
+                        album: album,
+                        userFavorite: review,
+                        onDone: { /* No action needed */ }
+                    )
+                } else {
+                    Text("Unable to load album details")
+                }
+            }
+        case "artist":
+            if isOwner {
+                if let artistName = review.artist {
+                    ArtistDetailView(
+                        artist: artistName,
+                        isOwner: true,
+                        onDelete: { /* Handle deletion */ },
+                        onUpdate: {
+                            Task {
+                                await viewModel.loadAllData()
+                            }
+                        }
+                    )
+                } else {
+                    Text("Unable to load artist details")
+                }
+            } else {
+                if let artistName = review.artist {
+                    OtherUserArtistDetailView(
+                        artist: artistName,
+                        userFavorite: review,
+                        onDone: { /* No action needed */ }
+                    )
+                } else {
+                    Text("Unable to load artist details")
+                }
+            }
+        default:
+            // Fallback for unknown item types
+            Text("Unknown content type")
         }
     }
     

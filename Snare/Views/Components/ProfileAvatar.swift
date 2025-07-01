@@ -5,6 +5,7 @@ struct ProfileAvatar: View {
     let size: CGFloat
     let borderWidth: CGFloat
     let borderColor: Color
+    @State private var imageLoadFailed = false
     
     init(
         avatarUrl: String?, 
@@ -16,21 +17,51 @@ struct ProfileAvatar: View {
         self.size = size
         self.borderWidth = borderWidth
         self.borderColor = borderColor
+        
+        if let url = avatarUrl {
+            print("🎭 ProfileAvatar created for URL: \(url)")
+        }
     }
     
     var body: some View {
-        CachedAsyncImage(urlString: avatarUrl) { image in
-            image
-                .resizable()
-                .aspectRatio(contentMode: .fill)
-                .frame(width: size, height: size)
-                .clipShape(Circle())
-                .overlay(
-                    Circle()
-                        .stroke(borderColor, lineWidth: borderWidth)
-                )
-        } placeholder: {
-            avatarPlaceholder
+        Group {
+            if let avatarUrl = avatarUrl, !avatarUrl.isEmpty, !imageLoadFailed {
+                CachedAsyncImage(urlString: avatarUrl) { image in
+                    image
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: size, height: size)
+                        .clipShape(Circle())
+                        .overlay(
+                            Circle()
+                                .stroke(borderColor, lineWidth: borderWidth)
+                        )
+                } placeholder: {
+                    ZStack {
+                        Circle()
+                            .fill(Color(.systemGray6))
+                            .frame(width: size, height: size)
+                        
+                        // Show a subtle loading indicator
+                        ProgressView()
+                            .scaleEffect(0.6)
+                            .progressViewStyle(CircularProgressViewStyle(tint: .gray))
+                    }
+                    .overlay(
+                        Circle()
+                            .stroke(borderColor, lineWidth: borderWidth)
+                    )
+                }
+            } else {
+                avatarPlaceholder
+            }
+        }
+        .onChange(of: avatarUrl) { newUrl in
+            // Reset failed state when URL changes
+            imageLoadFailed = false
+            if let url = newUrl {
+                print("🔄 ProfileAvatar URL changed to: \(url)")
+            }
         }
     }
     

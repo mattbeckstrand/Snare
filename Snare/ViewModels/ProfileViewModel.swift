@@ -55,6 +55,8 @@ enum ContentType: String, CaseIterable {
 
 @MainActor
 class ProfileViewModel: ObservableObject {
+    static let shared = ProfileViewModel()
+    
     @Published var user: Profile?
     @Published var userActivities: [ListeningHistory]?
     @Published var platformConnections: [PlatformConnection] = []
@@ -102,10 +104,16 @@ class ProfileViewModel: ObservableObject {
     private var albumSearchTask: Task<Void, Never>?
     private var artistSearchTask: Task<Void, Never>?
     
-    init(supabaseService: SupabaseService = SupabaseService.shared, profileService: ProfileService = ProfileService.shared, musicService: MusicService = MusicService.shared) {
-        self.supabaseService = supabaseService
-        self.profileService = profileService
-        self.musicService = musicService
+    // Track if data has been loaded to avoid unnecessary re-fetching
+    private var hasLoadedProfile = false
+    private var hasLoadedFavorites = false
+    private var hasLoadedFollowerInfo = false
+    
+    private init() {
+        self.supabaseService = SupabaseService.shared
+        self.profileService = ProfileService.shared
+        self.musicService = MusicService.shared
+        print("🎯 ProfileViewModel.shared initialized")
         $songSearchText
             .debounce(for: .milliseconds(350), scheduler: RunLoop.main)
             .removeDuplicates()
@@ -131,6 +139,12 @@ class ProfileViewModel: ObservableObject {
             let profile = try await profileService.fetchCurrentUserProfileAsync()
             await MainActor.run {
                 self.user = profile
+                
+                // Preload the avatar image if available
+                if let avatarUrl = profile.avatarURL, !avatarUrl.isEmpty {
+                    print("🚀 Preloading avatar for user: \(profile.displayName ?? "Unknown")")
+                    ImageCacheService.shared.preloadImage(urlString: avatarUrl)
+                }
             }
         } catch {
             // Re-throw the error to be handled by the caller
@@ -183,23 +197,65 @@ class ProfileViewModel: ObservableObject {
         }
     }
     
-    func fetchFavorites() async {
+    func fetchData() async {
+        print("🔄 ProfileViewModel.fetchData() called - hasLoadedProfile: \(hasLoadedProfile)")
+        
+        // Only fetch if we haven't loaded profile data yet
+        guard !hasLoadedProfile else {
+            print("✅ Profile data already loaded, skipping fetch")
+            return
+        }
+        
+        isLoading = true
+        
         do {
-            favoriteSongs = try await musicService.getFavoriteSongs()
-            favoriteAlbums = try await musicService.getFavoriteAlbums()
-            if let userId = AuthService.shared.session?.user.id {
-                favoriteArtists = try await musicService.getFavoriteArtists(for: userId)
-            } else {
-                favoriteArtists = []
-            }
+            // Load user profile first to get avatar URL immediately
+            try await fetchUserProfile()
+            hasLoadedProfile = true
+            
+            // Then load favorites in the background
+            await fetchFavorites()
         } catch {
             self.error = error
         }
+        
+        isLoading = false
     }
     
-    func refreshFavoritesData() async {
-        // Clear any cached data and refresh from database
-        await fetchFavorites()
+    func fetchFavorites() async {
+        print("🔄 ProfileViewModel.fetchFavorites() called - hasLoadedFavorites: \(hasLoadedFavorites)")
+        
+        // Only fetch if we haven't loaded favorites yet
+        guard !hasLoadedFavorites else {
+            print("✅ Favorites already loaded, skipping fetch")
+            return
+        }
+        
+        do {
+            async let songsTask = musicService.getFavoriteSongs()
+            async let albumsTask = musicService.getFavoriteAlbums()
+            
+            // Get current user ID for artists
+            guard let session = AuthService.shared.session else {
+                throw NSError(domain: "ProfileViewModel", code: 401, userInfo: [NSLocalizedDescriptionKey: "No active session"])
+            }
+            let userId = session.user.id
+            async let artistsTask = musicService.getFavoriteArtists(for: userId)
+            
+            let (songs, albums, artists) = try await (songsTask, albumsTask, artistsTask)
+            
+            await MainActor.run {
+                self.favoriteSongs = songs
+                self.favoriteAlbums = albums
+                self.favoriteArtists = artists
+                self.hasLoadedFavorites = true
+                print("✅ Loaded \(songs.count) songs, \(albums.count) albums, \(artists.count) artists")
+            }
+        } catch {
+            await MainActor.run {
+                self.error = error
+            }
+        }
     }
     
     func fetchListeningHistory() async {
@@ -212,7 +268,7 @@ class ProfileViewModel: ObservableObject {
         do {
             print("[DEBUG] ProfileViewModel: Fetching listening history for user: \(userId)")
             // Use much higher limit and proper service
-            listeningHistory = try await supabaseService.fetchListeningHistory(userId: UUID(uuidString: userId) ?? UUID(), limit: 500)
+            listeningHistory = try await supabaseService.fetchListeningHistory(userId: Foundation.UUID(uuidString: userId) ?? Foundation.UUID(), limit: 500)
             print("[DEBUG] ProfileViewModel: Fetched \(listeningHistory.count) listening history entries")
             
             // Create display items with play counts
@@ -362,7 +418,7 @@ class ProfileViewModel: ObservableObject {
         return albumData.values
             .map { data in
                 AlbumDisplayItem(
-                    id: UUID(),
+                    id: Foundation.UUID(),
                     albumName: data.albumName,
                     artistName: data.artistName,
                     playCount: data.playCount,
@@ -411,7 +467,7 @@ class ProfileViewModel: ObservableObject {
                 let topSong = data.songCounts.max(by: { $0.value < $1.value })?.key ?? "Unknown"
                 
                 return ArtistDisplayItem(
-                    id: UUID(),
+                    id: Foundation.UUID(),
                     artistName: data.artistName,
                     playCount: data.playCount,
                     lastPlayed: data.lastPlayed,
@@ -445,40 +501,41 @@ class ProfileViewModel: ObservableObject {
         }
     }
     
-    func fetchData() async {
-        isLoading = true
-        
-        // Parallel async execution
-        async let userTask = fetchUserProfile()
-        async let favoritesTask = fetchFavorites()
-        
-        try? await userTask
-        try? await favoritesTask
-        
-        isLoading = false
-    }
-    
     func fetchFollowerInfo() async {
-        guard let userId = user?.id else {
+        print("🔄 ProfileViewModel.fetchFollowerInfo() called - hasLoadedFollowerInfo: \(hasLoadedFollowerInfo)")
+        
+        // Only fetch if we haven't loaded follower info yet
+        guard !hasLoadedFollowerInfo else {
+            print("✅ Follower info already loaded, skipping fetch")
             return
         }
         
         do {
-            guard let userUUID = UUID(uuidString: userId) else {
-                return
+            let relationshipService = RelationshipService.shared
+            
+            // Get current user ID
+            guard let session = AuthService.shared.session else {
+                throw NSError(domain: "ProfileViewModel", code: 401, userInfo: [NSLocalizedDescriptionKey: "No active session"])
             }
-            let followers = try await profileService.getFollowers(userId: userUUID)
-            let following = try await profileService.getFollowing(userId: userUUID)
+            let userId = session.user.id
+            
+            async let followersTask = relationshipService.fetchFollowers(for: userId)
+            async let followingTask = relationshipService.fetchFollowing(for: userId)
+            
+            let (fetchedFollowers, fetchedFollowing) = try await (followersTask, followingTask)
             
             await MainActor.run {
-                self.followers = followers
-                self.following = following
-                self.followerCount = followers.count
-                self.followingCount = following.count
+                self.followers = fetchedFollowers
+                self.following = fetchedFollowing
+                self.followerCount = fetchedFollowers.count
+                self.followingCount = fetchedFollowing.count
+                self.hasLoadedFollowerInfo = true
+                print("✅ Loaded \(fetchedFollowers.count) followers, \(fetchedFollowing.count) following")
             }
         } catch {
-            // Keep essential error logging only
-            print("Error fetching follower info: \(error.localizedDescription)")
+            await MainActor.run {
+                self.error = error
+            }
         }
     }
     
@@ -690,7 +747,7 @@ class ProfileViewModel: ObservableObject {
             }
             
             let newProfile = Profile(
-                id: UUID().uuidString,
+                id: Foundation.UUID().uuidString,
                 username: name,
                 display_name: name,
                 avatar_url: avatarUrl,
@@ -826,4 +883,33 @@ class ProfileViewModel: ObservableObject {
             return nil
         }
     }
+    
+    // Force refresh methods for when you actually want to reload
+    func forceRefreshProfile() async {
+        print("🔄 Force refreshing profile data")
+        hasLoadedProfile = false
+        await fetchData()
+    }
+    
+    func forceRefreshFavorites() async {
+        print("🔄 Force refreshing favorites")
+        hasLoadedFavorites = false
+        await fetchFavorites()
+    }
+    
+    func forceRefreshFollowerInfo() async {
+        print("🔄 Force refreshing follower info")
+        hasLoadedFollowerInfo = false
+        await fetchFollowerInfo()
+    }
+    
+    func forceRefreshAll() async {
+        print("🔄 Force refreshing all data")
+        hasLoadedProfile = false
+        hasLoadedFavorites = false
+        hasLoadedFollowerInfo = false
+        await fetchData()
+        await fetchFollowerInfo()
+    }
 } 
+

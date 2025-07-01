@@ -315,6 +315,6 @@ struct EditProfileView: View {
 
 #Preview {
     EditProfileView()
-        .environmentObject(ProfileViewModel())
+        .environmentObject(ProfileViewModel.shared)
         .environmentObject(AuthViewModel())
 } 

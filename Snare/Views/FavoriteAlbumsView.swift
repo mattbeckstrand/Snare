@@ -18,7 +18,7 @@ struct FavoriteAlbumsView: View {
                     ForEach(favoriteAlbums, id: \.id) { album in
                         VStack(spacing: 8) {
                             Button(action: { onSelect(album) }) {
-                                AsyncImage(url: URL(string: album.artworkUrl)) { image in
+                                CachedAsyncImage(urlString: album.artworkUrl) { image in
                                     image.resizable().aspectRatio(contentMode: .fill)
                                 } placeholder: {
                                     Color(.systemGray5)

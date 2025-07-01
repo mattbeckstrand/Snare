@@ -11,7 +11,7 @@ struct ArtistDetailView: View {
     @State private var note: String = ""
     @State private var originalNote: String = "" // Track original note to detect changes
 
-    @StateObject private var profileViewModel = ProfileViewModel()
+    @ObservedObject private var profileViewModel = ProfileViewModel.shared
     @State private var isLoadingReview = false
     @State private var saveTask: Task<Void, Never>?
     @State private var userRating: Int = 0

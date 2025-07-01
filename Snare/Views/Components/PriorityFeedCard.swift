@@ -5,6 +5,7 @@ struct PriorityFeedCard: View {
     let listeningHistory: ListeningHistory?
     let userFavorite: UserFavorite?
     let profile: Profile
+    let onProfileTapped: (() -> Void)?
     
     // Extracted properties for easier access
     private var songTitle: String
@@ -16,9 +17,10 @@ struct PriorityFeedCard: View {
     private var rating: Int?
     private var timestamp: Date
     
-    init(listeningHistory: ListeningHistory) {
+    init(listeningHistory: ListeningHistory, onProfileTapped: (() -> Void)? = nil) {
         self.listeningHistory = listeningHistory
         self.userFavorite = nil
+        self.onProfileTapped = onProfileTapped
         
         guard let user = listeningHistory.user, let song = listeningHistory.song else {
             // This should not happen if data is fetched correctly
@@ -41,10 +43,11 @@ struct PriorityFeedCard: View {
         self.timestamp = listeningHistory.timestamp
     }
     
-    init(review: UserFavorite, profile: Profile) {
+    init(review: UserFavorite, profile: Profile, onProfileTapped: (() -> Void)? = nil) {
         self.listeningHistory = nil
         self.userFavorite = review
         self.profile = profile
+        self.onProfileTapped = onProfileTapped
         
         self.songTitle = review.title ?? "Unknown"
         self.artistName = review.artist ?? "Unknown"
@@ -85,14 +88,27 @@ struct PriorityFeedCard: View {
     
     private var headerView: some View {
         HStack {
-            ProfileAvatar.medium(avatarUrl: profile.avatar_url)
-            VStack(alignment: .leading) {
-                Text(profile.display_name ?? profile.username ?? "Unknown")
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
-                Text(timestamp, style: .time)
-                    .font(.system(size: 13, weight: .medium, design: .rounded))
-                    .foregroundColor(.secondary)
+            // Tappable profile section
+            Button(action: {
+                onProfileTapped?()
+            }) {
+                HStack {
+                    ProfileAvatar.medium(avatarUrl: profile.avatar_url)
+                    VStack(alignment: .leading) {
+                        Text(profile.display_name ?? profile.username ?? "Unknown")
+                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            .foregroundColor(.primary)
+                        Text(timestamp, style: .time)
+                            .font(.system(size: 13, weight: .medium, design: .rounded))
+                            .foregroundColor(.secondary)
+                    }
+                }
             }
+            .buttonStyle(PlainButtonStyle())
+            .disabled(onProfileTapped == nil)
+            // Add a subtle visual indicator that the profile is tappable
+            .opacity(onProfileTapped != nil ? 1.0 : 1.0)
+            
             Spacer()
             if let shareType = shareType {
                 shareTypePill(for: shareType)

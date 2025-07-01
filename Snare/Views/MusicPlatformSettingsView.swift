@@ -139,6 +139,7 @@ struct MusicPlatformSettingsView: View {
                 await profileViewModel.fetchPlatformConnections()
             }
         }
+        .environmentObject(ProfileViewModel.shared)
     }
 }
 
@@ -209,7 +210,6 @@ struct PlatformConnectionRow: View {
 #Preview {
     NavigationView {
         MusicPlatformSettingsView()
-            .environmentObject(ProfileViewModel())
             .environmentObject(AuthViewModel())
     }
 } 

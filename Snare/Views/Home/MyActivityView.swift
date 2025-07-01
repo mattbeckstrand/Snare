@@ -5,7 +5,7 @@ enum ProfileTab {
 }
 
 struct MyActivityView: View {
-    @StateObject private var profileViewModel = ProfileViewModel()
+    @ObservedObject private var profileViewModel = ProfileViewModel.shared
     @State private var selectedTab: ProfileTab = .history
     @Environment(\.presentationMode) var presentationMode
     

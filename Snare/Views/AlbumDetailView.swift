@@ -12,7 +12,7 @@ struct AlbumDetailView: View {
     @State private var review: String = ""
     @State private var originalReview: String = "" // Track original review to detect changes
 
-    @StateObject private var profileViewModel = ProfileViewModel()
+    @ObservedObject private var profileViewModel = ProfileViewModel.shared
     @State private var isLoadingReview = false
     @State private var saveTask: Task<Void, Never>?
     @State private var hasLoadedInitialData = false

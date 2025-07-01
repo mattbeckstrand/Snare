@@ -269,33 +269,7 @@ class SupabaseService {
             .decode(type: [MusicPlatform].self, decoder: JSONDecoder())
             .eraseToAnyPublisher()
     }
-    
-    func connectToMusicPlatform(platformID: String, authCode: String) -> AnyPublisher<PlatformConnection, Error> {
-        guard AuthService.shared.session != nil else {
-            return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
-                .eraseToAnyPublisher()
-        }
-        
-        // This would typically call an edge function that handles the OAuth flow
-        let url = URL(string: "\(supabaseUrl)/rest/v1/rpc/connect_music_platform")!
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
-        request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
-        
-        let body: [String: Any] = [
-            "user_id": "TODO_USER_ID",
-            "platform_id": platformID,
-            "auth_code": authCode
-        ]
-        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        
-        return URLSession.shared.dataTaskPublisher(for: request)
-            .map(\.data)
-            .decode(type: PlatformConnection.self, decoder: JSONDecoder())
-            .eraseToAnyPublisher()
-    }
+
     
     func fetchUserPlatformConnections() -> AnyPublisher<[PlatformConnection], Error> {
         guard let session = AuthService.shared.session else {

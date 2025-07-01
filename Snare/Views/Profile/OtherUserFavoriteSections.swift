@@ -38,7 +38,7 @@ struct OtherUserFavoriteSongsSection: View {
                         OtherUserSongCard(
                             favorite: favorite,
                             onTap: {
-                                if let song = convertFavoriteToSong(favorite) {
+                                if let song = favorite.toSong() {
                                     selectedSong = song
                                 }
                             }
@@ -49,38 +49,7 @@ struct OtherUserFavoriteSongsSection: View {
             }
         }
     }
-    
-    private func convertFavoriteToSong(_ favorite: UserFavorite) -> Song? {
-        guard let title = favorite.title,
-              let artist = favorite.artist,
-              let album = favorite.album else { return nil }
-        
-        // Extract album art URL from metadata if available
-        var albumArtUrl = ""
-        if let metadata = favorite.itemMetadata,
-           let data = metadata.data(using: .utf8),
-           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let artUrl = json["albumArtUrl"] as? String {
-            albumArtUrl = artUrl
-        }
-        
-        return Song(
-            id: UUID(),
-            title: title,
-            artist: artist,
-            album: album,
-            albumArtUrl: albumArtUrl,
-            duration: 0,
-            genre: nil,
-            releaseDate: nil,
-            createdAt: favorite.createdAt,
-            spotifyId: nil,
-            appleMusicId: nil,
-            previewUrl: nil,
-            externalUrls: nil,
-            playedAt: nil
-        )
-    }
+
 }
 
 // MARK: - Other User Favorite Albums Section
@@ -121,7 +90,7 @@ struct OtherUserFavoriteAlbumsSection: View {
                         OtherUserAlbumCard(
                             favorite: favorite,
                             onTap: {
-                                if let album = convertFavoriteToAlbum(favorite) {
+                                if let album = favorite.toAlbum() {
                                     selectedAlbum = album
                                 }
                             }
@@ -132,35 +101,7 @@ struct OtherUserFavoriteAlbumsSection: View {
             }
         }
     }
-    
-    private func convertFavoriteToAlbum(_ favorite: UserFavorite) -> Album? {
-        guard let title = favorite.title,
-              let artist = favorite.artist else { return nil }
-        
-        // Extract artwork URL from metadata if available
-        var artworkUrl = ""
-        if let metadata = favorite.itemMetadata,
-           let data = metadata.data(using: .utf8),
-           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let artUrl = json["artworkUrl"] as? String {
-            artworkUrl = artUrl
-        }
-        
-        return Album(
-            id: UUID(),
-            title: title,
-            artist: artist,
-            artworkUrl: artworkUrl,
-            releaseDate: nil,
-            totalTracks: nil,
-            genres: nil,
-            createdAt: favorite.createdAt,
-            appleMusicId: nil,
-            spotifyId: nil,
-            previewUrl: nil,
-            externalUrls: nil
-        )
-    }
+
 }
 
 // MARK: - Other User Favorite Artists Section
@@ -234,7 +175,7 @@ struct OtherUserSongCard: View {
                        let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                        let artUrl = json["albumArtUrl"] as? String,
                        !artUrl.isEmpty {
-                        AsyncImage(url: URL(string: artUrl)) { image in
+                        CachedAsyncImage(urlString: artUrl) { image in
                             image
                                 .resizable()
                                 .aspectRatio(contentMode: .fill)
@@ -309,7 +250,7 @@ struct OtherUserAlbumCard: View {
                        let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                        let artUrl = json["artworkUrl"] as? String,
                        !artUrl.isEmpty {
-                        AsyncImage(url: URL(string: artUrl)) { image in
+                        CachedAsyncImage(urlString: artUrl) { image in
                             image
                                 .resizable()
                                 .aspectRatio(contentMode: .fill)

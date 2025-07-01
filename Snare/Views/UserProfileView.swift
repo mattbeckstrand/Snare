@@ -109,7 +109,9 @@ struct UserProfileView: View {
         .sheet(item: $selectedSong) { song in
             OtherUserSongDetailView(
                 song: song,
-                userFavorite: viewModel.favoriteSongs.first { convertToSong($0) == song },
+                userFavorite: viewModel.favoriteSongs.first { 
+                    $0.title == song.title && $0.artist == song.artist && $0.album == song.album 
+                },
                 onDone: { selectedSong = nil }
             )
             .environmentObject(authViewModel)
@@ -117,7 +119,9 @@ struct UserProfileView: View {
         .sheet(item: $selectedAlbum) { album in
             OtherUserAlbumDetailView(
                 album: album,
-                userFavorite: viewModel.favoriteAlbums.first { convertToAlbum($0) == album },
+                userFavorite: viewModel.favoriteAlbums.first { 
+                    $0.title == album.title && $0.artist == album.artist 
+                },
                 onDone: { selectedAlbum = nil }
             )
             .environmentObject(authViewModel)
@@ -155,67 +159,7 @@ struct UserProfileView: View {
         }
     }
     
-    // Helper functions to convert UserFavorite to Song/Album
-    private func convertToSong(_ favorite: UserFavorite) -> Song? {
-        guard let title = favorite.title,
-              let artist = favorite.artist,
-              let album = favorite.album else { return nil }
-        
-        // Extract album art URL from metadata if available
-        var albumArtUrl = ""
-        if let metadata = favorite.itemMetadata,
-           let data = metadata.data(using: .utf8),
-           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let artUrl = json["albumArtUrl"] as? String {
-            albumArtUrl = artUrl
-        }
-        
-        return Song(
-            id: UUID(),
-            title: title,
-            artist: artist,
-            album: album,
-            albumArtUrl: albumArtUrl,
-            duration: 0,
-            genre: nil,
-            releaseDate: nil,
-            createdAt: favorite.createdAt,
-            spotifyId: nil,
-            appleMusicId: nil,
-            previewUrl: nil,
-            externalUrls: nil,
-            playedAt: nil
-        )
-    }
-    
-    private func convertToAlbum(_ favorite: UserFavorite) -> Album? {
-        guard let title = favorite.title,
-              let artist = favorite.artist else { return nil }
-        
-        // Extract artwork URL from metadata if available
-        var artworkUrl = ""
-        if let metadata = favorite.itemMetadata,
-           let data = metadata.data(using: .utf8),
-           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let artUrl = json["artworkUrl"] as? String {
-            artworkUrl = artUrl
-        }
-        
-        return Album(
-            id: UUID(),
-            title: title,
-            artist: artist,
-            artworkUrl: artworkUrl,
-            releaseDate: nil,
-            totalTracks: nil,
-            genres: nil,
-            createdAt: favorite.createdAt,
-            appleMusicId: nil,
-            spotifyId: nil,
-            previewUrl: nil,
-            externalUrls: nil
-        )
-    }
+
 }
 
 // MARK: - Other User Profile Header

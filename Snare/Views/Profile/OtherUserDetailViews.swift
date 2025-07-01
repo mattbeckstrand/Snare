@@ -16,34 +16,27 @@ struct OtherUserSongDetailView: View {
                 VStack(spacing: 24) {
                     // Song artwork and info
                     VStack(spacing: 16) {
-                        AsyncImage(url: URL(string: song.albumArtUrl)) { image in
-                            image
-                                .resizable()
-                                .aspectRatio(contentMode: .fill)
+                        CachedAsyncImage(urlString: song.albumArtUrl) { image in
+                            image.resizable().aspectRatio(contentMode: .fit)
                         } placeholder: {
-                            RoundedRectangle(cornerRadius: 16)
-                                .fill(Color.gray.opacity(0.1))
-                                .overlay(
-                                    Image(systemName: "music.note")
-                                        .font(.system(size: 40))
-                                        .foregroundColor(.gray)
-                                )
+                            Color(.systemGray5)
                         }
-                        .frame(width: 200, height: 200)
-                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .frame(width: 180, height: 180)
+                        .cornerRadius(16)
                         
                         VStack(spacing: 8) {
                             Text(song.title)
-                                .font(.system(size: 24, weight: .bold))
+                                .font(.title2)
+                                .fontWeight(.bold)
                                 .multilineTextAlignment(.center)
                             
                             Text(song.artist)
-                                .font(.system(size: 18, weight: .medium))
+                                .font(.headline)
                                 .foregroundColor(.secondary)
                             
                             Text(song.album)
-                                .font(.system(size: 16))
-                                .foregroundColor(.secondary)
+                                .font(.subheadline)
+                                .foregroundColor(.gray)
                         }
                     }
                     
@@ -107,30 +100,29 @@ struct OtherUserAlbumDetailView: View {
                 VStack(spacing: 24) {
                     // Album artwork and info
                     VStack(spacing: 16) {
-                        AsyncImage(url: URL(string: album.artworkUrl)) { image in
-                            image
-                                .resizable()
-                                .aspectRatio(contentMode: .fill)
+                        CachedAsyncImage(urlString: album.artworkUrl) { image in
+                            image.resizable().aspectRatio(contentMode: .fit)
                         } placeholder: {
-                            RoundedRectangle(cornerRadius: 16)
-                                .fill(Color.gray.opacity(0.1))
-                                .overlay(
-                                    Image(systemName: "square.stack")
-                                        .font(.system(size: 40))
-                                        .foregroundColor(.gray)
-                                )
+                            Color(.systemGray5)
                         }
-                        .frame(width: 200, height: 200)
-                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .frame(width: 180, height: 180)
+                        .cornerRadius(16)
                         
                         VStack(spacing: 8) {
                             Text(album.title)
-                                .font(.system(size: 24, weight: .bold))
+                                .font(.title2)
+                                .fontWeight(.bold)
                                 .multilineTextAlignment(.center)
                             
                             Text(album.artist)
-                                .font(.system(size: 18, weight: .medium))
+                                .font(.headline)
                                 .foregroundColor(.secondary)
+                            
+                                                if let releaseDate = album.releaseDate {
+                        Text("\(Calendar.current.component(.year, from: releaseDate))")
+                            .font(.subheadline)
+                            .foregroundColor(.gray)
+                    }
                         }
                     }
                     
