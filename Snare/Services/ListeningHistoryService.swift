@@ -9,7 +9,7 @@ extension Notification.Name {
 }
 
 @MainActor
-final class ListeningHistoryService {
+final class ListeningHistoryService: ObservableObject {
     static let shared = ListeningHistoryService()
     
     // Add sync lock to prevent concurrent syncs
@@ -28,6 +28,15 @@ final class ListeningHistoryService {
     private let appleMusicPlatformId = "245d86e8-4d9a-4e6b-8c6c-551b3830f4af"
     private let spotifyPlatformId = "b715612c-4085-45a6-9894-83c77448d6e5"
     
+    // MARK: - Sync Stats Tracking
+    private let totalSongsKey = "totalSongsSynced"
+    
+    /// Total number of songs successfully synced and stored for the current user.
+    @Published private(set) var totalSongsSynced: Int = 0
+    
+    /// Timestamp of the most recent successful sync (any platform).
+    @Published private(set) var lastSyncDate: Date? = nil
+    
     private init() {
         guard let supabaseUrl = URL(string: AppConfig.shared.supabaseUrl) else {
             fatalError("Supabase URL is invalid")
@@ -35,9 +44,12 @@ final class ListeningHistoryService {
         self.client = SupabaseClient(supabaseURL: supabaseUrl, supabaseKey: AppConfig.shared.supabaseAnonKey)
         
         dateFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        // Load last sync timestamp from UserDefaults
-        if let timestamp = UserDefaults.standard.object(forKey: "lastSyncTimestamp") as? Date {
-            lastSyncTimestamp = timestamp
+        
+        // Load persisted sync stats
+        totalSongsSynced = UserDefaults.standard.integer(forKey: totalSongsKey)
+        
+        if let timestamp = UserDefaults.standard.object(forKey: lastSyncKey) as? Double {
+            lastSyncDate = Date(timeIntervalSince1970: timestamp)
         }
     }
     
@@ -72,6 +84,9 @@ final class ListeningHistoryService {
         if totalNewPlays > 0 {
             NotificationCenter.default.post(name: .listeningHistorySynced, object: nil)
         }
+        
+        // Persist stats
+        updateSyncStats(newPlaysCount: totalNewPlays)
     }
     
     func fetchCombinedActivityFeed() async throws -> [ListeningHistory] {
@@ -128,6 +143,9 @@ final class ListeningHistoryService {
             NotificationCenter.default.post(name: .listeningHistorySynced, object: nil)
         }
         
+        // Persist stats
+        updateSyncStats(newPlaysCount: result)
+        
         return result
     }
     
@@ -155,6 +173,9 @@ final class ListeningHistoryService {
         if result > 0 {
             NotificationCenter.default.post(name: .listeningHistorySynced, object: nil)
         }
+        
+        // Persist stats
+        updateSyncStats(newPlaysCount: result)
         
         return result
     }
@@ -608,6 +629,21 @@ final class ListeningHistoryService {
     func resetLastSyncTimestamp() {
         UserDefaults.standard.removeObject(forKey: "apple_music_last_sync_timestamp")
         UserDefaults.standard.removeObject(forKey: "spotify_last_sync_timestamp")
+    }
+    
+    // MARK: - Sync Stats Helpers
+
+    private func updateSyncStats(newPlaysCount: Int) {
+        guard newPlaysCount > 0 else { return }
+        totalSongsSynced += newPlaysCount
+
+        // Persist new total
+        UserDefaults.standard.set(totalSongsSynced, forKey: totalSongsKey)
+
+        // Update last sync timestamps
+        let now = Date()
+        lastSyncDate = now
+        lastSyncTimestamp = now
     }
     
     // MARK: - Private Helper Functions

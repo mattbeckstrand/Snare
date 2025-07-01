@@ -19,7 +19,8 @@ struct SettingsView: View {
                         SettingsRow(
                             icon: "person.circle",
                             title: "Edit Profile",
-                            subtitle: "Name, bio, photo"
+                            subtitle: "Name, bio, photo",
+                            hasDisclosure: false
                         )
                     }
                     
@@ -28,7 +29,8 @@ struct SettingsView: View {
                         SettingsRow(
                             icon: "lock.shield",
                             title: "Privacy & Security",
-                            subtitle: "Account privacy, blocked users"
+                            subtitle: "Account privacy, blocked users",
+                            hasDisclosure: false
                         )
                     }
                     
@@ -36,7 +38,8 @@ struct SettingsView: View {
                         SettingsRow(
                             icon: "person.badge.key",
                             title: "Account Management",
-                            subtitle: "Email, password, verification"
+                            subtitle: "Email, password, verification",
+                            hasDisclosure: false
                         )
                     }
                 } header: {
@@ -51,7 +54,8 @@ struct SettingsView: View {
                         SettingsRow(
                             icon: "music.note.list",
                             title: "Music Platforms",
-                            subtitle: "Spotify, Apple Music connections"
+                            subtitle: "Spotify, Apple Music connections",
+                            hasDisclosure: false
                         )
                     }
                     
@@ -59,7 +63,8 @@ struct SettingsView: View {
                         SettingsRow(
                             icon: "chart.line.uptrend.xyaxis",
                             title: "Listening History",
-                            subtitle: "Sync settings, data preferences"
+                            subtitle: "Sync settings, data preferences",
+                            hasDisclosure: false
                         )
                     }
                     
@@ -67,7 +72,8 @@ struct SettingsView: View {
                         SettingsRow(
                             icon: "internaldrive",
                             title: "Data Management",
-                            subtitle: "Storage, downloads, cache"
+                            subtitle: "Storage, downloads, cache",
+                            hasDisclosure: false
                         )
                     }
                 } header: {
@@ -81,7 +87,8 @@ struct SettingsView: View {
                         SettingsRow(
                             icon: "bell",
                             title: "Notifications",
-                            subtitle: "Push notifications, email updates"
+                            subtitle: "Push notifications, email updates",
+                            hasDisclosure: false
                         )
                     }
                     
@@ -89,7 +96,8 @@ struct SettingsView: View {
                         SettingsRow(
                             icon: "slider.horizontal.3",
                             title: "App Preferences",
-                            subtitle: "Theme, language, display"
+                            subtitle: "Theme, language, display",
+                            hasDisclosure: false
                         )
                     }
                     
@@ -97,7 +105,8 @@ struct SettingsView: View {
                         SettingsRow(
                             icon: "magnifyingglass.circle",
                             title: "Discovery & Social",
-                            subtitle: "Recommendations, social features"
+                            subtitle: "Recommendations, social features",
+                            hasDisclosure: false
                         )
                     }
                 } header: {
@@ -110,7 +119,8 @@ struct SettingsView: View {
                         SettingsRow(
                             icon: "questionmark.circle",
                             title: "Help & Support",
-                            subtitle: "FAQ, contact us, feedback"
+                            subtitle: "FAQ, contact us, feedback",
+                            hasDisclosure: false
                         )
                     }
                     
@@ -118,7 +128,8 @@ struct SettingsView: View {
                         SettingsRow(
                             icon: "info.circle",
                             title: "About",
-                            subtitle: "Version info, terms, privacy"
+                            subtitle: "Version info, terms, privacy",
+                            hasDisclosure: false
                         )
                     }
                 } header: {
@@ -131,7 +142,8 @@ struct SettingsView: View {
                         SettingsRow(
                             icon: "rectangle.portrait.and.arrow.right",
                             title: "Sign Out",
-                            titleColor: .primary
+                            titleColor: .primary,
+                            hasDisclosure: false
                         )
                     }
                     
@@ -139,7 +151,8 @@ struct SettingsView: View {
                         SettingsRow(
                             icon: "trash",
                             title: "Delete Account",
-                            titleColor: .red
+                            titleColor: .red,
+                            hasDisclosure: false
                         )
                     }
                 } header: {

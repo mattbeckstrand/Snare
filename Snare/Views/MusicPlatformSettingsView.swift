@@ -5,7 +5,8 @@ struct MusicPlatformSettingsView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     @State private var showingMusicPlatformConnect = false
     @State private var newConnectionAdded = false
-    @State private var includePrivateListening = false
+    @AppStorage("includePrivateListening") private var includePrivateListening = false
+    @ObservedObject private var listeningHistoryService = ListeningHistoryService.shared
     
     var body: some View {
         List {
@@ -63,14 +64,14 @@ struct MusicPlatformSettingsView: View {
                 HStack {
                     Text("Total Songs Synced")
                     Spacer()
-                    Text("1,247") // TODO: Get actual count
+                    Text("\(listeningHistoryService.totalSongsSynced)")
                         .foregroundColor(.secondary)
                 }
                 
                 HStack {
                     Text("Last Sync")
                     Spacer()
-                    Text("2 hours ago") // TODO: Get actual last sync time
+                    Text(lastSyncDisplay)
                         .foregroundColor(.secondary)
                 }
             } header: {
@@ -124,6 +125,14 @@ struct MusicPlatformSettingsView: View {
             }
         }
         .environmentObject(ProfileViewModel.shared)
+    }
+    
+    private var lastSyncDisplay: String {
+        if let date = listeningHistoryService.lastSyncDate {
+            return date.timeAgoDisplay()
+        } else {
+            return "Never"
+        }
     }
 }
 
