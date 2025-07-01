@@ -351,7 +351,7 @@ final class SpotifyService {
             return primaryUrl
         }
         
-        // For now, let's use a reliable placeholder service that creates nice looking album art
+        // Use a reliable placeholder service that creates nice looking album art
         // This ensures we ALWAYS have a valid image URL
         
         let displayText = album.isEmpty ? (title.isEmpty ? "♪" : String(title.prefix(2)).uppercased()) : String(album.prefix(2)).uppercased()
@@ -375,7 +375,8 @@ final class SpotifyService {
         // Create a nice looking placeholder with the text
         let encodedText = displayText.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "♪"
         
-        return "https://via.placeholder.com/300x300/\(bgColor)/\(textColor)?text=\(encodedText)"
+        // Use placeholders.dev (powered by Cloudflare) as it's more reliable
+        return "https://images.placeholders.dev/300x300?text=\(encodedText)&bgColor=%23\(bgColor)&textColor=%23\(textColor)"
     }
     
     // MARK: - Response Types
