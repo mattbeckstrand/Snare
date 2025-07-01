@@ -24,6 +24,6 @@ struct PlatformConnection: Identifiable, Codable {
         case isActive = "is_active"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
-        case platform
+        case platform = "music_platforms"
     }
 } 
