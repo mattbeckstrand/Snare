@@ -10,6 +10,8 @@ struct FavoriteArtistsView: View {
     
     let columns = [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())]
     @Environment(\.dismiss) private var dismiss
+    @State private var artistToDelete: String?
+    @State private var showDeleteAlert = false
     
     var body: some View {
         NavigationView {
@@ -48,9 +50,19 @@ struct FavoriteArtistsView: View {
                                 }
                             }
                         }
+                        .onLongPressGesture {
+                            // Long press to delete
+                            if onDelete != nil {
+                                artistToDelete = artist
+                                showDeleteAlert = true
+                            }
+                        }
                         .contextMenu {
                             if let onDelete = onDelete {
-                                Button(role: .destructive, action: { onDelete(artist) }) {
+                                Button(role: .destructive, action: { 
+                                    artistToDelete = artist
+                                    showDeleteAlert = true
+                                }) {
                                     Label("Remove from Favorites", systemImage: "heart.slash")
                                 }
                             }
@@ -67,6 +79,21 @@ struct FavoriteArtistsView: View {
                         dismiss()
                     }
                 }
+            }
+            .alert(isPresented: $showDeleteAlert) {
+                Alert(
+                    title: Text("Remove from Favorites"),
+                    message: Text("Are you sure you want to remove \"\(artistToDelete ?? "this artist")\" from your favorites?"),
+                    primaryButton: .destructive(Text("Remove")) {
+                        if let artist = artistToDelete, let onDelete = onDelete {
+                            onDelete(artist)
+                        }
+                        artistToDelete = nil
+                    },
+                    secondaryButton: .cancel {
+                        artistToDelete = nil
+                    }
+                )
             }
         }
     }

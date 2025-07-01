@@ -10,67 +10,87 @@ struct CompactFavoriteSongCard: View {
     
     var body: some View {
         Button(action: onTap) {
-            VStack(spacing: 8) {
-                // Album art or placeholder
-                ZStack {
-                    if !song.albumArtUrl.isEmpty {
-                        CachedAsyncImage(urlString: song.albumArtUrl) { image in
-                            image
-                                .resizable()
-                                .aspectRatio(contentMode: .fill)
-                        } placeholder: {
-                            RoundedRectangle(cornerRadius: 12)
-                                .fill(Color.gray.opacity(0.1))
-                        }
-                    } else {
-                        RoundedRectangle(cornerRadius: 12)
+            ZStack {
+                // Album art or placeholder - Instagram style square image
+                if !song.albumArtUrl.isEmpty {
+                    CachedAsyncImage(urlString: song.albumArtUrl) { image in
+                        image
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                    } placeholder: {
+                        Rectangle()
                             .fill(Color.gray.opacity(0.1))
                             .overlay(
                                 Image(systemName: "music.note")
-                                    .font(.system(size: 24))
+                                    .font(.system(size: 20))
                                     .foregroundColor(.gray)
                             )
                     }
-                    
-                    // Rating indicator
-                    if rating > 0 {
-                        VStack {
-                            HStack {
-                                Spacer()
-                                HStack(spacing: 2) {
-                                    Image(systemName: "star.fill")
-                                        .font(.system(size: 8))
-                                        .foregroundColor(.yellow)
-                                    Text("\(rating)")
-                                        .font(.system(size: 8, weight: .bold))
-                                        .foregroundColor(.white)
-                                }
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 3)
-                                .background(Capsule().fill(Color.black.opacity(0.8)))
-                            }
-                            Spacer()
-                        }
-                        .padding(6)
-                    }
+                } else {
+                    Rectangle()
+                        .fill(Color.gray.opacity(0.1))
+                        .overlay(
+                            Image(systemName: "music.note")
+                                .font(.system(size: 20))
+                                .foregroundColor(.gray)
+                        )
                 }
-                .aspectRatio(1, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
                 
-                // Song details
-                VStack(spacing: 2) {
-                    Text(song.title)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(.primary)
-                        .lineLimit(1)
-                    
-                    Text(song.artist)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
+                // Gradient overlay for text readability
+                LinearGradient(
+                    gradient: Gradient(colors: [Color.clear, Color.black.opacity(0.3)]),
+                    startPoint: .center,
+                    endPoint: .bottom
+                )
+                
+                // Rating indicator in top right
+                if rating > 0 {
+                    VStack {
+                        HStack {
+                            Spacer()
+                            HStack(spacing: 2) {
+                                Image(systemName: "star.fill")
+                                    .font(.system(size: 8))
+                                    .foregroundColor(.yellow)
+                                Text("\(rating)")
+                                    .font(.system(size: 8, weight: .bold))
+                                    .foregroundColor(.white)
+                            }
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(Color.black.opacity(0.7)))
+                        }
+                        Spacer()
+                    }
+                    .padding(8)
+                }
+                
+                // Song info overlay at bottom - minimal text
+                VStack {
+                    Spacer()
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(song.title)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                                .shadow(color: .black.opacity(0.5), radius: 1, x: 0, y: 1)
+                            
+                            Text(song.artist)
+                                .font(.system(size: 9, weight: .medium))
+                                .foregroundColor(.white.opacity(0.9))
+                                .lineLimit(1)
+                                .shadow(color: .black.opacity(0.5), radius: 1, x: 0, y: 1)
+                        }
+                        Spacer()
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 8)
                 }
             }
         }
+        .aspectRatio(1, contentMode: .fit) // Perfect square like Instagram
+        .clipShape(RoundedRectangle(cornerRadius: 2)) // Minimal corner radius like Instagram
         .buttonStyle(PlainButtonStyle())
         .contextMenu {
             Button(role: .destructive, action: onDelete) {
@@ -90,67 +110,87 @@ struct CompactFavoriteAlbumCard: View {
     
     var body: some View {
         Button(action: onTap) {
-            VStack(spacing: 8) {
-                // Album art or placeholder
-                ZStack {
-                    if !album.artworkUrl.isEmpty {
-                        CachedAsyncImage(urlString: album.artworkUrl) { image in
-                            image
-                                .resizable()
-                                .aspectRatio(contentMode: .fill)
-                        } placeholder: {
-                            RoundedRectangle(cornerRadius: 12)
-                                .fill(Color.gray.opacity(0.1))
-                        }
-                    } else {
-                        RoundedRectangle(cornerRadius: 12)
+            ZStack {
+                // Album art or placeholder - Instagram style square image
+                if !album.artworkUrl.isEmpty {
+                    CachedAsyncImage(urlString: album.artworkUrl) { image in
+                        image
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                    } placeholder: {
+                        Rectangle()
                             .fill(Color.gray.opacity(0.1))
                             .overlay(
                                 Image(systemName: "opticaldisc")
-                                    .font(.system(size: 24))
+                                    .font(.system(size: 20))
                                     .foregroundColor(.gray)
                             )
                     }
-                    
-                    // Rating indicator
-                    if rating > 0 {
-                        VStack {
-                            HStack {
-                                Spacer()
-                                HStack(spacing: 2) {
-                                    Image(systemName: "star.fill")
-                                        .font(.system(size: 8))
-                                        .foregroundColor(.yellow)
-                                    Text("\(rating)")
-                                        .font(.system(size: 8, weight: .bold))
-                                        .foregroundColor(.white)
-                                }
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 3)
-                                .background(Capsule().fill(Color.black.opacity(0.8)))
-                            }
-                            Spacer()
-                        }
-                        .padding(6)
-                    }
+                } else {
+                    Rectangle()
+                        .fill(Color.gray.opacity(0.1))
+                        .overlay(
+                            Image(systemName: "opticaldisc")
+                                .font(.system(size: 20))
+                                .foregroundColor(.gray)
+                        )
                 }
-                .aspectRatio(1, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
                 
-                // Album details
-                VStack(spacing: 2) {
-                    Text(album.title)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(.primary)
-                        .lineLimit(1)
-                    
-                    Text(album.artist)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
+                // Gradient overlay for text readability
+                LinearGradient(
+                    gradient: Gradient(colors: [Color.clear, Color.black.opacity(0.3)]),
+                    startPoint: .center,
+                    endPoint: .bottom
+                )
+                
+                // Rating indicator in top right
+                if rating > 0 {
+                    VStack {
+                        HStack {
+                            Spacer()
+                            HStack(spacing: 2) {
+                                Image(systemName: "star.fill")
+                                    .font(.system(size: 8))
+                                    .foregroundColor(.yellow)
+                                Text("\(rating)")
+                                    .font(.system(size: 8, weight: .bold))
+                                    .foregroundColor(.white)
+                            }
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(Color.black.opacity(0.7)))
+                        }
+                        Spacer()
+                    }
+                    .padding(8)
+                }
+                
+                // Album info overlay at bottom - minimal text
+                VStack {
+                    Spacer()
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(album.title)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                                .shadow(color: .black.opacity(0.5), radius: 1, x: 0, y: 1)
+                            
+                            Text(album.artist)
+                                .font(.system(size: 9, weight: .medium))
+                                .foregroundColor(.white.opacity(0.9))
+                                .lineLimit(1)
+                                .shadow(color: .black.opacity(0.5), radius: 1, x: 0, y: 1)
+                        }
+                        Spacer()
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 8)
                 }
             }
         }
+        .aspectRatio(1, contentMode: .fit) // Perfect square like Instagram
+        .clipShape(RoundedRectangle(cornerRadius: 2)) // Minimal corner radius like Instagram
         .buttonStyle(PlainButtonStyle())
         .contextMenu {
             Button(role: .destructive, action: onDelete) {
@@ -169,49 +209,63 @@ struct CompactFavoriteArtistCard: View {
     
     var body: some View {
         Button(action: onTap) {
-            VStack(spacing: 8) {
-                // Artist placeholder
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(Color.gray.opacity(0.1))
-                        .overlay(
-                            Image(systemName: "person.2.fill")
-                                .font(.system(size: 24))
-                                .foregroundColor(.gray)
-                        )
-                    
-                    // Rating indicator
-                    if rating > 0 {
-                        VStack {
-                            HStack {
-                                Spacer()
-                                HStack(spacing: 2) {
-                                    Image(systemName: "star.fill")
-                                        .font(.system(size: 8))
-                                        .foregroundColor(.yellow)
-                                    Text("\(rating)")
-                                        .font(.system(size: 8, weight: .bold))
-                                        .foregroundColor(.white)
-                                }
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 3)
-                                .background(Capsule().fill(Color.black.opacity(0.8)))
-                            }
-                            Spacer()
-                        }
-                        .padding(6)
-                    }
-                }
-                .aspectRatio(1, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+            ZStack {
+                // Artist placeholder - Instagram style square
+                Rectangle()
+                    .fill(Color.gray.opacity(0.1))
+                    .overlay(
+                        Image(systemName: "person.2.fill")
+                            .font(.system(size: 20))
+                            .foregroundColor(.gray)
+                    )
                 
-                // Artist name
-                Text(artistName)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.primary)
-                    .lineLimit(1)
+                // Gradient overlay for text readability
+                LinearGradient(
+                    gradient: Gradient(colors: [Color.clear, Color.black.opacity(0.3)]),
+                    startPoint: .center,
+                    endPoint: .bottom
+                )
+                
+                // Rating indicator in top right
+                if rating > 0 {
+                    VStack {
+                        HStack {
+                            Spacer()
+                            HStack(spacing: 2) {
+                                Image(systemName: "star.fill")
+                                    .font(.system(size: 8))
+                                    .foregroundColor(.yellow)
+                                Text("\(rating)")
+                                    .font(.system(size: 8, weight: .bold))
+                                    .foregroundColor(.white)
+                            }
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(Color.black.opacity(0.7)))
+                        }
+                        Spacer()
+                    }
+                    .padding(8)
+                }
+                
+                // Artist name overlay at bottom - minimal text
+                VStack {
+                    Spacer()
+                    HStack {
+                        Text(artistName)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+                            .shadow(color: .black.opacity(0.5), radius: 1, x: 0, y: 1)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 8)
+                }
             }
         }
+        .aspectRatio(1, contentMode: .fit) // Perfect square like Instagram
+        .clipShape(RoundedRectangle(cornerRadius: 2)) // Minimal corner radius like Instagram
         .buttonStyle(PlainButtonStyle())
         .contextMenu {
             Button(role: .destructive, action: onDelete) {

@@ -146,6 +146,7 @@ struct ReviewItemCard: View {
     @State private var newComment: String = ""
     @State private var isLoadingComments = false
     @State private var showComments = false
+    @State private var showDetailView = false
     @EnvironmentObject var authViewModel: AuthViewModel
     
     enum ReviewItemType {
@@ -154,45 +155,54 @@ struct ReviewItemCard: View {
     
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            // Item info and rating
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    if let title = favorite.title {
-                        Text(title)
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(.primary)
-                    }
-                    if let artist = favorite.artist {
-                        Text(artist)
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundColor(.secondary)
-                    }
-                }
-                
-                Spacer()
-                
-                if let rating = favorite.rating {
-                    HStack(spacing: 2) {
-                        ForEach(0..<5) { index in
-                            Image(systemName: index < rating ? "star.fill" : "star")
-                                .font(.system(size: 12))
-                                .foregroundColor(index < rating ? .yellow : .gray.opacity(0.3))
+            // Make the main content clickable
+            Button(action: {
+                showDetailView = true
+            }) {
+                VStack(alignment: .leading, spacing: 12) {
+                    // Item info and rating
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            if let title = favorite.title {
+                                Text(title)
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundColor(.primary)
+                            }
+                            if let artist = favorite.artist {
+                                Text(artist)
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                        
+                        Spacer()
+                        
+                        if let rating = favorite.rating {
+                            HStack(spacing: 2) {
+                                ForEach(0..<5) { index in
+                                    Image(systemName: index < rating ? "star.fill" : "star")
+                                        .font(.system(size: 12))
+                                        .foregroundColor(index < rating ? .yellow : .gray.opacity(0.3))
+                                }
+                            }
                         }
                     }
+                    
+                    // Review text
+                    if let review = favorite.review, !review.isEmpty {
+                        Text(review)
+                            .font(.system(size: 14))
+                            .foregroundColor(.primary)
+                            .padding(12)
+                            .background(Color.gray.opacity(0.1))
+                            .cornerRadius(8)
+                            .lineLimit(3) // Limit lines to encourage clicking for full view
+                    }
                 }
             }
+            .buttonStyle(PlainButtonStyle())
             
-            // Review text
-            if let review = favorite.review, !review.isEmpty {
-                Text(review)
-                    .font(.system(size: 14))
-                    .foregroundColor(.primary)
-                    .padding(12)
-                    .background(Color.gray.opacity(0.1))
-                    .cornerRadius(8)
-            }
-            
-            // Comments section
+            // Comments section (not clickable)
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Button(action: {
@@ -257,6 +267,78 @@ struct ReviewItemCard: View {
             RoundedRectangle(cornerRadius: 12)
                 .stroke(Color.gray.opacity(0.2), lineWidth: 1)
         )
+        .sheet(isPresented: $showDetailView) {
+            NavigationView {
+                destinationView()
+                    .environmentObject(authViewModel)
+            }
+        }
+    }
+    
+    @ViewBuilder
+    private func destinationView() -> some View {
+        switch itemType {
+        case .song:
+            if let song = favorite.toSong() {
+                OtherUserSongDetailView(
+                    song: song,
+                    userFavorite: favorite,
+                    onDone: {
+                        showDetailView = false
+                    }
+                )
+            } else {
+                Text("Unable to load song details")
+                    .navigationTitle("Error")
+                    .toolbar {
+                        ToolbarItem(placement: .navigationBarTrailing) {
+                            Button("Done") {
+                                showDetailView = false
+                            }
+                        }
+                    }
+            }
+        case .album:
+            if let album = favorite.toAlbum() {
+                OtherUserAlbumDetailView(
+                    album: album,
+                    userFavorite: favorite,
+                    onDone: {
+                        showDetailView = false
+                    }
+                )
+            } else {
+                Text("Unable to load album details")
+                    .navigationTitle("Error")
+                    .toolbar {
+                        ToolbarItem(placement: .navigationBarTrailing) {
+                            Button("Done") {
+                                showDetailView = false
+                            }
+                        }
+                    }
+            }
+        case .artist:
+            if let artistName = favorite.artist {
+                OtherUserArtistDetailView(
+                    artist: artistName,
+                    userFavorite: favorite,
+                    onDone: {
+                        showDetailView = false
+                    }
+                )
+            } else {
+                Text("Unable to load artist details")
+                    .navigationTitle("Error")
+                    .toolbar {
+                        ToolbarItem(placement: .navigationBarTrailing) {
+                            Button("Done") {
+                                showDetailView = false
+                            }
+                        }
+                    }
+            }
+        }
     }
     
     private func loadComments() {

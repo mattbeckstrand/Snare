@@ -10,6 +10,8 @@ struct FavoriteAlbumsView: View {
     
     let columns = [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())]
     @Environment(\.dismiss) private var dismiss
+    @State private var albumToDelete: Album?
+    @State private var showDeleteAlert = false
     
     var body: some View {
         NavigationView {
@@ -57,9 +59,19 @@ struct FavoriteAlbumsView: View {
                                 }
                             }
                         }
+                        .onLongPressGesture {
+                            // Long press to delete
+                            if onDelete != nil {
+                                albumToDelete = album
+                                showDeleteAlert = true
+                            }
+                        }
                         .contextMenu {
                             if let onDelete = onDelete {
-                                Button(role: .destructive, action: { onDelete(album) }) {
+                                Button(role: .destructive, action: { 
+                                    albumToDelete = album
+                                    showDeleteAlert = true
+                                }) {
                                     Label("Remove from Favorites", systemImage: "heart.slash")
                                 }
                             }
@@ -76,6 +88,21 @@ struct FavoriteAlbumsView: View {
                         dismiss()
                     }
                 }
+            }
+            .alert(isPresented: $showDeleteAlert) {
+                Alert(
+                    title: Text("Remove from Favorites"),
+                    message: Text("Are you sure you want to remove \"\(albumToDelete?.title ?? "this album")\" from your favorites?"),
+                    primaryButton: .destructive(Text("Remove")) {
+                        if let album = albumToDelete, let onDelete = onDelete {
+                            onDelete(album)
+                        }
+                        albumToDelete = nil
+                    },
+                    secondaryButton: .cancel {
+                        albumToDelete = nil
+                    }
+                )
             }
         }
     }

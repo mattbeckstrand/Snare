@@ -38,10 +38,26 @@ struct SongPreviewModal: View {
         .presentationDetents([.large, .medium])
         .presentationDragIndicator(.visible)
         .sheet(isPresented: $showReviewModal) {
-            QuickReviewModal(song: song, isPresented: $showReviewModal) {
-                // After review is submitted, close both modals
-                showReviewModal = false
-                dismiss()
+            NavigationView {
+                SongDetailView(
+                    song: song,
+                    isOwner: true,
+                    onDelete: {
+                        Task {
+                            await ProfileViewModel.shared.deleteSongReview(song)
+                        }
+                        showReviewModal = false
+                        dismiss()
+                    },
+                    onDone: {
+                        showReviewModal = false
+                    },
+                    onUpdate: {
+                        Task {
+                            await ProfileViewModel.shared.fetchFavorites()
+                        }
+                    }
+                )
             }
         }
         .task {

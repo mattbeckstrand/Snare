@@ -412,7 +412,6 @@ class ReviewService {
     
     func getArtistRating(_ artist: String) async throws -> Int? {
         let userId = try await client.auth.session.user.id
-        
         let favorites: [UserFavorite] = try await client.database
             .from("user_favorites")
             .select()
@@ -422,8 +421,7 @@ class ReviewService {
             .execute()
             .value
         
-        let rating = favorites.first?.rating
-        return rating
+        return favorites.first?.rating
     }
     
     // MARK: - Fetch community reviews
@@ -437,6 +435,44 @@ class ReviewService {
             .limit(limit)
             .execute()
             .value
+    }
+    
+    // MARK: - Delete Operations
+    
+    func deleteSongReview(_ song: Song) async throws {
+        let userId = try await client.auth.session.user.id
+        
+        try await client.database
+            .from("user_favorites")
+            .delete()
+            .eq("user_id", value: userId.uuidString)
+            .eq("item_type", value: "song")
+            .eq("item_id", value: song.id.uuidString)
+            .execute()
+    }
+    
+    func deleteAlbumReview(_ album: Album) async throws {
+        let userId = try await client.auth.session.user.id
+        
+        try await client.database
+            .from("user_favorites")
+            .delete()
+            .eq("user_id", value: userId.uuidString)
+            .eq("item_type", value: "album")
+            .eq("item_id", value: album.id.uuidString)
+            .execute()
+    }
+    
+    func deleteArtistReview(_ artist: String) async throws {
+        let userId = try await client.auth.session.user.id
+        
+        try await client.database
+            .from("user_favorites")
+            .delete()
+            .eq("user_id", value: userId.uuidString)
+            .eq("item_type", value: "artist")
+            .eq("item_id", value: artist)
+            .execute()
     }
 }
 

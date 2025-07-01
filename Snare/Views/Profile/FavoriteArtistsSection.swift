@@ -3,8 +3,10 @@ import SwiftUI
 // MARK: - Favorite Artists Section
 struct FavoriteArtistsSection: View {
     @ObservedObject var profileViewModel: ProfileViewModel
-    @Binding var selectedArtist: IdentifiableString?
+    @Binding var selectedArtist: String?
     @Binding var refreshTrigger: Bool
+    @Binding var showArtistReviews: Bool
+    @Binding var startingArtist: String?
     @State private var artistRatings: [String: Int] = [:]
     @State private var loadingTask: Task<Void, Never>?
     @State private var artistToDelete: String?
@@ -12,17 +14,13 @@ struct FavoriteArtistsSection: View {
     @State private var showAllArtists = false
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            headerView
-            
+        VStack(alignment: .leading, spacing: 8) {
+            // Search bar (only when adding new artists)
             if !profileViewModel.artistSearchText.isEmpty || profileViewModel.isSearchingArtists {
                 searchBar
             }
-            
-            if profileViewModel.artistSearchText.isEmpty && !profileViewModel.isSearchingArtists {
-                addArtistButton
-            }
-            
+
+            // Search results
             searchResults
             
             favoritesGrid
@@ -31,7 +29,7 @@ struct FavoriteArtistsSection: View {
             FavoriteArtistsView(favoriteArtists: $profileViewModel.favoriteArtists,
                                ratings: $artistRatings,
                                profileViewModel: profileViewModel,
-                               onSelect: { artist in selectedArtist = IdentifiableString(artist) },
+                               onSelect: { artist in selectedArtist = artist },
                                onDelete: { artist in
                                  artistToDelete = artist
                                  showDeleteConfirmation = true
@@ -67,25 +65,6 @@ struct FavoriteArtistsSection: View {
         }
     }
     
-    private var headerView: some View {
-        HStack {
-            Text("Artists")
-                .font(.system(size: 18, weight: .semibold, design: .rounded))
-                .foregroundColor(.black)
-            
-            Spacer()
-            
-            if !profileViewModel.favoriteArtists.isEmpty && profileViewModel.favoriteArtists.count > 6 {
-                Button("See All") {
-                    showAllArtists = true
-                }
-                .font(.system(size: 14, weight: .medium))
-                .foregroundColor(.blue)
-            }
-        }
-        .padding(.horizontal, 24)
-    }
-    
     private var searchBar: some View {
         HStack {
             Image(systemName: "magnifyingglass")
@@ -106,25 +85,6 @@ struct FavoriteArtistsSection: View {
         .padding(.horizontal, 24)
     }
     
-    private var addArtistButton: some View {
-        Button(action: {
-            profileViewModel.artistSearchText = " " // Trigger search
-        }) {
-            HStack {
-                Image(systemName: "plus.circle.fill")
-                    .foregroundColor(.blue)
-                Text("Add Artist")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundColor(.blue)
-            }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 12)
-            .background(Color.blue.opacity(0.1))
-            .cornerRadius(8)
-        }
-        .padding(.horizontal, 24)
-    }
-    
     @ViewBuilder
     private var searchResults: some View {
         if profileViewModel.isSearchingArtists {
@@ -137,7 +97,18 @@ struct FavoriteArtistsSection: View {
                     
                     Button(action: {
                         if !isAlreadyFavorited {
-                            selectedArtist = IdentifiableString(artist)
+                            Task {
+                                // Add to favorites first
+                                await profileViewModel.addFavoriteArtist(artist)
+                                // Clear search results
+                                profileViewModel.artistSearchText = ""
+                                profileViewModel.debouncedArtistResults = []
+                                // Open review interface for the new artist
+                                await MainActor.run {
+                                    startingArtist = artist
+                                    showArtistReviews = true
+                                }
+                            }
                         }
                     }) {
                         HStack {
@@ -167,7 +138,6 @@ struct FavoriteArtistsSection: View {
                     .opacity(isAlreadyFavorited ? 0.6 : 1.0)
                 }
             }
-            .padding(.horizontal, 24)
         }
     }
     
@@ -189,9 +159,8 @@ struct FavoriteArtistsSection: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 32)
         } else {
-            let displayedArtists = Array(profileViewModel.favoriteArtists.prefix(6))
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 3), spacing: 16) {
-                ForEach(displayedArtists, id: \.self) { artist in
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 1), count: 3), spacing: 1) {
+                ForEach(profileViewModel.favoriteArtists, id: \.self) { artist in
                     CompactFavoriteArtistCard(
                         artistName: artist,
                         rating: Binding(
@@ -203,7 +172,10 @@ struct FavoriteArtistsSection: View {
                                 }
                             }
                         ),
-                        onTap: { selectedArtist = IdentifiableString(artist) },
+                        onTap: {
+                            startingArtist = artist
+                            showArtistReviews = true
+                        },
                         onDelete: {
                             artistToDelete = artist
                             showDeleteConfirmation = true
@@ -211,7 +183,6 @@ struct FavoriteArtistsSection: View {
                     )
                 }
             }
-            .padding(.horizontal, 24)
         }
     }
     

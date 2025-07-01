@@ -5,32 +5,15 @@ struct FavoriteAlbumsSection: View {
     @ObservedObject var profileViewModel: ProfileViewModel
     @Binding var selectedAlbum: Album?
     @Binding var refreshTrigger: Bool
+    @Binding var showAlbumReviews: Bool
+    @Binding var startingAlbum: Album?
     @State private var albumRatings: [String: Int] = [:]
     @State private var loadingTask: Task<Void, Never>?
     @State private var albumToDelete: Album?
     @State private var showDeleteConfirmation = false
-    @State private var showAllAlbums = false
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            // Header with See All button
-            HStack {
-                Text("Albums")
-                    .font(.system(size: 18, weight: .semibold, design: .rounded))
-                    .foregroundColor(.black)
-                
-                Spacer()
-                
-                if !profileViewModel.favoriteAlbums.isEmpty && profileViewModel.favoriteAlbums.count > 6 {
-                    Button("See All") {
-                        showAllAlbums = true
-                    }
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(.blue)
-                }
-            }
-            .padding(.horizontal, 24)
-            
+        VStack(alignment: .leading, spacing: 8) {
             // Search bar (only when adding new albums)
             if !profileViewModel.albumSearchText.isEmpty || profileViewModel.isSearchingAlbums {
                 HStack {
@@ -52,26 +35,6 @@ struct FavoriteAlbumsSection: View {
                 .padding(.horizontal, 24)
             }
             
-            // Add album button
-            if profileViewModel.albumSearchText.isEmpty && !profileViewModel.isSearchingAlbums {
-                Button(action: {
-                    profileViewModel.albumSearchText = " " // Trigger search
-                }) {
-                    HStack {
-                        Image(systemName: "plus.circle.fill")
-                            .foregroundColor(.blue)
-                        Text("Add Album")
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundColor(.blue)
-                    }
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 12)
-                    .background(Color.blue.opacity(0.1))
-                    .cornerRadius(8)
-                }
-                .padding(.horizontal, 24)
-            }
-            
             // Search results
             if profileViewModel.isSearchingAlbums {
                 ProgressView()
@@ -83,7 +46,18 @@ struct FavoriteAlbumsSection: View {
                         
                         Button(action: { 
                             if !isAlreadyFavorited {
-                                selectedAlbum = album
+                                Task {
+                                    // Add to favorites first
+                                    await profileViewModel.addFavoriteAlbum(album)
+                                    // Clear search results
+                                    profileViewModel.albumSearchText = ""
+                                    profileViewModel.debouncedAlbumResults = []
+                                    // Open review interface for the new album
+                                    await MainActor.run {
+                                        startingAlbum = album
+                                        showAlbumReviews = true
+                                    }
+                                }
                             }
                         }) {
                             HStack {
@@ -130,7 +104,7 @@ struct FavoriteAlbumsSection: View {
                 .padding(.horizontal, 24)
             }
             
-            // Favorites grid (limited to 6 items)
+            // Favorites grid (show all items)
             if profileViewModel.favoriteAlbums.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "opticaldisc")
@@ -147,9 +121,8 @@ struct FavoriteAlbumsSection: View {
                 .padding(.horizontal, 24)
                 .padding(.vertical, 32)
             } else {
-                let displayedAlbums = Array(profileViewModel.favoriteAlbums.prefix(6))
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 3), spacing: 16) {
-                    ForEach(displayedAlbums, id: \.id) { album in
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 1), count: 3), spacing: 1) {
+                    ForEach(profileViewModel.favoriteAlbums, id: \.id) { album in
                         CompactFavoriteAlbumCard(
                             album: album,
                             rating: Binding(
@@ -162,7 +135,10 @@ struct FavoriteAlbumsSection: View {
                                 }
                             ),
                             profileViewModel: profileViewModel,
-                            onTap: { selectedAlbum = album },
+                            onTap: { 
+                                startingAlbum = album
+                                showAlbumReviews = true
+                            },
                             onDelete: {
                                 albumToDelete = album
                                 showDeleteConfirmation = true
@@ -170,7 +146,40 @@ struct FavoriteAlbumsSection: View {
                         )
                     }
                 }
-                .padding(.horizontal, 24)
+            }
+        }
+        .onAppear(perform: loadAlbumRatings)
+        .onChange(of: profileViewModel.favoriteAlbums) { _ in loadAlbumRatings() }
+        .onChange(of: albumRatings) { _ in }
+        .onChange(of: refreshTrigger) { _ in loadAlbumRatings() }
+        .alert(isPresented: $showDeleteConfirmation) {
+            Alert(
+                title: Text("Remove from Favorites"),
+                message: Text("Are you sure you want to remove this album from your favorites?"),
+                primaryButton: .destructive(Text("Remove")) {
+                    if let album = albumToDelete {
+                        Task {
+                            await profileViewModel.removeFavoriteAlbum(album)
+                            await loadAlbumRatings()
+                        }
+                    }
+                },
+                secondaryButton: .cancel()
+            )
+        }
+    }
+    
+    private func loadAlbumRatings() {
+        loadingTask?.cancel()
+        loadingTask = Task {
+            var ratings: [String: Int] = [:]
+            for album in profileViewModel.favoriteAlbums {
+                if let rating = await profileViewModel.getAlbumRating(album) {
+                    ratings[album.id.uuidString] = rating
+                }
+            }
+            await MainActor.run {
+                self.albumRatings = ratings
             }
         }
     }

@@ -11,59 +11,90 @@ struct OtherUserSongDetailView: View {
     @State private var isLoadingComments = false
     
     var body: some View {
-        NavigationView {
-            ScrollView {
-                VStack(spacing: 24) {
-                    // Song artwork and info
-                    VStack(spacing: 16) {
-                        CachedAsyncImage(urlString: song.albumArtUrl) { image in
-                            image.resizable().aspectRatio(contentMode: .fit)
-                        } placeholder: {
-                            Color(.systemGray5)
-                        }
-                        .frame(width: 180, height: 180)
-                        .cornerRadius(16)
-                        
-                        VStack(spacing: 8) {
-                            Text(song.title)
-                                .font(.title2)
-                                .fontWeight(.bold)
-                                .multilineTextAlignment(.center)
-                            
-                            Text(song.artist)
-                                .font(.headline)
-                                .foregroundColor(.secondary)
-                            
-                            Text(song.album)
-                                .font(.subheadline)
-                                .foregroundColor(.gray)
-                        }
-                    }
-                    
-                    // User's review section
-                    if let favorite = userFavorite {
-                        ReviewDisplayCard(favorite: favorite, itemType: "Song")
-                    }
-                    
-                    // Comments section
-                    CommentsSection(
-                        reviewId: userFavorite?.id ?? "",
-                        comments: $comments,
-                        newComment: $newComment,
-                        isLoadingComments: $isLoadingComments
+        VStack(spacing: 16) {
+            if !song.albumArtUrl.isEmpty {
+                CachedAsyncImage(urlString: song.albumArtUrl) { image in
+                    image.resizable().aspectRatio(contentMode: .fit)
+                } placeholder: {
+                    Color(.systemGray5)
+                }
+                .frame(width: 180, height: 180)
+                .cornerRadius(16)
+            } else {
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(Color(.systemGray5))
+                    .frame(width: 180, height: 180)
+                    .overlay(
+                        Image(systemName: "music.note")
+                            .font(.system(size: 60))
+                            .foregroundColor(.gray)
                     )
-                    .environmentObject(authViewModel)
-                }
-                .padding(24)
             }
-            .navigationTitle("Song Details")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") {
-                        onDone()
+            
+            Text(song.title)
+                .font(.title2).fontWeight(.bold)
+                .multilineTextAlignment(.center)
+            Text(song.artist)
+                .font(.headline).foregroundColor(.secondary)
+            Text(song.album)
+                .font(.subheadline).foregroundColor(.gray)
+            
+            // User's review section
+            if let favorite = userFavorite {
+                VStack(spacing: 8) {
+                    Text("\(favorite.user?.username ?? "User")'s Rating")
+                        .font(.headline)
+                    
+                    if let rating = favorite.rating, rating > 0 {
+                        HStack(spacing: 2) {
+                            ForEach(0..<5) { index in
+                                Image(systemName: index < rating ? "star.fill" : "star")
+                                    .font(.system(size: 24))
+                                    .foregroundColor(index < rating ? .yellow : .gray.opacity(0.3))
+                            }
+                        }
                     }
                 }
+                
+                Divider()
+                
+                if let review = favorite.review, !review.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("\(favorite.user?.username ?? "User")'s Note")
+                            .font(.headline)
+                        
+                        Text(review)
+                            .font(.system(size: 15))
+                            .foregroundColor(.primary)
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color(.systemGray6))
+                            .cornerRadius(8)
+                    }
+                    .padding(.horizontal)
+                }
+            }
+            
+            // Instagram-style Comments section
+            InstagramCommentsSection(
+                reviewId: userFavorite?.id ?? "",
+                comments: $comments,
+                newComment: $newComment,
+                isLoadingComments: $isLoadingComments
+            )
+            .environmentObject(authViewModel)
+            
+            Spacer()
+        }
+        .padding(.top)
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button("Done") {
+                    onDone()
+                }
+                .font(.headline)
             }
         }
         .task {
@@ -95,61 +126,93 @@ struct OtherUserAlbumDetailView: View {
     @State private var isLoadingComments = false
     
     var body: some View {
-        NavigationView {
-            ScrollView {
-                VStack(spacing: 24) {
-                    // Album artwork and info
-                    VStack(spacing: 16) {
-                        CachedAsyncImage(urlString: album.artworkUrl) { image in
-                            image.resizable().aspectRatio(contentMode: .fit)
-                        } placeholder: {
-                            Color(.systemGray5)
-                        }
-                        .frame(width: 180, height: 180)
-                        .cornerRadius(16)
-                        
-                        VStack(spacing: 8) {
-                            Text(album.title)
-                                .font(.title2)
-                                .fontWeight(.bold)
-                                .multilineTextAlignment(.center)
-                            
-                            Text(album.artist)
-                                .font(.headline)
-                                .foregroundColor(.secondary)
-                            
-                                                if let releaseDate = album.releaseDate {
-                        Text("\(Calendar.current.component(.year, from: releaseDate))")
-                            .font(.subheadline)
+        VStack(spacing: 16) {
+            if !album.artworkUrl.isEmpty {
+                CachedAsyncImage(urlString: album.artworkUrl) { image in
+                    image.resizable().aspectRatio(contentMode: .fit)
+                } placeholder: {
+                    Color(.systemGray5)
+                }
+                .frame(width: 180, height: 180)
+                .cornerRadius(16)
+            } else {
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(Color(.systemGray5))
+                    .frame(width: 180, height: 180)
+                    .overlay(
+                        Image(systemName: "square.stack")
+                            .font(.system(size: 60))
                             .foregroundColor(.gray)
-                    }
+                    )
+            }
+            
+            Text(album.title)
+                .font(.title2).fontWeight(.bold)
+                .multilineTextAlignment(.center)
+            Text(album.artist)
+                .font(.headline).foregroundColor(.secondary)
+            
+            if let releaseDate = album.releaseDate {
+                Text("\(Calendar.current.component(.year, from: releaseDate))")
+                    .font(.subheadline).foregroundColor(.gray)
+            }
+            
+            // User's review section
+            if let favorite = userFavorite {
+                VStack(spacing: 8) {
+                    Text("\(favorite.user?.username ?? "User")'s Rating")
+                        .font(.headline)
+                    
+                    if let rating = favorite.rating, rating > 0 {
+                        HStack(spacing: 2) {
+                            ForEach(0..<5) { index in
+                                Image(systemName: index < rating ? "star.fill" : "star")
+                                    .font(.system(size: 24))
+                                    .foregroundColor(index < rating ? .yellow : .gray.opacity(0.3))
+                            }
                         }
                     }
-                    
-                    // User's review section
-                    if let favorite = userFavorite {
-                        ReviewDisplayCard(favorite: favorite, itemType: "Album")
-                    }
-                    
-                    // Comments section
-                    CommentsSection(
-                        reviewId: userFavorite?.id ?? "",
-                        comments: $comments,
-                        newComment: $newComment,
-                        isLoadingComments: $isLoadingComments
-                    )
-                    .environmentObject(authViewModel)
                 }
-                .padding(24)
+                
+                Divider()
+                
+                if let review = favorite.review, !review.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("\(favorite.user?.username ?? "User")'s Review")
+                            .font(.headline)
+                        
+                        Text(review)
+                            .font(.system(size: 15))
+                            .foregroundColor(.primary)
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color(.systemGray6))
+                            .cornerRadius(8)
+                    }
+                    .padding(.horizontal)
+                }
             }
-            .navigationTitle("Album Details")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") {
-                        onDone()
-                    }
+            
+            // Instagram-style Comments section
+            InstagramCommentsSection(
+                reviewId: userFavorite?.id ?? "",
+                comments: $comments,
+                newComment: $newComment,
+                isLoadingComments: $isLoadingComments
+            )
+            .environmentObject(authViewModel)
+            
+            Spacer()
+        }
+        .padding(.top)
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button("Done") {
+                    onDone()
                 }
+                .font(.headline)
             }
         }
         .task {
@@ -181,49 +244,76 @@ struct OtherUserArtistDetailView: View {
     @State private var isLoadingComments = false
     
     var body: some View {
-        NavigationView {
-            ScrollView {
-                VStack(spacing: 24) {
-                    // Artist info
-                    VStack(spacing: 16) {
-                        RoundedRectangle(cornerRadius: 16)
-                            .fill(Color.gray.opacity(0.1))
-                            .frame(width: 200, height: 200)
-                            .overlay(
-                                Image(systemName: "person.2.fill")
-                                    .font(.system(size: 60))
-                                    .foregroundColor(.gray)
-                            )
+        VStack(spacing: 16) {
+            RoundedRectangle(cornerRadius: 16)
+                .fill(Color(.systemGray5))
+                .frame(width: 180, height: 180)
+                .overlay(
+                    Image(systemName: "person.2.fill")
+                        .font(.system(size: 60))
+                        .foregroundColor(.gray)
+                )
+            
+            Text(artist)
+                .font(.title2).fontWeight(.bold)
+                .multilineTextAlignment(.center)
+            
+            // User's review section
+            if let favorite = userFavorite {
+                VStack(spacing: 8) {
+                    Text("\(favorite.user?.username ?? "User")'s Rating")
+                        .font(.headline)
+                    
+                    if let rating = favorite.rating, rating > 0 {
+                        HStack(spacing: 2) {
+                            ForEach(0..<5) { index in
+                                Image(systemName: index < rating ? "star.fill" : "star")
+                                    .font(.system(size: 24))
+                                    .foregroundColor(index < rating ? .yellow : .gray.opacity(0.3))
+                            }
+                        }
+                    }
+                }
+                
+                Divider()
+                
+                if let review = favorite.review, !review.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("\(favorite.user?.username ?? "User")'s Note")
+                            .font(.headline)
                         
-                        Text(artist)
-                            .font(.system(size: 24, weight: .bold))
-                            .multilineTextAlignment(.center)
+                        Text(review)
+                            .font(.system(size: 15))
+                            .foregroundColor(.primary)
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color(.systemGray6))
+                            .cornerRadius(8)
                     }
-                    
-                    // User's review section
-                    if let favorite = userFavorite {
-                        ReviewDisplayCard(favorite: favorite, itemType: "Artist")
-                    }
-                    
-                    // Comments section
-                    CommentsSection(
-                        reviewId: userFavorite?.id ?? "",
-                        comments: $comments,
-                        newComment: $newComment,
-                        isLoadingComments: $isLoadingComments
-                    )
-                    .environmentObject(authViewModel)
+                    .padding(.horizontal)
                 }
-                .padding(24)
             }
-            .navigationTitle("Artist Details")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") {
-                        onDone()
-                    }
+            
+            // Instagram-style Comments section
+            InstagramCommentsSection(
+                reviewId: userFavorite?.id ?? "",
+                comments: $comments,
+                newComment: $newComment,
+                isLoadingComments: $isLoadingComments
+            )
+            .environmentObject(authViewModel)
+            
+            Spacer()
+        }
+        .padding(.top)
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button("Done") {
+                    onDone()
                 }
+                .font(.headline)
             }
         }
         .task {
@@ -244,7 +334,213 @@ struct OtherUserArtistDetailView: View {
     }
 }
 
-// MARK: - Shared Components
+// MARK: - Instagram-style Comments Section
+
+struct InstagramCommentsSection: View {
+    let reviewId: String
+    @Binding var comments: [ReviewComment]
+    @Binding var newComment: String
+    @Binding var isLoadingComments: Bool
+    @EnvironmentObject var authViewModel: AuthViewModel
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // Comments header
+            HStack {
+                Text("Comments")
+                    .font(.system(size: 16, weight: .semibold))
+                Spacer()
+                Text("\(comments.count)")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(.gray)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            
+            Divider()
+            
+            // Comments list
+            if isLoadingComments {
+                HStack {
+                    Spacer()
+                    ProgressView()
+                        .padding(.vertical, 20)
+                    Spacer()
+                }
+            } else if comments.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "bubble.left")
+                        .font(.system(size: 20))
+                        .foregroundColor(.gray.opacity(0.5))
+                    Text("No comments yet")
+                        .font(.system(size: 14))
+                        .foregroundColor(.gray)
+                    Text("Be the first to comment!")
+                        .font(.system(size: 12))
+                        .foregroundColor(.gray.opacity(0.7))
+                }
+                .padding(.vertical, 24)
+                .frame(maxWidth: .infinity)
+            } else {
+                LazyVStack(spacing: 0) {
+                    ForEach(comments) { comment in
+                        InstagramCommentRow(comment: comment) {
+                            // Remove comment from list
+                            if let index = comments.firstIndex(where: { $0.id == comment.id }) {
+                                comments.remove(at: index)
+                            }
+                        }
+                        .environmentObject(authViewModel)
+                    }
+                }
+            }
+            
+            // Add comment field
+            if !reviewId.isEmpty {
+                VStack(spacing: 0) {
+                    Divider()
+                    
+                    HStack(spacing: 12) {
+                        // User's avatar
+                        ProfileAvatar.small(avatarUrl: authViewModel.user?.avatarURL)
+                        
+                        // Comment input
+                        HStack {
+                            TextField("Add a comment...", text: $newComment, axis: .vertical)
+                                .font(.system(size: 14))
+                                .lineLimit(1...4)
+                            
+                            if !newComment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                Button("Post") {
+                                    Task {
+                                        await postComment()
+                                    }
+                                }
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(.blue)
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color(.systemGray6))
+                        .cornerRadius(20)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                }
+            }
+        }
+        .background(Color(.systemBackground))
+    }
+    
+    private func postComment() async {
+        let commentText = newComment.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !commentText.isEmpty else { return }
+        
+        do {
+            let newCommentObj = try await ReviewCommentService.shared.addComment(
+                reviewId: reviewId,
+                content: commentText
+            )
+            comments.append(newCommentObj)
+            newComment = ""
+        } catch {
+            print("Error posting comment: \(error)")
+        }
+    }
+}
+
+struct InstagramCommentRow: View {
+    let comment: ReviewComment
+    let onDelete: () -> Void
+    @EnvironmentObject var authViewModel: AuthViewModel
+    @State private var showDeleteAlert = false
+    
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 12) {
+                // User avatar
+                ProfileAvatar.small(avatarUrl: comment.author?.avatarURL)
+                
+                // Comment content
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            // Username and comment text in one line
+                            Text(attributedCommentText)
+                                .font(.system(size: 14))
+                                .fixedSize(horizontal: false, vertical: true)
+                            
+                            // Time and actions
+                            HStack(spacing: 16) {
+                                Text(comment.createdAt.formatted(.relative(presentation: .named)))
+                                    .font(.system(size: 12))
+                                    .foregroundColor(.gray)
+                                
+                                // Only show delete for own comments
+                                if comment.authorId.uuidString == authViewModel.user?.id {
+                                    Button("Delete") {
+                                        showDeleteAlert = true
+                                    }
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundColor(.gray)
+                                }
+                            }
+                        }
+                        
+                        Spacer()
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+        }
+        .alert("Delete Comment", isPresented: $showDeleteAlert) {
+            Button("Delete", role: .destructive) {
+                Task {
+                    await deleteComment()
+                }
+            }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("Are you sure you want to delete this comment?")
+        }
+    }
+    
+    private var attributedCommentText: AttributedString {
+        var attributedString = AttributedString()
+        
+        // Username in bold
+        var usernameText = AttributedString(comment.author?.username ?? "Unknown")
+        usernameText.font = .system(size: 14, weight: .semibold)
+        usernameText.foregroundColor = .primary
+        
+        // Space
+        let spaceText = AttributedString(" ")
+        
+        // Comment content in regular weight
+        var commentText = AttributedString(comment.content)
+        commentText.font = .system(size: 14)
+        commentText.foregroundColor = .primary
+        
+        attributedString.append(usernameText)
+        attributedString.append(spaceText)
+        attributedString.append(commentText)
+        
+        return attributedString
+    }
+    
+    private func deleteComment() async {
+        do {
+            try await ReviewCommentService.shared.deleteComment(commentId: comment.id)
+            onDelete()
+        } catch {
+            print("Error deleting comment: \(error)")
+        }
+    }
+}
+
+// MARK: - Legacy Components (kept for compatibility)
 
 struct ReviewDisplayCard: View {
     let favorite: UserFavorite

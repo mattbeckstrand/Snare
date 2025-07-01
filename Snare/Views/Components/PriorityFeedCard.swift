@@ -75,6 +75,11 @@ struct PriorityFeedCard: View {
             // Body: Song Info
             bodyView
             
+            // Instagram-style Action Bar
+            InstagramActionBar(feedItem: feedItemFromCard)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+            
             // Footer: Message or Review
             if shareMessage != nil || reviewText != nil {
                 footerView
@@ -210,6 +215,34 @@ struct PriorityFeedCard: View {
         }
         .padding(.top, 2)
     }
+    
+    // Helper to create FeedItem for action bar
+    private var feedItemFromCard: FeedItem {
+        if let listeningHistory = listeningHistory {
+            return .listening(listeningHistory)
+        } else if let userFavorite = userFavorite {
+            return .review(userFavorite, profile)
+        } else {
+            // Fallback - shouldn't happen
+            return .listening(ListeningHistory(
+                id: UUID(),
+                userId: UUID(),
+                songId: UUID(),
+                platformId: nil,
+                timestamp: Date(),
+                durationSeconds: nil,
+                importedAt: nil,
+                source: "unknown",
+                externalReference: nil,
+                shareType: .routine,
+                shareMessage: nil,
+                isPromoted: false,
+                user: nil,
+                song: nil,
+                platform: nil
+            ))
+        }
+    }
 }
 
 extension ShareType {
@@ -237,6 +270,134 @@ extension ShareType {
         case .recommendation: return .blue
         case .favorite: return .pink
         case .routine: return .secondary
+        }
+    }
+}
+
+// MARK: - Instagram-style Action Bar
+struct InstagramActionBar: View {
+    let feedItem: FeedItem
+    @State private var isFavorited = false
+    @State private var isLikeAnimating = false
+    @ObservedObject private var profileViewModel = ProfileViewModel.shared
+    
+    var body: some View {
+        HStack(spacing: 20) {
+            // Heart/Like button
+            Button {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+                    isLikeAnimating = true
+                    isFavorited.toggle()
+                }
+                
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    isLikeAnimating = false
+                }
+                
+                handleFavorite()
+            } label: {
+                Image(systemName: isFavorited ? "heart.fill" : "heart")
+                    .font(.system(size: 22, weight: .medium))
+                    .foregroundColor(isFavorited ? .red : .primary)
+                    .scaleEffect(isLikeAnimating ? 1.2 : 1.0)
+            }
+            
+            // Comment button
+            Button {
+                // Handle comment action
+            } label: {
+                Image(systemName: "bubble.right")
+                    .font(.system(size: 22, weight: .medium))
+                    .foregroundColor(.primary)
+            }
+            
+            // Share button  
+            Button {
+                // Handle share action
+            } label: {
+                Image(systemName: "paperplane")
+                    .font(.system(size: 22, weight: .medium))
+                    .foregroundColor(.primary)
+            }
+            
+            Spacer()
+        }
+        .onAppear {
+            checkIfFavorited()
+        }
+    }
+    
+    private func checkIfFavorited() {
+        switch feedItem {
+        case .listening(let history):
+            if let song = history.song {
+                isFavorited = profileViewModel.favoriteSongs.contains(where: { $0.id == song.id })
+            }
+        case .review(let fav, _):
+            switch fav.itemType {
+            case "song":
+                if let song = fav.toSong() {
+                    isFavorited = profileViewModel.favoriteSongs.contains(where: { $0.id == song.id })
+                }
+            case "album":
+                if let album = fav.toAlbum() {
+                    isFavorited = profileViewModel.favoriteAlbums.contains(where: { $0.id == album.id })
+                }
+            case "artist":
+                if let artistName = fav.artist {
+                    isFavorited = profileViewModel.favoriteArtists.contains(artistName)
+                }
+            default:
+                isFavorited = false
+            }
+        default:
+            isFavorited = false
+        }
+    }
+    
+    private func handleFavorite() {
+        Task {
+            switch feedItem {
+            case .listening(let history):
+                if let song = history.song {
+                    if isFavorited {
+                        await profileViewModel.addFavoriteSong(song)
+                    } else {
+                        await profileViewModel.removeFavoriteSong(song)
+                    }
+                }
+            case .review(let fav, _):
+                switch fav.itemType {
+                case "song":
+                    if let song = fav.toSong() {
+                        if isFavorited {
+                            await profileViewModel.addFavoriteSong(song)
+                        } else {
+                            await profileViewModel.removeFavoriteSong(song)
+                        }
+                    }
+                case "album":
+                    if let album = fav.toAlbum() {
+                        if isFavorited {
+                            await profileViewModel.addFavoriteAlbum(album)
+                        } else {
+                            await profileViewModel.removeFavoriteAlbum(album)
+                        }
+                    }
+                case "artist":
+                    if let artistName = fav.artist {
+                        if isFavorited {
+                            await profileViewModel.addFavoriteArtist(artistName)
+                        } else {
+                            await profileViewModel.removeFavoriteArtist(artistName)
+                        }
+                    }
+                default:
+                    break
+                }
+            default:
+                break
+            }
         }
     }
 } 

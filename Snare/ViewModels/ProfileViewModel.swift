@@ -540,58 +540,102 @@ class ProfileViewModel: ObservableObject {
     }
     
     func addFavoriteSong(_ song: Song) async {
+        // Optimistic update: Add to UI immediately
+        if !favoriteSongs.contains(where: { $0.id == song.id }) {
+            favoriteSongs.append(song)
+        }
+        
+        // Background database operation
         do {
             try await musicService.addFavoriteSong(song)
-            await fetchFavorites()
+            // Success - no need to revert
         } catch {
+            // Revert optimistic update on failure
+            favoriteSongs.removeAll { $0.id == song.id }
             self.error = error
         }
     }
     
     func addFavoriteAlbum(_ album: Album) async {
+        // Optimistic update: Add to UI immediately
+        if !favoriteAlbums.contains(where: { $0.id == album.id }) {
+            favoriteAlbums.append(album)
+        }
+        
+        // Background database operation
         do {
             try await musicService.addFavoriteAlbum(album)
-            await fetchFavorites()
+            // Success - no need to revert
         } catch {
+            // Revert optimistic update on failure
+            favoriteAlbums.removeAll { $0.id == album.id }
             self.error = error
         }
     }
     
     func addFavoriteArtist(_ artist: String) async {
+        // Optimistic update: Add to UI immediately
+        if !favoriteArtists.contains(artist) {
+            favoriteArtists.append(artist)
+        }
+        
+        // Background database operation
         do {
-            // Save artist to backend (implement this in SupabaseService)
             try await musicService.addFavoriteArtist(artist)
-            await fetchFavorites()
+            // Success - no need to revert
         } catch {
+            // Revert optimistic update on failure
+            favoriteArtists.removeAll { $0 == artist }
             self.error = error
         }
     }
     
     func removeFavoriteSong(_ song: Song) async {
+        // Optimistic update: Remove from UI immediately
+        let originalSongs = favoriteSongs
+        favoriteSongs.removeAll { $0.id == song.id }
+        
+        // Background database operation
         do {
             try await musicService.removeFavoriteSong(song)
-            await fetchFavorites()
+            // Success - no need to revert
         } catch {
+            // Revert optimistic update on failure
+            favoriteSongs = originalSongs
             self.error = error
             print("Error removing favorite song: \(error)")
         }
     }
     
     func removeFavoriteAlbum(_ album: Album) async {
+        // Optimistic update: Remove from UI immediately
+        let originalAlbums = favoriteAlbums
+        favoriteAlbums.removeAll { $0.id == album.id }
+        
+        // Background database operation
         do {
             try await musicService.removeFavoriteAlbum(album)
-            await fetchFavorites()
+            // Success - no need to revert
         } catch {
+            // Revert optimistic update on failure
+            favoriteAlbums = originalAlbums
             self.error = error
             print("Error removing favorite album: \(error)")
         }
     }
     
     func removeFavoriteArtist(_ artist: String) async {
+        // Optimistic update: Remove from UI immediately
+        let originalArtists = favoriteArtists
+        favoriteArtists.removeAll { $0 == artist }
+        
+        // Background database operation
         do {
             try await musicService.removeFavoriteArtist(artist)
-            await fetchFavorites()
+            // Success - no need to revert
         } catch {
+            // Revert optimistic update on failure
+            favoriteArtists = originalArtists
             self.error = error
             print("Error removing favorite artist: \(error)")
         }
@@ -881,6 +925,56 @@ class ProfileViewModel: ObservableObject {
         } catch {
             self.error = error
             return nil
+        }
+    }
+    
+    // MARK: - Delete Operations
+    
+    func deleteSongReview(_ song: Song) async {
+        // Optimistic update: Remove from UI immediately
+        let originalSongs = favoriteSongs
+        favoriteSongs.removeAll { $0.id == song.id }
+        
+        // Background database operation
+        do {
+            try await ReviewService.shared.deleteSongReview(song)
+            // Success - no need to revert
+        } catch {
+            // Revert optimistic update on failure
+            favoriteSongs = originalSongs
+            self.error = error
+        }
+    }
+    
+    func deleteAlbumReview(_ album: Album) async {
+        // Optimistic update: Remove from UI immediately
+        let originalAlbums = favoriteAlbums
+        favoriteAlbums.removeAll { $0.id == album.id }
+        
+        // Background database operation
+        do {
+            try await ReviewService.shared.deleteAlbumReview(album)
+            // Success - no need to revert
+        } catch {
+            // Revert optimistic update on failure
+            favoriteAlbums = originalAlbums
+            self.error = error
+        }
+    }
+    
+    func deleteArtistReview(_ artist: String) async {
+        // Optimistic update: Remove from UI immediately
+        let originalArtists = favoriteArtists
+        favoriteArtists.removeAll { $0 == artist }
+        
+        // Background database operation
+        do {
+            try await ReviewService.shared.deleteArtistReview(artist)
+            // Success - no need to revert
+        } catch {
+            // Revert optimistic update on failure
+            favoriteArtists = originalArtists
+            self.error = error
         }
     }
     

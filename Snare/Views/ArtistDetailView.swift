@@ -3,6 +3,8 @@ import SwiftUI
 struct ArtistDetailView: View {
     let artist: String
     let isOwner: Bool
+    var reviewNavigationData: ReviewNavigationData? = nil
+    var onNavigateToArtist: ((String) -> Void)? = nil
     var onDelete: () -> Void
     var onDone: (() -> Void)? = nil
     var onUpdate: (() -> Void)? = nil
@@ -108,10 +110,40 @@ struct ArtistDetailView: View {
             }.padding(.horizontal)
             Spacer()
         }
+        .gesture(
+            DragGesture()
+                .onEnded { value in
+                    guard let navData = reviewNavigationData else { return }
+                    
+                    let threshold: CGFloat = 50
+                    let verticalMovement = value.translation.height
+                    
+                    if verticalMovement < -threshold && navData.hasNext {
+                        // Swipe up - go to next review
+                        if let nextArtist = navData.nextItem as? String {
+                            onNavigateToArtist?(nextArtist)
+                        }
+                    } else if verticalMovement > threshold && navData.hasPrevious {
+                        // Swipe down - go to previous review
+                        if let previousArtist = navData.previousItem as? String {
+                            onNavigateToArtist?(previousArtist)
+                        }
+                    }
+                }
+        )
         .padding(.top)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .navigationBarLeading) {
+                if let navData = reviewNavigationData {
+                    // Just show the counter, no buttons
+                    Text("\(navData.currentIndex + 1)/\(navData.totalCount)")
+                        .font(.caption)
+                        .foregroundColor(.gray)
+                }
+            }
+            
             ToolbarItem(placement: .navigationBarTrailing) {
                 if isOwner {
                     Menu {

@@ -9,6 +9,8 @@ struct PostDetailSheet: View {
     @ObservedObject private var profileViewModel = ProfileViewModel.shared
     @State private var showQuickReview = false
     @State private var showComments = false
+    @State private var isFavorited = false
+    @State private var isLikeAnimating = false
     
     private var isOwner: Bool {
         profileViewModel.user?.id == feedItem.userId
@@ -26,11 +28,30 @@ struct PostDetailSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .onAppear {
+            checkIfFavorited()
+        }
         .sheet(isPresented: $showQuickReview) {
             if case .listening(let history) = feedItem, let song = history.song {
-                QuickReviewModal(song: song, isPresented: $showQuickReview) {
-                    showQuickReview = false
-                    dismiss()
+                NavigationView {
+                    SongDetailView(
+                        song: song,
+                        isOwner: true,
+                        onDelete: {
+                            Task {
+                                await profileViewModel.deleteSongReview(song)
+                            }
+                            showQuickReview = false
+                        },
+                        onDone: {
+                            showQuickReview = false
+                        },
+                        onUpdate: {
+                            Task {
+                                await profileViewModel.fetchFavorites()
+                            }
+                        }
+                    )
                 }
             }
         }
@@ -67,31 +88,64 @@ struct PostDetailSheet: View {
     
     // MARK: ‑ Action Bar
     private var actionBar: some View {
-        HStack(spacing: 20) {
-            // Favorite
+        HStack(spacing: 24) {
+            // Instagram-style Heart/Favorite button
             Button {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+                    isLikeAnimating = true
+                    isFavorited.toggle()
+                }
+                
+                // Reset animation after completion
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    isLikeAnimating = false
+                }
+                
                 handleFavorite()
             } label: {
-                Image(systemName: "heart")
+                Image(systemName: isFavorited ? "heart.fill" : "heart")
+                    .font(.system(size: 24, weight: .medium))
+                    .foregroundColor(isFavorited ? .red : .primary)
+                    .scaleEffect(isLikeAnimating ? 1.3 : 1.0)
             }
-            // Comment
+            .buttonStyle(PlainButtonStyle())
+            
+            // Comment button
             Button {
-                showComments = true // placeholder – hook up comments sheet later
+                showComments = true
             } label: {
-                Image(systemName: "text.bubble")
+                Image(systemName: "message")
+                    .font(.system(size: 24, weight: .medium))
+                    .foregroundColor(.primary)
             }
-            // Review (for shares only)
+            .buttonStyle(PlainButtonStyle())
+            
+            // Share/Review button (for shares only)
             if case .listening(let history) = feedItem, history.shareType != .routine {
                 Button {
                     showQuickReview = true
                 } label: {
-                    Image(systemName: "star.bubble")
+                    Image(systemName: "paperplane")
+                        .font(.system(size: 24, weight: .medium))
+                        .foregroundColor(.primary)
                 }
+                .buttonStyle(PlainButtonStyle())
             }
+            
             Spacer()
+            
+            // Bookmark button (optional - Instagram style)
+            Button {
+                // Handle bookmark action
+            } label: {
+                Image(systemName: "bookmark")
+                    .font(.system(size: 24, weight: .medium))
+                    .foregroundColor(.primary)
+            }
+            .buttonStyle(PlainButtonStyle())
         }
-        .font(.system(size: 20))
-        .padding(.vertical, 8)
+        .padding(.horizontal, 4)
+        .padding(.vertical, 12)
     }
     
     // Pill indicating type
@@ -136,6 +190,32 @@ struct PostDetailSheet: View {
                     Task { await profileViewModel.addFavoriteArtist(artist) }
                 }
             default: break
+            }
+        }
+    }
+    
+    private func checkIfFavorited() {
+        switch feedItem {
+        case .listening(let history):
+            if let song = history.song {
+                isFavorited = profileViewModel.favoriteSongs.contains(where: { $0.id == song.id })
+            }
+        case .review(let fav, _):
+            switch fav.itemType {
+            case "song":
+                if let song = fav.toSong() {
+                    isFavorited = profileViewModel.favoriteSongs.contains(where: { $0.id == song.id })
+                }
+            case "album":
+                if let album = fav.toAlbum() {
+                    isFavorited = profileViewModel.favoriteAlbums.contains(where: { $0.id == album.id })
+                }
+            case "artist":
+                if let artist = fav.artist {
+                    isFavorited = profileViewModel.favoriteArtists.contains(artist)
+                }
+            default:
+                isFavorited = false
             }
         }
     }

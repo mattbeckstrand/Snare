@@ -56,6 +56,11 @@ struct HomeView: View {
                     await viewModel.refresh()
                 }
             }
+            .onReceive(NotificationCenter.default.publisher(for: .refreshHomeFeed)) { _ in
+                Task {
+                    await viewModel.refresh()
+                }
+            }
             // Hidden NavigationLink for programmatic profile navigation
             .background(
                 NavigationLink(

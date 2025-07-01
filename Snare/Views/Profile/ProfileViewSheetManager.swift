@@ -9,7 +9,7 @@ struct ProfileSheetManager: View {
     @Binding var artistRatings: [String: Int]
     @Binding var selectedSong: Song?
     @Binding var selectedAlbum: Album?
-    @Binding var selectedArtist: IdentifiableString?
+    @Binding var selectedArtist: String?
     
     @ViewBuilder
     var body: some View {
@@ -64,7 +64,7 @@ struct ProfileSheetManager: View {
                 favoriteArtists: $viewModel.favoriteArtists,
                 ratings: $artistRatings,
                 profileViewModel: viewModel,
-                onSelect: { artist in selectedArtist = IdentifiableString(artist) },
+                onSelect: { artist in selectedArtist = artist },
                 onDelete: { artist in
                     Task {
                         await viewModel.removeFavoriteArtist(artist)

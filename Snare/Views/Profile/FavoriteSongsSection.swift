@@ -5,32 +5,15 @@ struct FavoriteSongsSection: View {
     @ObservedObject var profileViewModel: ProfileViewModel
     @Binding var selectedSong: Song?
     @Binding var refreshTrigger: Bool
+    @Binding var showSongReviews: Bool
+    @Binding var startingSong: Song?
     @State private var songRatings: [UUID: Int] = [:]
     @State private var loadingTask: Task<Void, Never>?
     @State private var songToDelete: Song?
     @State private var showDeleteConfirmation = false
-    @State private var showAllSongs = false
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            // Header with See All button
-            HStack {
-                Text("Songs")
-                    .font(.system(size: 18, weight: .semibold, design: .rounded))
-                    .foregroundColor(.black)
-                
-                Spacer()
-                
-                if !profileViewModel.favoriteSongs.isEmpty && profileViewModel.favoriteSongs.count > 6 {
-                    Button("See All") {
-                        showAllSongs = true
-                    }
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(.blue)
-                }
-            }
-            .padding(.horizontal, 24)
-            
+        VStack(alignment: .leading, spacing: 8) {
             // Search bar (only when adding new songs)
             if !profileViewModel.songSearchText.isEmpty || profileViewModel.isSearchingSongs {
                 HStack {
@@ -52,26 +35,6 @@ struct FavoriteSongsSection: View {
                 .padding(.horizontal, 24)
             }
             
-            // Add song button
-            if profileViewModel.songSearchText.isEmpty && !profileViewModel.isSearchingSongs {
-                Button(action: {
-                    profileViewModel.songSearchText = " " // Trigger search
-                }) {
-                    HStack {
-                        Image(systemName: "plus.circle.fill")
-                            .foregroundColor(.blue)
-                        Text("Add Song")
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundColor(.blue)
-                    }
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 12)
-                    .background(Color.blue.opacity(0.1))
-                    .cornerRadius(8)
-                }
-                .padding(.horizontal, 24)
-            }
-            
             // Search results
             if profileViewModel.isSearchingSongs {
                 ProgressView()
@@ -83,7 +46,18 @@ struct FavoriteSongsSection: View {
                         
                         Button(action: { 
                             if !isAlreadyFavorited {
-                                selectedSong = song
+                                Task {
+                                    // Add to favorites first
+                                    await profileViewModel.addFavoriteSong(song)
+                                    // Clear search results
+                                    profileViewModel.songSearchText = ""
+                                    profileViewModel.debouncedSongResults = []
+                                    // Open review interface for the new song
+                                    await MainActor.run {
+                                        startingSong = song
+                                        showSongReviews = true
+                                    }
+                                }
                             }
                         }) {
                             HStack {
@@ -122,7 +96,7 @@ struct FavoriteSongsSection: View {
                 .padding(.horizontal, 24)
             }
             
-            // Favorites grid (limited to 6 items)
+            // Favorites grid (show all items)
             if profileViewModel.favoriteSongs.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "music.note")
@@ -139,9 +113,8 @@ struct FavoriteSongsSection: View {
                 .padding(.horizontal, 24)
                 .padding(.vertical, 32)
             } else {
-                let displayedSongs = Array(profileViewModel.favoriteSongs.prefix(6))
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 3), spacing: 16) {
-                    ForEach(displayedSongs, id: \.id) { song in
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 1), count: 3), spacing: 1) {
+                    ForEach(profileViewModel.favoriteSongs, id: \.id) { song in
                         CompactFavoriteSongCard(
                             song: song,
                             rating: Binding(
@@ -154,7 +127,10 @@ struct FavoriteSongsSection: View {
                                 }
                             ),
                             profileViewModel: profileViewModel,
-                            onTap: { selectedSong = song },
+                            onTap: { 
+                                startingSong = song
+                                showSongReviews = true
+                            },
                             onDelete: {
                                 songToDelete = song
                                 showDeleteConfirmation = true
@@ -162,7 +138,40 @@ struct FavoriteSongsSection: View {
                         )
                     }
                 }
-                .padding(.horizontal, 24)
+            }
+        }
+        .onAppear(perform: loadSongRatings)
+        .onChange(of: profileViewModel.favoriteSongs) { _ in loadSongRatings() }
+        .onChange(of: songRatings) { _ in }
+        .onChange(of: refreshTrigger) { _ in loadSongRatings() }
+        .alert(isPresented: $showDeleteConfirmation) {
+            Alert(
+                title: Text("Remove from Favorites"),
+                message: Text("Are you sure you want to remove this song from your favorites?"),
+                primaryButton: .destructive(Text("Remove")) {
+                    if let song = songToDelete {
+                        Task {
+                            await profileViewModel.removeFavoriteSong(song)
+                            await loadSongRatings()
+                        }
+                    }
+                },
+                secondaryButton: .cancel()
+            )
+        }
+    }
+    
+    private func loadSongRatings() {
+        loadingTask?.cancel()
+        loadingTask = Task {
+            var ratings: [UUID: Int] = [:]
+            for song in profileViewModel.favoriteSongs {
+                if let rating = await profileViewModel.getSongRating(song) {
+                    ratings[song.id] = rating
+                }
+            }
+            await MainActor.run {
+                self.songRatings = ratings
             }
         }
     }

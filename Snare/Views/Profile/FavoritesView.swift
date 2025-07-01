@@ -5,53 +5,78 @@ struct FavoritesView: View {
     @Binding var selectedFavoritesTab: ProfileView.FavoritesTab
     @Binding var selectedSong: Song?
     @Binding var selectedAlbum: Album?
-    @Binding var selectedArtist: IdentifiableString?
+    @Binding var selectedArtist: String?
     @Binding var refreshTrigger: Bool
+    @Binding var showSongReviews: Bool
+    @Binding var showAlbumReviews: Bool
+    @Binding var showArtistReviews: Bool
+    @Binding var startingSong: Song?
+    @Binding var startingAlbum: Album?
+    @Binding var startingArtist: String?
     @Environment(\.scenePhase) private var scenePhase
+    @State private var isSearchActive = false
 
     var body: some View {
         VStack(spacing: 0) {
-            // Favorites header
+            // Clean header with context-aware search
             HStack {
                 Text("Favorites")
                     .font(.system(size: 28, weight: .bold, design: .rounded))
                     .foregroundColor(.black)
+                
                 Spacer()
-            }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 28)
-            
-            // Icon-based favorites navigation
-            HStack(spacing: 16) {
-                ForEach(ProfileView.FavoritesTab.allCases, id: \.self) { tab in
-                    Button(action: { 
-                        withAnimation(.easeInOut(duration: 0.25)) {
-                            selectedFavoritesTab = tab
-                        }
-                    }) {
-                        VStack(spacing: 8) {
-                            ZStack {
-                                Circle()
-                                    .fill(selectedFavoritesTab == tab ? Color.black : Color.gray.opacity(0.1))
-                                    .frame(width: 60, height: 60)
-                                
-                                Image(systemName: tab.icon)
-                                    .font(.system(size: 24, weight: .medium))
-                                    .foregroundColor(selectedFavoritesTab == tab ? .white : .gray)
-                            }
-                            
-                            Text(tab.label)
-                                .font(.system(size: 14, weight: .semibold, design: .rounded))
-                                .foregroundColor(selectedFavoritesTab == tab ? .black : .gray)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
+                
+                // Context-aware search icon
+                Button(action: {
+                    toggleSearchForCurrentTab()
+                }) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 16, weight: .medium))
+                        Image(systemName: "plus.circle.fill")
+                            .font(.system(size: 16, weight: .medium))
                     }
-                    .buttonStyle(PlainButtonStyle())
+                    .foregroundColor(.blue)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(Color.blue.opacity(0.1))
+                    .cornerRadius(20)
                 }
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 20)
+            
+            // Instagram-style tab bar
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    ForEach(ProfileView.FavoritesTab.allCases, id: \.self) { tab in
+                        Button(action: { 
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                selectedFavoritesTab = tab
+                            }
+                        }) {
+                            VStack(spacing: 0) {
+                                Image(systemName: getInstagramIcon(for: tab))
+                                    .font(.system(size: 24, weight: .medium))
+                                    .foregroundColor(selectedFavoritesTab == tab ? .black : .gray)
+                                    .frame(height: 44)
+                                
+                                // Instagram-style underline indicator
+                                Rectangle()
+                                    .fill(selectedFavoritesTab == tab ? Color.black : Color.clear)
+                                    .frame(height: 1)
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .buttonStyle(PlainButtonStyle())
+                    }
+                }
+                
+                // Bottom border for the tab bar
+                Rectangle()
+                    .fill(Color.gray.opacity(0.2))
+                    .frame(height: 1)
+            }
             
             // Content based on selection
             VStack(alignment: .leading, spacing: 0) {
@@ -60,29 +85,83 @@ struct FavoritesView: View {
                     FavoriteSongsSection(
                         profileViewModel: profileViewModel,
                         selectedSong: $selectedSong,
-                        refreshTrigger: $refreshTrigger
+                        refreshTrigger: $refreshTrigger,
+                        showSongReviews: $showSongReviews,
+                        startingSong: $startingSong
                     )
                 case .albums:
                     FavoriteAlbumsSection(
                         profileViewModel: profileViewModel,
                         selectedAlbum: $selectedAlbum,
-                        refreshTrigger: $refreshTrigger
+                        refreshTrigger: $refreshTrigger,
+                        showAlbumReviews: $showAlbumReviews,
+                        startingAlbum: $startingAlbum
                     )
                 case .artists:
                     FavoriteArtistsSection(
                         profileViewModel: profileViewModel,
                         selectedArtist: $selectedArtist,
-                        refreshTrigger: $refreshTrigger
+                        refreshTrigger: $refreshTrigger,
+                        showArtistReviews: $showArtistReviews,
+                        startingArtist: $startingArtist
                     )
                 }
             }
-            .padding(.top, 16)
         }
         .onChange(of: scenePhase) { newPhase in
             if newPhase == .active {
                 // Trigger refresh when app becomes active
                 refreshTrigger.toggle()
             }
+        }
+        .onChange(of: selectedFavoritesTab) { _ in
+            // Hide search when switching tabs
+            if isSearchActive {
+                isSearchActive = false
+                profileViewModel.songSearchText = ""
+                profileViewModel.albumSearchText = ""
+                profileViewModel.artistSearchText = ""
+                profileViewModel.debouncedSongResults = []
+                profileViewModel.debouncedAlbumResults = []
+                profileViewModel.debouncedArtistResults = []
+            }
+        }
+    }
+    
+    // Context-aware search toggle
+    private func toggleSearchForCurrentTab() {
+        if isSearchActive {
+            // Hide search - clear all search states
+            isSearchActive = false
+            profileViewModel.songSearchText = ""
+            profileViewModel.albumSearchText = ""
+            profileViewModel.artistSearchText = ""
+            profileViewModel.debouncedSongResults = []
+            profileViewModel.debouncedAlbumResults = []
+            profileViewModel.debouncedArtistResults = []
+        } else {
+            // Show search - activate for current tab
+            isSearchActive = true
+            switch selectedFavoritesTab {
+            case .songs:
+                profileViewModel.songSearchText = " " // Trigger search
+            case .albums:
+                profileViewModel.albumSearchText = " " // Trigger search  
+            case .artists:
+                profileViewModel.artistSearchText = " " // Trigger search
+            }
+        }
+    }
+    
+    // Original icons that match the content type
+    private func getInstagramIcon(for tab: ProfileView.FavoritesTab) -> String {
+        switch tab {
+        case .songs:
+            return "music.note"
+        case .albums:
+            return "square.stack"  // Back to original album icon
+        case .artists:
+            return "person.2.fill"  // Back to original artist icon
         }
     }
 }

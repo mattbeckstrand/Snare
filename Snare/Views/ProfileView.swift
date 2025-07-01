@@ -6,6 +6,11 @@ import PhotosUI
 import UIKit
 #endif
 
+// Extension to make String identifiable for sheet presentations
+extension String: Identifiable {
+    public var id: String { self }
+}
+
 struct EditableProfile: Identifiable {
     var id: String { userID }
     var userID: String
@@ -38,10 +43,16 @@ struct ProfileView: View {
     // State for showing various sheets
     @State private var activeSheet: ActiveSheet?
     @State private var selectedFavoritesTab: FavoritesTab = .songs
-    @State private var selectedSong: Song? = nil
-    @State private var selectedAlbum: Album? = nil
-    @State private var selectedArtist: IdentifiableString? = nil
+    @State private var selectedSong: Song?
+    @State private var selectedAlbum: Album?
+    @State private var selectedArtist: String?
     @State private var refreshTrigger: Bool = false
+    @State private var showSongReviews = false
+    @State private var showAlbumReviews = false
+    @State private var showArtistReviews = false
+    @State private var startingSong: Song?
+    @State private var startingAlbum: Album?
+    @State private var startingArtist: String?
     
     // Ratings state for the favorite views
     @State private var songRatings: [UUID: Int] = [:]
@@ -87,7 +98,13 @@ struct ProfileView: View {
                             selectedSong: $selectedSong,
                             selectedAlbum: $selectedAlbum,
                             selectedArtist: $selectedArtist,
-                            refreshTrigger: $refreshTrigger
+                            refreshTrigger: $refreshTrigger,
+                            showSongReviews: $showSongReviews,
+                            showAlbumReviews: $showAlbumReviews,
+                            showArtistReviews: $showArtistReviews,
+                            startingSong: $startingSong,
+                            startingAlbum: $startingAlbum,
+                            startingArtist: $startingArtist
                         )
                         .padding(.top, 16)
                         .padding(.bottom, 32)
@@ -124,6 +141,16 @@ struct ProfileView: View {
                                 selectedAlbum: $selectedAlbum,
                                 selectedArtist: $selectedArtist)
                 .environmentObject(authViewModel)
+        }
+        // Present separate review feeds
+        .fullScreenCover(isPresented: $showSongReviews) {
+            SongReviewsFeedView(profileViewModel: viewModel, startingSong: startingSong)
+        }
+        .fullScreenCover(isPresented: $showAlbumReviews) {
+            AlbumReviewsFeedView(profileViewModel: viewModel, startingAlbum: startingAlbum)
+        }
+        .fullScreenCover(isPresented: $showArtistReviews) {
+            ArtistReviewsFeedView(profileViewModel: viewModel, startingArtist: startingArtist)
         }
     }
 
@@ -304,6 +331,8 @@ private extension ProfileView {
         viewModel.artistSearchText = ""
         viewModel.debouncedArtistResults = []
     }
+    
+
 }
 
 #Preview {
