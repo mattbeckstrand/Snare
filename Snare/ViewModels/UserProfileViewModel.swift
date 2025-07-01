@@ -50,10 +50,44 @@ class UserProfileViewModel: ObservableObject {
             self.relationshipStatus = try await status
             let userFavorites = try await favorites
             
-            // Organize favorites by type
-            self.favoriteSongs = userFavorites.filter { $0.itemType == "song" }
-            self.favoriteAlbums = userFavorites.filter { $0.itemType == "album" }
-            self.favoriteArtists = userFavorites.filter { $0.itemType == "artist" }
+            // Check if the profile can be viewed
+            let isPrivate = self.user?.privacy_settings?.is_private_account ?? false
+            let canViewProfile = !isPrivate || self.relationshipStatus == .following || self.relationshipStatus == .isSelf
+            
+            if canViewProfile {
+                // Only show favorites if allowed by privacy settings
+                if self.user?.privacy_settings?.show_favorites ?? true {
+                    self.favoriteSongs = userFavorites.filter { $0.itemType == "song" }
+                    self.favoriteAlbums = userFavorites.filter { $0.itemType == "album" }
+                    self.favoriteArtists = userFavorites.filter { $0.itemType == "artist" }
+                } else {
+                    self.favoriteSongs = []
+                    self.favoriteAlbums = []
+                    self.favoriteArtists = []
+                }
+                
+                // Respect privacy settings for listening history
+                if let privacy = self.user?.privacy_settings,
+                   (privacy.share_listening_stats ?? true) && (privacy.show_listening_activity ?? true) {
+                    await fetchListeningHistory(for: userID)
+                } else {
+                    self.listeningHistory = []
+                    self.songDisplayItems = []
+                    self.albumDisplayItems = []
+                    self.artistDisplayItems = []
+                }
+            } else {
+                // Clear all sensitive data for private profiles
+                self.followers = []
+                self.following = []
+                self.favoriteSongs = []
+                self.favoriteAlbums = []
+                self.favoriteArtists = []
+                self.listeningHistory = []
+                self.songDisplayItems = []
+                self.albumDisplayItems = []
+                self.artistDisplayItems = []
+            }
             
         } catch let fetchError {
             self.error = "Failed to load profile: \(fetchError.localizedDescription)"

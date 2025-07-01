@@ -1,6 +1,12 @@
 import SwiftUI
 
 struct NotificationSettingsView: View {
+    @EnvironmentObject var profileViewModel: ProfileViewModel
+    @State private var isLoading = false
+    @State private var showingAlert = false
+    @State private var alertMessage = ""
+    
+    // Notification Settings State - initialized from user profile
     @State private var pushNotificationsEnabled = true
     @State private var newFollowersEnabled = true
     @State private var newMessagesEnabled = true
@@ -9,22 +15,61 @@ struct NotificationSettingsView: View {
     @State private var friendActivityEnabled = true
     @State private var emailNotificationsEnabled = false
     @State private var marketingEmailsEnabled = false
+    @State private var likesEnabled = true
+    @State private var commentsEnabled = true
+    @State private var listeningActivityEnabled = true
+    
+    // Track initial load to prevent saving on first appearance
+    @State private var hasLoaded = false
     
     var body: some View {
         List {
             // Push Notifications Section
             Section {
                 Toggle("Push Notifications", isOn: $pushNotificationsEnabled)
+                    .onChange(of: pushNotificationsEnabled) { newValue in
+                        if hasLoaded {
+                            saveNotificationSettings()
+                        }
+                    }
                 
                 if pushNotificationsEnabled {
                     Group {
                         Toggle("New Followers", isOn: $newFollowersEnabled)
+                            .onChange(of: newFollowersEnabled) { newValue in
+                                if hasLoaded {
+                                    saveNotificationSettings()
+                                }
+                            }
+                        
                         Toggle("New Messages", isOn: $newMessagesEnabled)
+                            .onChange(of: newMessagesEnabled) { newValue in
+                                if hasLoaded {
+                                    saveNotificationSettings()
+                                }
+                            }
+                        
                         Toggle("Friend Activity", isOn: $friendActivityEnabled)
+                            .onChange(of: friendActivityEnabled) { newValue in
+                                if hasLoaded {
+                                    saveNotificationSettings()
+                                }
+                            }
+                        
                         Toggle("Music Recommendations", isOn: $musicRecommendationsEnabled)
+                            .onChange(of: musicRecommendationsEnabled) { newValue in
+                                if hasLoaded {
+                                    saveNotificationSettings()
+                                }
+                            }
+                        
                         Toggle("Weekly Recap", isOn: $weeklyRecapEnabled)
+                            .onChange(of: weeklyRecapEnabled) { newValue in
+                                if hasLoaded {
+                                    saveNotificationSettings()
+                                }
+                            }
                     }
-                    .disabled(!pushNotificationsEnabled)
                 }
             } header: {
                 Text("Push Notifications")
@@ -36,9 +81,42 @@ struct NotificationSettingsView: View {
                 }
             }
             
+            // Core Notifications (from database model)
+            Section {
+                Toggle("Likes", isOn: $likesEnabled)
+                    .onChange(of: likesEnabled) { newValue in
+                        if hasLoaded {
+                            saveNotificationSettings()
+                        }
+                    }
+                
+                Toggle("Comments", isOn: $commentsEnabled)
+                    .onChange(of: commentsEnabled) { newValue in
+                        if hasLoaded {
+                            saveNotificationSettings()
+                        }
+                    }
+                
+                Toggle("Listening Activity", isOn: $listeningActivityEnabled)
+                    .onChange(of: listeningActivityEnabled) { newValue in
+                        if hasLoaded {
+                            saveNotificationSettings()
+                        }
+                    }
+            } header: {
+                Text("Activity Notifications")
+            } footer: {
+                Text("Core notifications for interactions with your content and activity.")
+            }
+            
             // Email Notifications Section
             Section {
                 Toggle("Email Notifications", isOn: $emailNotificationsEnabled)
+                    .onChange(of: emailNotificationsEnabled) { newValue in
+                        if hasLoaded {
+                            saveNotificationSettings()
+                        }
+                    }
                 
                 if emailNotificationsEnabled {
                     Group {
@@ -57,11 +135,27 @@ struct NotificationSettingsView: View {
                         }
                         
                         Toggle("Weekly Music Summary", isOn: $weeklyRecapEnabled)
+                            .onChange(of: weeklyRecapEnabled) { newValue in
+                                if hasLoaded {
+                                    saveNotificationSettings()
+                                }
+                            }
+                        
                         Toggle("New Feature Updates", isOn: $marketingEmailsEnabled)
+                            .onChange(of: marketingEmailsEnabled) { newValue in
+                                if hasLoaded {
+                                    saveNotificationSettings()
+                                }
+                            }
                     }
                 }
                 
                 Toggle("Marketing Emails", isOn: $marketingEmailsEnabled)
+                    .onChange(of: marketingEmailsEnabled) { newValue in
+                        if hasLoaded {
+                            saveNotificationSettings()
+                        }
+                    }
             } header: {
                 Text("Email Notifications")
             } footer: {
@@ -130,14 +224,54 @@ struct NotificationSettingsView: View {
         }
         .navigationTitle("Notifications")
         .navigationBarTitleDisplayMode(.large)
+        .onAppear {
+            loadNotificationSettings()
+        }
+        .alert("Settings Update", isPresented: $showingAlert) {
+            Button("OK") { }
+        } message: {
+            Text(alertMessage)
+        }
+        .disabled(isLoading)
+        .overlay(
+            Group {
+                if isLoading {
+                    ProgressView()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color.black.opacity(0.1))
+                }
+            }
+        )
     }
     
-    private func getCurrentUserEmail() -> String {
-        // TODO: Get actual user email
-        return "user@example.com"
+    private func loadNotificationSettings() {
+        guard let user = profileViewModel.user,
+              let notificationSettings = user.notification_settings else {
+            // Set default values if no notification settings exist
+            setDefaultNotificationSettings()
+            hasLoaded = true
+            return
+        }
+        
+        // Load existing settings
+        likesEnabled = notificationSettings.likes ?? true
+        commentsEnabled = notificationSettings.comments ?? true
+        newMessagesEnabled = notificationSettings.messages ?? true
+        listeningActivityEnabled = notificationSettings.listening_activity ?? true
+        
+        // Set other UI-specific defaults
+        pushNotificationsEnabled = true
+        newFollowersEnabled = true
+        musicRecommendationsEnabled = false
+        weeklyRecapEnabled = true
+        friendActivityEnabled = true
+        emailNotificationsEnabled = false
+        marketingEmailsEnabled = false
+        
+        hasLoaded = true
     }
     
-    private func resetToDefaults() {
+    private func setDefaultNotificationSettings() {
         pushNotificationsEnabled = true
         newFollowersEnabled = true
         newMessagesEnabled = true
@@ -146,11 +280,54 @@ struct NotificationSettingsView: View {
         friendActivityEnabled = true
         emailNotificationsEnabled = false
         marketingEmailsEnabled = false
+        likesEnabled = true
+        commentsEnabled = true
+        listeningActivityEnabled = true
+    }
+    
+    private func saveNotificationSettings() {
+        isLoading = true
+        
+        let notificationSettings = NotificationSettings(
+            likes: likesEnabled,
+            comments: commentsEnabled,
+            messages: newMessagesEnabled,
+            listening_activity: listeningActivityEnabled
+        )
+        
+        Task {
+            await profileViewModel.updateNotificationSettings(notificationSettings)
+            
+            await MainActor.run {
+                isLoading = false
+                
+                if profileViewModel.error != nil {
+                    alertMessage = "Failed to update notification settings. Please try again."
+                    showingAlert = true
+                } else {
+                    // Optional: Show success message
+                    // alertMessage = "Notification settings updated successfully."
+                    // showingAlert = true
+                }
+            }
+        }
+    }
+    
+    private func getCurrentUserEmail() -> String {
+        return profileViewModel.user?.name ?? "user@example.com"
+    }
+    
+    private func resetToDefaults() {
+        setDefaultNotificationSettings()
+        if hasLoaded {
+            saveNotificationSettings()
+        }
     }
 }
 
 #Preview {
     NavigationView {
         NotificationSettingsView()
+            .environmentObject(ProfileViewModel.shared)
     }
 } 
