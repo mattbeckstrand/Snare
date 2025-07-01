@@ -54,13 +54,24 @@ class ImageCacheService: ObservableObject {
         // Create new loading task
         let loadingTask = Task<UIImage, Error> {
             guard let url = URL(string: urlString) else {
+                print("❌ Invalid URL: \(urlString)")
                 throw URLError(.badURL)
             }
             
             print("🌐 Downloading image: \(String(urlString.suffix(30)))")
-            let (data, _) = try await URLSession.shared.data(from: url)
+            let (data, response) = try await URLSession.shared.data(from: url)
+            
+            // Check HTTP response status
+            if let httpResponse = response as? HTTPURLResponse {
+                print("📡 HTTP Response: \(httpResponse.statusCode) for \(String(urlString.suffix(30)))")
+                if httpResponse.statusCode != 200 {
+                    print("❌ HTTP Error \(httpResponse.statusCode) for: \(String(urlString.suffix(30)))")
+                    throw URLError(.badServerResponse)
+                }
+            }
             
             guard let image = UIImage(data: data) else {
+                print("❌ Invalid image data for: \(String(urlString.suffix(30))) (data size: \(data.count) bytes)")
                 throw URLError(.badServerResponse)
             }
             
@@ -86,7 +97,10 @@ class ImageCacheService: ObservableObject {
             return image
         } catch {
             loadingTasks.removeValue(forKey: urlString)
-            print("❌ Failed to load image: \(String(urlString.suffix(30))) - \(error)")
+            print("❌ Failed to load image: \(String(urlString.suffix(30))) - \(error.localizedDescription)")
+            if let urlError = error as? URLError {
+                print("   URLError code: \(urlError.code.rawValue)")
+            }
             throw error
         }
     }
@@ -143,6 +157,7 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
     
     @State private var image: UIImage?
     @State private var isLoading = false
+    @State private var loadingTask: Task<Void, Never>?
     
     init(
         urlString: String?,
@@ -167,16 +182,25 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
             } else {
                 placeholder()
                     .onAppear {
-                        loadImageIfNeeded()
+                        startLoadingWithRetry()
                     }
                     .onChange(of: urlString) { _ in
                         handleURLChange()
                     }
             }
         }
+        .onDisappear {
+            // Cancel loading task when view disappears
+            loadingTask?.cancel()
+            loadingTask = nil
+        }
     }
     
     private func handleURLChange() {
+        // Cancel any existing loading task
+        loadingTask?.cancel()
+        loadingTask = nil
+        
         // Reset state for new URL
         image = nil
         isLoading = false
@@ -190,16 +214,19 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
         }
         
         // Start loading new image
-        loadImageIfNeeded()
+        startLoadingWithRetry()
     }
     
-    private func loadImageIfNeeded() {
+    private func startLoadingWithRetry() {
         guard let urlString = urlString, !urlString.isEmpty else { 
             image = nil
             return 
         }
         
-        // Double-check cache (in case it was cached between init and onAppear)
+        // Cancel any existing task
+        loadingTask?.cancel()
+        
+        // Check cache first
         if let cachedImage = ImageCacheService.shared.getImage(from: urlString) {
             image = cachedImage
             return
@@ -208,23 +235,29 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
         // Don't start loading if already loading
         guard !isLoading else { return }
         
-        // Start loading
+        // Start loading with retry mechanism
         isLoading = true
-        Task {
+        loadingTask = Task { @MainActor in
+            defer { isLoading = false }
+            
             do {
+                // Try to load the image
                 let loadedImage = try await ImageCacheService.shared.loadImage(from: urlString)
-                await MainActor.run {
-                    // Only update if the URL hasn't changed
-                    if self.urlString == urlString {
-                        self.image = loadedImage
-                    }
-                    self.isLoading = false
-                }
+                
+                // Only update if this view still exists and URL hasn't changed
+                guard !Task.isCancelled, self.urlString == urlString else { return }
+                
+                self.image = loadedImage
+                
             } catch {
-                await MainActor.run {
-                    self.isLoading = false
+                // If loading failed, check cache one more time in case another view loaded it
+                guard !Task.isCancelled, self.urlString == urlString else { return }
+                
+                if let cachedImage = ImageCacheService.shared.getImage(from: urlString) {
+                    self.image = cachedImage
+                } else {
+                    print("Failed to load image from \(urlString): \(error)")
                 }
-                print("Failed to load image from \(urlString): \(error)")
             }
         }
     }

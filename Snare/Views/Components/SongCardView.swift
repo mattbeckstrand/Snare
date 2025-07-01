@@ -9,8 +9,8 @@ public struct SongCardView: View {
     
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let artworkURL = song.artworkURL {
-                CachedAsyncImage(urlString: artworkURL.absoluteString) { image in
+            if !song.albumArtUrl.isEmpty {
+                CachedAsyncImage(urlString: song.albumArtUrl) { image in
                     image.resizable()
                         .aspectRatio(contentMode: .fill)
                         .frame(width: 160, height: 160)

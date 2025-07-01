@@ -300,7 +300,7 @@ struct RecentlyPlayedSongCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             ZStack {
-                AsyncImage(url: URL(string: song.albumArtUrl)) { image in
+                CachedAsyncImage(urlString: song.albumArtUrl) { image in
                     image
                         .resizable()
                         .aspectRatio(contentMode: .fill)

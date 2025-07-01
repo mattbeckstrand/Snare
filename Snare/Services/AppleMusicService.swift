@@ -210,6 +210,34 @@ final class AppleMusicService {
         }
     }
     
+    /// Get a specific song from the user's library by Apple Music ID
+    /// - Parameter id: The Apple Music ID of the song
+    /// - Returns: The MusicKit song if found in the user's library, nil otherwise
+    func getLibrarySong(id: String) async throws -> MusicKit.Song? {
+        guard await authService.isAuthorized() else {
+            throw AppleMusicError.notAuthorized
+        }
+        
+        do {
+            let musicId = MusicItemID(id)
+            let request = MusicLibraryRequest<MusicKit.Song>()
+            let response = try await request.response()
+            
+            // Find the song with matching ID in the user's library
+            return response.items.first { $0.id == musicId }
+        } catch {
+            // If the song is not in the library, try getting it from catalog instead
+            do {
+                let musicId = MusicItemID(id)
+                let catalogRequest = MusicCatalogResourceRequest<MusicKit.Song>(matching: \.id, equalTo: musicId)
+                let catalogResponse = try await catalogRequest.response()
+                return catalogResponse.items.first
+            } catch {
+                throw AppleMusicError.apiError(error.localizedDescription)
+            }
+        }
+    }
+    
     // MARK: - Playback
     
     /// Start playing a song
@@ -418,7 +446,7 @@ final class AppleMusicService {
             return primaryUrl
         }
         
-        // For now, let's use a reliable placeholder service that creates nice looking album art
+        // Use a reliable placeholder service that creates nice looking album art
         // This ensures we ALWAYS have a valid image URL
         
         let displayText = album.isEmpty ? (title.isEmpty ? "♪" : String(title.prefix(2)).uppercased()) : String(album.prefix(2)).uppercased()
@@ -442,6 +470,7 @@ final class AppleMusicService {
         // Create a nice looking placeholder with the text
         let encodedText = displayText.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "♪"
         
-        return "https://via.placeholder.com/300x300/\(bgColor)/\(textColor)?text=\(encodedText)"
+        // Use placeholders.dev (powered by Cloudflare) as it's more reliable
+        return "https://images.placeholders.dev/300x300?text=\(encodedText)&bgColor=%23\(bgColor)&textColor=%23\(textColor)"
     }
 } 
