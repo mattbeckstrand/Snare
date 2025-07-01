@@ -412,7 +412,7 @@ final class AppleMusicService {
     }
     
     /// Get album art URL with multiple fallback sources
-    private static func getAlbumArtUrl(primaryUrl: String?, artist: String, album: String, title: String) -> String {
+    nonisolated private static func getAlbumArtUrl(primaryUrl: String?, artist: String, album: String, title: String) -> String {
         // Return primary URL if available and valid
         if let primaryUrl = primaryUrl, !primaryUrl.isEmpty {
             return primaryUrl

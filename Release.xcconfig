@@ -1,0 +1,6 @@
+// Shared Release Configuration
+#include "LocalConfig.xcconfig"
+
+// Default values
+PRODUCT_BUNDLE_IDENTIFIER = com.jackqcook.snare
+DEVELOPMENT_TEAM = ACT2996D3M 

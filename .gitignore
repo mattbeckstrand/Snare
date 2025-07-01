@@ -4,6 +4,9 @@
 .env.*
 !.env.template
 
+# Local Xcode configurations (each developer has their own)
+LocalConfig.xcconfig
+
 # Generated Info.plist with API keys
 Info.plist
 !Info.plist.template
