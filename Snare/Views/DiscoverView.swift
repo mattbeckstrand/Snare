@@ -82,8 +82,11 @@ struct DiscoverView: View {
     private var peopleResultsList: some View {
         VStack {
             ForEach(viewModel.userSearchResults) { user in
-                UserRowView(user: user)
-                    .padding(.vertical, 4)
+                NavigationLink(destination: UserProfileView(userID: UUID(uuidString: user.id) ?? UUID())) {
+                    UserRowView(user: user)
+                        .padding(.vertical, 4)
+                }
+                .buttonStyle(PlainButtonStyle())
             }
         }
         .padding(.horizontal, 20)
