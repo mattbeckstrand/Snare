@@ -18,11 +18,30 @@ public struct PrivacySettings: Codable {
     public var show_stats: Bool?
     public var show_favorites: Bool?
     public var show_listening_activity: Bool?
+    public var is_private_account: Bool?
+    public var show_in_discovery: Bool?
+    public var allow_follow_requests: Bool?
+    public var allow_messages_from_everyone: Bool?
+    public var share_listening_stats: Bool?
 
-    public init(show_stats: Bool? = nil, show_favorites: Bool? = nil, show_listening_activity: Bool? = nil) {
+    public init(
+        show_stats: Bool? = nil,
+        show_favorites: Bool? = nil,
+        show_listening_activity: Bool? = nil,
+        is_private_account: Bool? = nil,
+        show_in_discovery: Bool? = nil,
+        allow_follow_requests: Bool? = nil,
+        allow_messages_from_everyone: Bool? = nil,
+        share_listening_stats: Bool? = nil
+    ) {
         self.show_stats = show_stats
         self.show_favorites = show_favorites
         self.show_listening_activity = show_listening_activity
+        self.is_private_account = is_private_account
+        self.show_in_discovery = show_in_discovery
+        self.allow_follow_requests = allow_follow_requests
+        self.allow_messages_from_everyone = allow_messages_from_everyone
+        self.share_listening_stats = share_listening_stats
     }
 }
 

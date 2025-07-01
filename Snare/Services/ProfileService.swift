@@ -276,4 +276,40 @@ class ProfileService {
         
         // Test successful
     }
+
+    // MARK: - Privacy & Notification Settings
+    
+    func updatePrivacySettings(_ privacySettings: PrivacySettings) async throws {
+        let session = try await client.auth.session
+        let userId = session.user.id
+        
+        struct PrivacySettingsUpdate: Encodable {
+            let privacy_settings: PrivacySettings
+        }
+        
+        let updateData = PrivacySettingsUpdate(privacy_settings: privacySettings)
+        
+        _ = try await client.database
+            .from("profiles")
+            .update(updateData)
+            .eq("id", value: userId.uuidString)
+            .execute()
+    }
+    
+    func updateNotificationSettings(_ notificationSettings: NotificationSettings) async throws {
+        let session = try await client.auth.session
+        let userId = session.user.id
+        
+        struct NotificationSettingsUpdate: Encodable {
+            let notification_settings: NotificationSettings
+        }
+        
+        let updateData = NotificationSettingsUpdate(notification_settings: notificationSettings)
+        
+        _ = try await client.database
+            .from("profiles")
+            .update(updateData)
+            .eq("id", value: userId.uuidString)
+            .execute()
+    }
 } 

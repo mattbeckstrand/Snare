@@ -55,9 +55,13 @@ struct UserProfileView: View {
                     ProgressView("Loading...")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let user = viewModel.user {
-                    ScrollView {
-                        LazyVStack(spacing: 0) {
-                            // Profile header - matching ProfileView style
+                    // Check if the profile is private and we should block content
+                    let isPrivate = user.privacy_settings?.is_private_account ?? false
+                    let canViewProfile = !isPrivate || viewModel.relationshipStatus == .following || viewModel.relationshipStatus == .isSelf
+                    
+                    if !canViewProfile {
+                        // Show the header, but replace the content with a privacy message
+                        VStack {
                             UserProfileHeaderView(
                                 user: user,
                                 viewModel: viewModel,
@@ -65,32 +69,64 @@ struct UserProfileView: View {
                                 activeSheet: $activeSheet
                             )
                             
-                            // Favorites section - matching ProfileView style
-                            UserFavoritesView(
-                                viewModel: viewModel,
-                                selectedFavoritesTab: $selectedFavoritesTab,
-                                selectedSong: $selectedSong,
-                                selectedAlbum: $selectedAlbum,
-                                selectedArtist: $selectedArtist,
-                                refreshTrigger: $refreshTrigger,
-                                showSongReviews: $showSongReviews,
-                                showAlbumReviews: $showAlbumReviews,
-                                showArtistReviews: $showArtistReviews,
-                                startingSong: $startingSong,
-                                startingAlbum: $startingAlbum,
-                                startingArtist: $startingArtist
-                            )
-                            .padding(.top, 16)
-                            .padding(.bottom, 32)
+                            Spacer()
+                            
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 40, weight: .bold))
+                                .foregroundColor(.secondary)
+                            
+                            Text("This Account is Private")
+                                .font(.title2)
+                                .fontWeight(.bold)
+                                .padding(.top, 8)
+                            
+                            Text("Follow this account to see their favorites and activity.")
+                                .font(.subheadline)
+                                .foregroundColor(.secondary)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, 40)
+                            
+                            Spacer()
                         }
-                    }
-                    .refreshable {
-                        Task {
-                            guard let currentUserIDString = authViewModel.user?.id else { return }
-                            await viewModel.loadData(for: userID, currentUserID: currentUserIDString)
+                    } else {
+                        // Show the full profile content
+                        ScrollView {
+                            LazyVStack(spacing: 0) {
+                                // Profile header - matching ProfileView style
+                                UserProfileHeaderView(
+                                    user: user,
+                                    viewModel: viewModel,
+                                    userID: userID,
+                                    activeSheet: $activeSheet
+                                )
+                                
+                                // Favorites section - matching ProfileView style
+                                UserFavoritesView(
+                                    viewModel: viewModel,
+                                    selectedFavoritesTab: $selectedFavoritesTab,
+                                    selectedSong: $selectedSong,
+                                    selectedAlbum: $selectedAlbum,
+                                    selectedArtist: $selectedArtist,
+                                    refreshTrigger: $refreshTrigger,
+                                    showSongReviews: $showSongReviews,
+                                    showAlbumReviews: $showAlbumReviews,
+                                    showArtistReviews: $showArtistReviews,
+                                    startingSong: $startingSong,
+                                    startingAlbum: $startingAlbum,
+                                    startingArtist: $startingArtist
+                                )
+                                .padding(.top, 16)
+                                .padding(.bottom, 32)
+                            }
                         }
+                        .refreshable {
+                            Task {
+                                guard let currentUserIDString = authViewModel.user?.id else { return }
+                                await viewModel.loadData(for: userID, currentUserID: currentUserIDString)
+                            }
+                        }
+                        .padding(.vertical)
                     }
-                    .padding(.vertical)
                 } else if let error = viewModel.error {
                     VStack(spacing: 16) {
                         Image(systemName: "exclamationmark.triangle")
@@ -238,127 +274,159 @@ struct UserProfileHeaderView: View {
                     if viewModel.relationshipStatus != .isSelf {
                         relationshipButton
                             .frame(maxWidth: .infinity)
+                    } else {
+                        // Provide an alternative view or empty space if it's the user's own profile
+                        // to maintain layout consistency.
+                        editProfileButton
+                            .frame(maxWidth: .infinity)
                     }
                     
-                    // Stats button (always visible)
-                    Button(action: { activeSheet = .listeningHistory }) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "chart.line.uptrend.xyaxis")
-                                .font(.system(size: 14, weight: .medium))
-                            Text("Stats")
-                                .font(.system(size: 14, weight: .semibold))
-                        }
-                        .foregroundColor(.black)
-                        .frame(maxWidth: viewModel.relationshipStatus == .isSelf ? .infinity : nil)
-                        .frame(height: 32)
-                        .padding(.horizontal, viewModel.relationshipStatus == .isSelf ? 0 : 16)
-                        .background(Color(.systemGray6))
-                        .cornerRadius(8)
-                    }
+                    // Stats button is now conditional based on privacy settings
+                    statsButton
+                        .frame(maxWidth: .infinity)
                 }
                 .padding(.horizontal, 20)
             }
             .padding(.top, 12)
             .padding(.bottom, 16)
             
-            // Bio and links section (full width like Instagram)
+            // Bio and links section
             bioAndLinksSection
         }
     }
     
     @ViewBuilder
     private var relationshipButton: some View {
-        switch viewModel.relationshipStatus {
-        case .following:
-            Button("Following") {
-                Task {
-                    await viewModel.unfollowUser(targetUserID: userID)
-                }
-            }
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundColor(.white)
-            .frame(height: 32)
-            .frame(maxWidth: .infinity)
-            .background(Color.gray)
-            .cornerRadius(8)
-        case .notFollowing:
-            Button("Follow") {
-                Task {
-                    await viewModel.followUser(targetUserID: userID)
-                }
-            }
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundColor(.white)
-            .frame(height: 32)
-            .frame(maxWidth: .infinity)
-            .background(Color.blue)
-            .cornerRadius(8)
-        case .isSelf:
-            EmptyView()
-        case .pending:
-            Button("Pending") { }
+        let status = viewModel.relationshipStatus
+        
+        if status == .notFollowing, !(viewModel.user?.privacy_settings?.allow_follow_requests ?? true) {
+            // User does not allow follow requests
+            Text("Not Accepting Requests")
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(.gray)
-                .frame(height: 32)
+                .padding(.vertical, 8)
                 .frame(maxWidth: .infinity)
-                .background(Color.gray.opacity(0.2))
+                .background(Color(.systemGray5))
+                .foregroundColor(.gray)
                 .cornerRadius(8)
-                .disabled(true)
+        } else {
+            // Regular follow/unfollow/pending button
+            Button(action: {
+                handleRelationshipAction(for: status)
+            }) {
+                Text(relationshipButtonText(for: status))
+                    .font(.system(size: 14, weight: .semibold))
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity)
+                    .background(relationshipButtonBackgroundColor(for: status))
+                    .foregroundColor(relationshipButtonForegroundColor(for: status))
+                    .cornerRadius(8)
+            }
+        }
+    }
+    
+    private var editProfileButton: some View {
+        // Placeholder for an "Edit Profile" button on self-view
+        Button(action: {
+            // Action to navigate to edit profile view
+        }) {
+            Text("Edit Profile")
+                .font(.system(size: 14, weight: .semibold))
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity)
+                .background(Color(.systemGray5))
+                .foregroundColor(.black)
+                .cornerRadius(8)
+        }
+    }
+    
+    @ViewBuilder
+    private var statsButton: some View {
+        if let privacy = viewModel.user?.privacy_settings,
+           (privacy.share_listening_stats ?? true) && (privacy.show_listening_activity ?? true) {
+            Button(action: { activeSheet = .listeningHistory }) {
+                HStack(spacing: 6) {
+                    Image(systemName: "chart.line.uptrend.xyaxis")
+                        .font(.system(size: 14, weight: .medium))
+                    Text("Stats")
+                        .font(.system(size: 14, weight: .semibold))
+                }
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity)
+                .background(Color(.systemGray5))
+                .foregroundColor(.black)
+                .cornerRadius(8)
+            }
+        } else {
+            HStack(spacing: 6) {
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 14, weight: .medium))
+                Text("Stats Private")
+                    .font(.system(size: 14, weight: .semibold))
+            }
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
+            .background(Color(.systemGray6))
+            .foregroundColor(.gray)
+            .cornerRadius(8)
+        }
+    }
+    
+    private func handleRelationshipAction(for status: RelationshipStatus) {
+        Task {
+            switch status {
+            case .notFollowing:
+                await viewModel.followUser(targetUserID: userID)
+            case .following, .pending:
+                await viewModel.unfollowUser(targetUserID: userID)
+            case .isSelf:
+                break // No action
+            }
+        }
+    }
+    
+    private func relationshipButtonText(for status: RelationshipStatus) -> String {
+        switch status {
+        case .notFollowing: return "Follow"
+        case .following: return "Following"
+        case .pending: return "Pending"
+        case .isSelf: return ""
+        }
+    }
+    
+    private func relationshipButtonBackgroundColor(for status: RelationshipStatus) -> Color {
+        switch status {
+        case .notFollowing: return .blue
+        case .following, .pending: return Color(.systemGray5)
+        case .isSelf: return .clear
+        }
+    }
+    
+    private func relationshipButtonForegroundColor(for status: RelationshipStatus) -> Color {
+        switch status {
+        case .notFollowing: return .white
+        case .following, .pending: return .black
+        case .isSelf: return .clear
         }
     }
     
     private var bioAndLinksSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 8) {
             if let bio = user.bio, !bio.isEmpty {
-                HStack {
-                    Text(bio)
-                        .font(.system(size: 15, weight: .regular, design: .rounded))
-                        .foregroundColor(.black)
-                        .lineLimit(nil)
-                        .multilineTextAlignment(.leading)
-                        .lineSpacing(2)
-                    Spacer()
-                }
-                .padding(.horizontal, 20)
-                .padding(.bottom, bio.isEmpty ? 0 : 8)
+                Text(bio)
+                    .font(.system(size: 14, weight: .regular))
+                    .foregroundColor(.black)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             
-            // Website links (Instagram style)
-            if let websiteLinks = user.website_links, !websiteLinks.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(websiteLinks.prefix(2), id: \.self) { website in
-                        HStack {
-                            let urlString = website.hasPrefix("http") ? website : "https://\(website)"
-                            if let url = URL(string: urlString) {
-                                Link(destination: url) {
-                                    Text(website)
-                                        .font(.system(size: 15, weight: .regular, design: .rounded))
-                                        .foregroundColor(.blue)
-                                        .underline()
-                                }
-                            } else {
-                                Text(website)
-                                    .font(.system(size: 15, weight: .regular, design: .rounded))
-                                    .foregroundColor(.blue)
-                                    .underline()
-                            }
-                            Spacer()
-                        }
-                    }
-                    
-                    if websiteLinks.count > 2 {
-                        HStack {
-                            Text("and \(websiteLinks.count - 2) more")
-                                .font(.system(size: 15, weight: .regular, design: .rounded))
-                                .foregroundColor(.gray)
-                            Spacer()
-                        }
-                    }
+            if let links = user.website_links, !links.isEmpty, let url = URL(string: links[0]) {
+                Link(destination: url) {
+                    Text(links[0])
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(.blue)
                 }
-                .padding(.horizontal, 20)
             }
         }
-        .padding(.bottom, 20)
+        .padding(.horizontal, 20)
     }
 }
 

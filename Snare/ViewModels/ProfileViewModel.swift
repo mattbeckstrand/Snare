@@ -954,5 +954,41 @@ class ProfileViewModel: ObservableObject {
         await fetchData()
         await fetchFollowerInfo()
     }
+    
+    // MARK: - Privacy & Notification Settings
+    
+    func updatePrivacySettings(_ privacySettings: PrivacySettings) async {
+        do {
+            try await profileService.updatePrivacySettings(privacySettings)
+            // Update the local user object
+            if var updatedUser = user {
+                updatedUser.privacy_settings = privacySettings
+                await MainActor.run {
+                    self.user = updatedUser
+                }
+            }
+        } catch {
+            await MainActor.run {
+                self.error = error
+            }
+        }
+    }
+    
+    func updateNotificationSettings(_ notificationSettings: NotificationSettings) async {
+        do {
+            try await profileService.updateNotificationSettings(notificationSettings)
+            // Update the local user object
+            if var updatedUser = user {
+                updatedUser.notification_settings = notificationSettings
+                await MainActor.run {
+                    self.user = updatedUser
+                }
+            }
+        } catch {
+            await MainActor.run {
+                self.error = error
+            }
+        }
+    }
 } 
 

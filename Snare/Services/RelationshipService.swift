@@ -48,7 +48,7 @@ class RelationshipService {
     func unfollow(userId: UUID) async throws {
         let currentUserId = try await client.auth.user().id
         
-        try await client
+        _ = try await client
             .from("user_relationships")
             .delete()
             .eq("follower_id", value: currentUserId)
@@ -59,19 +59,14 @@ class RelationshipService {
     func acceptFollowRequest(from followerId: UUID) async throws {
         let currentUserId = try await client.auth.user().id
         
-        do {
-            let result = try await client
-                .from("user_relationships")
-                .update(["status": "following"])
-                .eq("follower_id", value: followerId)
-                .eq("following_id", value: currentUserId)
-                .select()
-                .execute()
-            
-        } catch {
-            print("❌ Failed to accept follow request: \(error)")
-            throw error
-        }
+        _ = try await client
+            .from("user_relationships")
+            .update(["status": "following"])
+            .eq("follower_id", value: followerId)
+            .eq("following_id", value: currentUserId)
+            .select()
+            .execute()
+            .value
     }
     
     func declineFollowRequest(from followerId: UUID) async throws {
@@ -104,7 +99,7 @@ class RelationshipService {
         return try await client
             .from("profiles")
             .select()
-            .in("id", value: ids)
+            .in("id", values: ids)
             .execute()
             .value
     }
@@ -124,7 +119,7 @@ class RelationshipService {
         return try await client
             .from("profiles")
             .select()
-            .in("id", value: ids)
+            .in("id", values: ids)
             .execute()
             .value
     }
@@ -144,7 +139,7 @@ class RelationshipService {
         return try await client
             .from("profiles")
             .select()
-            .in("id", value: ids)
+            .in("id", values: ids)
             .execute()
             .value
     }
@@ -194,10 +189,13 @@ class RelationshipService {
     func searchUsers(query: String) async throws -> [Profile] {
         guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
         
+        // Fetch profiles where username matches and discovery is enabled.
+        // The ->> operator casts the JSONB value to text.
         return try await client
             .from("profiles")
             .select()
             .ilike("username", value: "%\(query)%")
+            .eq("privacy_settings->>show_in_discovery", value: "true")
             .limit(10)
             .execute()
             .value

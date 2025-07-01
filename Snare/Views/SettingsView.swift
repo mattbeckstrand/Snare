@@ -23,7 +23,8 @@ struct SettingsView: View {
                         )
                     }
                     
-                    NavigationLink(destination: PrivacySettingsView()) {
+                    NavigationLink(destination: PrivacySettingsView()
+                        .environmentObject(profileViewModel)) {
                         SettingsRow(
                             icon: "lock.shield",
                             title: "Privacy & Security",
@@ -75,7 +76,8 @@ struct SettingsView: View {
                 
                 // Preferences Section
                 Section {
-                    NavigationLink(destination: NotificationSettingsView()) {
+                    NavigationLink(destination: NotificationSettingsView()
+                        .environmentObject(profileViewModel)) {
                         SettingsRow(
                             icon: "bell",
                             title: "Notifications",
