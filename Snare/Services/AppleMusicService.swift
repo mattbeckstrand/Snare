@@ -268,7 +268,15 @@ final class AppleMusicService {
         let title = appleSong.title.isEmpty ? "" : appleSong.title
         let artist = appleSong.artistName.isEmpty ? "" : appleSong.artistName
         let album = appleSong.albumTitle ?? ""
-        let albumArtUrl = appleSong.artwork?.url(width: 300, height: 300)?.absoluteString ?? ""
+        
+        // Enhanced album art URL with multiple fallbacks
+        let albumArtUrl = AppleMusicService.getAlbumArtUrl(
+            primaryUrl: appleSong.artwork?.url(width: 300, height: 300)?.absoluteString,
+            artist: artist,
+            album: album,
+            title: title
+        )
+        
         let duration = appleSong.duration ?? 0
         let genre = appleSong.genreNames.first ?? ""
         let releaseDate = appleSong.releaseDate ?? Date()
@@ -293,11 +301,19 @@ final class AppleMusicService {
     }
     
     private func convertToAppAlbum(_ album: MusicKit.Album) -> Album {
-        Album(
+        // Enhanced album art URL with fallback
+        let artworkUrl = AppleMusicService.getAlbumArtUrl(
+            primaryUrl: album.artwork?.url(width: 300, height: 300)?.absoluteString,
+            artist: album.artistName,
+            album: album.title,
+            title: album.title
+        )
+        
+        return Album(
             id: UUID(),
             title: album.title,
             artist: album.artistName,
-            artworkUrl: album.artwork?.url(width: 300, height: 300)?.absoluteString ?? "",
+            artworkUrl: artworkUrl,
             releaseDate: album.releaseDate,
             totalTracks: album.trackCount,
             genres: album.genreNames,
@@ -361,13 +377,21 @@ final class AppleMusicService {
                     let attr = event.attributes
                     let playedAt = isoFormatter.date(from: attr.playedDate)
                     let id = UUID() // You may want to use a stable UUID based on event.id
-                    let albumArtUrl = attr.artwork?.url.replacingOccurrences(of: "{w}x{h}", with: "300x300") ?? ""
+                    
+                    // Enhanced album art URL with fallback
+                    let albumArtUrl = AppleMusicService.getAlbumArtUrl(
+                        primaryUrl: attr.artwork?.url.replacingOccurrences(of: "{w}x{h}", with: "300x300"),
+                        artist: attr.artistName,
+                        album: attr.albumName ?? "",
+                        title: attr.name
+                    )
+                    
                     return Song(
                         id: id,
                         title: attr.name,
                         artist: attr.artistName,
                         album: attr.albumName ?? "",
-                        albumArtUrl: albumArtUrl,
+                        albumArtUrl: albumArtUrl,  
                         duration: Double(attr.durationInMillis ?? 0) / 1000.0,
                         genre: nil,
                         releaseDate: nil,
@@ -385,5 +409,39 @@ final class AppleMusicService {
             }
         }
         task.resume()
+    }
+    
+    /// Get album art URL with multiple fallback sources
+    private static func getAlbumArtUrl(primaryUrl: String?, artist: String, album: String, title: String) -> String {
+        // Return primary URL if available and valid
+        if let primaryUrl = primaryUrl, !primaryUrl.isEmpty {
+            return primaryUrl
+        }
+        
+        // For now, let's use a reliable placeholder service that creates nice looking album art
+        // This ensures we ALWAYS have a valid image URL
+        
+        let displayText = album.isEmpty ? (title.isEmpty ? "♪" : String(title.prefix(2)).uppercased()) : String(album.prefix(2)).uppercased()
+        
+        // Use a gradient background with music-themed colors
+        let backgroundColors = [
+            "4f46e5", // Indigo
+            "7c3aed", // Purple  
+            "db2777", // Pink
+            "dc2626", // Red
+            "ea580c", // Orange
+            "059669", // Emerald
+            "0891b2", // Cyan
+            "1d4ed8"  // Blue
+        ]
+        
+        let textColors = ["ffffff", "f1f5f9"] // White variations
+        let bgColor = backgroundColors.randomElement() ?? "4f46e5"
+        let textColor = textColors.randomElement() ?? "ffffff"
+        
+        // Create a nice looking placeholder with the text
+        let encodedText = displayText.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "♪"
+        
+        return "https://via.placeholder.com/300x300/\(bgColor)/\(textColor)?text=\(encodedText)"
     }
 } 

@@ -234,7 +234,15 @@ final class SpotifyService {
         let title = track.name
         let artist = track.artists.first?.name ?? ""
         let album = track.album.name
-        let albumArtUrl = track.album.images.first?.url ?? ""
+        
+        // Enhanced album art URL with fallback
+        let albumArtUrl = SpotifyService.getAlbumArtUrl(
+            primaryUrl: track.album.images.first?.url,
+            artist: artist,
+            album: album,
+            title: title
+        )
+        
         let duration = Double(track.durationMs) / 1000.0
         let genre = track.album.genres?.first ?? ""
         let releaseDate: Date? = {
@@ -289,11 +297,19 @@ final class SpotifyService {
         let artistNames = album.artists?.map { $0.name } ?? []
         let artistString = artistNames.joined(separator: ", ")
         
+        // Enhanced album art URL with fallback
+        let artworkUrl = SpotifyService.getAlbumArtUrl(
+            primaryUrl: album.images.first?.url,
+            artist: artistString,
+            album: album.name,
+            title: album.name
+        )
+        
         return Album(
             id: UUID(),
             title: album.name,
             artist: artistString,
-            artworkUrl: album.images.first?.url ?? "",
+            artworkUrl: artworkUrl,
             releaseDate: releaseDate,
             totalTracks: nil,
             genres: album.genres,
@@ -326,6 +342,40 @@ final class SpotifyService {
         }
         
         return nil
+    }
+    
+    /// Get album art URL with multiple fallback sources
+    private static func getAlbumArtUrl(primaryUrl: String?, artist: String, album: String, title: String) -> String {
+        // Return primary URL if available and valid
+        if let primaryUrl = primaryUrl, !primaryUrl.isEmpty {
+            return primaryUrl
+        }
+        
+        // For now, let's use a reliable placeholder service that creates nice looking album art
+        // This ensures we ALWAYS have a valid image URL
+        
+        let displayText = album.isEmpty ? (title.isEmpty ? "♪" : String(title.prefix(2)).uppercased()) : String(album.prefix(2)).uppercased()
+        
+        // Use a gradient background with music-themed colors
+        let backgroundColors = [
+            "4f46e5", // Indigo
+            "7c3aed", // Purple  
+            "db2777", // Pink
+            "dc2626", // Red
+            "ea580c", // Orange
+            "059669", // Emerald
+            "0891b2", // Cyan
+            "1d4ed8"  // Blue
+        ]
+        
+        let textColors = ["ffffff", "f1f5f9"] // White variations
+        let bgColor = backgroundColors.randomElement() ?? "4f46e5"
+        let textColor = textColors.randomElement() ?? "ffffff"
+        
+        // Create a nice looking placeholder with the text
+        let encodedText = displayText.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "♪"
+        
+        return "https://via.placeholder.com/300x300/\(bgColor)/\(textColor)?text=\(encodedText)"
     }
     
     // MARK: - Response Types

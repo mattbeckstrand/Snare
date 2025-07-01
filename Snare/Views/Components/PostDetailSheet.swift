@@ -80,9 +80,9 @@ struct PostDetailSheet: View {
     private var cardContent: some View {
         switch feedItem {
         case .listening(let history):
-            PriorityFeedCard(listeningHistory: history, onProfileTapped: {})
-        case .review(let favorite, let profile):
-            PriorityFeedCard(review: favorite, profile: profile, onProfileTapped: {})
+            FeedCardContent(listeningHistory: history)
+        case .review(let favorite, _):
+            FeedCardContent(review: favorite)
         }
     }
     

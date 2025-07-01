@@ -75,15 +75,21 @@ struct PriorityFeedCard: View {
             // Body: Song Info
             bodyView
             
-            // Instagram-style Action Bar
+            // Footer: Message or Review - moved above action bar
+            if shareMessage != nil || reviewText != nil {
+                reviewContentView
+            }
+            
+            // Divider before action bar
+            if shareMessage != nil || reviewText != nil {
+                Divider()
+                    .background(Color(.systemGray4))
+            }
+            
+            // Instagram-style Action Bar - moved below review content
             InstagramActionBar(feedItem: feedItemFromCard)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
-            
-            // Footer: Message or Review
-            if shareMessage != nil || reviewText != nil {
-                footerView
-            }
         }
         .background(Color(.systemBackground))
         .cornerRadius(16)
@@ -154,28 +160,24 @@ struct PriorityFeedCard: View {
             }
         }
         .padding(.horizontal, 20)
-        .padding(.bottom, 20)
+        .padding(.bottom, 8)
     }
     
     @ViewBuilder
-    private var footerView: some View {
-        VStack(spacing: 0) {
-            Divider().background(Color(.systemGray4))
-            
-            HStack {
-                if let shareMessage = shareMessage, !shareMessage.isEmpty {
-                    Text(shareMessage)
-                        .font(.system(size: 14, weight: .medium, design: .rounded))
-                        .foregroundColor(.secondary)
-                        .padding(20)
-                } else if let reviewText = reviewText, !reviewText.isEmpty {
-                    Text(reviewText)
-                        .font(.system(size: 14, weight: .medium, design: .rounded))
-                        .foregroundColor(.secondary)
-                        .padding(20)
-                }
-                Spacer()
+    private var reviewContentView: some View {
+        HStack {
+            if let shareMessage = shareMessage, !shareMessage.isEmpty {
+                Text(shareMessage)
+                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                    .foregroundColor(.secondary)
+                    .padding(20)
+            } else if let reviewText = reviewText, !reviewText.isEmpty {
+                Text(reviewText)
+                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                    .foregroundColor(.secondary)
+                    .padding(20)
             }
+            Spacer()
         }
     }
     
@@ -399,5 +401,97 @@ struct InstagramActionBar: View {
                 break
             }
         }
+    }
+}
+
+// MARK: - Feed Card Content Only (no header/actions)
+struct FeedCardContent: View {
+    let songTitle: String
+    let artistName: String  
+    let albumArtUrl: String
+    let reviewText: String?
+    let shareMessage: String?
+    let rating: Int?
+    
+    init(listeningHistory: ListeningHistory) {
+        self.songTitle = listeningHistory.song?.title ?? "Unknown Song"
+        self.artistName = listeningHistory.song?.artist ?? "Unknown Artist"
+        self.albumArtUrl = listeningHistory.song?.albumArtUrl ?? ""
+        self.reviewText = nil
+        self.shareMessage = listeningHistory.shareMessage
+        self.rating = nil
+    }
+    
+    init(review: UserFavorite) {
+        self.songTitle = review.title ?? "Unknown"
+        self.artistName = review.artist ?? "Unknown"
+        self.reviewText = review.review
+        self.shareMessage = nil
+        self.rating = review.rating
+        
+        // Extract album art from metadata
+        var artUrl = ""
+        if let metadataString = review.itemMetadata,
+           let metadataData = metadataString.data(using: .utf8),
+           let metadata = try? JSONDecoder().decode([String: String].self, from: metadataData) {
+            artUrl = metadata["albumArtUrl"] ?? ""
+        }
+        self.albumArtUrl = artUrl
+    }
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            // Song Info
+            HStack(spacing: 16) {
+                CachedAsyncImage(urlString: albumArtUrl) { image in
+                    image.resizable().aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    Color(.systemGray5)
+                }
+                .frame(width: 80, height: 80)
+                .cornerRadius(8)
+                
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(songTitle)
+                        .font(.system(size: 18, weight: .bold, design: .rounded))
+                        .lineLimit(2)
+                    Text(artistName)
+                        .font(.system(size: 15, weight: .medium, design: .rounded))
+                        .foregroundColor(.secondary)
+                    if let rating = rating {
+                        starRating(rating)
+                    }
+                }
+                Spacer()
+            }
+            
+            // Message or Review Text
+            if let shareMessage = shareMessage, !shareMessage.isEmpty {
+                Text(shareMessage)
+                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                    .foregroundColor(.secondary)
+                    .padding(16)
+                    .background(Color(.systemGray6))
+                    .cornerRadius(12)
+            } else if let reviewText = reviewText, !reviewText.isEmpty {
+                Text(reviewText)
+                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                    .foregroundColor(.secondary)
+                    .padding(16)
+                    .background(Color(.systemGray6))
+                    .cornerRadius(12)
+            }
+        }
+    }
+    
+    private func starRating(_ rating: Int) -> some View {
+        HStack(spacing: 2) {
+            ForEach(0..<5) { index in
+                Image(systemName: index < rating ? "star.fill" : "star")
+                    .font(.system(size: 12))
+                    .foregroundColor(.amber)
+            }
+        }
+        .padding(.top, 2)
     }
 } 
