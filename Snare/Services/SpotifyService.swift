@@ -360,32 +360,31 @@ final class SpotifyService {
             return primaryUrl
         }
         
-        // Use a reliable placeholder service that creates nice looking album art
-        // This ensures we ALWAYS have a valid image URL
-        
+        // Create a local SVG placeholder instead of relying on external services
         let displayText = album.isEmpty ? (title.isEmpty ? "♪" : String(title.prefix(2)).uppercased()) : String(album.prefix(2)).uppercased()
         
-        // Use a gradient background with music-themed colors
-        let backgroundColors = [
-            "4f46e5", // Indigo
-            "7c3aed", // Purple  
-            "db2777", // Pink
-            "dc2626", // Red
-            "ea580c", // Orange
-            "059669", // Emerald
-            "0891b2", // Cyan
-            "1d4ed8"  // Blue
-        ]
+        // Generate a consistent color based on content
+        let colors = ["4f46e5", "7c3aed", "db2777", "dc2626", "ea580c", "059669", "0891b2", "1d4ed8"]
+        let content = "\(artist)\(album)\(title)"
+        let colorIndex = abs(content.hashValue) % colors.count
+        let bgColor = colors[colorIndex]
         
-        let textColors = ["ffffff", "f1f5f9"] // White variations
-        let bgColor = backgroundColors.randomElement() ?? "4f46e5"
-        let textColor = textColors.randomElement() ?? "ffffff"
+        // Create a simple SVG data URL (more reliable than external services)
+        let svgString = """
+        <svg width="300" height="300" xmlns="http://www.w3.org/2000/svg">
+            <rect width="300" height="300" fill="#\(bgColor)"/>
+            <text x="150" y="170" font-family="Arial, sans-serif" font-size="48" font-weight="bold" 
+                  text-anchor="middle" fill="white">\(displayText)</text>
+        </svg>
+        """
         
-        // Create a nice looking placeholder with the text
-        let encodedText = displayText.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "♪"
+        if let svgData = svgString.data(using: .utf8) {
+            let base64 = svgData.base64EncodedString()
+            return "data:image/svg+xml;base64,\(base64)"
+        }
         
-        // Use placeholders.dev (powered by Cloudflare) as it's more reliable
-        return "https://images.placeholders.dev/300x300?text=\(encodedText)&bgColor=%23\(bgColor)&textColor=%23\(textColor)"
+        // Ultimate fallback - empty string will show system placeholder
+        return ""
     }
     
     // MARK: - Response Types

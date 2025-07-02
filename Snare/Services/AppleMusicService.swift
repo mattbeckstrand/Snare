@@ -403,37 +403,56 @@ final class AppleMusicService {
             do {
                 let apiResponse = try JSONDecoder().decode(AppleMusicRecentlyPlayedResponse.self, from: data)
                 let isoFormatter = ISO8601DateFormatter()
-                let songs: [Song] = apiResponse.data.compactMap { event in
-                    let attr = event.attributes
-                    let playedAt = isoFormatter.date(from: attr.playedDate)
-                    let id = UUID() // You may want to use a stable UUID based on event.id
+                
+                // Process songs with async artwork loading
+                Task {
+                    let songs = await withTaskGroup(of: Song?.self) { group in
+                        var result: [Song] = []
+                        
+                        for event in apiResponse.data {
+                            group.addTask {
+                                let attr = event.attributes
+                                let playedAt = isoFormatter.date(from: attr.playedDate)
+                                let id = UUID() // You may want to use a stable UUID based on event.id
+                                
+                                // Use cross-user compatible album art from MusicBrainz
+                                let albumArtUrl = await MusicBrainzAlbumService.shared.getArtworkUrl(
+                                    artist: attr.artistName,
+                                    album: attr.albumName ?? ""
+                                )
+                                
+                                return Song(
+                                    id: id,
+                                    title: attr.name,
+                                    artist: attr.artistName,
+                                    album: attr.albumName ?? "",
+                                    albumArtUrl: albumArtUrl,  
+                                    duration: Double(attr.durationInMillis ?? 0) / 1000.0,
+                                    genre: nil,
+                                    releaseDate: nil,
+                                    createdAt: Date(),
+                                    spotifyId: nil,
+                                    appleMusicId: event.id,
+                                    previewUrl: nil,
+                                    externalUrls: ["apple_music": "https://music.apple.com/us/song/\(event.id)"],
+                                    playedAt: playedAt
+                                )
+                            }
+                        }
+                        
+                        for await song in group {
+                            if let song = song {
+                                result.append(song)
+                            }
+                        }
+                        
+                        return result
+                    }
                     
-                    // Use fallback album art (this function uses completion handlers, not async/await)
-                    let albumArtUrl = AppleMusicService.getAlbumArtUrl(
-                        primaryUrl: attr.artwork?.url.replacingOccurrences(of: "{w}x{h}", with: "300x300"),
-                        artist: attr.artistName,
-                        album: attr.albumName ?? "",
-                        title: attr.name
-                    )
-                    
-                    return Song(
-                        id: id,
-                        title: attr.name,
-                        artist: attr.artistName,
-                        album: attr.albumName ?? "",
-                        albumArtUrl: albumArtUrl,  
-                        duration: Double(attr.durationInMillis ?? 0) / 1000.0,
-                        genre: nil,
-                        releaseDate: nil,
-                        createdAt: Date(),
-                        spotifyId: nil,
-                        appleMusicId: event.id,
-                        previewUrl: nil,
-                        externalUrls: ["apple_music": "https://music.apple.com/us/song/\(event.id)"],
-                        playedAt: playedAt
-                    )
+                    await MainActor.run {
+                        completion(.success(songs))
+                    }
                 }
-                completion(.success(songs))
             } catch {
                 completion(.failure(error))
             }
@@ -448,31 +467,30 @@ final class AppleMusicService {
             return primaryUrl
         }
         
-        // Use a reliable placeholder service that creates nice looking album art
-        // This ensures we ALWAYS have a valid image URL
-        
+        // Create a local SVG placeholder instead of relying on external services
         let displayText = album.isEmpty ? (title.isEmpty ? "♪" : String(title.prefix(2)).uppercased()) : String(album.prefix(2)).uppercased()
         
-        // Use a gradient background with music-themed colors
-        let backgroundColors = [
-            "4f46e5", // Indigo
-            "7c3aed", // Purple  
-            "db2777", // Pink
-            "dc2626", // Red
-            "ea580c", // Orange
-            "059669", // Emerald
-            "0891b2", // Cyan
-            "1d4ed8"  // Blue
-        ]
+        // Generate a consistent color based on content
+        let colors = ["4f46e5", "7c3aed", "db2777", "dc2626", "ea580c", "059669", "0891b2", "1d4ed8"]
+        let content = "\(artist)\(album)\(title)"
+        let colorIndex = abs(content.hashValue) % colors.count
+        let bgColor = colors[colorIndex]
         
-        let textColors = ["ffffff", "f1f5f9"] // White variations
-        let bgColor = backgroundColors.randomElement() ?? "4f46e5"
-        let textColor = textColors.randomElement() ?? "ffffff"
+        // Create a simple SVG data URL (more reliable than external services)
+        let svgString = """
+        <svg width="300" height="300" xmlns="http://www.w3.org/2000/svg">
+            <rect width="300" height="300" fill="#\(bgColor)"/>
+            <text x="150" y="170" font-family="Arial, sans-serif" font-size="48" font-weight="bold" 
+                  text-anchor="middle" fill="white">\(displayText)</text>
+        </svg>
+        """
         
-        // Create a nice looking placeholder with the text
-        let encodedText = displayText.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "♪"
+        if let svgData = svgString.data(using: .utf8) {
+            let base64 = svgData.base64EncodedString()
+            return "data:image/svg+xml;base64,\(base64)"
+        }
         
-        // Use placeholders.dev (powered by Cloudflare) as it's more reliable
-        return "https://images.placeholders.dev/300x300?text=\(encodedText)&bgColor=%23\(bgColor)&textColor=%23\(textColor)"
+        // Ultimate fallback - empty string will show system placeholder
+        return ""
     }
 } 
