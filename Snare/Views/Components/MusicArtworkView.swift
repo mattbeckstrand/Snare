@@ -5,8 +5,12 @@ struct MusicArtworkView: View {
     let song: Song
     @StateObject private var artworkLoader = ArtworkLoader()
 
+    // Preferred initializer - use Song object directly
+    init(song: Song) {
+        self.song = song
+    }
     
-    // Legacy support for existing usage
+    // Legacy support for existing usage without spotifyId
     init(artworkURL: String, appleMusicId: String?, debugTitle: String? = nil, debugArtist: String? = nil) {
         // Create a minimal song object for the new system
         self.song = Song(
@@ -26,32 +30,26 @@ struct MusicArtworkView: View {
             playedAt: nil
         )
     }
-    
-    // New preferred initializer
-    init(song: Song) {
-        self.song = song
-    }
 
-    // Primary initializer with all parameters
+    // Full legacy support with all parameters including spotifyId
     init(artworkURL: String, appleMusicId: String? = nil, spotifyId: String? = nil, debugTitle: String? = nil, debugArtist: String? = nil) {
-        self.artworkURL = artworkURL
-        self.appleMusicId = appleMusicId
-        self.spotifyId = spotifyId
-        #if DEBUG
-        self.debugTitle = debugTitle
-        self.debugArtist = debugArtist
-        #endif
-    }
-    
-    // Convenience initializer from Song object
-    init(song: Song) {
-        self.artworkURL = song.albumArtUrl
-        self.appleMusicId = song.appleMusicId
-        self.spotifyId = song.spotifyId
-        #if DEBUG
-        self.debugTitle = song.title
-        self.debugArtist = song.artist
-        #endif
+        // Create a minimal song object for the new system
+        self.song = Song(
+            id: UUID(),
+            title: debugTitle ?? "",
+            artist: debugArtist ?? "",
+            album: "", // Will use title for fallback
+            albumArtUrl: artworkURL,
+            duration: 0,
+            genre: nil,
+            releaseDate: nil,
+            createdAt: Date(),
+            spotifyId: spotifyId,
+            appleMusicId: appleMusicId,
+            previewUrl: nil,
+            externalUrls: nil,
+            playedAt: nil
+        )
     }
 
     var body: some View {
