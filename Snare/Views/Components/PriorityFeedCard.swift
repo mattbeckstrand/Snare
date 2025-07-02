@@ -430,6 +430,15 @@ struct FeedCardContent: View {
         self.reviewText = nil
         self.shareMessage = listeningHistory.shareMessage
         self.rating = nil
+        
+        // Add detailed logging to trace artwork URLs in feed cards
+        print("🃏 [FeedCardContent] Created for '\(songTitle)' by '\(artistName)'")
+        print("🃏 [FeedCardContent] Raw albumArtUrl from song: '\(listeningHistory.song?.albumArtUrl ?? "nil")'")
+        if let song = listeningHistory.song, song.albumArtUrl.hasPrefix("musicKit://") {
+            print("🚨 [FeedCardContent] CRITICAL: Received musicKit URL! '\(song.albumArtUrl)'")
+            print("🚨 [FeedCardContent] Song ID: '\(song.id)', Apple Music ID: '\(song.appleMusicId ?? "nil")', Spotify ID: '\(song.spotifyId ?? "nil")'")
+        }
+        print("🃏 [FeedCardContent] Final albumArtUrl: '\(albumArtUrl.isEmpty ? "EMPTY" : albumArtUrl.prefix(100).description + "...")'")
     }
     
     init(review: UserFavorite) {
