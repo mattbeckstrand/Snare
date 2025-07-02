@@ -141,6 +141,7 @@ struct SongReviewCard: View {
     let index: Int
     let totalCount: Int
     
+    @StateObject private var reviewManager = ReviewManager.shared
     @State private var review: String = ""
     @State private var rating: Int = 0
     @State private var isLoading = true
@@ -220,7 +221,11 @@ struct SongReviewCard: View {
                         Button(action: {
                             rating = starIndex
                             Task {
-                                await profileViewModel.updateSongRating(song, rating: starIndex)
+                                do {
+                                    try await reviewManager.updateRating(for: song, rating: starIndex)
+                                } catch {
+                                    // Error handled by ReviewManager
+                                }
                             }
                         }) {
                             Image(systemName: starIndex <= rating ? "star.fill" : "star")
@@ -266,15 +271,11 @@ struct SongReviewCard: View {
     
     private func loadReviewData() {
         Task {
-            async let reviewTask = profileViewModel.getSongReview(song)
-            async let ratingTask = profileViewModel.getSongRating(song)
-            
-            let loadedReview = await reviewTask ?? ""
-            let loadedRating = await ratingTask ?? 0
+            let data = await reviewManager.loadReviewData(for: song)
             
             await MainActor.run {
-                self.review = loadedReview
-                self.rating = loadedRating
+                self.review = data.review
+                self.rating = data.rating
                 self.isLoading = false
             }
         }
@@ -288,7 +289,11 @@ struct SongReviewCard: View {
         saveTask = Task {
             try? await Task.sleep(nanoseconds: 1_000_000_000) // 1 second delay
             if !Task.isCancelled {
-                await profileViewModel.updateSongReview(song, review: review)
+                do {
+                    try await reviewManager.updateReview(for: song, review: review)
+                } catch {
+                    // Error handled by ReviewManager
+                }
             }
         }
     }
