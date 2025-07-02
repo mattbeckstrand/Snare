@@ -220,6 +220,21 @@ struct UserProfileHeaderView: View {
     @Binding var activeSheet: UserProfileView.ActiveSheet?
     @EnvironmentObject var authViewModel: AuthViewModel
     
+    private var canViewStats: Bool {
+        guard let privacy = viewModel.user?.privacy_settings else {
+            return false // Default to not showing if privacy settings are unavailable
+        }
+
+        // If the account is not private, anyone can see the stats
+        if !(privacy.is_private_account ?? false) {
+            return true
+        }
+
+        // If the account is private, check for 'following' status and if they share their stats
+        let allowsStatsSharing = privacy.share_listening_stats ?? false
+        return viewModel.relationshipStatus == .following && allowsStatsSharing
+    }
+    
     var body: some View {
         VStack(spacing: 0) {
             // Main profile section - Instagram style (matching ProfileHeaderView)
@@ -281,9 +296,10 @@ struct UserProfileHeaderView: View {
                             .frame(maxWidth: .infinity)
                     }
                     
-                    // Stats button is now conditional based on privacy settings
-                    statsButton
-                        .frame(maxWidth: .infinity)
+                    if canViewStats {
+                        statsButton
+                            .frame(maxWidth: .infinity)
+                    }
                 }
                 .padding(.horizontal, 20)
             }
@@ -341,32 +357,17 @@ struct UserProfileHeaderView: View {
     
     @ViewBuilder
     private var statsButton: some View {
-        if let privacy = viewModel.user?.privacy_settings,
-           (privacy.share_listening_stats ?? true) && (privacy.show_listening_activity ?? true) {
-            Button(action: { activeSheet = .listeningHistory }) {
-                HStack(spacing: 6) {
-                    Image(systemName: "chart.line.uptrend.xyaxis")
-                        .font(.system(size: 14, weight: .medium))
-                    Text("Stats")
-                        .font(.system(size: 14, weight: .semibold))
-                }
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity)
-                .background(Color(.systemGray5))
-                .foregroundColor(.black)
-                .cornerRadius(8)
-            }
-        } else {
+        Button(action: { activeSheet = .listeningHistory }) {
             HStack(spacing: 6) {
-                Image(systemName: "lock.fill")
+                Image(systemName: "chart.line.uptrend.xyaxis")
                     .font(.system(size: 14, weight: .medium))
-                Text("Stats Private")
+                Text("Stats")
                     .font(.system(size: 14, weight: .semibold))
             }
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity)
-            .background(Color(.systemGray6))
-            .foregroundColor(.gray)
+            .background(Color(.systemGray5))
+            .foregroundColor(.black)
             .cornerRadius(8)
         }
     }

@@ -83,56 +83,37 @@ class MusicService {
 
     /// Upserts a song using the correct unique identifier and verifies storage
     func storeSong(_ song: Song) async throws {
-        do {
-            // Normalize artwork URL to be cross-user compatible
-            var normalizedArtworkUrl = normalizeArtworkUrl(song: song)
-            
-            // If normalization produced an empty URL (e.g. user-specific Apple Music artwork),
-            // try a lightweight Apple iTunes Search lookup to obtain a public CDN image.
-            if normalizedArtworkUrl.isEmpty {
-                if let itunesUrl = await fetchItunesArtworkUrl(artist: song.artist, album: song.album), !itunesUrl.isEmpty {
-                    print("✅ [MusicService] Found public artwork via iTunes Search for \(song.album) – using that instead")
-                    normalizedArtworkUrl = itunesUrl
-                }
-            }
-            
-            let songMeta = SongMetadata(
-                id: song.id,
-                title: song.title,
-                artist: song.artist,
-                album: song.album,
-                albumArtUrl: normalizedArtworkUrl,
-                duration: song.duration,
-                genre: song.genre,
-                releaseDate: song.releaseDate,
-                createdAt: song.createdAt,
-                spotifyId: song.spotifyId,
-                appleMusicId: song.appleMusicId,
-                previewUrl: song.previewUrl,
-                externalUrls: song.externalUrls
-            )
-            
-            var onConflictKey = "id"
-            if let appleMusicId = song.appleMusicId, !appleMusicId.isEmpty {
-                onConflictKey = "apple_music_id"
-            } else if let spotifyId = song.spotifyId, !spotifyId.isEmpty {
-                onConflictKey = "spotify_id"
-            }
-            _ = try await client.database
-                .from("songs")
-                .upsert(songMeta, onConflict: onConflictKey)
-                .select()
-                .single()
-                .execute()
-            
-            try? await Task.sleep(nanoseconds: 300_000_000)
-            let exists = try await verifySongExists(song: song)
-            if !exists {
-                throw NSError(domain: "MusicService", code: 404, userInfo: [NSLocalizedDescriptionKey: "Failed to verify song after storage"])
-            }
-        } catch {
-            throw error
+        let songMeta = SongMetadata(
+            id: song.id,
+            title: song.title,
+            artist: song.artist,
+            album: song.album,
+            albumArtUrl: song.albumArtUrl,
+            duration: song.duration,
+            genre: song.genre,
+            releaseDate: song.releaseDate,
+            createdAt: song.createdAt,
+            spotifyId: song.spotifyId,
+            appleMusicId: song.appleMusicId,
+            previewUrl: song.previewUrl,
+            externalUrls: song.externalUrls
+        )
+        
+        // Simplified conflict resolution - prefer platform IDs over generic ID
+        let onConflictKey = if let _ = song.appleMusicId, !song.appleMusicId!.isEmpty {
+            "apple_music_id"
+        } else if let _ = song.spotifyId, !song.spotifyId!.isEmpty {
+            "spotify_id"
+        } else {
+            "id"
+
         }
+        
+        // Remove redundant verification - let database handle conflicts
+        try await client.database
+            .from("songs")
+            .upsert(songMeta, onConflict: onConflictKey)
+            .execute()
     }
     
     /// Normalize artwork URLs to be cross-user compatible
