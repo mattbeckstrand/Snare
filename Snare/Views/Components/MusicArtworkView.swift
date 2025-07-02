@@ -4,6 +4,7 @@ import MusicKit
 struct MusicArtworkView: View {
     let song: Song
     @StateObject private var artworkLoader = ArtworkLoader()
+
     
     // Legacy support for existing usage
     init(artworkURL: String, appleMusicId: String?, debugTitle: String? = nil, debugArtist: String? = nil) {
@@ -29,6 +30,28 @@ struct MusicArtworkView: View {
     // New preferred initializer
     init(song: Song) {
         self.song = song
+    }
+
+    // Primary initializer with all parameters
+    init(artworkURL: String, appleMusicId: String? = nil, spotifyId: String? = nil, debugTitle: String? = nil, debugArtist: String? = nil) {
+        self.artworkURL = artworkURL
+        self.appleMusicId = appleMusicId
+        self.spotifyId = spotifyId
+        #if DEBUG
+        self.debugTitle = debugTitle
+        self.debugArtist = debugArtist
+        #endif
+    }
+    
+    // Convenience initializer from Song object
+    init(song: Song) {
+        self.artworkURL = song.albumArtUrl
+        self.appleMusicId = song.appleMusicId
+        self.spotifyId = song.spotifyId
+        #if DEBUG
+        self.debugTitle = song.title
+        self.debugArtist = song.artist
+        #endif
     }
 
     var body: some View {

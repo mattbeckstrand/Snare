@@ -63,7 +63,12 @@ final class AppleMusicService {
         searchRequest.limit = limit
         do {
             let response = try await searchRequest.response()
-            return response.songs.map { convertToAppSong($0) }
+            var songs: [Song] = []
+            for song in response.songs {
+                let songResult = await convertToAppSong(song)
+                songs.append(songResult)
+            }
+            return songs
         } catch let urlError as URLError {
             throw AppleMusicError.apiError("Network error: \(urlError.localizedDescription). Please check your internet connection.")
         } catch {
@@ -86,7 +91,12 @@ final class AppleMusicService {
         searchRequest.limit = limit
         do {
             let response = try await searchRequest.response()
-            return response.albums.map { convertToAppAlbum($0) }
+            var albums: [Album] = []
+            for album in response.albums {
+                let albumResult = await convertToAppAlbum(album)
+                albums.append(albumResult)
+            }
+            return albums
         } catch let urlError as URLError {
             throw AppleMusicError.apiError("Network error: \(urlError.localizedDescription). Please check your internet connection.")
         } catch {
@@ -154,12 +164,14 @@ final class AppleMusicService {
             // Since Apple Music doesn't provide playedAt timestamps, we'll estimate them
             // by assigning recent timestamps in reverse chronological order
             let now = Date()
-            let songs = response.items.enumerated().map { index, song in
+            var songs: [Song] = []
+            for (index, song) in response.items.enumerated() {
                 // Estimate playedAt by subtracting minutes from now for each song
                 // More recent songs (lower index) get more recent timestamps
                 let estimatedPlayedAt = now.addingTimeInterval(-Double(index * 3 * 60)) // 3 minutes apart
                 print("[DEBUG] Apple Music: Processing song \(index + 1): \(song.title) by \(song.artistName)")
-                return convertToAppSong(song, playedAt: estimatedPlayedAt)
+                let convertedSong = await convertToAppSong(song, playedAt: estimatedPlayedAt)
+                songs.append(convertedSong)
             }
             
             print("[DEBUG] Apple Music: Successfully converted \(songs.count) songs")
@@ -187,7 +199,7 @@ final class AppleMusicService {
             guard let song = response.items.first else {
                 throw AppleMusicError.apiError("Song not found")
             }
-            return convertToAppSong(song)
+            return await convertToAppSong(song)
         } catch {
             throw AppleMusicError.apiError(error.localizedDescription)
         }
@@ -288,7 +300,7 @@ final class AppleMusicService {
     /// Convert an Apple Music Song to our app's Song model
     /// - Parameter appleSong: The Apple Music song
     /// - Returns: Our app's Song model
-    private func convertToAppSong(_ appleSong: MusicKit.Song, playedAt: Date? = nil) -> Song {
+    private func convertToAppSong(_ appleSong: MusicKit.Song, playedAt: Date? = nil) async -> Song {
         // UUIDv5 URL namespace: 6ba7b811-9dad-11d1-80b4-00c04fd430c8
         let urlNamespace = UUID(uuidString: "6ba7b811-9dad-11d1-80b4-00c04fd430c8")!
         let stableId = UUIDv5.namespaceUUID(namespace: urlNamespace, name: "applemusic:\(appleSong.id.rawValue)")
@@ -297,13 +309,8 @@ final class AppleMusicService {
         let artist = appleSong.artistName.isEmpty ? "" : appleSong.artistName
         let album = appleSong.albumTitle ?? ""
         
-        // Enhanced album art URL with multiple fallbacks
-        let albumArtUrl = AppleMusicService.getAlbumArtUrl(
-            primaryUrl: appleSong.artwork?.url(width: 300, height: 300)?.absoluteString,
-            artist: artist,
-            album: album,
-            title: title
-        )
+        // Prioritize Apple Music's native artwork (fast), fallback to MusicBrainz only if needed
+        let albumArtUrl = await getAppleMusicArtworkUrl(from: appleSong, artist: artist, album: album)
         
         let duration = appleSong.duration ?? 0
         let genre = appleSong.genreNames.first ?? ""
@@ -328,14 +335,9 @@ final class AppleMusicService {
         )
     }
     
-    private func convertToAppAlbum(_ album: MusicKit.Album) -> Album {
-        // Enhanced album art URL with fallback
-        let artworkUrl = AppleMusicService.getAlbumArtUrl(
-            primaryUrl: album.artwork?.url(width: 300, height: 300)?.absoluteString,
-            artist: album.artistName,
-            album: album.title,
-            title: album.title
-        )
+    private func convertToAppAlbum(_ album: MusicKit.Album) async -> Album {
+        // Prioritize Apple Music's native artwork (fast), fallback to MusicBrainz only if needed
+        let artworkUrl = await getAppleMusicAlbumArtworkUrl(from: album, artist: album.artistName, album: album.title)
         
         return Album(
             id: UUID(),
@@ -401,42 +403,109 @@ final class AppleMusicService {
             do {
                 let apiResponse = try JSONDecoder().decode(AppleMusicRecentlyPlayedResponse.self, from: data)
                 let isoFormatter = ISO8601DateFormatter()
-                let songs: [Song] = apiResponse.data.compactMap { event in
-                    let attr = event.attributes
-                    let playedAt = isoFormatter.date(from: attr.playedDate)
-                    let id = UUID() // You may want to use a stable UUID based on event.id
+                
+                // Process songs with async artwork loading
+                Task {
+                    let songs = await withTaskGroup(of: Song?.self) { group in
+                        var result: [Song] = []
+                        
+                        for event in apiResponse.data {
+                            group.addTask {
+                                let attr = event.attributes
+                                let playedAt = isoFormatter.date(from: attr.playedDate)
+                                let id = UUID() // You may want to use a stable UUID based on event.id
+                                
+                                // Use Apple Music artwork if available, otherwise fallback to MusicBrainz
+                                let albumArtUrl = await self.getAppleMusicBackendArtworkUrl(
+                                    artwork: attr.artwork,
+                                    artist: attr.artistName,
+                                    album: attr.albumName ?? ""
+                                )
+                                
+                                return Song(
+                                    id: id,
+                                    title: attr.name,
+                                    artist: attr.artistName,
+                                    album: attr.albumName ?? "",
+                                    albumArtUrl: albumArtUrl,  
+                                    duration: Double(attr.durationInMillis ?? 0) / 1000.0,
+                                    genre: nil,
+                                    releaseDate: nil,
+                                    createdAt: Date(),
+                                    spotifyId: nil,
+                                    appleMusicId: event.id,
+                                    previewUrl: nil,
+                                    externalUrls: ["apple_music": "https://music.apple.com/us/song/\(event.id)"],
+                                    playedAt: playedAt
+                                )
+                            }
+                        }
+                        
+                        for await song in group {
+                            if let song = song {
+                                result.append(song)
+                            }
+                        }
+                        
+                        return result
+                    }
                     
-                    // Enhanced album art URL with fallback
-                    let albumArtUrl = AppleMusicService.getAlbumArtUrl(
-                        primaryUrl: attr.artwork?.url.replacingOccurrences(of: "{w}x{h}", with: "300x300"),
-                        artist: attr.artistName,
-                        album: attr.albumName ?? "",
-                        title: attr.name
-                    )
-                    
-                    return Song(
-                        id: id,
-                        title: attr.name,
-                        artist: attr.artistName,
-                        album: attr.albumName ?? "",
-                        albumArtUrl: albumArtUrl,  
-                        duration: Double(attr.durationInMillis ?? 0) / 1000.0,
-                        genre: nil,
-                        releaseDate: nil,
-                        createdAt: Date(),
-                        spotifyId: nil,
-                        appleMusicId: event.id,
-                        previewUrl: nil,
-                        externalUrls: ["apple_music": "https://music.apple.com/us/song/\(event.id)"],
-                        playedAt: playedAt
-                    )
+                    await MainActor.run {
+                        completion(.success(songs))
+                    }
                 }
-                completion(.success(songs))
             } catch {
                 completion(.failure(error))
             }
         }
         task.resume()
+    }
+    
+    /// Get artwork URL prioritizing Apple Music native artwork with MusicBrainz fallback
+    private func getAppleMusicArtworkUrl(from song: MusicKit.Song, artist: String, album: String) async -> String {
+        // Try Apple Music's native artwork first (fastest)
+        if let artwork = song.artwork {
+            let artworkUrl = artwork.url(width: 300, height: 300)?.absoluteString ?? ""
+            if !artworkUrl.isEmpty {
+                print("✅ Using Apple Music native artwork for: \(album)")
+                return artworkUrl
+            }
+        }
+        
+        print("⚠️ No Apple Music artwork, falling back to MusicBrainz for: \(album)")
+        // Fallback to MusicBrainz only when Apple Music doesn't have artwork
+        return await MusicBrainzAlbumService.shared.getArtworkUrl(artist: artist, album: album)
+    }
+    
+    /// Get artwork URL for Apple Music albums with MusicBrainz fallback
+    private func getAppleMusicAlbumArtworkUrl(from album: MusicKit.Album, artist: String, album albumName: String) async -> String {
+        // Try Apple Music's native artwork first (fastest)
+        if let artwork = album.artwork {
+            let artworkUrl = artwork.url(width: 300, height: 300)?.absoluteString ?? ""
+            if !artworkUrl.isEmpty {
+                print("✅ Using Apple Music native album artwork for: \(albumName)")
+                return artworkUrl
+            }
+        }
+        
+        print("⚠️ No Apple Music album artwork, falling back to MusicBrainz for: \(albumName)")
+        // Fallback to MusicBrainz only when Apple Music doesn't have artwork
+        return await MusicBrainzAlbumService.shared.getArtworkUrl(artist: artist, album: albumName)
+    }
+    
+    /// Get artwork URL for backend Apple Music data with MusicBrainz fallback
+    private func getAppleMusicBackendArtworkUrl(artwork: Artwork?, artist: String, album: String) async -> String {
+        // Try Apple Music's backend artwork first (fastest)
+        if let artwork = artwork, !artwork.url.isEmpty {
+            // Apple Music backend typically provides template URLs like {w}x{h}bb.jpg
+            let artworkUrl = artwork.url.replacingOccurrences(of: "{w}", with: "300").replacingOccurrences(of: "{h}", with: "300")
+            print("✅ Using Apple Music backend artwork for: \(album)")
+            return artworkUrl
+        }
+        
+        print("⚠️ No Apple Music backend artwork, falling back to MusicBrainz for: \(album)")
+        // Fallback to MusicBrainz only when Apple Music doesn't have artwork
+        return await MusicBrainzAlbumService.shared.getArtworkUrl(artist: artist, album: album)
     }
     
     /// Get album art URL with multiple fallback sources
@@ -446,31 +515,30 @@ final class AppleMusicService {
             return primaryUrl
         }
         
-        // Use a reliable placeholder service that creates nice looking album art
-        // This ensures we ALWAYS have a valid image URL
-        
+        // Create a local SVG placeholder instead of relying on external services
         let displayText = album.isEmpty ? (title.isEmpty ? "♪" : String(title.prefix(2)).uppercased()) : String(album.prefix(2)).uppercased()
         
-        // Use a gradient background with music-themed colors
-        let backgroundColors = [
-            "4f46e5", // Indigo
-            "7c3aed", // Purple  
-            "db2777", // Pink
-            "dc2626", // Red
-            "ea580c", // Orange
-            "059669", // Emerald
-            "0891b2", // Cyan
-            "1d4ed8"  // Blue
-        ]
+        // Generate a consistent color based on content
+        let colors = ["4f46e5", "7c3aed", "db2777", "dc2626", "ea580c", "059669", "0891b2", "1d4ed8"]
+        let content = "\(artist)\(album)\(title)"
+        let colorIndex = abs(content.hashValue) % colors.count
+        let bgColor = colors[colorIndex]
         
-        let textColors = ["ffffff", "f1f5f9"] // White variations
-        let bgColor = backgroundColors.randomElement() ?? "4f46e5"
-        let textColor = textColors.randomElement() ?? "ffffff"
+        // Create a simple SVG data URL (more reliable than external services)
+        let svgString = """
+        <svg width="300" height="300" xmlns="http://www.w3.org/2000/svg">
+            <rect width="300" height="300" fill="#\(bgColor)"/>
+            <text x="150" y="170" font-family="Arial, sans-serif" font-size="48" font-weight="bold" 
+                  text-anchor="middle" fill="white">\(displayText)</text>
+        </svg>
+        """
         
-        // Create a nice looking placeholder with the text
-        let encodedText = displayText.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "♪"
+        if let svgData = svgString.data(using: .utf8) {
+            let base64 = svgData.base64EncodedString()
+            return "data:image/svg+xml;base64,\(base64)"
+        }
         
-        // Use placeholders.dev (powered by Cloudflare) as it's more reliable
-        return "https://images.placeholders.dev/300x300?text=\(encodedText)&bgColor=%23\(bgColor)&textColor=%23\(textColor)"
+        // Ultimate fallback - empty string will show system placeholder
+        return ""
     }
 } 

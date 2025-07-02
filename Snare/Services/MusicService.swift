@@ -106,6 +106,7 @@ class MusicService {
             "spotify_id"
         } else {
             "id"
+
         }
         
         // Remove redundant verification - let database handle conflicts
@@ -113,6 +114,59 @@ class MusicService {
             .from("songs")
             .upsert(songMeta, onConflict: onConflictKey)
             .execute()
+    }
+    
+    /// Normalize artwork URLs to be cross-user compatible
+    private func normalizeArtworkUrl(song: Song) -> String {
+        // If we have a Spotify ID, prefer Spotify for artwork (more reliable cross-user)
+        if let spotifyId = song.spotifyId, !spotifyId.isEmpty {
+            // Keep existing URL if it's already a public Spotify CDN URL
+            if song.albumArtUrl.hasPrefix("https://i.scdn.co/image/") {
+                return song.albumArtUrl
+            }
+            // For non-public URLs, we could fetch via Spotify Web API
+            // This would require an async call, so for now return original and let UI handle fallback
+            return song.albumArtUrl
+        }
+        
+        // If we have an Apple Music ID, check if we need to normalize the URL
+        if let appleMusicId = song.appleMusicId, !appleMusicId.isEmpty {
+            // If it's a user-specific library URL, we need to normalize it
+            if song.albumArtUrl.hasPrefix("musicKit://") {
+                // User-specific URLs won't work cross-user, return empty to trigger fallback
+                print("🔄 Normalizing user-specific Apple Music URL for song: \(song.title)")
+                return ""
+            }
+            // If it's already a public Apple Music CDN URL, keep it
+            if song.albumArtUrl.hasPrefix("https://is") && song.albumArtUrl.contains("mzstatic.com") {
+                return song.albumArtUrl
+            }
+        }
+        
+        // For any other cases, return the original URL
+        return song.albumArtUrl
+    }
+    
+    /// Lightweight Apple iTunes Search lookup for album artwork (public, no auth required)
+    private func fetchItunesArtworkUrl(artist: String, album: String) async -> String? {
+        let query = "\(artist) \(album)".trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty,
+              let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else { return nil }
+        let urlString = "https://itunes.apple.com/search?term=\(encoded)&media=music&entity=album&limit=1"
+        guard let url = URL(string: urlString) else { return nil }
+        do {
+            let (data, _) = try await URLSession.shared.data(from: url)
+            if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let results = json["results"] as? [[String: Any]],
+               let first = results.first,
+               let art100 = first["artworkUrl100"] as? String {
+                // Upgrade to 300x300 resolution
+                return art100.replacingOccurrences(of: "100x100bb.jpg", with: "300x300bb.jpg")
+            }
+        } catch {
+            print("⚠️ [MusicService] iTunes Search artwork lookup failed – \(error.localizedDescription)")
+        }
+        return nil
     }
     
     func getRecentSongs(limit: Int = 50) async throws -> [Song] {
