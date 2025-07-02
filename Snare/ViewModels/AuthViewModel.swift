@@ -114,7 +114,7 @@ class AuthViewModel: ObservableObject {
                 let profile = try await profileService.fetchCurrentUserProfileAsync()
                 if profile != nil {
                     await MainActor.run {
-                        self.user = profile  // FIX: Set the user property!
+                        self.user = profile
                         self.isLoadingOnboarding = false
                         self.authState = .complete
                     }
@@ -125,10 +125,18 @@ class AuthViewModel: ObservableObject {
                     }
                 }
             } catch {
-                await MainActor.run {
-                    self.isLoadingOnboarding = false
-                    self.error = "Failed to check onboarding state: \(error.localizedDescription)"
-                    self.authState = .signedOut // Or some other error state
+                let nsError = error as NSError
+                if nsError.domain == "ProfileService" && nsError.code == 404 {
+                    // User's profile doesn't exist on the backend, but they had a session.
+                    // This can happen if the user was deleted.
+                    // We should sign them out to clear the stale session.
+                    signOut()
+                } else {
+                    await MainActor.run {
+                        self.isLoadingOnboarding = false
+                        self.error = "Failed to check onboarding state: \(error.localizedDescription)"
+                        self.authState = .signedOut
+                    }
                 }
             }
         }
@@ -223,7 +231,6 @@ class AuthViewModel: ObservableObject {
             do {
                 try await authService.signOut()
                 await MainActor.run {
-                    UserDefaults.standard.removeObject(forKey: "supabaseSession")
                     self.isAuthenticated = false
                     self.authState = .signedOut
                     self.user = nil
