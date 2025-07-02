@@ -188,9 +188,7 @@ struct HomeView: View {
                         Text(error)
                         if viewModel.appleMusicAuthStatus != .authorized {
                             Button("Authorize Apple Music") {
-                                Task {
-                                    await viewModel.requestAppleMusicAuth()
-                                }
+                                MusicPlatformAuthViewModel.shared.connectAppleMusic()
                             }
                         }
                     }

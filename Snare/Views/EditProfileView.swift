@@ -45,13 +45,7 @@ struct EditProfileView: View {
             .navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden(true)
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Cancel") {
-                        dismiss()
-                    }
-                    .font(.system(size: 16, weight: .medium, design: .rounded))
-                    .foregroundColor(.black)
-                }
+
             }
         }
         .photosPicker(

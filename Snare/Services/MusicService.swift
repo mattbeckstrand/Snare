@@ -83,44 +83,90 @@ class MusicService {
 
     /// Upserts a song using the correct unique identifier and verifies storage
     func storeSong(_ song: Song) async throws {
-        do {
-            let songMeta = SongMetadata(
-                id: song.id,
-                title: song.title,
-                artist: song.artist,
-                album: song.album,
-                albumArtUrl: song.albumArtUrl,
-                duration: song.duration,
-                genre: song.genre,
-                releaseDate: song.releaseDate,
-                createdAt: song.createdAt,
-                spotifyId: song.spotifyId,
-                appleMusicId: song.appleMusicId,
-                previewUrl: song.previewUrl,
-                externalUrls: song.externalUrls
-            )
-            
-            var onConflictKey = "id"
-            if let appleMusicId = song.appleMusicId, !appleMusicId.isEmpty {
-                onConflictKey = "apple_music_id"
-            } else if let spotifyId = song.spotifyId, !spotifyId.isEmpty {
-                onConflictKey = "spotify_id"
+        let songMeta = SongMetadata(
+            id: song.id,
+            title: song.title,
+            artist: song.artist,
+            album: song.album,
+            albumArtUrl: song.albumArtUrl,
+            duration: song.duration,
+            genre: song.genre,
+            releaseDate: song.releaseDate,
+            createdAt: song.createdAt,
+            spotifyId: song.spotifyId,
+            appleMusicId: song.appleMusicId,
+            previewUrl: song.previewUrl,
+            externalUrls: song.externalUrls
+        )
+        
+        // Simplified conflict resolution - prefer platform IDs over generic ID
+        let onConflictKey = if let _ = song.appleMusicId, !song.appleMusicId!.isEmpty {
+            "apple_music_id"
+        } else if let _ = song.spotifyId, !song.spotifyId!.isEmpty {
+            "spotify_id"
+        } else {
+            "id"
+
+        }
+        
+        // Remove redundant verification - let database handle conflicts
+        try await client.database
+            .from("songs")
+            .upsert(songMeta, onConflict: onConflictKey)
+            .execute()
+    }
+    
+    /// Normalize artwork URLs to be cross-user compatible
+    private func normalizeArtworkUrl(song: Song) -> String {
+        // If we have a Spotify ID, prefer Spotify for artwork (more reliable cross-user)
+        if let spotifyId = song.spotifyId, !spotifyId.isEmpty {
+            // Keep existing URL if it's already a public Spotify CDN URL
+            if song.albumArtUrl.hasPrefix("https://i.scdn.co/image/") {
+                return song.albumArtUrl
             }
-            _ = try await client.database
-                .from("songs")
-                .upsert(songMeta, onConflict: onConflictKey)
-                .select()
-                .single()
-                .execute()
-            
-            try? await Task.sleep(nanoseconds: 300_000_000)
-            let exists = try await verifySongExists(song: song)
-            if !exists {
-                throw NSError(domain: "MusicService", code: 404, userInfo: [NSLocalizedDescriptionKey: "Failed to verify song after storage"])
+            // For non-public URLs, we could fetch via Spotify Web API
+            // This would require an async call, so for now return original and let UI handle fallback
+            return song.albumArtUrl
+        }
+        
+        // If we have an Apple Music ID, check if we need to normalize the URL
+        if let appleMusicId = song.appleMusicId, !appleMusicId.isEmpty {
+            // If it's a user-specific library URL, we need to normalize it
+            if song.albumArtUrl.hasPrefix("musicKit://") {
+                // User-specific URLs won't work cross-user, return empty to trigger fallback
+                print("🔄 Normalizing user-specific Apple Music URL for song: \(song.title)")
+                return ""
+            }
+            // If it's already a public Apple Music CDN URL, keep it
+            if song.albumArtUrl.hasPrefix("https://is") && song.albumArtUrl.contains("mzstatic.com") {
+                return song.albumArtUrl
+            }
+        }
+        
+        // For any other cases, return the original URL
+        return song.albumArtUrl
+    }
+    
+    /// Lightweight Apple iTunes Search lookup for album artwork (public, no auth required)
+    private func fetchItunesArtworkUrl(artist: String, album: String) async -> String? {
+        let query = "\(artist) \(album)".trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty,
+              let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else { return nil }
+        let urlString = "https://itunes.apple.com/search?term=\(encoded)&media=music&entity=album&limit=1"
+        guard let url = URL(string: urlString) else { return nil }
+        do {
+            let (data, _) = try await URLSession.shared.data(from: url)
+            if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let results = json["results"] as? [[String: Any]],
+               let first = results.first,
+               let art100 = first["artworkUrl100"] as? String {
+                // Upgrade to 300x300 resolution
+                return art100.replacingOccurrences(of: "100x100bb.jpg", with: "300x300bb.jpg")
             }
         } catch {
-            throw error
+            print("⚠️ [MusicService] iTunes Search artwork lookup failed – \(error.localizedDescription)")
         }
+        return nil
     }
     
     func getRecentSongs(limit: Int = 50) async throws -> [Song] {

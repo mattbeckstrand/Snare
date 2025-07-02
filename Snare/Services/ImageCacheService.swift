@@ -53,6 +53,25 @@ class ImageCacheService: ObservableObject {
         
         // Create new loading task
         let loadingTask = Task<UIImage, Error> {
+            // Handle SVG data URLs
+            if urlString.hasPrefix("data:image/svg+xml;base64,") {
+                let base64String = String(urlString.dropFirst("data:image/svg+xml;base64,".count))
+                guard let svgData = Data(base64Encoded: base64String),
+                      let svgString = String(data: svgData, encoding: .utf8) else {
+                    print("❌ Invalid SVG data URL")
+                    throw URLError(.badURL)
+                }
+                
+                // Convert SVG to UIImage
+                if let image = createImageFromSVG(svgString) {
+                    print("✅ Created image from SVG data URL")
+                    return image
+                } else {
+                    print("❌ Failed to create image from SVG")
+                    throw URLError(.badServerResponse)
+                }
+            }
+            
             guard let url = URL(string: urlString) else {
                 print("❌ Invalid URL: \(urlString)")
                 throw URLError(.badURL)
@@ -140,6 +159,88 @@ class ImageCacheService: ObservableObject {
                 print("⚡ Failed to preload image: \(String(urlString.suffix(30)))")
             }
         }
+    }
+    
+    // Helper method to convert SVG string to UIImage
+    private func createImageFromSVG(_ svgString: String) -> UIImage? {
+        guard let svgData = svgString.data(using: .utf8) else { return nil }
+        
+        // Create a simple rasterized version using Core Graphics
+        let size = CGSize(width: 300, height: 300)
+        
+        UIGraphicsBeginImageContextWithOptions(size, false, 0)
+        defer { UIGraphicsEndImageContext() }
+        
+        // For now, create a simple fallback since full SVG parsing is complex
+        // Extract color and text from the SVG string
+        let colorPattern = "fill=\"#([^\"]+)\""
+        let textPattern = ">([^<]+)</text>"
+        
+        var bgColor = UIColor(red: 0.31, green: 0.27, blue: 0.90, alpha: 1.0) // Default blue
+        var displayText = "♪"
+        
+        if let colorMatch = svgString.range(of: colorPattern, options: .regularExpression) {
+            let colorHex = String(svgString[colorMatch]).replacingOccurrences(of: "fill=\"#", with: "").replacingOccurrences(of: "\"", with: "")
+            bgColor = UIColor(hex: colorHex) ?? bgColor
+        }
+        
+        if let textMatch = svgString.range(of: textPattern, options: .regularExpression) {
+            let fullMatch = String(svgString[textMatch])
+            let startIndex = fullMatch.index(fullMatch.startIndex, offsetBy: 1)
+            let endIndex = fullMatch.index(fullMatch.endIndex, offsetBy: -7) // Remove "</text>"
+            displayText = String(fullMatch[startIndex..<endIndex])
+        }
+        
+        // Draw the background
+        let rect = CGRect(origin: .zero, size: size)
+        bgColor.setFill()
+        UIRectFill(rect)
+        
+        // Draw the text
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: UIFont.boldSystemFont(ofSize: 48),
+            .foregroundColor: UIColor.white
+        ]
+        
+        let attributedString = NSAttributedString(string: displayText, attributes: attributes)
+        let textSize = attributedString.size()
+        let textRect = CGRect(
+            x: (size.width - textSize.width) / 2,
+            y: (size.height - textSize.height) / 2,
+            width: textSize.width,
+            height: textSize.height
+        )
+        
+        attributedString.draw(in: textRect)
+        
+        return UIGraphicsGetImageFromCurrentImageContext()
+    }
+}
+
+extension UIColor {
+    convenience init?(hex: String) {
+        let r, g, b: CGFloat
+        
+        if hex.hasPrefix("#") {
+            let start = hex.index(hex.startIndex, offsetBy: 1)
+            let hexColor = String(hex[start...])
+            
+            if hexColor.count == 6 {
+                let scanner = Scanner(string: hexColor)
+                var hexNumber: UInt64 = 0
+                
+                if scanner.scanHexInt64(&hexNumber) {
+                    r = CGFloat((hexNumber & 0xff0000) >> 16) / 255
+                    g = CGFloat((hexNumber & 0x00ff00) >> 8) / 255
+                    b = CGFloat(hexNumber & 0x0000ff) / 255
+                    
+                    self.init(red: r, green: g, blue: b, alpha: 1)
+                    return
+                }
+            }
+        }
+        
+        return nil
     }
 }
 

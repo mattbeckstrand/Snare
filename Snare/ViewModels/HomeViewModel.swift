@@ -9,16 +9,12 @@ import UIKit
 class HomeViewModel: ObservableObject, @unchecked Sendable {
     @Published var recentlyPlayed: [Song] = []
     @Published var followingActivity: [FeedItem] = []
-    @Published var isLoading = false
-    @Published var isRefreshing = false
-    @Published var error: String?
     @Published var appleMusicAuthStatus: AppleMusicAuthStatus = .notDetermined
-    @Published var isSyncing = false
     @Published var currentUserID: UUID?
     
     private let supabaseService = SupabaseService.shared
-    private let appleMusicService = AppleMusicService.shared
-    private let listeningHistoryService = ListeningHistoryService.shared
+    private let musicServiceManager = MusicServiceManager.shared
+    private let loadingStateManager = LoadingStateManager.shared
     private let authService = AuthService.shared
     private var cancellables = Set<AnyCancellable>()
     
@@ -29,6 +25,11 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     // Basic caching to prevent unnecessary API calls
     private var lastFetchTime: Date?
     private var cacheValidDuration: TimeInterval = 60 // 1 minute cache
+    
+    // Computed properties from managers
+    var isLoading: Bool { loadingStateManager.isLoading }
+    var error: String? { loadingStateManager.error }
+    var isSyncing: Bool { musicServiceManager.isSyncing }
     
     init() {
         self.currentUserID = authService.session?.user.id
@@ -41,64 +42,42 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     }
     
     func loadAllData() async {
-        self.isLoading = true
-        self.error = nil
-
         // Use cached data when available unless a manual refresh invalidates it
         if let lastFetch = lastFetchTime,
            Date().timeIntervalSince(lastFetch) < cacheValidDuration,
            !recentlyPlayed.isEmpty {
             print("📱 [HomeViewModel] Using cached data")
-            self.isLoading = false
             return
         }
 
-        // Fetch recently played first so the UI can show something quickly
+        // Sync if needed, then fetch recently played
+        if musicServiceManager.needsSync {
+            await musicServiceManager.quickSync()
+        }
+        
         await fetchRecentlyPlayed()
 
-        // Following activity can be fetched in the background – it will populate the feed once ready.
+        // Following activity can be fetched in the background
         Task.detached { [weak self] in
             guard let self = self else { return }
             await self.fetchFollowingActivity()
         }
 
-        self.isLoading = false
         self.lastFetchTime = Date()
     }
     
     private func fetchRecentlyPlayed() async {
-        // 1. Load whatever we already have in the local database/cache so the UI can render immediately.
         do {
-            let cachedSongs = try await listeningHistoryService.getRecentHistory(limit: 20)
+            let songs = try await musicServiceManager.getRecentlyPlayed(limit: 20)
             await MainActor.run {
-                self.recentlyPlayed = cachedSongs
+                self.recentlyPlayed = songs
             }
         } catch {
+            print("❌ [HomeViewModel] Failed to load recently played: \(error.localizedDescription)")
             await MainActor.run {
-                self.error = "Failed to fetch recently played music. \(error.localizedDescription)"
+                self.recentlyPlayed = []
             }
-        }
-
-        // Capture current auth status on the main actor to avoid cross-actor access inside the detached task
-        let isAppleMusicAuthorized = await MainActor.run { self.appleMusicAuthStatus == .authorized }
-
-        Task.detached { [weak self] in
-            guard let self = self else { return }
-
-            // Perform a sync only when the user is authorised for Apple Music.
-            if isAppleMusicAuthorized {
-                _ = await ListeningHistoryService.shared.syncAppleMusicHistory()
-            }
-
-            // Fetch the freshest data and update UI back on the main actor.
-            do {
-                let latestSongs = try await ListeningHistoryService.shared.getRecentHistory(limit: 20)
-                await MainActor.run {
-                    self.recentlyPlayed = latestSongs
-                }
-            } catch {
-                // Ignore errors – the user already sees cached data.
-            }
+            loadingStateManager.setError("Failed to load recently played")
         }
     }
     
@@ -117,7 +96,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             userIdsToFetch.append(currentUserId.uuidString) // Include current user's activity
 
             // 2. Fetch both listening activity and reviews for followed users
-            let allHistory = try await listeningHistoryService.getRecentActivityForUsers(userIds: userIdsToFetch.compactMap(UUID.init))
+            let allHistory = try await ListeningHistoryService.shared.getRecentActivityForUsers(userIds: userIdsToFetch.compactMap(UUID.init))
             
             // Fetch reviews separately with error handling
             var allReviews: [UserFavorite] = []
@@ -176,46 +155,21 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     }
     
     func checkAppleMusicAuthStatus() async {
-        appleMusicAuthStatus = await appleMusicService.authService.getCurrentAuthStatus()
-    }
-    
-    func fetchRecentlyPlayedAppleMusic() async {
-        isLoading = true
-        error = nil
-        do {
-            let songs = try await appleMusicService.getRecentlyPlayed(limit: 20)
-            await MainActor.run {
-                self.recentlyPlayed = songs
-                self.isLoading = false
-            }
-        } catch {
-            await MainActor.run {
-                self.error = "Failed to fetch recently played music from Apple Music. \(error.localizedDescription)"
-                self.isLoading = false
-            }
-        }
-    }
-
-    func requestAppleMusicAuth() async {
-        appleMusicAuthStatus = .authorizing
-        let status = await appleMusicService.authService.requestAuthorization()
-        if status == .authorized {
-            appleMusicAuthStatus = .authorized
-        } else {
-            self.error = "Apple Music authorization was not granted."
-            appleMusicAuthStatus = .notAuthorized
-        }
+        appleMusicAuthStatus = await AppleMusicService.shared.authService.getCurrentAuthStatus()
     }
     
     func refreshAll() async {
-        isSyncing = true
         // Clear cache to force fresh data
         lastFetchTime = nil
+        
+        // Sync platforms first
+        await musicServiceManager.syncAllPlatforms()
+        
+        // Then refresh content
         await withTaskGroup(of: Void.self) { group in
             group.addTask { await self.fetchFollowingActivity() }
             group.addTask { await self.fetchRecentlyPlayed() }
         }
-        isSyncing = false
     }
     
     func refresh() async {
@@ -223,17 +177,9 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         refreshTask?.cancel()
         
         refreshTask = Task {
-            await MainActor.run {
-                self.isRefreshing = true
-            }
-            
             // Clear cache to force fresh data on refresh
             lastFetchTime = nil
             await loadAllData()
-            
-            await MainActor.run {
-                self.isRefreshing = false
-            }
         }
         
         await refreshTask?.value

@@ -4,6 +4,8 @@ enum SpotifyError: Error {
     case notAuthorized
     case apiError(String)
     case decodingError
+    case notAuthenticated
+    case networkError
 }
 
 @MainActor
@@ -42,9 +44,12 @@ final class SpotifyService {
         let (data, _) = try await URLSession.shared.data(for: request)
         let response = try JSONDecoder().decode(SpotifySearchResponse.self, from: data)
         
-        return response.tracks.items.map { track in
-            convertToAppSong(track)
+        var songs: [Song] = []
+        for track in response.tracks.items {
+            let song = await convertToAppSong(track)
+            songs.append(song)
         }
+        return songs
     }
     
     // MARK: - Recently Played
@@ -87,10 +92,13 @@ final class SpotifyService {
         let isoFormatter = ISO8601DateFormatter()
         isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         
-        return response.items.map { item in
+        var songs: [Song] = []
+        for item in response.items {
             let playedAtDate = isoFormatter.date(from: item.playedAt)
-            return convertToAppSong(item.track, playedAt: playedAtDate)
+            let song = await convertToAppSong(item.track, playedAt: playedAtDate)
+            songs.append(song)
         }
+        return songs
     }
     
     // MARK: - Recommendations
@@ -129,9 +137,12 @@ final class SpotifyService {
         let (data, _) = try await URLSession.shared.data(for: request)
         let response = try JSONDecoder().decode(SpotifyRecommendationsResponse.self, from: data)
         
-        return response.tracks.map { track in
-            convertToAppSong(track)
+        var songs: [Song] = []
+        for track in response.tracks {
+            let song = await convertToAppSong(track)
+            songs.append(song)
         }
+        return songs
     }
     
     // MARK: - Search Stubs for ProfileViewModel
@@ -159,7 +170,12 @@ final class SpotifyService {
         request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         let (data, _) = try await URLSession.shared.data(for: request)
         let response = try JSONDecoder().decode(SpotifySearchResponse.self, from: data)
-        return response.tracks.items.map { convertToAppSong($0) }
+        var songs: [Song] = []
+        for track in response.tracks.items {
+            let song = await convertToAppSong(track)
+            songs.append(song)
+        }
+        return songs
     }
 
     func searchAlbums(query: String, limit: Int = 25) async throws -> [Album] {
@@ -186,7 +202,12 @@ final class SpotifyService {
         request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         let (data, _) = try await URLSession.shared.data(for: request)
         let response = try JSONDecoder().decode(SpotifyAlbumSearchResponse.self, from: data)
-        return response.albums.items.map { convertToAppAlbum($0) }
+        var albums: [Album] = []
+        for album in response.albums.items {
+            let albumResult = await convertToAppAlbum(album)
+            albums.append(albumResult)
+        }
+        return albums
     }
 
     func searchArtists(query: String, limit: Int = 25) async throws -> [String] {
@@ -224,9 +245,35 @@ final class SpotifyService {
         await ListeningHistoryService.shared.storeRecentlyPlayed(song, source: "spotify")
     }
     
+    // MARK: - Track Operations
+    
+    /// Get a single track by Spotify ID
+    func getTrack(id: String) async throws -> SpotifyTrackObject {
+        guard let token = await authService.getAccessToken() else {
+            throw SpotifyError.notAuthenticated
+        }
+        
+        let url = URL(string: "https://api.spotify.com/v1/tracks/\(id)")!
+        var request = URLRequest(url: url)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        
+        let (data, response) = try await URLSession.shared.data(for: request)
+        
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw SpotifyError.networkError
+        }
+        
+        guard httpResponse.statusCode == 200 else {
+            throw SpotifyError.apiError("HTTP \(httpResponse.statusCode)")
+        }
+        
+        let track = try JSONDecoder().decode(SpotifyTrackObject.self, from: data)
+        return track
+    }
+    
     // MARK: - Helpers
     
-    private func convertToAppSong(_ track: SpotifyTrackObject, playedAt: Date? = nil) -> Song {
+    private func convertToAppSong(_ track: SpotifyTrackObject, playedAt: Date? = nil) async -> Song {
         // UUIDv5 URL namespace: 6ba7b811-9dad-11d1-80b4-00c04fd430c8
         let urlNamespace = UUID(uuidString: "6ba7b811-9dad-11d1-80b4-00c04fd430c8")!
         let stableId = UUIDv5.namespaceUUID(namespace: urlNamespace, name: "spotify:\(track.id)")
@@ -235,13 +282,8 @@ final class SpotifyService {
         let artist = track.artists.first?.name ?? ""
         let album = track.album.name
         
-        // Enhanced album art URL with fallback
-        let albumArtUrl = SpotifyService.getAlbumArtUrl(
-            primaryUrl: track.album.images.first?.url,
-            artist: artist,
-            album: album,
-            title: title
-        )
+        // Prioritize Spotify's native artwork (fast), fallback to MusicBrainz only if needed
+        let albumArtUrl = await getSpotifyArtworkUrl(from: track.album, artist: artist, album: album)
         
         let duration = Double(track.durationMs) / 1000.0
         let genre = track.album.genres?.first ?? ""
@@ -278,7 +320,7 @@ final class SpotifyService {
         )
     }
 
-    private func convertToAppAlbum(_ album: SpotifyAlbumObject) -> Album {
+    private func convertToAppAlbum(_ album: SpotifyAlbumObject) async -> Album {
         let releaseDate: Date? = {
             let formatter = ISO8601DateFormatter()
             if let dateString = album.releaseDate {
@@ -297,13 +339,8 @@ final class SpotifyService {
         let artistNames = album.artists?.map { $0.name } ?? []
         let artistString = artistNames.joined(separator: ", ")
         
-        // Enhanced album art URL with fallback
-        let artworkUrl = SpotifyService.getAlbumArtUrl(
-            primaryUrl: album.images.first?.url,
-            artist: artistString,
-            album: album.name,
-            title: album.name
-        )
+        // Prioritize Spotify's native artwork (fast), fallback to MusicBrainz only if needed
+        let artworkUrl = await getSpotifyArtworkUrl(from: album, artist: artistString, album: album.name)
         
         return Album(
             id: UUID(),
@@ -319,6 +356,23 @@ final class SpotifyService {
             previewUrl: nil,
             externalUrls: ["spotify": "https://open.spotify.com/album/\(album.id)"]
         )
+    }
+    
+    /// Get artwork URL prioritizing Spotify native artwork with MusicBrainz fallback
+    private func getSpotifyArtworkUrl(from album: SpotifyAlbumObject, artist: String, album albumName: String) async -> String {
+        // Try Spotify's native artwork first (fastest)
+        if !album.images.isEmpty {
+            // Get the best quality image available
+            let bestImage = album.images.max { $0.width ?? 0 < $1.width ?? 0 }
+            if let artworkUrl = bestImage?.url, !artworkUrl.isEmpty {
+                print("✅ Using Spotify native artwork for: \(albumName)")
+                return artworkUrl
+            }
+        }
+        
+        print("⚠️ No Spotify artwork, falling back to MusicBrainz for: \(albumName)")
+        // Fallback to MusicBrainz only when Spotify doesn't have artwork
+        return await MusicBrainzAlbumService.shared.getArtworkUrl(artist: artist, album: albumName)
     }
     
     private func date(from string: String) -> Date? {
@@ -351,32 +405,31 @@ final class SpotifyService {
             return primaryUrl
         }
         
-        // Use a reliable placeholder service that creates nice looking album art
-        // This ensures we ALWAYS have a valid image URL
-        
+        // Create a local SVG placeholder instead of relying on external services
         let displayText = album.isEmpty ? (title.isEmpty ? "♪" : String(title.prefix(2)).uppercased()) : String(album.prefix(2)).uppercased()
         
-        // Use a gradient background with music-themed colors
-        let backgroundColors = [
-            "4f46e5", // Indigo
-            "7c3aed", // Purple  
-            "db2777", // Pink
-            "dc2626", // Red
-            "ea580c", // Orange
-            "059669", // Emerald
-            "0891b2", // Cyan
-            "1d4ed8"  // Blue
-        ]
+        // Generate a consistent color based on content
+        let colors = ["4f46e5", "7c3aed", "db2777", "dc2626", "ea580c", "059669", "0891b2", "1d4ed8"]
+        let content = "\(artist)\(album)\(title)"
+        let colorIndex = abs(content.hashValue) % colors.count
+        let bgColor = colors[colorIndex]
         
-        let textColors = ["ffffff", "f1f5f9"] // White variations
-        let bgColor = backgroundColors.randomElement() ?? "4f46e5"
-        let textColor = textColors.randomElement() ?? "ffffff"
+        // Create a simple SVG data URL (more reliable than external services)
+        let svgString = """
+        <svg width="300" height="300" xmlns="http://www.w3.org/2000/svg">
+            <rect width="300" height="300" fill="#\(bgColor)"/>
+            <text x="150" y="170" font-family="Arial, sans-serif" font-size="48" font-weight="bold" 
+                  text-anchor="middle" fill="white">\(displayText)</text>
+        </svg>
+        """
         
-        // Create a nice looking placeholder with the text
-        let encodedText = displayText.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "♪"
+        if let svgData = svgString.data(using: .utf8) {
+            let base64 = svgData.base64EncodedString()
+            return "data:image/svg+xml;base64,\(base64)"
+        }
         
-        // Use placeholders.dev (powered by Cloudflare) as it's more reliable
-        return "https://images.placeholders.dev/300x300?text=\(encodedText)&bgColor=%23\(bgColor)&textColor=%23\(textColor)"
+        // Ultimate fallback - empty string will show system placeholder
+        return ""
     }
     
     // MARK: - Response Types

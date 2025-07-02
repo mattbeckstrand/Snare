@@ -485,7 +485,7 @@ class SupabaseService {
     }
     
     func fetchListeningHistory(userId: UUID, limit: Int = 50) async throws -> [ListeningHistory] {
-        return try await client.database
+        let response: [ListeningHistory] = try await client.database
             .from("listening_history")
             .select("*, song:songs(*), user:profiles!user_id(*), music_platforms(*)")
             .eq("user_id", value: userId.uuidString)
@@ -493,6 +493,9 @@ class SupabaseService {
             .limit(limit)
             .execute()
             .value
+        
+        // Normalize artwork URLs for songs to fix musicKit:// URL issues
+        return normalizeListeningHistoryArtworkUrls(response)
     }
     
     // PERFORMANCE OPTIMIZATION: Bulk fetch most recent listening history for multiple users
@@ -503,13 +506,64 @@ class SupabaseService {
         
         // Use window function to get the most recent song for each user
         // This is much more efficient than individual queries
-        return try await client.database
+        let response: [ListeningHistory] = try await client.database
             .from("listening_history")
             .select("*, song:songs(*), user:profiles!user_id(*), music_platforms(*)")
             .in("user_id", values: userIdStrings)
             .order("timestamp", ascending: false)
             .execute()
             .value
+        
+        // Normalize artwork URLs for songs to fix musicKit:// URL issues
+        return normalizeListeningHistoryArtworkUrls(response)
+    }
+    
+    /// Normalizes artwork URLs for songs in listening history loaded from database
+    private func normalizeListeningHistoryArtworkUrls(_ histories: [ListeningHistory]) -> [ListeningHistory] {
+        return histories.map { history in
+            guard var song = history.song else { return history }
+            
+            // Apply artwork URL normalization
+            if song.albumArtUrl.hasPrefix("musicKit://") {
+                print("🔄 [SupabaseService] Normalizing user-specific Apple Music URL for song: \(song.title)")
+                // User-specific URLs won't work cross-user, return empty to trigger fallback in UI
+                song = Song(
+                    id: song.id,
+                    title: song.title,
+                    artist: song.artist,
+                    album: song.album,
+                    albumArtUrl: "", // Empty URL will trigger fallback in MusicArtworkView
+                    duration: song.duration,
+                    genre: song.genre,
+                    releaseDate: song.releaseDate,
+                    createdAt: song.createdAt,
+                    spotifyId: song.spotifyId,
+                    appleMusicId: song.appleMusicId,
+                    previewUrl: song.previewUrl,
+                    externalUrls: song.externalUrls,
+                    playedAt: song.playedAt
+                )
+            }
+            
+            // Create new ListeningHistory with normalized song
+            return ListeningHistory(
+                id: history.id,
+                userId: history.userId,
+                songId: history.songId,
+                platformId: history.platformId,
+                timestamp: history.timestamp,
+                durationSeconds: history.durationSeconds,
+                importedAt: history.importedAt,
+                source: history.source,
+                externalReference: history.externalReference,
+                shareType: history.shareType,
+                shareMessage: history.shareMessage,
+                isPromoted: history.isPromoted,
+                user: history.user,
+                song: song,
+                platform: history.platform
+            )
+        }
     }
     
     // SHARE DISCOVERY: Promote a song from routine listening to intentional sharing
@@ -684,7 +738,7 @@ class SupabaseService {
         
         let reviews: [UserFavorite] = try await client.database
             .from("user_favorites")
-            .select("*, user:profiles!user_id(*)")
+            .select("*, user:profiles!user_id(*), song:songs!item_id(*)")
             .in("user_id", values: userIdStrings)
             .order("created_at", ascending: false)
             .limit(50)
