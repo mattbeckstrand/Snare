@@ -8,15 +8,6 @@ class MusicServiceManager: ObservableObject {
     enum MusicPlatform: String, CaseIterable {
         case spotify = "Spotify"
         case appleMusic = "Apple Music"
-        
-        var isConnected: Bool {
-            switch self {
-            case .spotify:
-                return MusicPlatformAuthViewModel.shared.isSpotifyAuthorized
-            case .appleMusic:
-                return MusicPlatformAuthViewModel.shared.isAppleMusicAuthorized
-            }
-        }
     }
     
     @Published var isLoading: Bool = false
@@ -42,7 +33,7 @@ class MusicServiceManager: ObservableObject {
         let results = await withTaskGroup(of: [Song].self) { group in
             var allSongs: [Song] = []
             
-            for platform in platforms where platform.isConnected {
+            for platform in platforms where self.isPlatformConnected(platform) {
                 group.addTask {
                     do {
                         switch platform {
@@ -89,7 +80,7 @@ class MusicServiceManager: ObservableObject {
         let results = await withTaskGroup(of: [Song].self) { group in
             var allSongs: [Song] = []
             
-            if MusicPlatform.spotify.isConnected {
+            if isPlatformConnected(.spotify) {
                 group.addTask {
                     do {
                         return try await self.spotifyService.getRecentlyPlayed(limit: limit/2)
@@ -100,7 +91,7 @@ class MusicServiceManager: ObservableObject {
                 }
             }
             
-            if MusicPlatform.appleMusic.isConnected {
+            if isPlatformConnected(.appleMusic) {
                 group.addTask {
                     do {
                         return try await self.appleMusicService.getRecentlyPlayed(limit: limit/2)
@@ -155,7 +146,7 @@ class MusicServiceManager: ObservableObject {
     // MARK: - Platform Status
     
     var connectedPlatforms: [MusicPlatform] {
-        MusicPlatform.allCases.filter { $0.isConnected }
+        MusicPlatform.allCases.filter { isPlatformConnected($0) }
     }
     
     var hasAnyConnection: Bool {
@@ -201,7 +192,7 @@ class MusicServiceManager: ObservableObject {
     
     // Get songs for a specific platform
     func getRecentlyPlayed(from platform: MusicPlatform, limit: Int = 50) async throws -> [Song] {
-        guard platform.isConnected else {
+        guard self.isPlatformConnected(platform) else {
             throw NSError(domain: "MusicServiceManager", code: 1, userInfo: [NSLocalizedDescriptionKey: "\(platform.rawValue) is not connected"])
         }
         
@@ -215,7 +206,7 @@ class MusicServiceManager: ObservableObject {
     
     // Search on a specific platform
     func search(query: String, on platform: MusicPlatform, limit: Int = 25) async throws -> [Song] {
-        guard platform.isConnected else {
+        guard self.isPlatformConnected(platform) else {
             throw NSError(domain: "MusicServiceManager", code: 1, userInfo: [NSLocalizedDescriptionKey: "\(platform.rawValue) is not connected"])
         }
         
@@ -234,12 +225,22 @@ class MusicServiceManager: ObservableObject {
     
     // Play a song on its native platform
     func playSong(_ song: Song) async throws {
-        if let _ = song.spotifyId, MusicPlatform.spotify.isConnected {
+        if let _ = song.spotifyId, isPlatformConnected(.spotify) {
             try await spotifyService.playSong(song)
-        } else if let _ = song.appleMusicId, MusicPlatform.appleMusic.isConnected {
+        } else if let _ = song.appleMusicId, isPlatformConnected(.appleMusic) {
             try await appleMusicService.playSong(song)
         } else {
             throw NSError(domain: "MusicServiceManager", code: 2, userInfo: [NSLocalizedDescriptionKey: "No suitable platform found to play this song"])
+        }
+    }
+    
+    // Helper to check connection status on the MainActor
+    private func isPlatformConnected(_ platform: MusicPlatform) -> Bool {
+        switch platform {
+        case .spotify:
+            return MusicPlatformAuthViewModel.shared.isSpotifyAuthorized
+        case .appleMusic:
+            return MusicPlatformAuthViewModel.shared.isAppleMusicAuthorized
         }
     }
 }

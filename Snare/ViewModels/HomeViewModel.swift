@@ -155,35 +155,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     }
     
     func checkAppleMusicAuthStatus() async {
-        appleMusicAuthStatus = await appleMusicService.authService.getCurrentAuthStatus()
-    }
-    
-    func fetchRecentlyPlayedAppleMusic() async {
-        isLoading = true
-        error = nil
-        do {
-            let songs = try await appleMusicService.getRecentlyPlayed(limit: 20)
-            await MainActor.run {
-                self.recentlyPlayed = songs
-                self.isLoading = false
-            }
-        } catch {
-            await MainActor.run {
-                self.error = "Failed to fetch recently played music from Apple Music. \(error.localizedDescription)"
-                self.isLoading = false
-            }
-        }
-    }
-
-    func requestAppleMusicAuth() async {
-        appleMusicAuthStatus = .authorizing
-        let status = await appleMusicService.authService.requestAuthorization()
-        if status == .authorized {
-            appleMusicAuthStatus = .authorized
-        } else {
-            self.error = "Apple Music authorization was not granted."
-            appleMusicAuthStatus = .notAuthorized
-        }
+        appleMusicAuthStatus = await AppleMusicService.shared.authService.getCurrentAuthStatus()
     }
     
     func refreshAll() async {

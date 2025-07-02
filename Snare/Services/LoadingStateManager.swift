@@ -47,9 +47,8 @@ class LoadingStateManager: ObservableObject {
     private func updateState() {
         isLoading = !activeOperations.isEmpty
         
-        // Show the most recent loading message
-        if let lastOperation = activeOperations.last,
-           let message = operationMessages[lastOperation] {
+        // Show the most recent loading message (dictionary preserves insertion order)
+        if let message = operationMessages.values.reversed().first {
             loadingMessage = message
         } else {
             loadingMessage = ""
