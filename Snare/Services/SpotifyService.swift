@@ -42,9 +42,12 @@ final class SpotifyService {
         let (data, _) = try await URLSession.shared.data(for: request)
         let response = try JSONDecoder().decode(SpotifySearchResponse.self, from: data)
         
-        return response.tracks.items.map { track in
-            convertToAppSong(track)
+        var songs: [Song] = []
+        for track in response.tracks.items {
+            let song = await convertToAppSong(track)
+            songs.append(song)
         }
+        return songs
     }
     
     // MARK: - Recently Played
@@ -87,10 +90,13 @@ final class SpotifyService {
         let isoFormatter = ISO8601DateFormatter()
         isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         
-        return response.items.map { item in
+        var songs: [Song] = []
+        for item in response.items {
             let playedAtDate = isoFormatter.date(from: item.playedAt)
-            return convertToAppSong(item.track, playedAt: playedAtDate)
+            let song = await convertToAppSong(item.track, playedAt: playedAtDate)
+            songs.append(song)
         }
+        return songs
     }
     
     // MARK: - Recommendations
@@ -129,9 +135,12 @@ final class SpotifyService {
         let (data, _) = try await URLSession.shared.data(for: request)
         let response = try JSONDecoder().decode(SpotifyRecommendationsResponse.self, from: data)
         
-        return response.tracks.map { track in
-            convertToAppSong(track)
+        var songs: [Song] = []
+        for track in response.tracks {
+            let song = await convertToAppSong(track)
+            songs.append(song)
         }
+        return songs
     }
     
     // MARK: - Search Stubs for ProfileViewModel
@@ -159,7 +168,12 @@ final class SpotifyService {
         request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         let (data, _) = try await URLSession.shared.data(for: request)
         let response = try JSONDecoder().decode(SpotifySearchResponse.self, from: data)
-        return response.tracks.items.map { convertToAppSong($0) }
+        var songs: [Song] = []
+        for track in response.tracks.items {
+            let song = await convertToAppSong(track)
+            songs.append(song)
+        }
+        return songs
     }
 
     func searchAlbums(query: String, limit: Int = 25) async throws -> [Album] {
@@ -186,7 +200,12 @@ final class SpotifyService {
         request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         let (data, _) = try await URLSession.shared.data(for: request)
         let response = try JSONDecoder().decode(SpotifyAlbumSearchResponse.self, from: data)
-        return response.albums.items.map { convertToAppAlbum($0) }
+        var albums: [Album] = []
+        for album in response.albums.items {
+            let albumResult = await convertToAppAlbum(album)
+            albums.append(albumResult)
+        }
+        return albums
     }
 
     func searchArtists(query: String, limit: Int = 25) async throws -> [String] {
@@ -226,7 +245,7 @@ final class SpotifyService {
     
     // MARK: - Helpers
     
-    private func convertToAppSong(_ track: SpotifyTrackObject, playedAt: Date? = nil) -> Song {
+    private func convertToAppSong(_ track: SpotifyTrackObject, playedAt: Date? = nil) async -> Song {
         // UUIDv5 URL namespace: 6ba7b811-9dad-11d1-80b4-00c04fd430c8
         let urlNamespace = UUID(uuidString: "6ba7b811-9dad-11d1-80b4-00c04fd430c8")!
         let stableId = UUIDv5.namespaceUUID(namespace: urlNamespace, name: "spotify:\(track.id)")
@@ -235,13 +254,8 @@ final class SpotifyService {
         let artist = track.artists.first?.name ?? ""
         let album = track.album.name
         
-        // Enhanced album art URL with fallback
-        let albumArtUrl = SpotifyService.getAlbumArtUrl(
-            primaryUrl: track.album.images.first?.url,
-            artist: artist,
-            album: album,
-            title: title
-        )
+        // Use cross-user compatible album art from MusicBrainz
+        let albumArtUrl = await MusicBrainzAlbumService.shared.getArtworkUrl(artist: artist, album: album)
         
         let duration = Double(track.durationMs) / 1000.0
         let genre = track.album.genres?.first ?? ""
@@ -278,7 +292,7 @@ final class SpotifyService {
         )
     }
 
-    private func convertToAppAlbum(_ album: SpotifyAlbumObject) -> Album {
+    private func convertToAppAlbum(_ album: SpotifyAlbumObject) async -> Album {
         let releaseDate: Date? = {
             let formatter = ISO8601DateFormatter()
             if let dateString = album.releaseDate {
@@ -297,13 +311,8 @@ final class SpotifyService {
         let artistNames = album.artists?.map { $0.name } ?? []
         let artistString = artistNames.joined(separator: ", ")
         
-        // Enhanced album art URL with fallback
-        let artworkUrl = SpotifyService.getAlbumArtUrl(
-            primaryUrl: album.images.first?.url,
-            artist: artistString,
-            album: album.name,
-            title: album.name
-        )
+        // Use cross-user compatible album art from MusicBrainz
+        let artworkUrl = await MusicBrainzAlbumService.shared.getArtworkUrl(artist: artistString, album: album.name)
         
         return Album(
             id: UUID(),

@@ -63,7 +63,12 @@ final class AppleMusicService {
         searchRequest.limit = limit
         do {
             let response = try await searchRequest.response()
-            return response.songs.map { convertToAppSong($0) }
+            var songs: [Song] = []
+            for song in response.songs {
+                let songResult = await convertToAppSong(song)
+                songs.append(songResult)
+            }
+            return songs
         } catch let urlError as URLError {
             throw AppleMusicError.apiError("Network error: \(urlError.localizedDescription). Please check your internet connection.")
         } catch {
@@ -86,7 +91,12 @@ final class AppleMusicService {
         searchRequest.limit = limit
         do {
             let response = try await searchRequest.response()
-            return response.albums.map { convertToAppAlbum($0) }
+            var albums: [Album] = []
+            for album in response.albums {
+                let albumResult = await convertToAppAlbum(album)
+                albums.append(albumResult)
+            }
+            return albums
         } catch let urlError as URLError {
             throw AppleMusicError.apiError("Network error: \(urlError.localizedDescription). Please check your internet connection.")
         } catch {
@@ -154,12 +164,14 @@ final class AppleMusicService {
             // Since Apple Music doesn't provide playedAt timestamps, we'll estimate them
             // by assigning recent timestamps in reverse chronological order
             let now = Date()
-            let songs = response.items.enumerated().map { index, song in
+            var songs: [Song] = []
+            for (index, song) in response.items.enumerated() {
                 // Estimate playedAt by subtracting minutes from now for each song
                 // More recent songs (lower index) get more recent timestamps
                 let estimatedPlayedAt = now.addingTimeInterval(-Double(index * 3 * 60)) // 3 minutes apart
                 print("[DEBUG] Apple Music: Processing song \(index + 1): \(song.title) by \(song.artistName)")
-                return convertToAppSong(song, playedAt: estimatedPlayedAt)
+                let convertedSong = await convertToAppSong(song, playedAt: estimatedPlayedAt)
+                songs.append(convertedSong)
             }
             
             print("[DEBUG] Apple Music: Successfully converted \(songs.count) songs")
@@ -187,7 +199,7 @@ final class AppleMusicService {
             guard let song = response.items.first else {
                 throw AppleMusicError.apiError("Song not found")
             }
-            return convertToAppSong(song)
+            return await convertToAppSong(song)
         } catch {
             throw AppleMusicError.apiError(error.localizedDescription)
         }
@@ -288,7 +300,7 @@ final class AppleMusicService {
     /// Convert an Apple Music Song to our app's Song model
     /// - Parameter appleSong: The Apple Music song
     /// - Returns: Our app's Song model
-    private func convertToAppSong(_ appleSong: MusicKit.Song, playedAt: Date? = nil) -> Song {
+    private func convertToAppSong(_ appleSong: MusicKit.Song, playedAt: Date? = nil) async -> Song {
         // UUIDv5 URL namespace: 6ba7b811-9dad-11d1-80b4-00c04fd430c8
         let urlNamespace = UUID(uuidString: "6ba7b811-9dad-11d1-80b4-00c04fd430c8")!
         let stableId = UUIDv5.namespaceUUID(namespace: urlNamespace, name: "applemusic:\(appleSong.id.rawValue)")
@@ -297,13 +309,8 @@ final class AppleMusicService {
         let artist = appleSong.artistName.isEmpty ? "" : appleSong.artistName
         let album = appleSong.albumTitle ?? ""
         
-        // Enhanced album art URL with multiple fallbacks
-        let albumArtUrl = AppleMusicService.getAlbumArtUrl(
-            primaryUrl: appleSong.artwork?.url(width: 300, height: 300)?.absoluteString,
-            artist: artist,
-            album: album,
-            title: title
-        )
+        // Use cross-user compatible album art from MusicBrainz
+        let albumArtUrl = await MusicBrainzAlbumService.shared.getArtworkUrl(artist: artist, album: album)
         
         let duration = appleSong.duration ?? 0
         let genre = appleSong.genreNames.first ?? ""
@@ -328,14 +335,9 @@ final class AppleMusicService {
         )
     }
     
-    private func convertToAppAlbum(_ album: MusicKit.Album) -> Album {
-        // Enhanced album art URL with fallback
-        let artworkUrl = AppleMusicService.getAlbumArtUrl(
-            primaryUrl: album.artwork?.url(width: 300, height: 300)?.absoluteString,
-            artist: album.artistName,
-            album: album.title,
-            title: album.title
-        )
+    private func convertToAppAlbum(_ album: MusicKit.Album) async -> Album {
+        // Use cross-user compatible album art from MusicBrainz
+        let artworkUrl = await MusicBrainzAlbumService.shared.getArtworkUrl(artist: album.artistName, album: album.title)
         
         return Album(
             id: UUID(),
@@ -406,7 +408,7 @@ final class AppleMusicService {
                     let playedAt = isoFormatter.date(from: attr.playedDate)
                     let id = UUID() // You may want to use a stable UUID based on event.id
                     
-                    // Enhanced album art URL with fallback
+                    // Use fallback album art (this function uses completion handlers, not async/await)
                     let albumArtUrl = AppleMusicService.getAlbumArtUrl(
                         primaryUrl: attr.artwork?.url.replacingOccurrences(of: "{w}x{h}", with: "300x300"),
                         artist: attr.artistName,

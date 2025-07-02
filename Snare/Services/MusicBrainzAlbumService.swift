@@ -104,4 +104,42 @@ final class MusicBrainzAlbumService {
         // Use the same reliable placeholder service
         return "https://images.placeholders.dev/300x300?text=\(encodedText)&bgColor=%234f46e5&textColor=%23ffffff"
     }
+    
+    /// Get album artwork URL directly without full album object creation
+    /// Used for cross-user compatible album art in AppleMusicService and SpotifyService
+    func getArtworkUrl(artist: String, album: String) async -> String {
+        let query = "artist:\"\(artist)\" AND release:\"\(album)\""
+        guard let encodedQuery = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else {
+            return createFallbackArtwork(album: album)
+        }
+        
+        let urlString = "https://musicbrainz.org/ws/2/release/?query=\(encodedQuery)&fmt=json&limit=1"
+        guard let url = URL(string: urlString) else { 
+            return createFallbackArtwork(album: album) 
+        }
+        
+        var request = URLRequest(url: url)
+        request.setValue("SnareApp/1.0 (your@email.com)", forHTTPHeaderField: "User-Agent")
+        request.timeoutInterval = 10.0
+        
+        do {
+            let (data, _) = try await URLSession.shared.data(for: request)
+            let response = try JSONDecoder().decode(MusicBrainzAlbumSearchResponse.self, from: data)
+            
+            if let release = response.releases.first {
+                return await getCoverArtUrl(for: release.id, artist: artist, album: album)
+            }
+        } catch {
+            print("MusicBrainz artwork lookup failed for \(artist) - \(album): \(error)")
+        }
+        
+        return createFallbackArtwork(album: album)
+    }
+    
+    /// Create consistent fallback artwork using the same logic as getCoverArtUrl
+    private func createFallbackArtwork(album: String) -> String {
+        let displayText = album.isEmpty ? "♪" : String(album.prefix(2)).uppercased()
+        let encodedText = displayText.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "♪"
+        return "https://images.placeholders.dev/300x300?text=\(encodedText)&bgColor=%234f46e5&textColor=%23ffffff"
+    }
 } 
