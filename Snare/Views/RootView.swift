@@ -38,7 +38,7 @@ struct RootView: View {
                         .environmentObject(authViewModel)
                         .onAppear {
                             Task {
-                                await ListeningHistoryService.shared.syncAllPlatforms()
+                                await SyncManager.shared.sync()
                             }
                         }
                 default:

@@ -10,9 +10,9 @@ import SwiftUI
 // MARK: - Modern Listening History View
 struct ModernListeningHistoryView: View {
     @Environment(\.dismiss) private var dismiss
-    @ObservedObject var viewModel: ProfileViewModel // Use the existing viewModel instead of creating new one
-    @State private var isLoading = false
-    @State private var errorMessage: String? = nil
+    @ObservedObject var viewModel: ProfileViewModel
+    @StateObject private var loadingStateManager = LoadingStateManager.shared
+    @StateObject private var musicServiceManager = MusicServiceManager.shared
     @State private var showDebugView = false
     
     init(viewModel: ProfileViewModel) {
@@ -134,7 +134,7 @@ struct ModernListeningHistoryView: View {
                 )
                 
                 // Content
-                if isLoading {
+                if loadingStateManager.isLoading {
                     VStack(spacing: 24) {
                         ZStack {
                             Circle()
@@ -147,17 +147,19 @@ struct ModernListeningHistoryView: View {
                         }
                         
                         VStack(spacing: 8) {
-                            Text("Loading your music history")
+                            Text(loadingStateManager.loadingMessage.isEmpty ? "Loading your music history" : loadingStateManager.loadingMessage)
                                 .font(.system(size: 18, weight: .semibold))
                                 .foregroundColor(.primary)
-                            Text("Analyzing your listening patterns...")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundColor(.secondary)
+                            if loadingStateManager.loadingMessage.isEmpty {
+                                Text("Analyzing your listening patterns...")
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundColor(.secondary)
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color(.systemGray6).opacity(0.3))
-                } else if let errorMessage = errorMessage {
+                } else if let errorMessage = loadingStateManager.error {
                     VStack(spacing: 28) {
                         ZStack {
                             Circle()
@@ -613,8 +615,7 @@ struct ModernListeningHistoryView: View {
     }
     
     private func loadListeningHistory() async {
-        isLoading = true
-        errorMessage = nil
+        loadingStateManager.startHistoryLoading()
         
         do {
             print("[DEBUG] ModernListeningHistoryView: Starting loadListeningHistory")
@@ -622,8 +623,8 @@ struct ModernListeningHistoryView: View {
             
             // Only sync if we don't have much data already
             if viewModel.listeningHistory.count < 50 {
-                print("[DEBUG] ModernListeningHistoryView: Syncing platforms (low data count)")
-                await ListeningHistoryService.shared.syncAllPlatforms()
+                print("[DEBUG] ModernListeningHistoryView: Quick syncing platforms (low data count)")
+                await musicServiceManager.quickSync()
             } else {
                 print("[DEBUG] ModernListeningHistoryView: Skipping sync (sufficient data already exists)")
             }
@@ -633,11 +634,10 @@ struct ModernListeningHistoryView: View {
             
             print("[DEBUG] ModernListeningHistoryView: After fetch - Raw: \(viewModel.listeningHistory.count), Processed: \(viewModel.listeningHistoryDisplay.count)")
             
-            isLoading = false
+            loadingStateManager.stopHistoryLoading()
         } catch {
             print("[DEBUG] ModernListeningHistoryView: Error loading - \(error)")
-            isLoading = false
-            errorMessage = "Failed to load listening history: \(error.localizedDescription)"
+            loadingStateManager.setError("Failed to load listening history: \(error.localizedDescription)", for: "history")
         }
     }
     
