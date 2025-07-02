@@ -4,6 +4,8 @@ enum SpotifyError: Error {
     case notAuthorized
     case apiError(String)
     case decodingError
+    case notAuthenticated
+    case networkError
 }
 
 @MainActor
@@ -241,6 +243,32 @@ final class SpotifyService {
         // TODO: Implement actual Spotify playback logic
         // For now, just store as recently played
         await ListeningHistoryService.shared.storeRecentlyPlayed(song, source: "spotify")
+    }
+    
+    // MARK: - Track Operations
+    
+    /// Get a single track by Spotify ID
+    func getTrack(id: String) async throws -> SpotifyTrackObject {
+        guard let token = await authService.getAccessToken() else {
+            throw SpotifyError.notAuthenticated
+        }
+        
+        let url = URL(string: "https://api.spotify.com/v1/tracks/\(id)")!
+        var request = URLRequest(url: url)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        
+        let (data, response) = try await URLSession.shared.data(for: request)
+        
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw SpotifyError.networkError
+        }
+        
+        guard httpResponse.statusCode == 200 else {
+            throw SpotifyError.apiError("HTTP \(httpResponse.statusCode)")
+        }
+        
+        let track = try JSONDecoder().decode(SpotifyTrackObject.self, from: data)
+        return track
     }
     
     // MARK: - Helpers

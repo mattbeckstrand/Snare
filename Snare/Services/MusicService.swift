@@ -84,12 +84,15 @@ class MusicService {
     /// Upserts a song using the correct unique identifier and verifies storage
     func storeSong(_ song: Song) async throws {
         do {
+            // Normalize artwork URL to be cross-user compatible
+            let normalizedArtworkUrl = normalizeArtworkUrl(song: song)
+            
             let songMeta = SongMetadata(
                 id: song.id,
                 title: song.title,
                 artist: song.artist,
                 album: song.album,
-                albumArtUrl: song.albumArtUrl,
+                albumArtUrl: normalizedArtworkUrl,
                 duration: song.duration,
                 genre: song.genre,
                 releaseDate: song.releaseDate,
@@ -121,6 +124,37 @@ class MusicService {
         } catch {
             throw error
         }
+    }
+    
+    /// Normalize artwork URLs to be cross-user compatible
+    private func normalizeArtworkUrl(song: Song) -> String {
+        // If we have a Spotify ID, prefer Spotify for artwork (more reliable cross-user)
+        if let spotifyId = song.spotifyId, !spotifyId.isEmpty {
+            // Keep existing URL if it's already a public Spotify CDN URL
+            if song.albumArtUrl.hasPrefix("https://i.scdn.co/image/") {
+                return song.albumArtUrl
+            }
+            // For non-public URLs, we could fetch via Spotify Web API
+            // This would require an async call, so for now return original and let UI handle fallback
+            return song.albumArtUrl
+        }
+        
+        // If we have an Apple Music ID, check if we need to normalize the URL
+        if let appleMusicId = song.appleMusicId, !appleMusicId.isEmpty {
+            // If it's a user-specific library URL, we need to normalize it
+            if song.albumArtUrl.hasPrefix("musicKit://") {
+                // User-specific URLs won't work cross-user, return empty to trigger fallback
+                print("🔄 Normalizing user-specific Apple Music URL for song: \(song.title)")
+                return ""
+            }
+            // If it's already a public Apple Music CDN URL, keep it
+            if song.albumArtUrl.hasPrefix("https://is") && song.albumArtUrl.contains("mzstatic.com") {
+                return song.albumArtUrl
+            }
+        }
+        
+        // For any other cases, return the original URL
+        return song.albumArtUrl
     }
     
     func getRecentSongs(limit: Int = 50) async throws -> [Song] {

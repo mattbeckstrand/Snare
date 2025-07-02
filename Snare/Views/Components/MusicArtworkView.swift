@@ -4,6 +4,7 @@ import MusicKit
 struct MusicArtworkView: View {
     let artworkURL: String
     let appleMusicId: String?
+    let spotifyId: String?
     // Optional debug context for easier tracing in development builds
     #if DEBUG
     let debugTitle: String?
@@ -13,6 +14,28 @@ struct MusicArtworkView: View {
     @State private var image: UIImage?
     @State private var artwork: Artwork?
     @State private var isLoading = true
+
+    // Primary initializer with all parameters
+    init(artworkURL: String, appleMusicId: String? = nil, spotifyId: String? = nil, debugTitle: String? = nil, debugArtist: String? = nil) {
+        self.artworkURL = artworkURL
+        self.appleMusicId = appleMusicId
+        self.spotifyId = spotifyId
+        #if DEBUG
+        self.debugTitle = debugTitle
+        self.debugArtist = debugArtist
+        #endif
+    }
+    
+    // Convenience initializer from Song object
+    init(song: Song) {
+        self.artworkURL = song.albumArtUrl
+        self.appleMusicId = song.appleMusicId
+        self.spotifyId = song.spotifyId
+        #if DEBUG
+        self.debugTitle = song.title
+        self.debugArtist = song.artist
+        #endif
+    }
 
     var body: some View {
         ZStack {
@@ -47,12 +70,11 @@ struct MusicArtworkView: View {
         self.isLoading = true
         
 #if DEBUG
-        print("🎨 [MusicArtworkView] Starting load. artworkURL: \(artworkURL.prefix(80)), appleMusicId: \(appleMusicId ?? "nil")")
+        print("🎨 [MusicArtworkView] Starting load. artworkURL: \(artworkURL.prefix(80)), spotifyId: \(spotifyId ?? "nil"), appleMusicId: \(appleMusicId ?? "nil")")
 #endif
         
         Task {
-            // Treat MusicKit scheme URLs as "no URL" so we can try the
-            // appleMusicId fallback instead of hitting URLSession.
+            // Treat MusicKit scheme URLs as "no URL" so we can try service ID fallbacks
             let isMusicKitScheme = artworkURL.hasPrefix("musicKit://")
             let hasHTTPArtwork = !artworkURL.isEmpty && !isMusicKitScheme
 
@@ -77,11 +99,31 @@ struct MusicArtworkView: View {
 #if DEBUG
                     print("🛑 [MusicArtworkView] Failed to load URL – \(error.localizedDescription)")
 #endif
-                    // fallthrough to Apple Music path if we have an ID
+                    // fallthrough to service ID fallbacks
                 }
             }
 
-            // Either there was no HTTP artwork, or it failed; try Apple Music
+            // Try Spotify first (more reliable cross-user URLs)
+            if let spotifyId = spotifyId {
+#if DEBUG
+                print("🎨 [MusicArtworkView] Attempting Spotify fallback for id: \(spotifyId)")
+#endif
+                do {
+                    // Get track info to extract album artwork
+                    let trackInfo = try await SpotifyService.shared.getTrack(id: spotifyId)
+                    if let albumArtwork = trackInfo.album.images.first?.url {
+                        self.image = try await ImageCacheService.shared.loadImage(from: albumArtwork)
+                        self.isLoading = false
+                        return
+                    }
+                } catch {
+#if DEBUG
+                    print("🛑 [MusicArtworkView] Spotify fallback failed – \(error.localizedDescription)")
+#endif
+                }
+            }
+
+            // Try Apple Music as final fallback
             if let appleMusicId = appleMusicId {
 #if DEBUG
                 print("🎨 [MusicArtworkView] Attempting Apple Music fallback for id: \(appleMusicId)")
@@ -108,7 +150,7 @@ struct MusicArtworkView: View {
                 }
             } else {
 #if DEBUG
-                print("🛑 [MusicArtworkView] Neither artworkURL nor appleMusicId provided for song: \(debugTitle ?? "<unknown>") by \(debugArtist ?? "<unknown>")")
+                print("🛑 [MusicArtworkView] No service IDs available for song: \(debugTitle ?? "<unknown>") by \(debugArtist ?? "<unknown>")")
 #endif
                 self.isLoading = false
             }
