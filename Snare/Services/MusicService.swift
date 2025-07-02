@@ -85,7 +85,16 @@ class MusicService {
     func storeSong(_ song: Song) async throws {
         do {
             // Normalize artwork URL to be cross-user compatible
-            let normalizedArtworkUrl = normalizeArtworkUrl(song: song)
+            var normalizedArtworkUrl = normalizeArtworkUrl(song: song)
+            
+            // If normalization produced an empty URL (e.g. user-specific Apple Music artwork),
+            // try a lightweight Apple iTunes Search lookup to obtain a public CDN image.
+            if normalizedArtworkUrl.isEmpty {
+                if let itunesUrl = await fetchItunesArtworkUrl(artist: song.artist, album: song.album), !itunesUrl.isEmpty {
+                    print("✅ [MusicService] Found public artwork via iTunes Search for \(song.album) – using that instead")
+                    normalizedArtworkUrl = itunesUrl
+                }
+            }
             
             let songMeta = SongMetadata(
                 id: song.id,
@@ -155,6 +164,28 @@ class MusicService {
         
         // For any other cases, return the original URL
         return song.albumArtUrl
+    }
+    
+    /// Lightweight Apple iTunes Search lookup for album artwork (public, no auth required)
+    private func fetchItunesArtworkUrl(artist: String, album: String) async -> String? {
+        let query = "\(artist) \(album)".trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty,
+              let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else { return nil }
+        let urlString = "https://itunes.apple.com/search?term=\(encoded)&media=music&entity=album&limit=1"
+        guard let url = URL(string: urlString) else { return nil }
+        do {
+            let (data, _) = try await URLSession.shared.data(from: url)
+            if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let results = json["results"] as? [[String: Any]],
+               let first = results.first,
+               let art100 = first["artworkUrl100"] as? String {
+                // Upgrade to 300x300 resolution
+                return art100.replacingOccurrences(of: "100x100bb.jpg", with: "300x300bb.jpg")
+            }
+        } catch {
+            print("⚠️ [MusicService] iTunes Search artwork lookup failed – \(error.localizedDescription)")
+        }
+        return nil
     }
     
     func getRecentSongs(limit: Int = 50) async throws -> [Song] {
