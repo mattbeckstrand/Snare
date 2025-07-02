@@ -777,6 +777,118 @@ class ProfileViewModel: ObservableObject {
     // These operations are now handled by ReviewManager.shared
     // Use ReviewManager directly in views for better error handling and loading states
     
+    // Convenience methods that delegate to ReviewManager for backward compatibility
+    func deleteSongReview(_ song: Song) async {
+        do {
+            try await ReviewManager.shared.deleteReview(for: song)
+            // Optimistically remove from favorites list
+            favoriteSongs.removeAll { $0.id == song.id }
+        } catch {
+            self.error = error
+            print("Error deleting song review: \(error)")
+        }
+    }
+    
+    func deleteAlbumReview(_ album: Album) async {
+        do {
+            try await ReviewManager.shared.deleteReview(for: album)
+            // Optimistically remove from favorites list
+            favoriteAlbums.removeAll { $0.id == album.id }
+        } catch {
+            self.error = error
+            print("Error deleting album review: \(error)")
+        }
+    }
+    
+    func deleteArtistReview(_ artist: String) async {
+        do {
+            try await ReviewManager.shared.deleteReview(for: artist)
+            // Optimistically remove from favorites list
+            favoriteArtists.removeAll { $0 == artist }
+        } catch {
+            self.error = error
+            print("Error deleting artist review: \(error)")
+        }
+    }
+    
+    func updateSongReview(_ song: Song, review: String) async {
+        do {
+            try await ReviewManager.shared.updateReview(for: song, review: review)
+        } catch {
+            self.error = error
+            print("Error updating song review: \(error)")
+        }
+    }
+    
+    func updateSongRating(_ song: Song, rating: Int) async {
+        do {
+            try await ReviewManager.shared.updateRating(for: song, rating: rating)
+        } catch {
+            self.error = error
+            print("Error updating song rating: \(error)")
+        }
+    }
+    
+    func getSongReview(_ song: Song) async -> String? {
+        return await ReviewManager.shared.getReview(for: song)
+    }
+    
+    func getSongRating(_ song: Song) async -> Int? {
+        return await ReviewManager.shared.getRating(for: song)
+    }
+    
+    func updateAlbumReview(_ album: Album, review: String) async {
+        do {
+            try await ReviewManager.shared.updateReview(for: album, review: review)
+        } catch {
+            self.error = error
+            print("Error updating album review: \(error)")
+        }
+    }
+    
+    func updateAlbumRating(_ album: Album, rating: Int) async {
+        do {
+            try await ReviewManager.shared.updateRating(for: album, rating: rating)
+        } catch {
+            self.error = error
+            print("Error updating album rating: \(error)")
+        }
+    }
+    
+    func getAlbumReview(_ album: Album) async -> String? {
+        return await ReviewManager.shared.getReview(for: album)
+    }
+    
+    func getAlbumRating(_ album: Album) async -> Int? {
+        return await ReviewManager.shared.getRating(for: album)
+    }
+    
+    func updateArtistReview(_ artist: String, review: String) async {
+        do {
+            try await ReviewManager.shared.updateReview(for: artist, review: review)
+        } catch {
+            self.error = error
+            print("Error updating artist review: \(error)")
+        }
+    }
+    
+    func updateArtistRating(_ artist: String, rating: Int) async {
+        do {
+            try await ReviewManager.shared.updateRating(for: artist, rating: rating)
+        } catch {
+            self.error = error
+            print("Error updating artist rating: \(error)")
+        }
+    }
+    
+    func getArtistReview(_ artist: String) async -> String? {
+        return await ReviewManager.shared.getReview(for: artist)
+    }
+    
+    func getArtistRating(_ artist: String) async -> Int? {
+        return await ReviewManager.shared.getRating(for: artist)
+    }
+    
     // Force refresh methods for when you actually want to reload
     func forceRefreshProfile() async {
         print("🔄 Force refreshing profile data")
