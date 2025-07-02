@@ -309,8 +309,8 @@ final class AppleMusicService {
         let artist = appleSong.artistName.isEmpty ? "" : appleSong.artistName
         let album = appleSong.albumTitle ?? ""
         
-        // Use cross-user compatible album art from MusicBrainz
-        let albumArtUrl = await MusicBrainzAlbumService.shared.getArtworkUrl(artist: artist, album: album)
+        // Prioritize Apple Music's native artwork (fast), fallback to MusicBrainz only if needed
+        let albumArtUrl = await getAppleMusicArtworkUrl(from: appleSong, artist: artist, album: album)
         
         let duration = appleSong.duration ?? 0
         let genre = appleSong.genreNames.first ?? ""
@@ -336,8 +336,8 @@ final class AppleMusicService {
     }
     
     private func convertToAppAlbum(_ album: MusicKit.Album) async -> Album {
-        // Use cross-user compatible album art from MusicBrainz
-        let artworkUrl = await MusicBrainzAlbumService.shared.getArtworkUrl(artist: album.artistName, album: album.title)
+        // Prioritize Apple Music's native artwork (fast), fallback to MusicBrainz only if needed
+        let artworkUrl = await getAppleMusicAlbumArtworkUrl(from: album, artist: album.artistName, album: album.title)
         
         return Album(
             id: UUID(),
@@ -415,8 +415,9 @@ final class AppleMusicService {
                                 let playedAt = isoFormatter.date(from: attr.playedDate)
                                 let id = UUID() // You may want to use a stable UUID based on event.id
                                 
-                                // Use cross-user compatible album art from MusicBrainz
-                                let albumArtUrl = await MusicBrainzAlbumService.shared.getArtworkUrl(
+                                // Use Apple Music artwork if available, otherwise fallback to MusicBrainz
+                                let albumArtUrl = await self.getAppleMusicBackendArtworkUrl(
+                                    artwork: attr.artwork,
                                     artist: attr.artistName,
                                     album: attr.albumName ?? ""
                                 )
@@ -458,6 +459,53 @@ final class AppleMusicService {
             }
         }
         task.resume()
+    }
+    
+    /// Get artwork URL prioritizing Apple Music native artwork with MusicBrainz fallback
+    private func getAppleMusicArtworkUrl(from song: MusicKit.Song, artist: String, album: String) async -> String {
+        // Try Apple Music's native artwork first (fastest)
+        if let artwork = song.artwork {
+            let artworkUrl = artwork.url(width: 300, height: 300)?.absoluteString ?? ""
+            if !artworkUrl.isEmpty {
+                print("✅ Using Apple Music native artwork for: \(album)")
+                return artworkUrl
+            }
+        }
+        
+        print("⚠️ No Apple Music artwork, falling back to MusicBrainz for: \(album)")
+        // Fallback to MusicBrainz only when Apple Music doesn't have artwork
+        return await MusicBrainzAlbumService.shared.getArtworkUrl(artist: artist, album: album)
+    }
+    
+    /// Get artwork URL for Apple Music albums with MusicBrainz fallback
+    private func getAppleMusicAlbumArtworkUrl(from album: MusicKit.Album, artist: String, album albumName: String) async -> String {
+        // Try Apple Music's native artwork first (fastest)
+        if let artwork = album.artwork {
+            let artworkUrl = artwork.url(width: 300, height: 300)?.absoluteString ?? ""
+            if !artworkUrl.isEmpty {
+                print("✅ Using Apple Music native album artwork for: \(albumName)")
+                return artworkUrl
+            }
+        }
+        
+        print("⚠️ No Apple Music album artwork, falling back to MusicBrainz for: \(albumName)")
+        // Fallback to MusicBrainz only when Apple Music doesn't have artwork
+        return await MusicBrainzAlbumService.shared.getArtworkUrl(artist: artist, album: albumName)
+    }
+    
+    /// Get artwork URL for backend Apple Music data with MusicBrainz fallback
+    private func getAppleMusicBackendArtworkUrl(artwork: Artwork?, artist: String, album: String) async -> String {
+        // Try Apple Music's backend artwork first (fastest)
+        if let artwork = artwork, !artwork.url.isEmpty {
+            // Apple Music backend typically provides template URLs like {w}x{h}bb.jpg
+            let artworkUrl = artwork.url.replacingOccurrences(of: "{w}", with: "300").replacingOccurrences(of: "{h}", with: "300")
+            print("✅ Using Apple Music backend artwork for: \(album)")
+            return artworkUrl
+        }
+        
+        print("⚠️ No Apple Music backend artwork, falling back to MusicBrainz for: \(album)")
+        // Fallback to MusicBrainz only when Apple Music doesn't have artwork
+        return await MusicBrainzAlbumService.shared.getArtworkUrl(artist: artist, album: album)
     }
     
     /// Get album art URL with multiple fallback sources

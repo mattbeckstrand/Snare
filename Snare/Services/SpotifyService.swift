@@ -254,8 +254,8 @@ final class SpotifyService {
         let artist = track.artists.first?.name ?? ""
         let album = track.album.name
         
-        // Use cross-user compatible album art from MusicBrainz
-        let albumArtUrl = await MusicBrainzAlbumService.shared.getArtworkUrl(artist: artist, album: album)
+        // Prioritize Spotify's native artwork (fast), fallback to MusicBrainz only if needed
+        let albumArtUrl = await getSpotifyArtworkUrl(from: track.album, artist: artist, album: album)
         
         let duration = Double(track.durationMs) / 1000.0
         let genre = track.album.genres?.first ?? ""
@@ -311,8 +311,8 @@ final class SpotifyService {
         let artistNames = album.artists?.map { $0.name } ?? []
         let artistString = artistNames.joined(separator: ", ")
         
-        // Use cross-user compatible album art from MusicBrainz
-        let artworkUrl = await MusicBrainzAlbumService.shared.getArtworkUrl(artist: artistString, album: album.name)
+        // Prioritize Spotify's native artwork (fast), fallback to MusicBrainz only if needed
+        let artworkUrl = await getSpotifyArtworkUrl(from: album, artist: artistString, album: album.name)
         
         return Album(
             id: UUID(),
@@ -328,6 +328,23 @@ final class SpotifyService {
             previewUrl: nil,
             externalUrls: ["spotify": "https://open.spotify.com/album/\(album.id)"]
         )
+    }
+    
+    /// Get artwork URL prioritizing Spotify native artwork with MusicBrainz fallback
+    private func getSpotifyArtworkUrl(from album: SpotifyAlbumObject, artist: String, album albumName: String) async -> String {
+        // Try Spotify's native artwork first (fastest)
+        if !album.images.isEmpty {
+            // Get the best quality image available
+            let bestImage = album.images.max { $0.width ?? 0 < $1.width ?? 0 }
+            if let artworkUrl = bestImage?.url, !artworkUrl.isEmpty {
+                print("✅ Using Spotify native artwork for: \(albumName)")
+                return artworkUrl
+            }
+        }
+        
+        print("⚠️ No Spotify artwork, falling back to MusicBrainz for: \(albumName)")
+        // Fallback to MusicBrainz only when Spotify doesn't have artwork
+        return await MusicBrainzAlbumService.shared.getArtworkUrl(artist: artist, album: albumName)
     }
     
     private func date(from string: String) -> Date? {
