@@ -66,7 +66,8 @@ struct FriendProfileView: View {
                                 user: user,
                                 viewModel: viewModel,
                                 userID: userID,
-                                activeSheet: $activeSheet
+                                activeSheet: $activeSheet,
+                                canViewProfile: canViewProfile
                             )
                             .environmentObject(authViewModel)
                             
@@ -192,6 +193,7 @@ struct FriendProfileHeaderView: View {
     let userID: UUID
     @Binding var activeSheet: FriendProfileView.ActiveSheet?
     @EnvironmentObject var authViewModel: AuthViewModel
+    let canViewProfile: Bool
     
     var body: some View {
         VStack(spacing: 0) {
@@ -212,33 +214,35 @@ struct FriendProfileHeaderView: View {
                     
                     Spacer()
                     
-                    // Right side: Stats (Instagram style horizontal layout)
-                    HStack(spacing: 32) {
-                        VStack(spacing: 4) {
-                            Text("\(viewModel.following.count)")
-                                .font(.system(size: 18, weight: .bold, design: .rounded))
-                                .foregroundColor(.black)
+                    if canViewProfile {
+                        // Right side: Stats (Instagram style horizontal layout)
+                        HStack(spacing: 32) {
+                            VStack(spacing: 4) {
+                                Text("\(viewModel.following.count)")
+                                    .font(.system(size: 18, weight: .bold, design: .rounded))
+                                    .foregroundColor(.black)
+                                
+                                Button(action: { activeSheet = .following }) {
+                                    Text("following")
+                                        .font(.system(size: 14, weight: .regular, design: .rounded))
+                                        .foregroundColor(.gray)
+                                }
+                            }
                             
-                            Button(action: { activeSheet = .following }) {
-                                Text("following")
-                                    .font(.system(size: 14, weight: .regular, design: .rounded))
-                                    .foregroundColor(.gray)
+                            VStack(spacing: 4) {
+                                Text("\(viewModel.followers.count)")
+                                    .font(.system(size: 18, weight: .bold, design: .rounded))
+                                    .foregroundColor(.black)
+                                
+                                Button(action: { activeSheet = .followers }) {
+                                    Text("followers")
+                                        .font(.system(size: 14, weight: .regular, design: .rounded))
+                                        .foregroundColor(.gray)
+                                }
                             }
                         }
-                        
-                        VStack(spacing: 4) {
-                            Text("\(viewModel.followers.count)")
-                                .font(.system(size: 18, weight: .bold, design: .rounded))
-                                .foregroundColor(.black)
-                            
-                            Button(action: { activeSheet = .followers }) {
-                                Text("followers")
-                                    .font(.system(size: 14, weight: .regular, design: .rounded))
-                                    .foregroundColor(.gray)
-                            }
-                        }
+                        .padding(.trailing, 8)
                     }
-                    .padding(.trailing, 8)
                 }
                 .padding(.horizontal, 20)
                 
