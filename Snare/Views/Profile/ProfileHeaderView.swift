@@ -19,25 +19,17 @@ struct ProfileHeaderView: View {
             VStack(spacing: 16) {
                 // Top row: Profile pic + stats
                 HStack(alignment: .center, spacing: 0) {
-                    // Left side: Profile image and name
-                    VStack(spacing: 8) {
-                        profileImage
-                        
-                        Text(viewModel.user?.displayName ?? (viewModel.isLoading ? "Loading..." : "No name"))
-                            .font(.system(size: 16, weight: .semibold, design: .rounded))
-                            .foregroundColor(.black)
-                            .multilineTextAlignment(.center)
-                            .redacted(reason: viewModel.isLoading ? .placeholder : [])
-                    }
-                    .frame(width: 100)
+                    // Left side: Profile image only
+                    profileImage
+                        .frame(width: 100)
                     
                     Spacer()
                     
                     // Right side: Stats (Instagram style horizontal layout)
                     HStack(spacing: 32) {
-                        VStack(spacing: 4) {
-                            Text(viewModel.isLoading ? "0" : "\(viewModel.followingCount)")
-                                .font(.system(size: 18, weight: .bold, design: .rounded))
+                        VStack(spacing: 2) {
+                            Text("\(viewModel.followingCount)")
+                                .font(.system(size: 20, weight: .semibold, design: .rounded))
                                 .foregroundColor(.black)
                                 .redacted(reason: viewModel.isLoading ? .placeholder : [])
                             
@@ -49,9 +41,9 @@ struct ProfileHeaderView: View {
                             .disabled(viewModel.isLoading)
                         }
                         
-                        VStack(spacing: 4) {
-                            Text(viewModel.isLoading ? "0" : "\(viewModel.followerCount)")
-                                .font(.system(size: 18, weight: .bold, design: .rounded))
+                        VStack(spacing: 2) {
+                            Text("\(viewModel.followerCount)")
+                                .font(.system(size: 20, weight: .semibold, design: .rounded))
                                 .foregroundColor(.black)
                                 .redacted(reason: viewModel.isLoading ? .placeholder : [])
                             
@@ -62,52 +54,22 @@ struct ProfileHeaderView: View {
                             }
                             .disabled(viewModel.isLoading)
                         }
+                        
+                        VStack(spacing: 2) {
+                            Text("\(viewModel.favoriteSongs.count + viewModel.favoriteAlbums.count + viewModel.favoriteArtists.count)")
+                                .font(.system(size: 20, weight: .semibold, design: .rounded))
+                                .foregroundColor(.black)
+                                .redacted(reason: viewModel.isLoading ? .placeholder : [])
+                            
+                            Button(action: { /* Add reviews action */ }) {
+                                Text("reviews")
+                                    .font(.system(size: 14, weight: .regular, design: .rounded))
+                                    .foregroundColor(.gray)
+                            }
+                            .disabled(viewModel.isLoading)
+                        }
                     }
                     .padding(.trailing, 8)
-                }
-                .padding(.horizontal, 20)
-                
-                // Action buttons row (Instagram style)
-                HStack(spacing: 12) {
-                    Button(action: { activeSheet = .editProfile }) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "gearshape.fill")
-                                .font(.system(size: 14, weight: .medium))
-                            Text("Edit Profile")
-                                .font(.system(size: 14, weight: .semibold))
-                        }
-                        .foregroundColor(.black)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 32)
-                        .background(Color(.systemGray6))
-                        .cornerRadius(8)
-                    }
-                    .disabled(viewModel.isLoading)
-                    
-                    Button(action: { activeSheet = .musicHistory }) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "chart.line.uptrend.xyaxis")
-                                .font(.system(size: 14, weight: .medium))
-                            Text("Stats")
-                                .font(.system(size: 14, weight: .semibold))
-                        }
-                        .foregroundColor(.black)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 32)
-                        .background(Color(.systemGray6))
-                        .cornerRadius(8)
-                    }
-                    .disabled(viewModel.isLoading)
-                    
-                    Button(action: { activeSheet = .followRequests }) {
-                        Image(systemName: "bell.fill")
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundColor(.black)
-                            .frame(width: 32, height: 32)
-                            .background(Color(.systemGray6))
-                            .cornerRadius(8)
-                    }
-                    .disabled(viewModel.isLoading)
                 }
                 .padding(.horizontal, 20)
             }
@@ -166,67 +128,122 @@ struct ProfileHeaderView: View {
     }
     
     private var bioAndLinksSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 8) {
+            // Name section (left-aligned)
+            HStack {
+                Text(viewModel.user?.displayName ?? (viewModel.isLoading ? "Loading..." : "No name"))
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.black)
+                    .redacted(reason: viewModel.isLoading ? .placeholder : [])
+                Spacer()
+            }
+            .padding(.horizontal, 20)
+            
+            // Bio section
             if let bio = viewModel.user?.bio, !bio.isEmpty {
                 HStack {
                     Text(bio)
-                        .font(.system(size: 15, weight: .regular, design: .rounded))
+                        .font(.system(size: 15, weight: .regular))
                         .foregroundColor(.black)
                         .lineLimit(nil)
                         .multilineTextAlignment(.leading)
-                        .lineSpacing(2)
                         .redacted(reason: viewModel.isLoading ? .placeholder : [])
                     Spacer()
                 }
                 .padding(.horizontal, 20)
-                .padding(.bottom, bio.isEmpty ? 0 : 8)
             } else if viewModel.isLoading {
                 // Show placeholder bio while loading
                 HStack {
                     Text("Loading bio information...")
-                        .font(.system(size: 15, weight: .regular, design: .rounded))
+                        .font(.system(size: 15, weight: .regular))
                         .foregroundColor(.black)
                         .redacted(reason: .placeholder)
                     Spacer()
                 }
                 .padding(.horizontal, 20)
-                .padding(.bottom, 8)
             }
             
-            // Website links (Instagram style)
+            // Website links section (reduced spacing)
             if let websiteLinks = viewModel.user?.website_links, !websiteLinks.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(websiteLinks.prefix(2), id: \.self) { website in
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(websiteLinks.prefix(3), id: \.self) { website in
                         HStack {
+                            let displayText = website.hasPrefix("http") ? 
+                                String(website.dropFirst(website.hasPrefix("https://") ? 8 : 7)) : website
                             let urlString = website.hasPrefix("http") ? website : "https://\(website)"
+                            
                             if let url = URL(string: urlString) {
                                 Link(destination: url) {
-                                    Text(website)
-                                        .font(.system(size: 15, weight: .regular, design: .rounded))
-                                        .foregroundColor(.blue)
-                                        .underline()
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "link")
+                                            .font(.system(size: 12, weight: .medium))
+                                            .foregroundColor(.blue)
+                                        Text(displayText)
+                                            .font(.system(size: 15, weight: .regular))
+                                            .foregroundColor(.blue)
+                                    }
                                 }
                             } else {
-                                Text(website)
-                                    .font(.system(size: 15, weight: .regular, design: .rounded))
-                                    .foregroundColor(.blue)
-                                    .underline()
+                                HStack(spacing: 4) {
+                                    Image(systemName: "link")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundColor(.blue)
+                                    Text(displayText)
+                                        .font(.system(size: 15, weight: .regular))
+                                        .foregroundColor(.blue)
+                                }
                             }
-                            Spacer()
-                        }
-                    }
-                    
-                    if websiteLinks.count > 2 {
-                        HStack {
-                            Text("and \(websiteLinks.count - 2) more")
-                                .font(.system(size: 15, weight: .regular, design: .rounded))
-                                .foregroundColor(.gray)
                             Spacer()
                         }
                     }
                 }
                 .padding(.horizontal, 20)
             }
+            
+            // Action buttons row (Instagram style)
+            HStack(spacing: 12) {
+                Button(action: { activeSheet = .musicHistory }) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "chart.line.uptrend.xyaxis")
+                            .font(.system(size: 14, weight: .medium))
+                        Text("Stats")
+                            .font(.system(size: 14, weight: .semibold))
+                    }
+                    .foregroundColor(.black)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 32)
+                    .background(Color(.systemGray6))
+                    .cornerRadius(8)
+                }
+                .disabled(viewModel.isLoading)
+                
+                Button(action: { activeSheet = .followRequests }) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "bell.fill")
+                            .font(.system(size: 14, weight: .medium))
+                        Text("Notifications")
+                            .font(.system(size: 14, weight: .semibold))
+                    }
+                    .foregroundColor(.black)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 32)
+                    .background(Color(.systemGray6))
+                    .cornerRadius(8)
+                }
+                .disabled(viewModel.isLoading)
+                
+                Button(action: { activeSheet = .editProfile }) {
+                    Image(systemName: "gearshape.fill")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(.black)
+                        .frame(width: 32, height: 32)
+                        .background(Color(.systemGray6))
+                        .cornerRadius(8)
+                }
+                .disabled(viewModel.isLoading)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
         }
         .padding(.bottom, 20)
     }
