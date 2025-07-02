@@ -31,7 +31,6 @@ struct PriorityFeedCard: View {
             self.artistName = "Unknown Artist"
             self.albumArtUrl = ""
             self.timestamp = Date()
-            print("🚨 [PriorityFeedCard] Missing user or song data in listeningHistory!")
             return
         }
         
@@ -44,15 +43,6 @@ struct PriorityFeedCard: View {
         self.reviewText = nil
         self.rating = nil
         self.timestamp = listeningHistory.timestamp
-        
-        // Add detailed logging to trace artwork URLs in feed cards
-        print("🎵 [PriorityFeedCard] Created card for '\(song.title)' by '\(song.artist)'")
-        print("🎵 [PriorityFeedCard] Artwork URL: '\(song.albumArtUrl.isEmpty ? "EMPTY" : song.albumArtUrl.prefix(100).description + "...")'")
-        if song.albumArtUrl.hasPrefix("musicKit://") {
-            print("🚨 [PriorityFeedCard] PROBLEM: Still receiving musicKit URL! '\(song.albumArtUrl)'")
-        }
-        print("🎵 [PriorityFeedCard] Apple Music ID: '\(song.appleMusicId ?? "nil")'")
-        print("🎵 [PriorityFeedCard] Spotify ID: '\(song.spotifyId ?? "nil")'")
     }
     
     init(review: UserFavorite, profile: Profile, onProfileTapped: (() -> Void)? = nil, onCardTapped: (() -> Void)? = nil) {
@@ -75,6 +65,15 @@ struct PriorityFeedCard: View {
         self.reviewText = review.review
         self.rating = review.rating
         self.timestamp = review.createdAt
+        
+        // 🎯 REVIEW CARD LOGGING - This is what we need to debug
+        print("🎭 [REVIEW CARD] Created review card for '\(songTitle)' by '\(artistName)'")
+        print("🎭 [REVIEW CARD] albumArtUrl: '\(albumArtUrl.isEmpty ? "EMPTY" : String(albumArtUrl.prefix(80)))'")
+        if let metadata = review.itemMetadata {
+            print("🎭 [REVIEW CARD] Raw metadata: \(String(metadata.prefix(200)))")
+        } else {
+            print("🎭 [REVIEW CARD] No metadata available")
+        }
     }
     
     var body: some View {
@@ -472,15 +471,6 @@ struct FeedCardContent: View {
         // Extract service IDs from the Song object
         self.appleMusicId = listeningHistory.song?.appleMusicId
         self.spotifyId = listeningHistory.song?.spotifyId
-        
-        // Add detailed logging to trace artwork URLs in feed cards
-        print("🃏 [FeedCardContent] Created for '\(songTitle)' by '\(artistName)'")
-        print("🃏 [FeedCardContent] Raw albumArtUrl from song: '\(listeningHistory.song?.albumArtUrl ?? "nil")'")
-        if let song = listeningHistory.song, song.albumArtUrl.hasPrefix("musicKit://") {
-            print("🚨 [FeedCardContent] CRITICAL: Received musicKit URL! '\(song.albumArtUrl)'")
-            print("🚨 [FeedCardContent] Song ID: '\(song.id)', Apple Music ID: '\(song.appleMusicId ?? "nil")', Spotify ID: '\(song.spotifyId ?? "nil")'")
-        }
-        print("🃏 [FeedCardContent] Final albumArtUrl: '\(albumArtUrl.isEmpty ? "EMPTY" : albumArtUrl.prefix(100).description + "...")'")
     }
     
     init(review: UserFavorite) {
@@ -507,10 +497,9 @@ struct FeedCardContent: View {
         self.appleMusicId = appleMusicIdFromMeta
         self.spotifyId = spotifyIdFromMeta
         
-        // Add logging for review metadata
-        print("🃏 [FeedCardContent] Created review card for '\(songTitle)' by '\(artistName)'")
-        print("🃏 [FeedCardContent] Review albumArtUrl: '\(artUrl.isEmpty ? "EMPTY" : artUrl.prefix(100).description + "...")'")
-        print("🃏 [FeedCardContent] Review Apple Music ID: '\(appleMusicIdFromMeta ?? "nil")', Spotify ID: '\(spotifyIdFromMeta ?? "nil")'")
+        // 🎯 FEEDCARDCONTENT REVIEW LOGGING
+        print("🎯 [FEEDCARDCONTENT REVIEW] albumArtUrl: '\(artUrl.isEmpty ? "EMPTY" : String(artUrl.prefix(80)))'")
+        print("🎯 [FEEDCARDCONTENT REVIEW] Apple Music ID: '\(appleMusicIdFromMeta ?? "nil")', Spotify ID: '\(spotifyIdFromMeta ?? "nil")'")
     }
 
     var body: some View {
