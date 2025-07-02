@@ -19,7 +19,7 @@ class RelationshipService {
 
     // MARK: - Follow/Unfollow Operations
 
-    func follow(userId: UUID) async throws {
+    func follow(userId: UUID, isPrivate: Bool) async throws {
         let currentUserId = try await client.auth.user().id
 
         // Check if a relationship already exists
@@ -35,9 +35,8 @@ class RelationshipService {
             throw RelationshipActionError.alreadyExists
         }
         
-        // Assuming private profiles require requests.
-        // For public profiles, this could be .accepted directly.
-        let relationship = UserRelationship(followerId: currentUserId, followingId: userId, status: .pending)
+        let status: RelationshipStatus = isPrivate ? .pending : .following
+        let relationship = UserRelationship(followerId: currentUserId, followingId: userId, status: status)
         
         try await client
             .from("user_relationships")

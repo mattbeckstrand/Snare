@@ -94,10 +94,22 @@ class UserProfileViewModel: ObservableObject {
     }
 
     func followUser(targetUserID: UUID) async {
+        guard let user = self.user, let privacySettings = user.privacy_settings else {
+            self.error = "User profile not loaded."
+            return
+        }
+
+        // Default to public if privacy settings are missing
+        let isPrivate = privacySettings.is_private_account ?? false
+        
         do {
-            try await relationshipService.follow(userId: targetUserID)
-            // We should probably update the status based on the result, e.g., to 'pending'
-            self.relationshipStatus = .pending
+            try await relationshipService.follow(userId: targetUserID, isPrivate: isPrivate)
+            
+            if isPrivate {
+                self.relationshipStatus = .pending
+            } else {
+                self.relationshipStatus = .following
+            }
         } catch let followError {
             self.error = "Error following user: \(followError.localizedDescription)"
         }
