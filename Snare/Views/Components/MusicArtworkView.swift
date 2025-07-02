@@ -71,6 +71,12 @@ struct MusicArtworkView: View {
         
 #if DEBUG
         print("🎨 [MusicArtworkView] Starting load. artworkURL: \(artworkURL.prefix(80)), spotifyId: \(spotifyId ?? "nil"), appleMusicId: \(appleMusicId ?? "nil")")
+        if artworkURL.hasPrefix("musicKit://") {
+            print("🚨 [MusicArtworkView] CRITICAL: Received musicKit URL! '\(artworkURL)'")
+        }
+        if artworkURL.isEmpty {
+            print("🔍 [MusicArtworkView] Received empty URL - will try service ID fallbacks")
+        }
 #endif
         
         Task {
@@ -101,6 +107,10 @@ struct MusicArtworkView: View {
 #endif
                     // fallthrough to service ID fallbacks
                 }
+            } else if isMusicKitScheme {
+#if DEBUG
+                print("🚨 [MusicArtworkView] Skipping musicKit URL, going straight to service ID fallbacks")
+#endif
             }
 
             // Try Spotify first (more reliable cross-user URLs)

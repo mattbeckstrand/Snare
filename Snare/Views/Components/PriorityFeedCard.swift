@@ -31,6 +31,7 @@ struct PriorityFeedCard: View {
             self.artistName = "Unknown Artist"
             self.albumArtUrl = ""
             self.timestamp = Date()
+            print("🚨 [PriorityFeedCard] Missing user or song data in listeningHistory!")
             return
         }
         
@@ -43,6 +44,15 @@ struct PriorityFeedCard: View {
         self.reviewText = nil
         self.rating = nil
         self.timestamp = listeningHistory.timestamp
+        
+        // Add detailed logging to trace artwork URLs in feed cards
+        print("🎵 [PriorityFeedCard] Created card for '\(song.title)' by '\(song.artist)'")
+        print("🎵 [PriorityFeedCard] Artwork URL: '\(song.albumArtUrl.isEmpty ? "EMPTY" : song.albumArtUrl.prefix(100).description + "...")'")
+        if song.albumArtUrl.hasPrefix("musicKit://") {
+            print("🚨 [PriorityFeedCard] PROBLEM: Still receiving musicKit URL! '\(song.albumArtUrl)'")
+        }
+        print("🎵 [PriorityFeedCard] Apple Music ID: '\(song.appleMusicId ?? "nil")'")
+        print("🎵 [PriorityFeedCard] Spotify ID: '\(song.spotifyId ?? "nil")'")
     }
     
     init(review: UserFavorite, profile: Profile, onProfileTapped: (() -> Void)? = nil, onCardTapped: (() -> Void)? = nil) {

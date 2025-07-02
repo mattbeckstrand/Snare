@@ -447,6 +447,16 @@ final class ListeningHistoryService: ObservableObject {
         
         print("✅ [ListeningHistoryService] Fetched \(response.count) items from the database.")
         
+        // Add detailed logging to trace artwork URLs
+        for (index, history) in response.enumerated() {
+            if let song = history.song {
+                print("🔍 [ListeningHistoryService] Item \(index): '\(song.title)' by '\(song.artist)' - URL: '\(song.albumArtUrl.prefix(100))...'")
+                if song.albumArtUrl.hasPrefix("musicKit://") {
+                    print("🚨 [ListeningHistoryService] Found musicKit URL that needs normalization!")
+                }
+            }
+        }
+        
         // Normalize artwork URLs for songs to fix musicKit:// URL issues
         let normalizedResponse = response.map { history in
             guard var song = history.song else { return history }
@@ -474,6 +484,14 @@ final class ListeningHistoryService: ObservableObject {
             )
         }
         
+        // Log results after normalization
+        print("🔄 [ListeningHistoryService] After normalization:")
+        for (index, history) in normalizedResponse.enumerated() {
+            if let song = history.song {
+                print("🔍 [ListeningHistoryService] Normalized Item \(index): '\(song.title)' - URL: '\(song.albumArtUrl.isEmpty ? "EMPTY" : song.albumArtUrl.prefix(100).description + "...")'")
+            }
+        }
+        
         return normalizedResponse
     }
     
@@ -482,8 +500,9 @@ final class ListeningHistoryService: ObservableObject {
         // If it's a user-specific library URL, we need to normalize it
         if song.albumArtUrl.hasPrefix("musicKit://") {
             print("🔄 [ListeningHistoryService] Normalizing user-specific Apple Music URL for song: \(song.title)")
+            print("🔄 [ListeningHistoryService] Original URL: \(song.albumArtUrl)")
             // User-specific URLs won't work cross-user, return empty to trigger fallback in UI
-            return Song(
+            let normalizedSong = Song(
                 id: song.id,
                 title: song.title,
                 artist: song.artist,
@@ -499,6 +518,8 @@ final class ListeningHistoryService: ObservableObject {
                 externalUrls: song.externalUrls,
                 playedAt: song.playedAt
             )
+            print("🔄 [ListeningHistoryService] Normalized URL: '\(normalizedSong.albumArtUrl)' (should be empty)")
+            return normalizedSong
         }
         
         // If it's already a public URL, keep it
