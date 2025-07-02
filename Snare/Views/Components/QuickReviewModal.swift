@@ -9,6 +9,7 @@ struct QuickReviewModal: View {
     let song: Song
     @Binding var isPresented: Bool
     @ObservedObject private var profileViewModel = ProfileViewModel.shared
+    @StateObject private var reviewManager = ReviewManager.shared
     
     @State private var rating: Int = 0
     @State private var reviewText: String = ""
@@ -238,19 +239,12 @@ struct QuickReviewModal: View {
                 // Add to favorites first if not already added
                 await profileViewModel.addFavoriteSong(song)
                 
-                // Update both review and rating if they changed
-                if reviewChanged && ratingChanged {
-                    // Use the combined method for efficiency
-                    try await ReviewService.shared.updateSongReviewAndRating(
-                        song, 
-                        review: finalReview.isEmpty ? nil : finalReview, 
-                        rating: rating > 0 ? rating : nil
-                    )
-                } else if reviewChanged {
-                    await profileViewModel.updateSongReview(song, review: finalReview)
-                } else if ratingChanged {
-                    await profileViewModel.updateSongRating(song, rating: rating)
-                }
+                // Use the unified ReviewManager for cleaner, more reliable updates
+                try await reviewManager.updateReview(
+                    for: song, 
+                    review: finalReview, 
+                    rating: rating > 0 ? rating : nil
+                )
                 
                 // Refresh the home feed to show the new post immediately
                 NotificationCenter.default.post(name: .refreshHomeFeed, object: nil)
@@ -265,7 +259,7 @@ struct QuickReviewModal: View {
             } catch {
                 await MainActor.run {
                     isSubmitting = false
-                    // Handle error - could show an alert
+                    // Error is already handled by ReviewManager
                     print("Failed to submit review: \(error)")
                 }
             }
@@ -276,18 +270,14 @@ struct QuickReviewModal: View {
         guard !hasLoadedExistingData else { return }
         
         Task {
-            // Load existing review and rating concurrently
-            async let existingReview = profileViewModel.getSongReview(song)
-            async let existingRating = profileViewModel.getSongRating(song)
-            
-            let reviewResult = await existingReview ?? ""
-            let ratingResult = await existingRating ?? 0
+            // Use unified ReviewManager for loading data
+            let data = await reviewManager.loadReviewData(for: song)
             
             await MainActor.run {
-                reviewText = reviewResult
-                originalReview = reviewResult
-                rating = ratingResult
-                originalRating = ratingResult
+                reviewText = data.review
+                originalReview = data.review
+                rating = data.rating
+                originalRating = data.rating
                 hasLoadedExistingData = true
             }
         }
@@ -299,6 +289,7 @@ struct QuickAlbumReviewModal: View {
     let album: Album
     @Binding var isPresented: Bool
     @ObservedObject private var profileViewModel = ProfileViewModel.shared
+    @StateObject private var reviewManager = ReviewManager.shared
     
     @State private var rating: Int = 0
     @State private var reviewText: String = ""
@@ -466,17 +457,13 @@ struct QuickAlbumReviewModal: View {
         guard !hasLoadedExistingData else { return }
         
         Task {
-            async let existingReview = profileViewModel.getAlbumReview(album)
-            async let existingRating = profileViewModel.getAlbumRating(album)
-            
-            let reviewResult = await existingReview ?? ""
-            let ratingResult = await existingRating ?? 0
+            let data = await reviewManager.loadReviewData(for: album)
             
             await MainActor.run {
-                reviewText = reviewResult
-                originalReview = reviewResult
-                rating = ratingResult
-                originalRating = ratingResult
+                reviewText = data.review
+                originalReview = data.review
+                rating = data.rating
+                originalRating = data.rating
                 hasLoadedExistingData = true
             }
         }
@@ -503,17 +490,12 @@ struct QuickAlbumReviewModal: View {
             do {
                 await profileViewModel.addFavoriteAlbum(album)
                 
-                if reviewChanged && ratingChanged {
-                    try await ReviewService.shared.updateAlbumReviewAndRating(
-                        album,
-                        review: finalReview.isEmpty ? nil : finalReview,
-                        rating: rating > 0 ? rating : nil
-                    )
-                } else if reviewChanged {
-                    await profileViewModel.updateAlbumReview(album, review: finalReview)
-                } else if ratingChanged {
-                    await profileViewModel.updateAlbumRating(album, rating: rating)
-                }
+                // Use unified ReviewManager for cleaner updates
+                try await reviewManager.updateReview(
+                    for: album,
+                    review: finalReview,
+                    rating: rating > 0 ? rating : nil
+                )
                 
                 NotificationCenter.default.post(name: .refreshHomeFeed, object: nil)
                 
@@ -539,6 +521,7 @@ struct QuickArtistReviewModal: View {
     let artistName: String
     @Binding var isPresented: Bool
     @ObservedObject private var profileViewModel = ProfileViewModel.shared
+    @StateObject private var reviewManager = ReviewManager.shared
     
     @State private var rating: Int = 0
     @State private var reviewText: String = ""
@@ -699,17 +682,13 @@ struct QuickArtistReviewModal: View {
         guard !hasLoadedExistingData else { return }
         
         Task {
-            async let existingReview = profileViewModel.getArtistReview(artistName)
-            async let existingRating = profileViewModel.getArtistRating(artistName)
-            
-            let reviewResult = await existingReview ?? ""
-            let ratingResult = await existingRating ?? 0
+            let data = await reviewManager.loadReviewData(for: artistName)
             
             await MainActor.run {
-                reviewText = reviewResult
-                originalReview = reviewResult
-                rating = ratingResult
-                originalRating = ratingResult
+                reviewText = data.review
+                originalReview = data.review
+                rating = data.rating
+                originalRating = data.rating
                 hasLoadedExistingData = true
             }
         }
@@ -736,17 +715,12 @@ struct QuickArtistReviewModal: View {
             do {
                 await profileViewModel.addFavoriteArtist(artistName)
                 
-                if reviewChanged && ratingChanged {
-                    try await ReviewService.shared.updateArtistReviewAndRating(
-                        artistName,
-                        review: finalReview.isEmpty ? nil : finalReview,
-                        rating: rating > 0 ? rating : nil
-                    )
-                } else if reviewChanged {
-                    await profileViewModel.updateArtistReview(artistName, review: finalReview)
-                } else if ratingChanged {
-                    await profileViewModel.updateArtistRating(artistName, rating: rating)
-                }
+                // Use unified ReviewManager for cleaner updates
+                try await reviewManager.updateReview(
+                    for: artistName,
+                    review: finalReview,
+                    rating: rating > 0 ? rating : nil
+                )
                 
                 NotificationCenter.default.post(name: .refreshHomeFeed, object: nil)
                 

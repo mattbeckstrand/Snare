@@ -132,6 +132,7 @@ struct ArtistReviewCard: View {
     let index: Int
     let totalCount: Int
     
+    @StateObject private var reviewManager = ReviewManager.shared
     @State private var review: String = ""
     @State private var rating: Int = 0
     @State private var isLoading = true
@@ -197,7 +198,11 @@ struct ArtistReviewCard: View {
                         Button(action: {
                             rating = starIndex
                             Task {
-                                await profileViewModel.updateArtistRating(artist, rating: starIndex)
+                                do {
+                                    try await reviewManager.updateRating(for: artist, rating: starIndex)
+                                } catch {
+                                    // Error handled by ReviewManager
+                                }
                             }
                         }) {
                             Image(systemName: starIndex <= rating ? "star.fill" : "star")
@@ -242,15 +247,11 @@ struct ArtistReviewCard: View {
     
     private func loadReviewData() {
         Task {
-            async let reviewTask = profileViewModel.getArtistReview(artist)
-            async let ratingTask = profileViewModel.getArtistRating(artist)
-            
-            let loadedReview = await reviewTask ?? ""
-            let loadedRating = await ratingTask ?? 0
+            let data = await reviewManager.loadReviewData(for: artist)
             
             await MainActor.run {
-                self.review = loadedReview
-                self.rating = loadedRating
+                self.review = data.review
+                self.rating = data.rating
                 self.isLoading = false
             }
         }
@@ -262,7 +263,11 @@ struct ArtistReviewCard: View {
         saveTask = Task {
             try? await Task.sleep(nanoseconds: 1_000_000_000) // 1 second delay
             if !Task.isCancelled {
-                await profileViewModel.updateArtistReview(artist, review: review)
+                do {
+                    try await reviewManager.updateReview(for: artist, review: review)
+                } catch {
+                    // Error handled by ReviewManager
+                }
             }
         }
     }
