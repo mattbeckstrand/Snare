@@ -183,7 +183,12 @@ struct SongDetailView: View {
                 }
             }
             
-            ToolbarItem(placement: .navigationBarTrailing) {
+            ToolbarItemGroup(placement: .navigationBarTrailing) {
+                Button("Done") {
+                    onDone?()
+                }
+                .font(.headline)
+                
                 if isOwner {
                     Menu {
                         Button(role: .destructive) {
@@ -195,11 +200,6 @@ struct SongDetailView: View {
                         Image(systemName: "ellipsis.circle")
                             .font(.title2)
                     }
-                } else {
-                    Button("Done") {
-                        onDone?()
-                    }
-                    .font(.headline)
                 }
             }
         }
@@ -241,6 +241,8 @@ struct SongDetailView: View {
         hasLoadedInitialData = false
         isLoadingReview = true
         isLoadingRating = true
+        userNote = ""
+        userRating = 0
         
         Task {
             // Check if song is already a favorite
