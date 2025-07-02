@@ -149,13 +149,30 @@ struct PriorityFeedCard: View {
     
     private var bodyView: some View {
         HStack(spacing: 16) {
-            CachedAsyncImage(urlString: albumArtUrl) { image in
-                image.resizable().aspectRatio(contentMode: .fill)
-            } placeholder: {
-                Color(.systemGray5)
+            // Use MusicArtworkView instead of CachedAsyncImage for proper music artwork handling
+            if let song = listeningHistory?.song {
+                MusicArtworkView(song: song)
+                    .frame(width: 80, height: 80)
+                    .cornerRadius(8)
+            } else if let userFavorite = userFavorite {
+                // For reviews, create MusicArtworkView with available data
+                MusicArtworkView(
+                    artworkURL: albumArtUrl,
+                    appleMusicId: extractAppleMusicId(from: userFavorite),
+                    spotifyId: extractSpotifyId(from: userFavorite)
+                )
+                .frame(width: 80, height: 80)
+                .cornerRadius(8)
+            } else {
+                // Fallback to basic image loading
+                CachedAsyncImage(urlString: albumArtUrl) { image in
+                    image.resizable().aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    Color(.systemGray5)
+                }
+                .frame(width: 80, height: 80)
+                .cornerRadius(8)
             }
-            .frame(width: 80, height: 80)
-            .cornerRadius(8)
             
             VStack(alignment: .leading, spacing: 4) {
                 Text(songTitle)
@@ -171,6 +188,25 @@ struct PriorityFeedCard: View {
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 8)
+    }
+    
+    // Helper methods to extract service IDs from UserFavorite metadata
+    private func extractAppleMusicId(from favorite: UserFavorite) -> String? {
+        guard let metadataString = favorite.itemMetadata,
+              let metadataData = metadataString.data(using: .utf8),
+              let metadata = try? JSONDecoder().decode([String: String].self, from: metadataData) else {
+            return nil
+        }
+        return metadata["appleMusicId"]?.isEmpty == false ? metadata["appleMusicId"] : nil
+    }
+    
+    private func extractSpotifyId(from favorite: UserFavorite) -> String? {
+        guard let metadataString = favorite.itemMetadata,
+              let metadataData = metadataString.data(using: .utf8),
+              let metadata = try? JSONDecoder().decode([String: String].self, from: metadataData) else {
+            return nil
+        }
+        return metadata["spotifyId"]?.isEmpty == false ? metadata["spotifyId"] : nil
     }
     
     @ViewBuilder
@@ -422,6 +458,9 @@ struct FeedCardContent: View {
     let reviewText: String?
     let shareMessage: String?
     let rating: Int?
+    // Store service IDs for MusicArtworkView fallbacks
+    let appleMusicId: String?
+    let spotifyId: String?
     
     init(listeningHistory: ListeningHistory) {
         self.songTitle = listeningHistory.song?.title ?? "Unknown Song"
@@ -430,6 +469,9 @@ struct FeedCardContent: View {
         self.reviewText = nil
         self.shareMessage = listeningHistory.shareMessage
         self.rating = nil
+        // Extract service IDs from the Song object
+        self.appleMusicId = listeningHistory.song?.appleMusicId
+        self.spotifyId = listeningHistory.song?.spotifyId
         
         // Add detailed logging to trace artwork URLs in feed cards
         print("🃏 [FeedCardContent] Created for '\(songTitle)' by '\(artistName)'")
@@ -448,25 +490,39 @@ struct FeedCardContent: View {
         self.shareMessage = nil
         self.rating = review.rating
         
-        // Extract album art from metadata
+        // Extract album art and service IDs from metadata
         var artUrl = ""
+        var appleMusicIdFromMeta: String? = nil
+        var spotifyIdFromMeta: String? = nil
+        
         if let metadataString = review.itemMetadata,
            let metadataData = metadataString.data(using: .utf8),
            let metadata = try? JSONDecoder().decode([String: String].self, from: metadataData) {
             artUrl = metadata["albumArtUrl"] ?? ""
+            appleMusicIdFromMeta = metadata["appleMusicId"]?.isEmpty == false ? metadata["appleMusicId"] : nil
+            spotifyIdFromMeta = metadata["spotifyId"]?.isEmpty == false ? metadata["spotifyId"] : nil
         }
+        
         self.albumArtUrl = artUrl
+        self.appleMusicId = appleMusicIdFromMeta
+        self.spotifyId = spotifyIdFromMeta
+        
+        // Add logging for review metadata
+        print("🃏 [FeedCardContent] Created review card for '\(songTitle)' by '\(artistName)'")
+        print("🃏 [FeedCardContent] Review albumArtUrl: '\(artUrl.isEmpty ? "EMPTY" : artUrl.prefix(100).description + "...")'")
+        print("🃏 [FeedCardContent] Review Apple Music ID: '\(appleMusicIdFromMeta ?? "nil")', Spotify ID: '\(spotifyIdFromMeta ?? "nil")'")
     }
-    
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             // Song Info
             HStack(spacing: 16) {
-                CachedAsyncImage(urlString: albumArtUrl) { image in
-                    image.resizable().aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    Color(.systemGray5)
-                }
+                // Use MusicArtworkView instead of CachedAsyncImage for proper music artwork handling
+                MusicArtworkView(
+                    artworkURL: albumArtUrl,
+                    appleMusicId: appleMusicId,
+                    spotifyId: spotifyId
+                )
                 .frame(width: 80, height: 80)
                 .cornerRadius(8)
                 
