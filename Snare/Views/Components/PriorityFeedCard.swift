@@ -52,28 +52,34 @@ struct PriorityFeedCard: View {
         self.onProfileTapped = onProfileTapped
         self.onCardTapped = onCardTapped
         
-        self.songTitle = review.title ?? "Unknown"
-        self.artistName = review.artist ?? "Unknown"
-        self.albumArtUrl = "" // Default value
-        if let metadataString = review.itemMetadata,
-           let metadataData = metadataString.data(using: .utf8),
-           let metadata = try? JSONDecoder().decode([String: String].self, from: metadataData) {
-            self.albumArtUrl = metadata["albumArtUrl"] ?? ""
+        // Prioritize song relationship data over metadata
+        if let song = review.song {
+            // Use clean song data
+            self.songTitle = song.title
+            self.artistName = song.artist
+            self.albumArtUrl = song.albumArtUrl
+            print("🎭 [REVIEW CARD] Using CLEAN song data - '\(song.title)' by '\(song.artist)'")
+            print("🎭 [REVIEW CARD] Clean album_art_url: '\(song.albumArtUrl)'")
+            print("🎭 [REVIEW CARD] spotify_id: '\(song.spotifyId ?? "nil")', apple_music_id: '\(song.appleMusicId ?? "nil")'")
+        } else {
+            // Fallback to metadata (old way)
+            self.songTitle = review.title ?? "Unknown"
+            self.artistName = review.artist ?? "Unknown"
+            self.albumArtUrl = ""
+            if let metadataString = review.itemMetadata,
+               let metadataData = metadataString.data(using: .utf8),
+               let metadata = try? JSONDecoder().decode([String: String].self, from: metadataData) {
+                self.albumArtUrl = metadata["albumArtUrl"] ?? ""
+            }
+            print("🎭 [REVIEW CARD] Using metadata fallback for '\(songTitle)' by '\(artistName)'")
+            print("🎭 [REVIEW CARD] metadata albumArtUrl: '\(albumArtUrl.isEmpty ? "EMPTY" : String(albumArtUrl.prefix(80)))'")
         }
+        
         self.shareType = nil
         self.shareMessage = nil
         self.reviewText = review.review
         self.rating = review.rating
         self.timestamp = review.createdAt
-        
-        // 🎯 REVIEW CARD LOGGING - This is what we need to debug
-        print("🎭 [REVIEW CARD] Created review card for '\(songTitle)' by '\(artistName)'")
-        print("🎭 [REVIEW CARD] albumArtUrl: '\(albumArtUrl.isEmpty ? "EMPTY" : String(albumArtUrl.prefix(80)))'")
-        if let metadata = review.itemMetadata {
-            print("🎭 [REVIEW CARD] Raw metadata: \(String(metadata.prefix(200)))")
-        } else {
-            print("🎭 [REVIEW CARD] No metadata available")
-        }
     }
     
     var body: some View {
@@ -154,14 +160,22 @@ struct PriorityFeedCard: View {
                     .frame(width: 80, height: 80)
                     .cornerRadius(8)
             } else if let userFavorite = userFavorite {
-                // For reviews, create MusicArtworkView with available data
-                MusicArtworkView(
-                    artworkURL: albumArtUrl,
-                    appleMusicId: extractAppleMusicId(from: userFavorite),
-                    spotifyId: extractSpotifyId(from: userFavorite)
-                )
-                .frame(width: 80, height: 80)
-                .cornerRadius(8)
+                // For reviews, prioritize song relationship data over metadata
+                if let song = userFavorite.song {
+                    // Use clean Song object with proper URLs
+                    MusicArtworkView(song: song)
+                        .frame(width: 80, height: 80)
+                        .cornerRadius(8)
+                } else {
+                    // Fallback to metadata extraction
+                    MusicArtworkView(
+                        artworkURL: albumArtUrl,
+                        appleMusicId: extractAppleMusicId(from: userFavorite),
+                        spotifyId: extractSpotifyId(from: userFavorite)
+                    )
+                    .frame(width: 80, height: 80)
+                    .cornerRadius(8)
+                }
             } else {
                 // Fallback to basic image loading
                 CachedAsyncImage(urlString: albumArtUrl) { image in
