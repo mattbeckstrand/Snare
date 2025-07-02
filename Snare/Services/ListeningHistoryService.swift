@@ -447,7 +447,62 @@ final class ListeningHistoryService: ObservableObject {
         
         print("✅ [ListeningHistoryService] Fetched \(response.count) items from the database.")
         
-        return response
+        // Normalize artwork URLs for songs to fix musicKit:// URL issues
+        let normalizedResponse = response.map { history in
+            guard var song = history.song else { return history }
+            
+            // Apply artwork URL normalization
+            song = normalizeArtworkUrl(for: song)
+            
+            // Create new ListeningHistory with normalized song
+            return ListeningHistory(
+                id: history.id,
+                userId: history.userId,
+                songId: history.songId,
+                platformId: history.platformId,
+                timestamp: history.timestamp,
+                durationSeconds: history.durationSeconds,
+                importedAt: history.importedAt,
+                source: history.source,
+                externalReference: history.externalReference,
+                shareType: history.shareType,
+                shareMessage: history.shareMessage,
+                isPromoted: history.isPromoted,
+                user: history.user,
+                song: song,
+                platform: history.platform
+            )
+        }
+        
+        return normalizedResponse
+    }
+    
+    /// Normalizes artwork URLs for songs loaded from database
+    private func normalizeArtworkUrl(for song: Song) -> Song {
+        // If it's a user-specific library URL, we need to normalize it
+        if song.albumArtUrl.hasPrefix("musicKit://") {
+            print("🔄 [ListeningHistoryService] Normalizing user-specific Apple Music URL for song: \(song.title)")
+            // User-specific URLs won't work cross-user, return empty to trigger fallback in UI
+            return Song(
+                id: song.id,
+                title: song.title,
+                artist: song.artist,
+                album: song.album,
+                albumArtUrl: "", // Empty URL will trigger fallback in MusicArtworkView
+                duration: song.duration,
+                genre: song.genre,
+                releaseDate: song.releaseDate,
+                createdAt: song.createdAt,
+                spotifyId: song.spotifyId,
+                appleMusicId: song.appleMusicId,
+                previewUrl: song.previewUrl,
+                externalUrls: song.externalUrls,
+                playedAt: song.playedAt
+            )
+        }
+        
+        // If it's already a public URL, keep it
+        return song
     }
     
     // Insert struct matching Supabase schema
