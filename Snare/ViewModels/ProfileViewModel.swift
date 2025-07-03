@@ -491,7 +491,7 @@ class ProfileViewModel: ObservableObject {
     func addFavoriteSong(_ song: Song) async {
         // Optimistic update: Add to UI immediately
         if !favoriteSongs.contains(where: { $0.id == song.id }) {
-            favoriteSongs.append(song)
+            favoriteSongs.insert(song, at: 0) // Insert at start so newest favorite appears first
         }
         
         // Background database operation
@@ -508,7 +508,7 @@ class ProfileViewModel: ObservableObject {
     func addFavoriteAlbum(_ album: Album) async {
         // Optimistic update: Add to UI immediately
         if !favoriteAlbums.contains(where: { $0.id == album.id }) {
-            favoriteAlbums.append(album)
+            favoriteAlbums.insert(album, at: 0) // Insert at start so newest favorite appears first
         }
         
         // Background database operation
@@ -525,7 +525,7 @@ class ProfileViewModel: ObservableObject {
     func addFavoriteArtist(_ artist: String) async {
         // Optimistic update: Add to UI immediately
         if !favoriteArtists.contains(artist) {
-            favoriteArtists.append(artist)
+            favoriteArtists.insert(artist, at: 0) // Insert at start so newest favorite appears first
         }
         
         // Background database operation

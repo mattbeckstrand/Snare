@@ -107,6 +107,15 @@ struct ArtistReviewsFeedView: View {
                     .foregroundColor(.black)
                 }
                 
+                // Trailing Done button to exit the review feed
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                    .font(.headline)
+                    .foregroundColor(.blue)
+                }
+                
                 // Single Done button for keyboard
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()

@@ -27,6 +27,8 @@ extension Color {
             opacity: Double(a) / 255
         )
     }
+
+    static let amber = Color(red: 1.0, green: 0.75, blue: 0.0)
 }
 
 // Custom extension for View to support cornerRadius with corners

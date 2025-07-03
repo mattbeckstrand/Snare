@@ -42,6 +42,18 @@ class SyncManager: ObservableObject {
         isSyncing = true
         loadingStateManager.startMusicSync()
         
+        // 🔒 Safety watchdog – prevent indefinite syncs (network stalls, etc.)
+        Task.detached { [weak self] in
+            try? await Task.sleep(nanoseconds: 60 * 1_000_000_000) // 60-second guard
+            await MainActor.run {
+                if let self = self, self.isSyncing {
+                    print("⚠️ [SyncManager] sync exceeded 60 s – forcing completion to unblock UI")
+                    self.isSyncing = false
+                    self.loadingStateManager.stopMusicSync()
+                }
+            }
+        }
+        
         defer {
             isSyncing = false
             loadingStateManager.stopMusicSync()
@@ -171,6 +183,19 @@ class SyncManager: ObservableObject {
         print("⚡ [SyncManager] Starting quick sync")
         isSyncing = true
         loadingStateManager.startLoading("quick_sync", message: "Updating...")
+        
+        // 🔒 Safety watchdog – ensure we never leave `isSyncing` stuck to true in case
+        // any network call below hangs longer than expected (e.g. poor connectivity).
+        Task.detached { [weak self] in
+            try? await Task.sleep(nanoseconds: 20 * 1_000_000_000) // 20 s timeout
+            await MainActor.run {
+                if let self = self, self.isSyncing {
+                    print("⚠️ [SyncManager] quickSync exceeded 20 s – forcing completion to unblock UI")
+                    self.isSyncing = false
+                    self.loadingStateManager.stopLoading("quick_sync")
+                }
+            }
+        }
         
         defer {
             isSyncing = false

@@ -11,6 +11,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     @Published var followingActivity: [FeedItem] = []
     @Published var appleMusicAuthStatus: AppleMusicAuthStatus = .notDetermined
     @Published var currentUserID: UUID?
+    @Published var displayedFollowingActivity: [FeedItem] = []
     
     private let supabaseService = SupabaseService.shared
     private let musicServiceManager = MusicServiceManager.shared
@@ -30,6 +31,9 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     var isLoading: Bool { loadingStateManager.isLoading }
     var error: String? { loadingStateManager.error }
     var isSyncing: Bool { musicServiceManager.isSyncing }
+    
+    private let pageSize = 10
+    private var currentPage = 0
     
     init() {
         self.currentUserID = authService.session?.user.id
@@ -51,7 +55,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         }
 
         // Sync if needed, then fetch recently played
-        if musicServiceManager.needsSync {
+        if musicServiceManager.hasAnyConnection && musicServiceManager.needsSync {
             await musicServiceManager.quickSync()
         }
         
@@ -144,6 +148,9 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             await MainActor.run {
                 print("✅ [Following Feed] Processed \(processedFeed.count) feed items.")
                 self.followingActivity = processedFeed
+                // Initialize paging
+                self.displayedFollowingActivity = Array(processedFeed.prefix(self.pageSize))
+                self.currentPage = 1
             }
 
         } catch {
@@ -183,6 +190,21 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         }
         
         await refreshTask?.value
+    }
+    
+    /// Loads the next page of following activity when the user scrolls near the end of the current list.
+    func loadMoreFollowingActivityIfNeeded(currentItem item: FeedItem) {
+        guard let lastItem = displayedFollowingActivity.last else { return }
+        // Trigger only when the appearing item is the last currently displayed item
+        guard item.id == lastItem.id else { return }
+        // Stop if we've already loaded everything
+        guard displayedFollowingActivity.count < followingActivity.count else { return }
+
+        let nextIndexStart = displayedFollowingActivity.count
+        let nextIndexEnd   = min(nextIndexStart + pageSize, followingActivity.count)
+        let nextSlice      = followingActivity[nextIndexStart..<nextIndexEnd]
+        displayedFollowingActivity.append(contentsOf: nextSlice)
+        currentPage += 1
     }
 }
 

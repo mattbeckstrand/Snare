@@ -288,5 +288,5 @@ extension UnifiedReviewView where Item == String {
 // MARK: - Color Extensions
 
 extension Color {
-    static let amber = Color(red: 1.0, green: 0.75, blue: 0.0)
+    // static let amber = Color(red: 1.0, green: 0.75, blue: 0.0) // Duplicate moved to ViewExtensions.swift
 }
