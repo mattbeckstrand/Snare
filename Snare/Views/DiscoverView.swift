@@ -8,6 +8,7 @@ import UIKit
 struct DiscoverView: View {
     @StateObject private var viewModel = DiscoverViewModel()
     @State private var scrollOffset: CGFloat = 0
+    @State private var selectedSongForPreview: Song? = nil
     
     var body: some View {
         NavigationView {
@@ -40,6 +41,28 @@ struct DiscoverView: View {
             .navigationBarHidden(true)
         }
         .navigationViewStyle(StackNavigationViewStyle())
+        .sheet(item: $selectedSongForPreview) { song in
+            SongPreviewModal(
+                song: song,
+                isOwner: true,
+                isPresented: .constant(true),
+                onAddReview: {
+                    // Logic is inside the modal
+                },
+                onViewDetails: {
+                    selectedSongForPreview = nil
+                    // TODO: Handle navigation to full details
+                },
+                onShare: {
+                    selectedSongForPreview = nil
+                },
+                onAddToFavorites: {
+                    Task {
+                        await ProfileViewModel.shared.addFavoriteSong(song)
+                    }
+                }
+            )
+        }
     }
     
     private var headerSection: some View {
@@ -207,7 +230,12 @@ struct DiscoverView: View {
             } else {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 2), spacing: 16) {
                     ForEach(viewModel.recentlyPlayed.prefix(6)) { song in
-                        RecentlyPlayedSongCard(song: song)
+                        Button(action: {
+                            selectedSongForPreview = song
+                        }) {
+                            RecentlyPlayedSongCard(song: song)
+                        }
+                        .buttonStyle(PlainButtonStyle())
                     }
                 }
                 .padding(.horizontal, 20)
