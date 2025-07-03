@@ -37,14 +37,17 @@ struct SongReviewsFeedView: View {
         }
         .navigationBarHidden(true)
         .preferredColorScheme(.light)
-        .overlay(alignment: .topTrailing) {
+        .overlay(alignment: .topLeading) {
             if !isEditingReview {
-                Button("Done") { dismiss() }
-                    .font(.headline)
-                    .foregroundColor(.blue)
-                    .buttonStyle(PlainButtonStyle())
-                    .padding(.trailing, 12)
-                    .padding(.top, 8)
+                Button(action: { dismiss() }) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundColor(.primary)
+                        .frame(width: 32, height: 32)
+                        .background(.ultraThinMaterial, in: Circle())
+                }
+                .padding(.leading, 8)
+                .padding(.top, 32)
             }
         }
     }
@@ -92,11 +95,11 @@ struct SongReviewCard: View {
     @FocusState private var isReviewFieldFocused: Bool
     
     var body: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 24) {
             if !isReviewFieldFocused {
                 MusicArtworkView(song: song)
-                    .frame(width: 280, height: 280)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .frame(width: 300, height: 300)
+                    .cornerRadius(16)
                     .shadow(color: .black.opacity(0.1), radius: 10)
                     .transition(.opacity)
 
@@ -128,8 +131,31 @@ struct SongReviewCard: View {
         }
         .animation(.easeInOut(duration: 0.35), value: isReviewFieldFocused)
         .padding(.horizontal, 24)
-        .padding(.top, 48)
+        .padding(.top, isReviewFieldFocused ? 16 : 48)
         .frame(maxHeight: .infinity)
+        .overlay(alignment: .bottomTrailing) {
+            if !isReviewFieldFocused {
+                VStack(spacing: 24) {
+                    Button(action: { /* TODO: like / unlike */ }) {
+                        Image(systemName: "heart")
+                            .font(.system(size: 24))
+                            .foregroundColor(.primary)
+                    }
+                    Button(action: { /* TODO: comment */ }) {
+                        Image(systemName: "bubble.right")
+                            .font(.system(size: 22))
+                            .foregroundColor(.primary)
+                    }
+                    Button(action: { /* TODO: share */ }) {
+                        Image(systemName: "paperplane.fill")
+                            .font(.system(size: 22))
+                            .foregroundColor(.primary)
+                    }
+                }
+                .padding(.trailing, 24)
+                .padding(.bottom, 80)
+            }
+        }
         .onAppear {
             loadReviewData()
         }
@@ -173,7 +199,7 @@ struct SongReviewCard: View {
     private var reviewView: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Your Review")
+                Text("My Review")
                     .font(.headline)
                     .foregroundColor(.black)
                 Spacer()
