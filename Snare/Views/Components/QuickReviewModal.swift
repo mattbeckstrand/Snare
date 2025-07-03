@@ -134,21 +134,9 @@ struct QuickReviewModal: View {
     private var songPreview: some View {
         HStack(spacing: 12) {
             // Album art
-            CachedAsyncImage(urlString: song.albumArtUrl) { image in
-                image
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-            } placeholder: {
-                Rectangle()
-                    .fill(Color(.systemGray5))
-                    .overlay(
-                        Image(systemName: "music.note")
-                            .font(.system(size: 16))
-                            .foregroundColor(.gray)
-                    )
-            }
-            .frame(width: 50, height: 50)
-            .cornerRadius(8)
+            MusicArtworkView(song: song)
+                .frame(width: 50, height: 50)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
             
             // Song info
             VStack(alignment: .leading, spacing: 2) {
@@ -388,9 +376,7 @@ struct QuickAlbumReviewModal: View {
         HStack(spacing: 12) {
             // Album art
             CachedAsyncImage(urlString: album.artworkUrl) { image in
-                image
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
+                image.resizable().aspectRatio(contentMode: .fill)
             } placeholder: {
                 Rectangle()
                     .fill(Color(.systemGray5))

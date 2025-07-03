@@ -11,29 +11,20 @@ struct ShareDiscoverySheet: View {
     
     var body: some View {
         NavigationView {
-            VStack(spacing: 24) {
+            VStack(spacing: 28) {
                 // Song info
                 HStack(spacing: 16) {
-                    if !song.albumArtUrl.isEmpty {
-                        MusicArtworkView(song: song)
-                        .frame(width: 60, height: 60)
-                        .cornerRadius(8)
-                    } else {
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(Color(.systemGray5))
-                            .frame(width: 60, height: 60)
-                            .overlay(
-                                Image(systemName: "music.note")
-                                    .foregroundColor(.gray)
-                            )
-                    }
+                    MusicArtworkView(song: song)
+                        .frame(width: 80, height: 80)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .shadow(radius: 4)
                     
                     VStack(alignment: .leading, spacing: 4) {
                         Text(song.title)
-                            .font(.headline)
+                            .font(.system(size: 18, weight: .semibold, design: .rounded))
                             .lineLimit(2)
                         Text(song.artist)
-                            .font(.subheadline)
+                            .font(.system(size: 15, weight: .medium, design: .rounded))
                             .foregroundColor(.secondary)
                             .lineLimit(1)
                     }
@@ -118,14 +109,14 @@ struct ShareDiscoverySheet: View {
                             Image(systemName: "paperplane.fill")
                                 .font(.system(size: 16))
                         }
-                        Text(isSharing ? "Sharing..." : "Share Discovery")
-                            .font(.system(size: 16, weight: .semibold))
+                        Text(isSharing ? "Sharing…" : "Share")
+                            .font(.system(size: 16, weight: .semibold, design: .rounded))
                     }
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)
-                    .background(Color.blue)
-                    .cornerRadius(12)
+                    .background(Color.black)
+                    .cornerRadius(14)
                 }
                 .disabled(isSharing)
                 .padding(.horizontal)
@@ -135,8 +126,10 @@ struct ShareDiscoverySheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Cancel") {
-                        dismiss()
+                    Button(action: { dismiss() }) {
+                        Text("Cancel")
+                            .font(.system(size: 16, weight: .semibold, design: .rounded))
+                            .foregroundColor(.black)
                     }
                 }
             }
@@ -183,7 +176,7 @@ struct ShareTypeButton: View {
             VStack(spacing: 8) {
                 Image(systemName: icon)
                     .font(.system(size: 24))
-                    .foregroundColor(isSelected ? .white : .blue)
+                    .foregroundColor(isSelected ? .white : .primary)
                 
                 Text(title)
                     .font(.system(size: 14, weight: .semibold))
@@ -196,11 +189,11 @@ struct ShareTypeButton: View {
             }
             .frame(height: 80)
             .frame(maxWidth: .infinity)
-            .background(isSelected ? Color.blue : Color(.systemGray6))
+            .background(isSelected ? Color.black : Color(.systemGray6))
             .cornerRadius(12)
             .overlay(
                 RoundedRectangle(cornerRadius: 12)
-                    .stroke(isSelected ? Color.blue : Color.clear, lineWidth: 2)
+                    .stroke(isSelected ? Color.black : Color.clear, lineWidth: 2)
             )
         }
         .buttonStyle(PlainButtonStyle())

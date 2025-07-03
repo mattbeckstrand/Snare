@@ -89,6 +89,16 @@ struct ReviewReelView: View {
                 Text(albumName)
                     .font(.subheadline).foregroundColor(.gray)
             }
+            // Rating stars
+            if let rating = review?.rating, rating > 0 {
+                HStack(spacing: 2) {
+                    ForEach(0..<5) { idx in
+                        Image(systemName: idx < rating ? "star.fill" : "star")
+                            .foregroundColor(.yellow)
+                    }
+                }
+                .padding(.top, 4)
+            }
         }
         .frame(maxWidth: .infinity)
     }

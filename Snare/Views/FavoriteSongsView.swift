@@ -20,20 +20,9 @@ struct FavoriteSongsView: View {
                     ForEach(favoriteSongs, id: \.id) { song in
                         Button(action: { onSelect(song) }) {
                             VStack(spacing: 8) {
-                                if !song.albumArtUrl.isEmpty {
-                                    CachedAsyncImage(urlString: song.albumArtUrl) { image in
-                                        image.resizable().aspectRatio(contentMode: .fill)
-                                    } placeholder: {
-                                        Color(.systemGray5)
-                                            .overlay(
-                                                Image(systemName: "music.note")
-                                                    .font(.largeTitle)
-                                                    .foregroundColor(.gray)
-                                            )
-                                    }
+                                MusicArtworkView(song: song)
                                     .frame(width: 110, height: 110)
-                                    .cornerRadius(12)
-                                }
+                                    .clipShape(RoundedRectangle(cornerRadius: 12))
                                 
                                 VStack(spacing: 4) {
                                     Text(song.title)
