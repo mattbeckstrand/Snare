@@ -112,7 +112,8 @@ struct ProfileView: View {
                 }
                 .refreshable {
                     Task {
-                        print("🔄 User pulled to refresh profile")
+                        print("🔄 User pulled to refresh profile – initiating sync then reload")
+                        await SyncManager.shared.quickSync()
                         // Force refresh all data
                         await viewModel.forceRefreshAll()
                         await loadAllRatings()
@@ -129,6 +130,12 @@ struct ProfileView: View {
                 await viewModel.fetchFavorites()
                 await viewModel.fetchFollowerInfo()
                 await loadAllRatings()
+                // Perform a lightweight sync when the Profile tab appears so
+                // the user always sees up-to-date data. The SyncManager's
+                // internal 5-minute guard prevents excessive refreshes.
+                if SyncManager.shared.needsSync {
+                    await SyncManager.shared.quickSync()
+                }
             }
         }
         .sheet(item: $activeSheet) { sheet in

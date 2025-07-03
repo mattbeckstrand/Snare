@@ -41,6 +41,13 @@ struct DiscoverView: View {
             .navigationBarHidden(true)
         }
         .navigationViewStyle(StackNavigationViewStyle())
+        .onAppear {
+            Task {
+                if SyncManager.shared.needsSync {
+                    await SyncManager.shared.quickSync()
+                }
+            }
+        }
         .sheet(item: $selectedSongForPreview) { song in
             SongPreviewModal(
                 song: song,

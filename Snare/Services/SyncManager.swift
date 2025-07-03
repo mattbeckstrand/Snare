@@ -202,28 +202,13 @@ class SyncManager: ObservableObject {
             loadingStateManager.stopLoading("quick_sync")
         }
         
-        // Only sync last 10 items from each platform
-        do {
-            if let _ = try? await SpotifyAuthService.shared.getTokens() {
-                let recentPlays = try await spotifyService.getRecentlyPlayed(limit: 10)
-                for song in recentPlays.prefix(5) { // Only top 5
-                    try? await musicService.storeSong(song)
-                }
-            }
-        } catch {
-            print("⚡ [SyncManager] Quick Spotify sync failed: \(error.localizedDescription)")
-        }
-        
-        do {
-            if await AppleMusicAuthService.shared.isAuthorized() {
-                let recentPlays = try await appleMusicService.getRecentlyPlayed(limit: 10)
-                for song in recentPlays.prefix(5) { // Only top 5
-                    try? await musicService.storeSong(song)
-                }
-            }
-        } catch {
-            print("⚡ [SyncManager] Quick Apple Music sync failed: \(error.localizedDescription)")
-        }
+        // Run sequentially to avoid the concurrency lock in ListeningHistoryService which
+        // otherwise causes one platform to bail out if the other is already syncing.
+
+        let appleMusicCount = await ListeningHistoryService.shared.syncAppleMusicHistory()
+        let spotifyCount = await ListeningHistoryService.shared.syncSpotifyHistory()
+
+        print("⚡ [SyncManager] QuickSync inserted \(spotifyCount) Spotify plays, \(appleMusicCount) Apple Music plays")
         
         print("⚡ [SyncManager] Quick sync completed")
     }
