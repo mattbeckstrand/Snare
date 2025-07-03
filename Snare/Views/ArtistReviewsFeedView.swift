@@ -146,6 +146,7 @@ struct ArtistReviewCard: View {
     @State private var rating: Int = 0
     @State private var isLoading = true
     @State private var saveTask: Task<Void, Never>?
+    @State private var artworkUrl: String = ""
     
     var body: some View {
         GeometryReader { geometry in
@@ -155,16 +156,30 @@ struct ArtistReviewCard: View {
                 VStack(spacing: 24) {
                     Spacer()
                     
-                    // Artist placeholder
-                    RoundedRectangle(cornerRadius: 16)
-                        .fill(Color.gray.opacity(0.1))
-                        .overlay(
-                            Image(systemName: "person.2.fill")
-                                .font(.system(size: 60))
-                                .foregroundColor(.gray)
-                        )
+                    // Artist artwork or placeholder
+                    if artworkUrl.isEmpty {
+                        RoundedRectangle(cornerRadius: 16)
+                            .fill(Color.gray.opacity(0.1))
+                            .overlay(
+                                Image(systemName: "person.2.fill")
+                                    .font(.system(size: 60))
+                                    .foregroundColor(.gray)
+                            )
+                            .frame(width: 280, height: 280)
+                            .shadow(color: .black.opacity(0.1), radius: 10)
+                    } else {
+                        CachedAsyncImage(urlString: artworkUrl) { image in
+                            image
+                                .resizable()
+                                .aspectRatio(contentMode: .fill)
+                        } placeholder: {
+                            RoundedRectangle(cornerRadius: 16)
+                                .fill(Color.gray.opacity(0.1))
+                        }
                         .frame(width: 280, height: 280)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
                         .shadow(color: .black.opacity(0.1), radius: 10)
+                    }
                     
                     // Artist name
                     Text(artist)
@@ -189,6 +204,7 @@ struct ArtistReviewCard: View {
         }
         .onAppear {
             loadReviewData()
+            loadArtwork()
         }
     }
     
@@ -277,6 +293,15 @@ struct ArtistReviewCard: View {
                 } catch {
                     // Error handled by ReviewManager
                 }
+            }
+        }
+    }
+    
+    private func loadArtwork() {
+        Task {
+            let url = await ArtistArtworkService.shared.getArtworkUrl(for: artist)
+            await MainActor.run {
+                self.artworkUrl = url
             }
         }
     }

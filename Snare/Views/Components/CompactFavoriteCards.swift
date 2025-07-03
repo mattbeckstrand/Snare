@@ -185,18 +185,35 @@ struct CompactFavoriteArtistCard: View {
     @Binding var rating: Int
     let onTap: () -> Void
     let onDelete: () -> Void
+    @State private var artworkUrl: String = ""
     
     var body: some View {
         Button(action: onTap) {
             ZStack {
-                // Artist placeholder - Instagram style square
-                Rectangle()
-                    .fill(Color.gray.opacity(0.1))
-                    .overlay(
-                        Image(systemName: "person.2.fill")
-                            .font(.system(size: 20))
-                            .foregroundColor(.gray)
-                    )
+                // Artist artwork or placeholder - Instagram style square
+                if !artworkUrl.isEmpty {
+                    CachedAsyncImage(urlString: artworkUrl) { image in
+                        image
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                    } placeholder: {
+                        Rectangle()
+                            .fill(Color.gray.opacity(0.1))
+                            .overlay(
+                                Image(systemName: "person.2.fill")
+                                    .font(.system(size: 20))
+                                    .foregroundColor(.gray)
+                            )
+                    }
+                } else {
+                    Rectangle()
+                        .fill(Color.gray.opacity(0.1))
+                        .overlay(
+                            Image(systemName: "person.2.fill")
+                                .font(.system(size: 20))
+                                .foregroundColor(.gray)
+                        )
+                }
                 
                 // Gradient overlay for text readability
                 LinearGradient(
@@ -249,6 +266,11 @@ struct CompactFavoriteArtistCard: View {
         .contextMenu {
             Button(role: .destructive, action: onDelete) {
                 Label("Remove from Favorites", systemImage: "heart.slash")
+            }
+        }
+        .onAppear {
+            Task {
+                artworkUrl = await ArtistArtworkService.shared.getArtworkUrl(for: artistName)
             }
         }
     }
