@@ -87,6 +87,19 @@ class DiscoverViewModel: ObservableObject {
         isLoading = false
     }
     
+    func refreshContentForced() async {
+        // Wait for any current refresh to complete to avoid race conditions
+        while isLoading {
+            try? await Task.sleep(nanoseconds: 100_000_000) // 0.1 second
+        }
+        
+        // Use Task.detached to prevent cancellation from SwiftUI's refreshable context
+        // This ensures network requests complete even if user stops the swipe gesture
+        await Task.detached { @MainActor in
+            await self.refreshContent()
+        }.value
+    }
+    
     func selectGenre(_ genre: String?) {
         selectedGenre = genre
         Task {
@@ -154,7 +167,13 @@ class DiscoverViewModel: ObservableObject {
             return popularSongs
         } catch {
             print("Failed to fetch popular songs: \(error)")
-            return []
+            // Don't return empty array on cancellation errors, return existing data
+            if let urlError = error as? URLError, urlError.code == .cancelled {
+                print("Popular songs request was cancelled, returning existing data")
+                return self.popularSongs.map { $0 }
+            } else {
+                return []
+            }
         }
     }
     
@@ -191,7 +210,12 @@ class DiscoverViewModel: ObservableObject {
             }
         } catch {
             print("Failed to fetch recently played: \(error)")
-            recentlyPlayed = []
+            // Don't clear data on cancellation errors, keep existing data
+            if let urlError = error as? URLError, urlError.code == .cancelled {
+                print("Request was cancelled, keeping existing data")
+            } else {
+                recentlyPlayed = []
+            }
         }
     }
     
@@ -201,8 +225,12 @@ class DiscoverViewModel: ObservableObject {
             followingActivity = try await supabaseService.fetchFollowingListeningActivity()
         } catch {
             print("Failed to fetch following activity: \(error)")
-            // Don't set error for activity failure, just use empty array
-            followingActivity = []
+            // Don't clear data on cancellation errors, keep existing data
+            if let urlError = error as? URLError, urlError.code == .cancelled {
+                print("Following activity request was cancelled, keeping existing data")
+            } else {
+                followingActivity = []
+            }
         }
     }
     

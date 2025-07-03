@@ -35,7 +35,7 @@ struct DiscoverView: View {
                     scrollOffset = value
                 }
                 .refreshable {
-                    await viewModel.refreshContent()
+                    await viewModel.refreshContentForced()
                 }
             }
             .navigationBarHidden(true)
