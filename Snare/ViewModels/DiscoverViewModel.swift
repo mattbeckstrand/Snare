@@ -123,7 +123,7 @@ class DiscoverViewModel: ObservableObject {
             }
             
             // Get unique song IDs
-            let songIds = Array(Set(favoritesWithReviews.compactMap { UUID(uuidString: $0.item_id) }))
+            let songIds = Array(Set(favoritesWithReviews.compactMap { UUID(uuidString: $0.itemId) }))
             
             // Fetch the actual songs
             let songs = try await supabaseService.client.database
@@ -140,9 +140,9 @@ class DiscoverViewModel: ObservableObject {
             var songData: [UUID: (song: Song, reviewCount: Int, userIds: Set<String>)] = [:]
             
             for favorite in favoritesWithReviews {
-                if let songId = UUID(uuidString: favorite.item_id),
+                if let songId = UUID(uuidString: favorite.itemId),
                    let song = songLookup[songId] {
-                    let userId = favorite.user_id
+                    let userId = favorite.userId
                     
                     if var existing = songData[songId] {
                         existing.reviewCount += 1
