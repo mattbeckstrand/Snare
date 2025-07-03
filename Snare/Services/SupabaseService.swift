@@ -759,52 +759,96 @@ class SupabaseService {
     // MARK: - Popular Songs (Daily)
     
     /// Fetch songs with the most plays today
-    func fetchMostListenedSongsToday(limit: Int = 10) async throws -> [Song] {
+    func fetchMostListenedSongsToday(limit: Int = 10) async throws -> [SongCount] {
         print("🔍 [SupabaseService] Fetching most listened songs today")
         
-        let today = Calendar.current.startOfDay(for: Date())
+        // Calendar day start in UTC to avoid timezone skew
+        var utcCalendar = Calendar(identifier: .gregorian)
+        utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let startOfDayUTC = utcCalendar.startOfDay(for: Date())
         
         let response: [ListeningHistory] = try await client.database
             .from("listening_history")
-            .select("*, song:songs(*)")
-            .gte("timestamp", value: today)
+            .select()
+            .gte("imported_at", value: startOfDayUTC)
             .execute()
             .value
         
-        // Aggregate by song and count plays
-        var songPlayCounts: [UUID: (song: Song, playCount: Int)] = [:]
+        print("📊 [SupabaseService] Listening rows since UTC midnight (\(startOfDayUTC)) : \(response.count)")
         
+        // Aggregate play counts by song_id (String)
+        var songPlayCounts: [String: Int] = [:]
         for entry in response {
-            guard let song = entry.song else { continue }
-            let songId = song.id
-            
-            if let existing = songPlayCounts[songId] {
-                songPlayCounts[songId] = (song: existing.song, playCount: existing.playCount + 1)
-            } else {
-                songPlayCounts[songId] = (song: song, playCount: 1)
-            }
+            let songId = entry.songId.uuidString
+            songPlayCounts[songId, default: 0] += 1
         }
         
-        // Sort by play count and return top songs
-        let sortedSongs = songPlayCounts.values
-            .sorted { $0.playCount > $1.playCount }
-            .map { $0.song }
+        print("📈 [SupabaseService] Play counts today:")
+        for (id, count) in songPlayCounts.sorted(by: { $0.value > $1.value }) {
+            print("   → \(id): \(count) plays")
+        }
         
-        print("✅ [SupabaseService] Found \(sortedSongs.count) songs with plays today")
-        return Array(sortedSongs.prefix(limit))
+        // Get top song IDs sorted by play count desc
+        let topSongIds = songPlayCounts.sorted { $0.value > $1.value }
+            .prefix(limit)
+            .map { $0.key }
+        
+        print("🎯 [SupabaseService] Top \(limit) song IDs: \(topSongIds)")
+        
+        guard !topSongIds.isEmpty else {
+            print("✅ [SupabaseService] No listening data found for today")
+            return []
+        }
+        
+        // Fetch song records for those IDs
+        let songs: [Song] = try await client.database
+            .from("songs")
+            .select()
+            .in("id", values: topSongIds)
+            .execute()
+            .value
+        
+        print("🎵 [SupabaseService] Retrieved \(songs.count) Song records for top IDs")
+        
+        // Build lookup and sort songs to preserve order by play count
+        var playCountLookup: [String: Int] = [:]
+        for (id, count) in songPlayCounts {
+            playCountLookup[id] = count
+        }
+        let sortedSongs = songs.sorted { first, second in
+            let firstCount = playCountLookup[first.id.uuidString] ?? 0
+            let secondCount = playCountLookup[second.id.uuidString] ?? 0
+            return firstCount > secondCount
+        }
+        
+        print("✅ [SupabaseService] Sorted Song titles by plays today:")
+        for song in sortedSongs {
+            let count = playCountLookup[song.id.uuidString] ?? 0
+            print("   • \(song.title) – \(count) plays")
+        }
+        
+        print("✅ [SupabaseService] Found \(sortedSongs.count) songs with plays today (UTC) (sorted)")
+        
+        let songCounts = sortedSongs.map { song in
+            SongCount(song: song, count: playCountLookup[song.id.uuidString] ?? 0)
+        }
+        return songCounts
     }
     
     /// Fetch songs with the most reviews today
-    func fetchMostReviewedSongsToday(limit: Int = 10) async throws -> [Song] {
+    func fetchMostReviewedSongsToday(limit: Int = 10) async throws -> [SongCount] {
         print("🔍 [SupabaseService] Fetching most reviewed songs today")
         
-        let today = Calendar.current.startOfDay(for: Date())
+        // Calendar day start in UTC for reviews
+        var utcCalendarReview = Calendar(identifier: .gregorian)
+        utcCalendarReview.timeZone = TimeZone(secondsFromGMT: 0)!
+        let startOfDayUTCReview = utcCalendarReview.startOfDay(for: Date())
         
         let response: [UserFavorite] = try await client.database
             .from("user_favorites")
             .select()
             .eq("item_type", value: "song")
-            .gte("created_at", value: today)
+            .gte("created_at", value: startOfDayUTCReview)
             .execute()
             .value
         
@@ -843,8 +887,25 @@ class SupabaseService {
             .execute()
             .value
         
-        print("✅ [SupabaseService] Found \(songs.count) songs with reviews today")
-        return songs
+        // Preserve the review-count ordering
+        // Build a lookup of song ID -> review count (using the earlier aggregation)
+        var reviewCountLookup: [String: Int] = [:]
+        for (songId, tuple) in songReviewCounts {
+            reviewCountLookup[songId] = tuple.reviewCount
+        }
+
+        let sortedSongs = songs.sorted { first, second in
+            let firstCount = reviewCountLookup[first.id.uuidString] ?? 0
+            let secondCount = reviewCountLookup[second.id.uuidString] ?? 0
+            return firstCount > secondCount
+        }
+
+        print("✅ [SupabaseService] Found \(sortedSongs.count) songs with reviews today (sorted)")
+        
+        let songCounts = sortedSongs.map { song in
+            SongCount(song: song, count: reviewCountLookup[song.id.uuidString] ?? 0)
+        }
+        return songCounts
     }
     
     /// Fetch the most liked review of today
@@ -1113,4 +1174,77 @@ extension Date {
         let formatter = ISO8601DateFormatter()
         return formatter.string(from: self)
     }
+}
+
+// MARK: - Song Stats
+public struct SongStats {
+    let reviewCount: Int
+    let listenCount: Int
+    let shareCount: Int
+    let averageRating: Double
+    let ratingDistribution: [Int: Int] // [rating: count]
+}
+
+extension SupabaseService {
+    // MARK: - Song Stats API
+    func fetchSongStats(songId: UUID) async throws -> SongStats {
+        print("🔍 [SupabaseService] Fetching stats for song: \(songId)")
+        
+        // Fetch reviews/ratings from user_favorites
+        let reviews: [UserFavorite] = try await client.database
+            .from("user_favorites")
+            .select()
+            .eq("item_type", value: "song")
+            .eq("item_id", value: songId.uuidString)
+            .execute()
+            .value
+        
+        // Calculate review stats
+        let reviewCount = reviews.count
+        var ratingSum = 0
+        var ratingCount = 0
+        var ratingDistribution: [Int: Int] = [:]
+        
+        for review in reviews {
+            if let rating = review.rating {
+                ratingSum += rating
+                ratingCount += 1
+                ratingDistribution[rating, default: 0] += 1
+            }
+        }
+        
+        let averageRating = ratingCount > 0 ? Double(ratingSum) / Double(ratingCount) : 0.0
+        
+        // Limit listening history to today (UTC) to match daily dashboards
+        var utcCalendarStats = Calendar(identifier: .gregorian)
+        utcCalendarStats.timeZone = TimeZone(secondsFromGMT: 0)!
+        let startOfDayUTCStats = utcCalendarStats.startOfDay(for: Date())
+
+        let history: [ListeningHistory] = try await client.database
+            .from("listening_history")
+            .select()
+            .eq("song_id", value: songId.uuidString)
+            .gte("imported_at", value: startOfDayUTCStats)
+            .execute()
+            .value
+        
+        // Calculate listen and share counts
+        let listenCount = history.filter { $0.shareType == .routine }.count
+        let shareCount = history.filter { $0.isPromoted }.count
+        
+        print("✅ [SupabaseService] Stats fetched - Reviews: \(reviewCount), Listens: \(listenCount), Shares: \(shareCount)")
+        
+        return SongStats(
+            reviewCount: reviewCount,
+            listenCount: listenCount,
+            shareCount: shareCount,
+            averageRating: averageRating,
+            ratingDistribution: ratingDistribution
+        )
+    }
+}
+
+public struct SongCount {
+    let song: Song
+    let count: Int
 }

@@ -79,6 +79,7 @@ class DiscoverViewModel: ObservableObject {
         // Prevent multiple simultaneous refreshes
         guard !isLoading else { return }
         
+        print("🔄 [DiscoverViewModel] Pull-to-refresh triggered – refreshing content…")
         isLoading = true
         error = nil
         
@@ -91,6 +92,8 @@ class DiscoverViewModel: ObservableObject {
         trendingAlbums = []
         
         isLoading = false
+        
+        print("✅ [DiscoverViewModel] Refresh complete")
     }
     
 
@@ -141,28 +144,33 @@ class DiscoverViewModel: ObservableObject {
         do {
             // Fetch sequentially to avoid too many concurrent requests
             
-            // Fetch most listened songs today
-            let listenedSongs = try await supabaseService.fetchMostListenedSongsToday(limit: 10)
+            // Fetch most listened songs today (with counts)
+            let listenedSongCounts = try await supabaseService.fetchMostListenedSongsToday(limit: 10)
             
-            // Fetch most reviewed songs today
-            let reviewedSongs = try await supabaseService.fetchMostReviewedSongsToday(limit: 10)
+            // Fetch most reviewed songs today (with counts)
+            let reviewedSongCounts = try await supabaseService.fetchMostReviewedSongsToday(limit: 10)
+
+            let listenedSongs = listenedSongCounts.map { $0.song }
+            let reviewedSongs = reviewedSongCounts.map { $0.song }
             
             // Fetch friends who listened to these songs today (24 hours)
             let allSongIds = Array(Set(listenedSongs.map { $0.id } + reviewedSongs.map { $0.id }))
             let friendsWhoListened = try await supabaseService.fetchFriendsWhoListenedToSongs(allSongIds, timeWindow: 24)
             
             // Create enhanced daily popular songs
-            let listenedSongsDaily = listenedSongs.map { song in
+            let listenedSongsDaily = listenedSongCounts.map { pair in
                 PopularSongDaily(
-                    song: song,
-                    friendsWhoListened: friendsWhoListened[song.id] ?? []
+                    song: pair.song,
+                    friendsWhoListened: friendsWhoListened[pair.song.id] ?? [],
+                    metricCount: pair.count
                 )
             }
             
-            let reviewedSongsDaily = reviewedSongs.map { song in
+            let reviewedSongsDaily = reviewedSongCounts.map { pair in
                 PopularSongDaily(
-                    song: song,
-                    friendsWhoListened: friendsWhoListened[song.id] ?? []
+                    song: pair.song,
+                    friendsWhoListened: friendsWhoListened[pair.song.id] ?? [],
+                    metricCount: pair.count
                 )
             }
             
@@ -173,6 +181,11 @@ class DiscoverViewModel: ObservableObject {
                 self.mostListenedToday = listenedSongsDaily
                 self.mostReviewedToday = reviewedSongsDaily
                 self.mostLikedReviewToday = likedReview
+
+                print("🔢 [DiscoverVM] Most Listened order after assignment:")
+                for (index, item) in self.mostListenedToday.enumerated() {
+                    print("   \(index + 1). \(item.song.title)")
+                }
             }
             
             print("✅ [DiscoverViewModel] Fetched daily popular content - Listened: \(listenedSongsDaily.count), Reviewed: \(reviewedSongsDaily.count), Liked Review: \(likedReview != nil)")
@@ -366,6 +379,7 @@ struct PopularSongDaily: Identifiable {
     let id = UUID()
     let song: Song
     let friendsWhoListened: [Profile] // Friends who listened to this song today
+    let metricCount: Int
 }
 
  

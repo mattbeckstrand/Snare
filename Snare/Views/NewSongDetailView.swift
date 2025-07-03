@@ -1,38 +1,21 @@
 import SwiftUI
+import Supabase
 
 struct NewSongDetailView: View {
     let song: Song
     @State private var userRating: Int = 0
+    @State private var artistImageURL: String = ""
+    @State private var stats: SongStats?
+    @State private var isLoadingStats = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                // 1. Hero Image
-                MusicArtworkView(song: song)
-                    .aspectRatio(contentMode: .fit)
-                    .clipped()
+                // 1. Hero Header
+                HeroHeaderView(song: song)
 
-                // 2. Header Info
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(song.title)
-                        .font(.largeTitle)
-                        .fontWeight(.bold)
-
-                    HStack {
-                        Text(song.artist)
-                            .font(.headline)
-                        Text("•")
-                        Text(song.album)
-                            .font(.headline)
-                    }
-
-                    if let releaseDate = song.releaseDate {
-                        Text("Released: \(releaseDate, formatter: itemFormatter)")
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                    }
-                }
-                .padding(.horizontal)
+                // 2. Metadata + album art row (slightly overlaps header)
+                InfoRow(song: song)
 
                 // 3. Action Buttons (Trailer/Preview)
                 HStack(spacing: 16) {
@@ -66,7 +49,7 @@ struct NewSongDetailView: View {
                         .font(.title2)
                         .fontWeight(.bold)
                     
-                    RatingsView() // Using hardcoded data for now
+                    RatingsView(stats: stats)
                     
                     Divider()
                     
@@ -89,32 +72,65 @@ struct NewSongDetailView: View {
                 
                 // 6. Stats Boxes
                 HStack(spacing: 16) {
-                    StatBox(value: "374k", label: "Members")
-                    StatBox(value: "160k", label: "Reviews")
-                    StatBox(value: "74k", label: "Lists")
+                    StatBox(value: stats != nil ? formatCount(stats!.listenCount) : "—", label: "Listens")
+                    StatBox(value: stats != nil ? formatCount(stats!.reviewCount) : "—", label: "Reviews")
+                    StatBox(value: stats != nil ? formatCount(stats!.shareCount) : "—", label: "Shares")
                 }
                 .padding(.horizontal)
 
 
                 // 7. Related News
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Related News")
-                        .font(.title2)
-                        .fontWeight(.bold)
+                // VStack(alignment: .leading, spacing: 8) {
+                //     Text("Related News")
+                //         .font(.title2)
+                //         .fontWeight(.bold)
                     
-                    Text("Placeholder for related news articles.")
-                        .font(.body)
-                        .foregroundColor(.secondary)
+                //     Text("Placeholder for related news articles.")
+                //         .font(.body)
+                //         .foregroundColor(.secondary)
 
-                }
-                .padding(.horizontal)
+                // }
+                // .padding(.horizontal)
             }
         }
         .navigationTitle(song.title)
         .navigationBarTitleDisplayMode(.inline)
         .ignoresSafeArea(edges: .top)
+        .onAppear {
+            loadStats()
+        }
     }
     
+    private func loadStats() {
+        guard !isLoadingStats else { return }
+        isLoadingStats = true
+        
+        Task {
+            do {
+                let songStats = try await SupabaseService.shared.fetchSongStats(songId: song.id)
+                await MainActor.run {
+                    self.stats = songStats
+                    self.isLoadingStats = false
+                }
+            } catch {
+                print("Error loading song stats: \(error)")
+                await MainActor.run {
+                    self.isLoadingStats = false
+                }
+            }
+        }
+    }
+
+    private func formatCount(_ count: Int) -> String {
+        if count >= 1_000_000 {
+            return String(format: "%.1fM", Double(count) / 1_000_000)
+        } else if count >= 1_000 {
+            return String(format: "%.1fK", Double(count) / 1_000)
+        } else {
+            return "\(count)"
+        }
+    }
+
     private func formatDuration(_ duration: Double) -> String {
         let totalSeconds = Int(duration / 1000)
         let minutes = totalSeconds / 60
@@ -124,29 +140,37 @@ struct NewSongDetailView: View {
 }
 
 struct RatingsView: View {
-    // Hardcoded data for preview, representing distribution for 5 stars
-    let ratingsDistribution: [Double] = [0.1, 0.15, 0.25, 0.4, 0.9]
-    let averageRating: Double = 3.8
-    let totalRatings: Int = 12345
+    let stats: SongStats?
+    
+    private var averageRating: Double {
+        stats?.averageRating ?? 0
+    }
+    private var totalRatings: Int {
+        stats?.reviewCount ?? 0
+    }
+    private var ratingsPercentages: [Double] {
+        guard let stats = stats, totalRatings > 0 else { return Array(repeating: 0, count: 5) }
+        return (1...5).map { rating in
+            Double(stats.ratingDistribution[rating] ?? 0) / Double(totalRatings)
+        }
+    }
     
     var body: some View {
         HStack(spacing: 20) {
             VStack(alignment: .leading) {
                 Text(String(format: "%.1f", averageRating))
                     .font(.system(size: 44, weight: .bold, design: .rounded))
-                
                 Text("out of 5")
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
             
-            // Bar chart
             HStack(alignment: .bottom, spacing: 6) {
                 ForEach(0..<5) { index in
                     VStack(spacing: 4) {
                         Rectangle()
                             .fill(Color.accentColor.opacity(0.6))
-                            .frame(height: ratingsDistribution[index] * 60)
+                            .frame(height: ratingsPercentages[index] * 60)
                             .cornerRadius(4)
                         Image(systemName: "\(index + 1).star.fill")
                             .font(.caption2)
@@ -155,9 +179,9 @@ struct RatingsView: View {
                 }
             }
             .frame(height: 80)
-
+            
             VStack(alignment: .leading) {
-                 Text("\(totalRatings) ratings")
+                Text("\(formatCount(totalRatings)) ratings")
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
@@ -165,6 +189,16 @@ struct RatingsView: View {
         .padding()
         .background(Color(.systemGray6))
         .cornerRadius(12)
+    }
+    
+    private func formatCount(_ count: Int) -> String {
+        if count >= 1_000_000 {
+            return String(format: "%.1fM", Double(count) / 1_000_000)
+        } else if count >= 1_000 {
+            return String(format: "%.1fK", Double(count) / 1_000)
+        } else {
+            return "\(count)"
+        }
     }
 }
 
@@ -192,6 +226,80 @@ struct StatBox: View {
         .padding()
         .background(Color(.systemGray6))
         .cornerRadius(12)
+    }
+}
+
+// MARK: - Hero Header
+struct HeroHeaderView: View {
+    let song: Song
+    @State private var artistImageURL: String = ""
+    
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            // Artist image or fallback to album artwork
+            Group {
+                if !artistImageURL.isEmpty {
+                    CachedAsyncImage(urlString: artistImageURL) { image in
+                        image.resizable().aspectRatio(contentMode: .fill)
+                    } placeholder: {
+                        MusicArtworkView(song: song)
+                    }
+                } else {
+                    MusicArtworkView(song: song)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 300)
+            .clipped()
+            .overlay(
+                LinearGradient(
+                    gradient: Gradient(colors: [.clear, Color(.systemBackground)]),
+                    startPoint: .center,
+                    endPoint: .bottom
+                )
+            )
+            
+            // Nothing in bottom overlay now – album art handled below header
+        }
+        .frame(height: 300)
+        .onAppear {
+            // Fetch the artist artwork once when header appears
+            Task {
+                let url = await ArtistArtworkService.shared.getArtworkUrl(for: song.artist)
+                await MainActor.run { self.artistImageURL = url }
+            }
+        }
+    }
+}
+
+// MARK: - Info Row (metadata + album art)
+private struct InfoRow: View {
+    let song: Song
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(song.title)
+                    .font(.title).bold()
+                Text(song.artist)
+                    .font(.title3)
+                    .foregroundColor(.secondary)
+                Text(song.album)
+                    .font(.headline)
+                    .foregroundColor(.secondary)
+                if let date = song.releaseDate {
+                    Text(date, formatter: itemFormatter)
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                }
+            }
+            Spacer()
+            MusicArtworkView(song: song)
+                .frame(width: 170, height: 170)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .shadow(radius: 6)
+                .offset(y: -20)
+        }
+        .padding(.horizontal)
     }
 }
 

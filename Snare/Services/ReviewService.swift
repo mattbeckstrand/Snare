@@ -41,6 +41,7 @@ class ReviewService {
             user_id: userId.uuidString,
             item_type: "song",
             item_id: song.id.uuidString,
+            song_id: song.id.uuidString,
             display_order: 0,
             created_at: Date().iso8601String,
             item_metadata: metadataJson,
@@ -78,6 +79,7 @@ class ReviewService {
             user_id: userId.uuidString,
             item_type: "song",
             item_id: song.id.uuidString,
+            song_id: song.id.uuidString,
             display_order: 0,
             created_at: Date().iso8601String,
             item_metadata: metadataJson,
@@ -115,6 +117,7 @@ class ReviewService {
             user_id: userId.uuidString,
             item_type: "song",
             item_id: song.id.uuidString,
+            song_id: song.id.uuidString,
             display_order: 0,
             created_at: Date().iso8601String,
             item_metadata: metadataJson,
@@ -483,6 +486,7 @@ public struct UserFavoriteInsert: Encodable {
     let user_id: String
     let item_type: String
     let item_id: String
+    var song_id: String? = nil
     let display_order: Int
     let created_at: String
     let item_metadata: String?

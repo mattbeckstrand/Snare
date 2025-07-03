@@ -150,6 +150,18 @@ struct AlbumArtworkCard: View {
                     FriendAvatarsView(friends: popularSong.friendsWhoListened)
                         .padding(.bottom, 6)
                         .padding(.trailing, 6)
+                    
+                    // Metric count badge (e.g., listens or reviews)
+                    if popularSong.metricCount > 0 {
+                        Text("\(popularSong.metricCount)")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(4)
+                            .background(Color.black.opacity(0.7))
+                            .clipShape(Circle())
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .padding(6)
+                    }
                 }
                 
                 // Song info

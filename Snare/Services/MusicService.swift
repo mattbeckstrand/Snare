@@ -313,6 +313,7 @@ class MusicService {
             user_id: userId.uuidString, 
             item_type: "song", 
             item_id: song.id.uuidString, 
+            song_id: song.id.uuidString, 
             display_order: 0, 
             created_at: Date().iso8601String, 
             item_metadata: metadataJson, 
