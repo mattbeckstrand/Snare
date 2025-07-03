@@ -7,6 +7,8 @@ import UIKit
 
 @MainActor
 class DiscoverViewModel: ObservableObject {
+    static let shared = DiscoverViewModel()
+    
     @Published var recommendations: [Song] = []
     @Published var recentlyPlayed: [Song] = []
     @Published var trendingAlbums: [Album] = []
@@ -26,11 +28,20 @@ class DiscoverViewModel: ObservableObject {
     @Published var popularAlbums: [PopularAlbum] = []
     @Published var isLoadingPopular = false
     
+    // New: Daily popular data
+    @Published var mostListenedToday: [Song] = []
+    @Published var mostReviewedToday: [Song] = []
+    @Published var mostLikedReviewToday: MostLikedReview? = nil
+    @Published var isLoadingDaily = false
+    
     private var currentUserID: UUID?
     private let appleMusicService = AppleMusicService.shared
     private let supabaseService = SupabaseService.shared
     private let listeningHistoryService = ListeningHistoryService.shared
     private let relationshipService = RelationshipService.shared
+    
+    // Track if initial data has been loaded
+    private var hasLoadedInitialData = false
     
     let genres = ["All", "Pop", "Rock", "Hip-Hop", "Electronic", "R&B", "Country", "Jazz", "Classical", "Indie", "Metal"]
     
@@ -39,13 +50,16 @@ class DiscoverViewModel: ObservableObject {
         case people = "People"
     }
     
-    init() {
-        Task {
-            await loadCurrentUser()
-            // Add a small delay before initial refresh to avoid immediate multiple requests
-            try? await Task.sleep(nanoseconds: 1_000_000_000) // 1 second delay
-            await refreshContent()
-        }
+    private init() {
+        print("🎯 DiscoverViewModel.shared initialized")
+    }
+    
+    func loadInitialDataIfNeeded() async {
+        guard !hasLoadedInitialData else { return }
+        
+        await loadCurrentUser()
+        await refreshContent()
+        hasLoadedInitialData = true
     }
     
     func loadCurrentUser() async {
@@ -68,37 +82,18 @@ class DiscoverViewModel: ObservableObject {
         isLoading = true
         error = nil
         
-        do {
-            // Run requests sequentially with small delays to avoid cancellation issues
-            await fetchRecentlyPlayed()
-            try? await Task.sleep(nanoseconds: 500_000_000) // 0.5 second delay
-            
-            await fetchFollowingActivity()
-            try? await Task.sleep(nanoseconds: 500_000_000) // 0.5 second delay
-            
-            await fetchPopularContent()
-            
-            // Mock trending albums for demo
-            trendingAlbums = []
-        } catch {
-            print("Error during refresh: \(error)")
-        }
+        // Run requests sequentially to avoid overwhelming the database
+        await fetchRecentlyPlayed()
+        await fetchFollowingActivity()
+        await fetchPopularContent()
+        
+        // Mock trending albums for demo
+        trendingAlbums = []
         
         isLoading = false
     }
     
-    func refreshContentForced() async {
-        // Wait for any current refresh to complete to avoid race conditions
-        while isLoading {
-            try? await Task.sleep(nanoseconds: 100_000_000) // 0.1 second
-        }
-        
-        // Use Task.detached to prevent cancellation from SwiftUI's refreshable context
-        // This ensures network requests complete even if user stops the swipe gesture
-        await Task.detached { @MainActor in
-            await self.refreshContent()
-        }.value
-    }
+
     
     func selectGenre(_ genre: String?) {
         selectedGenre = genre
@@ -111,6 +106,12 @@ class DiscoverViewModel: ObservableObject {
     // New: Fetch popular content
     @MainActor
     private func fetchPopularContent() async {
+        // Fetch weekly popular first, then daily popular (sequential to avoid too many concurrent requests)
+        await fetchWeeklyPopular()
+        await fetchDailyPopular()
+    }
+    
+    private func fetchWeeklyPopular() async {
         // Prevent multiple simultaneous popular content fetches
         guard !isLoadingPopular else { return }
         
@@ -131,50 +132,67 @@ class DiscoverViewModel: ObservableObject {
         isLoadingPopular = false
     }
     
+    private func fetchDailyPopular() async {
+        // Prevent multiple simultaneous daily content fetches
+        guard !isLoadingDaily else { return }
+        
+        isLoadingDaily = true
+        
+        do {
+            // Fetch sequentially to avoid too many concurrent requests
+            
+            // Fetch most listened songs today
+            let listenedSongs = try await supabaseService.fetchMostListenedSongsToday(limit: 10)
+            
+            // Fetch most reviewed songs today
+            let reviewedSongs = try await supabaseService.fetchMostReviewedSongsToday(limit: 10)
+            
+            // Fetch most liked review today
+            let likedReview = try await supabaseService.fetchMostLikedReviewToday()
+            
+            await MainActor.run {
+                self.mostListenedToday = listenedSongs
+                self.mostReviewedToday = reviewedSongs
+                self.mostLikedReviewToday = likedReview
+            }
+            
+            print("✅ [DiscoverViewModel] Fetched daily popular content - Listened: \(listenedSongs.count), Reviewed: \(reviewedSongs.count), Liked Review: \(likedReview != nil)")
+            
+        } catch {
+            print("⚠️ [DiscoverViewModel] Failed to fetch daily popular content: \(error)")
+            // Handle cancellation specifically
+            if let urlError = error as? URLError, urlError.code == .cancelled {
+                print("Daily popular request was cancelled, keeping existing data")
+            }
+            // On error, keep existing data rather than clearing it
+        }
+        
+        isLoadingDaily = false
+    }
+    
     private func fetchPopularSongs() async throws -> [PopularSong] {
-        // For now, use recently played songs as popular until we have more review data
-        // This avoids the complex multi-query approach that was causing cancellation issues
-        guard let currentUserID = currentUserID else {
+        // Use already fetched recently played data to avoid another database call
+        guard !recentlyPlayed.isEmpty else {
             return []
         }
         
-        do {
-            // Get user's recently played songs as a simple approach
-            let history = try await supabaseService.fetchListeningHistory(userId: currentUserID, limit: 12)
-            
-            var seenSongs: Set<UUID> = []
-            var popularSongs: [PopularSong] = []
-            
-            for entry in history {
-                if let song = entry.song, !seenSongs.contains(song.id) {
-                    seenSongs.insert(song.id)
-                    
-                    let popularSong = PopularSong(
-                        song: song,
-                        listenCount: Int.random(in: 10...100), // Mock data for now
-                        uniqueListeners: Int.random(in: 5...50),
-                        averageRating: Double.random(in: 3.5...5.0),
-                        reviewCount: Int.random(in: 1...10)
-                    )
-                    popularSongs.append(popularSong)
-                    
-                    if popularSongs.count >= 12 {
-                        break
-                    }
-                }
-            }
-            
-            return popularSongs
-        } catch {
-            print("Failed to fetch popular songs: \(error)")
-            // Don't return empty array on cancellation errors, return existing data
-            if let urlError = error as? URLError, urlError.code == .cancelled {
-                print("Popular songs request was cancelled, returning existing data")
-                return self.popularSongs.map { $0 }
-            } else {
-                return []
-            }
+        var popularSongs: [PopularSong] = []
+        
+        // Use the first 12 recently played songs as popular songs
+        let songsToUse = Array(recentlyPlayed.prefix(12))
+        
+        for song in songsToUse {
+            let popularSong = PopularSong(
+                song: song,
+                listenCount: Int.random(in: 10...100), // Mock data for now
+                uniqueListeners: Int.random(in: 5...50),
+                averageRating: Double.random(in: 3.5...5.0),
+                reviewCount: Int.random(in: 1...10)
+            )
+            popularSongs.append(popularSong)
         }
+        
+        return popularSongs
     }
     
 
