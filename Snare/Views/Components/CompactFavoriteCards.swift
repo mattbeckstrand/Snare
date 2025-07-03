@@ -11,30 +11,9 @@ struct CompactFavoriteSongCard: View {
     var body: some View {
         Button(action: onTap) {
             ZStack {
-                // Album art or placeholder - Instagram style square image
-                if !song.albumArtUrl.isEmpty {
-                    CachedAsyncImage(urlString: song.albumArtUrl) { image in
-                        image
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                    } placeholder: {
-                        Rectangle()
-                            .fill(Color.gray.opacity(0.1))
-                            .overlay(
-                                Image(systemName: "music.note")
-                                    .font(.system(size: 20))
-                                    .foregroundColor(.gray)
-                            )
-                    }
-                } else {
-                    Rectangle()
-                        .fill(Color.gray.opacity(0.1))
-                        .overlay(
-                            Image(systemName: "music.note")
-                                .font(.system(size: 20))
-                                .foregroundColor(.gray)
-                        )
-                }
+                // Unified artwork loader with fallback (works even if URL is empty)
+                MusicArtworkView(song: song)
+                    .aspectRatio(contentMode: .fill)
                 
                 // Gradient overlay for text readability
                 LinearGradient(

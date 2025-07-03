@@ -139,51 +139,14 @@ struct HomeView: View {
             ReviewReelView(feedItem: item)
                 .environmentObject(authViewModel)
         }
-        .sheet(isPresented: $showMyActivitySheet) {
-            MyActivitySheet(includeMyActivity: $includeMyActivity)
-        }
         // Sheet to show a user's recent 25 plays when their avatar is tapped
         .sheet(item: $followingMusicVM.selectedUser) { profile in
-            NavigationView {
-                VStack(spacing: 0) {
-                    // Header – avatar & name
-                    VStack(spacing: 12) {
-                        ProfileAvatar.large(avatarUrl: profile.avatar_url)
-                        Text(profile.display_name ?? profile.username ?? "User")
-                            .font(.system(size: 20, weight: .semibold, design: .rounded))
-                            .foregroundColor(.primary)
-                        Text("Recently Played")
-                            .font(.system(size: 15, weight: .medium, design: .rounded))
-                            .foregroundColor(.secondary)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 24)
-
-                    Divider()
-
-                    // Song list
-                    ScrollView {
-                        LazyVStack(spacing: 16, pinnedViews: []) {
-                            ForEach(followingMusicVM.userHistory) { entry in
-                                if let song = entry.song {
-                                    SongRow(song: song, timestamp: entry.timestamp, source: nil)
-                                        .padding(.horizontal, 20)
-                                }
-                            }
-                        }
-                        .padding(.vertical, 24)
-                    }
-                }
-                .background(Color(.systemBackground))
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .navigationBarTrailing) {
-                        Button("Done") {
-                            followingMusicVM.selectedUser = nil
-                        }
-                    }
-                }
-            }
+            RecentPlaysSheet(profile: profile, followingMusicVM: followingMusicVM)
+                .environmentObject(authViewModel)
+        }
+        // My activity include/exclude sheet
+        .sheet(isPresented: $showMyActivitySheet) {
+            MyActivitySheet(includeMyActivity: $includeMyActivity)
         }
     }
     

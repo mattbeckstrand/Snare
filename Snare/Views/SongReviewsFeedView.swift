@@ -182,21 +182,11 @@ struct SongReviewCard: View {
     var body: some View {
         VStack(spacing: 20) {
             if !isReviewFieldFocused {
-                CachedAsyncImage(urlString: song.albumArtUrl) { image in
-                    image.resizable().aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    RoundedRectangle(cornerRadius: 16)
-                        .fill(Color.gray.opacity(0.1))
-                        .overlay(
-                            Image(systemName: "music.note")
-                                .font(.system(size: 60))
-                                .foregroundColor(.gray)
-                        )
-                }
-                .frame(width: 280, height: 280)
-                .cornerRadius(16)
-                .shadow(color: .black.opacity(0.1), radius: 10)
-                .transition(.opacity)
+                MusicArtworkView(song: song)
+                    .frame(width: 280, height: 280)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .shadow(color: .black.opacity(0.1), radius: 10)
+                    .transition(.opacity)
 
                 VStack(spacing: 4) {
                     Text(song.title)
