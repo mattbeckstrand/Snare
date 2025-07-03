@@ -738,7 +738,7 @@ class SupabaseService {
         
         let reviews: [UserFavorite] = try await client.database
             .from("user_favorites")
-            .select("*, user:profiles!user_id(*), song:songs!item_id(*)")
+            .select("*, user:profiles!user_id(*)")
             .in("user_id", values: userIdStrings)
             .order("created_at", ascending: false)
             .limit(50)
