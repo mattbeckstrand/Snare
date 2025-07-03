@@ -6,133 +6,40 @@ struct ArtistReviewsFeedView: View {
     @State private var scrollPosition: Int = 0
     @Environment(\.dismiss) private var dismiss
     @State private var hasScrolledToTarget = false
+    @State private var selection: Int = 0
     
     private var artists: [String] {
         return profileViewModel.favoriteArtists
     }
     
-    private var startingIndex: Int {
-        guard let startingArtist = startingArtist,
-              let index = artists.firstIndex(of: startingArtist) else {
-            return 0
-        }
-        return index
-    }
-    
     var body: some View {
         NavigationView {
-            ScrollViewReader { proxy in
-                ScrollView(.vertical, showsIndicators: false) {
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(artists.enumerated()), id: \.element) { index, artist in
-                            ArtistReviewCard(
-                                artist: artist,
-                                profileViewModel: profileViewModel,
-                                index: index,
-                                totalCount: artists.count
-                            )
-                            .frame(maxWidth: .infinity)
-                            .frame(height: UIScreen.main.bounds.height - 100)
-                            .id(index)
-                            .onAppear {
-                                scrollPosition = index
-                            }
-                        }
-                        
-                        // Add extra space at bottom for keyboard
-                        Color.clear
-                            .frame(height: 300)
-                    }
-                }
+            VerticalPager(selection: $selection,
+                          pages: artists.enumerated().map { idx, artist in
+                              ArtistReviewCard(
+                                  artist: artist,
+                                  profileViewModel: profileViewModel,
+                                  index: idx,
+                                  totalCount: artists.count
+                              )
+                          })
                 .onAppear {
-                    // Initial scroll attempt
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                        guard let startingArtist = startingArtist else { return }
-                        
-                        if let targetIndex = artists.firstIndex(of: startingArtist) {
-                            proxy.scrollTo(targetIndex, anchor: UnitPoint.top)
-                            scrollPosition = targetIndex
-                            hasScrolledToTarget = true
-                        } else if artists.count > 0 {
-                            // Retry after longer delay
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                                if let retryIndex = artists.firstIndex(of: startingArtist) {
-                                    proxy.scrollTo(retryIndex, anchor: UnitPoint.top)
-                                    scrollPosition = retryIndex
-                                    hasScrolledToTarget = true
-                                }
-                            }
-                        }
+                    if let startingArtist = startingArtist,
+                       let idx = artists.firstIndex(of: startingArtist) {
+                        selection = idx
                     }
                 }
-                .onChange(of: artists.count) { _ in
-                    // Retry scroll when artists data loads
-                    if !hasScrolledToTarget {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                            guard let startingArtist = startingArtist else { return }
-                            
-                            if let targetIndex = artists.firstIndex(of: startingArtist) {
-                                proxy.scrollTo(targetIndex, anchor: UnitPoint.top)
-                                scrollPosition = targetIndex
-                                hasScrolledToTarget = true
-                            }
-                        }
-                    }
-                }
-                .gesture(
-                    DragGesture()
-                        .onEnded { value in
-                            let threshold: CGFloat = 50
-                            let verticalMovement = value.translation.height
-                            
-                            if verticalMovement < -threshold && scrollPosition < artists.count - 1 {
-                                withAnimation(.easeInOut(duration: 0.5)) {
-                                    proxy.scrollTo(scrollPosition + 1, anchor: .top)
-                                }
-                            } else if verticalMovement > threshold && scrollPosition > 0 {
-                                withAnimation(.easeInOut(duration: 0.5)) {
-                                    proxy.scrollTo(scrollPosition - 1, anchor: .top)
-                                }
-                            }
-                        }
-                )
-                .ignoresSafeArea(.all, edges: .bottom)
-            }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Close") {
-                        dismiss()
-                    }
-                    .foregroundColor(.black)
-                }
-                
-                // Trailing Done button to exit the review feed
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") {
-                        dismiss()
-                    }
-                    .font(.headline)
-                    .foregroundColor(.blue)
-                }
-                
-                // Single Done button for keyboard
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") {
-                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                    }
-                    .font(.headline)
-                    .foregroundColor(.blue)
-                }
-            }
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarBackground(.white, for: .navigationBar)
         }
+        .navigationBarHidden(true)
         .preferredColorScheme(.light)
+        .overlay(alignment: .topTrailing) {
+            Button("Done") { dismiss() }
+                .font(.headline)
+                .foregroundColor(.blue)
+                .padding(.trailing, 12)
+                .padding(.top, 8)
+        }
     }
-    
-
 }
 
 struct ArtistReviewCard: View {
@@ -197,6 +104,7 @@ struct ArtistReviewCard: View {
                     Spacer()
                 }
                 .padding(.horizontal, 24)
+                .frame(maxHeight: .infinity)
             }
             .onTapGesture {
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)

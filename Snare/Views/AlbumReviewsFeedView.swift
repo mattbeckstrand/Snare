@@ -6,142 +6,40 @@ struct AlbumReviewsFeedView: View {
     @State private var scrollPosition: Int = 0
     @Environment(\.dismiss) private var dismiss
     @State private var hasScrolledToTarget = false
+    @State private var selection: Int = 0
     
     private var albums: [Album] {
         return profileViewModel.favoriteAlbums
     }
     
-    private var startingIndex: Int {
-        guard let startingAlbum = startingAlbum,
-              let index = albums.firstIndex(where: { $0.id == startingAlbum.id }) else {
-            return 0
-        }
-        return index
-    }
-    
     var body: some View {
         NavigationView {
-            ScrollViewReader { proxy in
-                ScrollView(.vertical, showsIndicators: false) {
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(albums.enumerated()), id: \.element.id) { index, album in
-                            AlbumReviewCard(
-                                album: album,
-                                profileViewModel: profileViewModel,
-                                index: index,
-                                totalCount: albums.count
-                            )
-                            .frame(maxWidth: .infinity, alignment: .top)
-                            .frame(height: UIScreen.main.bounds.height - 100, alignment: .top)
-                            .id(index)
-                            .onAppear {
-                                scrollPosition = index
-                            }
-                        }
-                        
-                        // Add extra space at bottom for keyboard
-                        Color.clear
-                            .frame(height: 300)
-                    }
-                }
+            VerticalPager(selection: $selection,
+                          pages: albums.enumerated().map { idx, album in
+                              AlbumReviewCard(
+                                  album: album,
+                                  profileViewModel: profileViewModel,
+                                  index: idx,
+                                  totalCount: albums.count
+                              )
+                          })
                 .onAppear {
-                    // Initial scroll attempt
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                        guard let startingAlbum = startingAlbum else { return }
-                        
-                        if let targetIndex = albums.firstIndex(where: { album in
-                            album.id == startingAlbum.id || 
-                            (album.title == startingAlbum.title && album.artist == startingAlbum.artist)
-                        }) {
-                            proxy.scrollTo(targetIndex, anchor: UnitPoint.top)
-                            scrollPosition = targetIndex
-                            hasScrolledToTarget = true
-                        } else if albums.count > 0 {
-                            // Retry after longer delay
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                                if let retryIndex = albums.firstIndex(where: { album in
-                                    album.id == startingAlbum.id || 
-                                    (album.title == startingAlbum.title && album.artist == startingAlbum.artist)
-                                }) {
-                                    proxy.scrollTo(retryIndex, anchor: UnitPoint.top)
-                                    scrollPosition = retryIndex
-                                    hasScrolledToTarget = true
-                                }
-                            }
-                        }
+                    if let startingAlbum = startingAlbum,
+                       let idx = albums.firstIndex(where: { $0.id == startingAlbum.id }) {
+                        selection = idx
                     }
                 }
-                .onChange(of: albums.count) { _ in
-                    // Retry scroll when albums data loads
-                    if !hasScrolledToTarget {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                            guard let startingAlbum = startingAlbum else { return }
-                            
-                            if let targetIndex = albums.firstIndex(where: { album in
-                                album.id == startingAlbum.id || 
-                                (album.title == startingAlbum.title && album.artist == startingAlbum.artist)
-                            }) {
-                                proxy.scrollTo(targetIndex, anchor: UnitPoint.top)
-                                scrollPosition = targetIndex
-                                hasScrolledToTarget = true
-                            }
-                        }
-                    }
-                }
-                .gesture(
-                    DragGesture()
-                        .onEnded { value in
-                            let threshold: CGFloat = 50
-                            let verticalMovement = value.translation.height
-                            
-                            if verticalMovement < -threshold && scrollPosition < albums.count - 1 {
-                                withAnimation(.easeInOut(duration: 0.5)) {
-                                    proxy.scrollTo(scrollPosition + 1, anchor: .top)
-                                }
-                            } else if verticalMovement > threshold && scrollPosition > 0 {
-                                withAnimation(.easeInOut(duration: 0.5)) {
-                                    proxy.scrollTo(scrollPosition - 1, anchor: .top)
-                                }
-                            }
-                        }
-                )
-                .ignoresSafeArea(.all, edges: .bottom)
-            }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Close") {
-                        dismiss()
-                    }
-                    .foregroundColor(.black)
-                }
-                
-                // Trailing Done button to exit the review feed
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") {
-                        dismiss()
-                    }
-                    .font(.headline)
-                    .foregroundColor(.blue)
-                }
-                
-                // Single Done button for keyboard
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") {
-                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                    }
-                    .font(.headline)
-                    .foregroundColor(.blue)
-                }
-            }
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarBackground(.white, for: .navigationBar)
         }
+        .navigationBarHidden(true)
         .preferredColorScheme(.light)
+        .overlay(alignment: .topTrailing) {
+            Button("Done") { dismiss() }
+                .font(.headline)
+                .foregroundColor(.blue)
+                .padding(.trailing, 12)
+                .padding(.top, 8)
+        }
     }
-    
-
 }
 
 struct AlbumReviewCard: View {
@@ -198,6 +96,7 @@ struct AlbumReviewCard: View {
                 }
                 .padding(.horizontal, 24)
                 .padding(.top, 48)
+                .frame(maxHeight: .infinity)
             }
             .onTapGesture {
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
