@@ -6,6 +6,7 @@ struct SongReviewsFeedView: View {
     @State private var scrollPosition: Int = 0
     @Environment(\.dismiss) private var dismiss
     @State private var hasScrolledToTarget = false
+    @State private var isEditingReview = false
     
     private var songs: [Song] {
         return profileViewModel.favoriteSongs
@@ -22,93 +23,116 @@ struct SongReviewsFeedView: View {
     var body: some View {
         NavigationView {
             ScrollViewReader { proxy in
-                if #available(iOS 17.0, *) {
-                    ScrollView(.vertical) {
-                        LazyVStack(spacing: 0) {
-                            ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
-                                SongReviewCard(
-                                    song: song,
-                                    profileViewModel: profileViewModel,
-                                    index: index,
-                                    totalCount: songs.count
-                                )
-                                .containerRelativeFrame(.vertical)
-                                .id(index)
-                                .onAppear {
-                                    scrollPosition = index
-                                }
-                            }
-                        }
-                    }
-                    .scrollTargetBehavior(.paging)
-                    .scrollIndicators(.hidden)
-                    .ignoresSafeArea(edges: .bottom)
-                } else {
-                    TabView(selection: $scrollPosition) {
-                        ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
-                            SongReviewCard(
-                                song: song,
-                                profileViewModel: profileViewModel,
-                                index: index,
-                                totalCount: songs.count
-                            )
-                            .tag(index)
-                        }
-                    }
-                    .tabViewStyle(.page(indexDisplayMode: .never))
-                }
+                scrollContent(proxy: proxy)
+                    .onAppear { scrollToTarget(using: proxy) }
             }
-            .onAppear {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                    guard let startingSong = startingSong,
-                          let targetIndex = songs.firstIndex(where: { $0.id == startingSong.id }) else {
-                        return
-                    }
-                    
-                    if #available(iOS 17, *) {
-                        // iOS 17 uses ScrollViewReader's proxy
-                        // proxy.scrollTo(targetIndex, anchor: .top) // This might not be needed if selection drives it
-                    } else {
-                        // iOS < 17 uses the selection state of the TabView
-                        scrollPosition = targetIndex
-                    }
-                }
-            }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Close") {
-                        dismiss()
-                    }
-                    .foregroundColor(.black)
-                }
-
-                // NEW: add a trailing Done button so users can exit the view easily
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") {
-                        dismiss()
-                    }
-                    .font(.headline)
-                    .foregroundColor(.blue)
-                }
-
-                // Single Done button for keyboard
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") {
-                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                    }
-                    .font(.headline)
-                    .foregroundColor(.blue)
-                }
-            }
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarBackground(.white, for: .navigationBar)
         }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            leadingToolbar
+            keyboardToolbar
+        }
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarBackground(.white, for: .navigationBar)
         .preferredColorScheme(.light)
+        // Always-visible Done button overlay
+        .safeAreaInset(edge: .top) {
+            if !isEditingReview {
+                HStack {
+                    Spacer()
+                    Button("Done") { dismiss() }
+                        .font(.headline)
+                        .foregroundColor(.blue)
+                        .padding(.trailing, 16)
+                }
+                .padding(.top, 8)
+            }
+        }
     }
     
+    // MARK: - Extracted Sub-Views
+    @ViewBuilder
+    private func scrollContent(proxy: ScrollViewProxy) -> some View {
+        if #available(iOS 17.0, *) {
+            verticalPagingList
+        } else {
+            horizontalPagingTabs
+        }
+    }
 
+    // iOS 17 vertical pager
+    private var verticalPagingList: some View {
+        ScrollView(.vertical) {
+            LazyVStack(spacing: 0) {
+                ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
+                    SongReviewCard(
+                        song: song,
+                        profileViewModel: profileViewModel,
+                        index: index,
+                        totalCount: songs.count,
+                        isEditing: $isEditingReview
+                    )
+                    .containerRelativeFrame(.vertical)
+                    .id(index)
+                    .onAppear { scrollPosition = index }
+                }
+            }
+        }
+        .scrollTargetBehavior(.paging)
+        .scrollDismissesKeyboard(.interactively)
+        .scrollIndicators(.hidden)
+        .ignoresSafeArea(edges: .bottom)
+    }
+
+    // iOS 16 and earlier horizontal pager
+    private var horizontalPagingTabs: some View {
+        TabView(selection: $scrollPosition) {
+            ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
+                SongReviewCard(
+                    song: song,
+                    profileViewModel: profileViewModel,
+                    index: index,
+                    totalCount: songs.count,
+                    isEditing: $isEditingReview
+                )
+                .tag(index)
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+    }
+
+    // MARK: - Toolbar Pieces
+    private var leadingToolbar: some ToolbarContent {
+        ToolbarItem(placement: .navigationBarLeading) {
+            Button("Close") { dismiss() }
+                .foregroundColor(.black)
+        }
+    }
+
+    private var keyboardToolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .keyboard) {
+            Spacer()
+            Button("Done") {
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            }
+            .font(.headline)
+            .foregroundColor(.blue)
+        }
+    }
+
+    // MARK: - Helpers
+    private func scrollToTarget(using proxy: ScrollViewProxy) {
+        guard !hasScrolledToTarget,
+              let start = startingSong,
+              let target = songs.firstIndex(where: { $0.id == start.id }) else { return }
+
+        if #available(iOS 17.0, *) {
+            proxy.scrollTo(target, anchor: .top)
+        } else {
+            scrollPosition = target
+        }
+        hasScrolledToTarget = true
+    }
 }
 
 struct SongReviewCard: View {
@@ -116,6 +140,7 @@ struct SongReviewCard: View {
     @ObservedObject var profileViewModel: ProfileViewModel
     let index: Int
     let totalCount: Int
+    @Binding var isEditing: Bool
     
     @StateObject private var reviewManager = ReviewManager.shared
     @State private var review: String = ""
@@ -175,6 +200,9 @@ struct SongReviewCard: View {
         .onAppear {
             loadReviewData()
         }
+        .onChange(of: isReviewFieldFocused) { focused in
+            isEditing = focused
+        }
     }
     
     private var ratingView: some View {
@@ -211,9 +239,23 @@ struct SongReviewCard: View {
     
     private var reviewView: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Your Review")
-                .font(.headline)
-                .foregroundColor(.black)
+            HStack {
+                Text("Your Review")
+                    .font(.headline)
+                    .foregroundColor(.black)
+                Spacer()
+                if isReviewFieldFocused {
+                    Button("Submit") {
+                        isReviewFieldFocused = false
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                        Task {
+                            await submitReview()
+                        }
+                    }
+                    .font(.headline)
+                    .foregroundColor(.blue)
+                }
+            }
             
             if isLoading {
                 ProgressView()
@@ -224,10 +266,7 @@ struct SongReviewCard: View {
                         .focused($isReviewFieldFocused)
                         .scrollContentBackground(.hidden)
                         .padding(.leading, -4)
-                        .onChange(of: review) { newValue in
-                            // Auto-save after 1 second of no typing
-                            saveReviewWithDelay()
-                        }
+                        .onChange(of: review) { _ in saveReviewWithDelay() }
                     
                     if review.isEmpty {
                         Text("Tap to add a review...")
@@ -276,5 +315,22 @@ struct SongReviewCard: View {
                 }
             }
         }
+    }
+    
+    // Submit immediately
+    private func submitReview() async {
+        do {
+            try await reviewManager.updateReview(for: song, review: review)
+        } catch {
+            // Error handled in manager
+        }
+    }
+    
+    init(song: Song, profileViewModel: ProfileViewModel, index: Int, totalCount: Int, isEditing: Binding<Bool>) {
+        self.song = song
+        self.profileViewModel = profileViewModel
+        self.index = index
+        self.totalCount = totalCount
+        self._isEditing = isEditing
     }
 } 
