@@ -18,6 +18,15 @@ struct HomeView: View {
     @State private var selectedFeedItem: FeedItem? = nil
     @StateObject private var followingMusicVM = FollowingMusicViewModel()
     
+    // Selection for full review view
+    private struct ReviewSelection: Identifiable {
+        let review: UserFavorite
+        let profile: Profile
+        var id: String { review.id }
+    }
+    @State private var selectedReview: ReviewSelection? = nil
+    @State private var selectedReviewItem: FeedItem? = nil
+    
     private var filteredFollowingActivity: [FeedItem] {
         let myIdString = viewModel.currentUserID?.uuidString
         let base = viewModel.displayedFollowingActivity
@@ -123,6 +132,11 @@ struct HomeView: View {
         }
         .sheet(item: $selectedFeedItem) { item in
             PostDetailSheet(feedItem: item)
+                .environmentObject(authViewModel)
+        }
+        // Full review detail view in Reels style
+        .fullScreenCover(item: $selectedReviewItem) { item in
+            ReviewReelView(feedItem: item)
                 .environmentObject(authViewModel)
         }
         .sheet(isPresented: $showMyActivitySheet) {
@@ -300,7 +314,7 @@ struct HomeView: View {
                     selectedProfileId = profile.id
                 },
                 onCardTapped: {
-                    selectedFeedItem = activity
+                    selectedReviewItem = activity
                 }
             )
             .buttonStyle(PlainButtonStyle())
