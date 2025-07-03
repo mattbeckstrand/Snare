@@ -109,7 +109,11 @@ class DiscoverViewModel: ObservableObject {
         // For now, use recently played songs as popular songs with mock data
         // In a real implementation, you'd aggregate listening history data
         do {
-            let history = try await supabaseService.fetchListeningHistory(userId: nil, limit: 20) // Fetch global activity
+            // Use current user's history for now, since we can't fetch global activity with nil
+            guard let currentUserID = currentUserID else {
+                return createMockPopularSongs()
+            }
+            let history = try await supabaseService.fetchListeningHistory(userId: currentUserID, limit: 20)
             
             var songCounts: [UUID: (song: Song, count: Int)] = [:]
             
