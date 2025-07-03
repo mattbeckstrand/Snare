@@ -488,20 +488,30 @@ class ProfileViewModel: ObservableObject {
         }
     }
     
+    /// Enhanced addFavoriteSong with duplicate prevention
     func addFavoriteSong(_ song: Song) async {
-        // Optimistic update: Add to UI immediately
-        if !favoriteSongs.contains(where: { $0.id == song.id }) {
-            favoriteSongs.insert(song, at: 0) // Insert at start so newest favorite appears first
-        }
-        
-        // Background database operation
         do {
-            try await musicService.addFavoriteSong(song)
-            // Success - no need to revert
+            // ✅ ENHANCED: Check if we already have this song or a similar one
+            let existingSongs = try await musicService.findExistingSongs(
+                title: song.title,
+                artist: song.artist
+            )
+            
+            // If we found an existing song, use that instead of the new one
+            let songToAdd: Song
+            if let existingSong = existingSongs.first {
+                print("🎵 [ProfileViewModel] Found existing song, using that instead: \(existingSong.title)")
+                songToAdd = existingSong
+            } else {
+                print("🎵 [ProfileViewModel] Adding new song: \(song.title)")
+                songToAdd = song
+            }
+            
+            try await musicService.addFavoriteSong(songToAdd)
+            await fetchFavorites()
         } catch {
-            // Revert optimistic update on failure
-            favoriteSongs.removeAll { $0.id == song.id }
             self.error = error
+            print("Error adding favorite song: \(error)")
         }
     }
     

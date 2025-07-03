@@ -50,11 +50,19 @@ final class MusicBrainzService {
         return response.recordings.map { recording in
             let releaseMBID = recording.releases?.first?.id
             let albumArtUrl = releaseMBID != nil ? "https://coverartarchive.org/release/\(releaseMBID!)/front-250" : ""
+            
+            let title = recording.title
+            let artist = recording.artistCredit?.first?.name ?? "Unknown Artist"
+            let album = recording.releases?.first?.title ?? "Unknown Album"
+            
+            let urlNamespace = UUID(uuidString: "6ba7b811-9dad-11d1-80b4-00c04fd430c8")!
+            let stableId = UUIDv5.namespaceUUID(namespace: urlNamespace, name: "musicbrainz:\(artist):\(title):\(album)")
+            
             return Song(
-                id: UUID(),
-                title: recording.title,
-                artist: recording.artistCredit?.first?.name ?? "Unknown Artist",
-                album: recording.releases?.first?.title ?? "Unknown Album",
+                id: stableId,
+                title: title,
+                artist: artist,
+                album: album,
                 albumArtUrl: albumArtUrl,
                 duration: 0, // Not available from MusicBrainz recording
                 genre: nil,
