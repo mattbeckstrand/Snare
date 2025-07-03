@@ -18,7 +18,14 @@ struct HomeView: View {
     @State private var selectedFeedItem: FeedItem? = nil
     
     private var filteredFollowingActivity: [FeedItem] {
-        return viewModel.followingActivity
+        let myIdString = viewModel.currentUserID?.uuidString
+        let base = viewModel.displayedFollowingActivity
+        if includeMyActivity { return base }
+
+        return base.filter { item in
+            guard let myIdString = myIdString else { return true }
+            return item.userId != myIdString
+        }
     }
     
     var body: some View {
@@ -239,6 +246,14 @@ struct HomeView: View {
                     LazyVStack(spacing: 16) {
                         ForEach(activities) { activity in
                             followingActivityRow(for: activity)
+                                .onAppear {
+                                    viewModel.loadMoreFollowingActivityIfNeeded(currentItem: activity)
+                                }
+                        }
+                        // Footer loader when more content exists
+                        if viewModel.displayedFollowingActivity.count < viewModel.followingActivity.count {
+                            ProgressView()
+                                .padding()
                         }
                     }
                     .padding(.horizontal, 20)
