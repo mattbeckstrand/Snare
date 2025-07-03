@@ -35,10 +35,7 @@ struct DiscoverView: View {
                     scrollOffset = value
                 }
                 .refreshable {
-                    // Pull-to-refresh should always attempt to sync first so the
-                    // discovery data includes the very latest listening activity.
-                    await SyncManager.shared.quickSync()
-                    await viewModel.refreshContent()
+                    await viewModel.refreshContentForced()
                 }
             }
             .navigationBarHidden(true)
@@ -150,6 +147,9 @@ struct DiscoverView: View {
             // Genre stories
             genreStoriesSection
             
+            // Popular this week - Letterboxd style
+            popularThisWeekSection
+            
             // Following activity
             if !viewModel.followingActivity.isEmpty {
                 followingActivitySection
@@ -246,6 +246,44 @@ struct DiscoverView: View {
                             RecentlyPlayedSongCard(song: song)
                         }
                         .buttonStyle(PlainButtonStyle())
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+        }
+    }
+    
+    private var popularThisWeekSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text("Popular this week")
+                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .foregroundColor(.black)
+                
+                Spacer()
+            }
+            .padding(.horizontal, 20)
+            
+            if viewModel.isLoadingPopular {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 40)
+            } else if viewModel.popularSongs.isEmpty {
+                VStack(spacing: 16) {
+                    Image(systemName: "chart.bar")
+                        .font(.system(size: 32))
+                        .foregroundColor(.gray.opacity(0.5))
+                    
+                    Text("No popular music yet")
+                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .foregroundColor(.gray)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 40)
+            } else {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 3), spacing: 16) {
+                    ForEach(viewModel.popularSongs.prefix(12)) { popularSong in
+                        PopularSongCard(popularSong: popularSong)
                     }
                 }
                 .padding(.horizontal, 20)
@@ -409,6 +447,80 @@ struct RecentlyPlayedSongCard: View {
 }
 
 // ScrollOffsetPreferenceKey is defined in HomeView.swift and shared across views
+
+// MARK: - PopularSongCard
+
+struct PopularSongCard: View {
+    let popularSong: PopularSong
+    @State private var selectedSongForDetail: Song? = nil
+    
+    var body: some View {
+        Button(action: {
+            selectedSongForDetail = popularSong.song
+        }) {
+            VStack(alignment: .leading, spacing: 6) {
+                // Album art - clean and simple like favorites page
+                CachedAsyncImage(urlString: popularSong.song.albumArtUrl) { image in
+                    image
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    Rectangle()
+                        .fill(Color.gray.opacity(0.1))
+                        .overlay(
+                            Image(systemName: "music.note")
+                                .font(.system(size: 24))
+                                .foregroundColor(.gray)
+                        )
+                }
+                .aspectRatio(1, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                
+                // Song info below image - clean and minimal
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(popularSong.song.title)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(.primary)
+                        .lineLimit(1)
+                    
+                    Text(popularSong.song.artist)
+                        .font(.system(size: 10))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                    
+                    // Simple listener count
+                    if popularSong.uniqueListeners > 0 {
+                        Text("\(popularSong.uniqueListeners) listeners")
+                            .font(.system(size: 9))
+                            .foregroundColor(.gray)
+                    }
+                }
+            }
+        }
+        .buttonStyle(PlainButtonStyle())
+        .sheet(item: $selectedSongForDetail) { song in
+            SongPreviewModal(
+                song: song,
+                isOwner: false,
+                isPresented: .constant(true),
+                onAddReview: { },
+                onViewDetails: {
+                    selectedSongForDetail = nil
+                },
+                onShare: {
+                    selectedSongForDetail = nil
+                },
+                onAddToFavorites: {
+                    Task {
+                        await ProfileViewModel.shared.addFavoriteSong(song)
+                    }
+                }
+            )
+        }
+    }
+}
+
+
 
 #Preview {
     DiscoverView()

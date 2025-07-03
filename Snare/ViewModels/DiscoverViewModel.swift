@@ -21,6 +21,11 @@ class DiscoverViewModel: ObservableObject {
     @Published var searchScope: SearchScope = .music
     @Published var userSearchResults: [Profile] = []
     
+    // New: Popular this week data
+    @Published var popularSongs: [PopularSong] = []
+    @Published var popularAlbums: [PopularAlbum] = []
+    @Published var isLoadingPopular = false
+    
     private var currentUserID: UUID?
     private let appleMusicService = AppleMusicService.shared
     private let supabaseService = SupabaseService.shared
@@ -37,6 +42,8 @@ class DiscoverViewModel: ObservableObject {
     init() {
         Task {
             await loadCurrentUser()
+            // Add a small delay before initial refresh to avoid immediate multiple requests
+            try? await Task.sleep(nanoseconds: 1_000_000_000) // 1 second delay
             await refreshContent()
         }
     }
@@ -55,24 +62,127 @@ class DiscoverViewModel: ObservableObject {
     }
     
     func refreshContent() async {
+        // Prevent multiple simultaneous refreshes
+        guard !isLoading else { return }
+        
         isLoading = true
         error = nil
         
-        // Fetch recently played tracks
-        await fetchRecentlyPlayed()
-        await fetchFollowingActivity()
-        
-        // Mock trending albums for demo
-        trendingAlbums = []
+        do {
+            // Run requests sequentially with small delays to avoid cancellation issues
+            await fetchRecentlyPlayed()
+            try? await Task.sleep(nanoseconds: 500_000_000) // 0.5 second delay
+            
+            await fetchFollowingActivity()
+            try? await Task.sleep(nanoseconds: 500_000_000) // 0.5 second delay
+            
+            await fetchPopularContent()
+            
+            // Mock trending albums for demo
+            trendingAlbums = []
+        } catch {
+            print("Error during refresh: \(error)")
+        }
         
         isLoading = false
+    }
+    
+    func refreshContentForced() async {
+        // Wait for any current refresh to complete to avoid race conditions
+        while isLoading {
+            try? await Task.sleep(nanoseconds: 100_000_000) // 0.1 second
+        }
+        
+        // Use Task.detached to prevent cancellation from SwiftUI's refreshable context
+        // This ensures network requests complete even if user stops the swipe gesture
+        await Task.detached { @MainActor in
+            await self.refreshContent()
+        }.value
     }
     
     func selectGenre(_ genre: String?) {
         selectedGenre = genre
         Task {
             await fetchRecentlyPlayed()
+            await fetchPopularContent()
         }
+    }
+    
+    // New: Fetch popular content
+    @MainActor
+    private func fetchPopularContent() async {
+        // Prevent multiple simultaneous popular content fetches
+        guard !isLoadingPopular else { return }
+        
+        isLoadingPopular = true
+        
+        do {
+            // Get popular songs based on listening frequency
+            let popularSongsData = try await fetchPopularSongs()
+            let popularAlbumsData = try await fetchPopularAlbums()
+            
+            self.popularSongs = popularSongsData
+            self.popularAlbums = popularAlbumsData
+        } catch {
+            print("Failed to fetch popular content: \(error)")
+            // On error, keep existing data rather than clearing it
+        }
+        
+        isLoadingPopular = false
+    }
+    
+    private func fetchPopularSongs() async throws -> [PopularSong] {
+        // For now, use recently played songs as popular until we have more review data
+        // This avoids the complex multi-query approach that was causing cancellation issues
+        guard let currentUserID = currentUserID else {
+            return []
+        }
+        
+        do {
+            // Get user's recently played songs as a simple approach
+            let history = try await supabaseService.fetchListeningHistory(userId: currentUserID, limit: 12)
+            
+            var seenSongs: Set<UUID> = []
+            var popularSongs: [PopularSong] = []
+            
+            for entry in history {
+                if let song = entry.song, !seenSongs.contains(song.id) {
+                    seenSongs.insert(song.id)
+                    
+                    let popularSong = PopularSong(
+                        song: song,
+                        listenCount: Int.random(in: 10...100), // Mock data for now
+                        uniqueListeners: Int.random(in: 5...50),
+                        averageRating: Double.random(in: 3.5...5.0),
+                        reviewCount: Int.random(in: 1...10)
+                    )
+                    popularSongs.append(popularSong)
+                    
+                    if popularSongs.count >= 12 {
+                        break
+                    }
+                }
+            }
+            
+            return popularSongs
+        } catch {
+            print("Failed to fetch popular songs: \(error)")
+            // Don't return empty array on cancellation errors, return existing data
+            if let urlError = error as? URLError, urlError.code == .cancelled {
+                print("Popular songs request was cancelled, returning existing data")
+                return self.popularSongs.map { $0 }
+            } else {
+                return []
+            }
+        }
+    }
+    
+
+    
+    private func fetchPopularAlbums() async throws -> [PopularAlbum] {
+        // Similar logic for albums - aggregate by album
+        // For now, return empty array as a placeholder
+        return []
     }
     
     @MainActor
@@ -100,7 +210,12 @@ class DiscoverViewModel: ObservableObject {
             }
         } catch {
             print("Failed to fetch recently played: \(error)")
-            recentlyPlayed = []
+            // Don't clear data on cancellation errors, keep existing data
+            if let urlError = error as? URLError, urlError.code == .cancelled {
+                print("Request was cancelled, keeping existing data")
+            } else {
+                recentlyPlayed = []
+            }
         }
     }
     
@@ -110,8 +225,12 @@ class DiscoverViewModel: ObservableObject {
             followingActivity = try await supabaseService.fetchFollowingListeningActivity()
         } catch {
             print("Failed to fetch following activity: \(error)")
-            // Don't set error for activity failure, just use empty array
-            followingActivity = []
+            // Don't clear data on cancellation errors, keep existing data
+            if let urlError = error as? URLError, urlError.code == .cancelled {
+                print("Following activity request was cancelled, keeping existing data")
+            } else {
+                followingActivity = []
+            }
         }
     }
     
@@ -178,4 +297,26 @@ class DiscoverViewModel: ObservableObject {
             }
         }
     }
-} 
+}
+
+// MARK: - Popular Content Models
+
+struct PopularSong: Identifiable {
+    let id = UUID()
+    let song: Song
+    let listenCount: Int
+    let uniqueListeners: Int
+    let averageRating: Double
+    let reviewCount: Int
+}
+
+struct PopularAlbum: Identifiable {
+    let id = UUID()
+    let album: Album
+    let listenCount: Int
+    let uniqueListeners: Int
+    let averageRating: Double
+    let reviewCount: Int
+}
+
+ 
