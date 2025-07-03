@@ -25,43 +25,33 @@ struct ReviewReelView: View {
     private var songTitle: String { song?.title ?? review?.title ?? "Unknown" }
     private var artistName: String { song?.artist ?? review?.artist ?? "Unknown" }
     private var albumName: String { song?.album ?? review?.album ?? "" }
-    private var artworkURL: String { song?.albumArtUrl ?? "" }
+    private var artworkURL: String {
+        if let art = song?.albumArtUrl, !art.isEmpty { return art }
+        // Fallback to metadata
+        if let meta = review?.itemMetadata,
+           let data = meta.data(using: .utf8),
+           let dict = try? JSONDecoder().decode([String:String].self, from: data),
+           let url = dict["albumArtUrl"], !url.isEmpty {
+            return url
+        }
+        return ""
+    }
     private var reviewText: String { review?.review ?? "" }
     
     var body: some View {
-        ZStack(alignment: .bottomTrailing) {
-            ScrollView {
-                VStack(spacing: 24) {
-                    artworkSection
-                    metaSection
-                    reviewSection
-                }
-                .padding(.horizontal, 24)
-                .padding(.top, 24)
+        ZStack(alignment: .topLeading) {
+            // Main content layer
+            contentLayer
+            // Exit button
+            Button(action: { dismiss() }) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundColor(.primary)
+                    .frame(width: 32, height: 32)
+                    .background(.ultraThinMaterial, in: Circle())
             }
-            // Global vertical icon stack in bottom-right
-            iconStack
-                .padding(.trailing, 24)
-                .padding(.bottom, 80)
-        }
-        .ignoresSafeArea(edges: .bottom)
-        .onAppear { updateFavState() }
-        .gesture(
-            DragGesture()
-                .onEnded { value in
-                    if value.translation.height > 120 {
-                        dismiss()
-                    }
-                }
-        )
-        .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Button(action: { dismiss() }) {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.title2)
-                        .foregroundColor(.secondary)
-                }
-            }
+            .padding(.leading, 8)
+            .padding(.top, 40)
         }
     }
     
@@ -99,7 +89,7 @@ struct ReviewReelView: View {
     private var reviewSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let profile = profile {
-                HStack(alignment: .center, spacing: 12) {
+                HStack(alignment: .top, spacing: 12) {
                     ProfileAvatar.small(avatarUrl: profile.avatar_url)
                     Text(reviewText)
                         .font(.body)
@@ -136,28 +126,55 @@ struct ReviewReelView: View {
                 toggleFavorite()
             } label: {
                 Image(systemName: isFavorited ? "heart.fill" : "heart")
-                    .font(.system(size: 30))
+                    .font(.system(size: 24))
                     .foregroundColor(isFavorited ? .red : .primary)
             }
             Button {
                 // comments action placeholder
             } label: {
                 Image(systemName: "bubble.right")
-                    .font(.system(size: 28))
+                    .font(.system(size: 22))
                     .foregroundColor(.primary)
             }
             Button {
                 // share action placeholder
             } label: {
                 Image(systemName: "paperplane.fill")
-                    .font(.system(size: 28))
+                    .font(.system(size: 22))
                     .foregroundColor(.primary)
             }
         }
     }
+    
+    // Extracted main layer to keep alignment
+    private var contentLayer: some View {
+        ZStack(alignment: .bottomTrailing) {
+            ScrollView {
+                VStack(spacing: 24) {
+                    artworkSection
+                    metaSection
+                    reviewSection
+                }
+                .padding(.horizontal, 24)
+                .padding(.top, 24)
+            }
+            iconStack
+                .padding(.trailing, 24)
+                .padding(.bottom, 80)
+        }
+        .ignoresSafeArea(edges: .bottom)
+        .onAppear { updateFavState() }
+        .gesture(
+            DragGesture()
+                .onEnded { value in
+                    if value.translation.height > 120 {
+                        dismiss()
+                    }
+                })
+    }
 }
 
-// Preview dummy
+// MARK: - Preview
 struct ReviewReelView_Previews: PreviewProvider {
     static var previews: some View {
         Text("Preview")
