@@ -207,6 +207,7 @@ struct UserProfileView: View {
             
             await viewModel.loadData(for: userID, currentUserID: currentUserIDString)
         }
+        .preferredColorScheme(.light)
     }
     
 
@@ -957,69 +958,126 @@ struct UserProfileSheetManager: View {
 struct FriendSongReviewsFeedView: View {
     @ObservedObject var viewModel: UserProfileViewModel
     let startingSong: Song?
+    
     @State private var scrollPosition: Int = 0
     @Environment(\.dismiss) private var dismiss
-    @State private var hasScrolledToTarget = false
-    
-    private var songs: [Song] {
-        return viewModel.favoriteSongs.compactMap { $0.toSong() }
-    }
-    
-    private var startingIndex: Int {
-        guard let startingSong = startingSong,
-              let index = songs.firstIndex(where: { $0.id == startingSong.id }) else {
-            return 0
-        }
-        return index
+
+    private var favoriteSongs: [UserFavorite] {
+        return viewModel.favoriteSongs
     }
     
     var body: some View {
         NavigationView {
-            ScrollViewReader { proxy in
-                ScrollView(.vertical, showsIndicators: false) {
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
-                            FriendSongReviewCard(
-                                song: song,
-                                favorite: viewModel.favoriteSongs.first { $0.toSong()?.id == song.id },
-                                index: index,
-                                totalCount: songs.count
-                            )
-                            .frame(maxWidth: .infinity)
-                            .frame(height: UIScreen.main.bounds.height - 100)
-                            .id(index)
-                            .onAppear {
-                                scrollPosition = index
+            Group {
+                // Modern, robust scrolling view that adapts to the iOS version.
+                if #available(iOS 17.0, *) {
+                    ScrollView(.vertical) {
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(favoriteSongs.enumerated()), id: \.element.id) { index, favorite in
+                                FriendSongReviewCard(favorite: favorite)
+                                    .containerRelativeFrame(.vertical)
+                                    .id(index)
                             }
                         }
-                        
-                        Color.clear.frame(height: 100)
                     }
-                }
-                .onAppear {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                        if let targetIndex = songs.firstIndex(where: { $0.id == startingSong?.id }) {
-                            proxy.scrollTo(targetIndex, anchor: UnitPoint.top)
-                            scrollPosition = targetIndex
-                            hasScrolledToTarget = true
+                    .scrollTargetBehavior(.paging)
+                    .scrollIndicators(.hidden)
+                    .ignoresSafeArea(edges: .bottom)
+                } else {
+                    // Fallback for older iOS: A TabView in a page style is a very reliable pager.
+                    TabView(selection: $scrollPosition) {
+                        ForEach(Array(favoriteSongs.enumerated()), id: \.element.id) { index, favorite in
+                            FriendSongReviewCard(favorite: favorite)
+                                .tag(index)
                         }
                     }
+                    .tabViewStyle(.page(indexDisplayMode: .never))
                 }
-                .ignoresSafeArea(.all, edges: .bottom)
+            }
+            .onAppear {
+                // Set the initial page based on the song the user tapped on.
+                if let song = startingSong, let index = favoriteSongs.firstIndex(where: { $0.toSong()?.id == song.id }) {
+                    scrollPosition = index
+                }
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Close") {
-                        dismiss()
-                    }
-                    .foregroundColor(.black)
+                    Button("Close") { dismiss() }
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Done") { dismiss() }
                 }
             }
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarBackground(.white, for: .navigationBar)
         }
         .preferredColorScheme(.light)
+    }
+}
+
+struct FriendSongReviewCard: View {
+    let favorite: UserFavorite
+    
+    var body: some View {
+        VStack(spacing: 20) {
+            if let song = favorite.toSong() {
+                // Album artwork with fixed top padding.
+                CachedAsyncImage(urlString: song.albumArtUrl) { image in
+                    image.resizable().aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    RoundedRectangle(cornerRadius: 16)
+                        .fill(Color.gray.opacity(0.1))
+                        .overlay(Image(systemName: "music.note").font(.system(size: 60)).foregroundColor(.gray))
+                }
+                .frame(width: 280, height: 280)
+                .cornerRadius(16)
+                .shadow(color: .black.opacity(0.1), radius: 10)
+
+                // Song info with line limits to prevent layout shifts.
+                VStack(spacing: 4) {
+                    Text(song.title)
+                        .font(.title2).fontWeight(.bold).foregroundColor(.black)
+                        .multilineTextAlignment(.center).lineLimit(2)
+                    Text(song.artist)
+                        .font(.headline).foregroundColor(.gray).lineLimit(1)
+                    Text(song.album)
+                        .font(.subheadline).foregroundColor(.gray.opacity(0.8)).lineLimit(1)
+                }
+            }
+            
+            // Display the user's rating, if available.
+            if let rating = favorite.rating, rating > 0 {
+                VStack(spacing: 8) {
+                    Text("Their Rating")
+                        .font(.headline).foregroundColor(.black)
+                    HStack(spacing: 8) {
+                        ForEach(1...5, id: \.self) { starIndex in
+                            Image(systemName: starIndex <= rating ? "star.fill" : "star")
+                                .font(.system(size: 24))
+                                .foregroundColor(starIndex <= rating ? .yellow : .gray.opacity(0.3))
+                        }
+                    }
+                }
+            }
+
+            // Display the user's review, if available.
+            if let review = favorite.review, !review.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Their Review")
+                        .font(.headline).foregroundColor(.black)
+                    ScrollView {
+                        Text(review)
+                            .font(.body)
+                            .foregroundColor(.black.opacity(0.8))
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
+            
+            Spacer(minLength: 20)
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 48)
     }
 }
 
@@ -1110,95 +1168,6 @@ struct FriendArtistReviewsFeedView: View {
 }
 
 // MARK: - Friend Review Cards (Read-Only)
-
-struct FriendSongReviewCard: View {
-    let song: Song
-    let favorite: UserFavorite?
-    let index: Int
-    let totalCount: Int
-    
-    var body: some View {
-        GeometryReader { geometry in
-            ZStack {
-                Color.white
-                
-                VStack(spacing: 24) {
-                    Spacer()
-                    
-                    // Album artwork
-                    CachedAsyncImage(urlString: song.albumArtUrl) { image in
-                        image.resizable().aspectRatio(contentMode: .fill)
-                    } placeholder: {
-                        RoundedRectangle(cornerRadius: 16)
-                            .fill(Color.gray.opacity(0.1))
-                            .overlay(
-                                Image(systemName: "music.note")
-                                    .font(.system(size: 60))
-                                    .foregroundColor(.gray)
-                            )
-                    }
-                    .frame(width: 280, height: 280)
-                    .cornerRadius(16)
-                    .shadow(color: .black.opacity(0.1), radius: 10)
-                    
-                    // Song info
-                    VStack(spacing: 8) {
-                        Text(song.title)
-                            .font(.title2)
-                            .fontWeight(.bold)
-                            .foregroundColor(.black)
-                            .multilineTextAlignment(.center)
-                        Text(song.artist)
-                            .font(.headline)
-                            .foregroundColor(.gray)
-                        Text(song.album)
-                            .font(.subheadline)
-                            .foregroundColor(.gray.opacity(0.8))
-                    }
-                    
-                    // Rating (read-only)
-                    VStack(spacing: 8) {
-                        Text("Rating")
-                            .font(.headline)
-                            .foregroundColor(.black)
-                        
-                        HStack(spacing: 8) {
-                            ForEach(1...5, id: \.self) { index in
-                                Image(systemName: index <= (favorite?.rating ?? 0) ? "star.fill" : "star")
-                                    .font(.system(size: 24))
-                                    .foregroundColor(index <= (favorite?.rating ?? 0) ? .yellow : .gray)
-                            }
-                        }
-                    }
-                    
-                    // Review (read-only)
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Review")
-                            .font(.headline)
-                            .foregroundColor(.black)
-                        
-                        if let review = favorite?.review, !review.isEmpty {
-                            Text(review)
-                                .font(.body)
-                                .foregroundColor(.black)
-                                .multilineTextAlignment(.leading)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        } else {
-                            Text("No review written")
-                                .font(.body)
-                                .foregroundColor(.gray.opacity(0.7))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    
-                    Spacer()
-                }
-                .padding(.horizontal, 24)
-            }
-        }
-    }
-}
 
 struct FriendAlbumReviewCard: View {
     let album: Album
