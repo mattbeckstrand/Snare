@@ -11,7 +11,7 @@ struct PopularThisWeekSection: View {
             // Most Reviews Today Section
             mostReviewedSection
             
-            // Most Liked Review Today Section
+            // Review Spotlights
             mostLikedReviewSection
         }
     }
@@ -84,11 +84,11 @@ struct PopularThisWeekSection: View {
         }
     }
     
-    // MARK: - Most Liked Review Today
+    // MARK: - Review Spotlights
     private var mostLikedReviewSection: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text("Most Liked Review Today")
+                Text("Review Spotlights")
                     .font(.system(size: 20, weight: .bold, design: .rounded))
                     .foregroundColor(.black)
                 
@@ -96,7 +96,7 @@ struct PopularThisWeekSection: View {
                 
                 Button("See All") {
                     // TODO: Navigate to full list
-                    print("See All Most Liked Reviews tapped")
+                    print("See All Review Spotlights tapped")
                 }
                 .font(.system(size: 14, weight: .medium))
                 .foregroundColor(.blue)
@@ -111,7 +111,7 @@ struct PopularThisWeekSection: View {
                 MostLikedReviewCard(mostLikedReview: mostLikedReview)
                     .padding(.horizontal, 20)
             } else {
-                Text("No liked reviews today yet")
+                Text("No review spotlights today yet")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundColor(.gray)
                     .padding(.horizontal, 20)
@@ -120,11 +120,11 @@ struct PopularThisWeekSection: View {
     }
     
     // MARK: - Horizontal Song Scroll
-    private func horizontalSongScroll(songs: [Song]) -> some View {
+    private func horizontalSongScroll(songs: [PopularSongDaily]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 16) {
-                ForEach(songs.prefix(10)) { song in
-                    AlbumArtworkCard(song: song)
+                ForEach(songs.prefix(10)) { popularSong in
+                    AlbumArtworkCard(popularSong: popularSong)
                 }
             }
             .padding(.horizontal, 20)
@@ -135,27 +135,34 @@ struct PopularThisWeekSection: View {
 
 // MARK: - Album Artwork Card
 struct AlbumArtworkCard: View {
-    let song: Song
+    let popularSong: PopularSongDaily
     @State private var selectedSong: Song? = nil
     
     var body: some View {
         Button(action: {
-            selectedSong = song
+            selectedSong = popularSong.song
         }) {
             VStack(alignment: .leading, spacing: 8) {
-                // Album artwork
-                MusicArtworkView(song: song)
-                    .frame(width: 120, height: 120)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                // Album artwork with friend avatars overlay
+                ZStack(alignment: .bottomTrailing) {
+                    MusicArtworkView(song: popularSong.song)
+                        .frame(width: 120, height: 120)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                    
+                    // Friend avatars overlay
+                    FriendAvatarsView(friends: popularSong.friendsWhoListened)
+                        .padding(.bottom, 6)
+                        .padding(.trailing, 6)
+                }
                 
                 // Song info
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(song.title)
+                    Text(popularSong.song.title)
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(.primary)
                         .lineLimit(1)
                     
-                    Text(song.artist)
+                    Text(popularSong.song.artist)
                         .font(.system(size: 11))
                         .foregroundColor(.secondary)
                         .lineLimit(1)

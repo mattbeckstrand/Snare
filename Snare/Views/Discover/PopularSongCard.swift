@@ -9,10 +9,17 @@ struct PopularSongCard: View {
             selectedSongForDetail = popularSong.song
         }) {
             VStack(alignment: .leading, spacing: 6) {
-                // Album art - clean and simple like favorites page
-                MusicArtworkView(song: popularSong.song)
-                .aspectRatio(1, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                // Album art with friend avatars overlay
+                ZStack(alignment: .bottomTrailing) {
+                    MusicArtworkView(song: popularSong.song)
+                        .aspectRatio(1, contentMode: .fit)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    
+                    // Friend avatars overlay
+                    FriendAvatarsView(friends: popularSong.friendsWhoListened)
+                        .padding(.bottom, 4)
+                        .padding(.trailing, 4)
+                }
                 
                 // Song info below image - clean and minimal
                 VStack(alignment: .leading, spacing: 2) {

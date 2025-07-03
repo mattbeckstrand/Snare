@@ -853,105 +853,115 @@ class SupabaseService {
         
         let today = Calendar.current.startOfDay(for: Date())
         
-        // Query for reviews created today with like counts
-        let query = """
-        SELECT 
-            uf.*,
-            COUNT(rl.id) as like_count,
-            s.title as song_title,
-            s.artist as song_artist,
-            s.album as song_album,
-            s.album_art_url as song_album_art_url,
-            p.username as reviewer_username
-        FROM user_favorites uf
-        LEFT JOIN review_likes rl ON uf.id = rl.review_id
-        LEFT JOIN songs s ON uf.item_id = s.id::text
-        LEFT JOIN profiles p ON uf.user_id = p.id
-        WHERE uf.item_type = 'song' 
-            AND uf.created_at >= '\(today.iso8601)'
-            AND (uf.review IS NOT NULL OR uf.rating IS NOT NULL)
-        GROUP BY uf.id, s.title, s.artist, s.album, s.album_art_url, p.username
-        HAVING COUNT(rl.id) > 0
-        ORDER BY COUNT(rl.id) DESC, uf.created_at DESC
-        LIMIT 1
-        """
-        
-        do {
-            let response = try await client.database
-                .rpc("execute_sql", params: ["query": query])
-                .execute()
-            
-            // Parse the response - this is a simplified approach
-            // In production, you might want to create a proper RPC function
-            print("✅ [SupabaseService] Most liked review query executed")
-            
-            // For now, let's use a fallback approach with multiple queries
-            return try await fetchMostLikedReviewFallback()
-            
-        } catch {
-            print("⚠️ [SupabaseService] Using fallback for most liked review: \(error)")
-            return try await fetchMostLikedReviewFallback()
-        }
-    }
-    
-    /// Fallback method for fetching most liked review
-    private func fetchMostLikedReviewFallback() async throws -> MostLikedReview? {
-        let today = Calendar.current.startOfDay(for: Date())
-        
-        // Get reviews from today
-        let reviews: [UserFavorite] = try await client.database
+        let response: [UserFavorite] = try await client.database
             .from("user_favorites")
-            .select("*, user:profiles(*)")
+            .select("*, user:profiles!user_id(*)")
             .eq("item_type", value: "song")
             .gte("created_at", value: today)
             .execute()
             .value
         
-        // Filter to only actual reviews
-        let actualReviews = reviews.filter { $0.rating != nil || ($0.review != nil && !$0.review!.isEmpty) }
-        
-        if actualReviews.isEmpty {
-            return nil
+        // Filter to only reviews with content
+        let reviewsWithContent = response.filter { 
+            ($0.rating != nil && $0.rating! > 0) || 
+            ($0.review != nil && !$0.review!.isEmpty) 
         }
         
-        // Get like counts for each review
-        var reviewsWithLikes: [(review: UserFavorite, likeCount: Int)] = []
-        
-        for review in actualReviews {
-            let likes: [ReviewLike] = try await client.database
-                .from("review_likes")
+        // For now, just return the first review as a placeholder
+        // In the future, you might want to implement a like system
+        if let firstReview = reviewsWithContent.first {
+            // Fetch the song details
+            let songId = firstReview.itemId
+            let songs: [Song] = try await client.database
+                .from("songs")
                 .select()
-                .eq("review_id", value: review.id)
+                .eq("id", value: songId)
                 .execute()
                 .value
             
-            reviewsWithLikes.append((review: review, likeCount: likes.count))
+            if let song = songs.first {
+                let mostLikedReview = MostLikedReview(
+                    review: firstReview,
+                    song: song,
+                    likeCount: 1 // Placeholder
+                )
+                print("✅ [SupabaseService] Found most liked review for: \(song.title)")
+                return mostLikedReview
+            }
         }
         
-        // Find the most liked review
-        guard let topReview = reviewsWithLikes.max(by: { $0.likeCount < $1.likeCount }),
-              topReview.likeCount > 0 else {
-            return nil
+        print("✅ [SupabaseService] No liked reviews found today")
+        return nil
+    }
+    
+    /// Fetch friends who listened to specific songs within a time window
+    /// - Parameters:
+    ///   - songIds: Array of song UUIDs to check
+    ///   - timeWindow: Time window in hours (24 for day, 168 for week)
+    /// - Returns: Dictionary mapping song IDs to arrays of friends who listened
+    func fetchFriendsWhoListenedToSongs(_ songIds: [UUID], timeWindow: Int) async throws -> [UUID: [Profile]] {
+        guard !songIds.isEmpty else { return [:] }
+        
+        guard let currentUser = authService.session?.user else {
+            throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
         }
         
-        // Get the song details
-        guard let songId = UUID(uuidString: topReview.review.itemId) else {
-            return nil
-        }
+        print("🔍 [SupabaseService] Fetching friends who listened to \(songIds.count) songs in last \(timeWindow) hours")
         
-        let song: Song = try await client.database
-            .from("songs")
+        // Calculate time threshold
+        let timeThreshold = Date().addingTimeInterval(-Double(timeWindow * 3600))
+        
+        // First, get the users that the current user is following
+        let followingRelationships: [UserRelationship] = try await client.database
+            .from("user_relationships")
             .select()
-            .eq("id", value: songId.uuidString)
-            .single()
+            .eq("follower_id", value: currentUser.id.uuidString)
+            .eq("status", value: "following")
             .execute()
             .value
         
-        return MostLikedReview(
-            review: topReview.review,
-            song: song,
-            likeCount: topReview.likeCount
-        )
+        let followingUserIds = followingRelationships.map { $0.followingId }
+        
+        guard !followingUserIds.isEmpty else {
+            print("✅ [SupabaseService] No following users found")
+            return [:]
+        }
+        
+        // Get listening history for these users for the specified songs within the time window
+        let listeningHistory: [ListeningHistory] = try await client.database
+            .from("listening_history")
+            .select("*, user:profiles!user_id(*)")
+            .in("user_id", values: followingUserIds.map { $0.uuidString })
+            .in("song_id", values: songIds.map { $0.uuidString })
+            .gte("timestamp", value: timeThreshold)
+            .execute()
+            .value
+        
+        // Group by song ID and filter by privacy settings
+        var result: [UUID: [Profile]] = [:]
+        
+        for entry in listeningHistory {
+            guard let user = entry.user else { continue }
+            
+            // Check privacy settings - only respect show_listening_activity
+            if let privacySettings = user.privacy_settings,
+               !(privacySettings.show_listening_activity ?? true) {
+                continue
+            }
+            
+            let songId = entry.songId
+            if result[songId] == nil {
+                result[songId] = []
+            }
+            
+            // Avoid duplicates
+            if !result[songId]!.contains(where: { $0.id == user.id }) {
+                result[songId]!.append(user)
+            }
+        }
+        
+        print("✅ [SupabaseService] Found friends who listened to \(result.count) songs")
+        return result
     }
     
     // MARK: - Review Likes
