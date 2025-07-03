@@ -35,12 +35,22 @@ struct DiscoverView: View {
                     scrollOffset = value
                 }
                 .refreshable {
+                    // Pull-to-refresh should always attempt to sync first so the
+                    // discovery data includes the very latest listening activity.
+                    await SyncManager.shared.quickSync()
                     await viewModel.refreshContent()
                 }
             }
             .navigationBarHidden(true)
         }
         .navigationViewStyle(StackNavigationViewStyle())
+        .onAppear {
+            Task {
+                if SyncManager.shared.needsSync {
+                    await SyncManager.shared.quickSync()
+                }
+            }
+        }
         .sheet(item: $selectedSongForPreview) { song in
             SongPreviewModal(
                 song: song,

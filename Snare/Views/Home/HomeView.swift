@@ -39,11 +39,6 @@ struct HomeView: View {
                         headerSection
                             .offset(y: -scrollOffset * 0.3)
                         
-                        // Syncing indicator
-                        if viewModel.isSyncing {
-                            syncingIndicator
-                        }
-                        
                         // Main content
                         content
                             .padding(.top, 20)
@@ -54,6 +49,9 @@ struct HomeView: View {
                     scrollOffset = value
                 }
                 .refreshable {
+                    // Always trigger a lightweight background sync first, so
+                    // the feed reflects plays from the last few minutes.
+                    await SyncManager.shared.quickSync()
                     await viewModel.refresh()
                 }
             }
@@ -61,6 +59,13 @@ struct HomeView: View {
             .onAppear {
                 Task {
                     await viewModel.refresh()
+                    // Kick off a quick background sync when the Home tab becomes
+                    // visible. We guard with `needsSync` so this runs at most
+                    // once every 5 minutes, preventing excessive network/API
+                    // usage as the user switches tabs.
+                    if SyncManager.shared.needsSync {
+                        await SyncManager.shared.quickSync()
+                    }
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .refreshHomeFeed)) { _ in
@@ -147,28 +152,6 @@ struct HomeView: View {
             .padding(.top, 20)
         }
         .background(Color.white)
-    }
-    
-    private var syncingIndicator: some View {
-        HStack(spacing: 12) {
-            LoadingView()
-                .scaleEffect(0.7)
-            
-            Text("Syncing your music...")
-                .font(.system(size: 14, weight: .medium, design: .rounded))
-                .foregroundColor(.gray)
-        }
-        .padding(.vertical, 12)
-        .padding(.horizontal, 20)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color.gray.opacity(0.05))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(Color.gray.opacity(0.1), lineWidth: 1)
-                )
-        )
-        .padding(.horizontal, 20)
     }
     
     private var content: some View {
