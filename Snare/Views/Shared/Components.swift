@@ -13,55 +13,58 @@ struct SongCard: View {
     }
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // Album artwork with improved styling
-            ZStack {
-                MusicArtworkView(song: song)
-                    .frame(width: width, height: height)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12)
-                            .stroke(Color.black.opacity(0.08), lineWidth: 1)
-                    )
-                    .shadow(
-                        color: Color.black.opacity(0.1),
-                        radius: 8,
-                        x: 0,
-                        y: 4
-                    )
-                
-                // Subtle play button overlay on hover/press
-                if isPressed {
-                    Circle()
-                        .fill(Color.black.opacity(0.7))
-                        .frame(width: 40, height: 40)
+        NavigationLink(destination: NewSongDetailView(song: song)) {
+            VStack(alignment: .leading, spacing: 12) {
+                // Album artwork with improved styling
+                ZStack {
+                    MusicArtworkView(song: song)
+                        .frame(width: width, height: height)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
                         .overlay(
-                            Image(systemName: "play.fill")
-                                .font(.system(size: 16))
-                                .foregroundColor(.white)
+                            RoundedRectangle(cornerRadius: 12)
+                                .stroke(Color.black.opacity(0.08), lineWidth: 1)
                         )
-                        .transition(.scale.combined(with: .opacity))
+                        .shadow(
+                            color: Color.black.opacity(0.1),
+                            radius: 8,
+                            x: 0,
+                            y: 4
+                        )
+                    
+                    // Subtle play button overlay on hover/press
+                    if isPressed {
+                        Circle()
+                            .fill(Color.black.opacity(0.7))
+                            .frame(width: 40, height: 40)
+                            .overlay(
+                                Image(systemName: "play.fill")
+                                    .font(.system(size: 16))
+                                    .foregroundColor(.white)
+                            )
+                            .transition(.scale.combined(with: .opacity))
+                    }
+                }
+                .scaleEffect(isPressed ? 0.95 : 1.0)
+                .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isPressed)
+                
+                // Song information with better typography
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(song.title)
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundColor(.black)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    
+                    Text(song.artist)
+                        .font(.system(size: 13, weight: .medium, design: .rounded))
+                        .foregroundColor(.gray)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                 }
             }
-            .scaleEffect(isPressed ? 0.95 : 1.0)
-            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isPressed)
-            
-            // Song information with better typography
-            VStack(alignment: .leading, spacing: 4) {
-                Text(song.title)
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .foregroundColor(.black)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                
-                Text(song.artist)
-                    .font(.system(size: 13, weight: .medium, design: .rounded))
-                    .foregroundColor(.gray)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
+            .frame(width: width)
         }
-        .frame(width: width)
+        .buttonStyle(PlainButtonStyle())
         .onTapGesture {
             withAnimation(.easeInOut(duration: 0.1)) {
                 isPressed = true

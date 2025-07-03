@@ -136,12 +136,9 @@ struct PopularThisWeekSection: View {
 // MARK: - Album Artwork Card
 struct AlbumArtworkCard: View {
     let popularSong: PopularSongDaily
-    @State private var selectedSong: Song? = nil
     
     var body: some View {
-        Button(action: {
-            selectedSong = popularSong.song
-        }) {
+        NavigationLink(destination: NewSongDetailView(song: popularSong.song)) {
             VStack(alignment: .leading, spacing: 8) {
                 // Album artwork with friend avatars overlay
                 ZStack(alignment: .bottomTrailing) {
@@ -171,37 +168,15 @@ struct AlbumArtworkCard: View {
             }
         }
         .buttonStyle(PlainButtonStyle())
-        .sheet(item: $selectedSong) { song in
-            SongPreviewModal(
-                song: song,
-                isOwner: false,
-                isPresented: .constant(true),
-                onAddReview: { },
-                onViewDetails: {
-                    selectedSong = nil
-                },
-                onShare: {
-                    selectedSong = nil
-                },
-                onAddToFavorites: {
-                    Task {
-                        await ProfileViewModel.shared.addFavoriteSong(song)
-                    }
-                }
-            )
-        }
     }
 }
 
 // MARK: - Most Liked Review Card
 struct MostLikedReviewCard: View {
     let mostLikedReview: MostLikedReview
-    @State private var selectedSong: Song? = nil
     
     var body: some View {
-        Button(action: {
-            selectedSong = mostLikedReview.song
-        }) {
+        NavigationLink(destination: NewSongDetailView(song: mostLikedReview.song)) {
             VStack(alignment: .leading, spacing: 12) {
                 // Song header with artwork
                 HStack(spacing: 12) {
@@ -268,24 +243,5 @@ struct MostLikedReviewCard: View {
             .cornerRadius(12)
         }
         .buttonStyle(PlainButtonStyle())
-        .sheet(item: $selectedSong) { song in
-            SongPreviewModal(
-                song: song,
-                isOwner: false,
-                isPresented: .constant(true),
-                onAddReview: { },
-                onViewDetails: {
-                    selectedSong = nil
-                },
-                onShare: {
-                    selectedSong = nil
-                },
-                onAddToFavorites: {
-                    Task {
-                        await ProfileViewModel.shared.addFavoriteSong(song)
-                    }
-                }
-            )
-        }
     }
 } 
