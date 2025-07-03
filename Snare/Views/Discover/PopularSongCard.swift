@@ -2,12 +2,9 @@ import SwiftUI
 
 struct PopularSongCard: View {
     let popularSong: PopularSong
-    @State private var selectedSongForDetail: Song? = nil
     
     var body: some View {
-        Button(action: {
-            selectedSongForDetail = popularSong.song
-        }) {
+        NavigationLink(destination: NewSongDetailView(song: popularSong.song)) {
             VStack(alignment: .leading, spacing: 6) {
                 // Album art with friend avatars overlay
                 ZStack(alignment: .bottomTrailing) {
@@ -43,24 +40,5 @@ struct PopularSongCard: View {
             }
         }
         .buttonStyle(PlainButtonStyle())
-        .sheet(item: $selectedSongForDetail) { song in
-            SongPreviewModal(
-                song: song,
-                isOwner: false,
-                isPresented: .constant(true),
-                onAddReview: { },
-                onViewDetails: {
-                    selectedSongForDetail = nil
-                },
-                onShare: {
-                    selectedSongForDetail = nil
-                },
-                onAddToFavorites: {
-                    Task {
-                        await ProfileViewModel.shared.addFavoriteSong(song)
-                    }
-                }
-            )
-        }
     }
 } 
