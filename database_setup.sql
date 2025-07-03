@@ -159,13 +159,20 @@ CREATE TABLE user_favorites (
   item_id TEXT NOT NULL,
   display_order INTEGER NOT NULL DEFAULT 0,
   review TEXT,
-  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+  rating INTEGER CHECK (rating >= 1 AND rating <= 5),
+  title TEXT,
+  artist TEXT,
+  album TEXT,
+  item_metadata TEXT,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  UNIQUE(user_id, item_type, item_id)
 );
 
 -- Create indexes for faster querying
 CREATE INDEX user_favorites_user_id_idx ON user_favorites(user_id);
 CREATE INDEX user_favorites_item_type_idx ON user_favorites(item_type);
 CREATE INDEX user_favorites_user_item_idx ON user_favorites(user_id, item_type);
+CREATE INDEX user_favorites_created_at_idx ON user_favorites(created_at DESC);
 
 -- Add Row Level Security (RLS) policies for user_favorites
 ALTER TABLE user_favorites ENABLE ROW LEVEL SECURITY;
