@@ -756,6 +756,272 @@ class SupabaseService {
         return []
     }
 
+    // MARK: - Popular Songs (Daily)
+    
+    /// Fetch songs with the most plays today
+    func fetchMostListenedSongsToday(limit: Int = 10) async throws -> [Song] {
+        print("🔍 [SupabaseService] Fetching most listened songs today")
+        
+        let today = Calendar.current.startOfDay(for: Date())
+        
+        let response: [ListeningHistory] = try await client.database
+            .from("listening_history")
+            .select("*, song:songs(*)")
+            .gte("timestamp", value: today)
+            .execute()
+            .value
+        
+        // Aggregate by song and count plays
+        var songPlayCounts: [UUID: (song: Song, playCount: Int)] = [:]
+        
+        for entry in response {
+            guard let song = entry.song else { continue }
+            let songId = song.id
+            
+            if let existing = songPlayCounts[songId] {
+                songPlayCounts[songId] = (song: existing.song, playCount: existing.playCount + 1)
+            } else {
+                songPlayCounts[songId] = (song: song, playCount: 1)
+            }
+        }
+        
+        // Sort by play count and return top songs
+        let sortedSongs = songPlayCounts.values
+            .sorted { $0.playCount > $1.playCount }
+            .map { $0.song }
+        
+        print("✅ [SupabaseService] Found \(sortedSongs.count) songs with plays today")
+        return Array(sortedSongs.prefix(limit))
+    }
+    
+    /// Fetch songs with the most reviews today
+    func fetchMostReviewedSongsToday(limit: Int = 10) async throws -> [Song] {
+        print("🔍 [SupabaseService] Fetching most reviewed songs today")
+        
+        let today = Calendar.current.startOfDay(for: Date())
+        
+        let response: [UserFavorite] = try await client.database
+            .from("user_favorites")
+            .select()
+            .eq("item_type", value: "song")
+            .gte("created_at", value: today)
+            .execute()
+            .value
+        
+        // Filter to only reviews (has rating or review text)
+        let reviewsOnly = response.filter { $0.rating != nil || ($0.review != nil && !$0.review!.isEmpty) }
+        
+        // Aggregate by song and count reviews
+        var songReviewCounts: [String: (songId: String, reviewCount: Int)] = [:]
+        
+        for review in reviewsOnly {
+            let songId = review.itemId
+            
+            if let existing = songReviewCounts[songId] {
+                songReviewCounts[songId] = (songId: existing.songId, reviewCount: existing.reviewCount + 1)
+            } else {
+                songReviewCounts[songId] = (songId: songId, reviewCount: 1)
+            }
+        }
+        
+        // Sort by review count and get song IDs
+        let topSongIds = songReviewCounts.values
+            .sorted { $0.reviewCount > $1.reviewCount }
+            .prefix(limit)
+            .map { $0.songId }
+        
+        // Fetch the actual songs
+        if topSongIds.isEmpty {
+            print("✅ [SupabaseService] No reviewed songs found today")
+            return []
+        }
+        
+        let songs: [Song] = try await client.database
+            .from("songs")
+            .select()
+            .in("id", values: topSongIds)
+            .execute()
+            .value
+        
+        print("✅ [SupabaseService] Found \(songs.count) songs with reviews today")
+        return songs
+    }
+    
+    /// Fetch the most liked review of today
+    func fetchMostLikedReviewToday() async throws -> MostLikedReview? {
+        print("🔍 [SupabaseService] Fetching most liked review today")
+        
+        let today = Calendar.current.startOfDay(for: Date())
+        
+        // Query for reviews created today with like counts
+        let query = """
+        SELECT 
+            uf.*,
+            COUNT(rl.id) as like_count,
+            s.title as song_title,
+            s.artist as song_artist,
+            s.album as song_album,
+            s.album_art_url as song_album_art_url,
+            p.username as reviewer_username
+        FROM user_favorites uf
+        LEFT JOIN review_likes rl ON uf.id = rl.review_id
+        LEFT JOIN songs s ON uf.item_id = s.id::text
+        LEFT JOIN profiles p ON uf.user_id = p.id
+        WHERE uf.item_type = 'song' 
+            AND uf.created_at >= '\(today.iso8601)'
+            AND (uf.review IS NOT NULL OR uf.rating IS NOT NULL)
+        GROUP BY uf.id, s.title, s.artist, s.album, s.album_art_url, p.username
+        HAVING COUNT(rl.id) > 0
+        ORDER BY COUNT(rl.id) DESC, uf.created_at DESC
+        LIMIT 1
+        """
+        
+        do {
+            let response = try await client.database
+                .rpc("execute_sql", params: ["query": query])
+                .execute()
+            
+            // Parse the response - this is a simplified approach
+            // In production, you might want to create a proper RPC function
+            print("✅ [SupabaseService] Most liked review query executed")
+            
+            // For now, let's use a fallback approach with multiple queries
+            return try await fetchMostLikedReviewFallback()
+            
+        } catch {
+            print("⚠️ [SupabaseService] Using fallback for most liked review: \(error)")
+            return try await fetchMostLikedReviewFallback()
+        }
+    }
+    
+    /// Fallback method for fetching most liked review
+    private func fetchMostLikedReviewFallback() async throws -> MostLikedReview? {
+        let today = Calendar.current.startOfDay(for: Date())
+        
+        // Get reviews from today
+        let reviews: [UserFavorite] = try await client.database
+            .from("user_favorites")
+            .select("*, user:profiles(*)")
+            .eq("item_type", value: "song")
+            .gte("created_at", value: today)
+            .execute()
+            .value
+        
+        // Filter to only actual reviews
+        let actualReviews = reviews.filter { $0.rating != nil || ($0.review != nil && !$0.review!.isEmpty) }
+        
+        if actualReviews.isEmpty {
+            return nil
+        }
+        
+        // Get like counts for each review
+        var reviewsWithLikes: [(review: UserFavorite, likeCount: Int)] = []
+        
+        for review in actualReviews {
+            let likes: [ReviewLike] = try await client.database
+                .from("review_likes")
+                .select()
+                .eq("review_id", value: review.id)
+                .execute()
+                .value
+            
+            reviewsWithLikes.append((review: review, likeCount: likes.count))
+        }
+        
+        // Find the most liked review
+        guard let topReview = reviewsWithLikes.max(by: { $0.likeCount < $1.likeCount }),
+              topReview.likeCount > 0 else {
+            return nil
+        }
+        
+        // Get the song details
+        guard let songId = UUID(uuidString: topReview.review.itemId) else {
+            return nil
+        }
+        
+        let song: Song = try await client.database
+            .from("songs")
+            .select()
+            .eq("id", value: songId.uuidString)
+            .single()
+            .execute()
+            .value
+        
+        return MostLikedReview(
+            review: topReview.review,
+            song: song,
+            likeCount: topReview.likeCount
+        )
+    }
+    
+    // MARK: - Review Likes
+    
+    /// Like a review
+    func likeReview(_ reviewId: String) async throws {
+        guard let user = authService.session?.user else {
+            throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
+        }
+        
+        let like = ReviewLikeInsert(
+            id: UUID().uuidString,
+            user_id: user.id.uuidString,
+            review_id: reviewId,
+            created_at: Date().iso8601
+        )
+        
+        try await client.database
+            .from("review_likes")
+            .upsert(like, onConflict: "user_id,review_id")
+            .execute()
+        
+        print("✅ [SupabaseService] Liked review: \(reviewId)")
+    }
+    
+    /// Unlike a review
+    func unlikeReview(_ reviewId: String) async throws {
+        guard let user = authService.session?.user else {
+            throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
+        }
+        
+        try await client.database
+            .from("review_likes")
+            .delete()
+            .eq("user_id", value: user.id.uuidString)
+            .eq("review_id", value: reviewId)
+            .execute()
+        
+        print("✅ [SupabaseService] Unliked review: \(reviewId)")
+    }
+    
+    /// Check if user has liked a review
+    func hasLikedReview(_ reviewId: String) async throws -> Bool {
+        guard let user = authService.session?.user else {
+            return false
+        }
+        
+        let likes: [ReviewLike] = try await client.database
+            .from("review_likes")
+            .select()
+            .eq("user_id", value: user.id.uuidString)
+            .eq("review_id", value: reviewId)
+            .execute()
+            .value
+        
+        return !likes.isEmpty
+    }
+    
+    /// Get like count for a review
+    func getLikeCount(for reviewId: String) async throws -> Int {
+        let likes: [ReviewLike] = try await client.database
+            .from("review_likes")
+            .select()
+            .eq("review_id", value: reviewId)
+            .execute()
+            .value
+        
+        return likes.count
+    }
+
 }
 
 // MARK: - Supporting Data Structures
@@ -801,4 +1067,40 @@ struct Genre: Identifiable, Decodable {
     let id: UUID
     let name: String
     let popularity: Int
+}
+
+struct ReviewLike: Codable {
+    let id: String
+    let userId: String
+    let reviewId: String
+    let createdAt: Date
+    
+    enum CodingKeys: String, CodingKey {
+        case id
+        case userId = "user_id"
+        case reviewId = "review_id"
+        case createdAt = "created_at"
+    }
+}
+
+struct ReviewLikeInsert: Codable {
+    let id: String
+    let user_id: String
+    let review_id: String
+    let created_at: String
+}
+
+struct MostLikedReview {
+    let review: UserFavorite
+    let song: Song
+    let likeCount: Int
+}
+
+// MARK: - Date Extension
+
+extension Date {
+    var iso8601: String {
+        let formatter = ISO8601DateFormatter()
+        return formatter.string(from: self)
+    }
 }
