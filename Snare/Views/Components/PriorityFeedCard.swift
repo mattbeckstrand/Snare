@@ -1,4 +1,5 @@
 import SwiftUI
+import Foundation
 
 struct PriorityFeedCard: View {
     // This card can display either a shared song or a review
@@ -17,6 +18,10 @@ struct PriorityFeedCard: View {
     private var reviewText: String?
     private var rating: Int?
     private var timestamp: Date
+    
+    // Artist review helpers
+    private let isArtistReview: Bool
+    @State private var artistArtworkUrl: String = ""
     
     // Display helper for truncated review preview
     private var previewReviewText: String? {
@@ -40,7 +45,12 @@ struct PriorityFeedCard: View {
             self.songTitle = "Unknown Song"
             self.artistName = "Unknown Artist"
             self.albumArtUrl = ""
+            self.shareType = nil
+            self.shareMessage = nil
+            self.reviewText = nil
+            self.rating = nil
             self.timestamp = Date()
+            self.isArtistReview = false
             return
         }
         
@@ -53,6 +63,7 @@ struct PriorityFeedCard: View {
         self.reviewText = nil
         self.rating = nil
         self.timestamp = listeningHistory.timestamp
+        self.isArtistReview = false
     }
     
     init(review: UserFavorite, profile: Profile, onProfileTapped: (() -> Void)? = nil, onCardTapped: (() -> Void)? = nil) {
@@ -61,6 +72,8 @@ struct PriorityFeedCard: View {
         self.profile = profile
         self.onProfileTapped = onProfileTapped
         self.onCardTapped = onCardTapped
+        
+        self.isArtistReview = review.itemType == "artist"
         
         // Prioritize song relationship data over metadata
         if let song = review.song {
@@ -71,7 +84,7 @@ struct PriorityFeedCard: View {
             print("🎭 [REVIEW CARD] Using CLEAN song data - '\(song.title)' by '\(song.artist)'")
             print("🎭 [REVIEW CARD] Clean album_art_url: '\(song.albumArtUrl)'")
             print("🎭 [REVIEW CARD] spotify_id: '\(song.spotifyId ?? "nil")', apple_music_id: '\(song.appleMusicId ?? "nil")'")
-        } else {
+        } else if !isArtistReview {
             // Fallback to metadata (old way)
             self.songTitle = review.title ?? "Unknown"
             self.artistName = review.artist ?? "Unknown"
@@ -83,6 +96,12 @@ struct PriorityFeedCard: View {
             }
             print("🎭 [REVIEW CARD] Using metadata fallback for '\(songTitle)' by '\(artistName)'")
             print("🎭 [REVIEW CARD] metadata albumArtUrl: '\(albumArtUrl.isEmpty ? "EMPTY" : String(albumArtUrl.prefix(80)))'")
+        } else {
+            // Artist review
+            self.songTitle = review.title ?? review.artist ?? "Unknown Artist"
+            self.artistName = ""
+            self.albumArtUrl = "" // will load via service
+            print("🎭 [REVIEW CARD] Artist review for '\(self.songTitle)'")
         }
         
         self.shareType = nil
@@ -122,6 +141,13 @@ struct PriorityFeedCard: View {
         .contentShape(Rectangle())
         .onTapGesture {
             onCardTapped?()
+        }
+        .onAppear {
+            if isArtistReview && artistArtworkUrl.isEmpty {
+                Task {
+                    artistArtworkUrl = await ArtistArtworkService.shared.getArtworkUrl(for: songTitle)
+                }
+            }
         }
     }
     
@@ -167,17 +193,40 @@ struct PriorityFeedCard: View {
             } else if let userFavorite = userFavorite {
                 // For reviews, prioritize song relationship data over metadata
                 if let song = userFavorite.song {
-                    // Use clean Song object with proper URLs
                     MusicArtworkView(song: song)
                         .frame(width: 90, height: 90)
                         .cornerRadius(10)
                 } else {
-                    // Fallback to metadata extraction
-                    MusicArtworkView(
-                        artworkURL: albumArtUrl,
-                        appleMusicId: extractAppleMusicId(from: userFavorite),
-                        spotifyId: extractSpotifyId(from: userFavorite)
-                    )
+                    Group {
+                        if isArtistReview {
+                            if !artistArtworkUrl.isEmpty {
+                                CachedAsyncImage(urlString: artistArtworkUrl) { image in
+                                    image.resizable().aspectRatio(contentMode: .fill)
+                                } placeholder: {
+                                    Rectangle().fill(Color.gray.opacity(0.1))
+                                        .overlay(
+                                            Image(systemName: "person.2.fill")
+                                                .font(.system(size: 24))
+                                                .foregroundColor(.gray)
+                                        )
+                                }
+                            } else {
+                                Rectangle()
+                                    .fill(Color.gray.opacity(0.1))
+                                    .overlay(
+                                        Image(systemName: "person.2.fill")
+                                            .font(.system(size: 24))
+                                            .foregroundColor(.gray)
+                                    )
+                            }
+                        } else {
+                            MusicArtworkView(
+                                artworkURL: albumArtUrl,
+                                appleMusicId: extractAppleMusicId(from: userFavorite),
+                                spotifyId: extractSpotifyId(from: userFavorite)
+                            )
+                        }
+                    }
                     .frame(width: 90, height: 90)
                     .cornerRadius(10)
                 }
