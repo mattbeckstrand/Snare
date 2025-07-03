@@ -172,7 +172,8 @@ struct HomeView: View {
                 .padding(.horizontal, 20)
                 
                 if viewModel.isLoading && viewModel.recentlyPlayed.isEmpty {
-                    LoadingView()
+                    // Silently wait; no spinner to keep UI clean
+                    EmptyView()
                 } else if let error = viewModel.error, viewModel.recentlyPlayed.isEmpty {
                     VStack {
                         Text(error)
@@ -216,7 +217,7 @@ struct HomeView: View {
                 .padding(.horizontal, 20)
                 
                 if viewModel.isLoading && viewModel.followingActivity.isEmpty {
-                    LoadingView()
+                    EmptyView()
                 } else if let error = viewModel.error, viewModel.followingActivity.isEmpty {
                     Text(error)
                 } else if viewModel.followingActivity.isEmpty {

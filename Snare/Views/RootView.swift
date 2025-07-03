@@ -36,16 +36,6 @@ struct RootView: View {
                 case .complete:
                     ContentView()
                         .environmentObject(authViewModel)
-                        .onAppear {
-                            // Only trigger a full sync if at least one platform is connected. This avoids
-                            // long-running sync attempts (and a stuck "Syncing your music…" indicator) for
-                            // brand-new users who haven't linked Apple Music or Spotify yet.
-                            if MusicServiceManager.shared.hasAnyConnection {
-                                Task {
-                                    await SyncManager.shared.sync()
-                                }
-                            }
-                        }
                 default:
                     ProgressView("Loading...")
                 }
