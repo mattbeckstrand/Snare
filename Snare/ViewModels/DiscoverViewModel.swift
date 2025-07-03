@@ -21,6 +21,11 @@ class DiscoverViewModel: ObservableObject {
     @Published var searchScope: SearchScope = .music
     @Published var userSearchResults: [Profile] = []
     
+    // New: Popular this week data
+    @Published var popularSongs: [PopularSong] = []
+    @Published var popularAlbums: [PopularAlbum] = []
+    @Published var isLoadingPopular = false
+    
     private var currentUserID: UUID?
     private let appleMusicService = AppleMusicService.shared
     private let supabaseService = SupabaseService.shared
@@ -61,6 +66,7 @@ class DiscoverViewModel: ObservableObject {
         // Fetch recently played tracks
         await fetchRecentlyPlayed()
         await fetchFollowingActivity()
+        await fetchPopularContent()
         
         // Mock trending albums for demo
         trendingAlbums = []
@@ -72,7 +78,94 @@ class DiscoverViewModel: ObservableObject {
         selectedGenre = genre
         Task {
             await fetchRecentlyPlayed()
+            await fetchPopularContent()
         }
+    }
+    
+    // New: Fetch popular content
+    @MainActor
+    private func fetchPopularContent() async {
+        isLoadingPopular = true
+        
+        do {
+            // Get popular songs based on listening frequency
+            let popularSongsData = try await fetchPopularSongs()
+            let popularAlbumsData = try await fetchPopularAlbums()
+            
+            await MainActor.run {
+                self.popularSongs = popularSongsData
+                self.popularAlbums = popularAlbumsData
+                self.isLoadingPopular = false
+            }
+        } catch {
+            print("Failed to fetch popular content: \(error)")
+            await MainActor.run {
+                self.isLoadingPopular = false
+            }
+        }
+    }
+    
+    private func fetchPopularSongs() async throws -> [PopularSong] {
+        // For now, use recently played songs as popular songs with mock data
+        // In a real implementation, you'd aggregate listening history data
+        do {
+            let history = try await supabaseService.fetchListeningHistory(userId: nil, limit: 20) // Fetch global activity
+            
+            var songCounts: [UUID: (song: Song, count: Int)] = [:]
+            
+            for entry in history {
+                if let song = entry.song {
+                    if let existing = songCounts[song.id] {
+                        songCounts[song.id] = (song: existing.song, count: existing.count + 1)
+                    } else {
+                        songCounts[song.id] = (song: song, count: 1)
+                    }
+                }
+            }
+            
+            return songCounts.values
+                .sorted { $0.count > $1.count }
+                .prefix(12)
+                .map { item in
+                    PopularSong(
+                        song: item.song,
+                        listenCount: item.count,
+                        uniqueListeners: Int.random(in: 50...500),
+                        averageRating: Double.random(in: 3.0...5.0),
+                        reviewCount: Int.random(in: 5...50)
+                    )
+                }
+        } catch {
+            // Fallback to mock data if no real data available
+            return createMockPopularSongs()
+        }
+    }
+    
+    private func createMockPopularSongs() -> [PopularSong] {
+        let mockSongs = [
+            Song(id: UUID(), title: "Anti-Hero", artist: "Taylor Swift", album: "Midnights", albumArtUrl: "https://i.scdn.co/image/ab67616d0000b273bb54dde68cd23e2a268ae0f5", duration: 200, genre: "Pop", releaseDate: nil, createdAt: Date(), spotifyId: nil, appleMusicId: nil, previewUrl: nil, externalUrls: nil, playedAt: nil),
+            Song(id: UUID(), title: "As It Was", artist: "Harry Styles", album: "Harry's House", albumArtUrl: "https://i.scdn.co/image/ab67616d0000b273d47e4f90da19a4a63e318478", duration: 167, genre: "Pop", releaseDate: nil, createdAt: Date(), spotifyId: nil, appleMusicId: nil, previewUrl: nil, externalUrls: nil, playedAt: nil),
+            Song(id: UUID(), title: "Heat Waves", artist: "Glass Animals", album: "Dreamland", albumArtUrl: "https://i.scdn.co/image/ab67616d0000b273b990c20155a96711056a95bd", duration: 238, genre: "Alternative", releaseDate: nil, createdAt: Date(), spotifyId: nil, appleMusicId: nil, previewUrl: nil, externalUrls: nil, playedAt: nil),
+            Song(id: UUID(), title: "Industry Baby", artist: "Lil Nas X", album: "MONTERO", albumArtUrl: "https://i.scdn.co/image/ab67616d0000b273be82673b5f79d9658ec0a9fd", duration: 212, genre: "Hip-Hop", releaseDate: nil, createdAt: Date(), spotifyId: nil, appleMusicId: nil, previewUrl: nil, externalUrls: nil, playedAt: nil),
+            Song(id: UUID(), title: "Stay", artist: "The Kid LAROI", album: "F*CK LOVE 3+", albumArtUrl: "https://i.scdn.co/image/ab67616d0000b273478b5b95d4cbb7c9c9b8fab7", duration: 141, genre: "Pop", releaseDate: nil, createdAt: Date(), spotifyId: nil, appleMusicId: nil, previewUrl: nil, externalUrls: nil, playedAt: nil),
+            Song(id: UUID(), title: "Good 4 U", artist: "Olivia Rodrigo", album: "SOUR", albumArtUrl: "https://i.scdn.co/image/ab67616d0000b273a91c10fe9472d9bd89802e5a", duration: 178, genre: "Pop", releaseDate: nil, createdAt: Date(), spotifyId: nil, appleMusicId: nil, previewUrl: nil, externalUrls: nil, playedAt: nil)
+        ]
+        
+        return mockSongs.map { song in
+            PopularSong(
+                song: song,
+                listenCount: Int.random(in: 100...1000),
+                uniqueListeners: Int.random(in: 50...500),
+                averageRating: Double.random(in: 3.5...5.0),
+                reviewCount: Int.random(in: 10...100)
+            )
+        }
+    }
+    
+    private func fetchPopularAlbums() async throws -> [PopularAlbum] {
+        // Similar logic for albums - aggregate by album
+        // For now, return empty array as a placeholder
+        return []
     }
     
     @MainActor
@@ -178,4 +271,24 @@ class DiscoverViewModel: ObservableObject {
             }
         }
     }
+}
+
+// MARK: - Popular Content Models
+
+struct PopularSong: Identifiable {
+    let id = UUID()
+    let song: Song
+    let listenCount: Int
+    let uniqueListeners: Int
+    let averageRating: Double
+    let reviewCount: Int
+}
+
+struct PopularAlbum: Identifiable {
+    let id = UUID()
+    let album: Album
+    let listenCount: Int
+    let uniqueListeners: Int
+    let averageRating: Double
+    let reviewCount: Int
 } 
