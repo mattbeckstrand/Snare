@@ -24,6 +24,10 @@ final class ListeningHistoryService: ObservableObject {
     private let spotifyService = SpotifyService.shared
     private let dateFormatter = ISO8601DateFormatter()
     
+    // Cache for platform IDs looked up from the database at runtime. Keyed by the
+    // value in `music_platforms.api_identifier` (e.g. "spotify", "apple_music").
+    private var platformIdCache: [String: String] = [:]
+    
     // TODO: Replace these with your actual UUIDs from the music_platforms table
     private let appleMusicPlatformId = "245d86e8-4d9a-4e6b-8c6c-551b3830f4af"
     private let spotifyPlatformId = "b715612c-4085-45a6-9894-83c77448d6e5"
@@ -613,13 +617,12 @@ final class ListeningHistoryService: ObservableObject {
             }
             print("[DEBUG] Got user profile: \(user.id)")
             
-            let platformId: String
-            if source == "apple_music" {
-                platformId = appleMusicPlatformId
-            } else if source == "spotify" {
-                platformId = spotifyPlatformId
-            } else {
-                platformId = "unknown"
+            // Resolve the platform_id from the database for reliability instead
+            // of relying on hard-coded UUIDs that may be out of date between
+            // environments. We cache lookups to keep this call lightweight.
+            guard let platformId = await resolvePlatformId(apiIdentifier: source) else {
+                print("[DEBUG] STORE: ❌ Failed to resolve platform_id for source \(source). Skipping save.")
+                return
             }
             print("[DEBUG] Using platform ID: \(platformId)")
             
@@ -774,11 +777,15 @@ final class ListeningHistoryService: ObservableObject {
             // Continue processing even if recent plays check fails
         }
         // Store the listening history entry
+        guard let platformId = await resolvePlatformId(for: song) else {
+            print("[DEBUG] ❌ Unable to determine platform_id for song \(song.title). Skipping play event save.")
+            return
+        }
         let listeningHistory = ListeningHistoryInsert(
             id: UUID().uuidString,
             user_id: userId,
             song_id: song.id.uuidString,
-            platform_id: getPlatformId(for: song),
+            platform_id: platformId,
             timestamp: playedAt,
             duration_seconds: Int(song.duration),
             imported_at: Date(),
@@ -804,13 +811,47 @@ final class ListeningHistoryService: ObservableObject {
         }
     }
 
-    private func getPlatformId(for song: Song) -> String {
+    // MARK: – Platform ID helpers
+
+    /// Lazily fetches (and caches) the UUID for a given music platform based on
+    /// its `api_identifier` column in the `music_platforms` table.
+    private func resolvePlatformId(apiIdentifier: String) async -> String? {
+        // Return a cached value if we have looked it up before.
+        if let cached = platformIdCache[apiIdentifier] {
+            return cached
+        }
+
+        do {
+            let platforms: [MusicPlatform] = try await client.database
+                .from("music_platforms")
+                .select()
+                .eq("api_identifier", value: apiIdentifier)
+                .limit(1)
+                .execute()
+                .value
+
+            guard let platform = platforms.first else {
+                print("[DEBUG] Could not find music_platforms row with api_identifier=\(apiIdentifier)")
+                return nil
+            }
+
+            let idString = platform.id.uuidString
+            platformIdCache[apiIdentifier] = idString
+            return idString
+        } catch {
+            print("[DEBUG] Error fetching platform ID for \(apiIdentifier): \(error)")
+            return nil
+        }
+    }
+
+    /// Determine the platform_id that matches the passed‐in `Song`.
+    private func resolvePlatformId(for song: Song) async -> String? {
         if song.spotifyId != nil {
-            return spotifyPlatformId
+            return await resolvePlatformId(apiIdentifier: "spotify")
         } else if song.appleMusicId != nil {
-            return appleMusicPlatformId
+            return await resolvePlatformId(apiIdentifier: "apple_music")
         } else {
-            return spotifyPlatformId // Default to Spotify for now
+            return nil
         }
     }
 }
