@@ -107,23 +107,41 @@ class DiscoverViewModel: ObservableObject {
     
     private func fetchPopularSongs() async throws -> [PopularSong] {
         do {
-            // Get songs that have reviews - these are popular because people are engaging with them
-            let reviewedSongs = try await supabaseService.client.database
+            // Get all song favorites and filter for ones with reviews in Swift
+            let allFavorites = try await supabaseService.client.database
                 .from("user_favorites")
-                .select("*, songs(*)")
+                .select("*")
                 .eq("item_type", value: "song")
-                .not("review", operator: .is, value: nil)
                 .order("created_at", ascending: false)
-                .limit(20)
+                .limit(50)
                 .execute()
-                .value as [UserFavoriteWithSong]
+                .value as [UserFavorite]
+            
+            // Filter for favorites that have reviews and get the songs
+            let favoritesWithReviews = allFavorites.filter { favorite in
+                return favorite.review != nil && !(favorite.review?.isEmpty ?? true)
+            }
+            
+            // Get unique song IDs
+            let songIds = Array(Set(favoritesWithReviews.compactMap { UUID(uuidString: $0.item_id) }))
+            
+            // Fetch the actual songs
+            let songs = try await supabaseService.client.database
+                .from("songs")
+                .select("*")
+                .in("id", values: songIds.map { $0.uuidString })
+                .execute()
+                .value as [Song]
+            
+            // Create a song lookup dictionary
+            let songLookup = Dictionary(uniqueKeysWithValues: songs.map { ($0.id, $0) })
             
             // Group by song and count engagement
             var songData: [UUID: (song: Song, reviewCount: Int, userIds: Set<String>)] = [:]
             
-            for favorite in reviewedSongs {
-                if let song = favorite.songs {
-                    let songId = song.id
+            for favorite in favoritesWithReviews {
+                if let songId = UUID(uuidString: favorite.item_id),
+                   let song = songLookup[songId] {
                     let userId = favorite.user_id
                     
                     if var existing = songData[songId] {
@@ -288,14 +306,4 @@ struct PopularAlbum: Identifiable {
     let reviewCount: Int
 }
 
-// Helper type for database query
-struct UserFavoriteWithSong: Codable {
-    let id: String
-    let user_id: String
-    let item_type: String
-    let item_id: String
-    let review: String?
-    let rating: Int?
-    let created_at: String
-    let songs: Song?
-} 
+ 
