@@ -9,33 +9,10 @@ public struct SongCardView: View {
     
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if !song.albumArtUrl.isEmpty {
-                CachedAsyncImage(urlString: song.albumArtUrl) { image in
-                    image.resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .frame(width: 160, height: 160)
-                        .cornerRadius(12)
-                        .shadow(color: .black.opacity(0.1), radius: 8, x: 0, y: 4)
-                } placeholder: {
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(Color.gray.opacity(0.1))
-                        .frame(width: 160, height: 160)
-                        .overlay(
-                            Image(systemName: "music.note")
-                                .font(.system(size: 40))
-                                .foregroundColor(.gray.opacity(0.5))
-                        )
-                }
-            } else {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(Color.gray.opacity(0.1))
-                    .frame(width: 160, height: 160)
-                    .overlay(
-                        Image(systemName: "music.note")
-                            .font(.system(size: 40))
-                            .foregroundColor(.gray.opacity(0.5))
-                    )
-            }
+            MusicArtworkView(song: song)
+                .frame(width: 160, height: 160)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .shadow(color: .black.opacity(0.1), radius: 8, x: 0, y: 4)
             
             Text(song.title)
                 .font(.system(size: 14, weight: .semibold, design: .rounded))

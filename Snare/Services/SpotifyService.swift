@@ -73,6 +73,7 @@ final class SpotifyService {
         
         var request = URLRequest(url: url)
         request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.timeoutInterval = 12
         
         let (data, urlResponse) = try await URLSession.shared.data(for: request)
         

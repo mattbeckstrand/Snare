@@ -51,7 +51,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         }
 
         // Sync if needed, then fetch recently played
-        if musicServiceManager.needsSync {
+        if musicServiceManager.hasAnyConnection && musicServiceManager.needsSync {
             await musicServiceManager.quickSync()
         }
         

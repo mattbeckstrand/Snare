@@ -19,6 +19,10 @@ class ArtworkLoader: ObservableObject {
         // Reset state
         isLoading = false
         
+        #if DEBUG
+        print("🎨 [ArtworkLoader] Loading artwork for: \(song.title) – existingURL='\(song.albumArtUrl.prefix(80))'")
+        #endif
+        
         // Priority 1: Check cache first
         let cacheKey = song.albumArtUrl as NSString
         if let cached = imageCache.object(forKey: cacheKey) {
@@ -29,10 +33,43 @@ class ArtworkLoader: ObservableObject {
         // Priority 2: Try to load from valid HTTP URL
         if let url = song.artworkURL, url.absoluteString.hasPrefix("http") {
             loadFromURL(url, fallbackText: generateFallbackText(for: song))
-        } else {
-            // Priority 3: Generate local placeholder immediately
-            generateLocalPlaceholder(text: generateFallbackText(for: song))
+            return
         }
+        
+        // NEW: If we don't have a usable HTTP artwork URL, attempt a lightweight iTunes Search lookup
+        // using whatever metadata is available (artist + album preferred, else artist + title).
+        if song.artworkURL == nil {
+            let searchTerm: String = {
+                if !song.artist.isEmpty && !song.album.isEmpty {
+                    return "\(song.artist) \(song.album)"
+                } else if !song.artist.isEmpty && !song.title.isEmpty {
+                    return "\(song.artist) \(song.title)"
+                } else if !song.title.isEmpty {
+                    return song.title
+                } else {
+                    return song.artist
+                }
+            }()
+
+            Task {
+                if let remote = await fetchArtworkViaItunes(searchQuery: searchTerm),
+                   let url = URL(string: remote) {
+                    await MainActor.run {
+                        self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song))
+                    }
+                    return
+                } else {
+                    await MainActor.run {
+                        self.generateLocalPlaceholder(text: self.generateFallbackText(for: song))
+                    }
+                    return
+                }
+            }
+            return
+        }
+        
+        // Priority 3: Generate local placeholder immediately
+        generateLocalPlaceholder(text: generateFallbackText(for: song))
     }
     
     private func loadFromURL(_ url: URL, fallbackText: String) {
@@ -161,5 +198,26 @@ class ArtworkLoader: ObservableObject {
     // Clear cache if needed
     func clearCache() {
         imageCache.removeAllObjects()
+    }
+    
+    // MARK: - Lightweight fallback lookup (public API, no auth)
+    private func fetchArtworkViaItunes(searchQuery: String) async -> String? {
+        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty,
+              let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else { return nil }
+        let urlString = "https://itunes.apple.com/search?term=\(encoded)&media=music&entity=album&limit=1"
+        guard let url = URL(string: urlString) else { return nil }
+        do {
+            let (data, _) = try await URLSession.shared.data(from: url)
+            if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let results = json["results"] as? [[String: Any]],
+               let first = results.first,
+               let art100 = first["artworkUrl100"] as? String {
+                return art100.replacingOccurrences(of: "100x100bb.jpg", with: "300x300bb.jpg")
+            }
+        } catch {
+            print("⚠️ [ArtworkLoader] iTunes lookup failed: \(error)")
+        }
+        return nil
     }
 }

@@ -29,22 +29,11 @@ public struct SongRow: View {
     
     public var body: some View {
         HStack(spacing: 16) {
-            // Album Artwork
-            CachedAsyncImage(urlString: song.albumArtUrl) { image in
-                image
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: 50, height: 50)
-                    .cornerRadius(6)
-                    .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
-            } placeholder: {
-                Image(systemName: "photo")
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: 50, height: 50)
-                    .background(Color.gray.opacity(0.1))
-                    .cornerRadius(6)
-            }
+            // Album Artwork (with intelligent fallback)
+            MusicArtworkView(song: song)
+                .frame(width: 50, height: 50)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
             
             // Song Info
             VStack(alignment: .leading, spacing: 4) {
