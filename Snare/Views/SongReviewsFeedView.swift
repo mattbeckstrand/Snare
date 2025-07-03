@@ -7,6 +7,7 @@ struct SongReviewsFeedView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var hasScrolledToTarget = false
     @State private var isEditingReview = false
+    @State private var selection: Int = 0
     
     private var songs: [Song] {
         return profileViewModel.favoriteSongs
@@ -22,90 +23,35 @@ struct SongReviewsFeedView: View {
     
     var body: some View {
         NavigationView {
-            ScrollViewReader { proxy in
-                scrollContent(proxy: proxy)
-                    .onAppear { scrollToTarget(using: proxy) }
-                    .onChange(of: songs) { _ in
-                        if !hasScrolledToTarget {
-                            scrollToTarget(using: proxy)
-                        }
-                    }
-            }
+            VerticalPager(selection: $selection,
+                          pages: songs.enumerated().map { idx, song in
+                              SongReviewCard(
+                                  song: song,
+                                  profileViewModel: profileViewModel,
+                                  index: idx,
+                                  totalCount: songs.count,
+                                  isEditing: $isEditingReview
+                              )
+                          })
+                .onAppear { selection = startingIndex }
         }
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(content: {
-            leadingToolbar
-            trailingToolbar
-            keyboardToolbar
-        })
-        .toolbarBackground(.visible, for: .navigationBar)
-        .toolbarBackground(.white, for: .navigationBar)
+        .navigationBarHidden(true)
         .preferredColorScheme(.light)
-        // Fallback overlay exit button – guarantees a visible way out even if nav-bar is hidden
-        .overlay(alignment: .topTrailing) {
-            // Hide while actively typing a review to avoid overlap with the keyboard area.
+        .overlay(alignment: .topLeading) {
             if !isEditingReview {
-                Button("Done") { dismiss() }
-                    .font(.headline)
-                    .foregroundColor(.blue)
-                    .buttonStyle(PlainButtonStyle())
-                    .padding(.trailing, 12)
-                    .padding(.top, 8)
+                Button(action: { dismiss() }) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundColor(.primary)
+                        .frame(width: 32, height: 32)
+                        .background(.ultraThinMaterial, in: Circle())
+                }
+                .padding(.leading, 8)
+                .padding(.top, 32)
             }
         }
     }
     
-    // MARK: - Extracted Sub-Views
-    @ViewBuilder
-    private func scrollContent(proxy: ScrollViewProxy) -> some View {
-        if #available(iOS 17.0, *) {
-            verticalPagingList
-        } else {
-            horizontalPagingTabs
-        }
-    }
-
-    // iOS 17 vertical pager
-    private var verticalPagingList: some View {
-        ScrollView(.vertical) {
-            LazyVStack(spacing: 0) {
-                ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
-                    SongReviewCard(
-                        song: song,
-                        profileViewModel: profileViewModel,
-                        index: index,
-                        totalCount: songs.count,
-                        isEditing: $isEditingReview
-                    )
-                    .containerRelativeFrame(.vertical, alignment: .top)
-                    .id(index)
-                    .onAppear { scrollPosition = index }
-                }
-            }
-        }
-        .scrollTargetBehavior(.paging)
-        .scrollDismissesKeyboard(.interactively)
-        .scrollIndicators(.hidden)
-        .ignoresSafeArea(edges: .bottom)
-    }
-
-    // iOS 16 and earlier horizontal pager
-    private var horizontalPagingTabs: some View {
-        TabView(selection: $scrollPosition) {
-            ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
-                SongReviewCard(
-                    song: song,
-                    profileViewModel: profileViewModel,
-                    index: index,
-                    totalCount: songs.count,
-                    isEditing: $isEditingReview
-                )
-                .tag(index)
-            }
-        }
-        .tabViewStyle(.page(indexDisplayMode: .never))
-    }
-
     // MARK: - Toolbar Pieces
     private var leadingToolbar: some ToolbarContent {
         ToolbarItem(placement: .navigationBarLeading) {
@@ -132,37 +78,6 @@ struct SongReviewsFeedView: View {
             .foregroundColor(.blue)
         }
     }
-
-    // MARK: - Helpers
-    private func scrollToTarget(using proxy: ScrollViewProxy) {
-        guard let startSong = startingSong,
-              let targetIndex = songs.firstIndex(where: { $0.id == startSong.id }) else { return }
-
-        // Helper that retries scroll a few times in case layout isn't ready yet
-        func attemptScroll(_ attempt: Int) {
-            guard attempt < 4 else { hasScrolledToTarget = true; return }
-
-            DispatchQueue.main.asyncAfter(deadline: .now() + Double(attempt) * 0.15) {
-                if #available(iOS 17.0, *) {
-                    proxy.scrollTo(targetIndex, anchor: .top)
-                } else {
-                    scrollPosition = targetIndex
-                }
-
-                // Mark success after last attempt
-                if attempt == 3 { hasScrolledToTarget = true }
-
-                // Schedule next attempt if not yet marked
-                if !hasScrolledToTarget {
-                    attemptScroll(attempt + 1)
-                }
-            }
-        }
-
-        if !hasScrolledToTarget {
-            attemptScroll(0)
-        }
-    }
 }
 
 struct SongReviewCard: View {
@@ -180,11 +95,11 @@ struct SongReviewCard: View {
     @FocusState private var isReviewFieldFocused: Bool
     
     var body: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 24) {
             if !isReviewFieldFocused {
                 MusicArtworkView(song: song)
-                    .frame(width: 280, height: 280)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .frame(width: 300, height: 300)
+                    .cornerRadius(16)
                     .shadow(color: .black.opacity(0.1), radius: 10)
                     .transition(.opacity)
 
@@ -216,7 +131,31 @@ struct SongReviewCard: View {
         }
         .animation(.easeInOut(duration: 0.35), value: isReviewFieldFocused)
         .padding(.horizontal, 24)
-        .padding(.top, 48)
+        .padding(.top, isReviewFieldFocused ? 16 : 48)
+        .frame(maxHeight: .infinity)
+        .overlay(alignment: .bottomTrailing) {
+            if !isReviewFieldFocused {
+                VStack(spacing: 24) {
+                    Button(action: { /* TODO: like / unlike */ }) {
+                        Image(systemName: "heart")
+                            .font(.system(size: 24))
+                            .foregroundColor(.primary)
+                    }
+                    Button(action: { /* TODO: comment */ }) {
+                        Image(systemName: "bubble.right")
+                            .font(.system(size: 22))
+                            .foregroundColor(.primary)
+                    }
+                    Button(action: { /* TODO: share */ }) {
+                        Image(systemName: "paperplane.fill")
+                            .font(.system(size: 22))
+                            .foregroundColor(.primary)
+                    }
+                }
+                .padding(.trailing, 24)
+                .padding(.bottom, 80)
+            }
+        }
         .onAppear {
             loadReviewData()
         }
@@ -260,7 +199,7 @@ struct SongReviewCard: View {
     private var reviewView: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Your Review")
+                Text("My Review")
                     .font(.headline)
                     .foregroundColor(.black)
                 Spacer()

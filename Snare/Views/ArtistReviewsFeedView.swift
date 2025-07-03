@@ -6,133 +6,48 @@ struct ArtistReviewsFeedView: View {
     @State private var scrollPosition: Int = 0
     @Environment(\.dismiss) private var dismiss
     @State private var hasScrolledToTarget = false
+    @State private var selection: Int = 0
+    @State private var isEditingReview = false
     
     private var artists: [String] {
         return profileViewModel.favoriteArtists
     }
     
-    private var startingIndex: Int {
-        guard let startingArtist = startingArtist,
-              let index = artists.firstIndex(of: startingArtist) else {
-            return 0
-        }
-        return index
-    }
-    
     var body: some View {
         NavigationView {
-            ScrollViewReader { proxy in
-                ScrollView(.vertical, showsIndicators: false) {
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(artists.enumerated()), id: \.element) { index, artist in
-                            ArtistReviewCard(
-                                artist: artist,
-                                profileViewModel: profileViewModel,
-                                index: index,
-                                totalCount: artists.count
-                            )
-                            .frame(maxWidth: .infinity)
-                            .frame(height: UIScreen.main.bounds.height - 100)
-                            .id(index)
-                            .onAppear {
-                                scrollPosition = index
-                            }
-                        }
-                        
-                        // Add extra space at bottom for keyboard
-                        Color.clear
-                            .frame(height: 300)
-                    }
-                }
+            VerticalPager(selection: $selection,
+                          pages: artists.enumerated().map { idx, artist in
+                              ArtistReviewCard(
+                                  artist: artist,
+                                  profileViewModel: profileViewModel,
+                                  index: idx,
+                                  totalCount: artists.count,
+                                  isEditing: $isEditingReview
+                              )
+                          })
                 .onAppear {
-                    // Initial scroll attempt
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                        guard let startingArtist = startingArtist else { return }
-                        
-                        if let targetIndex = artists.firstIndex(of: startingArtist) {
-                            proxy.scrollTo(targetIndex, anchor: UnitPoint.top)
-                            scrollPosition = targetIndex
-                            hasScrolledToTarget = true
-                        } else if artists.count > 0 {
-                            // Retry after longer delay
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                                if let retryIndex = artists.firstIndex(of: startingArtist) {
-                                    proxy.scrollTo(retryIndex, anchor: UnitPoint.top)
-                                    scrollPosition = retryIndex
-                                    hasScrolledToTarget = true
-                                }
-                            }
-                        }
+                    if let startingArtist = startingArtist,
+                       let idx = artists.firstIndex(of: startingArtist) {
+                        selection = idx
                     }
                 }
-                .onChange(of: artists.count) { _ in
-                    // Retry scroll when artists data loads
-                    if !hasScrolledToTarget {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                            guard let startingArtist = startingArtist else { return }
-                            
-                            if let targetIndex = artists.firstIndex(of: startingArtist) {
-                                proxy.scrollTo(targetIndex, anchor: UnitPoint.top)
-                                scrollPosition = targetIndex
-                                hasScrolledToTarget = true
-                            }
-                        }
-                    }
-                }
-                .gesture(
-                    DragGesture()
-                        .onEnded { value in
-                            let threshold: CGFloat = 50
-                            let verticalMovement = value.translation.height
-                            
-                            if verticalMovement < -threshold && scrollPosition < artists.count - 1 {
-                                withAnimation(.easeInOut(duration: 0.5)) {
-                                    proxy.scrollTo(scrollPosition + 1, anchor: .top)
-                                }
-                            } else if verticalMovement > threshold && scrollPosition > 0 {
-                                withAnimation(.easeInOut(duration: 0.5)) {
-                                    proxy.scrollTo(scrollPosition - 1, anchor: .top)
-                                }
-                            }
-                        }
-                )
-                .ignoresSafeArea(.all, edges: .bottom)
-            }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Close") {
-                        dismiss()
-                    }
-                    .foregroundColor(.black)
-                }
-                
-                // Trailing Done button to exit the review feed
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") {
-                        dismiss()
-                    }
-                    .font(.headline)
-                    .foregroundColor(.blue)
-                }
-                
-                // Single Done button for keyboard
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") {
-                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                    }
-                    .font(.headline)
-                    .foregroundColor(.blue)
-                }
-            }
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarBackground(.white, for: .navigationBar)
         }
+        .navigationBarHidden(true)
         .preferredColorScheme(.light)
+        .overlay(alignment: .topLeading) {
+            if !isEditingReview {
+                Button(action: { dismiss() }) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundColor(.primary)
+                        .frame(width: 32, height: 32)
+                        .background(.ultraThinMaterial, in: Circle())
+                }
+                .padding(.leading, 8)
+                .padding(.top, 32)
+            }
+        }
     }
-    
-
 }
 
 struct ArtistReviewCard: View {
@@ -140,6 +55,7 @@ struct ArtistReviewCard: View {
     @ObservedObject var profileViewModel: ProfileViewModel
     let index: Int
     let totalCount: Int
+    @Binding var isEditing: Bool
     
     @StateObject private var reviewManager = ReviewManager.shared
     @State private var review: String = ""
@@ -147,16 +63,13 @@ struct ArtistReviewCard: View {
     @State private var isLoading = true
     @State private var saveTask: Task<Void, Never>?
     @State private var artworkUrl: String = ""
+    @FocusState private var isReviewFieldFocused: Bool
     
     var body: some View {
-        GeometryReader { geometry in
-            ZStack {
-                Color.white
-                
-                VStack(spacing: 24) {
-                    Spacer()
-                    
-                    // Artist artwork or placeholder
+        VStack(spacing: 24) {
+            if !isReviewFieldFocused {
+                // Artwork
+                Group {
                     if artworkUrl.isEmpty {
                         RoundedRectangle(cornerRadius: 16)
                             .fill(Color.gray.opacity(0.1))
@@ -165,8 +78,6 @@ struct ArtistReviewCard: View {
                                     .font(.system(size: 60))
                                     .foregroundColor(.gray)
                             )
-                            .frame(width: 280, height: 280)
-                            .shadow(color: .black.opacity(0.1), radius: 10)
                     } else {
                         CachedAsyncImage(urlString: artworkUrl) { image in
                             image
@@ -176,35 +87,65 @@ struct ArtistReviewCard: View {
                             RoundedRectangle(cornerRadius: 16)
                                 .fill(Color.gray.opacity(0.1))
                         }
-                        .frame(width: 280, height: 280)
                         .clipShape(RoundedRectangle(cornerRadius: 16))
-                        .shadow(color: .black.opacity(0.1), radius: 10)
                     }
-                    
-                    // Artist name
-                    Text(artist)
-                        .font(.title2)
-                        .fontWeight(.bold)
-                        .foregroundColor(.black)
-                        .multilineTextAlignment(.center)
-                    
-                    // Rating
-                    ratingView
-                    
-                    // Review
-                    reviewView
-                    
-                    Spacer()
                 }
-                .padding(.horizontal, 24)
+                .frame(width: 300, height: 300)
+                .shadow(color: .black.opacity(0.1), radius: 10)
+                .transition(.opacity)
+                
+                // Artist name + rating
+                Text(artist)
+                    .font(.title2)
+                    .fontWeight(.bold)
+                    .foregroundColor(.black)
+                    .multilineTextAlignment(.center)
+                    .transition(.opacity)
+                
+                ratingView
+                    .transition(.opacity)
             }
-            .onTapGesture {
-                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+
+            reviewView
+            Spacer(minLength: 20)
+        }
+        .background(Color.white)
+        .animation(.easeInOut(duration: 0.35), value: isReviewFieldFocused)
+        .padding(.horizontal, 24)
+        .padding(.top, isReviewFieldFocused ? 16 : 48)
+        .frame(maxHeight: .infinity)
+        .overlay(alignment: .bottomTrailing) {
+            if !isReviewFieldFocused {
+                VStack(spacing: 24) {
+                    Button(action: { /* like */ }) {
+                        Image(systemName: "heart")
+                            .font(.system(size: 24))
+                            .foregroundColor(.primary)
+                    }
+                    Button(action: { /* comment */ }) {
+                        Image(systemName: "bubble.right")
+                            .font(.system(size: 22))
+                            .foregroundColor(.primary)
+                    }
+                    Button(action: { /* share */ }) {
+                        Image(systemName: "paperplane.fill")
+                            .font(.system(size: 22))
+                            .foregroundColor(.primary)
+                    }
+                }
+                .padding(.trailing, 24)
+                .padding(.bottom, 80)
             }
+        }
+        .onTapGesture {
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         }
         .onAppear {
             loadReviewData()
             loadArtwork()
+        }
+        .onChange(of: isReviewFieldFocused) { focused in
+            isEditing = focused
         }
     }
     
@@ -242,9 +183,20 @@ struct ArtistReviewCard: View {
     
     private var reviewView: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Your Review")
-                .font(.headline)
-                .foregroundColor(.black)
+            HStack {
+                Text("My Review")
+                    .font(.headline)
+                    .foregroundColor(.black)
+                Spacer()
+                if isReviewFieldFocused {
+                    Button("Submit") {
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                        Task { await submitReview() }
+                    }
+                    .font(.headline)
+                    .foregroundColor(.blue)
+                }
+            }
             
             if isLoading {
                 ProgressView()
@@ -259,15 +211,17 @@ struct ArtistReviewCard: View {
                     }
                     
                     TextEditor(text: $review)
-                        .frame(minHeight: 80, maxHeight: 120)
+                        .focused($isReviewFieldFocused)
+                        .scrollContentBackground(.hidden)
+                        .padding(.leading, -4)
                         .background(Color.clear)
-                        .onChange(of: review) { newValue in
-                            saveReviewWithDelay()
-                        }
+                        .onChange(of: review) { _ in saveReviewWithDelay() }
                 }
             }
         }
+        .onTapGesture { isReviewFieldFocused = true }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxHeight: isReviewFieldFocused ? .infinity : 150)
     }
     
     private func loadReviewData() {
@@ -303,6 +257,14 @@ struct ArtistReviewCard: View {
             await MainActor.run {
                 self.artworkUrl = url
             }
+        }
+    }
+    
+    private func submitReview() async {
+        do {
+            try await reviewManager.updateReview(for: artist, review: review)
+        } catch {
+            // Error handled in manager
         }
     }
 } 

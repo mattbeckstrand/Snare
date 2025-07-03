@@ -6,142 +6,48 @@ struct AlbumReviewsFeedView: View {
     @State private var scrollPosition: Int = 0
     @Environment(\.dismiss) private var dismiss
     @State private var hasScrolledToTarget = false
+    @State private var selection: Int = 0
+    @State private var isEditingReview = false
     
     private var albums: [Album] {
         return profileViewModel.favoriteAlbums
     }
     
-    private var startingIndex: Int {
-        guard let startingAlbum = startingAlbum,
-              let index = albums.firstIndex(where: { $0.id == startingAlbum.id }) else {
-            return 0
-        }
-        return index
-    }
-    
     var body: some View {
         NavigationView {
-            ScrollViewReader { proxy in
-                ScrollView(.vertical, showsIndicators: false) {
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(albums.enumerated()), id: \.element.id) { index, album in
-                            AlbumReviewCard(
-                                album: album,
-                                profileViewModel: profileViewModel,
-                                index: index,
-                                totalCount: albums.count
-                            )
-                            .frame(maxWidth: .infinity, alignment: .top)
-                            .frame(height: UIScreen.main.bounds.height - 100, alignment: .top)
-                            .id(index)
-                            .onAppear {
-                                scrollPosition = index
-                            }
-                        }
-                        
-                        // Add extra space at bottom for keyboard
-                        Color.clear
-                            .frame(height: 300)
-                    }
-                }
+            VerticalPager(selection: $selection,
+                          pages: albums.enumerated().map { idx, album in
+                              AlbumReviewCard(
+                                  album: album,
+                                  profileViewModel: profileViewModel,
+                                  index: idx,
+                                  totalCount: albums.count,
+                                  isEditing: $isEditingReview
+                              )
+                          })
                 .onAppear {
-                    // Initial scroll attempt
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                        guard let startingAlbum = startingAlbum else { return }
-                        
-                        if let targetIndex = albums.firstIndex(where: { album in
-                            album.id == startingAlbum.id || 
-                            (album.title == startingAlbum.title && album.artist == startingAlbum.artist)
-                        }) {
-                            proxy.scrollTo(targetIndex, anchor: UnitPoint.top)
-                            scrollPosition = targetIndex
-                            hasScrolledToTarget = true
-                        } else if albums.count > 0 {
-                            // Retry after longer delay
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                                if let retryIndex = albums.firstIndex(where: { album in
-                                    album.id == startingAlbum.id || 
-                                    (album.title == startingAlbum.title && album.artist == startingAlbum.artist)
-                                }) {
-                                    proxy.scrollTo(retryIndex, anchor: UnitPoint.top)
-                                    scrollPosition = retryIndex
-                                    hasScrolledToTarget = true
-                                }
-                            }
-                        }
+                    if let startingAlbum = startingAlbum,
+                       let idx = albums.firstIndex(where: { $0.id == startingAlbum.id }) {
+                        selection = idx
                     }
                 }
-                .onChange(of: albums.count) { _ in
-                    // Retry scroll when albums data loads
-                    if !hasScrolledToTarget {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                            guard let startingAlbum = startingAlbum else { return }
-                            
-                            if let targetIndex = albums.firstIndex(where: { album in
-                                album.id == startingAlbum.id || 
-                                (album.title == startingAlbum.title && album.artist == startingAlbum.artist)
-                            }) {
-                                proxy.scrollTo(targetIndex, anchor: UnitPoint.top)
-                                scrollPosition = targetIndex
-                                hasScrolledToTarget = true
-                            }
-                        }
-                    }
-                }
-                .gesture(
-                    DragGesture()
-                        .onEnded { value in
-                            let threshold: CGFloat = 50
-                            let verticalMovement = value.translation.height
-                            
-                            if verticalMovement < -threshold && scrollPosition < albums.count - 1 {
-                                withAnimation(.easeInOut(duration: 0.5)) {
-                                    proxy.scrollTo(scrollPosition + 1, anchor: .top)
-                                }
-                            } else if verticalMovement > threshold && scrollPosition > 0 {
-                                withAnimation(.easeInOut(duration: 0.5)) {
-                                    proxy.scrollTo(scrollPosition - 1, anchor: .top)
-                                }
-                            }
-                        }
-                )
-                .ignoresSafeArea(.all, edges: .bottom)
-            }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Close") {
-                        dismiss()
-                    }
-                    .foregroundColor(.black)
-                }
-                
-                // Trailing Done button to exit the review feed
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") {
-                        dismiss()
-                    }
-                    .font(.headline)
-                    .foregroundColor(.blue)
-                }
-                
-                // Single Done button for keyboard
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") {
-                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                    }
-                    .font(.headline)
-                    .foregroundColor(.blue)
-                }
-            }
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarBackground(.white, for: .navigationBar)
         }
+        .navigationBarHidden(true)
         .preferredColorScheme(.light)
+        .overlay(alignment: .topLeading) {
+            if !isEditingReview {
+                Button(action: { dismiss() }) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundColor(.primary)
+                        .frame(width: 32, height: 32)
+                        .background(.ultraThinMaterial, in: Circle())
+                }
+                .padding(.leading, 8)
+                .padding(.top, 32)
+            }
+        }
     }
-    
-
 }
 
 struct AlbumReviewCard: View {
@@ -149,62 +55,91 @@ struct AlbumReviewCard: View {
     @ObservedObject var profileViewModel: ProfileViewModel
     let index: Int
     let totalCount: Int
+    @Binding var isEditing: Bool
     
     @StateObject private var reviewManager = ReviewManager.shared
     @State private var review: String = ""
     @State private var rating: Int = 0
     @State private var isLoading = true
-    @State private var saveTask: Task<Void, Never>?
+    @State private var saveTask: Task<Void, Never>? = nil
+    @FocusState private var isReviewFieldFocused: Bool
     
     var body: some View {
-        GeometryReader { geometry in
-            ZStack {
-                Color.white
-                
-                VStack(spacing: 24) {
-                    // Album artwork
-                    CachedAsyncImage(urlString: album.artworkUrl) { image in
-                        image.resizable().aspectRatio(contentMode: .fill)
-                    } placeholder: {
-                        RoundedRectangle(cornerRadius: 16)
-                            .fill(Color.gray.opacity(0.1))
-                            .overlay(
-                                Image(systemName: "opticaldisc")
-                                    .font(.system(size: 60))
-                                    .foregroundColor(.gray)
-                            )
-                    }
-                    .frame(width: 280, height: 280)
-                    .cornerRadius(16)
-                    .shadow(color: .black.opacity(0.1), radius: 10)
-                    
-                    // Album info
-                    VStack(spacing: 8) {
-                        Text(album.title)
-                            .font(.title2)
-                            .fontWeight(.bold)
-                            .foregroundColor(.black)
-                            .multilineTextAlignment(.center)
-                        Text(album.artist)
-                            .font(.headline)
-                            .foregroundColor(.gray)
-                    }
-                    
-                    // Rating
-                    ratingView
-                    
-                    // Review
-                    reviewView
+        VStack(spacing: 24) {
+            if !isReviewFieldFocused {
+                // Album artwork
+                CachedAsyncImage(urlString: album.artworkUrl) { image in
+                    image.resizable().aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    RoundedRectangle(cornerRadius: 16)
+                        .fill(Color.gray.opacity(0.1))
+                        .overlay(
+                            Image(systemName: "opticaldisc")
+                                .font(.system(size: 60))
+                                .foregroundColor(.gray)
+                        )
                 }
-                .padding(.horizontal, 24)
-                .padding(.top, 48)
+                .frame(width: 300, height: 300)
+                .cornerRadius(16)
+                .shadow(color: .black.opacity(0.1), radius: 10)
+                .transition(.opacity)
+
+                // Album info
+                VStack(spacing: 8) {
+                    Text(album.title)
+                        .font(.title2)
+                        .fontWeight(.bold)
+                        .foregroundColor(.black)
+                        .multilineTextAlignment(.center)
+                    Text(album.artist)
+                        .font(.headline)
+                        .foregroundColor(.gray)
+                }
+                .transition(.opacity)
+
+                // Rating
+                ratingView
+                    .transition(.opacity)
             }
-            .onTapGesture {
-                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            reviewView
+            Spacer(minLength: 20)
+        }
+        .background(Color.white)
+        .animation(.easeInOut(duration: 0.35), value: isReviewFieldFocused)
+        .padding(.horizontal, 24)
+        .padding(.top, isReviewFieldFocused ? 16 : 48)
+        .frame(maxHeight: .infinity)
+        .overlay(alignment: .bottomTrailing) {
+            if !isReviewFieldFocused {
+                VStack(spacing: 24) {
+                    Button(action: { /* like */ }) {
+                        Image(systemName: "heart")
+                            .font(.system(size: 24))
+                            .foregroundColor(.primary)
+                    }
+                    Button(action: { /* comment */ }) {
+                        Image(systemName: "bubble.right")
+                            .font(.system(size: 22))
+                            .foregroundColor(.primary)
+                    }
+                    Button(action: { /* share */ }) {
+                        Image(systemName: "paperplane.fill")
+                            .font(.system(size: 22))
+                            .foregroundColor(.primary)
+                    }
+                }
+                .padding(.trailing, 24)
+                .padding(.bottom, 80)
             }
+        }
+        .onTapGesture {
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         }
         .onAppear {
             loadReviewData()
+        }
+        .onChange(of: isReviewFieldFocused) { focused in
+            isEditing = focused
         }
     }
     
@@ -242,9 +177,20 @@ struct AlbumReviewCard: View {
     
     private var reviewView: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Your Review")
-                .font(.headline)
-                .foregroundColor(.black)
+            HStack {
+                Text("My Review")
+                    .font(.headline)
+                    .foregroundColor(.black)
+                Spacer()
+                if isReviewFieldFocused {
+                    Button("Submit") {
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                        Task { await submitReview() }
+                    }
+                    .font(.headline)
+                    .foregroundColor(.blue)
+                }
+            }
             
             if isLoading {
                 ProgressView()
@@ -259,15 +205,17 @@ struct AlbumReviewCard: View {
                     }
                     
                     TextEditor(text: $review)
-                        .frame(minHeight: 80, maxHeight: 120)
+                        .focused($isReviewFieldFocused)
+                        .scrollContentBackground(.hidden)
+                        .padding(.leading, -4)
                         .background(Color.clear)
-                        .onChange(of: review) { newValue in
-                            saveReviewWithDelay()
-                        }
+                        .onChange(of: review) { _ in saveReviewWithDelay() }
                 }
             }
         }
+        .onTapGesture { isReviewFieldFocused = true }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxHeight: isReviewFieldFocused ? .infinity : 150)
     }
     
     private func loadReviewData() {
@@ -294,6 +242,14 @@ struct AlbumReviewCard: View {
                     // Error handled by ReviewManager
                 }
             }
+        }
+    }
+    
+    private func submitReview() async {
+        do {
+            try await reviewManager.updateReview(for: album, review: review)
+        } catch {
+            // Error handled in ReviewManager
         }
     }
 } 
