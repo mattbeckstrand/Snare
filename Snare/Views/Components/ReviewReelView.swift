@@ -39,6 +39,13 @@ struct ReviewReelView: View {
     private var reviewText: String { review?.review ?? "" }
     
     var body: some View {
+        NavigationStack {
+            mainContent
+        }
+    }
+    
+    // Main content extracted
+    private var mainContent: some View {
         ZStack(alignment: .topLeading) {
             // Main content layer
             contentLayer
@@ -51,7 +58,7 @@ struct ReviewReelView: View {
                     .background(.ultraThinMaterial, in: Circle())
             }
             .padding(.leading, 8)
-            .padding(.top, 40)
+            .padding(.top, 32)
         }
     }
     
@@ -89,10 +96,15 @@ struct ReviewReelView: View {
     private var reviewSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let profile = profile {
-                HStack(alignment: .top, spacing: 12) {
-                    ProfileAvatar.small(avatarUrl: profile.avatar_url)
+                VStack(alignment: .leading, spacing: 8) {
+                    NavigationLink(destination: UserProfileView(userID: UUID(uuidString: profile.id) ?? UUID())) {
+                        Text(profile.display_name ?? profile.username ?? "Unknown")
+                            .font(.headline)
+                            .foregroundColor(.primary)
+                    }
                     Text(reviewText)
                         .font(.body)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             } else {
                 Text(reviewText)
