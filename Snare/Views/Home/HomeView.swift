@@ -16,6 +16,7 @@ struct HomeView: View {
     @State private var selectedProfileId: String? = nil
     @State private var selectedSongForPreview: Song? = nil
     @State private var selectedFeedItem: FeedItem? = nil
+    @StateObject private var followingMusicVM = FollowingMusicViewModel()
     
     private var filteredFollowingActivity: [FeedItem] {
         let myIdString = viewModel.currentUserID?.uuidString
@@ -59,6 +60,8 @@ struct HomeView: View {
             .onAppear {
                 Task {
                     await viewModel.refresh()
+                    // Load following list for the new carousel
+                    await followingMusicVM.loadFollowing()
                     // Kick off a quick background sync when the Home tab becomes
                     // visible. We guard with `needsSync` so this runs at most
                     // once every 5 minutes, preventing excessive network/API
@@ -122,35 +125,64 @@ struct HomeView: View {
             PostDetailSheet(feedItem: item)
                 .environmentObject(authViewModel)
         }
+        .sheet(isPresented: $showMyActivitySheet) {
+            MyActivitySheet(includeMyActivity: $includeMyActivity)
+        }
+        // Sheet to show a user's recent 25 plays when their avatar is tapped
+        .sheet(item: $followingMusicVM.selectedUser) { profile in
+            NavigationView {
+                VStack(spacing: 0) {
+                    // Header – avatar & name
+                    VStack(spacing: 12) {
+                        ProfileAvatar.large(avatarUrl: profile.avatar_url)
+                        Text(profile.display_name ?? profile.username ?? "User")
+                            .font(.system(size: 20, weight: .semibold, design: .rounded))
+                            .foregroundColor(.primary)
+                        Text("Recently Played")
+                            .font(.system(size: 15, weight: .medium, design: .rounded))
+                            .foregroundColor(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 24)
+
+                    Divider()
+
+                    // Song list
+                    ScrollView {
+                        LazyVStack(spacing: 16, pinnedViews: []) {
+                            ForEach(followingMusicVM.userHistory) { entry in
+                                if let song = entry.song {
+                                    SongRow(song: song, timestamp: entry.timestamp, source: nil)
+                                        .padding(.horizontal, 20)
+                                }
+                            }
+                        }
+                        .padding(.vertical, 24)
+                    }
+                }
+                .background(Color(.systemBackground))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        Button("Done") {
+                            followingMusicVM.selectedUser = nil
+                        }
+                    }
+                }
+            }
+        }
     }
     
     private var headerSection: some View {
-        VStack(spacing: 16) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(greetingMessage)
-                        .font(.system(size: 24, weight: .bold, design: .rounded))
-                        .foregroundColor(.black)
-                    
-                    Text("Discover what's playing")
-                        .font(.system(size: 16, weight: .medium, design: .rounded))
-                        .foregroundColor(.gray)
-                }
-                
-                Spacer()
-                
-                Button(action: {
-                    showProfileEdit = true
-                }) {
-                    Image(systemName: "person.circle")
-                        .font(.system(size: 28))
-                        .foregroundColor(.black)
-                }
-                .buttonStyle(PlainButtonStyle())
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 20)
+        HStack {
+            Text("Anthology")
+                .font(.system(size: 32, weight: .bold, design: .serif))
+                .foregroundColor(.primary)
+                .accessibilityLabel("Anthology")
+            Spacer()
         }
+        .padding(.horizontal, 20)
+        .padding(.top, 20)
         .background(Color.white)
     }
     
@@ -158,18 +190,8 @@ struct HomeView: View {
         VStack(spacing: 30) {
             // Recently Played Section
             VStack {
-                HStack {
-                    Text("Recently Played")
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
-                        .foregroundColor(.black)
-                    Spacer()
-                    NavigationLink(destination: MyActivityView()) {
-                        Text("See All")
-                            .font(.system(size: 14, weight: .semibold, design: .rounded))
-                            .foregroundColor(.accentColor)
-                    }
-                }
-                .padding(.horizontal, 20)
+                // Header removed per design request
+                Spacer()
                 
                 if viewModel.isLoading && viewModel.recentlyPlayed.isEmpty {
                     // Silently wait; no spinner to keep UI clean
@@ -183,39 +205,45 @@ struct HomeView: View {
                             }
                         }
                     }
-                } else if viewModel.recentlyPlayed.isEmpty {
-                    emptyRecentlyPlayedView
                 } else {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 16) {
-                            ForEach(viewModel.recentlyPlayed) { song in
-                                Button(action: {
-                                    selectedSongForPreview = song
-                                }) {
-                                    SongCardView(song: song)
+                    // Show a carousel of followed users (including current user)
+                    if followingMusicVM.isLoading && followingMusicVM.following.isEmpty {
+                        ProgressView()
+                            .padding(.top, 8)
+                    } else if followingMusicVM.following.isEmpty {
+                        Text("Follow people to see their recent plays here!")
+                            .font(.system(size: 14, weight: .medium, design: .rounded))
+                            .foregroundColor(.gray)
+                            .padding(.horizontal, 20)
+                            .padding(.top, 8)
+                    } else {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 16) {
+                                ForEach(followingMusicVM.following) { user in
+                                    Button(action: {
+                                        Task {
+                                            await followingMusicVM.selectUser(user)
+                                        }
+                                    }) {
+                                        VStack {
+                                            ProfileAvatar(avatarUrl: user.avatar_url, size: 60)
+                                            Text(user.display_name ?? user.username ?? "Unknown")
+                                                .font(.caption)
+                                                .lineLimit(1)
+                                        }
+                                    }
+                                    .buttonStyle(PlainButtonStyle())
                                 }
-                                .buttonStyle(PlainButtonStyle())
                             }
+                            .padding(.horizontal, 20)
+                            .padding(.top, 8)
                         }
-                        .padding(.horizontal, 20)
-                        .padding(.top, 8)
                     }
                 }
             }
             
             // Following Activity Section
             VStack(alignment: .leading, spacing: 16) {
-                HStack {
-                    Text("Following Activity")
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
-                    Spacer()
-                    Button(action: { showMyActivitySheet = true }) {
-                        Image(systemName: "line.3.horizontal.decrease.circle")
-                            .font(.system(size: 20))
-                    }
-                }
-                .padding(.horizontal, 20)
-                
                 if viewModel.isLoading && viewModel.followingActivity.isEmpty {
                     EmptyView()
                 } else if let error = viewModel.error, viewModel.followingActivity.isEmpty {
@@ -243,9 +271,6 @@ struct HomeView: View {
                     .padding(.horizontal, 20)
                 }
             }
-        }
-        .sheet(isPresented: $showMyActivitySheet) {
-            MyActivitySheet(includeMyActivity: $includeMyActivity)
         }
     }
     

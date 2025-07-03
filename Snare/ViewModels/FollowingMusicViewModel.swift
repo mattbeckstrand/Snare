@@ -12,6 +12,7 @@ class FollowingMusicViewModel: ObservableObject {
     private let relationshipService = RelationshipService.shared
     private let supabaseService = SupabaseService.shared
     private let authService = AuthService.shared
+    private let profileService = ProfileService.shared
 
     func loadFollowing() async {
         isLoading = true
@@ -21,7 +22,13 @@ class FollowingMusicViewModel: ObservableObject {
                 isLoading = false
                 return
             }
-            following = try await relationshipService.fetchFollowing(for: currentUser.id)
+            var loadedFollowing = try await relationshipService.fetchFollowing(for: currentUser.id)
+
+            let currentProfile = try await profileService.fetchCurrentUserProfileAsync()
+            loadedFollowing.removeAll { $0.id == currentProfile.id }
+            loadedFollowing.insert(currentProfile, at: 0)
+
+            following = loadedFollowing
             isLoading = false
         } catch {
             self.error = error.localizedDescription
@@ -38,7 +45,7 @@ class FollowingMusicViewModel: ObservableObject {
                 isLoading = false
                 return
             }
-            userHistory = try await supabaseService.fetchListeningHistory(userId: userId)
+            userHistory = try await supabaseService.fetchListeningHistory(userId: userId, limit: 25)
             isLoading = false
         } catch {
             self.error = error.localizedDescription
