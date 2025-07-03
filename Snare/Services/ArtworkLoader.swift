@@ -30,22 +30,27 @@ class ArtworkLoader: ObservableObject {
             return
         }
         
-        // ✅ ENHANCED: Better artwork URL validation and cross-user compatibility
-        if let url = song.artworkURL, isValidCrossUserArtworkUrl(url.absoluteString) {
+        // Priority 2: Try to load from valid HTTP URL (skip user-specific URLs)
+        if let url = song.artworkURL, 
+           url.absoluteString.hasPrefix("http") && 
+           !url.absoluteString.hasPrefix("musicKit://") {
             loadFromURL(url, fallbackText: generateFallbackText(for: song))
             return
         }
         
-        // ✅ ENHANCED: If artwork URL is user-specific or invalid, try platform-specific fallback
-        if let platformArtworkUrl = generatePlatformArtworkUrl(for: song) {
-            if let url = URL(string: platformArtworkUrl) {
-                loadFromURL(url, fallbackText: generateFallbackText(for: song))
-                return
+        // Priority 3: Try iTunes Search lookup
+        let searchTerm: String = {
+            if !song.artist.isEmpty && !song.album.isEmpty {
+                return "\(song.artist) \(song.album)"
+            } else if !song.artist.isEmpty && !song.title.isEmpty {
+                return "\(song.artist) \(song.title)"
+            } else if !song.title.isEmpty {
+                return song.title
+            } else {
+                return song.artist
             }
-        }
-        
-        // Enhanced iTunes Search lookup with better search terms
-        let searchTerm = generateOptimalSearchTerm(for: song)
+        }()
+
         if !searchTerm.isEmpty {
             Task {
                 if let remote = await fetchArtworkViaItunes(searchQuery: searchTerm),
@@ -64,7 +69,7 @@ class ArtworkLoader: ObservableObject {
             return
         }
         
-        // Final fallback: Generate local placeholder immediately
+        // Priority 4: Generate local placeholder immediately
         generateLocalPlaceholder(text: generateFallbackText(for: song))
     }
     
@@ -196,112 +201,24 @@ class ArtworkLoader: ObservableObject {
         imageCache.removeAllObjects()
     }
     
-    /// Check if artwork URL is cross-user compatible
-    private func isValidCrossUserArtworkUrl(_ urlString: String) -> Bool {
-        // Valid cross-user URLs
-        if urlString.hasPrefix("https://i.scdn.co/image/") { return true } // Spotify CDN
-        if urlString.hasPrefix("https://is") && urlString.contains("mzstatic.com") { return true } // Apple Music CDN
-        if urlString.hasPrefix("https://coverartarchive.org/") { return true } // MusicBrainz Cover Art
-        if urlString.hasPrefix("data:image/") { return true } // Data URLs (SVG placeholders)
-        
-        // Invalid user-specific URLs
-        if urlString.hasPrefix("musicKit://") { return false }
-        if urlString.contains("user-specific") { return false }
-        
-        // Generic HTTP/HTTPS URLs are probably fine
-        return urlString.hasPrefix("http")
-    }
-    
-    /// Generate platform-specific artwork URL as fallback
-    private func generatePlatformArtworkUrl(for song: Song) -> String? {
-        // Try Spotify CDN if we have Spotify ID
-        if let spotifyId = song.spotifyId, !spotifyId.isEmpty {
-            // Note: This would require Spotify Web API call to get actual artwork
-            // For now, return nil to fall through to iTunes search
-            return nil
-        }
-        
-        // Try Apple Music CDN if we have Apple Music ID
-        if let appleMusicId = song.appleMusicId, !appleMusicId.isEmpty {
-            // Note: This would require Apple Music API call to get actual artwork
-            // For now, return nil to fall through to iTunes search
-            return nil
-        }
-        
-        return nil
-    }
-    
-    /// Generate optimal search term for iTunes lookup
-    private func generateOptimalSearchTerm(for song: Song) -> String {
-        // Priority 1: Artist + Album (usually most accurate for artwork)
-        if !song.artist.isEmpty && !song.album.isEmpty {
-            return "\(song.artist) \(song.album)"
-        }
-        
-        // Priority 2: Artist + Song Title
-        if !song.artist.isEmpty && !song.title.isEmpty {
-            return "\(song.artist) \(song.title)"
-        }
-        
-        // Priority 3: Just album if available
-        if !song.album.isEmpty {
-            return song.album
-        }
-        
-        // Priority 4: Just title
-        if !song.title.isEmpty {
-            return song.title
-        }
-        
-        // Priority 5: Just artist
-        if !song.artist.isEmpty {
-            return song.artist
-        }
-        
-        return ""
-    }
-    
-    /// Enhanced iTunes artwork lookup with better error handling
+    // MARK: - Lightweight fallback lookup (public API, no auth)
     private func fetchArtworkViaItunes(searchQuery: String) async -> String? {
         let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty,
-              let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else { 
-            return nil 
-        }
-        
+              let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else { return nil }
         let urlString = "https://itunes.apple.com/search?term=\(encoded)&media=music&entity=album&limit=1"
         guard let url = URL(string: urlString) else { return nil }
-        
         do {
-            let (data, response) = try await URLSession.shared.data(from: url)
-            
-            // Check for valid HTTP response
-            if let httpResponse = response as? HTTPURLResponse,
-               httpResponse.statusCode != 200 {
-                print("🎨 [ArtworkLoader] iTunes Search returned status: \(httpResponse.statusCode)")
-                return nil
-            }
-            
+            let (data, _) = try await URLSession.shared.data(from: url)
             if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                let results = json["results"] as? [[String: Any]],
                let first = results.first,
                let art100 = first["artworkUrl100"] as? String {
-                
-                // Upgrade to higher resolution
-                let highResUrl = art100
-                    .replacingOccurrences(of: "100x100bb.jpg", with: "500x500bb.jpg")
-                    .replacingOccurrences(of: "100x100", with: "500x500")
-                
-                print("🎨 [ArtworkLoader] ✅ iTunes found artwork: \(highResUrl)")
-                return highResUrl
+                return art100.replacingOccurrences(of: "100x100bb.jpg", with: "300x300bb.jpg")
             }
-            
-            print("🎨 [ArtworkLoader] ⚠️ iTunes Search: No results found for '\(query)'")
-            return nil
-            
         } catch {
-            print("🎨 [ArtworkLoader] ❌ iTunes Search failed for '\(query)': \(error.localizedDescription)")
-            return nil
+            print("⚠️ [ArtworkLoader] iTunes lookup failed: \(error)")
         }
+        return nil
     }
 }

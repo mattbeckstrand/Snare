@@ -16,9 +16,8 @@ class MusicService {
 
     // MARK: - Song Operations
     
-    /// Enhanced song existence check that includes metadata-based matching
+    /// Verifies if a song exists in the database by its unique identifier (apple_music_id, spotify_id, or id)
     func verifySongExists(song: Song) async throws -> Bool {
-        // First check by platform IDs (most reliable)
         if let appleMusicId = song.appleMusicId, !appleMusicId.isEmpty {
             let response: [Song] = try await client.database
                 .from("songs")
@@ -27,10 +26,8 @@ class MusicService {
                 .limit(1)
                 .execute()
                 .value
-            if !response.isEmpty { return true }
-        }
-        
-        if let spotifyId = song.spotifyId, !spotifyId.isEmpty {
+            return !response.isEmpty
+        } else if let spotifyId = song.spotifyId, !spotifyId.isEmpty {
             let response: [Song] = try await client.database
                 .from("songs")
                 .select()
@@ -38,100 +35,17 @@ class MusicService {
                 .limit(1)
                 .execute()
                 .value
-            if !response.isEmpty { return true }
+            return !response.isEmpty
+        } else {
+            let response: [Song] = try await client.database
+                .from("songs")
+                .select()
+                .eq("id", value: song.id.uuidString)
+                .limit(1)
+                .execute()
+                .value
+            return !response.isEmpty
         }
-        
-        // Check by exact UUID
-        let exactMatch: [Song] = try await client.database
-            .from("songs")
-            .select()
-            .eq("id", value: song.id.uuidString)
-            .limit(1)
-            .execute()
-            .value
-        if !exactMatch.isEmpty { return true }
-        
-        // ✅ NEW: Check for similar songs by metadata to catch duplicates
-        // This helps when the same song comes from different sources with different IDs
-        return try await findSimilarSong(song) != nil
-    }
-    
-    /// Find similar song based on metadata matching
-    private func findSimilarSong(_ song: Song) async throws -> Song? {
-        // Search for songs with similar title and artist
-        let similarSongs: [Song] = try await client.database
-            .from("songs")
-            .select()
-            .ilike("title", value: "%\(song.title)%")
-            .ilike("artist", value: "%\(song.artist)%")
-            .limit(10)
-            .execute()
-            .value
-        
-        // Find the best match using fuzzy string matching
-        for existingSong in similarSongs {
-            if isSimilarSong(song, existingSong) {
-                return existingSong
-            }
-        }
-        
-        return nil
-    }
-    
-    /// Check if two songs are likely the same song
-    private func isSimilarSong(_ song1: Song, _ song2: Song) -> Bool {
-        // Normalize strings for comparison
-        let title1 = song1.title.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        let title2 = song2.title.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        let artist1 = song1.artist.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        let artist2 = song2.artist.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        
-        // Check for exact title and artist match
-        if title1 == title2 && artist1 == artist2 {
-            return true
-        }
-        
-        // Check for very similar title and exact artist match
-        if artist1 == artist2 && stringSimilarity(title1, title2) > 0.85 {
-            return true
-        }
-        
-        return false
-    }
-    
-    /// Calculate string similarity using Levenshtein distance
-    private func stringSimilarity(_ str1: String, _ str2: String) -> Double {
-        let longer = str1.count > str2.count ? str1 : str2
-        let shorter = str1.count > str2.count ? str2 : str1
-        
-        if longer.isEmpty { return 1.0 }
-        
-        let editDistance = levenshteinDistance(shorter, longer)
-        return Double(longer.count - editDistance) / Double(longer.count)
-    }
-    
-    /// Calculate Levenshtein distance between two strings
-    private func levenshteinDistance(_ str1: String, _ str2: String) -> Int {
-        let s1 = Array(str1)
-        let s2 = Array(str2)
-        
-        var matrix = Array(repeating: Array(repeating: 0, count: s2.count + 1), count: s1.count + 1)
-        
-        for i in 0...s1.count { matrix[i][0] = i }
-        for j in 0...s2.count { matrix[0][j] = j }
-        
-        for i in 1...s1.count {
-            for j in 1...s2.count {
-                let cost = s1[i-1] == s2[j-1] ? 0 : 1
-                matrix[i][j] = min(
-                    matrix[i-1][j] + 1,
-                    matrix[i][j-1] + 1,
-                    matrix[i-1][j-1] + cost
-                )
-            }
-        }
-        
-        return matrix[s1.count][s2.count]
     }
 
     // Add a struct for song metadata (no playedAt)
@@ -167,22 +81,14 @@ class MusicService {
         }
     }
 
-    /// Enhanced song storage with better conflict resolution and merging
+    /// Upserts a song using the correct unique identifier
     func storeSong(_ song: Song) async throws {
-        // ✅ NEW: Check if similar song already exists and merge if needed
-        if let existingSong = try await findSimilarSong(song) {
-            // Merge the songs, preferring the new song's data but keeping platform IDs
-            let mergedSong = mergeSongs(existing: existingSong, new: song)
-            try await updateExistingSong(mergedSong)
-            return
-        }
-        
         let songMeta = SongMetadata(
             id: song.id,
             title: song.title,
             artist: song.artist,
             album: song.album,
-            albumArtUrl: normalizeArtworkUrl(song: song),
+            albumArtUrl: song.albumArtUrl,
             duration: song.duration,
             genre: song.genre,
             releaseDate: song.releaseDate,
@@ -208,130 +114,25 @@ class MusicService {
             .execute()
     }
     
-    /// Merge data from two songs, preferring the best available information
-    private func mergeSongs(existing: Song, new: Song) -> Song {
-        return Song(
-            id: existing.id, // Keep existing ID to maintain review links
-            title: new.title.isEmpty ? existing.title : new.title,
-            artist: new.artist.isEmpty ? existing.artist : new.artist,
-            album: new.album.isEmpty ? existing.album : new.album,
-            albumArtUrl: chooseBestArtworkUrl(existing: existing.albumArtUrl, new: new.albumArtUrl),
-            duration: new.duration > 0 ? new.duration : existing.duration,
-            genre: new.genre ?? existing.genre,
-            releaseDate: new.releaseDate ?? existing.releaseDate,
-            createdAt: existing.createdAt,
-            spotifyId: new.spotifyId ?? existing.spotifyId,
-            appleMusicId: new.appleMusicId ?? existing.appleMusicId,
-            previewUrl: new.previewUrl ?? existing.previewUrl,
-            externalUrls: mergeExternalUrls(existing: existing.externalUrls, new: new.externalUrls),
-            playedAt: new.playedAt ?? existing.playedAt
-        )
-    }
-    
-    /// Choose the best artwork URL between existing and new
-    private func chooseBestArtworkUrl(existing: String, new: String) -> String {
-        // Prefer URLs that are cross-user compatible
-        if new.hasPrefix("https://") && !new.hasPrefix("musicKit://") {
-            return new
-        }
-        if existing.hasPrefix("https://") && !existing.hasPrefix("musicKit://") {
-            return existing
-        }
-        // Fallback to new if existing is user-specific
-        if existing.hasPrefix("musicKit://") {
-            return new
-        }
-        return existing
-    }
-    
-    /// Merge external URLs from two sources
-    private func mergeExternalUrls(existing: [String: String]?, new: [String: String]?) -> [String: String]? {
-        guard let existing = existing else { return new }
-        guard let new = new else { return existing }
-        
-        var merged = existing
-        for (key, value) in new {
-            merged[key] = value
-        }
-        return merged
-    }
-    
-    /// Update an existing song in the database
-    private func updateExistingSong(_ song: Song) async throws {
-        let songMeta = SongMetadata(
-            id: song.id,
-            title: song.title,
-            artist: song.artist,
-            album: song.album,
-            albumArtUrl: normalizeArtworkUrl(song: song),
-            duration: song.duration,
-            genre: song.genre,
-            releaseDate: song.releaseDate,
-            createdAt: song.createdAt,
-            spotifyId: song.spotifyId,
-            appleMusicId: song.appleMusicId,
-            previewUrl: song.previewUrl,
-            externalUrls: song.externalUrls
-        )
-        
-        try await client.database
+    /// Simple method to find existing songs by exact title/artist match
+    func findExistingSongs(title: String, artist: String) async throws -> [Song] {
+        return try await client.database
             .from("songs")
-            .update(songMeta)
-            .eq("id", value: song.id.uuidString)
+            .select()
+            .eq("title", value: title)
+            .eq("artist", value: artist)
+            .limit(1)
             .execute()
+            .value
     }
     
     /// Normalize artwork URLs to be cross-user compatible
     private func normalizeArtworkUrl(song: Song) -> String {
-        // If we have a Spotify ID, prefer Spotify for artwork (more reliable cross-user)
-        if let spotifyId = song.spotifyId, !spotifyId.isEmpty {
-            // Keep existing URL if it's already a public Spotify CDN URL
-            if song.albumArtUrl.hasPrefix("https://i.scdn.co/image/") {
-                return song.albumArtUrl
-            }
-            // For non-public URLs, we could fetch via Spotify Web API
-            // This would require an async call, so for now return original and let UI handle fallback
-            return song.albumArtUrl
+        // If it's a user-specific Apple Music URL, return empty to trigger fallback
+        if song.albumArtUrl.hasPrefix("musicKit://") {
+            return ""
         }
-        
-        // If we have an Apple Music ID, check if we need to normalize the URL
-        if let appleMusicId = song.appleMusicId, !appleMusicId.isEmpty {
-            // If it's a user-specific library URL, we need to normalize it
-            if song.albumArtUrl.hasPrefix("musicKit://") {
-                // User-specific URLs won't work cross-user, return empty to trigger fallback
-                print("🔄 Normalizing user-specific Apple Music URL for song: \(song.title)")
-                return ""
-            }
-            // If it's already a public Apple Music CDN URL, keep it
-            if song.albumArtUrl.hasPrefix("https://is") && song.albumArtUrl.contains("mzstatic.com") {
-                return song.albumArtUrl
-            }
-        }
-        
-        // For any other cases, return the original URL
         return song.albumArtUrl
-    }
-    
-    /// Lightweight Apple iTunes Search lookup for album artwork (public, no auth required)
-    private func fetchItunesArtworkUrl(artist: String, album: String) async -> String? {
-        let query = "\(artist) \(album)".trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty,
-              let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else { return nil }
-        let urlString = "https://itunes.apple.com/search?term=\(encoded)&media=music&entity=album&limit=1"
-        guard let url = URL(string: urlString) else { return nil }
-        do {
-            let (data, _) = try await URLSession.shared.data(from: url)
-            if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let results = json["results"] as? [[String: Any]],
-               let first = results.first,
-               let art100 = first["artworkUrl100"] as? String {
-                // Upgrade to 300x300 resolution
-                return art100.replacingOccurrences(of: "100x100bb.jpg", with: "300x300bb.jpg")
-            }
-        } catch {
-            print("⚠️ [MusicService] iTunes Search artwork lookup failed – \(error.localizedDescription)")
-        }
-        return nil
     }
     
     func getRecentSongs(limit: Int = 50) async throws -> [Song] {
@@ -373,24 +174,19 @@ class MusicService {
 
         var songs: [Song] = []
         for favorite in favorites {
-            // ✅ ENHANCED: Try to get the actual song from database first
+            // Try to get the actual song from database first
             if let songId = UUID(uuidString: favorite.itemId),
                let actualSong = try? await fetchSong(id: songId) {
-                // Use the actual song data but preserve any metadata from favorites
-                let enhancedSong = enhanceSongWithFavoriteMetadata(song: actualSong, favorite: favorite)
-                songs.append(enhancedSong)
+                songs.append(actualSong)
                 continue
             }
             
-            // ✅ FALLBACK: Reconstruct song from favorite metadata if song not found in database
+            // Fallback: reconstruct from favorite metadata
             var albumArtUrl: String = ""
             var title: String = ""
             var artist: String = ""
             var album: String = ""
-            var spotifyId: String? = nil
-            var appleMusicId: String? = nil
             
-            // Extract metadata from JSON if available
             if let metadataString = favorite.itemMetadata,
                let metadataData = metadataString.data(using: .utf8),
                let metadata = try? JSONSerialization.jsonObject(with: metadataData) as? [String: Any] {
@@ -398,130 +194,32 @@ class MusicService {
                 title = metadata["title"] as? String ?? ""
                 artist = metadata["artist"] as? String ?? ""
                 album = metadata["album"] as? String ?? ""
-                spotifyId = metadata["spotifyId"] as? String
-                appleMusicId = metadata["appleMusicId"] as? String
-                
-                // Clean up empty string IDs
-                if spotifyId?.isEmpty == true { spotifyId = nil }
-                if appleMusicId?.isEmpty == true { appleMusicId = nil }
             }
             
-            // Use favorite fields as fallback
             if title.isEmpty { title = favorite.title ?? "Unknown Song" }
             if artist.isEmpty { artist = favorite.artist ?? "Unknown Artist" }
             if album.isEmpty { album = favorite.album ?? "Unknown Album" }
             
-            // Generate appropriate song ID
-            let songId = generateStableSongId(
-                title: title,
-                artist: artist, 
-                album: album,
-                spotifyId: spotifyId,
-                appleMusicId: appleMusicId
-            )
-            
+            let id = UUID(uuidString: favorite.itemId) ?? UUID()
             let song = Song(
-                id: songId,
+                id: id,
                 title: title,
                 artist: artist,
                 album: album,
-                albumArtUrl: normalizeArtworkUrl(albumArtUrl: albumArtUrl, artist: artist, album: album),
+                albumArtUrl: albumArtUrl,
                 duration: 0,
                 genre: nil as String?,
                 releaseDate: nil as Date?,
                 createdAt: Date(),
-                spotifyId: spotifyId,
-                appleMusicId: appleMusicId,
+                spotifyId: nil as String?,
+                appleMusicId: nil as String?,
                 previewUrl: nil as String?,
-                externalUrls: createExternalUrls(spotifyId: spotifyId, appleMusicId: appleMusicId),
+                externalUrls: nil as [String: String]?,
                 playedAt: nil as Date?
             )
             songs.append(song)
         }
         return songs
-    }
-    
-    /// Enhance a song with metadata from favorites (preserving database data priority)
-    private func enhanceSongWithFavoriteMetadata(song: Song, favorite: UserFavorite) -> Song {
-        // Keep the original song but potentially enhance artwork if needed
-        let enhancedArtworkUrl = song.albumArtUrl.isEmpty ? 
-            extractArtworkFromFavorite(favorite) : song.albumArtUrl
-            
-        return Song(
-            id: song.id,
-            title: song.title,
-            artist: song.artist,
-            album: song.album,
-            albumArtUrl: normalizeArtworkUrl(albumArtUrl: enhancedArtworkUrl, artist: song.artist, album: song.album),
-            duration: song.duration,
-            genre: song.genre,
-            releaseDate: song.releaseDate,
-            createdAt: song.createdAt,
-            spotifyId: song.spotifyId,
-            appleMusicId: song.appleMusicId,
-            previewUrl: song.previewUrl,
-            externalUrls: song.externalUrls,
-            playedAt: song.playedAt
-        )
-    }
-    
-    /// Extract artwork URL from favorite metadata
-    private func extractArtworkFromFavorite(_ favorite: UserFavorite) -> String {
-        guard let metadataString = favorite.itemMetadata,
-              let metadataData = metadataString.data(using: .utf8),
-              let metadata = try? JSONSerialization.jsonObject(with: metadataData) as? [String: Any],
-              let artUrl = metadata["albumArtUrl"] as? String else {
-            return ""
-        }
-        return artUrl
-    }
-    
-    /// Generate stable song ID based on available information
-    private func generateStableSongId(title: String, artist: String, album: String, spotifyId: String?, appleMusicId: String?) -> UUID {
-        let urlNamespace = UUID(uuidString: "6ba7b811-9dad-11d1-80b4-00c04fd430c8")!
-        
-        // Prefer platform-specific IDs for stability
-        if let spotifyId = spotifyId, !spotifyId.isEmpty {
-            return UUIDv5.namespaceUUID(namespace: urlNamespace, name: "spotify:\(spotifyId)")
-        }
-        
-        if let appleMusicId = appleMusicId, !appleMusicId.isEmpty {
-            return UUIDv5.namespaceUUID(namespace: urlNamespace, name: "applemusic:\(appleMusicId)")
-        }
-        
-        // Fallback to metadata-based ID
-        return UUIDv5.namespaceUUID(namespace: urlNamespace, name: "metadata:\(artist):\(title):\(album)")
-    }
-    
-    /// Create external URLs based on available platform IDs
-    private func createExternalUrls(spotifyId: String?, appleMusicId: String?) -> [String: String]? {
-        var urls: [String: String] = [:]
-        
-        if let spotifyId = spotifyId, !spotifyId.isEmpty {
-            urls["spotify"] = "https://open.spotify.com/track/\(spotifyId)"
-        }
-        
-        if let appleMusicId = appleMusicId, !appleMusicId.isEmpty {
-            urls["apple_music"] = "https://music.apple.com/us/song/\(appleMusicId)"
-        }
-        
-        return urls.isEmpty ? nil : urls
-    }
-    
-    /// Enhanced artwork URL normalization
-    private func normalizeArtworkUrl(albumArtUrl: String, artist: String, album: String) -> String {
-        // If already have a good URL, use it
-        if albumArtUrl.hasPrefix("https://") && !albumArtUrl.hasPrefix("musicKit://") {
-            return albumArtUrl
-        }
-        
-        // If it's a user-specific URL, return empty to trigger fallback
-        if albumArtUrl.hasPrefix("musicKit://") {
-            return ""
-        }
-        
-        // Return the original URL (might be empty, which will trigger fallback in UI)
-        return albumArtUrl
     }
     
     func getFavoriteAlbums() async throws -> [Album] {
