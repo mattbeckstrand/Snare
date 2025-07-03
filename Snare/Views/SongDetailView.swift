@@ -25,23 +25,60 @@ struct SongDetailView: View {
     
     var body: some View {
         VStack(spacing: 16) {
-            if !song.albumArtUrl.isEmpty {
-                CachedAsyncImage(urlString: song.albumArtUrl) { image in
-                    image.resizable().aspectRatio(contentMode: .fit)
-                } placeholder: {
-                    Color(.systemGray5)
+            ZStack(alignment: .bottomTrailing) {
+                Group {
+                    if !song.albumArtUrl.isEmpty {
+                        CachedAsyncImage(urlString: song.albumArtUrl) { image in
+                            image.resizable().aspectRatio(contentMode: .fit)
+                        } placeholder: {
+                            Color(.systemGray5)
+                        }
+                    } else {
+                        RoundedRectangle(cornerRadius: 16)
+                            .fill(Color(.systemGray5))
+                            .overlay(
+                                Image(systemName: "music.note")
+                                    .font(.system(size: 60))
+                                    .foregroundColor(.gray)
+                            )
+                    }
                 }
-                .frame(width: 180, height: 180)
+                .frame(width: 250, height: 250)
                 .cornerRadius(16)
-            } else {
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(Color(.systemGray5))
-                    .frame(width: 180, height: 180)
-                    .overlay(
-                        Image(systemName: "music.note")
-                            .font(.system(size: 60))
-                            .foregroundColor(.gray)
-                    )
+
+                // Vertical icon stack (Reels style)
+                VStack(spacing: 24) {
+                    Button {
+                        // Like action (reuse favorite logic)
+                        isFavorite.toggle()
+                        Task { await toggleFavorite() }
+                    } label: {
+                        Image(systemName: isFavorite ? "heart.fill" : "heart")
+                            .font(.system(size: 32))
+                            .foregroundColor(isFavorite ? .red : .white)
+                            .shadow(radius: 4)
+                    }
+
+                    Button {
+                        // Show comments (toggle state)
+                    } label: {
+                        Image(systemName: "bubble.right")
+                            .font(.system(size: 28))
+                            .foregroundColor(.white)
+                            .shadow(radius: 4)
+                    }
+
+                    Button {
+                        // Share action (existing share sheet)
+                        showShareDiscoverySheet = true
+                    } label: {
+                        Image(systemName: "paperplane.fill")
+                            .font(.system(size: 28))
+                            .foregroundColor(.white)
+                            .shadow(radius: 4)
+                    }
+                }
+                .padding(16)
             }
             Text(song.title)
                 .font(.title2).fontWeight(.bold)
@@ -284,6 +321,14 @@ struct SongDetailView: View {
         await MainActor.run {
             isFavorite = true
             isAddingToFavorites = false
+        }
+    }
+    
+    private func toggleFavorite() async {
+        if isFavorite {
+            await profileViewModel.addFavoriteSong(song)
+        } else {
+            await profileViewModel.removeFavoriteSong(song)
         }
     }
 } 

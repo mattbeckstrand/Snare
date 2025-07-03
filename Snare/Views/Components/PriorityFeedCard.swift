@@ -84,35 +84,31 @@ struct PriorityFeedCard: View {
     
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Header: User Info + Timestamp
+            // Header
             headerView
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
             
-            // Body: Song Info
+            // Body
             bodyView
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
             
-            // Footer: Message or Review - moved above action bar
+            // Optional Message / Review Text
             if shareMessage != nil || reviewText != nil {
+                Divider().background(Color(.systemGray5))
                 reviewContentView
             }
             
-            // Divider before action bar
-            if shareMessage != nil || reviewText != nil {
-                Divider()
-                    .background(Color(.systemGray4))
-            }
-            
-            // Instagram-style Action Bar - moved below review content
-            InstagramActionBar(feedItem: feedItemFromCard)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
+            // Action Bar removed per new minimalist design
         }
         .background(Color(.systemBackground))
-        .cornerRadius(16)
+        .cornerRadius(18)
         .overlay(
-            RoundedRectangle(cornerRadius: 16)
-                .stroke(Color(.systemGray5), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 18)
+                .stroke(Color(.systemGray4), lineWidth: 0.8)
         )
-        .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 4)
+        .shadow(color: Color.black.opacity(0.04), radius: 6, x: 0, y: 3)
         .contentShape(Rectangle())
         .onTapGesture {
             onCardTapped?()
@@ -149,23 +145,22 @@ struct PriorityFeedCard: View {
                 reviewPill
             }
         }
-        .padding(20)
     }
     
     private var bodyView: some View {
-        HStack(spacing: 16) {
+        HStack(alignment: .top, spacing: 16) {
             // Use MusicArtworkView instead of CachedAsyncImage for proper music artwork handling
             if let song = listeningHistory?.song {
                 MusicArtworkView(song: song)
-                    .frame(width: 80, height: 80)
-                    .cornerRadius(8)
+                    .frame(width: 90, height: 90)
+                    .cornerRadius(10)
             } else if let userFavorite = userFavorite {
                 // For reviews, prioritize song relationship data over metadata
                 if let song = userFavorite.song {
                     // Use clean Song object with proper URLs
                     MusicArtworkView(song: song)
-                        .frame(width: 80, height: 80)
-                        .cornerRadius(8)
+                        .frame(width: 90, height: 90)
+                        .cornerRadius(10)
                 } else {
                     // Fallback to metadata extraction
                     MusicArtworkView(
@@ -173,8 +168,8 @@ struct PriorityFeedCard: View {
                         appleMusicId: extractAppleMusicId(from: userFavorite),
                         spotifyId: extractSpotifyId(from: userFavorite)
                     )
-                    .frame(width: 80, height: 80)
-                    .cornerRadius(8)
+                    .frame(width: 90, height: 90)
+                    .cornerRadius(10)
                 }
             } else {
                 // Fallback to basic image loading
@@ -183,24 +178,22 @@ struct PriorityFeedCard: View {
                 } placeholder: {
                     Color(.systemGray5)
                 }
-                .frame(width: 80, height: 80)
-                .cornerRadius(8)
+                .frame(width: 90, height: 90)
+                .cornerRadius(10)
             }
             
             VStack(alignment: .leading, spacing: 4) {
                 Text(songTitle)
-                    .font(.system(size: 18, weight: .bold, design: .rounded))
+                    .font(.system(size: 20, weight: .semibold, design: .serif))
                     .lineLimit(2)
                 Text(artistName)
-                    .font(.system(size: 15, weight: .medium, design: .rounded))
+                    .font(.system(size: 15, weight: .regular, design: .serif))
                     .foregroundColor(.secondary)
                 if let rating = rating {
                     starRating(rating)
                 }
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.bottom, 8)
     }
     
     // Helper methods to extract service IDs from UserFavorite metadata
@@ -254,16 +247,18 @@ struct PriorityFeedCard: View {
     }
     
     private var reviewPill: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "star.bubble")
+        HStack(spacing: 4) {
+            Image(systemName: "star.fill")
+                .font(.system(size: 11))
             Text("Review")
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
         }
-        .font(.system(size: 12, weight: .medium, design: .rounded))
-        .foregroundColor(.amber)
+        .foregroundColor(.white)
         .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(Color.amber.opacity(0.1))
+        .padding(.vertical, 4)
+        .background(Color.amber)
         .clipShape(Capsule())
+        .shadow(color: Color.amber.opacity(0.3), radius: 2, x: 0, y: 1)
     }
     
     private func starRating(_ rating: Int) -> some View {
