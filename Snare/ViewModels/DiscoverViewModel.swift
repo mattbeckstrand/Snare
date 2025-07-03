@@ -29,8 +29,8 @@ class DiscoverViewModel: ObservableObject {
     @Published var isLoadingPopular = false
     
     // New: Daily popular data
-    @Published var mostListenedToday: [Song] = []
-    @Published var mostReviewedToday: [Song] = []
+    @Published var mostListenedToday: [PopularSongDaily] = []
+    @Published var mostReviewedToday: [PopularSongDaily] = []
     @Published var mostLikedReviewToday: MostLikedReview? = nil
     @Published var isLoadingDaily = false
     
@@ -147,16 +147,35 @@ class DiscoverViewModel: ObservableObject {
             // Fetch most reviewed songs today
             let reviewedSongs = try await supabaseService.fetchMostReviewedSongsToday(limit: 10)
             
+            // Fetch friends who listened to these songs today (24 hours)
+            let allSongIds = Array(Set(listenedSongs.map { $0.id } + reviewedSongs.map { $0.id }))
+            let friendsWhoListened = try await supabaseService.fetchFriendsWhoListenedToSongs(allSongIds, timeWindow: 24)
+            
+            // Create enhanced daily popular songs
+            let listenedSongsDaily = listenedSongs.map { song in
+                PopularSongDaily(
+                    song: song,
+                    friendsWhoListened: friendsWhoListened[song.id] ?? []
+                )
+            }
+            
+            let reviewedSongsDaily = reviewedSongs.map { song in
+                PopularSongDaily(
+                    song: song,
+                    friendsWhoListened: friendsWhoListened[song.id] ?? []
+                )
+            }
+            
             // Fetch most liked review today
             let likedReview = try await supabaseService.fetchMostLikedReviewToday()
             
             await MainActor.run {
-                self.mostListenedToday = listenedSongs
-                self.mostReviewedToday = reviewedSongs
+                self.mostListenedToday = listenedSongsDaily
+                self.mostReviewedToday = reviewedSongsDaily
                 self.mostLikedReviewToday = likedReview
             }
             
-            print("✅ [DiscoverViewModel] Fetched daily popular content - Listened: \(listenedSongs.count), Reviewed: \(reviewedSongs.count), Liked Review: \(likedReview != nil)")
+            print("✅ [DiscoverViewModel] Fetched daily popular content - Listened: \(listenedSongsDaily.count), Reviewed: \(reviewedSongsDaily.count), Liked Review: \(likedReview != nil)")
             
         } catch {
             print("⚠️ [DiscoverViewModel] Failed to fetch daily popular content: \(error)")
@@ -180,6 +199,10 @@ class DiscoverViewModel: ObservableObject {
         
         // Use the first 12 recently played songs as popular songs
         let songsToUse = Array(recentlyPlayed.prefix(12))
+        let songIds = songsToUse.map { $0.id }
+        
+        // Fetch friends who listened to these songs in the last week (168 hours)
+        let friendsWhoListened = try await supabaseService.fetchFriendsWhoListenedToSongs(songIds, timeWindow: 168)
         
         for song in songsToUse {
             let popularSong = PopularSong(
@@ -187,7 +210,8 @@ class DiscoverViewModel: ObservableObject {
                 listenCount: Int.random(in: 10...100), // Mock data for now
                 uniqueListeners: Int.random(in: 5...50),
                 averageRating: Double.random(in: 3.5...5.0),
-                reviewCount: Int.random(in: 1...10)
+                reviewCount: Int.random(in: 1...10),
+                friendsWhoListened: friendsWhoListened[song.id] ?? []
             )
             popularSongs.append(popularSong)
         }
@@ -326,6 +350,7 @@ struct PopularSong: Identifiable {
     let uniqueListeners: Int
     let averageRating: Double
     let reviewCount: Int
+    let friendsWhoListened: [Profile]
 }
 
 struct PopularAlbum: Identifiable {
@@ -335,6 +360,12 @@ struct PopularAlbum: Identifiable {
     let uniqueListeners: Int
     let averageRating: Double
     let reviewCount: Int
+}
+
+struct PopularSongDaily: Identifiable {
+    let id = UUID()
+    let song: Song
+    let friendsWhoListened: [Profile] // Friends who listened to this song today
 }
 
  
