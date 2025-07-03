@@ -1,4 +1,4 @@
--- MIGRATION: Fix user_favorites table for review system
+THIS SHOULD BE A LINTER ERROR-- MIGRATION: Fix user_favorites table for review system
 -- Run this in your Supabase SQL Editor to fix the review system
 
 -- First, add the missing columns to the user_favorites table
