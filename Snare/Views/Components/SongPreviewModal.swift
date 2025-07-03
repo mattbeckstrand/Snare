@@ -70,22 +70,10 @@ struct SongPreviewModal: View {
         VStack(spacing: 20) {
             ZStack {
                 // Album artwork only (no gradient frame)
-                CachedAsyncImage(urlString: song.albumArtUrl) { image in
-                    image
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(Color(.systemGray5))
-                        .overlay(
-                            Image(systemName: "music.note")
-                                .font(.system(size: 50))
-                                .foregroundColor(.gray)
-                        )
-                }
-                .frame(width: 180, height: 180)
-                .cornerRadius(8)
-                .shadow(color: .black.opacity(0.15), radius: 8, x: 0, y: 4)
+                MusicArtworkView(song: song)
+                    .frame(width: 180, height: 180)
+                    .cornerRadius(8)
+                    .shadow(color: .black.opacity(0.15), radius: 8, x: 0, y: 4)
             }
 
             // Song info

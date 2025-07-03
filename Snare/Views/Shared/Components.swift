@@ -16,31 +16,19 @@ struct SongCard: View {
         VStack(alignment: .leading, spacing: 12) {
             // Album artwork with improved styling
             ZStack {
-                CachedAsyncImage(urlString: song.albumArtUrl) { image in
-                    image
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    Rectangle()
-                        .fill(Color.gray.opacity(0.15))
-                        .overlay(
-                            Image(systemName: "music.note")
-                                .font(.system(size: width * 0.25))
-                                .foregroundColor(.gray.opacity(0.5))
-                        )
-                }
-                .frame(width: width, height: height)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(Color.black.opacity(0.08), lineWidth: 1)
-                )
-                .shadow(
-                    color: Color.black.opacity(0.1),
-                    radius: 8,
-                    x: 0,
-                    y: 4
-                )
+                MusicArtworkView(song: song)
+                    .frame(width: width, height: height)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(Color.black.opacity(0.08), lineWidth: 1)
+                    )
+                    .shadow(
+                        color: Color.black.opacity(0.1),
+                        radius: 8,
+                        x: 0,
+                        y: 4
+                    )
                 
                 // Subtle play button overlay on hover/press
                 if isPressed {
@@ -405,31 +393,19 @@ struct SongCardWithReview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             ZStack {
-                CachedAsyncImage(urlString: song.albumArtUrl) { image in
-                    image
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    Rectangle()
-                        .fill(Color.gray.opacity(0.15))
-                        .overlay(
-                            Image(systemName: "music.note")
-                                .font(.system(size: width * 0.25))
-                                .foregroundColor(.gray.opacity(0.5))
-                        )
-                }
-                .frame(width: width, height: height)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(Color.black.opacity(0.08), lineWidth: 1)
-                )
-                .shadow(
-                    color: Color.black.opacity(0.1),
-                    radius: 8,
-                    x: 0,
-                    y: 4
-                )
+                MusicArtworkView(song: song)
+                    .frame(width: width, height: height)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(Color.black.opacity(0.08), lineWidth: 1)
+                    )
+                    .shadow(
+                        color: Color.black.opacity(0.1),
+                        radius: 8,
+                        x: 0,
+                        y: 4
+                    )
                 
                 // Review indicator badge
                 if let review = review, !review.isEmpty {

@@ -10,19 +10,7 @@ struct PopularSongCard: View {
         }) {
             VStack(alignment: .leading, spacing: 6) {
                 // Album art - clean and simple like favorites page
-                CachedAsyncImage(urlString: popularSong.song.albumArtUrl) { image in
-                    image
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    Rectangle()
-                        .fill(Color.gray.opacity(0.1))
-                        .overlay(
-                            Image(systemName: "music.note")
-                                .font(.system(size: 24))
-                                .foregroundColor(.gray)
-                        )
-                }
+                MusicArtworkView(song: popularSong.song)
                 .aspectRatio(1, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 

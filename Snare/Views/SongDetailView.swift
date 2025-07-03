@@ -26,23 +26,7 @@ struct SongDetailView: View {
     var body: some View {
         VStack(spacing: 16) {
             ZStack(alignment: .bottomTrailing) {
-                Group {
-                    if !song.albumArtUrl.isEmpty {
-                        CachedAsyncImage(urlString: song.albumArtUrl) { image in
-                            image.resizable().aspectRatio(contentMode: .fit)
-                        } placeholder: {
-                            Color(.systemGray5)
-                        }
-                    } else {
-                        RoundedRectangle(cornerRadius: 16)
-                            .fill(Color(.systemGray5))
-                            .overlay(
-                                Image(systemName: "music.note")
-                                    .font(.system(size: 60))
-                                    .foregroundColor(.gray)
-                            )
-                    }
-                }
+                MusicArtworkView(song: song)
                 .frame(width: 250, height: 250)
                 .cornerRadius(16)
 

@@ -15,11 +15,7 @@ struct ShareDiscoverySheet: View {
                 // Song info
                 HStack(spacing: 16) {
                     if !song.albumArtUrl.isEmpty {
-                        CachedAsyncImage(urlString: song.albumArtUrl) { image in
-                            image.resizable().aspectRatio(contentMode: .fit)
-                        } placeholder: {
-                            Color(.systemGray5)
-                        }
+                        MusicArtworkView(song: song)
                         .frame(width: 60, height: 60)
                         .cornerRadius(8)
                     } else {

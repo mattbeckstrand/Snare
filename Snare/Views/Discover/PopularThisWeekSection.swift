@@ -144,21 +144,9 @@ struct AlbumArtworkCard: View {
         }) {
             VStack(alignment: .leading, spacing: 8) {
                 // Album artwork
-                CachedAsyncImage(urlString: song.albumArtUrl) { image in
-                    image
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    Rectangle()
-                        .fill(Color.gray.opacity(0.1))
-                        .overlay(
-                            Image(systemName: "music.note")
-                                .font(.system(size: 20))
-                                .foregroundColor(.gray)
-                        )
-                }
-                .frame(width: 120, height: 120)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                MusicArtworkView(song: song)
+                    .frame(width: 120, height: 120)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
                 
                 // Song info
                 VStack(alignment: .leading, spacing: 2) {
@@ -210,21 +198,9 @@ struct MostLikedReviewCard: View {
             VStack(alignment: .leading, spacing: 12) {
                 // Song header with artwork
                 HStack(spacing: 12) {
-                    CachedAsyncImage(urlString: mostLikedReview.song.albumArtUrl) { image in
-                        image
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                    } placeholder: {
-                        Rectangle()
-                            .fill(Color.gray.opacity(0.1))
-                            .overlay(
-                                Image(systemName: "music.note")
-                                    .font(.system(size: 16))
-                                    .foregroundColor(.gray)
-                            )
-                    }
-                    .frame(width: 60, height: 60)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    MusicArtworkView(song: mostLikedReview.song)
+                        .frame(width: 60, height: 60)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
                     
                     VStack(alignment: .leading, spacing: 4) {
                         Text(mostLikedReview.song.title)
