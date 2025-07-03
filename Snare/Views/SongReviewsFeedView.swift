@@ -25,27 +25,32 @@ struct SongReviewsFeedView: View {
             ScrollViewReader { proxy in
                 scrollContent(proxy: proxy)
                     .onAppear { scrollToTarget(using: proxy) }
+                    .onChange(of: songs) { _ in
+                        if !hasScrolledToTarget {
+                            scrollToTarget(using: proxy)
+                        }
+                    }
             }
         }
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
+        .toolbar(content: {
             leadingToolbar
+            trailingToolbar
             keyboardToolbar
-        }
+        })
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarBackground(.white, for: .navigationBar)
         .preferredColorScheme(.light)
-        // Always-visible Done button overlay
-        .safeAreaInset(edge: .top) {
+        // Fallback overlay exit button – guarantees a visible way out even if nav-bar is hidden
+        .overlay(alignment: .topTrailing) {
+            // Hide while actively typing a review to avoid overlap with the keyboard area.
             if !isEditingReview {
-                HStack {
-                    Spacer()
-                    Button("Done") { dismiss() }
-                        .font(.headline)
-                        .foregroundColor(.blue)
-                        .padding(.trailing, 16)
-                }
-                .padding(.top, 8)
+                Button("Done") { dismiss() }
+                    .font(.headline)
+                    .foregroundColor(.blue)
+                    .buttonStyle(PlainButtonStyle())
+                    .padding(.trailing, 12)
+                    .padding(.top, 8)
             }
         }
     }
@@ -72,7 +77,7 @@ struct SongReviewsFeedView: View {
                         totalCount: songs.count,
                         isEditing: $isEditingReview
                     )
-                    .containerRelativeFrame(.vertical)
+                    .containerRelativeFrame(.vertical, alignment: .top)
                     .id(index)
                     .onAppear { scrollPosition = index }
                 }
@@ -109,6 +114,14 @@ struct SongReviewsFeedView: View {
         }
     }
 
+    private var trailingToolbar: some ToolbarContent {
+        ToolbarItem(placement: .navigationBarTrailing) {
+            Button("Done") { dismiss() }
+                .font(.headline)
+                .foregroundColor(.blue)
+        }
+    }
+
     private var keyboardToolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .keyboard) {
             Spacer()
@@ -122,16 +135,33 @@ struct SongReviewsFeedView: View {
 
     // MARK: - Helpers
     private func scrollToTarget(using proxy: ScrollViewProxy) {
-        guard !hasScrolledToTarget,
-              let start = startingSong,
-              let target = songs.firstIndex(where: { $0.id == start.id }) else { return }
+        guard let startSong = startingSong,
+              let targetIndex = songs.firstIndex(where: { $0.id == startSong.id }) else { return }
 
-        if #available(iOS 17.0, *) {
-            proxy.scrollTo(target, anchor: .top)
-        } else {
-            scrollPosition = target
+        // Helper that retries scroll a few times in case layout isn't ready yet
+        func attemptScroll(_ attempt: Int) {
+            guard attempt < 4 else { hasScrolledToTarget = true; return }
+
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(attempt) * 0.15) {
+                if #available(iOS 17.0, *) {
+                    proxy.scrollTo(targetIndex, anchor: .top)
+                } else {
+                    scrollPosition = targetIndex
+                }
+
+                // Mark success after last attempt
+                if attempt == 3 { hasScrolledToTarget = true }
+
+                // Schedule next attempt if not yet marked
+                if !hasScrolledToTarget {
+                    attemptScroll(attempt + 1)
+                }
+            }
         }
-        hasScrolledToTarget = true
+
+        if !hasScrolledToTarget {
+            attemptScroll(0)
+        }
     }
 }
 

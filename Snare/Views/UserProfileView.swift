@@ -975,7 +975,7 @@ struct FriendSongReviewsFeedView: View {
                         LazyVStack(spacing: 0) {
                             ForEach(Array(favoriteSongs.enumerated()), id: \.element.id) { index, favorite in
                                 FriendSongReviewCard(favorite: favorite)
-                                    .containerRelativeFrame(.vertical)
+                                    .containerRelativeFrame(.vertical, alignment: .top)
                                     .id(index)
                             }
                         }
@@ -1101,8 +1101,8 @@ struct FriendAlbumReviewsFeedView: View {
                             index: index,
                             totalCount: albums.count
                         )
-                        .frame(maxWidth: .infinity)
-                        .frame(height: UIScreen.main.bounds.height - 100)
+                        .frame(maxWidth: .infinity, alignment: .top)
+                        .frame(height: UIScreen.main.bounds.height - 100, alignment: .top)
                     }
                     
                     Color.clear.frame(height: 100)
@@ -1181,8 +1181,6 @@ struct FriendAlbumReviewCard: View {
                 Color.white
                 
                 VStack(spacing: 24) {
-                    Spacer()
-                    
                     // Album artwork
                     CachedAsyncImage(urlString: album.artworkUrl) { image in
                         image.resizable().aspectRatio(contentMode: .fill)
@@ -1250,6 +1248,7 @@ struct FriendAlbumReviewCard: View {
                     Spacer()
                 }
                 .padding(.horizontal, 24)
+                .padding(.top, 48)
             }
         }
     }

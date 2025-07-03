@@ -31,8 +31,8 @@ struct AlbumReviewsFeedView: View {
                                 index: index,
                                 totalCount: albums.count
                             )
-                            .frame(maxWidth: .infinity)
-                            .frame(height: UIScreen.main.bounds.height - 100)
+                            .frame(maxWidth: .infinity, alignment: .top)
+                            .frame(height: UIScreen.main.bounds.height - 100, alignment: .top)
                             .id(index)
                             .onAppear {
                                 scrollPosition = index
@@ -162,8 +162,6 @@ struct AlbumReviewCard: View {
                 Color.white
                 
                 VStack(spacing: 24) {
-                    Spacer()
-                    
                     // Album artwork
                     CachedAsyncImage(urlString: album.artworkUrl) { image in
                         image.resizable().aspectRatio(contentMode: .fill)
@@ -197,10 +195,9 @@ struct AlbumReviewCard: View {
                     
                     // Review
                     reviewView
-                    
-                    Spacer()
                 }
                 .padding(.horizontal, 24)
+                .padding(.top, 48)
             }
             .onTapGesture {
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
