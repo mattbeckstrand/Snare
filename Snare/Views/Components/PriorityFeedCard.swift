@@ -18,6 +18,16 @@ struct PriorityFeedCard: View {
     private var rating: Int?
     private var timestamp: Date
     
+    // Display helper for truncated review preview
+    private var previewReviewText: String? {
+        guard let text = reviewText else { return nil }
+        if text.count > 140 {
+            let index = text.index(text.startIndex, offsetBy: 140)
+            return String(text[..<index]) + "…"
+        }
+        return text
+    }
+    
     init(listeningHistory: ListeningHistory, onProfileTapped: (() -> Void)? = nil, onCardTapped: (() -> Void)? = nil) {
         self.listeningHistory = listeningHistory
         self.userFavorite = nil
@@ -223,8 +233,8 @@ struct PriorityFeedCard: View {
                     .font(.system(size: 14, weight: .medium, design: .rounded))
                     .foregroundColor(.secondary)
                     .padding(20)
-            } else if let reviewText = reviewText, !reviewText.isEmpty {
-                Text(reviewText)
+            } else if let text = previewReviewText, !text.isEmpty {
+                Text(text)
                     .font(.system(size: 14, weight: .medium, design: .rounded))
                     .foregroundColor(.secondary)
                     .padding(20)
