@@ -611,6 +611,10 @@ final class ListeningHistoryService: ObservableObject {
                 print("[DEBUG] Song already exists in database")
             }
             
+            // Get the canonical song ID from the database (in case we found an existing song)
+            let canonicalSongId = try await musicService.getCanonicalSongId(for: song)
+            print("[DEBUG] Using canonical song ID: \(canonicalSongId.uuidString)")
+            
             guard let user = try? await profileService.fetchCurrentUserProfileAsync() else { 
                 print("[DEBUG] Failed to get current user profile, aborting")
                 return 
@@ -642,7 +646,7 @@ final class ListeningHistoryService: ObservableObject {
             // Check if this song was played very recently (within last 30 seconds)
             do {
                 let recentPlays = try await getRecentPlaysForSong(
-                    songId: song.id.uuidString,
+                    songId: canonicalSongId.uuidString,
                     userId: user.id,
                     withinSeconds: 30
                 )
@@ -655,7 +659,7 @@ final class ListeningHistoryService: ObservableObject {
             let history = ListeningHistoryInsert(
                 id: UUID().uuidString,
                 user_id: String(describing: user.id),
-                song_id: song.id.uuidString,
+                song_id: canonicalSongId.uuidString,
                 platform_id: platformId,
                 timestamp: timestampToCheck,
                 duration_seconds: Int(song.duration),
@@ -745,6 +749,10 @@ final class ListeningHistoryService: ObservableObject {
                 return
             }
         }
+        
+        // Get the canonical song ID from the database (in case we found an existing song)
+        let canonicalSongId = try await MusicService.shared.getCanonicalSongId(for: song)
+        
         // Get user ID
         let userId = await getCurrentUserId()
         // Create external reference for deduplication
@@ -766,7 +774,7 @@ final class ListeningHistoryService: ObservableObject {
         // Check for recent plays of the same song to avoid duplicates from rapid refreshes
         do {
             let recentPlays = try await getRecentPlaysForSong(
-                songId: song.id.uuidString,
+                songId: canonicalSongId.uuidString,
                 userId: userId,
                 withinSeconds: 300 // 5 minutes
             )
@@ -784,7 +792,7 @@ final class ListeningHistoryService: ObservableObject {
         let listeningHistory = ListeningHistoryInsert(
             id: UUID().uuidString,
             user_id: userId,
-            song_id: song.id.uuidString,
+            song_id: canonicalSongId.uuidString,
             platform_id: platformId,
             timestamp: playedAt,
             duration_seconds: Int(song.duration),

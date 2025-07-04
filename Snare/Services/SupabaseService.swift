@@ -576,43 +576,36 @@ class SupabaseService {
         
         let userId = session.user.id
         
+        // Store the song first to ensure it exists and get canonical ID
+        try await MusicService.shared.storeSong(song)
+        let canonicalSongId = try await MusicService.shared.getCanonicalSongId(for: song)
+        
         // First, try to find an existing listening history record for this song by this user
         let existingHistory: [ListeningHistory] = try await client.database
             .from("listening_history")
             .select("*")
             .eq("user_id", value: userId.uuidString)
-            .eq("song_id", value: song.id.uuidString)
+            .eq("song_id", value: canonicalSongId.uuidString)
             .order("timestamp", ascending: false)
             .limit(1)
             .execute()
             .value
         
         if let history = existingHistory.first {
-            // If a record exists, update it to become a share.
-            // Importantly, we update the timestamp so it appears as a new feed item.
-            print("🔄 [SupabaseService] Updating existing history record: \(history.id)")
-            struct UpdateParams: Encodable {
-                let share_type: String
-                let share_message: String?
-                let is_promoted: Bool
-                let timestamp: Date // Update timestamp to bring it to the front of the feed
-            }
-            
-            let params = UpdateParams(
-                share_type: shareType.rawValue,
-                share_message: message,
-                is_promoted: true,
-                timestamp: Date()
-            )
+            // Update existing record to mark as promoted
+            print("⬆️ [SupabaseService] Promoting existing listening history record")
             
             try await client.database
                 .from("listening_history")
-                .update(params)
+                .update([
+                    "share_type": shareType.rawValue,
+                    "share_message": message as Any,
+                    "is_promoted": true
+                ])
                 .eq("id", value: history.id.uuidString)
                 .execute()
             
-            print("✅ [SupabaseService] Updated existing record successfully")
-            
+            print("✅ [SupabaseService] Updated existing record to share")
         } else {
             // No existing record, so create a new one as an intentional share.
             print("➕ [SupabaseService] No existing history, creating new share record")
@@ -632,14 +625,14 @@ class SupabaseService {
             
             let newHistory = ShareHistoryInsert(
                 user_id: userId,
-                song_id: song.id,
+                song_id: canonicalSongId,
                 timestamp: Date(),
                 source: "manual_share",
                 share_type: shareType.rawValue,
                 share_message: message,
                 is_promoted: true, // It's a share, so it should be promoted
                 duration_seconds: Int(song.duration),
-                external_reference: "share-\(userId.uuidString)-\(song.id.uuidString)-\(Date().timeIntervalSince1970)"
+                external_reference: "share-\(userId.uuidString)-\(canonicalSongId.uuidString)-\(Date().timeIntervalSince1970)"
             )
             
             try await client.database
@@ -770,7 +763,7 @@ class SupabaseService {
         let response: [ListeningHistory] = try await client.database
             .from("listening_history")
             .select()
-            .gte("imported_at", value: startOfDayUTC)
+            .gte("timestamp", value: startOfDayUTC)
             .execute()
             .value
         
@@ -1224,7 +1217,7 @@ extension SupabaseService {
             .from("listening_history")
             .select()
             .eq("song_id", value: songId.uuidString)
-            .gte("imported_at", value: startOfDayUTCStats)
+            .gte("timestamp", value: startOfDayUTCStats)
             .execute()
             .value
         
