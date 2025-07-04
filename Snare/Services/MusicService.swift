@@ -16,8 +16,9 @@ class MusicService {
 
     // MARK: - Song Operations
     
-    /// Verifies if a song exists in the database by its unique identifier (apple_music_id, spotify_id, or id)
+    /// Verifies if a song exists in the database by its unique identifier or title/artist
     func verifySongExists(song: Song) async throws -> Bool {
+        // First check by platform IDs
         if let appleMusicId = song.appleMusicId, !appleMusicId.isEmpty {
             let response: [Song] = try await client.database
                 .from("songs")
@@ -26,8 +27,10 @@ class MusicService {
                 .limit(1)
                 .execute()
                 .value
-            return !response.isEmpty
-        } else if let spotifyId = song.spotifyId, !spotifyId.isEmpty {
+            if !response.isEmpty { return true }
+        }
+        
+        if let spotifyId = song.spotifyId, !spotifyId.isEmpty {
             let response: [Song] = try await client.database
                 .from("songs")
                 .select()
@@ -35,17 +38,22 @@ class MusicService {
                 .limit(1)
                 .execute()
                 .value
-            return !response.isEmpty
-        } else {
-            let response: [Song] = try await client.database
-                .from("songs")
-                .select()
-                .eq("id", value: song.id.uuidString)
-                .limit(1)
-                .execute()
-                .value
-            return !response.isEmpty
+            if !response.isEmpty { return true }
         }
+        
+        // Check by exact UUID
+        let response: [Song] = try await client.database
+            .from("songs")
+            .select()
+            .eq("id", value: song.id.uuidString)
+            .limit(1)
+            .execute()
+            .value
+        if !response.isEmpty { return true }
+        
+        // Finally, check by title and artist to catch duplicates
+        let existingSongs = try await findExactMatchingSongs(title: song.title, artist: song.artist)
+        return !existingSongs.isEmpty
     }
 
     // Add a struct for song metadata (no playedAt)
@@ -81,8 +89,68 @@ class MusicService {
         }
     }
 
-    /// Upserts a song using the correct unique identifier
+    /// Upserts a song using the correct unique identifier and improved duplicate detection
     func storeSong(_ song: Song) async throws {
+        // First, check if we already have this song by platform ID
+        if let appleMusicId = song.appleMusicId, !appleMusicId.isEmpty {
+            let existing: [Song] = try await client.database
+                .from("songs")
+                .select()
+                .eq("apple_music_id", value: appleMusicId)
+                .limit(1)
+                .execute()
+                .value
+            if !existing.isEmpty {
+                print("🔄 [MusicService] Song already exists with Apple Music ID: \(appleMusicId)")
+                return
+            }
+        }
+        
+        if let spotifyId = song.spotifyId, !spotifyId.isEmpty {
+            let existing: [Song] = try await client.database
+                .from("songs")
+                .select()
+                .eq("spotify_id", value: spotifyId)
+                .limit(1)
+                .execute()
+                .value
+            if !existing.isEmpty {
+                print("🔄 [MusicService] Song already exists with Spotify ID: \(spotifyId)")
+                return
+            }
+        }
+        
+        // Check for existing songs with same title and artist to prevent duplicates
+        let existingSongs = try await findExistingSongs(title: song.title, artist: song.artist)
+        if let existingSong = existingSongs.first {
+            print("🔄 [MusicService] Found existing song with same title/artist: \(existingSong.title) by \(existingSong.artist)")
+            
+            // Update the existing song with new platform ID if it doesn't have one
+            var needsUpdate = false
+            var updateData: [String: Any] = [:]
+            
+            if song.appleMusicId != nil && existingSong.appleMusicId == nil {
+                updateData["apple_music_id"] = song.appleMusicId
+                needsUpdate = true
+            }
+            
+            if song.spotifyId != nil && existingSong.spotifyId == nil {
+                updateData["spotify_id"] = song.spotifyId
+                needsUpdate = true
+            }
+            
+            if needsUpdate {
+                try await client.database
+                    .from("songs")
+                    .update(updateData)
+                    .eq("id", value: existingSong.id.uuidString)
+                    .execute()
+                print("✅ [MusicService] Updated existing song with new platform ID")
+            }
+            return
+        }
+        
+        // No existing song found, create new one
         let songMeta = SongMetadata(
             id: song.id,
             title: song.title,
@@ -99,31 +167,36 @@ class MusicService {
             externalUrls: song.externalUrls
         )
         
-        // Simplified conflict resolution - prefer platform IDs over generic ID
-        let onConflictKey = if let _ = song.appleMusicId, !song.appleMusicId!.isEmpty {
-            "apple_music_id"
-        } else if let _ = song.spotifyId, !song.spotifyId!.isEmpty {
-            "spotify_id"
-        } else {
-            "id"
-        }
-        
         try await client.database
             .from("songs")
-            .upsert(songMeta, onConflict: onConflictKey)
+            .insert(songMeta)
             .execute()
+        
+        print("✅ [MusicService] Created new song: \(song.title) by \(song.artist)")
     }
     
-    /// Simple method to find existing songs by exact title/artist match
-    func findExistingSongs(title: String, artist: String) async throws -> [Song] {
+    /// Find existing songs by exact title/artist match (case-insensitive)
+    func findExactMatchingSongs(title: String, artist: String) async throws -> [Song] {
         return try await client.database
             .from("songs")
             .select()
-            .eq("title", value: title)
-            .eq("artist", value: artist)
-            .limit(1)
+            .ilike("title", value: title)
+            .ilike("artist", value: artist)
             .execute()
             .value
+            .filter { existingSong in
+                let titleMatch = existingSong.title.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+                let artistMatch = existingSong.artist.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+                let searchTitle = title.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+                let searchArtist = artist.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+                
+                return titleMatch == searchTitle && artistMatch == searchArtist
+            }
+    }
+    
+    /// Simple method to find existing songs by title/artist match (for compatibility)
+    func findExistingSongs(title: String, artist: String) async throws -> [Song] {
+        return try await findExactMatchingSongs(title: title, artist: artist)
     }
     
     /// Normalize artwork URLs to be cross-user compatible
@@ -272,6 +345,9 @@ class MusicService {
         
         // Store the song in the songs table using the proper storeSong method
         try await storeSong(song)
+        
+        // Get the canonical song ID from the database (in case we found an existing song)
+        let canonicalSongId = try await getCanonicalSongId(for: song)
 
         // Prepare metadata
         let metadata: [String: Any] = [
@@ -290,8 +366,8 @@ class MusicService {
             id: UUID().uuidString, 
             user_id: userId.uuidString, 
             item_type: "song", 
-            item_id: song.id.uuidString, 
-            song_id: song.id.uuidString, 
+            item_id: canonicalSongId.uuidString, 
+            song_id: canonicalSongId.uuidString, 
             display_order: 0, 
             created_at: Date().iso8601String, 
             item_metadata: metadataJson, 
@@ -369,7 +445,8 @@ class MusicService {
     
     func removeFavoriteSong(_ song: Song) async throws {
         let userId = try await client.auth.session.user.id
-        try await client.database.from("user_favorites").delete().eq("user_id", value: userId.uuidString).eq("item_type", value: "song").eq("item_id", value: song.id.uuidString).execute()
+        let canonicalSongId = try await getCanonicalSongId(for: song)
+        try await client.database.from("user_favorites").delete().eq("user_id", value: userId.uuidString).eq("item_type", value: "song").eq("item_id", value: canonicalSongId.uuidString).execute()
     }
     
     func removeFavoriteAlbum(_ album: Album) async throws {
@@ -435,6 +512,57 @@ class MusicService {
             
             return titleMatch == searchTitle && artistMatch == searchArtist
         }
+    }
+
+    /// Get the canonical song ID from the database (finds existing song by title/artist or platform ID)
+    func getCanonicalSongId(for song: Song) async throws -> UUID {
+        // First check by platform IDs
+        if let appleMusicId = song.appleMusicId, !appleMusicId.isEmpty {
+            let response: [Song] = try await client.database
+                .from("songs")
+                .select()
+                .eq("apple_music_id", value: appleMusicId)
+                .limit(1)
+                .execute()
+                .value
+            if let existingSong = response.first {
+                return existingSong.id
+            }
+        }
+        
+        if let spotifyId = song.spotifyId, !spotifyId.isEmpty {
+            let response: [Song] = try await client.database
+                .from("songs")
+                .select()
+                .eq("spotify_id", value: spotifyId)
+                .limit(1)
+                .execute()
+                .value
+            if let existingSong = response.first {
+                return existingSong.id
+            }
+        }
+        
+        // Check by exact UUID
+        let response: [Song] = try await client.database
+            .from("songs")
+            .select()
+            .eq("id", value: song.id.uuidString)
+            .limit(1)
+            .execute()
+            .value
+        if let existingSong = response.first {
+            return existingSong.id
+        }
+        
+        // Check by title and artist
+        let existingSongs = try await findExactMatchingSongs(title: song.title, artist: song.artist)
+        if let existingSong = existingSongs.first {
+            return existingSong.id
+        }
+        
+        // If no existing song found, return the original ID
+        return song.id
     }
 
 } 
