@@ -489,19 +489,15 @@ class ProfileViewModel: ObservableObject {
     }
     
     func addFavoriteSong(_ song: Song) async {
-        // Optimistic update: Add to UI immediately
-        if !favoriteSongs.contains(where: { $0.id == song.id }) {
-            favoriteSongs.insert(song, at: 0) // Insert at start so newest favorite appears first
-        }
-        
-        // Background database operation
         do {
-            try await musicService.addFavoriteSong(song)
-            // Success - no need to revert
+            // Simple check: only add if not already in favorites
+            if !favoriteSongs.contains(where: { $0.id == song.id }) {
+                try await musicService.addFavoriteSong(song)
+                await fetchFavorites()
+            }
         } catch {
-            // Revert optimistic update on failure
-            favoriteSongs.removeAll { $0.id == song.id }
             self.error = error
+            print("Error adding favorite song: \(error)")
         }
     }
     

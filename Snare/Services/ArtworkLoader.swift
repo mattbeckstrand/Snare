@@ -30,27 +30,28 @@ class ArtworkLoader: ObservableObject {
             return
         }
         
-        // Priority 2: Try to load from valid HTTP URL
-        if let url = song.artworkURL, url.absoluteString.hasPrefix("http") {
+        // Priority 2: Try to load from valid HTTP URL (skip user-specific URLs)
+        if let url = song.artworkURL, 
+           url.absoluteString.hasPrefix("http") && 
+           !url.absoluteString.hasPrefix("musicKit://") {
             loadFromURL(url, fallbackText: generateFallbackText(for: song))
             return
         }
         
-        // NEW: If we don't have a usable HTTP artwork URL, attempt a lightweight iTunes Search lookup
-        // using whatever metadata is available (artist + album preferred, else artist + title).
-        if song.artworkURL == nil {
-            let searchTerm: String = {
-                if !song.artist.isEmpty && !song.album.isEmpty {
-                    return "\(song.artist) \(song.album)"
-                } else if !song.artist.isEmpty && !song.title.isEmpty {
-                    return "\(song.artist) \(song.title)"
-                } else if !song.title.isEmpty {
-                    return song.title
-                } else {
-                    return song.artist
-                }
-            }()
+        // Priority 3: Try iTunes Search lookup
+        let searchTerm: String = {
+            if !song.artist.isEmpty && !song.album.isEmpty {
+                return "\(song.artist) \(song.album)"
+            } else if !song.artist.isEmpty && !song.title.isEmpty {
+                return "\(song.artist) \(song.title)"
+            } else if !song.title.isEmpty {
+                return song.title
+            } else {
+                return song.artist
+            }
+        }()
 
+        if !searchTerm.isEmpty {
             Task {
                 if let remote = await fetchArtworkViaItunes(searchQuery: searchTerm),
                    let url = URL(string: remote) {
@@ -68,7 +69,7 @@ class ArtworkLoader: ObservableObject {
             return
         }
         
-        // Priority 3: Generate local placeholder immediately
+        // Priority 4: Generate local placeholder immediately
         generateLocalPlaceholder(text: generateFallbackText(for: song))
     }
     

@@ -413,7 +413,11 @@ final class AppleMusicService {
                             group.addTask {
                                 let attr = event.attributes
                                 let playedAt = isoFormatter.date(from: attr.playedDate)
-                                let id = UUID() // You may want to use a stable UUID based on event.id
+                                
+                                // ✅ FIX: Use stable UUIDv5 instead of random UUID
+                                // Generate stable ID based on Apple Music ID from the event
+                                let urlNamespace = UUID(uuidString: "6ba7b811-9dad-11d1-80b4-00c04fd430c8")!
+                                let stableId = UUIDv5.namespaceUUID(namespace: urlNamespace, name: "applemusic:\(event.id)")
                                 
                                 // Use Apple Music artwork if available, otherwise fallback to MusicBrainz
                                 let albumArtUrl = await self.getAppleMusicBackendArtworkUrl(
@@ -423,7 +427,7 @@ final class AppleMusicService {
                                 )
                                 
                                 return Song(
-                                    id: id,
+                                    id: stableId, // ✅ Now uses stable UUID instead of UUID()
                                     title: attr.name,
                                     artist: attr.artistName,
                                     album: attr.albumName ?? "",
