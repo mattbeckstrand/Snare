@@ -127,15 +127,15 @@ class MusicService {
             
             // Update the existing song with new platform ID if it doesn't have one
             var needsUpdate = false
-            var updateData: [String: Any] = [:]
+            var updateData: [String: String] = [:]
             
             if song.appleMusicId != nil && existingSong.appleMusicId == nil {
                 updateData["apple_music_id"] = song.appleMusicId
                 needsUpdate = true
             }
             
-            if song.spotifyId != nil && existingSong.spotifyId == nil {
-                updateData["spotify_id"] = song.spotifyId
+            if let spotifyId = song.spotifyId, existingSong.spotifyId == nil {
+                updateData["spotify_id"] = spotifyId
                 needsUpdate = true
             }
             
@@ -177,14 +177,15 @@ class MusicService {
     
     /// Find existing songs by exact title/artist match (case-insensitive)
     func findExactMatchingSongs(title: String, artist: String) async throws -> [Song] {
-        return try await client.database
+        let similarSongs: [Song] = try await client.database
             .from("songs")
             .select()
-            .ilike("title", value: title)
-            .ilike("artist", value: artist)
+            .ilike("title", pattern: title)
+            .ilike("artist", pattern: artist)
             .execute()
             .value
-            .filter { existingSong in
+
+        return similarSongs.filter { existingSong in
                 let titleMatch = existingSong.title.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
                 let artistMatch = existingSong.artist.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
                 let searchTitle = title.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
@@ -489,29 +490,6 @@ class MusicService {
             .order("created_at", ascending: false)
             .execute()
             .value
-    }
-
-    /// Public method to find existing songs by metadata (used by ProfileViewModel)
-    func findExistingSongs(title: String, artist: String) async throws -> [Song] {
-        // Search for songs with similar title and artist
-        let similarSongs: [Song] = try await client.database
-            .from("songs")
-            .select()
-            .ilike("title", value: "%\(title)%")
-            .ilike("artist", value: "%\(artist)%")
-            .limit(5)
-            .execute()
-            .value
-        
-        // Filter to only very similar matches
-        return similarSongs.filter { existingSong in
-            let titleMatch = existingSong.title.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-            let artistMatch = existingSong.artist.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-            let searchTitle = title.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-            let searchArtist = artist.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-            
-            return titleMatch == searchTitle && artistMatch == searchArtist
-        }
     }
 
     /// Get the canonical song ID from the database (finds existing song by title/artist or platform ID)

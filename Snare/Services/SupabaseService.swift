@@ -595,13 +595,21 @@ class SupabaseService {
             // Update existing record to mark as promoted
             print("⬆️ [SupabaseService] Promoting existing listening history record")
             
+            struct ShareUpdate: Encodable {
+                let share_type: String
+                let share_message: String?
+                let is_promoted: Bool
+            }
+
+            let updatePayload = ShareUpdate(
+                share_type: shareType.rawValue,
+                share_message: message,
+                is_promoted: true
+            )
+
             try await client.database
                 .from("listening_history")
-                .update([
-                    "share_type": shareType.rawValue,
-                    "share_message": message as Any,
-                    "is_promoted": true
-                ])
+                .update(updatePayload)
                 .eq("id", value: history.id.uuidString)
                 .execute()
             
