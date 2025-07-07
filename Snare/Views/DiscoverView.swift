@@ -7,7 +7,6 @@ import UIKit
 
 struct DiscoverView: View {
     @ObservedObject private var viewModel = DiscoverViewModel.shared
-    @State private var selectedSongForPreview: Song? = nil
     
     var body: some View {
         NavigationView {
@@ -43,28 +42,6 @@ struct DiscoverView: View {
             Task {
                 await viewModel.loadInitialDataIfNeeded()
             }
-        }
-        .sheet(item: $selectedSongForPreview) { song in
-            SongPreviewModal(
-                song: song,
-                isOwner: true,
-                isPresented: .constant(true),
-                onAddReview: {
-                    // Logic is inside the modal
-                },
-                onViewDetails: {
-                    selectedSongForPreview = nil
-                    // TODO: Handle navigation to full details
-                },
-                onShare: {
-                    selectedSongForPreview = nil
-                },
-                onAddToFavorites: {
-                    Task {
-                        await ProfileViewModel.shared.addFavoriteSong(song)
-                    }
-                }
-            )
         }
     }
     
@@ -257,8 +234,6 @@ struct DiscoverView: View {
         }
     }
     
-
-    
     private var popularThisWeekSection: some View {
         PopularThisWeekSection()
     }
@@ -341,13 +316,7 @@ struct GenreStoryCard: View {
 
 // FriendActivityCard is defined in HomeView.swift and imported automatically
 
-
-
 // ScrollOffsetPreferenceKey is defined in HomeView.swift and shared across views
-
-
-
-
 
 #Preview {
     DiscoverView()

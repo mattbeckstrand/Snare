@@ -8,13 +8,10 @@ import UIKit
 struct HomeView: View {
     @StateObject private var viewModel = HomeViewModel()
     @EnvironmentObject var authViewModel: AuthViewModel
-    @State private var showMyActivitySheet = false
-    @State private var includeMyActivity = true
     @State private var showingAuthAlert = false
     @State private var showProfileEdit = false
     @State private var scrollOffset: CGFloat = 0
     @State private var selectedProfileId: String? = nil
-    @State private var selectedSongForPreview: Song? = nil
     @State private var selectedFeedItem: FeedItem? = nil
     @StateObject private var followingMusicVM = FollowingMusicViewModel()
     
@@ -26,6 +23,8 @@ struct HomeView: View {
     }
     @State private var selectedReview: ReviewSelection? = nil
     @State private var selectedReviewItem: FeedItem? = nil
+    
+    @State private var includeMyActivity = true
     
     private var filteredFollowingActivity: [FeedItem] {
         let myIdString = viewModel.currentUserID?.uuidString
@@ -103,28 +102,6 @@ struct HomeView: View {
             )
         }
         .navigationViewStyle(StackNavigationViewStyle())
-        .sheet(item: $selectedSongForPreview) { song in
-            SongPreviewModal(
-                song: song,
-                isOwner: true,
-                isPresented: .constant(true),
-                onAddReview: {
-                    // Logic is inside the modal
-                },
-                onViewDetails: {
-                    selectedSongForPreview = nil
-                    // TODO: Handle navigation to full details
-                },
-                onShare: {
-                    selectedSongForPreview = nil
-                },
-                onAddToFavorites: {
-                    Task {
-                        await ProfileViewModel.shared.addFavoriteSong(song)
-                    }
-                }
-            )
-        }
         .sheet(item: $selectedFeedItem) { item in
             PostDetailSheet(feedItem: item)
                 .environmentObject(authViewModel)
@@ -152,10 +129,6 @@ struct HomeView: View {
         .sheet(item: $followingMusicVM.selectedUser) { profile in
             RecentPlaysSheet(profile: profile, followingMusicVM: followingMusicVM)
                 .environmentObject(authViewModel)
-        }
-        // My activity include/exclude sheet
-        .sheet(isPresented: $showMyActivitySheet) {
-            MyActivitySheet(includeMyActivity: $includeMyActivity)
         }
     }
     

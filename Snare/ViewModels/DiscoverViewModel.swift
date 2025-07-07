@@ -26,13 +26,11 @@ class DiscoverViewModel: ObservableObject {
     // New: Popular this week data
     @Published var popularSongs: [PopularSong] = []
     @Published var popularAlbums: [PopularAlbum] = []
-    @Published var isLoadingPopular = false
     
     // New: Daily popular data
     @Published var mostListenedToday: [PopularSongDaily] = []
     @Published var mostReviewedToday: [PopularSongDaily] = []
     @Published var mostLikedReviewToday: MostLikedReview? = nil
-    @Published var isLoadingDaily = false
     
     private var currentUserID: UUID?
     private let appleMusicService = AppleMusicService.shared
@@ -109,17 +107,12 @@ class DiscoverViewModel: ObservableObject {
     // New: Fetch popular content
     @MainActor
     private func fetchPopularContent() async {
-        // Fetch weekly popular first, then daily popular (sequential to avoid too many concurrent requests)
-        await fetchWeeklyPopular()
+        // Fetch daily popular first, then weekly popular (sequential to avoid too many concurrent requests)
         await fetchDailyPopular()
+        await fetchWeeklyPopular()
     }
     
     private func fetchWeeklyPopular() async {
-        // Prevent multiple simultaneous popular content fetches
-        guard !isLoadingPopular else { return }
-        
-        isLoadingPopular = true
-        
         do {
             // Get popular songs based on listening frequency
             let popularSongsData = try await fetchPopularSongs()
@@ -131,16 +124,9 @@ class DiscoverViewModel: ObservableObject {
             print("Failed to fetch popular content: \(error)")
             // On error, keep existing data rather than clearing it
         }
-        
-        isLoadingPopular = false
     }
     
     private func fetchDailyPopular() async {
-        // Prevent multiple simultaneous daily content fetches
-        guard !isLoadingDaily else { return }
-        
-        isLoadingDaily = true
-        
         do {
             // Fetch sequentially to avoid too many concurrent requests
             
@@ -153,9 +139,12 @@ class DiscoverViewModel: ObservableObject {
             let listenedSongs = listenedSongCounts.map { $0.song }
             let reviewedSongs = reviewedSongCounts.map { $0.song }
             
-            // Fetch friends who listened to these songs today (24 hours)
-            let allSongIds = Array(Set(listenedSongs.map { $0.id } + reviewedSongs.map { $0.id }))
-            let friendsWhoListened = try await supabaseService.fetchFriendsWhoListenedToSongs(allSongIds, timeWindow: 24)
+            // Fetch friends who listened and reviewed these songs today (24 hours)
+            let listenedSongIds = listenedSongs.map { $0.id }
+            let reviewedSongIds = reviewedSongs.map { $0.id }
+
+            let friendsWhoListened = try await supabaseService.fetchFriendsWhoListenedToSongs(listenedSongIds, timeWindow: 24)
+            let friendsWhoReviewed = try await supabaseService.fetchFriendsWhoReviewedSongs(reviewedSongIds, timeWindow: 24)
             
             // Create enhanced daily popular songs
             let listenedSongsDaily = listenedSongCounts.map { pair in
@@ -169,7 +158,7 @@ class DiscoverViewModel: ObservableObject {
             let reviewedSongsDaily = reviewedSongCounts.map { pair in
                 PopularSongDaily(
                     song: pair.song,
-                    friendsWhoListened: friendsWhoListened[pair.song.id] ?? [],
+                    friendsWhoListened: friendsWhoReviewed[pair.song.id] ?? [],
                     metricCount: pair.count
                 )
             }
@@ -198,8 +187,6 @@ class DiscoverViewModel: ObservableObject {
             }
             // On error, keep existing data rather than clearing it
         }
-        
-        isLoadingDaily = false
     }
     
     private func fetchPopularSongs() async throws -> [PopularSong] {

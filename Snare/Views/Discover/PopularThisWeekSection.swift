@@ -35,7 +35,7 @@ struct PopularThisWeekSection: View {
             }
             .padding(.horizontal, 20)
             
-            if viewModel.isLoadingDaily {
+            if viewModel.isLoading {
                 ProgressView()
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 20)
@@ -69,7 +69,7 @@ struct PopularThisWeekSection: View {
             }
             .padding(.horizontal, 20)
             
-            if viewModel.isLoadingDaily {
+            if viewModel.isLoading {
                 ProgressView()
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 20)
@@ -103,7 +103,7 @@ struct PopularThisWeekSection: View {
             }
             .padding(.horizontal, 20)
             
-            if viewModel.isLoadingDaily {
+            if viewModel.isLoading {
                 ProgressView()
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 20)

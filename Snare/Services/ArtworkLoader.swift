@@ -53,8 +53,8 @@ class ArtworkLoader: ObservableObject {
 
         if !searchTerm.isEmpty {
             Task {
-                if let remote = await fetchArtworkViaItunes(searchQuery: searchTerm),
-                   let url = URL(string: remote) {
+                let remote = await ItunesArtworkService.shared.lookup(term: searchTerm)
+                if let url = URL(string: remote) {
                     await MainActor.run {
                         self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song))
                     }
@@ -199,26 +199,5 @@ class ArtworkLoader: ObservableObject {
     // Clear cache if needed
     func clearCache() {
         imageCache.removeAllObjects()
-    }
-    
-    // MARK: - Lightweight fallback lookup (public API, no auth)
-    private func fetchArtworkViaItunes(searchQuery: String) async -> String? {
-        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty,
-              let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else { return nil }
-        let urlString = "https://itunes.apple.com/search?term=\(encoded)&media=music&entity=album&limit=1"
-        guard let url = URL(string: urlString) else { return nil }
-        do {
-            let (data, _) = try await URLSession.shared.data(from: url)
-            if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let results = json["results"] as? [[String: Any]],
-               let first = results.first,
-               let art100 = first["artworkUrl100"] as? String {
-                return art100.replacingOccurrences(of: "100x100bb.jpg", with: "300x300bb.jpg")
-            }
-        } catch {
-            print("⚠️ [ArtworkLoader] iTunes lookup failed: \(error)")
-        }
-        return nil
     }
 }
