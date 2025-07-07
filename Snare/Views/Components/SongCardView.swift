@@ -33,7 +33,3 @@ public struct SongCardView: View {
         .buttonStyle(PlainButtonStyle())
     }
 }
-
-// Preview
-#if DEBUG
-// ... existing code ...

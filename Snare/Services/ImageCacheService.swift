@@ -24,12 +24,13 @@ class ImageCacheService: ObservableObject {
     
     func getImage(from urlString: String) -> UIImage? {
         let cachedImage = cache.object(forKey: urlString as NSString)
-        if cachedImage != nil {
-            print("🟢 Cache HIT for: \(String(urlString.suffix(30)))")
-        } else {
-            print("🔴 Cache MISS for: \(String(urlString.suffix(30)))")
-        }
         return cachedImage
+    }
+    
+    func cacheImage(_ image: UIImage, for urlString: String) {
+        let cost = image.jpegData(compressionQuality: 1.0)?.count ?? 0
+        cache.setObject(image, forKey: urlString as NSString, cost: cost)
+        print("💾 Manually cached image: \(String(urlString.suffix(30))) (cost: \(cost / 1024)KB)")
     }
     
     func isLoading(urlString: String) -> Bool {
@@ -41,7 +42,6 @@ class ImageCacheService: ObservableObject {
         
         // Check if already cached
         if let cachedImage = cache.object(forKey: urlString as NSString) {
-            print("✅ Found in cache during load: \(String(urlString.suffix(30)))")
             return cachedImage
         }
         

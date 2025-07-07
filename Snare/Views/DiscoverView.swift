@@ -314,7 +314,6 @@ struct GenreStoryCard: View {
     }
 }
 
-// FriendActivityCard is defined in HomeView.swift and imported automatically
 
 // ScrollOffsetPreferenceKey is defined in HomeView.swift and shared across views
 

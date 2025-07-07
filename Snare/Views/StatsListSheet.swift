@@ -20,8 +20,8 @@ struct StatsListSheet: View {
                 switch item {
                 case .song(let song):
                     HStack {
-                        if let url = URL(string: song.albumArtUrl), !song.albumArtUrl.isEmpty {
-                            AsyncImage(url: url) { image in
+                        if !song.albumArtUrl.isEmpty {
+                            CachedAsyncImage(urlString: song.albumArtUrl) { image in
                                 image.resizable().aspectRatio(contentMode: .fill)
                             } placeholder: {
                                 Color(.systemGray5)

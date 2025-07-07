@@ -147,7 +147,7 @@ struct AlbumArtworkCard: View {
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                     
                     // Friend avatars overlay
-                    FriendAvatarsView(friends: popularSong.friendsWhoListened)
+                    FriendAvatarsView(users: popularSong.friendsWhoListened.map(User.init))
                         .padding(.bottom, 6)
                         .padding(.trailing, 6)
                     

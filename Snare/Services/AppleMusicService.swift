@@ -133,24 +133,17 @@ final class AppleMusicService {
     /// - Parameter limit: Maximum number of items to return
     /// - Returns: Array of recently played songs with full details
     func getRecentlyPlayed(limit: Int = 20) async throws -> [Song] {
-        print("[DEBUG] Apple Music: Starting getRecentlyPlayed with limit: \(limit)")
-        
         guard await authService.isAuthorized() else {
-            print("[DEBUG] Apple Music: Not authorized, throwing error")
             throw AppleMusicError.notAuthorized
         }
         
-        print("[DEBUG] Apple Music: Authorization confirmed, creating request")
         
         do {
             var request = MusicRecentlyPlayedRequest<MusicKit.Song>()
             request.limit = limit
-            print("[DEBUG] Apple Music: Making API request...")
             
             let response = try await request.response()
-            print("[DEBUG] Apple Music: API response received")
-            print("[DEBUG] Apple Music: Response items count: \(response.items.count)")
-            
+        
             if response.items.isEmpty {
                 print("[DEBUG] Apple Music: No items in response - user may have no recent playback history")
                 print("[DEBUG] Apple Music: This could mean:")

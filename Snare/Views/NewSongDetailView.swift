@@ -19,21 +19,26 @@ struct NewSongDetailView: View {
                 // 2. Metadata + album art row (slightly overlaps header)
                 InfoRow(song: song)
 
-                // 3. Action Buttons (Trailer/Preview)
-                // HStack(spacing: 16) {
-                //     if let previewUrl = song.previewUrl, let url = URL(string: previewUrl) {
-                //         Button(action: {
-                //             // Play preview
-                //         }) {
-                //             Label("Play Preview", systemImage: "play.fill")
-                //         }
-                //         .buttonStyle(.borderedProminent)
-                //     }
-                //     Text(formatDuration(song.duration))
-                //         .font(.subheadline)
-                //         .foregroundColor(.secondary)
-                // }
-                // .padding(.horizontal)
+                // 3. Action Buttons
+                HStack(spacing: 16) {
+                    Button(action: {
+                        Task {
+                            do {
+                                try await AppleMusicService.shared.playSong(song)
+                            } catch {
+                                print("Failed to play song: \(error)")
+                            }
+                        }
+                    }) {
+                        Label("Play Song", systemImage: "play.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+
+                    Text(formatDuration(song.duration))
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                }
+                .padding(.horizontal)
 
                 // 4. Description
                 VStack(alignment: .leading, spacing: 8) {

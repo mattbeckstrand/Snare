@@ -6,14 +6,7 @@ class ArtworkLoader: ObservableObject {
     @Published var image: UIImage?
     @Published var isLoading: Bool = false
     
-    private let imageCache = NSCache<NSString, UIImage>()
     private let loadingStateManager = LoadingStateManager.shared
-    
-    init() {
-        // Configure cache
-        imageCache.countLimit = 100 // Store up to 100 images
-        imageCache.totalCostLimit = 50 * 1024 * 1024 // 50MB limit
-    }
     
     func loadArtwork(for song: Song) {
         // Reset state
@@ -24,8 +17,7 @@ class ArtworkLoader: ObservableObject {
         #endif
         
         // Priority 1: Check cache first
-        let cacheKey = song.albumArtUrl as NSString
-        if let cached = imageCache.object(forKey: cacheKey) {
+        if let cached = ImageCacheService.shared.getImage(from: song.albumArtUrl) {
             self.image = cached
             return
         }
@@ -96,8 +88,7 @@ class ArtworkLoader: ObservableObject {
                     self.image = image
                     self.isLoading = false
                     // Cache the successfully loaded image
-                    let cost = data.count
-                    self.imageCache.setObject(image, forKey: url.absoluteString as NSString, cost: cost)
+                    ImageCacheService.shared.cacheImage(image, for: url.absoluteString)
                 }
                 
             } catch {
@@ -170,34 +161,5 @@ class ArtworkLoader: ObservableObject {
             
             text.draw(in: textRect, withAttributes: attributes)
         }
-    }
-    
-    // Method to preload artwork (useful for lists)
-    func preloadArtwork(for songs: [Song]) {
-        Task {
-            for song in songs.prefix(10) { // Only preload first 10 to avoid memory issues
-                if imageCache.object(forKey: song.albumArtUrl as NSString) == nil,
-                   let url = song.artworkURL, url.absoluteString.hasPrefix("http") {
-                    
-                    do {
-                        let (data, _) = try await URLSession.shared.data(from: url)
-                        if let image = UIImage(data: data) {
-                            await MainActor.run {
-                                let cost = data.count
-                                self.imageCache.setObject(image, forKey: url.absoluteString as NSString, cost: cost)
-                            }
-                        }
-                    } catch {
-                        // Silently fail for preloading
-                        continue
-                    }
-                }
-            }
-        }
-    }
-    
-    // Clear cache if needed
-    func clearCache() {
-        imageCache.removeAllObjects()
     }
 }
