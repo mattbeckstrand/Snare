@@ -1,6 +1,6 @@
-import SwiftUI
+import SwiftUI// If needed, or just ensure it's available
 
-// MARK: - TikTok-Style Review Feed
+// MARK: - Vertical Scroll Review Feed
 struct SimpleReviewFeed: View {
     // MARK: - Configuration
     enum Filter {
@@ -28,8 +28,9 @@ struct SimpleReviewFeed: View {
     @State private var isLoading = false
     @State private var hasMoreData = true
     @State private var currentPage = 0
-    @State private var currentIndex: Int
     @Environment(\.presentationMode) private var presentationMode
+    @EnvironmentObject private var authViewModel: AuthViewModel
+    @State private var currentIndex: Int
     
     private let pageSize = 20
     
@@ -59,22 +60,24 @@ struct SimpleReviewFeed: View {
             } else if reviews.isEmpty {
                 emptyView
             } else {
-                tiktokStyleFeed
+                pagedVerticalFeed
             }
+            
             // Back chevron button
             Button(action: {
                 presentationMode.wrappedValue.dismiss()
             }) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 22, weight: .bold))
+                Image(systemName: "xmark")
+                    .font(.system(size: 18, weight: .semibold))
                     .foregroundColor(.black)
-                    .padding(12)
-                    .background(Color.white.opacity(0.85))
+                    .frame(width: 36, height: 36)
+                    .background(Color.white.opacity(0.9))
                     .clipShape(Circle())
-                    .shadow(color: .black.opacity(0.08), radius: 2, x: 0, y: 1)
+                    .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
             }
-            .padding(.top,  max(UIApplication.shared.windows.first?.safeAreaInsets.top ?? 0, 16) + 4)
-            .padding(.leading, 16)
+            .padding(.top, max(UIApplication.shared.windows.first?.safeAreaInsets.top ?? 0, 16) + 8)
+            .padding(.trailing, 20)
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .onAppear {
             loadReviews()
@@ -115,45 +118,37 @@ struct SimpleReviewFeed: View {
         .padding()
     }
     
-    // MARK: - TikTok Style Feed
-    private var tiktokStyleFeed: some View {
+    // MARK: - Paged Vertical Feed (TikTok/Reels style, improved)
+    // MARK: - Paged Vertical Feed (TikTok/Reels style, *true* vertical paging)
+
+    @ViewBuilder
+    private var pagedVerticalFeed: some View {
         GeometryReader { geometry in
-            TabView(selection: $currentIndex) {
-                ForEach(Array(reviews.enumerated()), id: \.element.id) { index, review in
-                    let profile = profiles[review.userId]
-                    TikTokReviewCard(
-                        review: review,
-                        profile: profile,
-                        onUserTapped: {
-                            if let profile = profile {
-                                onUserTapped?(profile)
+            ScrollView(.vertical, showsIndicators: false) {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(reviews.enumerated()), id: \.element.id) { index, review in
+                        let profile = profiles[review.userId]
+                        VerticalReviewCard(
+                            review: review,
+                            profile: profile,
+                            isCurrentUser: review.userId == authViewModel.user?.id,
+                            onCardTapped: { onReviewTapped?(review, profile) }
+                        )
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .onAppear {
+                            if index == reviews.count - 1 && hasMoreData {
+                                loadMoreReviews()
                             }
-                        },
-                        onCardTapped: {
-                            onReviewTapped?(review, profile)
-                        }
-                    )
-                    .frame(width: geometry.size.width, height: geometry.size.height)
-                    .tag(index)
-                    .onAppear {
-                        if index == reviews.count - 1 && hasMoreData {
-                            loadMoreReviews()
                         }
                     }
                 }
             }
-            .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
-            .rotationEffect(.degrees(-90))
+            .scrollTargetBehavior(.paging)
             .frame(width: geometry.size.width, height: geometry.size.height)
             .ignoresSafeArea()
-            .onAppear {
-                if let initialIndex = initialIndex {
-                    currentIndex = initialIndex
-                }
-            }
-            .rotationEffect(.degrees(90))
         }
     }
+
     
     // MARK: - Data Loading
     private func loadReviews() {
@@ -254,69 +249,114 @@ struct SimpleReviewFeed: View {
     }
 }
 
-// MARK: - TikTok Style Review Card
-struct TikTokReviewCard: View {
+// MARK: - Vertical Review Card
+struct VerticalReviewCard: View {
     let review: UserFavorite
     let profile: Profile?
-    let onUserTapped: () -> Void
+    let isCurrentUser: Bool
     let onCardTapped: () -> Void
-    
     @State private var imageLoaded = false
     
     var body: some View {
         GeometryReader { geometry in
-            ZStack {
-                // Background gradient
-                LinearGradient(
-                    gradient: Gradient(colors: [
-                        Color.white,
-                        Color.gray.opacity(0.08),
-                        Color.white
-                    ]),
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .ignoresSafeArea()
+            VStack(spacing: 0) {
+                // Header with user info and timestamp
+                headerSection
+                    .padding(.horizontal, 24)
+                    .padding(.top, 60)
+                    .padding(.bottom, 20)
                 
-                VStack(alignment: .center, spacing: 20) {
-                    // Album artwork pinned to top
-                    albumArtworkView
-                        .frame(width: min(geometry.size.width * 0.85, 380), height: min(geometry.size.width * 0.85, 380))
-                        .onTapGesture { onCardTapped() }
-                        .shadow(color: .black.opacity(0.18), radius: 24, x: 0, y: 12)
-                        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                        .padding(.top, geometry.safeAreaInsets.top + 16)
-                    // Song/Album/Artist info
-                    mediaInfoView
-                    // Star rating
+                // Main content area
+                VStack(spacing: 24) {
+                    // Album artwork section
+                    albumArtworkSection
+                        .padding(.horizontal, 24)
+                    
+                    // Title and artist section
+                    titleArtistSection
+                        .padding(.horizontal, 24)
+                    
+                    // Rating section
                     if let rating = review.rating, rating > 0 {
-                        starRatingView(rating: rating)
+                        ratingSection(rating: rating)
+                            .padding(.horizontal, 24)
                     }
-                    // Review text
+                    
+                    // Review text section
                     if let reviewText = review.review, !reviewText.isEmpty {
-                        reviewTextView(reviewText)
+                        reviewTextSection(reviewText: reviewText)
+                            .padding(.horizontal, 24)
                     }
-                    // User info
-                    if let profile = profile {
-                        userInfoView(profile: profile)
-                    }
-                    Spacer(minLength: geometry.safeAreaInsets.bottom + 16)
+                    
+                    Spacer()
                 }
-                .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
-                .padding(.horizontal, 0)
+                
+                // Bottom spacing
+                Spacer()
+                    .frame(height: 40)
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
-            .ignoresSafeArea()
+            .background(Color.white)
+            .onTapGesture {
+                onCardTapped()
+            }
         }
-        .ignoresSafeArea()
     }
     
-    // MARK: - Album Artwork View
+    // MARK: - Header Section
+    private var headerSection: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(reviewLabel)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.black)
+                
+                Text(formatDate(review.createdAt))
+                    .font(.system(size: 14, weight: .regular))
+                    .foregroundColor(.gray.opacity(0.8))
+            }
+            
+            Spacer()
+            
+            // Item type indicator
+            itemTypeIndicator
+        }
+    }
+    
+    private var itemTypeIndicator: some View {
+        HStack(spacing: 6) {
+            Image(systemName: getItemTypeIcon())
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(.white)
+            
+            Text(getItemTypeText().uppercased())
+                .font(.system(size: 10, weight: .bold))
+                .foregroundColor(.white)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(getItemTypeColor())
+        .clipShape(Capsule())
+    }
+    
+    // MARK: - Album Artwork Section
+    private var albumArtworkSection: some View {
+        VStack(spacing: 16) {
+            albumArtworkView
+                .frame(width: 280, height: 280)
+                .shadow(color: .black.opacity(0.12), radius: 16, x: 0, y: 8)
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .stroke(Color.gray.opacity(0.1), lineWidth: 1)
+                )
+        }
+    }
+    
     private var albumArtworkView: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color.gray.opacity(0.2))
-                .shadow(color: .black.opacity(0.3), radius: 10, x: 0, y: 5)
+            RoundedRectangle(cornerRadius: 24)
+                .fill(Color.gray.opacity(0.08))
             
             if let metadata = review.itemMetadata,
                let data = metadata.data(using: .utf8),
@@ -333,7 +373,7 @@ struct TikTokReviewCard: View {
                 } placeholder: {
                     placeholderView
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .clipShape(RoundedRectangle(cornerRadius: 24))
             } else {
                 placeholderView
             }
@@ -341,10 +381,10 @@ struct TikTokReviewCard: View {
     }
     
     private var placeholderView: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 16) {
             Image(systemName: getPlaceholderIcon())
                 .font(.system(size: 48, weight: .light))
-                .foregroundColor(.gray.opacity(0.6))
+                .foregroundColor(.gray.opacity(0.4))
             
             Text(getPlaceholderText())
                 .font(.system(size: 16, weight: .medium))
@@ -352,89 +392,78 @@ struct TikTokReviewCard: View {
         }
     }
     
-    // MARK: - Media Info View
-    private var mediaInfoView: some View {
+    // MARK: - Title and Artist Section
+    private var titleArtistSection: some View {
         VStack(spacing: 8) {
             Text(review.title ?? "Unknown")
-                .font(.system(size: 28, weight: .bold))
+                .font(.system(size: 24, weight: .bold))
                 .foregroundColor(.black)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
+                .minimumScaleFactor(0.8)
             
             if let artist = review.artist, !artist.isEmpty {
                 Text(artist)
-                    .font(.system(size: 20, weight: .medium))
-                    .foregroundColor(.gray)
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundColor(.gray.opacity(0.8))
                     .multilineTextAlignment(.center)
                     .lineLimit(1)
             }
         }
     }
     
-    // MARK: - Star Rating View
-    private func starRatingView(rating: Int) -> some View {
-        HStack(spacing: 4) {
-            ForEach(1...5, id: \.self) { star in
-                Image(systemName: star <= rating ? "star.fill" : "star")
-                    .font(.system(size: 24))
-                    .foregroundColor(star <= rating ? .yellow : .gray.opacity(0.3))
-            }
-        }
-    }
-    
-    // MARK: - Review Text View
-    private func reviewTextView(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 18, weight: .medium))
-            .foregroundColor(.black)
-            .multilineTextAlignment(.center)
-            .lineLimit(6)
-            .padding(.horizontal, 20)
-    }
-    
-    // MARK: - User Info View
-    private func userInfoView(profile: Profile) -> some View {
-        Button(action: onUserTapped) {
-            HStack(spacing: 12) {
-                // User avatar
-                if let avatarUrl = profile.avatar_url, !avatarUrl.isEmpty {
-                    CachedAsyncImage(urlString: avatarUrl) { image in
-                        image
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                    } placeholder: {
-                        Circle()
-                            .fill(Color.gray.opacity(0.3))
-                            .overlay(
-                                Image(systemName: "person.fill")
-                                    .foregroundColor(.white.opacity(0.6))
-                            )
-                    }
-                    .frame(width: 40, height: 40)
-                    .clipShape(Circle())
-                } else {
-                    Circle()
-                        .fill(Color.gray.opacity(0.3))
-                        .frame(width: 40, height: 40)
-                        .overlay(
-                            Image(systemName: "person.fill")
-                                .foregroundColor(.white.opacity(0.6))
-                        )
+    // MARK: - Rating Section
+    private func ratingSection(rating: Int) -> some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 4) {
+                ForEach(1...5, id: \.self) { star in
+                    Image(systemName: star <= rating ? "star.fill" : "star")
+                        .font(.system(size: 20))
+                        .foregroundColor(star <= rating ? .yellow : .gray.opacity(0.3))
                 }
-                
-                // User name
-                Text(profile.display_name ?? profile.username ?? "Unknown User")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(.black)
-                
-                Spacer()
             }
-            .padding(.horizontal, 20)
+            
+            Text("\(rating)/5")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(.gray.opacity(0.7))
         }
-        .buttonStyle(PlainButtonStyle())
+    }
+    
+    // MARK: - Review Text Section
+    private func reviewTextSection(reviewText: String) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Review")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(.black)
+            
+            Text(reviewText)
+                .font(.system(size: 16, weight: .regular))
+                .foregroundColor(.black.opacity(0.8))
+                .multilineTextAlignment(.leading)
+                .lineLimit(8)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(Color.gray.opacity(0.05))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+        }
     }
     
     // MARK: - Helper Methods
+    private var reviewLabel: String {
+        if isCurrentUser {
+            return "Your Review"
+        } else {
+            let name = profile?.displayName ?? profile?.username ?? "User"
+            return "\(name)'s Review"
+        }
+    }
+    
+    private func formatDate(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        return formatter.string(from: date)
+    }
+    
     private func getPlaceholderIcon() -> String {
         switch review.itemType {
         case "song":
@@ -458,6 +487,45 @@ struct TikTokReviewCard: View {
             return "Artist"
         default:
             return "Music"
+        }
+    }
+    
+    private func getItemTypeIcon() -> String {
+        switch review.itemType {
+        case "song":
+            return "music.note"
+        case "album":
+            return "opticaldisc"
+        case "artist":
+            return "person.2.fill"
+        default:
+            return "music.note"
+        }
+    }
+    
+    private func getItemTypeText() -> String {
+        switch review.itemType {
+        case "song":
+            return "Song"
+        case "album":
+            return "Album"
+        case "artist":
+            return "Artist"
+        default:
+            return "Music"
+        }
+    }
+    
+    private func getItemTypeColor() -> Color {
+        switch review.itemType {
+        case "song":
+            return Color.blue
+        case "album":
+            return Color.purple
+        case "artist":
+            return Color.orange
+        default:
+            return Color.gray
         }
     }
 }

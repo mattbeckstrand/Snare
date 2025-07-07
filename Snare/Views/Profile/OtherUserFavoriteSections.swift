@@ -56,6 +56,8 @@ struct OtherUserFavoriteSongsSection: View {
 struct OtherUserFavoriteAlbumsSection: View {
     @ObservedObject var viewModel: UserProfileViewModel
     @Binding var selectedAlbum: Album?
+    @Binding var showAlbumReviews: Bool
+    @Binding var startingAlbum: Album?
     
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -91,7 +93,8 @@ struct OtherUserFavoriteAlbumsSection: View {
                             favorite: favorite,
                             onTap: {
                                 if let album = favorite.toAlbum() {
-                                    selectedAlbum = album
+                                    startingAlbum = album
+                                    showAlbumReviews = true
                                 }
                             }
                         )

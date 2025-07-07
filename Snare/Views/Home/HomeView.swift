@@ -15,6 +15,7 @@ struct HomeView: View {
     @State private var scrollOffset: CGFloat = 0
     @State private var selectedProfileId: String? = nil
     @State private var selectedSongForPreview: Song? = nil
+    @State private var selectedSongForDetail: Song? = nil
     @State private var selectedFeedItem: FeedItem? = nil
     @StateObject private var followingMusicVM = FollowingMusicViewModel()
     
@@ -113,7 +114,7 @@ struct HomeView: View {
                 },
                 onViewDetails: {
                     selectedSongForPreview = nil
-                    // TODO: Handle navigation to full details
+                    selectedSongForDetail = song
                 },
                 onShare: {
                     selectedSongForPreview = nil
@@ -124,6 +125,30 @@ struct HomeView: View {
                     }
                 }
             )
+        }
+        .sheet(item: $selectedSongForDetail) { song in
+            NavigationView {
+                MediaDetailView(
+                    mediaType: .song(song),
+                    isOwner: true,
+                    userFavorite: nil,
+                    onDelete: {
+                        Task {
+                            await ProfileViewModel.shared.removeFavoriteSong(song)
+                        }
+                        selectedSongForDetail = nil
+                    },
+                    onDone: {
+                        selectedSongForDetail = nil
+                    },
+                    onUpdate: {
+                        Task {
+                            await viewModel.loadAllData()
+                        }
+                    }
+                )
+                .environmentObject(authViewModel)
+            }
         }
         .sheet(item: $selectedFeedItem) { item in
             PostDetailSheet(feedItem: item)

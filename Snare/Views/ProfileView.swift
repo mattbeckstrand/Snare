@@ -151,7 +151,48 @@ struct ProfileView: View {
                                 selectedArtist: $selectedArtist)
                 .environmentObject(authViewModel)
         }
-        // Present separate review feeds
+        .sheet(item: $selectedSong) { song in
+            NavigationView {
+                MediaDetailView(
+                    mediaType: .song(song),
+                    isOwner: true,
+                    userFavorite: nil,
+                    onDelete: {
+                        handleMediaDelete(mediaType: .song(song))
+                    },
+                    onDone: {
+                        selectedSong = nil
+                    },
+                    onUpdate: {
+                        Task {
+                            await viewModel.fetchFavorites()
+                        }
+                    }
+                )
+                .environmentObject(authViewModel)
+            }
+        }
+        .sheet(item: $selectedArtist) { artist in
+            NavigationView {
+                MediaDetailView(
+                    mediaType: .artist(artist),
+                    isOwner: true,
+                    userFavorite: nil,
+                    onDelete: {
+                        handleMediaDelete(mediaType: .artist(artist))
+                    },
+                    onDone: {
+                        selectedArtist = nil
+                    },
+                    onUpdate: {
+                        Task {
+                            await viewModel.fetchFavorites()
+                        }
+                    }
+                )
+                .environmentObject(authViewModel)
+            }
+        }
         .fullScreenCover(isPresented: $showSongReviews) {
             let reviews = viewModel.favoriteSongs
             let initialIndex = startingSong.flatMap { song in reviews.firstIndex(where: { $0.id == song.id }) } ?? 0

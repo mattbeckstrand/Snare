@@ -128,8 +128,7 @@ struct FavoriteSongsSection: View {
                             ),
                             profileViewModel: profileViewModel,
                             onTap: { 
-                                startingSong = song
-                                showSongReviews = true
+                                selectedSong = song
                             },
                             onDelete: {
                                 songToDelete = song

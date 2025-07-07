@@ -179,7 +179,38 @@ struct UserProfileView: View {
             )
             .environmentObject(authViewModel)
         }
-        // Present review feeds for viewing friends' reviews (read-only)
+        .sheet(item: $selectedSong) { song in
+            NavigationView {
+                MediaDetailView(
+                    mediaType: .song(song),
+                    isOwner: false,
+                    userFavorite: nil,
+                    onDelete: {
+                        // Not applicable for other users' profiles
+                    },
+                    onDone: {
+                        selectedSong = nil
+                    }
+                )
+                .environmentObject(authViewModel)
+            }
+        }
+        .sheet(item: $selectedArtist) { artist in
+            NavigationView {
+                MediaDetailView(
+                    mediaType: .artist(artist),
+                    isOwner: false,
+                    userFavorite: nil,
+                    onDelete: {
+                        // Not applicable for other users' profiles
+                    },
+                    onDone: {
+                        selectedArtist = nil
+                    }
+                )
+                .environmentObject(authViewModel)
+            }
+        }
         .fullScreenCover(isPresented: $showSongReviews) {
             NavigationView {
                 SimpleReviewFeed.userSongReviews(
