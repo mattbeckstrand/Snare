@@ -121,31 +121,7 @@ struct FavoriteAlbumsSection: View {
                 .padding(.horizontal, 24)
                 .padding(.vertical, 32)
             } else {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 1), count: 3), spacing: 1) {
-                    ForEach(profileViewModel.favoriteAlbums, id: \.id) { album in
-                        CompactFavoriteAlbumCard(
-                            album: album,
-                            rating: Binding(
-                                get: { albumRatings[album.id.uuidString] ?? 0 },
-                                set: { newRating in
-                                    albumRatings[album.id.uuidString] = newRating
-                                    Task {
-                                        await profileViewModel.updateAlbumRating(album, rating: newRating)
-                                    }
-                                }
-                            ),
-                            profileViewModel: profileViewModel,
-                            onTap: { 
-                                startingAlbum = album
-                                showAlbumReviews = true
-                            },
-                            onDelete: {
-                                albumToDelete = album
-                                showDeleteConfirmation = true
-                            }
-                        )
-                    }
-                }
+                favoritesGrid
             }
         }
         .onAppear(perform: loadAlbumRatings)
@@ -169,12 +145,40 @@ struct FavoriteAlbumsSection: View {
         }
     }
     
+    private var favoritesGrid: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 1), count: 3), spacing: 1) {
+            ForEach(profileViewModel.favoriteAlbums, id: \.id) { album in
+                CompactFavoriteAlbumCard(
+                    album: album,
+                    rating: Binding(
+                        get: { albumRatings[album.id.uuidString] ?? 0 },
+                        set: { newRating in
+                            albumRatings[album.id.uuidString] = newRating
+                            Task {
+                                try? await UnifiedReviewService.shared.updateReview(for: album, review: nil, rating: newRating)
+                            }
+                        }
+                    ),
+                    profileViewModel: profileViewModel,
+                    onTap: {
+                        startingAlbum = album
+                        showAlbumReviews = true
+                    },
+                    onDelete: {
+                        albumToDelete = album
+                        showDeleteConfirmation = true
+                    }
+                )
+            }
+        }
+    }
+    
     private func loadAlbumRatings() {
         loadingTask?.cancel()
         loadingTask = Task {
             var ratings: [String: Int] = [:]
             for album in profileViewModel.favoriteAlbums {
-                if let rating = await profileViewModel.getAlbumRating(album) {
+                if let rating = await UnifiedReviewService.shared.getRating(for: album) {
                     ratings[album.id.uuidString] = rating
                 }
             }

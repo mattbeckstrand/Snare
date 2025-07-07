@@ -1,10 +1,29 @@
 import Foundation
+import SwiftUI
 
 enum ShareType: String, CaseIterable, Codable {
     case routine = "routine"           // Auto-tracked listening
     case discovery = "discovery"       // "Just discovered this!"
     case recommendation = "recommendation" // "You should hear this"
     case favorite = "favorite"         // "This is amazing"
+    
+    var displayName: String {
+        switch self {
+        case .routine: return "Routine"
+        case .discovery: return "Discovery"
+        case .recommendation: return "Recommendation"
+        case .favorite: return "Favorite"
+        }
+    }
+    
+    var color: Color {
+        switch self {
+        case .routine: return .gray
+        case .discovery: return .blue
+        case .recommendation: return .green
+        case .favorite: return .pink
+        }
+    }
 }
 
 struct ListeningHistory: Identifiable, Codable {

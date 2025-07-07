@@ -370,10 +370,9 @@ final class SpotifyService {
                 return artworkUrl
             }
         }
-        
-        print("⚠️ No Spotify artwork, falling back to MusicBrainz for: \(albumName)")
-        // Fallback to MusicBrainz only when Spotify doesn't have artwork
-        return await MusicBrainzAlbumService.shared.getArtworkUrl(artist: artist, album: albumName)
+        print("⚠️ No Spotify artwork for: \(albumName), returning empty string.")
+        // Fallback: return empty string if no artwork found
+        return ""
     }
     
     private func date(from string: String) -> Date? {

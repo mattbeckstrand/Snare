@@ -12,12 +12,7 @@ final class AlbumArtworkService {
         if let cached = cache[key] {
             return cached
         }
-        // 1. Try MusicBrainz service (with CAA and fallback internals).
-        let url = await MusicBrainzAlbumService.shared.getArtworkUrl(artist: artist, album: album)
-        if !url.isEmpty {
-            cache[key] = url
-            return url
-        }
+        // 1. Try SpotifyService if you have a SpotifyAlbumObject (not available here), so skip to iTunes fallback
         // 2. Fallback to iTunes Search
         if let itunes = await getiTunesArtwork(artist: artist, album: album) {
             cache[key] = itunes

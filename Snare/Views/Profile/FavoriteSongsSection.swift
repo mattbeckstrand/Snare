@@ -122,7 +122,7 @@ struct FavoriteSongsSection: View {
                                 set: { newRating in
                                     songRatings[song.id] = newRating
                                     Task {
-                                        await profileViewModel.updateSongRating(song, rating: newRating)
+                                        try? await UnifiedReviewService.shared.updateReview(for: song, review: nil, rating: newRating)
                                     }
                                 }
                             ),
@@ -166,7 +166,7 @@ struct FavoriteSongsSection: View {
         loadingTask = Task {
             var ratings: [UUID: Int] = [:]
             for song in profileViewModel.favoriteSongs {
-                if let rating = await profileViewModel.getSongRating(song) {
+                if let rating = await UnifiedReviewService.shared.getRating(for: song) {
                     ratings[song.id] = rating
                 }
             }

@@ -53,6 +53,8 @@ struct ProfileView: View {
     @State private var startingSong: Song?
     @State private var startingAlbum: Album?
     @State private var startingArtist: String?
+    @State private var showMediaDetail = false
+    @State private var selectedMediaDetail: MediaDetailView.MediaType?
     
     // Ratings state for the favorite views
     @State private var songRatings: [UUID: Int] = [:]
@@ -151,25 +153,56 @@ struct ProfileView: View {
         }
         // Present separate review feeds
         .fullScreenCover(isPresented: $showSongReviews) {
-            ReviewsFeedView(
-                filter: .songs,
-                displayMode: .reel,
-                startingItem: startingSong
+            let reviews = viewModel.favoriteSongs
+            let initialIndex = startingSong.flatMap { song in reviews.firstIndex(where: { $0.id == song.id }) } ?? 0
+            SimpleReviewFeed.userSongReviews(
+                userId: authViewModel.user?.id ?? "",
+                title: "My Song Reviews",
+                onReviewTapped: { review, profile in handleReviewTap(review: review) },
+                initialIndex: initialIndex
             )
         }
         .fullScreenCover(isPresented: $showAlbumReviews) {
-            ReviewsFeedView(
-                filter: .albums,
-                displayMode: .reel,
-                startingItem: startingAlbum
+            let reviews = viewModel.favoriteAlbums
+            let initialIndex = startingAlbum.flatMap { album in reviews.firstIndex(where: { $0.id == album.id }) } ?? 0
+            SimpleReviewFeed.userAlbumReviews(
+                userId: authViewModel.user?.id ?? "",
+                title: "My Album Reviews",
+                onReviewTapped: { review, profile in handleReviewTap(review: review) },
+                initialIndex: initialIndex
             )
         }
         .fullScreenCover(isPresented: $showArtistReviews) {
-            ReviewsFeedView(
-                filter: .artists,
-                displayMode: .reel,
-                startingItem: startingArtist
+            let reviews = viewModel.favoriteArtists
+            let initialIndex = startingArtist.flatMap { artist in reviews.firstIndex(where: { $0 == artist }) } ?? 0
+            SimpleReviewFeed.userArtistReviews(
+                userId: authViewModel.user?.id ?? "",
+                title: "My Artist Reviews",
+                onReviewTapped: { review, profile in handleReviewTap(review: review) },
+                initialIndex: initialIndex
             )
+        }
+        .sheet(isPresented: $showMediaDetail) {
+            if let mediaType = selectedMediaDetail {
+                NavigationView {
+                    MediaDetailView(
+                        mediaType: mediaType,
+                        isOwner: true,
+                        userFavorite: nil,
+                        onDelete: {
+                            // Handle delete based on media type
+                            handleMediaDelete(mediaType: mediaType)
+                        },
+                        onUpdate: {
+                            // Refresh the review feed
+                            Task {
+                                await viewModel.fetchFavorites()
+                            }
+                        }
+                    )
+                    .environmentObject(authViewModel)
+                }
+            }
         }
     }
 
@@ -191,13 +224,8 @@ private extension ProfileView {
         var ratings: [UUID: Int] = [:]
         
         for song in viewModel.favoriteSongs {
-            do {
-                if let rating = try await viewModel.getSongRating(song) {
-                    ratings[song.id] = rating
-                }
-            } catch {
-                // Handle error silently, continue with other songs
-                continue
+            if let rating = await UnifiedReviewService.shared.getRating(for: song) {
+                ratings[song.id] = rating
             }
         }
         
@@ -210,13 +238,8 @@ private extension ProfileView {
         var ratings: [String: Int] = [:]
         
         for album in viewModel.favoriteAlbums {
-            do {
-                if let rating = try await viewModel.getAlbumRating(album) {
-                    ratings[album.id.uuidString] = rating
-                }
-            } catch {
-                // Handle error silently, continue with other albums
-                continue
+            if let rating = await UnifiedReviewService.shared.getRating(for: album) {
+                ratings[album.id.uuidString] = rating
             }
         }
         
@@ -229,36 +252,13 @@ private extension ProfileView {
         var ratings: [String: Int] = [:]
         
         for artist in viewModel.favoriteArtists {
-            do {
-                if let rating = try await viewModel.getArtistRating(artist) {
-                    ratings[artist] = rating
-                }
-            } catch {
-                // Handle error silently, continue with other artists
-                continue
+            if let rating = await UnifiedReviewService.shared.getRating(for: artist) {
+                ratings[artist] = rating
             }
         }
         
         await MainActor.run {
             self.artistRatings = ratings
-        }
-    }
-    
-    func performMusicBrainzSearch(query: String) {
-        guard !query.isEmpty else {
-            viewModel.debouncedSongResults = []
-            return
-        }
-        
-        Task {
-            do {
-                let results = try await MusicBrainzService.shared.searchSongs(query: query)
-                await MainActor.run {
-                    self.viewModel.debouncedSongResults = results
-                }
-            } catch {
-                // Handle search error silently
-            }
         }
     }
     
@@ -289,29 +289,6 @@ private extension ProfileView {
     }
     
     // Add search functions and add-to-favorites for albums and artists
-    func searchAlbums(query: String) {
-        viewModel.isSearchingAlbums = false
-        guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            viewModel.debouncedAlbumResults = []
-            return
-        }
-        viewModel.isSearchingAlbums = true
-        Task {
-            do {
-                let results = try await MusicBrainzAlbumService.shared.searchAlbums(query: query)
-                await MainActor.run {
-                    viewModel.debouncedAlbumResults = results
-                    viewModel.isSearchingAlbums = false
-                }
-            } catch {
-                await MainActor.run {
-                    viewModel.debouncedAlbumResults = []
-                    viewModel.isSearchingAlbums = false
-                }
-            }
-        }
-    }
-    
     func addAlbumToFavorites(_ album: Album) {
         Task {
             await viewModel.addFavoriteAlbum(album)
@@ -320,35 +297,55 @@ private extension ProfileView {
         viewModel.debouncedAlbumResults = []
     }
     
-    func searchArtists(query: String) {
-        viewModel.isSearchingArtists = false
-        guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            viewModel.debouncedArtistResults = []
-            return
-        }
-        viewModel.isSearchingArtists = true
-        Task {
-            do {
-                let results = try await MusicBrainzArtistService.shared.searchArtists(query: query)
-                await MainActor.run {
-                    viewModel.debouncedArtistResults = results
-                    viewModel.isSearchingArtists = false
-                }
-            } catch {
-                await MainActor.run {
-                    viewModel.debouncedArtistResults = []
-                    viewModel.isSearchingArtists = false
-                }
-            }
-        }
-    }
-    
     func addArtistToFavorites(_ artist: String) {
         Task {
             await viewModel.addFavoriteArtist(artist)
         }
         viewModel.artistSearchText = ""
         viewModel.debouncedArtistResults = []
+    }
+    
+    // MARK: - Review Feed Navigation
+    func handleReviewTap(review: UserFavorite) {
+        // Convert UserFavorite to MediaType and show MediaDetailView
+        if let mediaType = convertUserFavoriteToMediaType(review) {
+            selectedMediaDetail = mediaType
+            showMediaDetail = true
+        }
+    }
+    
+    func handleMediaDelete(mediaType: MediaDetailView.MediaType) {
+        Task {
+            switch mediaType {
+            case .song(let song):
+                await viewModel.removeFavoriteSong(song)
+            case .album(let album):
+                await viewModel.removeFavoriteAlbum(album)
+            case .artist(let artist):
+                await viewModel.removeFavoriteArtist(artist)
+            }
+            showMediaDetail = false
+        }
+    }
+    
+    func convertUserFavoriteToMediaType(_ favorite: UserFavorite) -> MediaDetailView.MediaType? {
+        switch favorite.itemType {
+        case "song":
+            if let song = favorite.toSong() {
+                return .song(song)
+            }
+        case "album":
+            if let album = favorite.toAlbum() {
+                return .album(album)
+            }
+        case "artist":
+            if let artistName = favorite.title {
+                return .artist(artistName)
+            }
+        default:
+            break
+        }
+        return nil
     }
     
 

@@ -34,12 +34,13 @@ struct PostDetailSheet: View {
         .sheet(isPresented: $showQuickReview) {
             if case .listening(let history) = feedItem, let song = history.song {
                 NavigationView {
-                    SongDetailView(
-                        song: song,
+                    MediaDetailView(
+                        mediaType: .song(song),
                         isOwner: true,
+                        userFavorite: nil,
                         onDelete: {
                             Task {
-                                await profileViewModel.deleteSongReview(song)
+                                try? await UnifiedReviewService.shared.deleteReview(for: song)
                             }
                             showQuickReview = false
                         },
@@ -80,9 +81,9 @@ struct PostDetailSheet: View {
     private var cardContent: some View {
         switch feedItem {
         case .listening(let history):
-            FeedCardContent(listeningHistory: history)
-        case .review(let favorite, _):
-            FeedCardContent(review: favorite)
+            CompactFeedRow(listeningHistory: history)
+        case .review(let favorite, let profile):
+            UnifiedReviewView.display(favorite: favorite, profile: profile)
         }
     }
     

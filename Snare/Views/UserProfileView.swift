@@ -27,6 +27,8 @@ struct UserProfileView: View {
     @State private var startingSong: Song?
     @State private var startingAlbum: Album?
     @State private var startingArtist: String?
+    @State private var showMediaDetail = false
+    @State private var selectedMediaDetail: MediaDetailView.MediaType?
     
     enum FavoritesTab: String, CaseIterable {
         case songs, albums, artists
@@ -179,13 +181,55 @@ struct UserProfileView: View {
         }
         // Present review feeds for viewing friends' reviews (read-only)
         .fullScreenCover(isPresented: $showSongReviews) {
-            FriendSongReviewsFeedView(viewModel: viewModel, startingSong: startingSong)
+            NavigationView {
+                SimpleReviewFeed.userSongReviews(
+                    userId: viewModel.user?.id ?? "",
+                    title: "\(viewModel.user?.displayName ?? viewModel.user?.username ?? "User")'s Song Reviews",
+                    onReviewTapped: { review, profile in
+                        handleReviewTap(review: review)
+                    }
+                )
+            }
         }
         .fullScreenCover(isPresented: $showAlbumReviews) {
-            FriendAlbumReviewsFeedView(viewModel: viewModel, startingAlbum: startingAlbum)
+            NavigationView {
+                SimpleReviewFeed.userAlbumReviews(
+                    userId: viewModel.user?.id ?? "",
+                    title: "\(viewModel.user?.displayName ?? viewModel.user?.username ?? "User")'s Album Reviews",
+                    onReviewTapped: { review, profile in
+                        handleReviewTap(review: review)
+                    }
+                )
+            }
         }
         .fullScreenCover(isPresented: $showArtistReviews) {
-            FriendArtistReviewsFeedView(viewModel: viewModel, startingArtist: startingArtist)
+            NavigationView {
+                SimpleReviewFeed.userArtistReviews(
+                    userId: viewModel.user?.id ?? "",
+                    title: "\(viewModel.user?.displayName ?? viewModel.user?.username ?? "User")'s Artist Reviews",
+                    onReviewTapped: { review, profile in
+                        handleReviewTap(review: review)
+                    }
+                )
+            }
+        }
+        .sheet(isPresented: $showMediaDetail) {
+            if let mediaType = selectedMediaDetail {
+                NavigationView {
+                    MediaDetailView(
+                        mediaType: mediaType,
+                        isOwner: false,
+                        userFavorite: nil, // We'll need to pass the actual review here
+                        onDelete: {
+                            // Not applicable for other users' profiles
+                        },
+                        onDone: {
+                            showMediaDetail = false
+                        }
+                    )
+                    .environmentObject(authViewModel)
+                }
+            }
         }
         .task {
             // If authViewModel.user is nil but we're authenticated, try refreshing user data
@@ -208,6 +252,35 @@ struct UserProfileView: View {
             await viewModel.loadData(for: userID, currentUserID: currentUserIDString)
         }
         .preferredColorScheme(.light)
+    }
+    
+    // MARK: - Review Feed Navigation
+    private func handleReviewTap(review: UserFavorite) {
+        // Convert UserFavorite to MediaType and show MediaDetailView
+        if let mediaType = convertUserFavoriteToMediaType(review) {
+            selectedMediaDetail = mediaType
+            showMediaDetail = true
+        }
+    }
+    
+    private func convertUserFavoriteToMediaType(_ favorite: UserFavorite) -> MediaDetailView.MediaType? {
+        switch favorite.itemType {
+        case "song":
+            if let song = favorite.toSong() {
+                return .song(song)
+            }
+        case "album":
+            if let album = favorite.toAlbum() {
+                return .album(album)
+            }
+        case "artist":
+            if let artistName = favorite.title {
+                return .artist(artistName)
+            }
+        default:
+            break
+        }
+        return nil
     }
     
 
@@ -953,384 +1026,8 @@ struct UserProfileSheetManager: View {
     }
 }
 
-// MARK: - Friend Review Feed Views (Read-Only)
-
-struct FriendSongReviewsFeedView: View {
-    @ObservedObject var viewModel: UserProfileViewModel
-    let startingSong: Song?
-    
-    @State private var scrollPosition: Int = 0
-    @Environment(\.dismiss) private var dismiss
-
-    private var favoriteSongs: [UserFavorite] {
-        return viewModel.favoriteSongs
-    }
-    
-    var body: some View {
-        NavigationView {
-            Group {
-                // Modern, robust scrolling view that adapts to the iOS version.
-                if #available(iOS 17.0, *) {
-                    ScrollView(.vertical) {
-                        LazyVStack(spacing: 0) {
-                            ForEach(Array(favoriteSongs.enumerated()), id: \.element.id) { index, favorite in
-                                FriendSongReviewCard(favorite: favorite)
-                                    .containerRelativeFrame(.vertical, alignment: .top)
-                                    .id(index)
-                            }
-                        }
-                    }
-                    .scrollTargetBehavior(.paging)
-                    .scrollIndicators(.hidden)
-                    .ignoresSafeArea(edges: .bottom)
-                } else {
-                    // Fallback for older iOS: A TabView in a page style is a very reliable pager.
-                    TabView(selection: $scrollPosition) {
-                        ForEach(Array(favoriteSongs.enumerated()), id: \.element.id) { index, favorite in
-                            FriendSongReviewCard(favorite: favorite)
-                                .tag(index)
-                        }
-                    }
-                    .tabViewStyle(.page(indexDisplayMode: .never))
-                }
-            }
-            .onAppear {
-                // Set the initial page based on the song the user tapped on.
-                if let song = startingSong, let index = favoriteSongs.firstIndex(where: { $0.toSong()?.id == song.id }) {
-                    scrollPosition = index
-                }
-            }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Close") { dismiss() }
-                }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") { dismiss() }
-                }
-            }
-        }
-        .preferredColorScheme(.light)
-    }
-}
-
-struct FriendSongReviewCard: View {
-    let favorite: UserFavorite
-    
-    var body: some View {
-        VStack(spacing: 20) {
-            if let song = favorite.toSong() {
-                // Album artwork with fixed top padding.
-                CachedAsyncImage(urlString: song.albumArtUrl) { image in
-                    image.resizable().aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    RoundedRectangle(cornerRadius: 16)
-                        .fill(Color.gray.opacity(0.1))
-                        .overlay(Image(systemName: "music.note").font(.system(size: 60)).foregroundColor(.gray))
-                }
-                .frame(width: 280, height: 280)
-                .cornerRadius(16)
-                .shadow(color: .black.opacity(0.1), radius: 10)
-
-                // Song info with line limits to prevent layout shifts.
-                VStack(spacing: 4) {
-                    Text(song.title)
-                        .font(.title2).fontWeight(.bold).foregroundColor(.black)
-                        .multilineTextAlignment(.center).lineLimit(2)
-                    Text(song.artist)
-                        .font(.headline).foregroundColor(.gray).lineLimit(1)
-                    Text(song.album)
-                        .font(.subheadline).foregroundColor(.gray.opacity(0.8)).lineLimit(1)
-                }
-            }
-            
-            // Display the user's rating, if available.
-            if let rating = favorite.rating, rating > 0 {
-                VStack(spacing: 8) {
-                    Text("Their Rating")
-                        .font(.headline).foregroundColor(.black)
-                    HStack(spacing: 8) {
-                        ForEach(1...5, id: \.self) { starIndex in
-                            Image(systemName: starIndex <= rating ? "star.fill" : "star")
-                                .font(.system(size: 24))
-                                .foregroundColor(starIndex <= rating ? .yellow : .gray.opacity(0.3))
-                        }
-                    }
-                }
-            }
-
-            // Display the user's review, if available.
-            if let review = favorite.review, !review.isEmpty {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Their Review")
-                        .font(.headline).foregroundColor(.black)
-                    ScrollView {
-                        Text(review)
-                            .font(.body)
-                            .foregroundColor(.black.opacity(0.8))
-                            .multilineTextAlignment(.leading)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-            }
-            
-            Spacer(minLength: 20)
-        }
-        .padding(.horizontal, 24)
-        .padding(.top, 48)
-    }
-}
-
-struct FriendAlbumReviewsFeedView: View {
-    @ObservedObject var viewModel: UserProfileViewModel
-    let startingAlbum: Album?
-    @Environment(\.dismiss) private var dismiss
-    
-    private var albums: [Album] {
-        return viewModel.favoriteAlbums.compactMap { $0.toAlbum() }
-    }
-    
-    var body: some View {
-        NavigationView {
-            ScrollView(.vertical, showsIndicators: false) {
-                LazyVStack(spacing: 0) {
-                    ForEach(Array(albums.enumerated()), id: \.element.id) { index, album in
-                        FriendAlbumReviewCard(
-                            album: album,
-                            favorite: viewModel.favoriteAlbums.first { $0.toAlbum()?.id == album.id },
-                            index: index,
-                            totalCount: albums.count
-                        )
-                        .frame(maxWidth: .infinity, alignment: .top)
-                        .frame(height: UIScreen.main.bounds.height - 100, alignment: .top)
-                    }
-                    
-                    Color.clear.frame(height: 100)
-                }
-            }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Close") {
-                        dismiss()
-                    }
-                    .foregroundColor(.black)
-                }
-            }
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarBackground(.white, for: .navigationBar)
-        }
-        .preferredColorScheme(.light)
-    }
-}
-
-struct FriendArtistReviewsFeedView: View {
-    @ObservedObject var viewModel: UserProfileViewModel
-    let startingArtist: String?
-    @Environment(\.dismiss) private var dismiss
-    
-    private var artists: [String] {
-        return viewModel.favoriteArtists.compactMap { $0.title }
-    }
-    
-    var body: some View {
-        NavigationView {
-            ScrollView(.vertical, showsIndicators: false) {
-                LazyVStack(spacing: 0) {
-                    ForEach(Array(artists.enumerated()), id: \.element) { index, artist in
-                        FriendArtistReviewCard(
-                            artistName: artist,
-                            favorite: viewModel.favoriteArtists.first { $0.title == artist },
-                            index: index,
-                            totalCount: artists.count
-                        )
-                        .frame(maxWidth: .infinity)
-                        .frame(height: UIScreen.main.bounds.height - 100)
-                    }
-                    
-                    Color.clear.frame(height: 100)
-                }
-            }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Close") {
-                        dismiss()
-                    }
-                    .foregroundColor(.black)
-                }
-            }
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarBackground(.white, for: .navigationBar)
-        }
-        .preferredColorScheme(.light)
-    }
-}
-
-// MARK: - Friend Review Cards (Read-Only)
-
-struct FriendAlbumReviewCard: View {
-    let album: Album
-    let favorite: UserFavorite?
-    let index: Int
-    let totalCount: Int
-    
-    var body: some View {
-        GeometryReader { geometry in
-            ZStack {
-                Color.white
-                
-                VStack(spacing: 24) {
-                    // Album artwork
-                    CachedAsyncImage(urlString: album.artworkUrl) { image in
-                        image.resizable().aspectRatio(contentMode: .fill)
-                    } placeholder: {
-                        RoundedRectangle(cornerRadius: 16)
-                            .fill(Color.gray.opacity(0.1))
-                            .overlay(
-                                Image(systemName: "opticaldisc")
-                                    .font(.system(size: 60))
-                                    .foregroundColor(.gray)
-                            )
-                    }
-                    .frame(width: 280, height: 280)
-                    .cornerRadius(16)
-                    .shadow(color: .black.opacity(0.1), radius: 10)
-                    
-                    // Album info
-                    VStack(spacing: 8) {
-                        Text(album.title)
-                            .font(.title2)
-                            .fontWeight(.bold)
-                            .foregroundColor(.black)
-                            .multilineTextAlignment(.center)
-                        Text(album.artist)
-                            .font(.headline)
-                            .foregroundColor(.gray)
-                    }
-                    
-                    // Rating (read-only)
-                    VStack(spacing: 8) {
-                        Text("Rating")
-                            .font(.headline)
-                            .foregroundColor(.black)
-                        
-                        HStack(spacing: 8) {
-                            ForEach(1...5, id: \.self) { index in
-                                Image(systemName: index <= (favorite?.rating ?? 0) ? "star.fill" : "star")
-                                    .font(.system(size: 24))
-                                    .foregroundColor(index <= (favorite?.rating ?? 0) ? .yellow : .gray)
-                            }
-                        }
-                    }
-                    
-                    // Review (read-only)
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Review")
-                            .font(.headline)
-                            .foregroundColor(.black)
-                        
-                        if let review = favorite?.review, !review.isEmpty {
-                            Text(review)
-                                .font(.body)
-                                .foregroundColor(.black)
-                                .multilineTextAlignment(.leading)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        } else {
-                            Text("No review written")
-                                .font(.body)
-                                .foregroundColor(.gray.opacity(0.7))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    
-                    Spacer()
-                }
-                .padding(.horizontal, 24)
-                .padding(.top, 48)
-            }
-        }
-    }
-}
-
-struct FriendArtistReviewCard: View {
-    let artistName: String
-    let favorite: UserFavorite?
-    let index: Int
-    let totalCount: Int
-    
-    var body: some View {
-        GeometryReader { geometry in
-            ZStack {
-                Color.white
-                
-                VStack(spacing: 24) {
-                    Spacer()
-                    
-                    // Artist placeholder
-                    RoundedRectangle(cornerRadius: 16)
-                        .fill(Color.gray.opacity(0.1))
-                        .overlay(
-                            Image(systemName: "person.2.fill")
-                                .font(.system(size: 60))
-                                .foregroundColor(.gray)
-                        )
-                        .frame(width: 280, height: 280)
-                        .shadow(color: .black.opacity(0.1), radius: 10)
-                    
-                    // Artist info
-                    VStack(spacing: 8) {
-                        Text(artistName)
-                            .font(.title2)
-                            .fontWeight(.bold)
-                            .foregroundColor(.black)
-                            .multilineTextAlignment(.center)
-                    }
-                    
-                    // Rating (read-only)
-                    VStack(spacing: 8) {
-                        Text("Rating")
-                            .font(.headline)
-                            .foregroundColor(.black)
-                        
-                        HStack(spacing: 8) {
-                            ForEach(1...5, id: \.self) { index in
-                                Image(systemName: index <= (favorite?.rating ?? 0) ? "star.fill" : "star")
-                                    .font(.system(size: 24))
-                                    .foregroundColor(index <= (favorite?.rating ?? 0) ? .yellow : .gray)
-                            }
-                        }
-                    }
-                    
-                    // Review (read-only)
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Review")
-                            .font(.headline)
-                            .foregroundColor(.black)
-                        
-                        if let review = favorite?.review, !review.isEmpty {
-                            Text(review)
-                                .font(.body)
-                                .foregroundColor(.black)
-                                .multilineTextAlignment(.leading)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        } else {
-                            Text("No review written")
-                                .font(.body)
-                                .foregroundColor(.gray.opacity(0.7))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    
-                    Spacer()
-                }
-                .padding(.horizontal, 24)
-            }
-        }
-    }
-}
+// MARK: - Friend Review Components (Replaced by UnifiedReviewView)
+// Use UnifiedReviewView.display() for friend reviews instead of custom components
 
 // MARK: - Friend Listening History View (Read-Only)
 
