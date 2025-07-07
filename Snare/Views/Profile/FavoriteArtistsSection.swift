@@ -168,7 +168,7 @@ struct FavoriteArtistsSection: View {
                             set: { newRating in
                                 artistRatings[artist] = newRating
                                 Task {
-                                    await profileViewModel.updateArtistRating(artist, rating: newRating)
+                                    try? await UnifiedReviewService.shared.updateReview(for: artist, review: nil, rating: newRating)
                                 }
                             }
                         ),
@@ -200,27 +200,19 @@ struct FavoriteArtistsSection: View {
     }
     
     private func loadArtistRatings() {
-        // Cancel any existing loading task
         loadingTask?.cancel()
-        
         loadingTask = Task {
             var ratings: [String: Int] = [:]
-            
             for artist in profileViewModel.favoriteArtists {
-                // Check if task was cancelled
                 if Task.isCancelled { return }
-                
                 do {
-                    if let rating = try await profileViewModel.getArtistRating(artist) {
+                    if let rating = await UnifiedReviewService.shared.getRating(for: artist) {
                         ratings[artist] = rating
                     }
                 } catch {
-                    // Handle error silently, continue with other artists
                     continue
                 }
             }
-            
-            // Only update if task wasn't cancelled
             if !Task.isCancelled {
                 await MainActor.run {
                     self.artistRatings = ratings

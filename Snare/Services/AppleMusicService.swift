@@ -478,7 +478,7 @@ final class AppleMusicService {
         
         print("⚠️ No Apple Music artwork, falling back to MusicBrainz for: \(album)")
         // Fallback to MusicBrainz only when Apple Music doesn't have artwork
-        return await MusicBrainzAlbumService.shared.getArtworkUrl(artist: artist, album: album)
+        return ""
     }
     
     /// Get artwork URL for Apple Music albums with MusicBrainz fallback
@@ -494,7 +494,7 @@ final class AppleMusicService {
         
         print("⚠️ No Apple Music album artwork, falling back to MusicBrainz for: \(albumName)")
         // Fallback to MusicBrainz only when Apple Music doesn't have artwork
-        return await MusicBrainzAlbumService.shared.getArtworkUrl(artist: artist, album: albumName)
+        return ""
     }
     
     /// Get artwork URL for backend Apple Music data with MusicBrainz fallback
@@ -509,7 +509,7 @@ final class AppleMusicService {
         
         print("⚠️ No Apple Music backend artwork, falling back to MusicBrainz for: \(album)")
         // Fallback to MusicBrainz only when Apple Music doesn't have artwork
-        return await MusicBrainzAlbumService.shared.getArtworkUrl(artist: artist, album: album)
+        return ""
     }
     
     /// Get album art URL with multiple fallback sources

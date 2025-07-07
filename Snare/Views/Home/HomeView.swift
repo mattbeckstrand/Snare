@@ -80,11 +80,6 @@ struct HomeView: View {
                     }
                 }
             }
-            .onReceive(NotificationCenter.default.publisher(for: .refreshHomeFeed)) { _ in
-                Task {
-                    await viewModel.refresh()
-                }
-            }
             // Hidden NavigationLink for programmatic profile navigation
             .background(
                 NavigationLink(
@@ -136,8 +131,22 @@ struct HomeView: View {
         }
         // Full review detail view in Reels style
         .fullScreenCover(item: $selectedReviewItem) { item in
-            ReviewReelView(feedItem: item)
-                .environmentObject(authViewModel)
+            let activities = filteredFollowingActivity
+            // Find all review items and their indices
+            let reviewItems = activities.enumerated().compactMap { (idx, activity) -> (index: Int, review: UserFavorite, profile: Profile)? in
+                if case let .review(fav, prof) = activity { return (idx, fav, prof) }
+                return nil
+            }
+            // Find the index of the tapped review
+            let initialIndex = reviewItems.firstIndex(where: { $0.index == activities.firstIndex(of: item) }) ?? 0
+            SimpleReviewFeed(
+                filter: .all, // or a custom filter if you want to restrict to just these reviews
+                title: "Reviews",
+                onReviewTapped: { _, _ in },
+                onUserTapped: { profile in selectedProfileId = profile.id },
+                initialIndex: initialIndex
+            )
+            .environmentObject(authViewModel)
         }
         // Sheet to show a user's recent 25 plays when their avatar is tapped
         .sheet(item: $followingMusicVM.selectedUser) { profile in
@@ -254,26 +263,14 @@ struct HomeView: View {
     @ViewBuilder
     private func followingActivityRow(for activity: FeedItem) -> some View {
         switch activity {
-        case .listening(let listeningActivity):
-            if let _ = listeningActivity.song, let user = listeningActivity.user {
-                PriorityFeedCard(
-                    listeningHistory: listeningActivity,
-                    onProfileTapped: {
-                        selectedProfileId = user.id
-                    },
-                    onCardTapped: {
-                        selectedFeedItem = activity
-                    }
-                )
-                .buttonStyle(PlainButtonStyle())
-            } else {
-                EmptyView()
-            }
+        case .listening:
+            // No direct UnifiedReviewView for listening activity, fallback or custom view
+            EmptyView()
         case .review(let review, let profile):
-            PriorityFeedCard(
-                review: review,
+            UnifiedReviewView.card(
+                favorite: review,
                 profile: profile,
-                onProfileTapped: {
+                onUserTapped: {
                     selectedProfileId = profile.id
                 },
                 onCardTapped: {
@@ -290,88 +287,53 @@ struct HomeView: View {
         
         switch review.itemType {
         case "song":
-            if isOwner {
-                // User's own review - show editable version
-                if let song = review.toSong() {
-                    SongDetailView(
-                        song: song,
-                        isOwner: true,
-                        onDelete: { /* Handle deletion */ },
-                        onUpdate: {
-                            Task {
-                                await viewModel.loadAllData()
-                            }
+            if let song = review.toSong() {
+                MediaDetailView(
+                    mediaType: .song(song),
+                    isOwner: isOwner,
+                    userFavorite: isOwner ? nil : review,
+                    onDelete: { /* Handle deletion */ },
+                    onUpdate: {
+                        Task {
+                            await viewModel.loadAllData()
                         }
-                    )
-                } else {
-                    // Fallback for invalid song data
-                    Text("Unable to load song details")
-                }
+                    }
+                )
             } else {
-                // Other user's review - show read-only version with comments
-                if let song = review.toSong() {
-                    OtherUserSongDetailView(
-                        song: song,
-                        userFavorite: review,
-                        onDone: { /* No action needed in navigation context */ }
-                    )
-                } else {
-                    Text("Unable to load song details")
-                }
+                // Fallback for invalid song data
+                Text("Unable to load song details")
             }
         case "album":
-            if isOwner {
-                if let album = review.toAlbum() {
-                    AlbumDetailView(
-                        album: album,
-                        isOwner: true,
-                        onDelete: { /* Handle deletion */ },
-                        onUpdate: {
-                            Task {
-                                await viewModel.loadAllData()
-                            }
+            if let album = review.toAlbum() {
+                MediaDetailView(
+                    mediaType: .album(album),
+                    isOwner: isOwner,
+                    userFavorite: isOwner ? nil : review,
+                    onDelete: { /* Handle deletion */ },
+                    onUpdate: {
+                        Task {
+                            await viewModel.loadAllData()
                         }
-                    )
-                } else {
-                    Text("Unable to load album details")
-                }
+                    }
+                )
             } else {
-                if let album = review.toAlbum() {
-                    OtherUserAlbumDetailView(
-                        album: album,
-                        userFavorite: review,
-                        onDone: { /* No action needed */ }
-                    )
-                } else {
-                    Text("Unable to load album details")
-                }
+                Text("Unable to load album details")
             }
         case "artist":
-            if isOwner {
-                if let artistName = review.artist {
-                    ArtistDetailView(
-                        artist: artistName,
-                        isOwner: true,
-                        onDelete: { /* Handle deletion */ },
-                        onUpdate: {
-                            Task {
-                                await viewModel.loadAllData()
-                            }
+            if let artistName = review.artist {
+                MediaDetailView(
+                    mediaType: .artist(artistName),
+                    isOwner: isOwner,
+                    userFavorite: isOwner ? nil : review,
+                    onDelete: { /* Handle deletion */ },
+                    onUpdate: {
+                        Task {
+                            await viewModel.loadAllData()
                         }
-                    )
-                } else {
-                    Text("Unable to load artist details")
-                }
+                    }
+                )
             } else {
-                if let artistName = review.artist {
-                    OtherUserArtistDetailView(
-                        artist: artistName,
-                        userFavorite: review,
-                        onDone: { /* No action needed */ }
-                    )
-                } else {
-                    Text("Unable to load artist details")
-                }
+                Text("Unable to load artist details")
             }
         default:
             // Fallback for unknown item types

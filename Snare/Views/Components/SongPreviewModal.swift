@@ -38,27 +38,16 @@ struct SongPreviewModal: View {
         .presentationDetents([.large, .medium])
         .presentationDragIndicator(.visible)
         .sheet(isPresented: $showReviewModal) {
-            NavigationView {
-                SongDetailView(
-                    song: song,
-                    isOwner: true,
-                    onDelete: {
-                        Task {
-                            await ProfileViewModel.shared.deleteSongReview(song)
-                        }
-                        showReviewModal = false
-                        dismiss()
-                    },
-                    onDone: {
-                        showReviewModal = false
-                    },
-                    onUpdate: {
-                        Task {
-                            await ProfileViewModel.shared.fetchFavorites()
-                        }
+            UnifiedReviewView.create(
+                for: song,
+                isPresented: $showReviewModal,
+                onSuccess: {
+                    Task {
+                        await ProfileViewModel.shared.fetchFavorites()
+                        loadReviewData()
                     }
-                )
-            }
+                }
+            )
         }
         .task {
             loadReviewData()
@@ -222,24 +211,24 @@ struct SongPreviewModal: View {
         .buttonStyle(PlainButtonStyle())
     }
     
-    // load data
+    // Simplified review data loading
     private func loadReviewData() {
         Task {
             isLoadingReviews = true
-            async let r1 = try? ReviewService.shared.getSongReview(song)
-            async let r2 = try? ReviewService.shared.getSongRating(song)
-            async let all = try? ReviewService.shared.fetchReviewsForSong(song, limit: 15)
-            let (rev, rate, list) = await (r1, r2, all)
+            let data = await UnifiedReviewService.shared.loadReviewData(for: song)
+            let communityReviewsData = try? await UnifiedReviewService.shared.fetchReviewsForSong(song, limit: 15)
+            
             await MainActor.run {
-                myReview = rev ?? nil
-                myRating = rate ?? nil
-                if let listUnwrapped = list {
-                    if let currentId = AuthService.shared.session?.user.id {
-                        communityReviews = listUnwrapped.filter { $0.userId != currentId.uuidString }
-                    } else {
-                        communityReviews = listUnwrapped
-                    }
+                myReview = data.review.isEmpty ? nil : data.review
+                myRating = data.rating > 0 ? data.rating : nil
+                
+                if let reviews = communityReviewsData,
+                   let currentId = AuthService.shared.session?.user.id {
+                    communityReviews = reviews.filter { $0.userId != currentId.uuidString }
+                } else {
+                    communityReviews = communityReviewsData ?? []
                 }
+                
                 isLoadingReviews = false
             }
         }

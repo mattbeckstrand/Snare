@@ -183,73 +183,17 @@ struct AlbumArtworkCard: View {
     }
 }
 
-// MARK: - Most Liked Review Card
+// MARK: - Most Liked Review Card (Simplified using UnifiedReviewView)
 struct MostLikedReviewCard: View {
     let mostLikedReview: MostLikedReview
     
     var body: some View {
         NavigationLink(destination: NewSongDetailView(song: mostLikedReview.song)) {
-            VStack(alignment: .leading, spacing: 12) {
-                // Song header with artwork
-                HStack(spacing: 12) {
-                    MusicArtworkView(song: mostLikedReview.song)
-                        .frame(width: 60, height: 60)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                    
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(mostLikedReview.song.title)
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(.primary)
-                            .lineLimit(1)
-                        
-                        Text(mostLikedReview.song.artist)
-                            .font(.system(size: 14))
-                            .foregroundColor(.secondary)
-                            .lineLimit(1)
-                        
-                        if let username = mostLikedReview.review.user?.username {
-                            Text("Review by @\(username)")
-                                .font(.system(size: 12))
-                                .foregroundColor(.blue)
-                        }
-                    }
-                    
-                    Spacer()
-                }
-                
-                // Review content
-                if let reviewText = mostLikedReview.review.review, !reviewText.isEmpty {
-                    Text(reviewText)
-                        .font(.system(size: 14))
-                        .foregroundColor(.primary)
-                        .lineLimit(3)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                
-                // Rating stars if available
-                if let rating = mostLikedReview.review.rating, rating > 0 {
-                    HStack(spacing: 2) {
-                        ForEach(0..<5) { index in
-                            Image(systemName: index < rating ? "star.fill" : "star")
-                                .font(.system(size: 12))
-                                .foregroundColor(index < rating ? .yellow : .gray.opacity(0.3))
-                        }
-                    }
-                }
-                
-                // Like count
-                HStack {
-                    Image(systemName: "heart.fill")
-                        .font(.system(size: 12))
-                        .foregroundColor(.red)
-                    
-                    Text("\(mostLikedReview.likeCount) likes")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.secondary)
-                    
-                    Spacer()
-                }
-            }
+            UnifiedReviewView.card(
+                favorite: mostLikedReview.review,
+                profile: mostLikedReview.review.user,
+                onCardTapped: nil
+            )
             .padding(16)
             .background(Color(.systemGray6))
             .cornerRadius(12)

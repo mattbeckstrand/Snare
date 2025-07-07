@@ -30,10 +30,14 @@ struct RecentPlaysSheet: View {
         // Present the review feed used elsewhere in the app
         .fullScreenCover(isPresented: $showReviewCover) {
             if let song = selectedSong {
-                SongReviewsFeedView(
-                    profileViewModel: ProfileViewModel.shared,
-                    startingSong: song
-                )
+                NavigationView {
+                    SimpleReviewFeed.songReviews(
+                        title: "Song Reviews",
+                        onReviewTapped: { review, profile in
+                            // Handle review tap
+                        }
+                    )
+                }
             }
         }
         // Discovery share sheet

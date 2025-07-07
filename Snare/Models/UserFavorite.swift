@@ -1,6 +1,6 @@
 import Foundation
 
-struct UserFavorite: Identifiable, Codable {
+struct UserFavorite: Identifiable, Codable, Equatable {
     let id: String
     let userId: String
     let itemType: String
@@ -32,5 +32,9 @@ struct UserFavorite: Identifiable, Codable {
         case rating
         case user
         case song
+    }
+    
+    static func == (lhs: UserFavorite, rhs: UserFavorite) -> Bool {
+        lhs.id == rhs.id
     }
 } 

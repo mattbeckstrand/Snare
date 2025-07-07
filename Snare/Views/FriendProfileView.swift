@@ -175,13 +175,37 @@ struct FriendProfileView: View {
         }
         // Present separate review feeds
         .fullScreenCover(isPresented: $showSongReviews) {
-            SongReviewsFeedView(profileViewModel: ProfileViewModel.shared, startingSong: startingSong)
+            NavigationView {
+                SimpleReviewFeed.userReviews(
+                    userId: viewModel.user?.id ?? "",
+                    title: "\(viewModel.user?.displayName ?? viewModel.user?.username ?? "User")'s Song Reviews",
+                    onReviewTapped: { review, profile in
+                        // Handle review tap
+                    }
+                )
+            }
         }
         .fullScreenCover(isPresented: $showAlbumReviews) {
-            AlbumReviewsFeedView(profileViewModel: ProfileViewModel.shared, startingAlbum: startingAlbum)
+            NavigationView {
+                SimpleReviewFeed.userReviews(
+                    userId: viewModel.user?.id ?? "",
+                    title: "\(viewModel.user?.displayName ?? viewModel.user?.username ?? "User")'s Album Reviews",
+                    onReviewTapped: { review, profile in
+                        // Handle review tap
+                    }
+                )
+            }
         }
         .fullScreenCover(isPresented: $showArtistReviews) {
-            ArtistReviewsFeedView(profileViewModel: ProfileViewModel.shared, startingArtist: startingArtist)
+            NavigationView {
+                SimpleReviewFeed.userReviews(
+                    userId: viewModel.user?.id ?? "",
+                    title: "\(viewModel.user?.displayName ?? viewModel.user?.username ?? "User")'s Artist Reviews",
+                    onReviewTapped: { review, profile in
+                        // Handle review tap
+                    }
+                )
+            }
         }
     }
 }

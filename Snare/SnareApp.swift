@@ -21,7 +21,7 @@ struct SnareApp: App {
                     // Perform an initial hard sync once the UI is up.
                     await runHardSyncIfNeeded(reason: "app_launch")
                 }
-                .onChange(of: scenePhase) { newPhase in
+                .onChange(of: scenePhase, initial: false) { oldPhase, newPhase in
                     if newPhase == .active {
                         Task { await runHardSyncIfNeeded(reason: "became_active") }
                     }
@@ -44,9 +44,6 @@ struct SnareApp: App {
 
         print("🔄 [SnareApp] Performing hard sync triggered by \(reason)…")
         await ListeningHistoryService.shared.syncAllPlatforms()
-
-        // Notify interested views/view-models that new data may be available.
-        NotificationCenter.default.post(name: .refreshHomeFeed, object: nil)
 
         if reason == "app_launch" {
             didRunInitialSync = true
