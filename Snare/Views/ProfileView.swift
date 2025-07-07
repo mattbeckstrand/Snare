@@ -151,13 +151,25 @@ struct ProfileView: View {
         }
         // Present separate review feeds
         .fullScreenCover(isPresented: $showSongReviews) {
-            SongReviewsFeedView(profileViewModel: viewModel, startingSong: startingSong)
+            ReviewsFeedView(
+                filter: .songs,
+                displayMode: .reel,
+                startingItem: startingSong
+            )
         }
         .fullScreenCover(isPresented: $showAlbumReviews) {
-            AlbumReviewsFeedView(profileViewModel: viewModel, startingAlbum: startingAlbum)
+            ReviewsFeedView(
+                filter: .albums,
+                displayMode: .reel,
+                startingItem: startingAlbum
+            )
         }
         .fullScreenCover(isPresented: $showArtistReviews) {
-            ArtistReviewsFeedView(profileViewModel: viewModel, startingArtist: startingArtist)
+            ReviewsFeedView(
+                filter: .artists,
+                displayMode: .reel,
+                startingItem: startingArtist
+            )
         }
     }
 

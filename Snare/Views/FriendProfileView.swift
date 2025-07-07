@@ -175,13 +175,25 @@ struct FriendProfileView: View {
         }
         // Present separate review feeds
         .fullScreenCover(isPresented: $showSongReviews) {
-            SongReviewsFeedView(profileViewModel: ProfileViewModel.shared, startingSong: startingSong)
+            ReviewsFeedView(
+                filter: .songs,
+                displayMode: .reel,
+                startingItem: startingSong
+            )
         }
         .fullScreenCover(isPresented: $showAlbumReviews) {
-            AlbumReviewsFeedView(profileViewModel: ProfileViewModel.shared, startingAlbum: startingAlbum)
+            ReviewsFeedView(
+                filter: .albums,
+                displayMode: .reel,
+                startingItem: startingAlbum
+            )
         }
         .fullScreenCover(isPresented: $showArtistReviews) {
-            ArtistReviewsFeedView(profileViewModel: ProfileViewModel.shared, startingArtist: startingArtist)
+            ReviewsFeedView(
+                filter: .artists,
+                displayMode: .reel,
+                startingItem: startingArtist
+            )
         }
     }
 }
