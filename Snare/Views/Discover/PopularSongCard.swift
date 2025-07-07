@@ -13,7 +13,7 @@ struct PopularSongCard: View {
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                     
                     // Friend avatars overlay
-                    FriendAvatarsView(friends: popularSong.friendsWhoListened)
+                    FriendAvatarsView(users: popularSong.friendsWhoListened.map(User.init))
                         .padding(.bottom, 4)
                         .padding(.trailing, 4)
                 }

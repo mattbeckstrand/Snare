@@ -1026,6 +1026,65 @@ class SupabaseService {
         return result
     }
     
+    /// Fetch followed users who have reviewed (or rated) the given songs within a time window
+    /// - Parameters:
+    ///   - songIds: song UUIDs to inspect
+    ///   - timeWindow: hours back from now (e.g. 24 for daily)
+    /// - Returns: [songId: [Profile]]
+    func fetchFriendsWhoReviewedSongs(_ songIds: [UUID], timeWindow: Int) async throws -> [UUID: [Profile]] {
+        guard !songIds.isEmpty else { return [:] }
+        guard let currentUser = authService.session?.user else {
+            throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
+        }
+
+        print("🔍 [SupabaseService] Fetching friends who *reviewed* songs – count: \(songIds.count), window: \(timeWindow)h")
+
+        // Who do I follow?
+        let followingRelationships: [UserRelationship] = try await client.database
+            .from("user_relationships")
+            .select()
+            .eq("follower_id", value: currentUser.id.uuidString)
+            .eq("status", value: "following")
+            .execute()
+            .value
+
+        let followingUserIds = followingRelationships.map { $0.followingId }
+        guard !followingUserIds.isEmpty else { return [:] }
+
+        // Time threshold
+        let timeThreshold = Date().addingTimeInterval(-Double(timeWindow * 3600))
+
+        // Fetch reviews (user_favorites) joined with profiles
+        let favorites: [UserFavorite] = try await client.database
+            .from("user_favorites")
+            .select("*, user:profiles!user_id(*)")
+            .in("user_id", values: followingUserIds)
+            .in("item_id", values: songIds.map { $0.uuidString })
+            .eq("item_type", value: "song")
+            .gte("created_at", value: timeThreshold)
+            .execute()
+            .value
+
+        var result: [UUID: [Profile]] = [:]
+        for fav in favorites {
+            // Must have review text or rating
+            guard (fav.review?.isEmpty == false) || (fav.rating != nil && fav.rating! > 0) else { continue }
+            guard let user = fav.user else { continue }
+            // Respect privacy (same as listening)
+            if let privacy = user.privacy_settings, !(privacy.show_listening_activity ?? true) {
+                continue
+            }
+            guard let songId = UUID(uuidString: fav.itemId) else { continue }
+            if result[songId] == nil { result[songId] = [] }
+            if !(result[songId]!.contains { $0.id == user.id }) {
+                result[songId]!.append(user)
+            }
+        }
+
+        print("✅ [SupabaseService] Friends who reviewed fetched: \(result.count) songs")
+        return result
+    }
+    
     // MARK: - Review Likes
     
     /// Like a review
@@ -1242,6 +1301,39 @@ extension SupabaseService {
             averageRating: averageRating,
             ratingDistribution: ratingDistribution
         )
+    }
+
+    // MARK: - Debug Helpers
+    /// Fetch a list of users who have listened to a song recently (for debugging / testing purposes).
+    /// - Parameters:
+    ///   - songId: The song UUID.
+    ///   - limit: Maximum number of listening history rows to inspect. Defaults to 50.
+    /// - Returns: An array of unique `Profile`s who listened, most recent first.
+    func fetchListenersForSong(songId: UUID, limit: Int = 50) async throws -> [Profile] {
+        print("🔍 [SupabaseService] Fetching listeners for song \(songId)")
+
+        // Query listening_history joined with profiles
+        let history: [ListeningHistory] = try await client.database
+            .from("listening_history")
+            .select("*, user:profiles!user_id(*)")
+            .eq("song_id", value: songId.uuidString)
+            .order("timestamp", ascending: false)
+            .limit(limit)
+            .execute()
+            .value
+
+        // Extract unique profiles while preserving order
+        var seenIds = Set<String>()
+        var listeners: [Profile] = []
+        for entry in history {
+            if let user = entry.user, !seenIds.contains(user.id) {
+                seenIds.insert(user.id)
+                listeners.append(user)
+            }
+        }
+
+        print("✅ [SupabaseService] Found \(listeners.count) listeners for song \(songId)")
+        return listeners
     }
 }
 
