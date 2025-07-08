@@ -57,6 +57,9 @@ struct FavoriteAlbumsSection: View {
                                         startingAlbum = album
                                         showAlbumReviews = true
                                     }
+                                    await profileViewModel.fetchFavorites()
+                                    await loadAlbumRatings()
+                                    await HomeViewModel.shared.refresh()
                                 }
                             }
                         }) {

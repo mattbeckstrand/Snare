@@ -37,6 +37,8 @@ struct FavoriteArtistsSection: View {
                                onUpdate: {
                                    Task {
                                        await profileViewModel.fetchFavorites()
+                                       await loadArtistRatings()
+                                       await HomeViewModel.shared.refresh()
                                    }
                                })
         }

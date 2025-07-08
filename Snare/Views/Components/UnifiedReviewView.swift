@@ -80,6 +80,9 @@ struct UnifiedReviewView: View {
                 // Content
                 ScrollView {
                     VStack(spacing: 24) {
+                        // Content display section
+                        modalContentSection
+                        
                         // Rating section
                         ratingSection
                         
@@ -125,7 +128,7 @@ struct UnifiedReviewView: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .onAppear {
             setupInitialState()
@@ -142,21 +145,28 @@ struct UnifiedReviewView: View {
     
     // MARK: - Display View (for read-only display)
     private var displayView: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // Header (user info)
-            if showUser {
-                headerView
+        ZStack {
+            RoundedRectangle(cornerRadius: 18)
+                .fill(Color(.systemBackground))
+                .shadow(color: Color.black.opacity(0.08), radius: 8, x: 0, y: 4)
+            VStack(alignment: .leading, spacing: 0) {
+                // Header (user info)
+                if showUser {
+                    headerView
+                }
+                
+                // Main content
+                contentView
+                
+                // Review text
+                if let reviewText = currentReviewText, !reviewText.isEmpty {
+                    reviewTextView(reviewText)
+                }
             }
-            
-            // Main content
-            contentView
-            
-            // Review text
-            if let reviewText = currentReviewText, !reviewText.isEmpty {
-                reviewTextView(reviewText)
-            }
+            .padding(16)
         }
-        .background(backgroundView)
+        .padding(.vertical, 6)
+        .padding(.horizontal, 2)
         .contentShape(Rectangle())
         .onTapGesture {
             onCardTapped?()
@@ -219,8 +229,8 @@ struct UnifiedReviewView: View {
         HStack(alignment: .top, spacing: 16) {
             // Artwork
             artworkView
-                .frame(width: 80, height: 80)
-                .cornerRadius(12)
+                .frame(width: 90, height: 90)
+                .cornerRadius(14)
                 .shadow(radius: 4)
             
             // Content info
@@ -259,8 +269,7 @@ struct UnifiedReviewView: View {
     // MARK: - Review Text View
     private func reviewTextView(_ text: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Divider()
-                .background(Color(.systemGray4))
+            Spacer().frame(height: 8)
             
             VStack(alignment: .leading, spacing: 8) {
                 Text(displayReviewText(text))
@@ -282,6 +291,47 @@ struct UnifiedReviewView: View {
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+    
+    // MARK: - Modal Content Section
+    private var modalContentSection: some View {
+        HStack(spacing: 16) {
+            // Artwork
+            artworkView
+                .frame(width: 80, height: 80)
+                .cornerRadius(12)
+                .shadow(color: Color.black.opacity(0.1), radius: 4, x: 0, y: 2)
+            
+            // Content info
+            VStack(alignment: .leading, spacing: 4) {
+                Text(contentTitle)
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(.primary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                
+                if let subtitle = contentSubtitle {
+                    Text(subtitle)
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+                
+                if let albumName = contentAlbumName, !albumName.isEmpty {
+                    Text(albumName)
+                        .font(.system(size: 14))
+                        .foregroundColor(.secondary.opacity(0.8))
+                        .lineLimit(1)
+                }
+            }
+            
+            Spacer()
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color(.systemGray6).opacity(0.3))
+        )
     }
     
     // MARK: - Rating Section

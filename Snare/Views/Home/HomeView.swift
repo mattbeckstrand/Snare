@@ -28,6 +28,8 @@ struct HomeView: View {
     }
     @State private var selectedReview: ReviewSelection? = nil
     @State private var selectedReviewItem: FeedItem? = nil
+    @State private var selectedSongForReview: Song? = nil
+    @State private var showReviewModal = false
     
     private var filteredFollowingActivity: [FeedItem] {
         let myIdString = viewModel.currentUserID?.uuidString
@@ -180,6 +182,21 @@ struct HomeView: View {
         // My activity include/exclude sheet
         .sheet(isPresented: $showMyActivitySheet) {
             MyActivitySheet(includeMyActivity: $includeMyActivity)
+        }
+        // Review modal for recently played songs
+        .sheet(isPresented: $showReviewModal) {
+            if let song = selectedSongForReview {
+                UnifiedReviewView.create(
+                    for: song,
+                    isPresented: $showReviewModal,
+                    onSuccess: {
+                        // Refresh the home view after review is added
+                        Task {
+                            await viewModel.refresh()
+                        }
+                    }
+                )
+            }
         }
     }
     
