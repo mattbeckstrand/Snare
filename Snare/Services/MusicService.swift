@@ -438,7 +438,7 @@ class MusicService {
         )
         
         try await client.database
-            .from("user_favorites")
+            .from("reviews")
             .upsert(favorite, onConflict: "user_id,item_type,item_id")
             .execute()
     }
@@ -471,7 +471,7 @@ class MusicService {
             rating: nil as Int?
         )
         try await client.database
-            .from("user_favorites")
+            .from("reviews")
             .upsert(favorite, onConflict: "user_id,item_type,item_id")
             .execute()
     }
@@ -502,7 +502,7 @@ class MusicService {
             rating: nil as Int?
         )
         try await client.database
-            .from("user_favorites")
+            .from("reviews")
             .upsert(favorite, onConflict: "user_id,item_type,item_id")
             .execute()
     }
@@ -510,13 +510,13 @@ class MusicService {
     func removeFavoriteSong(_ song: Song) async throws {
         let userId = try await client.auth.session.user.id
         let canonicalSongId = try await getCanonicalSongId(for: song)
-        try await client.database.from("user_favorites").delete().eq("user_id", value: userId.uuidString).eq("item_type", value: "song").eq("item_id", value: canonicalSongId.uuidString).execute()
+        try await client.database.from("reviews").delete().eq("user_id", value: userId.uuidString).eq("item_type", value: "song").eq("item_id", value: canonicalSongId.uuidString).execute()
     }
     
     func removeFavoriteAlbum(_ album: Album) async throws {
         let userId = try await client.auth.session.user.id
         try await client.database
-            .from("user_favorites")
+            .from("reviews")
             .delete()
             .eq("user_id", value: userId.uuidString)
             .eq("item_type", value: "album")
@@ -526,20 +526,20 @@ class MusicService {
     
     func removeFavoriteArtist(_ artist: String) async throws {
         let userId = try await client.auth.session.user.id
-        try await client.database.from("user_favorites").delete().eq("user_id", value: userId.uuidString).eq("item_type", value: "artist").eq("item_id", value: artist).execute()
+        try await client.database.from("reviews").delete().eq("user_id", value: userId.uuidString).eq("item_type", value: "artist").eq("item_id", value: artist).execute()
     }
     
     func addFavorite(userId: UUID, itemType: String, itemId: UUID) async throws {
         let favorite = UserFavorite(id: UUID().uuidString, userId: userId.uuidString, itemType: itemType, itemId: itemId.uuidString, displayOrder: 0, createdAt: Date(), itemMetadata: nil as String?, title: nil as String?, artist: nil as String?, album: nil as String?, review: nil as String?, rating: nil as Int?)
-        try await client.database.from("user_favorites").insert(favorite).execute()
+        try await client.database.from("reviews").insert(favorite).execute()
     }
     
     func removeFavorite(userId: UUID, itemType: String, itemId: UUID) async throws {
-        try await client.database.from("user_favorites").delete().eq("user_id", value: userId.uuidString).eq("item_type", value: itemType).eq("item_id", value: itemId.uuidString).execute()
+        try await client.database.from("reviews").delete().eq("user_id", value: userId.uuidString).eq("item_type", value: itemType).eq("item_id", value: itemId.uuidString).execute()
     }
     
     func fetchFavorites(userId: UUID, itemType: String) async throws -> [UserFavorite] {
-        return try await client.database.from("user_favorites").select().eq("user_id", value: userId.uuidString).eq("item_type", value: itemType).order("display_order", ascending: true).execute().value
+        return try await client.database.from("reviews").select().eq("user_id", value: userId.uuidString).eq("item_type", value: itemType).order("display_order", ascending: true).execute().value
     }
     
     // MARK: - Public Profile Methods
@@ -547,7 +547,7 @@ class MusicService {
     /// Fetch another user's favorites for public viewing (no authentication required)
     func fetchUserFavorites(for userID: String) async throws -> [UserFavorite] {
         return try await client.database
-            .from("user_favorites")
+            .from("reviews")
             .select("*, user:profiles(*)")
             .eq("user_id", value: userID)
             .order("created_at", ascending: false)

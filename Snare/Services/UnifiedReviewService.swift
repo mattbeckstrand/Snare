@@ -121,7 +121,7 @@ class UnifiedReviewService: ObservableObject {
     // MARK: - Fetch Community Reviews
     
     func fetchReviewsForSong(_ song: Song, limit: Int = 20) async throws -> [UserFavorite] {
-        try await client.from("user_favorites")
+        try await client.from("reviews")
             .select("*, profiles(*)")
             .eq("item_type", value: "song")
             .eq("item_id", value: song.id.uuidString)
@@ -132,7 +132,7 @@ class UnifiedReviewService: ObservableObject {
     }
     
     func fetchReviewsForAlbum(_ album: Album, limit: Int = 20) async throws -> [UserFavorite] {
-        try await client.from("user_favorites")
+        try await client.from("reviews")
             .select("*, profiles(*)")
             .eq("item_type", value: "album")
             .eq("item_id", value: album.id.uuidString)
@@ -143,7 +143,7 @@ class UnifiedReviewService: ObservableObject {
     }
     
     func fetchReviewsForArtist(_ artist: String, limit: Int = 20) async throws -> [UserFavorite] {
-        try await client.from("user_favorites")
+        try await client.from("reviews")
             .select("*, profiles(*)")
             .eq("item_type", value: "artist")
             .eq("item_id", value: artist)
@@ -154,7 +154,7 @@ class UnifiedReviewService: ObservableObject {
     }
     
     func fetchAllReviews(limit: Int = 50, offset: Int = 0) async throws -> [UserFavorite] {
-        try await client.from("user_favorites")
+        try await client.from("reviews")
             .select("*, profiles(*)")
             .or("review.not.is.null,rating.not.is.null")
             .order("created_at", ascending: false)
@@ -164,7 +164,7 @@ class UnifiedReviewService: ObservableObject {
     }
     
     func fetchUserReviews(userId: String, limit: Int = 50, offset: Int = 0) async throws -> [UserFavorite] {
-        try await client.from("user_favorites")
+        try await client.from("reviews")
             .select("*, profiles(*)")
             .eq("user_id", value: userId)
             .or("review.not.is.null,rating.not.is.null")
@@ -212,7 +212,7 @@ class UnifiedReviewService: ObservableObject {
         )
         
         try await client.database
-            .from("user_favorites")
+            .from("reviews")
             .upsert(favorite, onConflict: "user_id,item_type,item_id")
             .execute()
     }
@@ -220,7 +220,7 @@ class UnifiedReviewService: ObservableObject {
     private func getSongReview(_ song: Song) async throws -> String? {
         let userId = try await client.auth.session.user.id
         let favorites: [UserFavorite] = try await client.database
-            .from("user_favorites")
+            .from("reviews")
             .select()
             .eq("user_id", value: userId.uuidString)
             .eq("item_type", value: "song")
@@ -234,7 +234,7 @@ class UnifiedReviewService: ObservableObject {
     private func getSongRating(_ song: Song) async throws -> Int? {
         let userId = try await client.auth.session.user.id
         let favorites: [UserFavorite] = try await client.database
-            .from("user_favorites")
+            .from("reviews")
             .select()
             .eq("user_id", value: userId.uuidString)
             .eq("item_type", value: "song")
@@ -248,7 +248,7 @@ class UnifiedReviewService: ObservableObject {
     private func deleteSongReview(_ song: Song) async throws {
         let userId = try await client.auth.session.user.id
         try await client.database
-            .from("user_favorites")
+            .from("reviews")
             .delete()
             .eq("user_id", value: userId.uuidString)
             .eq("item_type", value: "song")
@@ -287,7 +287,7 @@ class UnifiedReviewService: ObservableObject {
         )
         
         try await client.database
-            .from("user_favorites")
+            .from("reviews")
             .upsert(favorite, onConflict: "user_id,item_type,item_id")
             .execute()
     }
@@ -297,7 +297,7 @@ class UnifiedReviewService: ObservableObject {
         let albumId = album.id.uuidString
         
         let favorites: [UserFavorite] = try await client.database
-            .from("user_favorites")
+            .from("reviews")
             .select()
             .eq("user_id", value: userId.uuidString)
             .eq("item_type", value: "album")
@@ -313,7 +313,7 @@ class UnifiedReviewService: ObservableObject {
         let albumId = album.id.uuidString
         
         let favorites: [UserFavorite] = try await client.database
-            .from("user_favorites")
+            .from("reviews")
             .select()
             .eq("user_id", value: userId.uuidString)
             .eq("item_type", value: "album")
@@ -327,7 +327,7 @@ class UnifiedReviewService: ObservableObject {
     private func deleteAlbumReview(_ album: Album) async throws {
         let userId = try await client.auth.session.user.id
         try await client.database
-            .from("user_favorites")
+            .from("reviews")
             .delete()
             .eq("user_id", value: userId.uuidString)
             .eq("item_type", value: "album")
@@ -355,7 +355,7 @@ class UnifiedReviewService: ObservableObject {
         )
         
         try await client.database
-            .from("user_favorites")
+            .from("reviews")
             .upsert(favorite, onConflict: "user_id,item_type,item_id")
             .execute()
     }
@@ -363,7 +363,7 @@ class UnifiedReviewService: ObservableObject {
     private func getArtistReview(_ artist: String) async throws -> String? {
         let userId = try await client.auth.session.user.id
         let favorites: [UserFavorite] = try await client.database
-            .from("user_favorites")
+            .from("reviews")
             .select()
             .eq("user_id", value: userId.uuidString)
             .eq("item_type", value: "artist")
@@ -377,7 +377,7 @@ class UnifiedReviewService: ObservableObject {
     private func getArtistRating(_ artist: String) async throws -> Int? {
         let userId = try await client.auth.session.user.id
         let favorites: [UserFavorite] = try await client.database
-            .from("user_favorites")
+            .from("reviews")
             .select()
             .eq("user_id", value: userId.uuidString)
             .eq("item_type", value: "artist")
@@ -391,7 +391,7 @@ class UnifiedReviewService: ObservableObject {
     private func deleteArtistReview(_ artist: String) async throws {
         let userId = try await client.auth.session.user.id
         try await client.database
-            .from("user_favorites")
+            .from("reviews")
             .delete()
             .eq("user_id", value: userId.uuidString)
             .eq("item_type", value: "artist")
