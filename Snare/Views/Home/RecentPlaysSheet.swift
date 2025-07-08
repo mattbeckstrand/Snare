@@ -9,6 +9,7 @@ struct RecentPlaysSheet: View {
     @State private var showActionDialog = false
     @State private var showReviewCover = false
     @State private var showDiscoverySheet = false
+    @State private var showReviewModal = false
     
     var body: some View {
         NavigationView {
@@ -19,15 +20,13 @@ struct RecentPlaysSheet: View {
             }
             .background(Color(.systemBackground))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") {
-                        followingMusicVM.selectedUser = nil
-                    }
+            .navigationBarBackButtonHidden(true)
+            .navigationBarItems(trailing:
+                Button("Done") {
+                    followingMusicVM.selectedUser = nil
                 }
-            }
+            )
         }
-        // Present the review feed used elsewhere in the app
         .fullScreenCover(isPresented: $showReviewCover) {
             if let song = selectedSong {
                 NavigationView {
@@ -40,7 +39,6 @@ struct RecentPlaysSheet: View {
                 }
             }
         }
-        // Discovery share sheet
         .sheet(isPresented: $showDiscoverySheet) {
             if let song = selectedSong {
                 ShareDiscoverySheet(song: song) {
@@ -48,17 +46,23 @@ struct RecentPlaysSheet: View {
                 }
             }
         }
-        // Choose action
+        .sheet(isPresented: $showReviewModal) {
+            if let song = selectedSong {
+                UnifiedReviewView.create(
+                    for: song,
+                    isPresented: $showReviewModal,
+                    onSuccess: {
+                        // Refresh data after review is added
+                        Task {
+                            await followingMusicVM.selectUser(profile)
+                        }
+                    }
+                )
+            }
+        }
         .confirmationDialog("What would you like to do?", isPresented: $showActionDialog, titleVisibility: .visible) {
             Button("Review Song") {
-                guard let song = selectedSong else { return }
-                // Ensure it's in favorites first so the review pager shows it
-                Task {
-                    await ProfileViewModel.shared.addFavoriteSong(song)
-                    await MainActor.run {
-                        showReviewCover = true
-                    }
-                }
+                showReviewModal = true
             }
             Button("Add to Discovery") {
                 showDiscoverySheet = true

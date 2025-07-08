@@ -354,35 +354,6 @@ struct PriorityFeedCard: View {
     }
 }
 
-extension ShareType {
-    var displayName: String {
-        switch self {
-        case .discovery: return "Discovery"
-        case .recommendation: return "Recommended"
-        case .favorite: return "Favorite"
-        case .routine: return "Listened" // Should not be shown
-        }
-    }
-    
-    var icon: String {
-        switch self {
-        case .discovery: return "sparkles"
-        case .recommendation: return "hand.thumbsup.fill"
-        case .favorite: return "heart.fill"
-        case .routine: return "headphones"
-        }
-    }
-    
-    var color: Color {
-        switch self {
-        case .discovery: return .purple
-        case .recommendation: return .blue
-        case .favorite: return .pink
-        case .routine: return .secondary
-        }
-    }
-}
-
 // MARK: - Instagram-style Action Bar
 struct InstagramActionBar: View {
     let feedItem: FeedItem

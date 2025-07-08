@@ -16,6 +16,8 @@ struct HomeView: View {
     @StateObject private var followingMusicVM = FollowingMusicViewModel()
     
     @State private var selectedReviewItem: FeedItem? = nil
+    @State private var selectedSongForReview: Song? = nil
+    @State private var showReviewModal = false
     
     var body: some View {
         NavigationView {
@@ -81,29 +83,6 @@ struct HomeView: View {
         }
         .navigationViewStyle(StackNavigationViewStyle())
 
-        .sheet(item: $selectedSongForPreview) { song in
-            SongPreviewModal(
-                song: song,
-                isOwner: true,
-                isPresented: .constant(true),
-                onAddReview: {
-                    // Logic is inside the modal
-                },
-                onViewDetails: {
-                    selectedSongForPreview = nil
-                    startingSong = song
-                    showSongReviews = true
-                },
-                onShare: {
-                    selectedSongForPreview = nil
-                },
-                onAddToFavorites: {
-                    Task {
-                        await ProfileViewModel.shared.addFavoriteSong(song)
-                    }
-                }
-            )
-        }
         .fullScreenCover(isPresented: $showSongReviews) {
             if let song = startingSong {
                 SimpleReviewFeed.songReviews(
@@ -115,7 +94,6 @@ struct HomeView: View {
                 )
             }
         }
-
 
         .sheet(item: $selectedFeedItem) { item in
             PostDetailSheet(feedItem: item)
@@ -154,6 +132,20 @@ struct HomeView: View {
         .sheet(item: $followingMusicVM.selectedUser) { profile in
             RecentPlaysSheet(profile: profile, followingMusicVM: followingMusicVM)
                 .environmentObject(authViewModel)
+        }
+        .sheet(isPresented: $showReviewModal) {
+            if let song = selectedSongForReview {
+                UnifiedReviewView.create(
+                    for: song,
+                    isPresented: $showReviewModal,
+                    onSuccess: {
+                        // Refresh the home view after review is added
+                        Task {
+                            await viewModel.refresh()
+                        }
+                    }
+                )
+            }
         }
     }
     

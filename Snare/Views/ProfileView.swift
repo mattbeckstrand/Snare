@@ -32,6 +32,7 @@ struct ProfileView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     @EnvironmentObject var musicPlatformAuthViewModel: MusicPlatformAuthViewModel
     @ObservedObject private var viewModel = ProfileViewModel.shared
+    @ObservedObject var homeViewModel: HomeViewModel
     
     enum ActiveSheet: Identifiable {
         case musicHistory, editProfile, followRequests, followers, following
@@ -106,7 +107,8 @@ struct ProfileView: View {
                             showArtistReviews: $showArtistReviews,
                             startingSong: $startingSong,
                             startingAlbum: $startingAlbum,
-                            startingArtist: $startingArtist
+                            startingArtist: $startingArtist,
+                            homeViewModel: homeViewModel
                         )
                         .padding(.top, 16)
                         .padding(.bottom, 32)
@@ -369,7 +371,7 @@ private extension ProfileView {
 }
 
 #Preview {
-    ProfileView()
+    ProfileView(homeViewModel: HomeViewModel())
         .environmentObject(AuthViewModel())
         .environmentObject(MusicPlatformAuthViewModel())
 } 
