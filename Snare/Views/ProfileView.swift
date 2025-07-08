@@ -151,36 +151,53 @@ struct ProfileView: View {
                                 selectedArtist: $selectedArtist)
                 .environmentObject(authViewModel)
         }
-        // Present separate review feeds
-        .fullScreenCover(isPresented: $showSongReviews) {
-            let reviews = viewModel.favoriteSongs
-            let initialIndex = startingSong.flatMap { song in reviews.firstIndex(where: { $0.id == song.id }) } ?? 0
-            SimpleReviewFeed.userSongReviews(
-                userId: authViewModel.user?.id ?? "",
-                title: "My Song Reviews",
-                onReviewTapped: { review, profile in handleReviewTap(review: review) },
-                initialIndex: initialIndex
-            )
+        .fullScreenCover(isPresented: $showSongReviews, onDismiss: { startingSong = nil }) {
+            if let song = startingSong {
+                SimpleReviewFeed.userSongReviews(
+                    userId: authViewModel.user?.id ?? "",
+                    startingWith: song,
+                    title: "My Song Reviews",
+                    onReviewTapped: { review, profile in handleReviewTap(review: review) }
+                )
+            } else {
+                SimpleReviewFeed.userSongReviews(
+                    userId: authViewModel.user?.id ?? "",
+                    title: "My Song Reviews",
+                    onReviewTapped: { review, profile in handleReviewTap(review: review) }
+                )
+            }
         }
-        .fullScreenCover(isPresented: $showAlbumReviews) {
-            let reviews = viewModel.favoriteAlbums
-            let initialIndex = startingAlbum.flatMap { album in reviews.firstIndex(where: { $0.id == album.id }) } ?? 0
-            SimpleReviewFeed.userAlbumReviews(
-                userId: authViewModel.user?.id ?? "",
-                title: "My Album Reviews",
-                onReviewTapped: { review, profile in handleReviewTap(review: review) },
-                initialIndex: initialIndex
-            )
+        .fullScreenCover(isPresented: $showAlbumReviews, onDismiss: { startingAlbum = nil }) {
+            if let album = startingAlbum {
+                SimpleReviewFeed.userAlbumReviews(
+                    userId: authViewModel.user?.id ?? "",
+                    startingWith: album,
+                    title: "My Album Reviews",
+                    onReviewTapped: { review, profile in handleReviewTap(review: review) }
+                )
+            } else {
+                SimpleReviewFeed.userAlbumReviews(
+                    userId: authViewModel.user?.id ?? "",
+                    title: "My Album Reviews",
+                    onReviewTapped: { review, profile in handleReviewTap(review: review) }
+                )
+            }
         }
-        .fullScreenCover(isPresented: $showArtistReviews) {
-            let reviews = viewModel.favoriteArtists
-            let initialIndex = startingArtist.flatMap { artist in reviews.firstIndex(where: { $0 == artist }) } ?? 0
-            SimpleReviewFeed.userArtistReviews(
-                userId: authViewModel.user?.id ?? "",
-                title: "My Artist Reviews",
-                onReviewTapped: { review, profile in handleReviewTap(review: review) },
-                initialIndex: initialIndex
-            )
+        .fullScreenCover(isPresented: $showArtistReviews, onDismiss: { startingArtist = nil }) {
+            if let artist = startingArtist {
+                SimpleReviewFeed.userArtistReviews(
+                    userId: authViewModel.user?.id ?? "",
+                    startingWith: artist,
+                    title: "My Artist Reviews",
+                    onReviewTapped: { review, profile in handleReviewTap(review: review) }
+                )
+            } else {
+                SimpleReviewFeed.userArtistReviews(
+                    userId: authViewModel.user?.id ?? "",
+                    title: "My Artist Reviews",
+                    onReviewTapped: { review, profile in handleReviewTap(review: review) }
+                )
+            }
         }
         .sheet(isPresented: $showMediaDetail) {
             if let mediaType = selectedMediaDetail {

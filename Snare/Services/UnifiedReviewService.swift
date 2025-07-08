@@ -156,7 +156,7 @@ class UnifiedReviewService: ObservableObject {
     func fetchAllReviews(limit: Int = 50, offset: Int = 0) async throws -> [UserFavorite] {
         try await client.from("user_favorites")
             .select("*, profiles(*)")
-            .not("review", operator: .is, value: "null")
+            .or("review.not.is.null,rating.not.is.null")
             .order("created_at", ascending: false)
             .range(from: offset, to: offset + limit - 1)
             .execute()
@@ -167,7 +167,7 @@ class UnifiedReviewService: ObservableObject {
         try await client.from("user_favorites")
             .select("*, profiles(*)")
             .eq("user_id", value: userId)
-            .not("review", operator: .is, value: "null")
+            .or("review.not.is.null,rating.not.is.null")
             .order("created_at", ascending: false)
             .range(from: offset, to: offset + limit - 1)
             .execute()

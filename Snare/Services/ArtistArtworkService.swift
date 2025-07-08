@@ -1,6 +1,6 @@
 import Foundation
 
-final class ArtistArtworkService {
+actor ArtistArtworkService {
     static let shared = ArtistArtworkService()
     private init() {}
     
