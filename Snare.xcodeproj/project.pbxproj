@@ -37,15 +37,10 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		F122B0DC2E143E6700BA2D36 /* Exceptions for "Snare" folder in "Snare" target */ = {
+		F1E875C02E1D85360067535E /* Exceptions for "Snare" folder in "Snare" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
-				Config/.env.template,
-				Config/generate_info_plist.sh,
-				Config/Info.plist.template,
-				ContentView.swift,
 				Info.plist,
-				PROJECT_SETUP.md,
 			);
 			target = F122AFAE2E143E0F00BA2D36 /* Snare */;
 		};
@@ -54,6 +49,9 @@
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		EBFE92F42D978F48005AA086 /* Snare */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				F1E875C02E1D85360067535E /* Exceptions for "Snare" folder in "Snare" target */,
+			);
 			path = Snare;
 			sourceTree = "<group>";
 		};
@@ -63,54 +61,6 @@
 			sourceTree = "<group>";
 		};
 		EBFE93102D978F4A005AA086 /* SnareUITests */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = SnareUITests;
-			sourceTree = "<group>";
-		};
-		F122AD452E143D2500BA2D36 /* snare */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = snare;
-			sourceTree = "<group>";
-		};
-		F122AD532E143D2600BA2D36 /* snareTests */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = snareTests;
-			sourceTree = "<group>";
-		};
-		F122AD5D2E143D2600BA2D36 /* snareUITests */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = snareUITests;
-			sourceTree = "<group>";
-		};
-		F122AE7F2E143D7300BA2D36 /* Snare */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = Snare;
-			sourceTree = "<group>";
-		};
-		F122AE8D2E143D7400BA2D36 /* SnareTests */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = SnareTests;
-			sourceTree = "<group>";
-		};
-		F122AE972E143D7400BA2D36 /* SnareUITests */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = SnareUITests;
-			sourceTree = "<group>";
-		};
-		F122AFB02E143E0F00BA2D36 /* Snare */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				F122B0DC2E143E6700BA2D36 /* Exceptions for "Snare" folder in "Snare" target */,
-			);
-			path = Snare;
-			sourceTree = "<group>";
-		};
-		F122AFBE2E143E1000BA2D36 /* SnareTests */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = SnareTests;
-			sourceTree = "<group>";
-		};
-		F122AFC82E143E1000BA2D36 /* SnareUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = SnareUITests;
 			sourceTree = "<group>";
@@ -149,15 +99,6 @@
 				EBFE92F42D978F48005AA086 /* Snare */,
 				EBFE93062D978F4A005AA086 /* SnareTests */,
 				EBFE93102D978F4A005AA086 /* SnareUITests */,
-				F122AD452E143D2500BA2D36 /* snare */,
-				F122AD532E143D2600BA2D36 /* snareTests */,
-				F122AD5D2E143D2600BA2D36 /* snareUITests */,
-				F122AE7F2E143D7300BA2D36 /* Snare */,
-				F122AE8D2E143D7400BA2D36 /* SnareTests */,
-				F122AE972E143D7400BA2D36 /* SnareUITests */,
-				F122AFB02E143E0F00BA2D36 /* Snare */,
-				F122AFBE2E143E1000BA2D36 /* SnareTests */,
-				F122AFC82E143E1000BA2D36 /* SnareUITests */,
 				F1226AB92E13201C00EF3863 /* Frameworks */,
 				EBFE92F32D978F48005AA086 /* Products */,
 				EB5D014D2E14509C0078E9AB /* Debug.xcconfig */,
@@ -199,7 +140,7 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				F122AFB02E143E0F00BA2D36 /* Snare */,
+				EBFE92F42D978F48005AA086 /* Snare */,
 			);
 			name = Snare;
 			packageProductDependencies = (
@@ -222,9 +163,6 @@
 			dependencies = (
 				F122AFBD2E143E1000BA2D36 /* PBXTargetDependency */,
 			);
-			fileSystemSynchronizedGroups = (
-				F122AFBE2E143E1000BA2D36 /* SnareTests */,
-			);
 			name = SnareTests;
 			packageProductDependencies = (
 			);
@@ -244,9 +182,6 @@
 			);
 			dependencies = (
 				F122AFC72E143E1000BA2D36 /* PBXTargetDependency */,
-			);
-			fileSystemSynchronizedGroups = (
-				F122AFC82E143E1000BA2D36 /* SnareUITests */,
 			);
 			name = SnareUITests;
 			packageProductDependencies = (
@@ -489,7 +424,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = RCGWX9FZ7P;
 				ENABLE_PREVIEWS = YES;
-				GENERATE_INFOPLIST_FILE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Snare/Info.plist;
 				INFOPLIST_KEY_NSAppleMusicUsageDescription = "This app needs access to Apple Music to show your listening history and provide personalized recommendations.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -503,7 +438,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.jackqcook.snare;
+				PRODUCT_BUNDLE_IDENTIFIER = com.snaremusic.snare;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -522,7 +457,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = RCGWX9FZ7P;
 				ENABLE_PREVIEWS = YES;
-				GENERATE_INFOPLIST_FILE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Snare/Info.plist;
 				INFOPLIST_KEY_NSAppleMusicUsageDescription = "This app needs access to Apple Music to show your listening history and provide personalized recommendations.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
