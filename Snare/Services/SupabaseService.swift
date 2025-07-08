@@ -741,7 +741,7 @@ class SupabaseService {
         print("🔍 [SupabaseService] Fetching reviews for \(userIdStrings.count) users")
         
         let reviews: [UserFavorite] = try await client.database
-            .from("user_favorites")
+            .from("reviews")
             .select("*, user:profiles!user_id(*)")
             .in("user_id", values: userIdStrings)
             .order("created_at", ascending: false)
@@ -849,7 +849,7 @@ class SupabaseService {
         let startOfDayUTCReview = utcCalendarReview.startOfDay(for: Date())
         
         let response: [UserFavorite] = try await client.database
-            .from("user_favorites")
+            .from("reviews")
             .select()
             .eq("item_type", value: "song")
             .gte("created_at", value: startOfDayUTCReview)
@@ -919,7 +919,7 @@ class SupabaseService {
         let today = Calendar.current.startOfDay(for: Date())
         
         let response: [UserFavorite] = try await client.database
-            .from("user_favorites")
+            .from("reviews")
             .select("*, user:profiles!user_id(*)")
             .eq("item_type", value: "song")
             .gte("created_at", value: today)
@@ -1059,7 +1059,7 @@ class SupabaseService {
 
         // Fetch reviews (user_favorites) joined with profiles
         let favorites: [UserFavorite] = try await client.database
-            .from("user_favorites")
+            .from("reviews")
             .select("*, user:profiles!user_id(*)")
             .in("user_id", values: followingUserIds)
             .in("item_id", values: songIds.map { $0.uuidString })
@@ -1253,9 +1253,9 @@ extension SupabaseService {
     func fetchSongStats(songId: UUID) async throws -> SongStats {
         print("🔍 [SupabaseService] Fetching stats for song: \(songId)")
         
-        // Fetch reviews/ratings from user_favorites
+        // Fetch reviews/ratings from reviews
         let reviews: [UserFavorite] = try await client.database
-            .from("user_favorites")
+            .from("reviews")
             .select()
             .eq("item_type", value: "song")
             .eq("item_id", value: songId.uuidString)

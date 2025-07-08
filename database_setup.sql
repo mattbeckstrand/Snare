@@ -152,7 +152,7 @@ CREATE POLICY "Users can insert their own listening history." ON listening_histo
   FOR INSERT USING (auth.uid() = user_id);
 
 -- 6. USER FAVORITES TABLE (UNIFIED)
-CREATE TABLE user_favorites (
+CREATE TABLE reviews (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
   item_type TEXT NOT NULL CHECK (item_type IN ('album', 'artist', 'song')),
@@ -169,20 +169,20 @@ CREATE TABLE user_favorites (
 );
 
 -- Create indexes for faster querying
-CREATE INDEX user_favorites_user_id_idx ON user_favorites(user_id);
-CREATE INDEX user_favorites_item_type_idx ON user_favorites(item_type);
-CREATE INDEX user_favorites_user_item_idx ON user_favorites(user_id, item_type);
-CREATE INDEX user_favorites_created_at_idx ON user_favorites(created_at DESC);
+CREATE INDEX reviews_user_id_idx ON reviews(user_id);
+CREATE INDEX reviews_item_type_idx ON reviews(item_type);
+CREATE INDEX reviews_user_item_idx ON reviews(user_id, item_type);
+CREATE INDEX reviews_created_at_idx ON reviews(created_at DESC);
 
--- Add Row Level Security (RLS) policies for user_favorites
-ALTER TABLE user_favorites ENABLE ROW LEVEL SECURITY;
+-- Add Row Level Security (RLS) policies for reviews
+ALTER TABLE reviews ENABLE ROW LEVEL SECURITY;
 
--- Allow users to view all favorites (for social features)
-CREATE POLICY "Favorites are viewable by everyone." ON user_favorites
+-- Create policies
+CREATE POLICY "Reviews are viewable by everyone." ON reviews
   FOR SELECT USING (true);
 
--- Allow users to manage only their own favorites
-CREATE POLICY "Users can manage their own favorites." ON user_favorites
+-- Allow users to manage only their own reviews
+CREATE POLICY "Users can manage their own reviews." ON reviews
   FOR ALL USING (auth.uid() = user_id);
 
 -- 7. USER RELATIONSHIPS TABLE (Followers/Following)
@@ -313,7 +313,7 @@ EXECUTE FUNCTION update_platform_connection_timestamp();
 
 -- Enable Realtime for key tables
 -- Note: You'll need to enable these in the Supabase dashboard under Database > Replication
--- Enable realtime for: listening_history, direct_messages, friends, user_favorites
+-- Enable realtime for: listening_history, direct_messages, friends, reviews
 
 -- Create a function to handle new user profile creation
 CREATE OR REPLACE FUNCTION handle_new_user()
@@ -364,7 +364,7 @@ COMMENT ON TABLE music_platforms IS 'Available music platforms for integration';
 COMMENT ON TABLE platform_connections IS 'User connections to music platforms with auth tokens';
 COMMENT ON TABLE songs IS 'Song information with platform-specific IDs';
 COMMENT ON TABLE listening_history IS 'User listening activity tracking';
-COMMENT ON TABLE user_favorites IS 'Unified favorites table for songs, albums, and artists';
+COMMENT ON TABLE reviews IS 'Unified reviews table for songs, albums, and artists';
 COMMENT ON TABLE user_relationships IS 'User relationships (followers/following)';
 COMMENT ON TABLE conversations IS 'Direct message conversations between users';
 COMMENT ON TABLE direct_messages IS 'Individual messages in conversations';

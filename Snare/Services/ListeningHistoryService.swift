@@ -224,11 +224,15 @@ final class ListeningHistoryService: ObservableObject {
     private func syncAppleMusic() async throws -> Int {
         print("[DEBUG] Apple Music: Starting syncAppleMusic")
         var newPlaysCount = 0
-        
+
         // Get recently played songs from Apple Music
         let recentlyPlayed = try await AppleMusicService.shared.getRecentlyPlayed(limit: 30)
         print("[DEBUG] Apple Music: Fetched \(recentlyPlayed.count) tracks from API")
 
+        if recentlyPlayed.isEmpty {
+            print("[DEBUG] Apple Music: No new tracks to sync.")
+            return 0
+        }
         // Process all recently played songs. The storeRecentlyPlayed function now handles
 
         // ----------------------------------------------------------------------
@@ -277,10 +281,10 @@ final class ListeningHistoryService: ObservableObject {
     // Spotify sync method
     private func syncSpotify() async throws -> Int {
         var newPlaysCount = 0
-        
+
         // Get recently played songs from Spotify
         let recentlyPlayed = try await SpotifyService.shared.getRecentlyPlayed(limit: 50)
-        
+
         // Process all recently played songs. The storeRecentlyPlayed function now handles
         // robust deduplication, allowing for ISRC enrichment.
         for song in recentlyPlayed {
