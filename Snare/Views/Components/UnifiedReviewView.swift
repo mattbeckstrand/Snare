@@ -416,19 +416,107 @@ struct UnifiedReviewView: View {
                 }
             )
         case .artist:
-            return AnyView(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(Color.gray.opacity(0.1))
-                    .overlay(
-                        Image(systemName: "person.2.fill")
-                            .font(.system(size: 30))
-                            .foregroundColor(.gray)
-                    )
-            )
+            return AnyView(ArtistArtworkView(artistName: contentTitle))
         case .userFavorite(let favorite, _):
-            if let song = favorite.toSong() {
-                return AnyView(MusicArtworkView(song: song))
-            } else {
+            switch favorite.itemType {
+            case "song":
+                if let song = favorite.toSong() {
+                    return AnyView(MusicArtworkView(song: song))
+                } else {
+                    return AnyView(
+                        RoundedRectangle(cornerRadius: 12)
+                            .fill(Color.gray.opacity(0.1))
+                            .overlay(
+                                Image(systemName: "music.note")
+                                    .font(.system(size: 30))
+                                    .foregroundColor(.gray)
+                            )
+                    )
+                }
+            case "album":
+                // Convert UserFavorite to Album and use MusicArtworkView for consistency
+                if let album = favorite.toAlbum() {
+                    // Create a Song object from the album for MusicArtworkView
+                    let albumSong = Song(
+                        id: UUID(),
+                        title: album.title,
+                        artist: album.artist,
+                        album: album.title,
+                        albumArtUrl: album.artworkUrl,
+                        duration: 0,
+                        genre: nil,
+                        releaseDate: nil,
+                        createdAt: Date(),
+                        spotifyId: nil,
+                        appleMusicId: nil,
+                        previewUrl: nil,
+                        externalUrls: nil,
+                        playedAt: nil,
+                        isrc: nil
+                    )
+                    return AnyView(MusicArtworkView(song: albumSong))
+                } else {
+                    // Fallback: Extract album artwork from metadata
+                    let albumArtUrl: String? = {
+                        if let metadata = favorite.itemMetadata,
+                           let data = metadata.data(using: .utf8),
+                           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                           let artUrl = json["albumArtUrl"] as? String, !artUrl.isEmpty {
+                            return artUrl
+                        }
+                        return nil
+                    }()
+                    
+                    if let albumArtUrl = albumArtUrl {
+                        let fallbackSong = Song(
+                            id: UUID(),
+                            title: favorite.title ?? "Unknown Album",
+                            artist: favorite.artist ?? "Unknown Artist",
+                            album: favorite.title ?? "Unknown Album",
+                            albumArtUrl: albumArtUrl,
+                            duration: 0,
+                            genre: nil,
+                            releaseDate: nil,
+                            createdAt: Date(),
+                            spotifyId: nil,
+                            appleMusicId: nil,
+                            previewUrl: nil,
+                            externalUrls: nil,
+                            playedAt: nil,
+                            isrc: nil
+                        )
+                        return AnyView(MusicArtworkView(song: fallbackSong))
+                    } else {
+                        return AnyView(
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(Color.gray.opacity(0.1))
+                                .overlay(
+                                    Image(systemName: "opticaldisc")
+                                        .font(.system(size: 30))
+                                        .foregroundColor(.gray)
+                                )
+                        )
+                    }
+                }
+            case "artist":
+                // Extract artist artwork URL from metadata
+                let artistArtworkUrl: String? = {
+                    if let metadata = favorite.itemMetadata,
+                       let data = metadata.data(using: .utf8),
+                       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                       let artUrl = json["artistArtUrl"] as? String, !artUrl.isEmpty {
+                        return artUrl
+                    }
+                    return nil
+                }()
+                
+                return AnyView(
+                    ArtistArtworkView(
+                        artistName: favorite.title ?? favorite.artist ?? "Unknown Artist",
+                        artworkUrl: artistArtworkUrl
+                    )
+                )
+            default:
                 return AnyView(
                     RoundedRectangle(cornerRadius: 12)
                         .fill(Color.gray.opacity(0.1))

@@ -152,7 +152,7 @@ struct HomeView: View {
     
     private var headerSection: some View {
         HStack {
-            Text("Anthology")
+            Text("Snare")
                 .font(.system(size: 32, weight: .bold, design: .serif))
                 .foregroundColor(.primary)
                 .accessibilityLabel("Anthology")

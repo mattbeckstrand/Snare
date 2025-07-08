@@ -211,7 +211,7 @@ final class SpotifyService {
         return albums
     }
 
-    func searchArtists(query: String, limit: Int = 25) async throws -> [String] {
+    func searchArtists(query: String, limit: Int = 25) async throws -> [SpotifyArtistSearchItem] {
         let userToken = await authService.getAccessToken()
         let accessToken: String?
         if let token = userToken {
@@ -235,7 +235,7 @@ final class SpotifyService {
         request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         let (data, _) = try await URLSession.shared.data(for: request)
         let response = try JSONDecoder().decode(SpotifyArtistSearchResponse.self, from: data)
-        return response.artists.items.map { $0.name }
+        return response.artists.items
     }
     
     // MARK: - Playback
@@ -463,7 +463,26 @@ final class SpotifyService {
         let albums: SpotifyPagingObject<SpotifyAlbumObject>
     }
 
+    struct SpotifyArtistSearchItem: Codable {
+        let id: String
+        let name: String
+        let images: [SpotifyImageObject]
+    }
+
     struct SpotifyArtistSearchResponse: Codable {
-        let artists: SpotifyPagingObject<SpotifyArtistObject>
+        let artists: SpotifyPagingObject<SpotifyArtistSearchItem>
+    }
+
+    // Fetch the first image URL for an artist by name
+    func fetchArtistImageUrl(artistName: String) async -> String? {
+        do {
+            let results = try await searchArtists(query: artistName)
+            if let artistObj = results.first, let imageUrl = artistObj.images.first?.url {
+                return imageUrl
+            }
+        } catch {
+            print("Error fetching artist image: \(error)")
+        }
+        return nil
     }
 } 

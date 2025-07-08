@@ -148,6 +148,15 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             await MainActor.run {
                 print("✅ [Following Feed] Processed \(processedFeed.count) feed items.")
                 self.followingActivity = processedFeed
+                // Log the itemType of every FeedItem in followingActivity
+                for item in processedFeed {
+                    switch item {
+                    case .listening:
+                        print("[Following Feed] FeedItem type: listening")
+                    case .review(let review, _):
+                        print("[Following Feed] FeedItem type: review, itemType: \(review.itemType)")
+                    }
+                }
                 // Initialize paging
                 self.displayedFollowingActivity = Array(processedFeed.prefix(self.pageSize))
                 self.currentPage = 1

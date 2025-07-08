@@ -317,16 +317,26 @@ struct OtherUserArtistCard: View {
     var body: some View {
         Button(action: onTap) {
             VStack(spacing: 8) {
-                // Artist placeholder
+                // Artist artwork or placeholder
                 ZStack {
                     RoundedRectangle(cornerRadius: 12)
                         .fill(Color.gray.opacity(0.1))
                         .aspectRatio(1, contentMode: .fit)
+                    let artUrl: String? = {
+                        if let metadata = favorite.itemMetadata,
+                           let data = metadata.data(using: .utf8),
+                           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                           let artUrl = json["artistArtUrl"] as? String, !artUrl.isEmpty {
+                            return artUrl
+                        }
+                        return nil
+                    }()
                     
-                    Image(systemName: "person.2.fill")
-                        .font(.system(size: 24))
-                        .foregroundColor(.gray)
-                    
+                    ArtistArtworkView(
+                        artistName: favorite.title ?? favorite.artist ?? "Unknown Artist",
+                        artworkUrl: artUrl
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
                     // Review indicator
                     if favorite.review != nil || favorite.rating != nil {
                         VStack {
@@ -349,7 +359,6 @@ struct OtherUserArtistCard: View {
                         .padding(6)
                     }
                 }
-                
                 // Artist name
                 Text(favorite.title ?? "Unknown Artist")
                     .font(.system(size: 12, weight: .semibold))

@@ -15,7 +15,6 @@ struct FavoritesView: View {
     @Binding var startingArtist: String?
     var homeViewModel: HomeViewModel
     @Environment(\.scenePhase) private var scenePhase
-    @State private var isSearchActive = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -120,23 +119,28 @@ struct FavoritesView: View {
         }
         .onChange(of: selectedFavoritesTab) { _ in
             // Hide search when switching tabs
-            if isSearchActive {
-                isSearchActive = false
-                profileViewModel.songSearchText = ""
-                profileViewModel.albumSearchText = ""
-                profileViewModel.artistSearchText = ""
-                profileViewModel.debouncedSongResults = []
-                profileViewModel.debouncedAlbumResults = []
-                profileViewModel.debouncedArtistResults = []
-            }
+            profileViewModel.isSongSearchActive = false
+            profileViewModel.isAlbumSearchActive = false
+            profileViewModel.isArtistSearchActive = false
+            profileViewModel.songSearchText = ""
+            profileViewModel.albumSearchText = ""
+            profileViewModel.artistSearchText = ""
+            profileViewModel.debouncedSongResults = []
+            profileViewModel.debouncedAlbumResults = []
+            profileViewModel.debouncedArtistResults = []
         }
     }
     
     // Context-aware search toggle
     private func toggleSearchForCurrentTab() {
-        if isSearchActive {
+        // Check if any search is currently active
+        let isAnySearchActive = profileViewModel.isSongSearchActive || profileViewModel.isAlbumSearchActive || profileViewModel.isArtistSearchActive
+        
+        if isAnySearchActive {
             // Hide search - clear all search states
-            isSearchActive = false
+            profileViewModel.isSongSearchActive = false
+            profileViewModel.isAlbumSearchActive = false
+            profileViewModel.isArtistSearchActive = false
             profileViewModel.songSearchText = ""
             profileViewModel.albumSearchText = ""
             profileViewModel.artistSearchText = ""
@@ -145,14 +149,16 @@ struct FavoritesView: View {
             profileViewModel.debouncedArtistResults = []
         } else {
             // Show search - activate for current tab
-            isSearchActive = true
             switch selectedFavoritesTab {
             case .songs:
-                profileViewModel.songSearchText = " " // Trigger search
+                profileViewModel.isSongSearchActive = true
+                profileViewModel.songSearchText = "" // Trigger search with empty string
             case .albums:
-                profileViewModel.albumSearchText = " " // Trigger search  
+                profileViewModel.isAlbumSearchActive = true
+                profileViewModel.albumSearchText = "" // Trigger search with empty string
             case .artists:
-                profileViewModel.artistSearchText = " " // Trigger search
+                profileViewModel.isArtistSearchActive = true
+                profileViewModel.artistSearchText = "" // Trigger search with empty string
             }
         }
     }

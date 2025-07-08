@@ -12,6 +12,8 @@ struct FavoriteAlbumsSection: View {
     @State private var loadingTask: Task<Void, Never>?
     @State private var albumToDelete: Album?
     @State private var showDeleteConfirmation = false
+    @State private var showReviewModal = false
+    @State private var albumToReview: Album? = nil
     
     private var searchBar: some View {
         HStack {
@@ -49,10 +51,9 @@ struct FavoriteAlbumsSection: View {
                                 await profileViewModel.addFavoriteAlbum(album)
                                 profileViewModel.albumSearchText = ""
                                 profileViewModel.debouncedAlbumResults = []
-                                await MainActor.run {
-                                    startingAlbum = album
-                                    showAlbumReviews = true
-                                }
+                                profileViewModel.isAlbumSearchActive = false
+                                albumToReview = album
+                                showReviewModal = true
                                 await profileViewModel.fetchFavorites()
                                 await loadAlbumRatings()
                                 await homeViewModel.refresh()
@@ -114,7 +115,7 @@ struct FavoriteAlbumsSection: View {
     
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if !profileViewModel.albumSearchText.isEmpty || profileViewModel.isSearchingAlbums {
+            if profileViewModel.isAlbumSearchActive || !profileViewModel.albumSearchText.isEmpty || profileViewModel.isSearchingAlbums {
                 searchBar
             }
             searchResults
@@ -138,6 +139,21 @@ struct FavoriteAlbumsSection: View {
                 },
                 secondaryButton: .cancel()
             )
+        }
+        .sheet(isPresented: $showReviewModal) {
+            if let album = albumToReview {
+                UnifiedReviewView.create(
+                    for: album,
+                    isPresented: $showReviewModal,
+                    onSuccess: {
+                        Task {
+                            await profileViewModel.fetchFavorites()
+                            await loadAlbumRatings()
+                            await homeViewModel.refresh()
+                        }
+                    }
+                )
+            }
         }
     }
     

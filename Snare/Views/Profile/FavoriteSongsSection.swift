@@ -50,6 +50,7 @@ struct FavoriteSongsSection: View {
                                     await profileViewModel.addFavoriteSong(song)
                                     profileViewModel.songSearchText = ""
                                     profileViewModel.debouncedSongResults = []
+                                    profileViewModel.isSongSearchActive = false
                                     await MainActor.run {
                                         songToReview = song
                                         showReviewModal = true
@@ -142,7 +143,7 @@ struct FavoriteSongsSection: View {
     
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if !profileViewModel.songSearchText.isEmpty || profileViewModel.isSearchingSongs {
+            if profileViewModel.isSongSearchActive || !profileViewModel.songSearchText.isEmpty || profileViewModel.isSearchingSongs {
                 searchBar
             }
             searchResults
