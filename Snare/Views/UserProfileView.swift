@@ -967,26 +967,32 @@ struct ViewOnlyCompactFavoriteAlbumCard: View {
 struct ViewOnlyCompactFavoriteArtistCard: View {
     let favorite: UserFavorite
     let onTap: () -> Void
-    
+
     var body: some View {
         Button(action: onTap) {
             ZStack {
-                // Artist placeholder - Instagram style square
-                Rectangle()
-                    .fill(Color.gray.opacity(0.1))
-                    .overlay(
-                        Image(systemName: "person.2.fill")
-                            .font(.system(size: 20))
-                            .foregroundColor(.gray)
-                    )
+                // Artist artwork using unified ArtistArtworkView
+                let artUrl: String? = {
+                    if let metadata = favorite.itemMetadata,
+                       let data = metadata.data(using: .utf8),
+                       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                       let artUrl = json["artistArtUrl"] as? String, !artUrl.isEmpty {
+                        return artUrl
+                    }
+                    return nil
+                }()
                 
+                ArtistArtworkView(
+                    artistName: favorite.title ?? favorite.artist ?? "Unknown Artist",
+                    artworkUrl: artUrl
+                )
+                .aspectRatio(contentMode: .fill)
                 // Gradient overlay for text readability
                 LinearGradient(
                     gradient: Gradient(colors: [Color.clear, Color.black.opacity(0.3)]),
                     startPoint: .center,
                     endPoint: .bottom
                 )
-                
                 // Rating indicator in top right (view-only)
                 if let rating = favorite.rating, rating > 0 {
                     VStack {
@@ -1008,26 +1014,10 @@ struct ViewOnlyCompactFavoriteArtistCard: View {
                     }
                     .padding(8)
                 }
-                
                 // Artist name overlay at bottom - minimal text
-                VStack {
-                    Spacer()
-                    HStack {
-                        Text(favorite.title ?? "Unknown Artist")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(.white)
-                            .lineLimit(1)
-                            .shadow(color: .black.opacity(0.5), radius: 1, x: 0, y: 1)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.bottom, 8)
-                }
             }
         }
-        .aspectRatio(1, contentMode: .fit) // Perfect square like Instagram
-        .clipShape(RoundedRectangle(cornerRadius: 2)) // Minimal corner radius like Instagram
-        .buttonStyle(PlainButtonStyle())
+
     }
 }
 

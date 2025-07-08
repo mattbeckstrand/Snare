@@ -40,6 +40,11 @@ class ProfileViewModel: ObservableObject {
     @Published var isSearchingArtists = false
     @Published var searchError: String?
     
+    // Search active state for UI
+    @Published var isSongSearchActive = false
+    @Published var isAlbumSearchActive = false
+    @Published var isArtistSearchActive = false
+    
     @Published var followers: [Profile] = []
     @Published var following: [Profile] = []
     @Published var followerCount: Int = 0
@@ -581,10 +586,11 @@ class ProfileViewModel: ObservableObject {
         if !favoriteArtists.contains(artist) {
             favoriteArtists.insert(artist, at: 0) // Insert at start so newest favorite appears first
         }
-        
         // Background database operation
         do {
-            try await musicService.addFavoriteArtist(artist)
+            // Fetch artist image URL from Spotify
+            let imageUrl = await SpotifyService.shared.fetchArtistImageUrl(artistName: artist)
+            try await musicService.addFavoriteArtist(artist, artistArtUrl: imageUrl)
             // Invalidate cache to ensure fresh data on next load
             cacheService.remove(for: favoritesCacheKey)
             // Success - no need to revert
@@ -694,7 +700,8 @@ class ProfileViewModel: ObservableObject {
     
     func searchArtists(query: String) async throws -> [String] {
         // Always use SpotifyService for global search
-        return try await SpotifyService.shared.searchArtists(query: query)
+        let results = try await SpotifyService.shared.searchArtists(query: query)
+        return results.map { $0.name }
     }
     
     func searchSongs(query: String) async throws -> [Song] {

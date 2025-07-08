@@ -606,25 +606,63 @@ struct VerticalReviewCard: View {
                         endPoint: .bottomTrailing
                     )
                 )
-            
-            if let metadata = review.itemMetadata,
-               let data = metadata.data(using: .utf8),
-               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let artUrl = json["albumArtUrl"] as? String,
-               !artUrl.isEmpty {
-                CachedAsyncImage(urlString: artUrl) { image in
-                    image
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .onAppear {
-                            imageLoaded = true
-                        }
-                } placeholder: {
-                    placeholderView
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 28))
+
+            // Song review: use MusicArtworkView if Song object is available
+            if review.itemType == "song", let song = review.toSong() {
+                MusicArtworkView(song: song)
+                    .clipShape(RoundedRectangle(cornerRadius: 28))
             } else {
-                placeholderView
+                // Try to extract artwork URL from metadata
+                let artUrl: String? = {
+                    if let metadata = review.itemMetadata,
+                       let data = metadata.data(using: .utf8),
+                       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                        if review.itemType == "album" {
+                            if let albumArtUrl = json["albumArtUrl"] as? String, !albumArtUrl.isEmpty {
+                                return albumArtUrl
+                            }
+                            return json["artworkUrl"] as? String
+                        } else if review.itemType == "artist" {
+                            return json["artistArtUrl"] as? String
+                        } else if review.itemType == "song" {
+                            return json["albumArtUrl"] as? String
+                        }
+                    }
+                    return nil
+                }()
+
+                if let url = artUrl, !url.isEmpty {
+                    if review.itemType == "artist" {
+                        // Use ArtistArtworkView for artist reviews
+                        ArtistArtworkView(
+                            artistName: review.title ?? review.artist ?? "Unknown Artist",
+                            artworkUrl: url
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 28))
+                        .onAppear { imageLoaded = true }
+                    } else {
+                        CachedAsyncImage(urlString: url) { image in
+                            image
+                                .resizable()
+                                .aspectRatio(contentMode: .fill)
+                                .onAppear { imageLoaded = true }
+                        } placeholder: {
+                            placeholderView
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 28))
+                    }
+                } else {
+                    if review.itemType == "artist" {
+                        // Use ArtistArtworkView for artist reviews without URL
+                        ArtistArtworkView(
+                            artistName: review.title ?? review.artist ?? "Unknown Artist"
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 28))
+                        .onAppear { imageLoaded = true }
+                    } else {
+                        placeholderView
+                    }
+                }
             }
         }
     }
@@ -1167,6 +1205,16 @@ struct SimpleReviewFeed_Previews: PreviewProvider {
     static var previews: some View {
         NavigationView {
             SimpleReviewFeed.allReviews()
+        }
+    }
+} 
+
+// MARK: - Optional String nonEmpty helper
+private extension Optional where Wrapped == String {
+    var nonEmpty: String? {
+        switch self {
+        case .some(let str) where !str.isEmpty: return str
+        default: return nil
         }
     }
 } 

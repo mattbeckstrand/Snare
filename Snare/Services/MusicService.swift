@@ -445,18 +445,16 @@ class MusicService {
     
     func addFavoriteAlbum(_ album: Album) async throws {
         let userId = try await client.auth.session.user.id
-        
         // Prepare metadata
         let metadata: [String: Any] = [
             "title": album.title, 
             "artist": album.artist, 
-            "artworkUrl": album.artworkUrl, 
+            "albumArtUrl": album.artworkUrl ?? "", // Use albumArtUrl for consistency
             "spotifyId": album.spotifyId ?? "", 
             "appleMusicId": album.appleMusicId ?? ""
         ]
         let metadataData = try JSONSerialization.data(withJSONObject: metadata)
         let metadataJson = String(data: metadataData, encoding: .utf8)
-        
         // Use album ID directly instead of JSON string for consistency
         let favorite = UserFavoriteInsert(
             id: UUID().uuidString, 
@@ -472,30 +470,37 @@ class MusicService {
             review: nil as String?, 
             rating: nil as Int?
         )
-        
         try await client.database
             .from("user_favorites")
             .upsert(favorite, onConflict: "user_id,item_type,item_id")
             .execute()
     }
-    
-    func addFavoriteArtist(_ artistName: String) async throws {
+
+    func addFavoriteArtist(_ artist: String, artistArtUrl: String? = nil) async throws {
         let userId = try await client.auth.session.user.id
+        // Prepare metadata if image is available
+        var metadataJson: String? = nil
+        if let url = artistArtUrl, !url.isEmpty {
+            let metadata: [String: Any] = [
+                "artistArtUrl": url
+            ]
+            let metadataData = try JSONSerialization.data(withJSONObject: metadata)
+            metadataJson = String(data: metadataData, encoding: .utf8)
+        }
         let favorite = UserFavoriteInsert(
-            id: UUID().uuidString,
-            user_id: userId.uuidString,
-            item_type: "artist",
-            item_id: artistName,
-            display_order: 0,
-            created_at: Date().iso8601String,
-            item_metadata: nil as String?,
-            title: artistName,
-            artist: artistName,
+            id: UUID().uuidString, 
+            user_id: userId.uuidString, 
+            item_type: "artist", 
+            item_id: artist, 
+            display_order: 0, 
+            created_at: Date().iso8601String, 
+            item_metadata: metadataJson, 
+            title: artist,
+            artist: artist,
             album: nil,
-            review: nil as String?,
+            review: nil as String?, 
             rating: nil as Int?
         )
-
         try await client.database
             .from("user_favorites")
             .upsert(favorite, onConflict: "user_id,item_type,item_id")

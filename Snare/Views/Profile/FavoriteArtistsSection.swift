@@ -13,10 +13,12 @@ struct FavoriteArtistsSection: View {
     @State private var artistToDelete: String? = nil
     @State private var showDeleteConfirmation = false
     @State private var showAllArtists = false
+    @State private var showReviewModal = false
+    @State private var artistToReview: String? = nil
     
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if !profileViewModel.artistSearchText.isEmpty || profileViewModel.isSearchingArtists {
+            if profileViewModel.isArtistSearchActive || !profileViewModel.artistSearchText.isEmpty || profileViewModel.isSearchingArtists {
                 searchBar
             }
             searchResults
@@ -64,6 +66,21 @@ struct FavoriteArtistsSection: View {
         } message: { artist in
             Text("Are you sure you want to remove \"\(artist)\" from your favorites?")
         }
+        .sheet(isPresented: $showReviewModal) {
+            if let artist = artistToReview {
+                UnifiedReviewView.create(
+                    for: artist,
+                    isPresented: $showReviewModal,
+                    onSuccess: {
+                        Task {
+                            await profileViewModel.fetchFavorites()
+                            await loadArtistRatings()
+                            await homeViewModel.refresh()
+                        }
+                    }
+                )
+            }
+        }
     }
     
     private var searchBar: some View {
@@ -101,10 +118,9 @@ struct FavoriteArtistsSection: View {
                                     await profileViewModel.addFavoriteArtist(artist)
                                     profileViewModel.artistSearchText = ""
                                     profileViewModel.debouncedArtistResults = []
-                                    await MainActor.run {
-                                        startingArtist = artist
-                                        showArtistReviews = true
-                                    }
+                                    profileViewModel.isArtistSearchActive = false
+                                    artistToReview = artist
+                                    showReviewModal = true
                                     await profileViewModel.fetchFavorites()
                                     await loadArtistRatings()
                                     await homeViewModel.refresh()
@@ -196,6 +212,7 @@ struct FavoriteArtistsSection: View {
         }
         profileViewModel.artistSearchText = ""
         profileViewModel.debouncedArtistResults = []
+        profileViewModel.isArtistSearchActive = false
     }
     
     private func loadArtistRatings() {

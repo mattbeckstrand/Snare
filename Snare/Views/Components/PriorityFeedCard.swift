@@ -21,7 +21,19 @@ struct PriorityFeedCard: View {
     
     // Artist review helpers
     private let isArtistReview: Bool
-    @State private var artistArtworkUrl: String = ""
+    
+    // Helper to extract artist artwork URL from metadata
+    private var artistArtworkUrl: String? {
+        if let userFavorite = userFavorite, userFavorite.itemType == "artist" {
+            if let metadata = userFavorite.itemMetadata,
+               let data = metadata.data(using: .utf8),
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let artUrl = json["artistArtUrl"] as? String, !artUrl.isEmpty {
+                return artUrl
+            }
+        }
+        return nil
+    }
     
     // Display helper for truncated review preview
     private var previewReviewText: String? {
@@ -136,13 +148,7 @@ struct PriorityFeedCard: View {
         .onTapGesture {
             onCardTapped?()
         }
-        .onAppear {
-            if isArtistReview && artistArtworkUrl.isEmpty {
-                Task {
-                    artistArtworkUrl = await ArtistArtworkService.shared.getArtworkUrl(for: songTitle)
-                }
-            }
-        }
+
     }
     
     private var headerView: some View {
@@ -178,72 +184,143 @@ struct PriorityFeedCard: View {
     }
     
     private var bodyView: some View {
-        HStack(alignment: .top, spacing: 16) {
-            // Use MusicArtworkView instead of CachedAsyncImage for proper music artwork handling
-            if let song = listeningHistory?.song {
+        if let userFavorite = userFavorite {
+            print("[PriorityFeedCard] Rendering card for itemType: \(userFavorite.itemType)")
+            if userFavorite.itemType == "artist" {
+                print("[PriorityFeedCard] Artist review itemMetadata: \(userFavorite.itemMetadata ?? "nil")")
+            }
+        }
+        return HStack(alignment: .top, spacing: 16) {
+            // Artwork
+            if let userFavorite = userFavorite {
+                if userFavorite.itemType == "artist" {
+                    // Artist review: use unified ArtistArtworkView with metadata URL
+                    ArtistArtworkView(
+                        artistName: userFavorite.title ?? userFavorite.artist ?? "Unknown Artist",
+                        artworkUrl: artistArtworkUrl
+                    )
+                    .frame(width: 90, height: 90)
+                    .cornerRadius(10)
+                } else if userFavorite.itemType == "album" {
+                    // Album review: show album artwork from metadata if available
+                    let albumArtUrl: String? = {
+                        if let metadata = userFavorite.itemMetadata,
+                           let data = metadata.data(using: .utf8),
+                           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                           let artUrl = json["albumArtUrl"] as? String, !artUrl.isEmpty {
+                            return artUrl
+                        }
+                        return nil
+                    }()
+                    if let url = albumArtUrl {
+                        CachedAsyncImage(urlString: url) { image in
+                            image.resizable().aspectRatio(contentMode: .fill)
+                        } placeholder: {
+                            Rectangle().fill(Color.gray.opacity(0.1))
+                                .overlay(
+                                    Image(systemName: "opticaldisc")
+                                        .font(.system(size: 24))
+                                        .foregroundColor(.gray)
+                                )
+                        }
+                        .frame(width: 90, height: 90)
+                        .cornerRadius(10)
+                    } else {
+                        Rectangle().fill(Color.gray.opacity(0.1))
+                            .overlay(
+                                Image(systemName: "opticaldisc")
+                                    .font(.system(size: 24))
+                                    .foregroundColor(.gray)
+                            )
+                            .frame(width: 90, height: 90)
+                            .cornerRadius(10)
+                    }
+                } else if userFavorite.itemType == "song" {
+                    // Song review: show song artwork from metadata if available
+                    let songArtUrl: String? = {
+                        if let metadata = userFavorite.itemMetadata,
+                           let data = metadata.data(using: .utf8),
+                           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                           let artUrl = json["albumArtUrl"] as? String, !artUrl.isEmpty {
+                            return artUrl
+                        }
+                        return nil
+                    }()
+                    if let url = songArtUrl {
+                        CachedAsyncImage(urlString: url) { image in
+                            image.resizable().aspectRatio(contentMode: .fill)
+                        } placeholder: {
+                            Rectangle().fill(Color.gray.opacity(0.1))
+                                .overlay(
+                                    Image(systemName: "music.note")
+                                        .font(.system(size: 24))
+                                        .foregroundColor(.gray)
+                                )
+                        }
+                        .frame(width: 90, height: 90)
+                        .cornerRadius(10)
+                    } else {
+                        Rectangle().fill(Color.gray.opacity(0.1))
+                            .overlay(
+                                Image(systemName: "music.note")
+                                    .font(.system(size: 24))
+                                    .foregroundColor(.gray)
+                            )
+                            .frame(width: 90, height: 90)
+                            .cornerRadius(10)
+                    }
+                }
+            } else if let song = listeningHistory?.song {
                 MusicArtworkView(song: song)
                     .frame(width: 90, height: 90)
                     .cornerRadius(10)
-            } else if let userFavorite = userFavorite {
-                // For reviews, prioritize song relationship data over metadata
-                if let song = userFavorite.song {
-                    MusicArtworkView(song: song)
-                        .frame(width: 90, height: 90)
-                        .cornerRadius(10)
-                } else {
-                    Group {
-                        if isArtistReview {
-                            if !artistArtworkUrl.isEmpty {
-                                CachedAsyncImage(urlString: artistArtworkUrl) { image in
-                                    image.resizable().aspectRatio(contentMode: .fill)
-                                } placeholder: {
-                                    Rectangle().fill(Color.gray.opacity(0.1))
-                                        .overlay(
-                                            Image(systemName: "person.2.fill")
-                                                .font(.system(size: 24))
-                                                .foregroundColor(.gray)
-                                        )
-                                }
-                            } else {
-                                Rectangle()
-                                    .fill(Color.gray.opacity(0.1))
-                                    .overlay(
-                                        Image(systemName: "person.2.fill")
-                                            .font(.system(size: 24))
-                                            .foregroundColor(.gray)
-                                    )
-                            }
-                        } else {
-                            MusicArtworkView(
-                                artworkURL: albumArtUrl,
-                                appleMusicId: extractAppleMusicId(from: userFavorite),
-                                spotifyId: extractSpotifyId(from: userFavorite)
-                            )
-                        }
-                    }
-                    .frame(width: 90, height: 90)
-                    .cornerRadius(10)
-                }
-            } else {
-                // Fallback to basic image loading
-                CachedAsyncImage(urlString: albumArtUrl) { image in
-                    image.resizable().aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    Color(.systemGray5)
-                }
-                .frame(width: 90, height: 90)
-                .cornerRadius(10)
             }
-            
+            // Text layout
             VStack(alignment: .leading, spacing: 4) {
-                Text(songTitle)
-                    .font(.system(size: 20, weight: .semibold, design: .serif))
-                    .lineLimit(2)
-                Text(artistName)
-                    .font(.system(size: 15, weight: .regular, design: .serif))
-                    .foregroundColor(.secondary)
-                if let rating = rating {
-                    starRating(rating)
+                if let userFavorite = userFavorite {
+                    if userFavorite.itemType == "artist" {
+                        // Artist review: only artist name
+                        Text(userFavorite.title ?? userFavorite.artist ?? "Unknown Artist")
+                            .font(.system(size: 20, weight: .semibold, design: .serif))
+                            .lineLimit(2)
+                    } else if userFavorite.itemType == "album" {
+                        // Album review: album name and artist name
+                        Text(userFavorite.title ?? "Unknown Album")
+                            .font(.system(size: 20, weight: .semibold, design: .serif))
+                            .lineLimit(2)
+                        Text(userFavorite.artist ?? "Unknown Artist")
+                            .font(.system(size: 15, weight: .regular, design: .serif))
+                            .foregroundColor(.secondary)
+                    } else if userFavorite.itemType == "song" {
+                        // Song review: song name, album name, artist name
+                        Text(userFavorite.title ?? "Unknown Song")
+                            .font(.system(size: 20, weight: .semibold, design: .serif))
+                            .lineLimit(2)
+                        if let metadata = userFavorite.itemMetadata,
+                           let data = metadata.data(using: .utf8),
+                           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                           let albumName = json["album"] as? String, !albumName.isEmpty {
+                            Text(albumName)
+                                .font(.system(size: 15, weight: .regular, design: .serif))
+                                .foregroundColor(.secondary)
+                        }
+                        Text(userFavorite.artist ?? "Unknown Artist")
+                            .font(.system(size: 15, weight: .regular, design: .serif))
+                            .foregroundColor(.secondary)
+                    }
+                    if let rating = rating {
+                        starRating(rating)
+                    }
+                } else if let song = listeningHistory?.song {
+                    Text(song.title)
+                        .font(.system(size: 20, weight: .semibold, design: .serif))
+                        .lineLimit(2)
+                    Text(song.album)
+                        .font(.system(size: 15, weight: .regular, design: .serif))
+                        .foregroundColor(.secondary)
+                    Text(song.artist)
+                        .font(.system(size: 15, weight: .regular, design: .serif))
+                        .foregroundColor(.secondary)
                 }
             }
         }
