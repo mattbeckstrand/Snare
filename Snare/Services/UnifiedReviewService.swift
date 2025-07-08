@@ -135,7 +135,7 @@ class UnifiedReviewService: ObservableObject {
     
     func fetchReviewsForSong(_ song: Song, limit: Int = 20) async throws -> [UserFavorite] {
         try await client.from("reviews")
-            .select("*, profiles(*)")
+            .select("*, user:profiles(*)")
             .eq("item_type", value: "song")
             .eq("item_id", value: song.id.uuidString)
             .order("created_at", ascending: false)
@@ -146,7 +146,7 @@ class UnifiedReviewService: ObservableObject {
     
     func fetchReviewsForAlbum(_ album: Album, limit: Int = 20) async throws -> [UserFavorite] {
         try await client.from("reviews")
-            .select("*, profiles(*)")
+            .select("*, user:profiles(*)")
             .eq("item_type", value: "album")
             .eq("item_id", value: album.id.uuidString)
             .order("created_at", ascending: false)
@@ -157,7 +157,7 @@ class UnifiedReviewService: ObservableObject {
     
     func fetchReviewsForArtist(_ artist: String, limit: Int = 20) async throws -> [UserFavorite] {
         try await client.from("reviews")
-            .select("*, profiles(*)")
+            .select("*, user:profiles(*)")
             .eq("item_type", value: "artist")
             .eq("item_id", value: artist)
             .order("created_at", ascending: false)
@@ -168,7 +168,7 @@ class UnifiedReviewService: ObservableObject {
     
     func fetchAllReviews(limit: Int = 50, offset: Int = 0) async throws -> [UserFavorite] {
         try await client.from("reviews")
-            .select("*, profiles(*)")
+            .select("*, user:profiles(*)")
             .or("review.not.is.null,rating.not.is.null")
             .order("created_at", ascending: false)
             .range(from: offset, to: offset + limit - 1)
@@ -178,7 +178,7 @@ class UnifiedReviewService: ObservableObject {
     
     func fetchUserReviews(userId: String, limit: Int = 50, offset: Int = 0) async throws -> [UserFavorite] {
         try await client.from("reviews")
-            .select("*, profiles(*)")
+            .select("*, user:profiles(*)")
             .eq("user_id", value: userId)
             .or("review.not.is.null,rating.not.is.null")
             .order("created_at", ascending: false)
