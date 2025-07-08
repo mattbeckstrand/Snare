@@ -677,22 +677,33 @@ struct VerticalReviewCard: View {
     
     // MARK: - Enhanced Review Text Section
     private var reviewTextDisplay: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let text = review.review, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text(text)
-                    .font(.system(size: 16, weight: .regular))
-                    .foregroundColor(.primary)
-                    .padding(.horizontal, 24)
-                    .padding(.top, 4)
-            } else {
-                Text("No review text yet.")
-                    .font(.system(size: 16, weight: .regular))
-                    .foregroundColor(.secondary)
-                    .italic()
-                    .padding(.horizontal, 24)
-                    .padding(.top, 4)
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 8) {
+                if let text = review.review, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Text(text)
+                        .font(.system(size: 16, weight: .regular))
+                        .foregroundColor(.primary)
+                        .padding(.top, 4)
+                } else {
+                    Text("No review text yet.")
+                        .font(.system(size: 16, weight: .regular))
+                        .foregroundColor(.secondary)
+                        .italic()
+                        .padding(.top, 4)
+                }
+            }
+            Spacer()
+            if isCurrentUser {
+                Button(action: { isEditing = true }) {
+                    Image(systemName: "pencil.circle")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundColor(.blue)
+                }
+                .padding(.top, 4)
+                .accessibilityLabel("Edit Review")
             }
         }
+        .padding(.horizontal, 24)
     }
     
     // MARK: - Display Rating Stars

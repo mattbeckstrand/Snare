@@ -354,17 +354,6 @@ struct PriorityFeedCard: View {
     }
 }
 
-extension ShareType {
-    var icon: String {
-        switch self {
-        case .discovery: return "sparkles"
-        case .recommendation: return "hand.thumbsup.fill"
-        case .favorite: return "heart.fill"
-        case .routine: return "headphones"
-        }
-    }
-}
-
 // MARK: - Instagram-style Action Bar
 struct InstagramActionBar: View {
     let feedItem: FeedItem

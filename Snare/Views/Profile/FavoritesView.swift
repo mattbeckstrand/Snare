@@ -13,6 +13,7 @@ struct FavoritesView: View {
     @Binding var startingSong: Song?
     @Binding var startingAlbum: Album?
     @Binding var startingArtist: String?
+    var homeViewModel: HomeViewModel
     @Environment(\.scenePhase) private var scenePhase
     @State private var isSearchActive = false
 
@@ -87,7 +88,8 @@ struct FavoritesView: View {
                         selectedSong: $selectedSong,
                         refreshTrigger: $refreshTrigger,
                         showSongReviews: $showSongReviews,
-                        startingSong: $startingSong
+                        startingSong: $startingSong,
+                        homeViewModel: homeViewModel
                     )
                 case .albums:
                     FavoriteAlbumsSection(
@@ -95,7 +97,8 @@ struct FavoritesView: View {
                         selectedAlbum: $selectedAlbum,
                         refreshTrigger: $refreshTrigger,
                         showAlbumReviews: $showAlbumReviews,
-                        startingAlbum: $startingAlbum
+                        startingAlbum: $startingAlbum,
+                        homeViewModel: homeViewModel
                     )
                 case .artists:
                     FavoriteArtistsSection(
@@ -103,7 +106,8 @@ struct FavoritesView: View {
                         selectedArtist: $selectedArtist,
                         refreshTrigger: $refreshTrigger,
                         showArtistReviews: $showArtistReviews,
-                        startingArtist: $startingArtist
+                        startingArtist: $startingArtist,
+                        homeViewModel: homeViewModel
                     )
                 }
             }
