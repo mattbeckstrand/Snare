@@ -179,40 +179,17 @@ struct UserProfileView: View {
             )
             .environmentObject(authViewModel)
         }
-        .sheet(item: $selectedSong) { song in
-            NavigationView {
-                MediaDetailView(
-                    mediaType: .song(song),
-                    isOwner: false,
-                    userFavorite: nil,
-                    onDelete: {
-                        // Not applicable for other users' profiles
-                    },
-                    onDone: {
-                        selectedSong = nil
+        .fullScreenCover(isPresented: $showSongReviews, onDismiss: { startingSong = nil }) {
+            if let song = startingSong {
+                SimpleReviewFeed.userSongReviews(
+                    userId: viewModel.user?.id ?? "",
+                    startingWith: song,
+                    title: "\(viewModel.user?.displayName ?? viewModel.user?.username ?? "User")'s Song Reviews",
+                    onReviewTapped: { review, profile in
+                        handleReviewTap(review: review)
                     }
                 )
-                .environmentObject(authViewModel)
-            }
-        }
-        .sheet(item: $selectedArtist) { artist in
-            NavigationView {
-                MediaDetailView(
-                    mediaType: .artist(artist),
-                    isOwner: false,
-                    userFavorite: nil,
-                    onDelete: {
-                        // Not applicable for other users' profiles
-                    },
-                    onDone: {
-                        selectedArtist = nil
-                    }
-                )
-                .environmentObject(authViewModel)
-            }
-        }
-        .fullScreenCover(isPresented: $showSongReviews) {
-            NavigationView {
+            } else {
                 SimpleReviewFeed.userSongReviews(
                     userId: viewModel.user?.id ?? "",
                     title: "\(viewModel.user?.displayName ?? viewModel.user?.username ?? "User")'s Song Reviews",
@@ -222,8 +199,17 @@ struct UserProfileView: View {
                 )
             }
         }
-        .fullScreenCover(isPresented: $showAlbumReviews) {
-            NavigationView {
+        .fullScreenCover(isPresented: $showAlbumReviews, onDismiss: { startingAlbum = nil }) {
+            if let album = startingAlbum {
+                SimpleReviewFeed.userAlbumReviews(
+                    userId: viewModel.user?.id ?? "",
+                    startingWith: album,
+                    title: "\(viewModel.user?.displayName ?? viewModel.user?.username ?? "User")'s Album Reviews",
+                    onReviewTapped: { review, profile in
+                        handleReviewTap(review: review)
+                    }
+                )
+            } else {
                 SimpleReviewFeed.userAlbumReviews(
                     userId: viewModel.user?.id ?? "",
                     title: "\(viewModel.user?.displayName ?? viewModel.user?.username ?? "User")'s Album Reviews",
@@ -233,8 +219,17 @@ struct UserProfileView: View {
                 )
             }
         }
-        .fullScreenCover(isPresented: $showArtistReviews) {
-            NavigationView {
+        .fullScreenCover(isPresented: $showArtistReviews, onDismiss: { startingArtist = nil }) {
+            if let artist = startingArtist {
+                SimpleReviewFeed.userArtistReviews(
+                    userId: viewModel.user?.id ?? "",
+                    startingWith: artist,
+                    title: "\(viewModel.user?.displayName ?? viewModel.user?.username ?? "User")'s Artist Reviews",
+                    onReviewTapped: { review, profile in
+                        handleReviewTap(review: review)
+                    }
+                )
+            } else {
                 SimpleReviewFeed.userArtistReviews(
                     userId: viewModel.user?.id ?? "",
                     title: "\(viewModel.user?.displayName ?? viewModel.user?.username ?? "User")'s Artist Reviews",

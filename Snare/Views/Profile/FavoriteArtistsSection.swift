@@ -173,7 +173,8 @@ struct FavoriteArtistsSection: View {
                             }
                         ),
                         onTap: {
-                            selectedArtist = artist
+                            startingArtist = artist
+                            showArtistReviews = true
                         },
                         onDelete: {
                             artistToDelete = artist

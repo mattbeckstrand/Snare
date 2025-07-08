@@ -15,8 +15,9 @@ struct HomeView: View {
     @State private var scrollOffset: CGFloat = 0
     @State private var selectedProfileId: String? = nil
     @State private var selectedSongForPreview: Song? = nil
-    @State private var selectedSongForDetail: Song? = nil
     @State private var selectedFeedItem: FeedItem? = nil
+    @State private var showSongReviews = false
+    @State private var startingSong: Song? = nil
     @StateObject private var followingMusicVM = FollowingMusicViewModel()
     
     // Selection for full review view
@@ -114,7 +115,8 @@ struct HomeView: View {
                 },
                 onViewDetails: {
                     selectedSongForPreview = nil
-                    selectedSongForDetail = song
+                    startingSong = song
+                    showSongReviews = true
                 },
                 onShare: {
                     selectedSongForPreview = nil
@@ -126,28 +128,15 @@ struct HomeView: View {
                 }
             )
         }
-        .sheet(item: $selectedSongForDetail) { song in
-            NavigationView {
-                MediaDetailView(
-                    mediaType: .song(song),
-                    isOwner: true,
-                    userFavorite: nil,
-                    onDelete: {
-                        Task {
-                            await ProfileViewModel.shared.removeFavoriteSong(song)
-                        }
-                        selectedSongForDetail = nil
-                    },
-                    onDone: {
-                        selectedSongForDetail = nil
-                    },
-                    onUpdate: {
-                        Task {
-                            await viewModel.loadAllData()
-                        }
+        .fullScreenCover(isPresented: $showSongReviews) {
+            if let song = startingSong {
+                SimpleReviewFeed.songReviews(
+                    startingWith: song,
+                    title: "Song Reviews",
+                    onReviewTapped: { review, profile in
+                        // Handle review tap if needed
                     }
                 )
-                .environmentObject(authViewModel)
             }
         }
         .sheet(item: $selectedFeedItem) { item in
@@ -156,22 +145,32 @@ struct HomeView: View {
         }
         // Full review detail view in Reels style
         .fullScreenCover(item: $selectedReviewItem) { item in
-            let activities = filteredFollowingActivity
-            // Find all review items and their indices
-            let reviewItems = activities.enumerated().compactMap { (idx, activity) -> (index: Int, review: UserFavorite, profile: Profile)? in
-                if case let .review(fav, prof) = activity { return (idx, fav, prof) }
-                return nil
+            Group {
+                if case .review(let review, _) = item {
+                    let startingItem: SimpleReviewFeed.StartingItem? = {
+                        switch review.itemType {
+                        case "song":
+                            if let song = review.toSong() { return .song(song) }
+                        case "album":
+                            if let album = review.toAlbum() { return .album(album) }
+                        case "artist":
+                            if let artistName = review.title { return .artist(artistName) }
+                        default: break
+                        }
+                        return nil
+                    }()
+                    SimpleReviewFeed(
+                        filter: .all,
+                        title: "Reviews",
+                        onReviewTapped: { _, _ in },
+                        onUserTapped: { profile in selectedProfileId = profile.id },
+                        startingItem: startingItem
+                    )
+                    .environmentObject(authViewModel)
+                } else {
+                    EmptyView()
+                }
             }
-            // Find the index of the tapped review
-            let initialIndex = reviewItems.firstIndex(where: { $0.index == activities.firstIndex(of: item) }) ?? 0
-            SimpleReviewFeed(
-                filter: .all, // or a custom filter if you want to restrict to just these reviews
-                title: "Reviews",
-                onReviewTapped: { _, _ in },
-                onUserTapped: { profile in selectedProfileId = profile.id },
-                initialIndex: initialIndex
-            )
-            .environmentObject(authViewModel)
         }
         // Sheet to show a user's recent 25 plays when their avatar is tapped
         .sheet(item: $followingMusicVM.selectedUser) { profile in
