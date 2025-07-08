@@ -83,29 +83,6 @@ struct HomeView: View {
         }
         .navigationViewStyle(StackNavigationViewStyle())
 
-        .sheet(item: $selectedSongForPreview) { song in
-            SongPreviewModal(
-                song: song,
-                isOwner: true,
-                isPresented: .constant(true),
-                onAddReview: {
-                    // Logic is inside the modal
-                },
-                onViewDetails: {
-                    selectedSongForPreview = nil
-                    startingSong = song
-                    showSongReviews = true
-                },
-                onShare: {
-                    selectedSongForPreview = nil
-                },
-                onAddToFavorites: {
-                    Task {
-                        await ProfileViewModel.shared.addFavoriteSong(song)
-                    }
-                }
-            )
-        }
         .fullScreenCover(isPresented: $showSongReviews) {
             if let song = startingSong {
                 SimpleReviewFeed.songReviews(
@@ -117,7 +94,6 @@ struct HomeView: View {
                 )
             }
         }
-
 
         .sheet(item: $selectedFeedItem) { item in
             PostDetailSheet(feedItem: item)
@@ -157,12 +133,6 @@ struct HomeView: View {
             RecentPlaysSheet(profile: profile, followingMusicVM: followingMusicVM)
                 .environmentObject(authViewModel)
         }
-<<<<<<< HEAD
-        // My activity include/exclude sheet
-        .sheet(isPresented: $showMyActivitySheet) {
-            MyActivitySheet(includeMyActivity: $includeMyActivity)
-        }
-        // Review modal for recently played songs
         .sheet(isPresented: $showReviewModal) {
             if let song = selectedSongForReview {
                 UnifiedReviewView.create(
@@ -177,8 +147,6 @@ struct HomeView: View {
                 )
             }
         }
-=======
->>>>>>> 086c85cd941781f54ed11cf91da8e21c03297367
     }
     
     private var headerSection: some View {

@@ -7,6 +7,17 @@ enum ShareType: String, CaseIterable, Codable {
     case recommendation = "recommendation" // "You should hear this"
     case favorite = "favorite"         // "This is amazing"
     
+    var icon: String {
+        switch self {
+        case .discovery: return "sparkles"
+        case .recommendation: return "hand.thumbsup.fill"
+        case .favorite: return "heart.fill"
+        case .routine: return "headphones"
+        }
+    }
+}
+
+extension ShareType {
     var displayName: String {
         switch self {
         case .routine: return "Routine"
@@ -15,7 +26,7 @@ enum ShareType: String, CaseIterable, Codable {
         case .favorite: return "Favorite"
         }
     }
-    
+
     var color: Color {
         switch self {
         case .routine: return .gray

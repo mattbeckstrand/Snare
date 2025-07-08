@@ -12,7 +12,7 @@ struct ContentView: View {
                     .tabItem { Label("Home", systemImage: "house") }
                 DiscoverView()
                     .tabItem { Label("Discover", systemImage: "magnifyingglass") }
-                ProfileView()
+                ProfileView(homeViewModel: HomeViewModel())
                     .tabItem { Label("Profile", systemImage: "person") }
             }
         }

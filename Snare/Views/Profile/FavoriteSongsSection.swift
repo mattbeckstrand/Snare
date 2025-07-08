@@ -7,9 +7,10 @@ struct FavoriteSongsSection: View {
     @Binding var refreshTrigger: Bool
     @Binding var showSongReviews: Bool
     @Binding var startingSong: Song?
+    var homeViewModel: HomeViewModel
     @State private var songRatings: [UUID: Int] = [:]
-    @State private var loadingTask: Task<Void, Never>?
-    @State private var songToDelete: Song?
+    @State private var loadingTask: Task<Void, Never>? = nil
+    @State private var songToDelete: Song? = nil
     @State private var showDeleteConfirmation = false
     @State private var showReviewModal = false
     @State private var songToReview: Song? = nil
@@ -146,50 +147,6 @@ struct FavoriteSongsSection: View {
             }
             searchResults
             favoritesGrid
-            
-            // Favorites grid (show all items)
-            if profileViewModel.favoriteSongs.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "music.note")
-                        .font(.system(size: 32))
-                        .foregroundColor(.gray.opacity(0.5))
-                    Text("No favorite songs yet")
-                        .font(.system(size: 16, weight: .medium, design: .rounded))
-                        .foregroundColor(.gray)
-                    Text("Add songs you love to see them here")
-                        .font(.system(size: 14, design: .rounded))
-                        .foregroundColor(.gray.opacity(0.7))
-                        .multilineTextAlignment(.center)
-                }
-                .padding(.horizontal, 24)
-                .padding(.vertical, 32)
-            } else {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 1), count: 3), spacing: 1) {
-                    ForEach(profileViewModel.favoriteSongs, id: \.id) { song in
-                        CompactFavoriteSongCard(
-                            song: song,
-                            rating: Binding(
-                                get: { songRatings[song.id] ?? 0 },
-                                set: { newRating in
-                                    songRatings[song.id] = newRating
-                                    Task {
-                                        try? await UnifiedReviewService.shared.updateReview(for: song, review: nil, rating: newRating)
-                                    }
-                                }
-                            ),
-                            profileViewModel: profileViewModel,
-                            onTap: { 
-                                startingSong = song
-                                showSongReviews = true
-                            },
-                            onDelete: {
-                                songToDelete = song
-                                showDeleteConfirmation = true
-                            }
-                        )
-                    }
-                }
-            }
         }
         .onAppear(perform: loadSongRatings)
         .onChange(of: profileViewModel.favoriteSongs) { _ in loadSongRatings() }
@@ -219,7 +176,7 @@ struct FavoriteSongsSection: View {
                         Task {
                             await profileViewModel.fetchFavorites()
                             await loadSongRatings()
-                            await HomeViewModel.shared.refresh()
+                            await homeViewModel.refresh()
                         }
                     }
                 )
