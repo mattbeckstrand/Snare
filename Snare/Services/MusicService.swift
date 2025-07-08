@@ -105,12 +105,9 @@ class MusicService {
 
     /// Upserts a song using the correct unique identifier and improved duplicate detection
     func storeSong(_ song: Song) async throws {
-        print("🔍 [MusicService] Storing song: \(song.title) by \(song.artist)")
-        print("🔍 [MusicService] Song ISRC: \(song.isrc ?? "nil")")
         
         // First priority: Check if we already have this song by ISRC
         if let isrc = song.isrc, !isrc.isEmpty {
-            print("🔍 [MusicService] Checking for existing song with ISRC: \(isrc)")
             let existing: [Song] = try await client.database
                 .from("songs")
                 .select()
@@ -119,12 +116,9 @@ class MusicService {
                 .execute()
                 .value
             if !existing.isEmpty {
-                print("🔄 [MusicService] Song already exists with ISRC: \(isrc)")
                 return
             }
-            print("🔍 [MusicService] No existing song found with ISRC: \(isrc)")
         } else {
-            print("🔍 [MusicService] No ISRC provided for song")
         }
         
         // Second priority: Check by platform ID
@@ -137,7 +131,6 @@ class MusicService {
                 .execute()
                 .value
             if !existing.isEmpty {
-                print("🔄 [MusicService] Song already exists with Apple Music ID: \(appleMusicId)")
                 return
             }
         }
@@ -151,7 +144,6 @@ class MusicService {
                 .execute()
                 .value
             if !existing.isEmpty {
-                print("🔄 [MusicService] Song already exists with Spotify ID: \(spotifyId)")
                 return
             }
         }
@@ -159,7 +151,6 @@ class MusicService {
         // Final fallback: Check for existing songs with same title and artist to prevent duplicates
         let existingSongs = try await findExistingSongs(title: song.title, artist: song.artist)
         if let existingSong = existingSongs.first {
-            print("🔄 [MusicService] Found existing song with same title/artist: \(existingSong.title) by \(existingSong.artist)")
             
             // Update the existing song with new platform ID or ISRC if it doesn't have one
             var needsUpdate = false
@@ -168,7 +159,6 @@ class MusicService {
             if let isrc = song.isrc, existingSong.isrc == nil {
                 updateData["isrc"] = isrc
                 needsUpdate = true
-                print("🔍 [MusicService] Will update existing song with ISRC: \(isrc)")
             }
             
             if song.appleMusicId != nil && existingSong.appleMusicId == nil {
@@ -187,7 +177,6 @@ class MusicService {
                     .update(updateData)
                     .eq("id", value: existingSong.id.uuidString)
                     .execute()
-                print("✅ [MusicService] Updated existing song with new platform ID or ISRC")
             }
             return
         }
@@ -210,14 +199,12 @@ class MusicService {
             isrc: song.isrc
         )
         
-        print("🔍 [MusicService] Creating new song with ISRC: \(song.isrc ?? "nil")")
         
         try await client.database
             .from("songs")
             .insert(songMeta)
             .execute()
         
-        print("✅ [MusicService] Created new song: \(song.title) by \(song.artist)")
     }
     
     /// Find existing songs by exact title/artist match (case-insensitive)

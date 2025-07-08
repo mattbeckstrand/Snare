@@ -184,12 +184,6 @@ struct PriorityFeedCard: View {
     }
     
     private var bodyView: some View {
-        if let userFavorite = userFavorite {
-            print("[PriorityFeedCard] Rendering card for itemType: \(userFavorite.itemType)")
-            if userFavorite.itemType == "artist" {
-                print("[PriorityFeedCard] Artist review itemMetadata: \(userFavorite.itemMetadata ?? "nil")")
-            }
-        }
         return HStack(alignment: .top, spacing: 16) {
             // Artwork
             if let userFavorite = userFavorite {
@@ -606,10 +600,6 @@ struct FeedCardContent: View {
         self.albumArtUrl = artUrl
         self.appleMusicId = appleMusicIdFromMeta
         self.spotifyId = spotifyIdFromMeta
-        
-        // 🎯 FEEDCARDCONTENT REVIEW LOGGING
-        print("🎯 [FEEDCARDCONTENT REVIEW] albumArtUrl: '\(artUrl.isEmpty ? "EMPTY" : String(artUrl.prefix(80)))'")
-        print("🎯 [FEEDCARDCONTENT REVIEW] Apple Music ID: '\(appleMusicIdFromMeta ?? "nil")', Spotify ID: '\(spotifyIdFromMeta ?? "nil")'")
     }
 
     var body: some View {

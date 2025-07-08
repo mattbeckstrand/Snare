@@ -28,7 +28,6 @@ struct PopularThisWeekSection: View {
                 
                 Button("See All") {
                     // TODO: Navigate to full list
-                    print("See All Most Listened tapped")
                 }
                 .font(.system(size: 14, weight: .medium))
                 .foregroundColor(.blue)
@@ -62,7 +61,6 @@ struct PopularThisWeekSection: View {
                 
                 Button("See All") {
                     // TODO: Navigate to full list
-                    print("See All Most Reviews tapped")
                 }
                 .font(.system(size: 14, weight: .medium))
                 .foregroundColor(.blue)
@@ -96,7 +94,6 @@ struct PopularThisWeekSection: View {
                 
                 Button("See All") {
                     // TODO: Navigate to full list
-                    print("See All Review Spotlights tapped")
                 }
                 .font(.system(size: 14, weight: .medium))
                 .foregroundColor(.blue)

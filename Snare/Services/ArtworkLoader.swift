@@ -12,14 +12,12 @@ class ArtworkLoader: ObservableObject {
         // Reset state
         isLoading = false
         
-        #if DEBUG
-        print("🎨 [ArtworkLoader] Loading artwork for: \(song.title) – existingURL='\(song.albumArtUrl.prefix(80))'")
-        #endif
-        
         // Priority 1: Check cache first
-        if let cached = ImageCacheService.shared.getImage(from: song.albumArtUrl) {
-            self.image = cached
-            return
+        if !song.albumArtUrl.isEmpty {
+            if let cached = ImageCacheService.shared.getImage(from: song.albumArtUrl) {
+                self.image = cached
+                return
+            }
         }
         
         // Priority 2: Try to load from valid HTTP URL (skip user-specific URLs)

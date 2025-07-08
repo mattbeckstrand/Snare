@@ -73,7 +73,6 @@ class ProfileViewModel: ObservableObject {
         self.profileService = ProfileService.shared
         self.musicService = MusicService.shared
         self.cacheService = CacheService.shared
-        print("🎯 ProfileViewModel.shared initialized")
         $songSearchText
             .debounce(for: .milliseconds(350), scheduler: RunLoop.main)
             .removeDuplicates()
@@ -110,7 +109,6 @@ class ProfileViewModel: ObservableObject {
             
             // Preload the avatar image if available
             if let avatarUrl = profile.avatarURL, !avatarUrl.isEmpty {
-                print("🚀 Preloading avatar for user: \(profile.displayName ?? "Unknown")")
                 ImageCacheService.shared.preloadImage(urlString: avatarUrl)
             }
         } catch {
@@ -190,11 +188,9 @@ class ProfileViewModel: ObservableObject {
     }
     
     func fetchData() async {
-        print("🔄 ProfileViewModel.fetchData() called - hasLoadedProfile: \(hasLoadedProfile)")
         
         // Only fetch if we haven't loaded profile data yet
         guard !hasLoadedProfile else {
-            print("✅ Profile data already loaded, skipping fetch")
             return
         }
         
@@ -215,7 +211,6 @@ class ProfileViewModel: ObservableObject {
     }
     
     func fetchFavorites() async {
-        print("🔄 ProfileViewModel.fetchFavorites() called - hasLoadedFavorites: \(hasLoadedFavorites)")
         
         if let cachedFavorites: [Song] = cacheService.load(type: [Song].self, for: favoritesCacheKey) {
             self.favoriteSongs = cachedFavorites
@@ -223,7 +218,6 @@ class ProfileViewModel: ObservableObject {
         
         // Only fetch if we haven't loaded favorites yet
         guard !hasLoadedFavorites else {
-            print("✅ Favorites already loaded, skipping fetch")
             return
         }
         
@@ -249,7 +243,6 @@ class ProfileViewModel: ObservableObject {
                 self.favoriteAlbums = albums
                 self.favoriteArtists = artists
                 self.hasLoadedFavorites = true
-                print("✅ Loaded \(songs.count) songs, \(albums.count) albums, \(artists.count) artists")
             }
         } catch {
             await MainActor.run {
@@ -266,19 +259,15 @@ class ProfileViewModel: ObservableObject {
         }
         
         do {
-            print("[DEBUG] ProfileViewModel: Fetching listening history for user: \(userId)")
             // Use much higher limit and proper service
             listeningHistory = try await supabaseService.fetchListeningHistory(userId: Foundation.UUID(uuidString: userId) ?? Foundation.UUID(), limit: 500)
-            print("[DEBUG] ProfileViewModel: Fetched \(listeningHistory.count) listening history entries")
             
             // Create display items with play counts
             listeningHistoryDisplay = createDisplayItemsWithPlayCounts(listeningHistory)
-            print("[DEBUG] ProfileViewModel: Created \(listeningHistoryDisplay.count) unique songs with play counts")
             
             // Create enhanced display items
             updateDisplayItems()
         } catch {
-            print("Error fetching listening history: \(error.localizedDescription)")
             self.error = error
             // Don't clear the array on error - keep showing existing data if any
         }
@@ -331,7 +320,6 @@ class ProfileViewModel: ObservableObject {
         albumDisplayItems = createAlbumDisplayItems(from: filteredHistory)
         artistDisplayItems = createArtistDisplayItems(from: filteredHistory)
         
-        print("[DEBUG] ProfileViewModel: Updated display items - Songs: \(songDisplayItems.count), Albums: \(albumDisplayItems.count), Artists: \(artistDisplayItems.count)")
     }
     
     private func filterHistoryByTimePeriod(_ history: [ListeningHistory], period: TimePeriod) -> [ListeningHistory] {
@@ -502,7 +490,6 @@ class ProfileViewModel: ObservableObject {
     }
     
     func fetchFollowerInfo() async {
-        print("🔄 ProfileViewModel.fetchFollowerInfo() called - hasLoadedFollowerInfo: \(hasLoadedFollowerInfo)")
         
         if let cachedFollowers: [Profile] = cacheService.load(type: [Profile].self, for: followerInfoCacheKey) {
             self.followers = cachedFollowers
@@ -510,7 +497,6 @@ class ProfileViewModel: ObservableObject {
 
         // Only fetch if we haven't loaded follower info yet
         guard !hasLoadedFollowerInfo else {
-            print("✅ Follower info already loaded, skipping fetch")
             return
         }
         
@@ -537,7 +523,6 @@ class ProfileViewModel: ObservableObject {
                 self.followerCount = fetchedFollowers.count
                 self.followingCount = fetchedFollowing.count
                 self.hasLoadedFollowerInfo = true
-                print("✅ Loaded \(fetchedFollowers.count) followers, \(fetchedFollowing.count) following")
             }
         } catch {
             await MainActor.run {
@@ -558,7 +543,6 @@ class ProfileViewModel: ObservableObject {
             }
         } catch {
             self.error = error
-            print("Error adding favorite song: \(error)")
         }
     }
     
@@ -616,7 +600,6 @@ class ProfileViewModel: ObservableObject {
             // Revert optimistic update on failure
             favoriteSongs = originalSongs
             self.error = error
-            print("Error removing favorite song: \(error)")
         }
     }
     
@@ -635,7 +618,6 @@ class ProfileViewModel: ObservableObject {
             // Revert optimistic update on failure
             favoriteAlbums = originalAlbums
             self.error = error
-            print("Error removing favorite album: \(error)")
         }
     }
     
@@ -654,7 +636,6 @@ class ProfileViewModel: ObservableObject {
             // Revert optimistic update on failure
             favoriteArtists = originalArtists
             self.error = error
-            print("Error removing favorite artist: \(error)")
         }
     }
     
@@ -848,28 +829,24 @@ class ProfileViewModel: ObservableObject {
     
     // Force refresh methods for when you actually want to reload
     func forceRefreshProfile() async {
-        print("🔄 Force refreshing profile data")
         cacheService.remove(for: profileCacheKey)
         hasLoadedProfile = false
         await fetchData()
     }
     
     func forceRefreshFavorites() async {
-        print("🔄 Force refreshing favorites")
         cacheService.remove(for: favoritesCacheKey)
         hasLoadedFavorites = false
         await fetchFavorites()
     }
     
     func forceRefreshFollowerInfo() async {
-        print("🔄 Force refreshing follower info")
         cacheService.remove(for: followerInfoCacheKey)
         hasLoadedFollowerInfo = false
         await fetchFollowerInfo()
     }
     
     func forceRefreshAll() async {
-        print("🔄 Force refreshing all data")
         cacheService.remove(for: profileCacheKey)
         cacheService.remove(for: favoritesCacheKey)
         cacheService.remove(for: followerInfoCacheKey)
@@ -882,7 +859,6 @@ class ProfileViewModel: ObservableObject {
     
     // Debug function to clear all cache if something goes wrong
     func clearAllCache() {
-        print("🗑️ Clearing all cache")
         cacheService.clearAll()
         hasLoadedProfile = false
         hasLoadedFavorites = false

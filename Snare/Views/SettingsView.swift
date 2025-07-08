@@ -178,7 +178,6 @@ struct SettingsView: View {
             Button("Cancel", role: .cancel) { }
             Button("Delete", role: .destructive) {
                 // TODO: Implement account deletion
-                print("Delete account requested")
             }
         } message: {
             Text("This action cannot be undone. All your data will be permanently deleted.")

@@ -59,10 +59,6 @@ class ArtistArtworkLoader: ObservableObject {
         // Reset state
         isLoading = false
         
-        #if DEBUG
-        print("🎨 [ArtistArtworkLoader] Loading artwork for: \(artistName) – providedURL='\(artworkUrl ?? "nil")'")
-        #endif
-        
         // Priority 1: Check cache first (for both provided URL and artist name)
         if let artworkUrl = artworkUrl, !artworkUrl.isEmpty {
             if let cached = ImageCacheService.shared.getImage(from: artworkUrl) {

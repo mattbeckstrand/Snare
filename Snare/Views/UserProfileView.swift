@@ -271,7 +271,6 @@ struct UserProfileView: View {
             }
             
             guard let currentUserIDString = authViewModel.user?.id else { 
-                print("[UserProfileView] Warning: authViewModel.user?.id is still nil after attempts")
                 return 
             }
             

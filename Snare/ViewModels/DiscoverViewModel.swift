@@ -49,7 +49,6 @@ class DiscoverViewModel: ObservableObject {
     }
     
     private init() {
-        print("🎯 DiscoverViewModel.shared initialized")
     }
     
     func loadInitialDataIfNeeded() async {
@@ -77,7 +76,6 @@ class DiscoverViewModel: ObservableObject {
         // Prevent multiple simultaneous refreshes
         guard !isLoading else { return }
         
-        print("🔄 [DiscoverViewModel] Pull-to-refresh triggered – refreshing content…")
         isLoading = true
         error = nil
         
@@ -91,7 +89,6 @@ class DiscoverViewModel: ObservableObject {
         
         isLoading = false
         
-        print("✅ [DiscoverViewModel] Refresh complete")
     }
     
 
@@ -121,7 +118,6 @@ class DiscoverViewModel: ObservableObject {
             self.popularSongs = popularSongsData
             self.popularAlbums = popularAlbumsData
         } catch {
-            print("Failed to fetch popular content: \(error)")
             // On error, keep existing data rather than clearing it
         }
     }
@@ -171,19 +167,14 @@ class DiscoverViewModel: ObservableObject {
                 self.mostReviewedToday = reviewedSongsDaily
                 self.mostLikedReviewToday = likedReview
 
-                print("🔢 [DiscoverVM] Most Listened order after assignment:")
                 for (index, item) in self.mostListenedToday.enumerated() {
-                    print("   \(index + 1). \(item.song.title)")
                 }
             }
             
-            print("✅ [DiscoverViewModel] Fetched daily popular content - Listened: \(listenedSongsDaily.count), Reviewed: \(reviewedSongsDaily.count), Liked Review: \(likedReview != nil)")
             
         } catch {
-            print("⚠️ [DiscoverViewModel] Failed to fetch daily popular content: \(error)")
             // Handle cancellation specifically
             if let urlError = error as? URLError, urlError.code == .cancelled {
-                print("Daily popular request was cancelled, keeping existing data")
             }
             // On error, keep existing data rather than clearing it
         }
@@ -251,10 +242,8 @@ class DiscoverViewModel: ObservableObject {
                 self.recentlyPlayed = uniqueSongs
             }
         } catch {
-            print("Failed to fetch recently played: \(error)")
             // Don't clear data on cancellation errors, keep existing data
             if let urlError = error as? URLError, urlError.code == .cancelled {
-                print("Request was cancelled, keeping existing data")
             } else {
                 recentlyPlayed = []
             }
@@ -266,10 +255,8 @@ class DiscoverViewModel: ObservableObject {
         do {
             followingActivity = try await supabaseService.fetchFollowingListeningActivity()
         } catch {
-            print("Failed to fetch following activity: \(error)")
             // Don't clear data on cancellation errors, keep existing data
             if let urlError = error as? URLError, urlError.code == .cancelled {
-                print("Following activity request was cancelled, keeping existing data")
             } else {
                 followingActivity = []
             }
@@ -325,15 +312,12 @@ class DiscoverViewModel: ObservableObject {
     }
     
     private func searchUsers(query: String) async {
-        print("[DiscoverViewModel] Searching for users with query: '\(query)'")
         do {
             let users = try await relationshipService.searchUsers(query: query)
             await MainActor.run {
-                print("[DiscoverViewModel] Found \(users.count) users.")
                 self.userSearchResults = users
             }
         } catch {
-            print("[DiscoverViewModel] Error searching for users: \(error.localizedDescription)")
             await MainActor.run {
                 self.error = "Search failed: \(error.localizedDescription)"
             }

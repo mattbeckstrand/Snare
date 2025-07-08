@@ -36,7 +36,6 @@ final class AlbumArtworkService {
                 return art100.replacingOccurrences(of: "100x100bb.jpg", with: "300x300bb.jpg")
             }
         } catch {
-            print("AlbumArtworkService iTunes fallback failed: \(error)")
         }
         return nil
     }

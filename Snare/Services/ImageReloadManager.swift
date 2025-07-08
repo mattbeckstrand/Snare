@@ -16,6 +16,5 @@ final class ImageReloadManager: ObservableObject {
     func bump() {
         version += 1
         ImageCacheService.shared.clearCache()
-        print("🔄 ImageReloadManager bump → version \(version)")
     }
 } 

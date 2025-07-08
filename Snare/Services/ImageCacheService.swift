@@ -19,7 +19,6 @@ class ImageCacheService: ObservableObject {
         // Make cache more persistent
         cache.evictsObjectsWithDiscardedContent = false
         
-        print("🏁 ImageCacheService initialized with limits: \(cache.countLimit) items, \(cache.totalCostLimit / 1024 / 1024)MB")
     }
     
     func getImage(from urlString: String) -> UIImage? {
@@ -30,7 +29,6 @@ class ImageCacheService: ObservableObject {
     func cacheImage(_ image: UIImage, for urlString: String) {
         let cost = image.jpegData(compressionQuality: 1.0)?.count ?? 0
         cache.setObject(image, forKey: urlString as NSString, cost: cost)
-        print("💾 Manually cached image: \(String(urlString.suffix(30))) (cost: \(cost / 1024)KB)")
     }
     
     func isLoading(urlString: String) -> Bool {
@@ -38,7 +36,6 @@ class ImageCacheService: ObservableObject {
     }
     
     func loadImage(from urlString: String) async throws -> UIImage {
-        print("📦 Loading image: \(String(urlString.suffix(30)))")
         
         // Check if already cached
         if let cachedImage = cache.object(forKey: urlString as NSString) {
@@ -47,7 +44,6 @@ class ImageCacheService: ObservableObject {
         
         // Check if already loading - return the existing task
         if let existingTask = loadingTasks[urlString] {
-            print("⏳ Already loading, waiting for existing task: \(String(urlString.suffix(30)))")
             return try await existingTask.value
         }
         
@@ -58,39 +54,31 @@ class ImageCacheService: ObservableObject {
                 let base64String = String(urlString.dropFirst("data:image/svg+xml;base64,".count))
                 guard let svgData = Data(base64Encoded: base64String),
                       let svgString = String(data: svgData, encoding: .utf8) else {
-                    print("❌ Invalid SVG data URL")
                     throw URLError(.badURL)
                 }
                 
                 // Convert SVG to UIImage
                 if let image = createImageFromSVG(svgString) {
-                    print("✅ Created image from SVG data URL")
                     return image
                 } else {
-                    print("❌ Failed to create image from SVG")
                     throw URLError(.badServerResponse)
                 }
             }
             
             guard let url = URL(string: urlString) else {
-                print("❌ Invalid URL: \(urlString)")
                 throw URLError(.badURL)
             }
             
-            print("🌐 Downloading image: \(String(urlString.suffix(30)))")
             let (data, response) = try await URLSession.shared.data(from: url)
             
             // Check HTTP response status
             if let httpResponse = response as? HTTPURLResponse {
-                print("📡 HTTP Response: \(httpResponse.statusCode) for \(String(urlString.suffix(30)))")
                 if httpResponse.statusCode != 200 {
-                    print("❌ HTTP Error \(httpResponse.statusCode) for: \(String(urlString.suffix(30)))")
                     throw URLError(.badServerResponse)
                 }
             }
             
             guard let image = UIImage(data: data) else {
-                print("❌ Invalid image data for: \(String(urlString.suffix(30))) (data size: \(data.count) bytes)")
                 throw URLError(.badServerResponse)
             }
             
@@ -100,8 +88,6 @@ class ImageCacheService: ObservableObject {
             // Cache the image
             await MainActor.run {
                 self.cache.setObject(image, forKey: urlString as NSString, cost: cost)
-                print("💾 Cached image: \(String(urlString.suffix(30))) (cost: \(cost / 1024)KB)")
-                print("📊 Cache now has ~\(self.getApproximateItemCount()) items")
             }
             
             return image
@@ -116,9 +102,7 @@ class ImageCacheService: ObservableObject {
             return image
         } catch {
             loadingTasks.removeValue(forKey: urlString)
-            print("❌ Failed to load image: \(String(urlString.suffix(30))) - \(error.localizedDescription)")
             if let urlError = error as? URLError {
-                print("   URLError code: \(urlError.code.rawValue)")
             }
             throw error
         }
@@ -129,7 +113,6 @@ class ImageCacheService: ObservableObject {
         // Cancel any ongoing tasks
         loadingTasks.values.forEach { $0.cancel() }
         loadingTasks.removeAll()
-        print("🗑️ Cache cleared")
     }
     
     func getCacheStats() -> (limit: Int, totalCostLimit: Int) {
@@ -147,16 +130,13 @@ class ImageCacheService: ObservableObject {
         guard !urlString.isEmpty else { return }
         
         if getImage(from: urlString) != nil {
-            print("⚡ Image already cached: \(String(urlString.suffix(30)))")
             return
         }
         
         Task {
             do {
                 _ = try await loadImage(from: urlString)
-                print("⚡ Preloaded image: \(String(urlString.suffix(30)))")
             } catch {
-                print("⚡ Failed to preload image: \(String(urlString.suffix(30)))")
             }
         }
     }
@@ -247,7 +227,6 @@ extension UIColor {
 // Cache delegate to monitor evictions
 private class CacheDelegate: NSObject, NSCacheDelegate {
     func cache(_ cache: NSCache<AnyObject, AnyObject>, willEvictObject obj: AnyObject) {
-        print("⚠️ Cache evicting object due to memory pressure")
     }
 }
 
@@ -357,7 +336,6 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
                 if let cachedImage = ImageCacheService.shared.getImage(from: urlString) {
                     self.image = cachedImage
                 } else {
-                    print("Failed to load image from \(urlString): \(error)")
                 }
             }
         }

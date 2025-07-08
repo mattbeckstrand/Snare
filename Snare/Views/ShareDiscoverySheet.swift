@@ -140,20 +140,17 @@ struct ShareDiscoverySheet: View {
         isSharing = true
         Task {
             do {
-                print("🔥 [ShareDiscovery] Starting share: \(selectedShareType.rawValue)")
                 try await SupabaseService.shared.promoteToShare(
                     song: song,
                     shareType: selectedShareType,
-                    message: shareMessage.isEmpty ? nil : shareMessage
+                    shareMessage: shareMessage.isEmpty ? nil : shareMessage
                 )
-                print("✅ [ShareDiscovery] Share successful!")
                 
                 await MainActor.run {
                     dismiss()
                     onShare?()
                 }
             } catch {
-                print("❌ [ShareDiscovery] Failed: \(error)")
                 await MainActor.run {
                     isSharing = false
                     // TODO: Show error alert

@@ -58,7 +58,6 @@ actor ArtistArtworkService {
                 return imageUrl
             }
         } catch {
-            print("❌ Spotify artwork lookup failed for \(artist): \(error.localizedDescription)")
         }
         return nil
     }

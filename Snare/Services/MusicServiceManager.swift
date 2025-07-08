@@ -43,7 +43,6 @@ class MusicServiceManager: ObservableObject {
                             return try await self.appleMusicService.searchSongs(query: query, limit: 25)
                         }
                     } catch {
-                        print("⚠️ [MusicServiceManager] \(platform.rawValue) search failed: \(error.localizedDescription)")
                         return []
                     }
                 }
@@ -73,7 +72,6 @@ class MusicServiceManager: ObservableObject {
                 return dbSongs
             }
         } catch {
-            print("⚠️ [MusicServiceManager] Database fetch failed, trying platforms directly")
         }
         
         // Fallback to platform APIs
@@ -85,7 +83,6 @@ class MusicServiceManager: ObservableObject {
                     do {
                         return try await self.spotifyService.getRecentlyPlayed(limit: limit/2)
                     } catch {
-                        print("⚠️ [MusicServiceManager] Spotify recent failed: \(error.localizedDescription)")
                         return []
                     }
                 }
@@ -96,7 +93,6 @@ class MusicServiceManager: ObservableObject {
                     do {
                         return try await self.appleMusicService.getRecentlyPlayed(limit: limit/2)
                     } catch {
-                        print("⚠️ [MusicServiceManager] Apple Music recent failed: \(error.localizedDescription)")
                         return []
                     }
                 }
