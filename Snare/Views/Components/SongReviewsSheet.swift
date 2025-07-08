@@ -43,7 +43,7 @@ struct SongReviewsSheet: View {
     private func loadReviews() {
         Task {
             do {
-                let fetched = try await ReviewService.shared.fetchReviewsForSong(song, limit: 50)
+                let fetched = try await UnifiedReviewService.shared.fetchReviewsForSong(song, limit: 50)
                 await MainActor.run {
                     self.reviews = fetched
                     self.isLoading = false
