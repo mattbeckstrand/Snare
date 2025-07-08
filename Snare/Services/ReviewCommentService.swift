@@ -2,7 +2,7 @@ import Foundation
 import Supabase
 
 @MainActor
-class ReviewCommentService {
+class ReviewCommentService: ObservableObject {
     static let shared = ReviewCommentService()
     
     private let client: SupabaseClient

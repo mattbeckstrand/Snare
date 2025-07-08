@@ -1,4 +1,5 @@
-import SwiftUI// If needed, or just ensure it's available
+import SwiftUI
+import UIKit
 
 // MARK: - Vertical Scroll Review Feed
 struct SimpleReviewFeed: View {
@@ -43,6 +44,8 @@ struct SimpleReviewFeed: View {
     @State private var isInitialLoad = true
     @State private var dataLoaded = false
     @State private var shouldScrollToTarget = false
+    @GestureState private var dragOffset: CGSize = .zero
+    @State private var didTriggerHorizontalDismiss = false
     
     private let pageSize = 20
     
@@ -84,46 +87,30 @@ struct SimpleReviewFeed: View {
             } else {
                 pagedVerticalFeed
             }
-            
-            // Enhanced back button
-            backButton
+            // Removed custom back button for swipe-to-dismiss UX
         }
+        .gesture(
+            DragGesture()
+                .updating($dragOffset) { value, state, _ in
+                    state = value.translation
+                }
+                .onEnded { value in
+                    guard !didTriggerHorizontalDismiss else { return }
+                    let horizontal = value.translation.width
+                    let vertical = value.translation.height
+                    if abs(horizontal) > 80 && abs(horizontal) > abs(vertical) {
+                        didTriggerHorizontalDismiss = true
+                        presentationMode.wrappedValue.dismiss()
+                    }
+                }
+        )
         .onAppear {
             if isInitialLoad {
                 loadReviews()
                 isInitialLoad = false
             }
+            didTriggerHorizontalDismiss = false
         }
-    }
-    
-    // MARK: - Enhanced Back Button
-    private var backButton: some View {
-        Button(action: {
-            presentationMode.wrappedValue.dismiss()
-        }) {
-            HStack(spacing: 8) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(.primary)
-                
-                if let title = title {
-                    Text(title)
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundColor(.primary)
-                        .lineLimit(1)
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .background(
-                RoundedRectangle(cornerRadius: 20)
-                    .fill(.ultraThinMaterial)
-                    .shadow(color: .black.opacity(0.08), radius: 8, x: 0, y: 4)
-            )
-        }
-        .padding(.top, max(UIApplication.shared.windows.first?.safeAreaInsets.top ?? 0, 16) + 8)
-        .padding(.leading, 20)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
     
     // MARK: - Enhanced Loading View
@@ -448,45 +435,115 @@ struct VerticalReviewCard: View {
     // Modal editing state
     @State private var isEditing = false
     
+    // Social interaction state
+    @State private var isLiked = false
+    @State private var likeCount = 0
+    @State private var commentCount = 0
+    @State private var isLoadingLike = false
+    @State private var showComments = false
+    @State private var showShareSheet = false
+    
+    @StateObject private var supabaseService = SupabaseService.shared
+    @StateObject private var reviewCommentService = ReviewCommentService.shared
+    
     var body: some View {
         GeometryReader { geometry in
-            VStack(spacing: 0) {
-                // Header with user info and timestamp
-                headerSection
-                    .padding(.horizontal, 24)
-                    .padding(.top, 60)
-                    .padding(.bottom, 20)
-                
-                // Main content area
-                VStack(spacing: 24) {
-                    // Album artwork section
-                    albumArtworkSection
+            ZStack {
+                // Main content
+                VStack(spacing: 0) {
+                    // Header with user info and timestamp
+                    headerSection
                         .padding(.horizontal, 24)
-                    
-                    // Title and artist section
-                    titleArtistSection
-                        .padding(.horizontal, 24)
-                    
-                    // Rating section
-                    if let rating = review.rating, rating > 0 {
-                        displayRatingStars(rating: rating)
+                        .padding(.top, 90) // Increased top padding for more space
+                        .padding(.bottom, 20)
+                    // Main content area
+                    VStack(spacing: 24) {
+                        // Album artwork section
+                        albumArtworkSection
                             .padding(.horizontal, 24)
+                        // Centered title, artist, and rating
+                        VStack(spacing: 12) {
+                            titleArtistSection
+                                .frame(maxWidth: .infinity)
+                                .multilineTextAlignment(.center)
+                            if let rating = review.rating, rating > 0 {
+                                displayRatingStars(rating: rating)
+                                    .frame(maxWidth: .infinity)
+                            }
+                        }
+                        .padding(.horizontal, 24)
+                        // Show full review text (no truncation)
+                        reviewTextDisplayFull
+                        Spacer()
+                        // Action buttons at bottom right
+                        HStack {
+                            Spacer()
+                            VStack(spacing: 16) {
+                                // Heart/Like button
+                                VStack(spacing: 4) {
+                                    Button(action: toggleLike) {
+                                        if isLoadingLike {
+                                            ProgressView()
+                                                .scaleEffect(0.8)
+                                        } else {
+                                            Image(systemName: isLiked ? "heart.fill" : "heart")
+                                                .font(.system(size: 20, weight: .medium))
+                                                .foregroundColor(isLiked ? .red : .primary)
+                                                .scaleEffect(isLiked ? 1.2 : 1.0)
+                                                .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isLiked)
+                                                .shadow(color: .black.opacity(0.1), radius: 2, x: 0, y: 1)
+                                        }
+                                    }
+                                    .buttonStyle(PlainButtonStyle())
+                                    .disabled(isLoadingLike)
+                                    if likeCount > 0 {
+                                        Text("\(likeCount)")
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundColor(.primary)
+                                    }
+                                }
+                                // Comment button
+                                VStack(spacing: 4) {
+                                    Button(action: { showComments = true }) {
+                                        Image(systemName: "message")
+                                            .font(.system(size: 20, weight: .medium))
+                                            .foregroundColor(.primary)
+                                            .shadow(color: .black.opacity(0.1), radius: 2, x: 0, y: 1)
+                                    }
+                                    .buttonStyle(PlainButtonStyle())
+                                    if commentCount > 0 {
+                                        Text("\(commentCount)")
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundColor(.primary)
+                                    }
+                                }
+                                // Share/Send button
+                                VStack(spacing: 4) {
+                                    Button(action: { showShareSheet = true }) {
+                                        Image(systemName: "paperplane")
+                                            .font(.system(size: 20, weight: .medium))
+                                            .foregroundColor(.primary)
+                                            .shadow(color: .black.opacity(0.1), radius: 2, x: 0, y: 1)
+                                    }
+                                    .buttonStyle(PlainButtonStyle())
+                                }
+                            }
+                            .padding(.trailing, 24)
+                            .padding(.bottom, 20)
+                        }
+                        Spacer()
                     }
-                    
-                    // Always show review text (or placeholder)
-                    reviewTextDisplay
-                    
                     Spacer()
+                        .frame(height: 40)
                 }
-                
-                // Bottom spacing
-                Spacer()
-                    .frame(height: 40)
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
             .background(Color.white)
             .onTapGesture {
                 onCardTapped()
+            }
+            .onAppear {
+                loadSocialData()
             }
             .sheet(isPresented: $isEditing) {
                 ReviewEditSheet(
@@ -496,6 +553,19 @@ struct VerticalReviewCard: View {
                         isEditing = false
                         onReviewUpdated?()
                     }
+                )
+            }
+            .sheet(isPresented: $showComments) {
+                ReviewCommentsSheet(
+                    review: review,
+                    commentCount: $commentCount,
+                    onDismiss: { showComments = false }
+                )
+            }
+            .sheet(isPresented: $showShareSheet) {
+                ReviewShareSheet(
+                    review: review,
+                    onDismiss: { showShareSheet = false }
                 )
             }
         }
@@ -710,6 +780,41 @@ struct VerticalReviewCard: View {
                         .padding(.top, 4)
                 }
             }
+            
+            Spacer()
+            
+            // Edit button - restored to old style
+            if isCurrentUser {
+                Button(action: { isEditing = true }) {
+                    Image(systemName: "pencil.circle")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundColor(.blue)
+                }
+                .padding(.top, 4)
+                .accessibilityLabel("Edit Review")
+            }
+        }
+        .padding(.horizontal, 24)
+    }
+    
+    // Show full review text (no truncation)
+    private var reviewTextDisplayFull: some View {
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 8) {
+                if let text = review.review, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Text(text)
+                        .font(.system(size: 16, weight: .regular))
+                        .foregroundColor(.primary)
+                        .padding(.top, 4)
+                        .fixedSize(horizontal: false, vertical: true) // Allow full text
+                } else {
+                    Text("No review text yet.")
+                        .font(.system(size: 16, weight: .regular))
+                        .foregroundColor(.secondary)
+                        .italic()
+                        .padding(.top, 4)
+                }
+            }
             Spacer()
             if isCurrentUser {
                 Button(action: { isEditing = true }) {
@@ -814,6 +919,84 @@ struct VerticalReviewCard: View {
             return Color.orange
         default:
             return Color.gray
+        }
+    }
+    
+    // MARK: - Social Interaction Methods
+    private func loadSocialData() {
+        Task {
+            await loadLikeStatus()
+            await loadLikeCount()
+            await loadCommentCount()
+        }
+    }
+    
+    private func loadLikeStatus() async {
+        do {
+            let liked = try await supabaseService.hasLikedReview(review.id)
+            await MainActor.run {
+                isLiked = liked
+            }
+        } catch {
+            print("Error loading like status: \(error)")
+        }
+    }
+    
+    private func loadLikeCount() async {
+        do {
+            let count = try await supabaseService.getLikeCount(for: review.id)
+            await MainActor.run {
+                likeCount = count
+            }
+        } catch {
+            print("Error loading like count: \(error)")
+        }
+    }
+    
+    private func loadCommentCount() async {
+        do {
+            let count = try await reviewCommentService.getCommentCount(for: review.id)
+            await MainActor.run {
+                commentCount = count
+            }
+        } catch {
+            print("Error loading comment count: \(error)")
+        }
+    }
+    
+    private func toggleLike() {
+        guard !isLoadingLike else { return }
+        
+        isLoadingLike = true
+        let wasLiked = isLiked
+        
+        // Optimistic update
+        isLiked.toggle()
+        likeCount += isLiked ? 1 : -1
+        
+        Task {
+            do {
+                if wasLiked {
+                    try await supabaseService.unlikeReview(review.id)
+                } else {
+                    try await supabaseService.likeReview(review.id)
+                }
+                
+                // Reload actual count from server
+                await loadLikeCount()
+                
+                await MainActor.run {
+                    isLoadingLike = false
+                }
+            } catch {
+                // Revert optimistic update on error
+                await MainActor.run {
+                    isLiked = wasLiked
+                    likeCount += wasLiked ? 1 : -1
+                    isLoadingLike = false
+                }
+                print("Error toggling like: \(error)")
+            }
         }
     }
 }
@@ -955,6 +1138,381 @@ struct ReviewEditSheet: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - Review Comments Sheet
+struct ReviewCommentsSheet: View {
+    let review: UserFavorite
+    @Binding var commentCount: Int
+    let onDismiss: () -> Void
+    
+    @State private var comments: [ReviewComment] = []
+    @State private var newComment = ""
+    @State private var isLoading = false
+    @State private var isPostingComment = false
+    
+    @StateObject private var reviewCommentService = ReviewCommentService.shared
+    @EnvironmentObject private var authViewModel: AuthViewModel
+    
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 0) {
+                // Header
+                HStack {
+                    Button("Cancel") {
+                        onDismiss()
+                    }
+                    .foregroundColor(.secondary)
+                    
+                    Spacer()
+                    
+                    Text("Comments")
+                        .font(.system(size: 17, weight: .semibold))
+                    
+                    Spacer()
+                    
+                    // Placeholder for balance
+                    Text("Cancel")
+                        .foregroundColor(.clear)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .background(Color(.systemGray6))
+                
+                Divider()
+                
+                // Comments list
+                if isLoading {
+                    VStack {
+                        Spacer()
+                        ProgressView()
+                        Text("Loading comments...")
+                            .font(.system(size: 14))
+                            .foregroundColor(.secondary)
+                            .padding(.top, 8)
+                        Spacer()
+                    }
+                } else if comments.isEmpty {
+                    VStack {
+                        Spacer()
+                        Image(systemName: "message")
+                            .font(.system(size: 48))
+                            .foregroundColor(.gray.opacity(0.5))
+                        Text("No comments yet")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(.secondary)
+                            .padding(.top, 12)
+                        Text("Be the first to comment!")
+                            .font(.system(size: 14))
+                            .foregroundColor(.secondary)
+                        Spacer()
+                    }
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 16) {
+                            ForEach(comments) { comment in
+                                CommentRowView(comment: comment) {
+                                    // Remove comment from list when deleted
+                                    if let index = comments.firstIndex(where: { $0.id == comment.id }) {
+                                        comments.remove(at: index)
+                                        commentCount = max(0, commentCount - 1)
+                                    }
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 16)
+                    }
+                }
+                
+                Divider()
+                
+                // Comment input
+                HStack(spacing: 12) {
+                    TextField("Add a comment...", text: $newComment, axis: .vertical)
+                        .textFieldStyle(RoundedBorderTextFieldStyle())
+                        .lineLimit(1...4)
+                    
+                    Button("Post") {
+                        postComment()
+                    }
+                    .disabled(newComment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isPostingComment)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(newComment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .gray : .blue)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .background(Color(.systemGray6))
+            }
+            .navigationBarHidden(true)
+        }
+        .onAppear {
+            loadComments()
+        }
+    }
+    
+    private func loadComments() {
+        isLoading = true
+        Task {
+            do {
+                let loadedComments = try await reviewCommentService.fetchComments(for: review.id)
+                await MainActor.run {
+                    comments = loadedComments
+                    isLoading = false
+                }
+            } catch {
+                await MainActor.run {
+                    isLoading = false
+                }
+                print("Error loading comments: \(error)")
+            }
+        }
+    }
+    
+    private func postComment() {
+        let commentText = newComment.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !commentText.isEmpty else { return }
+        
+        isPostingComment = true
+        newComment = ""
+        
+        Task {
+            do {
+                let newCommentObj = try await reviewCommentService.addComment(
+                    reviewId: review.id,
+                    content: commentText
+                )
+                await MainActor.run {
+                    comments.append(newCommentObj)
+                    commentCount += 1
+                    isPostingComment = false
+                }
+            } catch {
+                await MainActor.run {
+                    isPostingComment = false
+                }
+                print("Error posting comment: \(error)")
+            }
+        }
+    }
+}
+
+// MARK: - Comment Row View
+struct CommentRowView: View {
+    let comment: ReviewComment
+    let onDelete: () -> Void
+    
+    @State private var showDeleteAlert = false
+    @EnvironmentObject private var authViewModel: AuthViewModel
+    
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            // Profile avatar
+            ProfileAvatar.small(avatarUrl: comment.author?.avatar_url)
+            
+            VStack(alignment: .leading, spacing: 4) {
+                // Username and timestamp
+                HStack {
+                    Text(comment.author?.display_name ?? comment.author?.username ?? "Unknown")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(.primary)
+                    
+                    Text(timeAgoString(from: comment.createdAt))
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                    
+                    Spacer()
+                    
+                    if isCurrentUserComment {
+                        Button(action: { showDeleteAlert = true }) {
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 12))
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                }
+                
+                // Comment content
+                Text(comment.content)
+                    .font(.system(size: 14))
+                    .foregroundColor(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .alert("Delete Comment", isPresented: $showDeleteAlert) {
+            Button("Delete", role: .destructive) {
+                deleteComment()
+            }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("Are you sure you want to delete this comment?")
+        }
+    }
+    
+    private var isCurrentUserComment: Bool {
+        guard let currentUserId = authViewModel.user?.id else { return false }
+        return comment.authorId.uuidString == currentUserId
+    }
+    
+    private func deleteComment() {
+        Task {
+            do {
+                try await ReviewCommentService.shared.deleteComment(commentId: comment.id)
+                await MainActor.run {
+                    onDelete()
+                }
+            } catch {
+                print("Error deleting comment: \(error)")
+            }
+        }
+    }
+    
+    private func timeAgoString(from date: Date) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .abbreviated
+        return formatter.localizedString(for: date, relativeTo: Date())
+    }
+}
+
+// MARK: - Review Share Sheet
+struct ReviewShareSheet: View {
+    let review: UserFavorite
+    let onDismiss: () -> Void
+    
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 24) {
+                // Header
+                HStack {
+                    Button("Cancel") {
+                        onDismiss()
+                    }
+                    .foregroundColor(.secondary)
+                    
+                    Spacer()
+                    
+                    Text("Share Review")
+                        .font(.system(size: 17, weight: .semibold))
+                    
+                    Spacer()
+                    
+                    // Placeholder for balance
+                    Text("Cancel")
+                        .foregroundColor(.clear)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                
+                Divider()
+                
+                // Share options
+                VStack(spacing: 20) {
+                    ShareOption(
+                        icon: "square.and.arrow.up",
+                        title: "Share via System Sheet",
+                        subtitle: "Share using iOS share sheet"
+                    ) {
+                        shareViaSystemSheet()
+                    }
+                    
+                    ShareOption(
+                        icon: "link",
+                        title: "Copy Link",
+                        subtitle: "Copy review link to clipboard"
+                    ) {
+                        copyReviewLink()
+                    }
+                    
+                    ShareOption(
+                        icon: "message",
+                        title: "Share via Messages",
+                        subtitle: "Send to friends via Messages"
+                    ) {
+                        shareViaMessages()
+                    }
+                }
+                .padding(.horizontal, 20)
+                
+                Spacer()
+            }
+            .navigationBarHidden(true)
+        }
+    }
+    
+    private func shareViaSystemSheet() {
+        let shareText = generateShareText()
+        let activityVC = UIActivityViewController(activityItems: [shareText], applicationActivities: nil)
+        
+        if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+           let window = windowScene.windows.first {
+            window.rootViewController?.present(activityVC, animated: true)
+        }
+        
+        onDismiss()
+    }
+    
+    private func copyReviewLink() {
+        let shareText = generateShareText()
+        UIPasteboard.general.string = shareText
+        onDismiss()
+    }
+    
+    private func shareViaMessages() {
+        let shareText = generateShareText()
+        if let url = URL(string: "sms:?body=\(shareText.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")") {
+            UIApplication.shared.open(url)
+        }
+        onDismiss()
+    }
+    
+    private func generateShareText() -> String {
+        let title = review.title ?? "Unknown"
+        let artist = review.artist ?? "Unknown Artist"
+        let reviewText = review.review ?? ""
+        let ratingText = review.rating != nil ? " (\(review.rating!)/5 ⭐)" : ""
+        
+        return "Check out this review of \"\(title)\" by \(artist)\(ratingText): \(reviewText)"
+    }
+}
+
+// MARK: - Share Option View
+struct ShareOption: View {
+    let icon: String
+    let title: String
+    let subtitle: String
+    let action: () -> Void
+    
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 16) {
+                Image(systemName: icon)
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundColor(.blue)
+                    .frame(width: 32, height: 32)
+                
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundColor(.primary)
+                    
+                    Text(subtitle)
+                        .font(.system(size: 14))
+                        .foregroundColor(.secondary)
+                }
+                
+                Spacer()
+                
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(.secondary)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(Color(.systemGray6))
+            .cornerRadius(12)
+        }
+        .buttonStyle(PlainButtonStyle())
     }
 }
 

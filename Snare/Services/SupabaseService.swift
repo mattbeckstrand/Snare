@@ -5,7 +5,7 @@ import Supabase
 
 // Remove all @_exported imports since we're using models from Models.swift directly
 @MainActor
-class SupabaseService {
+class SupabaseService: ObservableObject {
     static let shared = SupabaseService()
     
     // Use environment configuration instead of hardcoded values
@@ -1057,10 +1057,8 @@ class SupabaseService {
         }
         
         let like = ReviewLikeInsert(
-            id: UUID().uuidString,
             user_id: user.id.uuidString,
-            review_id: reviewId,
-            created_at: Date().iso8601
+            review_id: reviewId
         )
         
         try await client.database
@@ -1162,9 +1160,9 @@ struct Genre: Identifiable, Decodable {
 }
 
 struct ReviewLike: Codable {
-    let id: String
-    let userId: String
-    let reviewId: String
+    let id: UUID
+    let userId: UUID
+    let reviewId: UUID
     let createdAt: Date
     
     enum CodingKeys: String, CodingKey {
@@ -1176,10 +1174,8 @@ struct ReviewLike: Codable {
 }
 
 struct ReviewLikeInsert: Codable {
-    let id: String
     let user_id: String
     let review_id: String
-    let created_at: String
 }
 
 struct MostLikedReview {
