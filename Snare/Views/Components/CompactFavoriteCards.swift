@@ -3,7 +3,7 @@ import SwiftUI
 // MARK: - Compact Favorite Song Card
 struct CompactFavoriteSongCard: View {
     let song: Song
-    @Binding var rating: Int
+    @Binding var rating: Double
     let profileViewModel: ProfileViewModel
     let onTap: () -> Void
     let onDelete: () -> Void
@@ -31,7 +31,7 @@ struct CompactFavoriteSongCard: View {
                                 Image(systemName: "star.fill")
                                     .font(.system(size: 8))
                                     .foregroundColor(.yellow)
-                                Text("\(rating)")
+                                Text("\(Int(round(rating)))")
                                     .font(.system(size: 8, weight: .bold))
                                     .foregroundColor(.white)
                             }
@@ -82,7 +82,7 @@ struct CompactFavoriteSongCard: View {
 // MARK: - Compact Favorite Album Card
 struct CompactFavoriteAlbumCard: View {
     let album: Album
-    @Binding var rating: Int
+    @Binding var rating: Double
     let profileViewModel: ProfileViewModel
     let onTap: () -> Void
     let onDelete: () -> Void
@@ -131,7 +131,7 @@ struct CompactFavoriteAlbumCard: View {
                                 Image(systemName: "star.fill")
                                     .font(.system(size: 8))
                                     .foregroundColor(.yellow)
-                                Text("\(rating)")
+                                Text("\(Int(round(rating)))")
                                     .font(.system(size: 8, weight: .bold))
                                     .foregroundColor(.white)
                             }
@@ -182,7 +182,7 @@ struct CompactFavoriteAlbumCard: View {
 // MARK: - Compact Favorite Artist Card
 struct CompactFavoriteArtistCard: View {
     let artistName: String
-    @Binding var rating: Int
+    @Binding var rating: Double
     let onTap: () -> Void
     let onDelete: () -> Void
     @State private var artworkUrl: String = ""
@@ -231,7 +231,7 @@ struct CompactFavoriteArtistCard: View {
                                 Image(systemName: "star.fill")
                                     .font(.system(size: 8))
                                     .foregroundColor(.yellow)
-                                Text("\(rating)")
+                                Text("\(Int(round(rating)))")
                                     .font(.system(size: 8, weight: .bold))
                                     .foregroundColor(.white)
                             }

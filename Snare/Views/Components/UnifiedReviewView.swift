@@ -33,9 +33,9 @@ struct UnifiedReviewView: View {
     // MARK: - State
     @StateObject private var reviewService = UnifiedReviewService.shared
     @State private var reviewText: String = ""
-    @State private var rating: Int = 0
+    @State private var rating: Double = 0
     @State private var originalReview: String = ""
-    @State private var originalRating: Int = 0
+    @State private var originalRating: Double = 0
     @State private var isSubmitting = false
     @State private var showDeleteAlert = false
     @State private var showFullReview = false
@@ -341,27 +341,36 @@ struct UnifiedReviewView: View {
                 .font(.system(size: 20, weight: .medium))
                 .foregroundColor(.primary)
             
-            HStack(spacing: 16) {
-                ForEach(1...5, id: \.self) { star in
-                    Button(action: {
-                        withAnimation(.easeInOut(duration: 0.15)) {
-                            rating = star
-                        }
-                    }) {
-                        Image(systemName: star <= rating ? "star.fill" : "star")
-                            .font(.system(size: 32))
-                            .foregroundColor(star <= rating ? .yellow : .gray.opacity(0.3))
+            HStack {
+                Spacer()
+                StarRatingSliderView(
+                    rating: $rating,
+                    size: 32,
+                    onRatingChanged: { newRating in
+                        print("⭐ [UnifiedReviewView] Rating changed to: \(newRating)")
+                        // Optional: Add haptic feedback
+                        let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+                        impactFeedback.impactOccurred()
                     }
-                    .scaleEffect(star <= rating ? 1.0 : 0.9)
-                    .animation(.spring(response: 0.3, dampingFraction: 0.7), value: rating)
-                }
+                )
+                Spacer()
             }
-            
+
             if rating > 0 {
                 Text(ratingDescription)
                     .font(.system(size: 16, weight: .medium))
                     .foregroundColor(.secondary)
                     .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+            
+            // Debug info
+            VStack(spacing: 4) {
+                Text("Debug: rating = \(rating), canSubmit = \(canSubmit)")
+                    .font(.system(size: 12))
+                    .foregroundColor(.gray)
+                Text("reviewText.isEmpty = \(reviewText.isEmpty), reviewText.trimmed.isEmpty = \(reviewText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)")
+                    .font(.system(size: 12))
+                    .foregroundColor(.gray)
             }
         }
     }
@@ -530,12 +539,22 @@ struct UnifiedReviewView: View {
         }
     }
     
-    private func ratingStars(rating: Int) -> some View {
+    private func ratingStars(rating: Double) -> some View {
         HStack(spacing: 2) {
-            ForEach(0..<5) { index in
-                Image(systemName: index < rating ? "star.fill" : "star")
+            ForEach(0..<5, id: \.self) { index in
+                let lower = Double(index)
+                let symbol: String = {
+                    if rating >= lower + 1.0 {
+                        return "star.fill"
+                    } else if rating >= lower + 0.5 {
+                        return "star.leadinghalf.filled"
+                    } else {
+                        return "star"
+                    }
+                }()
+                Image(systemName: symbol)
                     .font(.system(size: 14))
-                    .foregroundColor(index < rating ? .yellow : .gray.opacity(0.3))
+                    .foregroundColor(symbol == "star" ? .gray.opacity(0.3) : .yellow)
             }
         }
     }
@@ -631,7 +650,7 @@ struct UnifiedReviewView: View {
         }
     }
     
-    private var currentRating: Int? {
+    private var currentRating: Double? {
         switch contentType {
         case .userFavorite(let favorite, _):
             return favorite.rating
@@ -696,7 +715,7 @@ struct UnifiedReviewView: View {
     }
     
     private var ratingDescription: String {
-        switch rating {
+        switch Int(round(rating)) {
         case 1: return "Didn't like it"
         case 2: return "It was okay"
         case 3: return "Liked it"
@@ -746,32 +765,52 @@ struct UnifiedReviewView: View {
     }
     
     private func submitReview() {
+        print("🔄 [UnifiedReviewView] Starting submitReview")
+        print("📊 [UnifiedReviewView] Current state - rating: \(rating), reviewText: '\(reviewText)', canSubmit: \(canSubmit)")
+        
         Task {
-            isSubmitting = true
+            await MainActor.run {
+                isSubmitting = true
+                print("⏳ [UnifiedReviewView] Set isSubmitting to true")
+            }
             
             do {
+                let reviewToSubmit = reviewText.isEmpty ? nil : reviewText
+                let ratingToSubmit = rating > 0 ? rating : nil
+                
+                print("📝 [UnifiedReviewView] Submitting - review: \(reviewToSubmit?.prefix(50) ?? "nil"), rating: \(ratingToSubmit ?? 0)")
+                
                 switch contentType {
                 case .song(let song):
-                    try await reviewService.updateReview(for: song, review: reviewText.isEmpty ? nil : reviewText, rating: rating > 0 ? rating : nil)
+                    print("🎵 [UnifiedReviewView] Submitting song review for: \(song.title)")
+                    try await reviewService.updateReview(for: song, review: reviewToSubmit, rating: ratingToSubmit)
                 case .album(let album):
-                    try await reviewService.updateReview(for: album, review: reviewText.isEmpty ? nil : reviewText, rating: rating > 0 ? rating : nil)
+                    print("💿 [UnifiedReviewView] Submitting album review for: \(album.title)")
+                    try await reviewService.updateReview(for: album, review: reviewToSubmit, rating: ratingToSubmit)
                 case .artist(let artist):
-                    try await reviewService.updateReview(for: artist, review: reviewText.isEmpty ? nil : reviewText, rating: rating > 0 ? rating : nil)
+                    print("🎤 [UnifiedReviewView] Submitting artist review for: \(artist)")
+                    try await reviewService.updateReview(for: artist, review: reviewToSubmit, rating: ratingToSubmit)
                 case .userFavorite:
-                    // Should not happen in create mode
+                    print("❌ [UnifiedReviewView] ERROR: userFavorite case in create mode")
                     break
                 }
+                
+                print("✅ [UnifiedReviewView] Review submitted successfully")
                 
                 await MainActor.run {
                     isSubmitting = false
                     isPresented = false
+                    print("🎉 [UnifiedReviewView] Dismissing modal and calling onSuccess")
                     onSuccess?()
                 }
                 
             } catch {
+                print("❌ [UnifiedReviewView] ERROR submitting review: \(error)")
+                print("🔍 [UnifiedReviewView] Error details: \(error.localizedDescription)")
+                
                 await MainActor.run {
                     isSubmitting = false
-                    // Error handling could be added here
+                    print("🔄 [UnifiedReviewView] Reset isSubmitting to false due to error")
                 }
             }
         }

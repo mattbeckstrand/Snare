@@ -8,7 +8,7 @@ struct FavoriteAlbumsSection: View {
     @Binding var showAlbumReviews: Bool
     @Binding var startingAlbum: Album?
     var homeViewModel: HomeViewModel
-    @State private var albumRatings: [String: Int] = [:]
+    @State private var albumRatings: [UUID: Double] = [:]
     @State private var loadingTask: Task<Void, Never>?
     @State private var albumToDelete: Album?
     @State private var showDeleteConfirmation = false
@@ -89,9 +89,9 @@ struct FavoriteAlbumsSection: View {
                         CompactFavoriteAlbumCard(
                             album: album,
                             rating: Binding(
-                                get: { albumRatings[album.id.uuidString] ?? 0 },
+                                get: { albumRatings[album.id] ?? 0 },
                                 set: { newRating in
-                                    albumRatings[album.id.uuidString] = newRating
+                                    albumRatings[album.id] = newRating
                                     Task {
                                         try? await UnifiedReviewService.shared.updateReview(for: album, review: nil, rating: newRating)
                                     }
@@ -160,10 +160,10 @@ struct FavoriteAlbumsSection: View {
     private func loadAlbumRatings() {
         loadingTask?.cancel()
         loadingTask = Task {
-            var ratings: [String: Int] = [:]
+            var ratings: [UUID: Double] = [:]
             for album in profileViewModel.favoriteAlbums {
                 if let rating = await UnifiedReviewService.shared.getRating(for: album) {
-                    ratings[album.id.uuidString] = rating
+                    ratings[album.id] = rating
                 }
             }
             await MainActor.run {

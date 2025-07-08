@@ -420,8 +420,8 @@ class MusicService {
             title: song.title,           // ✅ Add title
             artist: song.artist,         // ✅ Add artist  
             album: song.album,           // ✅ Add album
-            review: nil as String?, 
-            rating: nil as Int?
+            review: nil as String?,
+            rating: nil
         )
         
         try await client.database
@@ -455,7 +455,7 @@ class MusicService {
             artist: album.artist,
             album: album.title,
             review: nil as String?, 
-            rating: nil as Int?
+            rating: nil
         )
         try await client.database
             .from("reviews")
@@ -486,7 +486,7 @@ class MusicService {
             artist: artist,
             album: nil,
             review: nil as String?, 
-            rating: nil as Int?
+            rating: nil
         )
         try await client.database
             .from("reviews")
@@ -517,7 +517,7 @@ class MusicService {
     }
     
     func addFavorite(userId: UUID, itemType: String, itemId: UUID) async throws {
-        let favorite = UserFavorite(id: UUID().uuidString, userId: userId.uuidString, itemType: itemType, itemId: itemId.uuidString, displayOrder: 0, createdAt: Date(), itemMetadata: nil as String?, title: nil as String?, artist: nil as String?, album: nil as String?, review: nil as String?, rating: nil as Int?)
+        let favorite = UserFavorite(id: UUID().uuidString, userId: userId.uuidString, itemType: itemType, itemId: itemId.uuidString, displayOrder: 0, createdAt: Date(), itemMetadata: nil as String?, title: nil as String?, artist: nil as String?, album: nil as String?, review: nil as String?, rating: nil)
         try await client.database.from("reviews").insert(favorite).execute()
     }
     

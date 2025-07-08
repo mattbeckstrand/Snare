@@ -14,7 +14,7 @@ struct SongPreviewModal: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showReviewModal = false
     @State private var myReview: String? = nil
-    @State private var myRating: Int? = nil
+    @State private var myRating: Double? = nil
     @State private var communityReviews: [UserFavorite] = []
     @State private var isLoadingReviews = true
     
@@ -142,9 +142,20 @@ struct SongPreviewModal: View {
                     }
                     if rating > 0 {
                         HStack(spacing: 2) {
-                            ForEach(0..<5) { idx in
-                                Image(systemName: idx < rating ? "star.fill" : "star")
-                                    .foregroundColor(.yellow)
+                            ForEach(0..<5, id: \.self) { index in
+                                let lower = Double(index)
+                                let symbol: String = {
+                                    if rating >= lower + 1.0 {
+                                        return "star.fill"
+                                    } else if rating >= lower + 0.5 {
+                                        return "star.leadinghalf.filled"
+                                    } else {
+                                        return "star"
+                                    }
+                                }()
+                                Image(systemName: symbol)
+                                    .font(.system(size: 16))
+                                    .foregroundColor(symbol == "star" ? .gray.opacity(0.3) : .yellow)
                             }
                         }
                     }
@@ -173,12 +184,22 @@ struct SongPreviewModal: View {
                                         .font(.system(size: 14, weight: .semibold))
                                 }
                                 Spacer()
-                                if let rating = fav.rating {
+                                if let rating = fav.rating, rating > 0 {
                                     HStack(spacing: 1) {
-                                        ForEach(0..<5) { idx in
-                                            Image(systemName: idx < rating ? "star.fill" : "star")
+                                        ForEach(0..<5, id: \.self) { index in
+                                            let lower = Double(index)
+                                            let symbol: String = {
+                                                if rating >= lower + 1.0 {
+                                                    return "star.fill"
+                                                } else if rating >= lower + 0.5 {
+                                                    return "star.leadinghalf.filled"
+                                                } else {
+                                                    return "star"
+                                                }
+                                            }()
+                                            Image(systemName: symbol)
                                                 .font(.system(size: 10))
-                                                .foregroundColor(.yellow)
+                                                .foregroundColor(symbol == "star" ? .gray.opacity(0.3) : .yellow)
                                         }
                                     }
                                 }

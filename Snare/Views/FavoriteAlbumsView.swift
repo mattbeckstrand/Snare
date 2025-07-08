@@ -2,7 +2,7 @@ import SwiftUI
 
 struct FavoriteAlbumsView: View {
     @Binding var favoriteAlbums: [Album]
-    @Binding var ratings: [String: Int]
+    @Binding var ratings: [String: Double]
     let profileViewModel: ProfileViewModel
     var onSelect: (Album) -> Void
     var onDelete: ((Album) -> Void)?
@@ -47,13 +47,23 @@ struct FavoriteAlbumsView: View {
                                     .lineLimit(1)
                                 
                                 // Rating stars
-                                let rating = ratings[album.id.uuidString] ?? 0
+                                let rating = ratings[album.id.uuidString] ?? 0.0
                                 if rating > 0 {
                                     HStack(spacing: 2) {
-                                        ForEach(1...5, id: \.self) { star in
-                                            Image(systemName: star <= rating ? "star.fill" : "star")
+                                        ForEach(0..<5, id: \.self) { idx in
+                                            let lower = Double(idx)
+                                            let symbol: String = {
+                                                if rating >= lower + 1.0 {
+                                                    return "star.fill"
+                                                } else if rating >= lower + 0.5 {
+                                                    return "star.leadinghalf.filled"
+                                                } else {
+                                                    return "star"
+                                                }
+                                            }()
+                                            Image(systemName: symbol)
                                                 .font(.system(size: 12))
-                                                .foregroundColor(star <= rating ? .yellow : .gray.opacity(0.3))
+                                                .foregroundColor(symbol == "star" ? .gray.opacity(0.3) : .yellow)
                                         }
                                     }
                                 }

@@ -22,26 +22,39 @@ class UnifiedReviewService: ObservableObject {
     
     // MARK: - Unified Review Operations
     
-    func updateReview<T>(for item: T, review: String?, rating: Int?) async throws {
+    func updateReview<T>(for item: T, review: String?, rating: Double?) async throws {
+        print("🔄 [UnifiedReviewService] Starting updateReview")
+        print("📊 [UnifiedReviewService] Parameters - review: \(review?.prefix(50) ?? "nil"), rating: \(rating ?? 0)")
+        
         isLoading = true
-        defer { isLoading = false }
+        defer { 
+            isLoading = false 
+            print("✅ [UnifiedReviewService] Finished updateReview, isLoading set to false")
+        }
         
         do {
             switch item {
             case let song as Song:
+                print("🎵 [UnifiedReviewService] Updating song review for: \(song.title)")
                 try await updateSongReviewAndRating(song, review: review, rating: rating)
             case let album as Album:
+                print("💿 [UnifiedReviewService] Updating album review for: \(album.title)")
                 try await updateAlbumReviewAndRating(album, review: review, rating: rating)
             case let artist as String:
+                print("🎤 [UnifiedReviewService] Updating artist review for: \(artist)")
                 try await updateArtistReviewAndRating(artist, review: review, rating: rating)
             default:
+                print("❌ [UnifiedReviewService] ERROR: Unsupported type")
                 throw ReviewError.unsupportedType
             }
             
+            print("✅ [UnifiedReviewService] Review updated successfully")
             self.error = nil
             
         } catch {
             let errorMessage = "Failed to update review: \(error.localizedDescription)"
+            print("❌ [UnifiedReviewService] ERROR: \(errorMessage)")
+            print("🔍 [UnifiedReviewService] Full error: \(error)")
             self.error = errorMessage
             throw error
         }
@@ -65,7 +78,7 @@ class UnifiedReviewService: ObservableObject {
         }
     }
     
-    func getRating<T>(for item: T) async -> Int? {
+    func getRating<T>(for item: T) async -> Double? {
         do {
             switch item {
             case let song as Song:
@@ -83,12 +96,12 @@ class UnifiedReviewService: ObservableObject {
         }
     }
     
-    func loadReviewData<T>(for item: T) async -> (review: String, rating: Int) {
+    func loadReviewData<T>(for item: T) async -> (review: String, rating: Double) {
         async let reviewTask = getReview(for: item)
         async let ratingTask = getRating(for: item)
         
         let review = await reviewTask ?? ""
-        let rating = await ratingTask ?? 0
+        let rating = await ratingTask ?? 0.0
         
         return (review: review, rating: rating)
     }
@@ -181,8 +194,12 @@ class UnifiedReviewService: ObservableObject {
     // MARK: - Private Implementation Methods
     
     // Song Operations
-    private func updateSongReviewAndRating(_ song: Song, review: String?, rating: Int?) async throws {
+    private func updateSongReviewAndRating(_ song: Song, review: String?, rating: Double?) async throws {
+        print("🔄 [UnifiedReviewService] Starting updateSongReviewAndRating")
+        print("📊 [UnifiedReviewService] Song: \(song.title), review: \(review?.prefix(50) ?? "nil"), rating: \(rating ?? 0)")
+        
         let userId = try await client.auth.session.user.id
+        print("👤 [UnifiedReviewService] User ID: \(userId)")
         
         let metadata: [String: Any] = [
             "title": song.title,
@@ -211,10 +228,15 @@ class UnifiedReviewService: ObservableObject {
             rating: rating
         )
         
+        print("📝 [UnifiedReviewService] Created UserFavoriteInsert with rating: \(favorite.rating ?? 0)")
+        print("🔄 [UnifiedReviewService] Attempting database upsert...")
+        
         try await client.database
             .from("reviews")
             .upsert(favorite, onConflict: "user_id,item_type,item_id")
             .execute()
+            
+        print("✅ [UnifiedReviewService] Database upsert completed successfully")
     }
     
     private func getSongReview(_ song: Song) async throws -> String? {
@@ -231,7 +253,7 @@ class UnifiedReviewService: ObservableObject {
         return favorites.first?.review
     }
     
-    private func getSongRating(_ song: Song) async throws -> Int? {
+    private func getSongRating(_ song: Song) async throws -> Double? {
         let userId = try await client.auth.session.user.id
         let favorites: [UserFavorite] = try await client.database
             .from("reviews")
@@ -257,7 +279,7 @@ class UnifiedReviewService: ObservableObject {
     }
     
     // Album Operations
-    private func updateAlbumReviewAndRating(_ album: Album, review: String?, rating: Int?) async throws {
+    private func updateAlbumReviewAndRating(_ album: Album, review: String?, rating: Double?) async throws {
         let userId = try await client.auth.session.user.id
         let albumId = album.id.uuidString
         
@@ -308,7 +330,7 @@ class UnifiedReviewService: ObservableObject {
         return favorites.first?.review
     }
     
-    private func getAlbumRating(_ album: Album) async throws -> Int? {
+    private func getAlbumRating(_ album: Album) async throws -> Double? {
         let userId = try await client.auth.session.user.id
         let albumId = album.id.uuidString
         
@@ -336,7 +358,7 @@ class UnifiedReviewService: ObservableObject {
     }
     
     // Artist Operations
-    private func updateArtistReviewAndRating(_ artist: String, review: String?, rating: Int?) async throws {
+    private func updateArtistReviewAndRating(_ artist: String, review: String?, rating: Double?) async throws {
         let userId = try await client.auth.session.user.id
         
         let favorite = UserFavoriteInsert(
@@ -374,7 +396,7 @@ class UnifiedReviewService: ObservableObject {
         return favorites.first?.review
     }
     
-    private func getArtistRating(_ artist: String) async throws -> Int? {
+    private func getArtistRating(_ artist: String) async throws -> Double? {
         let userId = try await client.auth.session.user.id
         let favorites: [UserFavorite] = try await client.database
             .from("reviews")
@@ -415,7 +437,7 @@ public struct UserFavoriteInsert: Encodable {
     let artist: String?
     let album: String?
     let review: String?
-    let rating: Int?
+    let rating: Double?
 }
 
 enum ReviewError: LocalizedError {
