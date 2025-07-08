@@ -274,15 +274,20 @@ final class ListeningHistoryService: ObservableObject {
         }
         return nil
     }
-    private func setLastSeenAppleMusicSongId(_ songId: String) {
-        let lastSeen = LastSeenSong(songId: songId)
-        if let data = try? JSONEncoder().encode(lastSeen) {
-            UserDefaults.standard.set(data, forKey: lastSeenAppleMusicSongKey)
+    private func setLastSeenAppleMusicSongId(_ songId: String?) {
+        if let songId = songId {
+            let lastSeen = LastSeenSong(songId: songId)
+            if let data = try? JSONEncoder().encode(lastSeen) {
+                UserDefaults.standard.set(data, forKey: lastSeenAppleMusicSongKey)
+            }
+        } else {
+            UserDefaults.standard.removeObject(forKey: lastSeenAppleMusicSongKey)
         }
     }
     func resetAppleMusicHeuristicCache() {
         UserDefaults.standard.removeObject(forKey: "apple_music_last_seen_id")
         UserDefaults.standard.removeObject(forKey: "apple_music_last_sync_timestamp")
+        setLastSeenAppleMusicSongId(nil)
     }
     
 
@@ -657,6 +662,24 @@ final class ListeningHistoryService: ObservableObject {
     func resetLastSyncTimestamp() {
         UserDefaults.standard.removeObject(forKey: "apple_music_last_sync_timestamp")
         UserDefaults.standard.removeObject(forKey: "spotify_last_sync_timestamp")
+    }
+
+    func reset() {
+        // Clear all UserDefaults
+        UserDefaults.standard.removeObject(forKey: "apple_music_last_seen_id")
+        UserDefaults.standard.removeObject(forKey: "apple_music_last_sync_timestamp")
+        UserDefaults.standard.removeObject(forKey: lastSeenAppleMusicSongKey)
+        UserDefaults.standard.removeObject(forKey: lastSeenAppleMusicSongIDsKey)
+        UserDefaults.standard.removeObject(forKey: "spotify_last_sync_timestamp")
+        UserDefaults.standard.removeObject(forKey: lastSyncKey)
+        UserDefaults.standard.removeObject(forKey: totalSongsKey)
+
+        // Clear in-memory caches
+        platformIdCache.removeAll()
+        
+        // Reset published properties
+        totalSongsSynced = 0
+        lastSyncDate = nil
     }
     
     // MARK: - Sync Stats Helpers

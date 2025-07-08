@@ -135,6 +135,17 @@ class MusicPlatformAuthViewModel: ObservableObject {
         isAppleMusicAuthorized = false
     }
     
+    func reset() {
+        isSpotifyAuthorized = false
+        isAppleMusicAuthorized = false
+        error = nil
+        isInitialized = false
+        isLoading = false
+        isLoadingOnboarding = false
+        isHandlingCallback = false
+        cancellables.removeAll()
+    }
+    
     // New: Async OAuth sign-in for Apple Music
     func signInWithAppleMusic() async throws {
         let status = await appleMusicService.requestAuthorization()

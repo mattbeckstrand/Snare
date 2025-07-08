@@ -122,6 +122,30 @@ class ProfileViewModel: ObservableObject {
             self.error = error
         }
     }
+
+    func disconnectPlatform(apiIdentifier: String) async {
+        guard let userId = user?.id, let userUUID = UUID(uuidString: userId) else {
+            error = NSError(domain: "ProfileViewModel", code: 401, userInfo: [NSLocalizedDescriptionKey: "User not logged in or invalid ID"])
+            return
+        }
+        
+        do {
+            try await PlatformConnectionService.shared.deactivateConnection(userId: userUUID, platform: apiIdentifier)
+            
+            // Also update the local authorization state
+            let authViewModel = MusicPlatformAuthViewModel.shared
+            if apiIdentifier == "spotify" {
+                authViewModel.disconnectSpotify()
+            } else if apiIdentifier == "apple_music" {
+                authViewModel.disconnectAppleMusic()
+            }
+            
+            // Refresh the connections list from the server
+            await fetchPlatformConnections()
+        } catch {
+            self.error = error
+        }
+    }
     
     func showMusicActivity() {
         showingActivitySheet = true
