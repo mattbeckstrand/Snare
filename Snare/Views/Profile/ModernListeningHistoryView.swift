@@ -618,25 +618,19 @@ struct ModernListeningHistoryView: View {
         loadingStateManager.startHistoryLoading()
         
         do {
-            print("[DEBUG] ModernListeningHistoryView: Starting loadListeningHistory")
-            print("[DEBUG] ModernListeningHistoryView: Current data - Raw: \(viewModel.listeningHistory.count), Processed: \(viewModel.listeningHistoryDisplay.count)")
             
             // Only sync if we don't have much data already
             if viewModel.listeningHistory.count < 50 {
-                print("[DEBUG] ModernListeningHistoryView: Quick syncing platforms (low data count)")
                 await musicServiceManager.quickSync()
             } else {
-                print("[DEBUG] ModernListeningHistoryView: Skipping sync (sufficient data already exists)")
             }
             
             // Always fetch to ensure we have the latest data
             await viewModel.fetchListeningHistory()
             
-            print("[DEBUG] ModernListeningHistoryView: After fetch - Raw: \(viewModel.listeningHistory.count), Processed: \(viewModel.listeningHistoryDisplay.count)")
             
             loadingStateManager.stopHistoryLoading()
         } catch {
-            print("[DEBUG] ModernListeningHistoryView: Error loading - \(error)")
             loadingStateManager.setError("Failed to load listening history: \(error.localizedDescription)", for: "history")
         }
     }

@@ -160,7 +160,6 @@ class AuthViewModel: ObservableObject {
             }
         } catch {
             // Handle or log the error
-            print("Error refreshing user in AuthViewModel: \(error.localizedDescription)")
         }
     }
     

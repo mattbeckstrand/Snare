@@ -116,7 +116,6 @@ struct ProfileView: View {
                 }
                 .refreshable {
                     Task {
-                        print("🔄 User pulled to refresh profile – initiating sync then reload")
                         await SyncManager.shared.quickSync()
                         // Force refresh all data
                         await viewModel.forceRefreshAll()

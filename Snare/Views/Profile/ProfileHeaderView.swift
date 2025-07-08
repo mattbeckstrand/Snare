@@ -102,7 +102,6 @@ struct ProfileHeaderView: View {
                 Button("Test Cache") {
                     if let url = viewModel.user?.avatarURL {
                         let cached = ImageCacheService.shared.getImage(from: url)
-                        print("🧪 Manual cache test: \(cached != nil ? "HIT" : "MISS")")
                     }
                 }
                 .font(.caption2)

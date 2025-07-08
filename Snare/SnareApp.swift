@@ -42,7 +42,6 @@ struct SnareApp: App {
             return
         }
 
-        print("🔄 [SnareApp] Performing hard sync triggered by \(reason)…")
         await ListeningHistoryService.shared.syncAllPlatforms()
 
         if reason == "app_launch" {

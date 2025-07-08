@@ -261,10 +261,7 @@ struct SimpleReviewFeed: View {
                         if targetIndex < newReviews.count {
                             let targetReview = newReviews[targetIndex]
                             self.targetReviewId = targetReview.id
-                            print("✅ [SimpleReviewFeed] Found target review at index \(targetIndex): \(targetReview.title ?? "nil") by \(targetReview.artist ?? "nil")")
-                            print("✅ [SimpleReviewFeed] Target review ID: \(targetReview.id)")
                         } else {
-                            print("❌ [SimpleReviewFeed] Target review not found in loaded reviews")
                         }
                     }
                     
@@ -274,7 +271,6 @@ struct SimpleReviewFeed: View {
             } catch {
                 await MainActor.run {
                     self.isLoading = false
-                    print("❌ [SimpleReviewFeed] Error loading reviews: \(error)")
                 }
             }
         }
@@ -283,14 +279,11 @@ struct SimpleReviewFeed: View {
     private func findIndexForStartingItem(_ startingItem: StartingItem, in reviews: [UserFavorite]) -> Int {
         switch startingItem {
         case .song(let song):
-            print("🔍 [findIndexForStartingItem] Looking for song: \(song.title) by \(song.artist)")
-            print("🔍 [findIndexForStartingItem] Song ID: \(song.id.uuidString)")
             
             // Try multiple matching strategies for songs
             if let index = reviews.firstIndex(where: { review in
                 review.itemType == "song" && review.itemId == song.id.uuidString
             }) {
-                print("✅ [findIndexForStartingItem] Found song by ID at index \(index)")
                 return index
             }
             
@@ -300,7 +293,6 @@ struct SimpleReviewFeed: View {
                 review.title?.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) == song.title.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) && 
                 review.artist?.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) == song.artist.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
             }) {
-                print("✅ [findIndexForStartingItem] Found song by title/artist at index \(index)")
                 return index
             }
             
@@ -312,22 +304,17 @@ struct SimpleReviewFeed: View {
                 (review.artist?.lowercased().contains(song.artist.lowercased()) == true ||
                  song.artist.lowercased().contains(review.artist?.lowercased() ?? ""))
             }) {
-                print("✅ [findIndexForStartingItem] Found song by partial match at index \(index)")
                 return index
             }
             
-            print("❌ [findIndexForStartingItem] Song not found in reviews")
             return 0
             
         case .album(let album):
-            print("🔍 [findIndexForStartingItem] Looking for album: \(album.title) by \(album.artist)")
-            print("🔍 [findIndexForStartingItem] Album ID: \(album.id.uuidString)")
             
             // Try multiple matching strategies for albums
             if let index = reviews.firstIndex(where: { review in
                 review.itemType == "album" && review.itemId == album.id.uuidString
             }) {
-                print("✅ [findIndexForStartingItem] Found album by ID at index \(index)")
                 return index
             }
             
@@ -337,7 +324,6 @@ struct SimpleReviewFeed: View {
                 review.title?.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) == album.title.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) && 
                 review.artist?.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) == album.artist.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
             }) {
-                print("✅ [findIndexForStartingItem] Found album by title/artist at index \(index)")
                 return index
             }
             
@@ -349,22 +335,18 @@ struct SimpleReviewFeed: View {
                 (review.artist?.lowercased().contains(album.artist.lowercased()) == true ||
                  album.artist.lowercased().contains(review.artist?.lowercased() ?? ""))
             }) {
-                print("✅ [findIndexForStartingItem] Found album by partial match at index \(index)")
                 return index
             }
             
-            print("❌ [findIndexForStartingItem] Album not found in reviews")
             return 0
             
         case .artist(let artist):
-            print("🔍 [findIndexForStartingItem] Looking for artist: \(artist)")
             
             // For artists, match by title (artist name) - case-insensitive
             if let index = reviews.firstIndex(where: { review in
                 review.itemType == "artist" && 
                 review.title?.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) == artist.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
             }) {
-                print("✅ [findIndexForStartingItem] Found artist at index \(index)")
                 return index
             }
             
@@ -374,11 +356,9 @@ struct SimpleReviewFeed: View {
                 (review.title?.lowercased().contains(artist.lowercased()) == true ||
                  artist.lowercased().contains(review.title?.lowercased() ?? ""))
             }) {
-                print("✅ [findIndexForStartingItem] Found artist by partial match at index \(index)")
                 return index
             }
             
-            print("❌ [findIndexForStartingItem] Artist not found in reviews")
             return 0
         }
     }

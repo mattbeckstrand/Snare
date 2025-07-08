@@ -307,9 +307,6 @@ final class SpotifyService {
         let isrc = track.external_ids?["isrc"]
         
         // Debug logging for ISRC
-        print("🔍 [SpotifyService] Converting track: \(title) by \(artist)")
-        print("🔍 [SpotifyService] Track external_ids: \(track.external_ids ?? [:])")
-        print("🔍 [SpotifyService] Extracted ISRC: \(isrc ?? "nil")")
         
         return Song(
             id: stableId,
@@ -375,11 +372,9 @@ final class SpotifyService {
             // Get the best quality image available
             let bestImage = album.images.max { $0.width ?? 0 < $1.width ?? 0 }
             if let artworkUrl = bestImage?.url, !artworkUrl.isEmpty {
-                print("✅ Using Spotify native artwork for: \(albumName)")
                 return artworkUrl
             }
         }
-        print("⚠️ No Spotify artwork for: \(albumName), returning empty string.")
         // Fallback: return empty string if no artwork found
         return ""
     }
@@ -481,7 +476,6 @@ final class SpotifyService {
                 return imageUrl
             }
         } catch {
-            print("Error fetching artist image: \(error)")
         }
         return nil
     }

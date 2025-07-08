@@ -400,7 +400,6 @@ struct MediaDetailView: View {
                     isLoadingComments = false
                 }
             } catch {
-                print("Error loading comments: \(error)")
                 await MainActor.run {
                     isLoadingComments = false
                 }
@@ -425,7 +424,6 @@ struct MediaDetailView: View {
                     comments.append(newCommentObj)
                 }
             } catch {
-                print("Error adding comment: \(error)")
             }
         }
     }
@@ -488,7 +486,6 @@ struct CommentRow: View {
                 try await ReviewCommentService.shared.deleteComment(commentId: comment.id)
                 // Note: The parent view should handle removing the comment from the list
             } catch {
-                print("Error deleting comment: \(error)")
             }
         }
     }

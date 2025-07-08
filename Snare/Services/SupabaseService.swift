@@ -398,7 +398,7 @@ class SupabaseService {
             */
         } catch {
             // If user is not authenticated, return empty array instead of crashing
-            print("User not authenticated for friends activity: \(error)")
+    
             return []
         }
     }
@@ -525,7 +525,7 @@ class SupabaseService {
             
             // Apply artwork URL normalization
             if song.albumArtUrl.hasPrefix("musicKit://") {
-                print("🔄 [SupabaseService] Normalizing user-specific Apple Music URL for song: \(song.title)")
+        
                 // User-specific URLs won't work cross-user, return empty to trigger fallback in UI
                 song = Song(
                     id: song.id,
@@ -568,90 +568,73 @@ class SupabaseService {
     }
     
     // SHARE DISCOVERY: Promote a song from routine listening to intentional sharing
-    func promoteToShare(song: Song, shareType: ShareType, message: String?) async throws {
-        print("🔥 [SupabaseService] promoteToShare called for: \(song.title) - \(shareType.rawValue)")
-        
-        guard let session = authService.session else {
-            throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
+    func promoteToShare(song: Song, shareType: ShareType, shareMessage: String?) async throws {
+        guard let user = authService.session?.user else {
+            throw NSError(domain: "AuthError", code: 401, userInfo: [NSLocalizedDescriptionKey: "User not authenticated"])
         }
         
-        let userId = session.user.id
+        let userId = user.id
+        let songId = song.id
         
-        // Store the song first to ensure it exists and get canonical ID
-        try await MusicService.shared.storeSong(song)
-        let canonicalSongId = try await MusicService.shared.getCanonicalSongId(for: song)
+        // Check if there's already a listening history record for this song today
+        let startOfDay = Calendar.current.startOfDay(for: Date())
+        let endOfDay = Calendar.current.date(byAdding: .day, value: 1, to: startOfDay)!
         
-        // First, try to find an existing listening history record for this song by this user
-        let existingHistory: [ListeningHistory] = try await client.database
+        let existingHistoryResponse: [ListeningHistoryRecord] = try await client
             .from("listening_history")
             .select("*")
-            .eq("user_id", value: userId.uuidString)
-            .eq("song_id", value: canonicalSongId.uuidString)
-            .order("timestamp", ascending: false)
+            .eq("user_id", value: userId)
+            .eq("song_id", value: songId)
+            .gte("timestamp", value: startOfDay.iso8601)
+            .lt("timestamp", value: endOfDay.iso8601)
             .limit(1)
             .execute()
             .value
         
-        if let history = existingHistory.first {
-            // Update existing record to mark as promoted
-            print("⬆️ [SupabaseService] Promoting existing listening history record")
-            
-            struct ShareUpdate: Encodable {
-                let share_type: String
-                let share_message: String?
-                let is_promoted: Bool
-            }
-
-            let updatePayload = ShareUpdate(
-                share_type: shareType.rawValue,
-                share_message: message,
-                is_promoted: true
+        if let existingHistory = existingHistoryResponse.first {
+            // Update existing record to become a share
+            let updatedRecord = ListeningHistoryRecord(
+                id: existingHistory.id,
+                userId: existingHistory.userId,
+                songId: existingHistory.songId,
+                platformId: existingHistory.platformId,
+                timestamp: existingHistory.timestamp,
+                durationSeconds: existingHistory.durationSeconds,
+                importedAt: existingHistory.importedAt,
+                source: existingHistory.source,
+                externalReference: existingHistory.externalReference,
+                shareType: shareType.rawValue,
+                shareMessage: shareMessage,
+                isPromoted: true
             )
-
-            try await client.database
-                .from("listening_history")
-                .update(updatePayload)
-                .eq("id", value: history.id.uuidString)
-                .execute()
             
-            print("✅ [SupabaseService] Updated existing record to share")
+            try await client
+                .from("listening_history")
+                .update(updatedRecord)
+                .eq("id", value: existingHistory.id)
+                .execute()
         } else {
-            // No existing record, so create a new one as an intentional share.
-            print("➕ [SupabaseService] No existing history, creating new share record")
-            
-            struct ShareHistoryInsert: Codable {
-                let user_id: UUID
-                let song_id: UUID
-                let timestamp: Date
-                let source: String
-                let share_type: String
-                let share_message: String?
-                let is_promoted: Bool
-                // Add other necessary fields from your ListeningHistory model if they are not optional
-                let duration_seconds: Int?
-                let external_reference: String?
-            }
-            
-            let newHistory = ShareHistoryInsert(
-                user_id: userId,
-                song_id: canonicalSongId,
+            // Create new share record
+            let newShareRecord = ListeningHistoryRecord(
+                id: UUID(),
+                userId: userId,
+                songId: songId,
+                platformId: nil,
                 timestamp: Date(),
+                durationSeconds: nil,
+                importedAt: Date(),
                 source: "manual_share",
-                share_type: shareType.rawValue,
-                share_message: message,
-                is_promoted: true, // It's a share, so it should be promoted
-                duration_seconds: Int(song.duration),
-                external_reference: "share-\(userId.uuidString)-\(canonicalSongId.uuidString)-\(Date().timeIntervalSince1970)"
+                externalReference: nil,
+                shareType: shareType.rawValue,
+                shareMessage: shareMessage,
+                isPromoted: true
             )
             
-            try await client.database
+            try await client
                 .from("listening_history")
-                .insert(newHistory)
+                .insert(newShareRecord)
                 .execute()
-            
-            print("✅ [SupabaseService] Created new share record successfully")
         }
-        print("🎉 [SupabaseService] promoteToShare completed successfully")
     }
     
     // MARK: - Song Operations
@@ -738,8 +721,6 @@ class SupabaseService {
         
         let userIdStrings = userIds.map { $0.uuidString }
         
-        print("🔍 [SupabaseService] Fetching reviews for \(userIdStrings.count) users")
-        
         let reviews: [UserFavorite] = try await client.database
             .from("reviews")
             .select("*, user:profiles!user_id(*)")
@@ -748,8 +729,6 @@ class SupabaseService {
             .limit(50)
             .execute()
             .value
-            
-        print("✅ [SupabaseService] Fetched \(reviews.count) review records")
         return reviews
     }
     
@@ -764,7 +743,7 @@ class SupabaseService {
     
     /// Fetch songs with the most plays today
     func fetchMostListenedSongsToday(limit: Int = 10) async throws -> [SongCount] {
-        print("🔍 [SupabaseService] Fetching most listened songs today")
+
         
         // Calendar day start in UTC to avoid timezone skew
         var utcCalendar = Calendar(identifier: .gregorian)
@@ -778,7 +757,7 @@ class SupabaseService {
             .execute()
             .value
         
-        print("📊 [SupabaseService] Listening rows since UTC midnight (\(startOfDayUTC)) : \(response.count)")
+
         
         // Aggregate play counts by song_id (String)
         var songPlayCounts: [String: Int] = [:]
@@ -787,9 +766,7 @@ class SupabaseService {
             songPlayCounts[songId, default: 0] += 1
         }
         
-        print("📈 [SupabaseService] Play counts today:")
         for (id, count) in songPlayCounts.sorted(by: { $0.value > $1.value }) {
-            print("   → \(id): \(count) plays")
         }
         
         // Get top song IDs sorted by play count desc
@@ -797,10 +774,8 @@ class SupabaseService {
             .prefix(limit)
             .map { $0.key }
         
-        print("🎯 [SupabaseService] Top \(limit) song IDs: \(topSongIds)")
         
         guard !topSongIds.isEmpty else {
-            print("✅ [SupabaseService] No listening data found for today")
             return []
         }
         
@@ -812,7 +787,6 @@ class SupabaseService {
             .execute()
             .value
         
-        print("🎵 [SupabaseService] Retrieved \(songs.count) Song records for top IDs")
         
         // Build lookup and sort songs to preserve order by play count
         var playCountLookup: [String: Int] = [:]
@@ -825,13 +799,10 @@ class SupabaseService {
             return firstCount > secondCount
         }
         
-        print("✅ [SupabaseService] Sorted Song titles by plays today:")
         for song in sortedSongs {
             let count = playCountLookup[song.id.uuidString] ?? 0
-            print("   • \(song.title) – \(count) plays")
         }
         
-        print("✅ [SupabaseService] Found \(sortedSongs.count) songs with plays today (UTC) (sorted)")
         
         let songCounts = sortedSongs.map { song in
             SongCount(song: song, count: playCountLookup[song.id.uuidString] ?? 0)
@@ -841,7 +812,6 @@ class SupabaseService {
     
     /// Fetch songs with the most reviews today
     func fetchMostReviewedSongsToday(limit: Int = 10) async throws -> [SongCount] {
-        print("🔍 [SupabaseService] Fetching most reviewed songs today")
         
         // Calendar day start in UTC for reviews
         var utcCalendarReview = Calendar(identifier: .gregorian)
@@ -880,7 +850,6 @@ class SupabaseService {
         
         // Fetch the actual songs
         if topSongIds.isEmpty {
-            print("✅ [SupabaseService] No reviewed songs found today")
             return []
         }
         
@@ -904,7 +873,6 @@ class SupabaseService {
             return firstCount > secondCount
         }
 
-        print("✅ [SupabaseService] Found \(sortedSongs.count) songs with reviews today (sorted)")
         
         let songCounts = sortedSongs.map { song in
             SongCount(song: song, count: reviewCountLookup[song.id.uuidString] ?? 0)
@@ -914,7 +882,6 @@ class SupabaseService {
     
     /// Fetch the most liked review of today
     func fetchMostLikedReviewToday() async throws -> MostLikedReview? {
-        print("🔍 [SupabaseService] Fetching most liked review today")
         
         let today = Calendar.current.startOfDay(for: Date())
         
@@ -950,12 +917,10 @@ class SupabaseService {
                     song: song,
                     likeCount: 1 // Placeholder
                 )
-                print("✅ [SupabaseService] Found most liked review for: \(song.title)")
                 return mostLikedReview
             }
         }
         
-        print("✅ [SupabaseService] No liked reviews found today")
         return nil
     }
     
@@ -971,7 +936,6 @@ class SupabaseService {
             throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
         }
         
-        print("🔍 [SupabaseService] Fetching friends who listened to \(songIds.count) songs in last \(timeWindow) hours")
         
         // Calculate time threshold
         let timeThreshold = Date().addingTimeInterval(-Double(timeWindow * 3600))
@@ -988,7 +952,6 @@ class SupabaseService {
         let followingUserIds = followingRelationships.map { $0.followingId }
         
         guard !followingUserIds.isEmpty else {
-            print("✅ [SupabaseService] No following users found")
             return [:]
         }
         
@@ -1025,7 +988,6 @@ class SupabaseService {
             }
         }
         
-        print("✅ [SupabaseService] Found friends who listened to \(result.count) songs")
         return result
     }
     
@@ -1040,7 +1002,6 @@ class SupabaseService {
             throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
         }
 
-        print("🔍 [SupabaseService] Fetching friends who *reviewed* songs – count: \(songIds.count), window: \(timeWindow)h")
 
         // Who do I follow?
         let followingRelationships: [UserRelationship] = try await client.database
@@ -1084,7 +1045,6 @@ class SupabaseService {
             }
         }
 
-        print("✅ [SupabaseService] Friends who reviewed fetched: \(result.count) songs")
         return result
     }
     
@@ -1108,7 +1068,6 @@ class SupabaseService {
             .upsert(like, onConflict: "user_id,review_id")
             .execute()
         
-        print("✅ [SupabaseService] Liked review: \(reviewId)")
     }
     
     /// Unlike a review
@@ -1124,7 +1083,6 @@ class SupabaseService {
             .eq("review_id", value: reviewId)
             .execute()
         
-        print("✅ [SupabaseService] Unliked review: \(reviewId)")
     }
     
     /// Check if user has liked a review
@@ -1251,7 +1209,6 @@ public struct SongStats {
 extension SupabaseService {
     // MARK: - Song Stats API
     func fetchSongStats(songId: UUID) async throws -> SongStats {
-        print("🔍 [SupabaseService] Fetching stats for song: \(songId)")
         
         // Fetch reviews/ratings from reviews
         let reviews: [UserFavorite] = try await client.database
@@ -1295,7 +1252,6 @@ extension SupabaseService {
         let listenCount = history.filter { $0.shareType == .routine }.count
         let shareCount = history.filter { $0.isPromoted }.count
         
-        print("✅ [SupabaseService] Stats fetched - Reviews: \(reviewCount), Listens: \(listenCount), Shares: \(shareCount)")
         
         return SongStats(
             reviewCount: reviewCount,
@@ -1313,7 +1269,6 @@ extension SupabaseService {
     ///   - limit: Maximum number of listening history rows to inspect. Defaults to 50.
     /// - Returns: An array of unique `Profile`s who listened, most recent first.
     func fetchListenersForSong(songId: UUID, limit: Int = 50) async throws -> [Profile] {
-        print("🔍 [SupabaseService] Fetching listeners for song \(songId)")
 
         // Query listening_history joined with profiles
         let history: [ListeningHistory] = try await client.database
@@ -1335,7 +1290,6 @@ extension SupabaseService {
             }
         }
 
-        print("✅ [SupabaseService] Found \(listeners.count) listeners for song \(songId)")
         return listeners
     }
 }

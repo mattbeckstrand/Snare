@@ -15,7 +15,6 @@ class CacheService {
             let wrappedDataEncoded = try encoder.encode(wrappedData)
             userDefaults.set(wrappedDataEncoded, forKey: key)
         } catch {
-            print("Error saving to cache for key '\(key)': \(error)")
             // Remove corrupted cache entry
             userDefaults.removeObject(forKey: key)
         }
@@ -30,21 +29,18 @@ class CacheService {
             
             // Check cache version
             guard wrapper.version == cacheVersion else {
-                print("Cache version mismatch for key '\(key)'. Clearing cache.")
                 remove(for: key)
                 return nil
             }
             
             // Check if cache is too old (optional: expire after 1 hour)
             if Date().timeIntervalSince(wrapper.timestamp) > 3600 {
-                print("Cache expired for key '\(key)'. Clearing cache.")
                 remove(for: key)
                 return nil
             }
             
             return try decoder.decode(type, from: wrapper.data)
         } catch {
-            print("Error loading from cache for key '\(key)': \(error)")
             // Remove corrupted cache entry
             remove(for: key)
             return nil

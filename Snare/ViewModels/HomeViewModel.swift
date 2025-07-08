@@ -50,7 +50,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         if let lastFetch = lastFetchTime,
            Date().timeIntervalSince(lastFetch) < cacheValidDuration,
            !recentlyPlayed.isEmpty {
-            print("📱 [HomeViewModel] Using cached data")
             return
         }
 
@@ -77,7 +76,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 self.recentlyPlayed = songs
             }
         } catch {
-            print("❌ [HomeViewModel] Failed to load recently played: \(error.localizedDescription)")
             await MainActor.run {
                 self.recentlyPlayed = []
             }
@@ -86,10 +84,8 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     }
     
     private func fetchFollowingActivity() async {
-        print("📱 [Following Feed] Fetching following activity...")
         do {
             guard let currentUserId = authService.session?.user.id else {
-                print("❌ [Following Feed] No authenticated user")
                 self.followingActivity = []
                 return
             }
@@ -107,10 +103,8 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             do {
                 allReviews = try await supabaseService.fetchRecentReviewsFromUsers(userIdsToFetch.compactMap(UUID.init))
             } catch {
-                print("⚠️ [HomeViewModel] Failed to fetch reviews: \(error). Continuing with shares only.")
             }
             
-            print("📱 [HomeViewModel] Received \(allHistory.count) listening items and \(allReviews.count) reviews from the service.")
 
             // 3. Filter to only intentional shares (exclude routine listening)
             let intentionalHistory = allHistory.filter { $0.shareType != .routine }
@@ -122,7 +116,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 return hasReviewText || hasRating
             }
             
-            print("📱 [HomeViewModel] Filtered to \(intentionalHistory.count) intentional shares and \(meaningfulReviews.count) meaningful reviews.")
 
             // 5. Create FeedItems for both types
             var processedFeed: [FeedItem] = []
@@ -135,7 +128,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 if let userProfile = review.user {
                     return FeedItem.review(review, userProfile)
                 } else {
-                    print("⚠️ [HomeViewModel] Review missing user profile: \(review.id)")
                     return nil
                 }
             }
@@ -143,18 +135,16 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             // Combine and sort by timestamp
             processedFeed = (shareFeedItems + reviewFeedItems).sorted { $0.timestamp > $1.timestamp }
 
-            print("📱 [HomeViewModel] Finished processing. Produced \(processedFeed.count) final feed items.")
 
             await MainActor.run {
-                print("✅ [Following Feed] Processed \(processedFeed.count) feed items.")
                 self.followingActivity = processedFeed
                 // Log the itemType of every FeedItem in followingActivity
                 for item in processedFeed {
                     switch item {
                     case .listening:
-                        print("[Following Feed] FeedItem type: listening")
+                        break
                     case .review(let review, _):
-                        print("[Following Feed] FeedItem type: review, itemType: \(review.itemType)")
+                        break
                     }
                 }
                 // Initialize paging
@@ -163,7 +153,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             }
 
         } catch {
-            print("❌ [HomeViewModel] An error occurred in fetchFollowingActivity: \(error)")
             await MainActor.run {
                 self.followingActivity = []
             }

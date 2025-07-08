@@ -73,3 +73,34 @@ struct ListeningHistory: Identifiable, Codable {
         case platform
     }
 } 
+
+// Database record version for Supabase operations
+struct ListeningHistoryRecord: Codable {
+    let id: UUID
+    let userId: UUID
+    let songId: UUID
+    let platformId: UUID?
+    let timestamp: Date
+    let durationSeconds: Int?
+    let importedAt: Date?
+    let source: String
+    let externalReference: String?
+    let shareType: String
+    let shareMessage: String?
+    let isPromoted: Bool
+    
+    enum CodingKeys: String, CodingKey {
+        case id
+        case userId = "user_id"
+        case songId = "song_id"
+        case platformId = "platform_id"
+        case timestamp
+        case durationSeconds = "duration_seconds"
+        case importedAt = "imported_at"
+        case source
+        case externalReference = "external_reference"
+        case shareType = "share_type"
+        case shareMessage = "share_message"
+        case isPromoted = "is_promoted"
+    }
+} 

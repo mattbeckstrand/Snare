@@ -125,7 +125,6 @@ struct ModernUserRowView: View {
                 self.relationshipStatus = status
             }
         } catch {
-            print("Error loading relationship status: \(error)")
         }
     }
     
@@ -145,7 +144,6 @@ struct ModernUserRowView: View {
             await MainActor.run {
                 self.isLoadingRelationship = false
             }
-            print("Error following user: \(error)")
         }
     }
     
@@ -164,7 +162,6 @@ struct ModernUserRowView: View {
             await MainActor.run {
                 self.isLoadingRelationship = false
             }
-            print("Error unfollowing user: \(error)")
         }
     }
 } 

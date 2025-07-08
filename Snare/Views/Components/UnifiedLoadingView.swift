@@ -116,7 +116,6 @@ struct UnifiedLoadingView_Previews: PreviewProvider {
                 }
             
             UnifiedErrorView {
-                print("Retry tapped")
             }
             .onAppear {
                 LoadingStateManager.shared.setError("Preview error message")

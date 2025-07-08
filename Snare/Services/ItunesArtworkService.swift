@@ -23,7 +23,6 @@ final class ItunesArtworkService {
                 return art100.replacingOccurrences(of: "100x100bb.jpg", with: "300x300bb.jpg")
             }
         } catch {
-            print("❌ iTunes lookup failed: \(error)")
         }
         return ""
     }

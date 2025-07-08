@@ -27,18 +27,15 @@ class SyncManager: ObservableObject {
     func sync() async {
         // Prevent concurrent syncs
         guard !isSyncing else { 
-            print("🔄 [SyncManager] Sync already in progress, skipping")
             return 
         }
         
         // Check minimum interval
         if let lastSync = lastSyncDate,
            Date().timeIntervalSince(lastSync) < minSyncInterval {
-            print("🔄 [SyncManager] Too soon since last sync, skipping")
             return
         }
         
-        print("🔄 [SyncManager] Starting sync process")
         isSyncing = true
         loadingStateManager.startMusicSync()
         
@@ -47,7 +44,6 @@ class SyncManager: ObservableObject {
             try? await Task.sleep(nanoseconds: 60 * 1_000_000_000) // 60-second guard
             await MainActor.run {
                 if let self = self, self.isSyncing {
-                    print("⚠️ [SyncManager] sync exceeded 60 s – forcing completion to unblock UI")
                     self.isSyncing = false
                     self.loadingStateManager.stopMusicSync()
                 }
@@ -68,9 +64,7 @@ class SyncManager: ObservableObject {
             syncStatus = "Syncing Spotify..."
             let spotifyCount = await syncSpotify()
             totalNewSongs += spotifyCount
-            print("🎵 [SyncManager] Spotify sync completed: \(spotifyCount) new songs")
         } catch {
-            print("❌ [SyncManager] Spotify sync failed: \(error.localizedDescription)")
         }
         
         // Then sync Apple Music
@@ -78,20 +72,16 @@ class SyncManager: ObservableObject {
             syncStatus = "Syncing Apple Music..."
             let appleMusicCount = await syncAppleMusic()
             totalNewSongs += appleMusicCount
-            print("🍎 [SyncManager] Apple Music sync completed: \(appleMusicCount) new songs")
         } catch {
-            print("❌ [SyncManager] Apple Music sync failed: \(error.localizedDescription)")
         }
         
         syncStatus = totalNewSongs > 0 ? "Synced \(totalNewSongs) new songs" : "Already up to date"
-        print("✅ [SyncManager] Sync completed: \(totalNewSongs) total new songs")
     }
     
     private func syncSpotify() async -> Int {
         // Check if Spotify is connected
         guard let connection = try? await SpotifyAuthService.shared.getTokens(),
               connection.isActive else {
-            print("🎵 [SyncManager] Spotify not connected, skipping")
             return 0
         }
         
@@ -114,7 +104,6 @@ class SyncManager: ObservableObject {
                     storedCount += 1
                 } catch {
                     // Continue with other songs if one fails
-                    print("⚠️ [SyncManager] Failed to store Spotify song: \(song.title)")
                     continue
                 }
             }
@@ -127,7 +116,6 @@ class SyncManager: ObservableObject {
             return storedCount
             
         } catch {
-            print("❌ [SyncManager] Spotify sync error: \(error.localizedDescription)")
             return 0
         }
     }
@@ -135,7 +123,6 @@ class SyncManager: ObservableObject {
     private func syncAppleMusic() async -> Int {
         // Check if Apple Music is authorized
         guard await AppleMusicAuthService.shared.isAuthorized() else {
-            print("🍎 [SyncManager] Apple Music not authorized, skipping")
             return 0
         }
         
@@ -158,7 +145,6 @@ class SyncManager: ObservableObject {
                     storedCount += 1
                 } catch {
                     // Continue with other songs if one fails
-                    print("⚠️ [SyncManager] Failed to store Apple Music song: \(song.title)")
                     continue
                 }
             }
@@ -171,7 +157,6 @@ class SyncManager: ObservableObject {
             return storedCount
             
         } catch {
-            print("❌ [SyncManager] Apple Music sync error: \(error.localizedDescription)")
             return 0
         }
     }
@@ -183,7 +168,6 @@ class SyncManager: ObservableObject {
         // TODO: REMOVE THIS AFTER TESTING - This is to ensure the new ISRC logic runs
         ListeningHistoryService.shared.resetLastSyncTimestamp()
         
-        print("⚡ [SyncManager] Starting quick sync")
         isSyncing = true
         loadingStateManager.startLoading("quick_sync", message: "Updating...")
         
@@ -193,7 +177,6 @@ class SyncManager: ObservableObject {
             try? await Task.sleep(nanoseconds: 20 * 1_000_000_000) // 20 s timeout
             await MainActor.run {
                 if let self = self, self.isSyncing {
-                    print("⚠️ [SyncManager] quickSync exceeded 20 s – forcing completion to unblock UI")
                     self.isSyncing = false
                     self.loadingStateManager.stopLoading("quick_sync")
                 }
@@ -211,9 +194,7 @@ class SyncManager: ObservableObject {
         let appleMusicCount = await ListeningHistoryService.shared.syncAppleMusicHistory()
         let spotifyCount = await ListeningHistoryService.shared.syncSpotifyHistory()
 
-        print("⚡ [SyncManager] QuickSync inserted \(spotifyCount) Spotify plays, \(appleMusicCount) Apple Music plays")
         
-        print("⚡ [SyncManager] Quick sync completed")
     }
     
     // Reset sync state (useful for debugging)
@@ -222,7 +203,6 @@ class SyncManager: ObservableObject {
         UserDefaults.standard.removeObject(forKey: "last_apple_music_sync")
         UserDefaults.standard.removeObject(forKey: "last_sync_date")
         lastSyncDate = nil
-        print("🔄 [SyncManager] Sync state reset")
     }
     
     // Check if sync is needed

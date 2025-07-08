@@ -26,7 +26,6 @@ struct NewSongDetailView: View {
                             do {
                                 try await AppleMusicService.shared.playSong(song)
                             } catch {
-                                print("Failed to play song: \(error)")
                             }
                         }
                     }) {
@@ -66,7 +65,6 @@ struct NewSongDetailView: View {
                         StarRatingView(
                             rating: $userRating,
                             onRatingChanged: { newRating in
-                                print("New rating: \(newRating)")
                                 // Add logic to save the rating
                             },
                             size: 32
@@ -132,7 +130,6 @@ struct NewSongDetailView: View {
                     self.isLoadingStats = false
                 }
             } catch {
-                print("Error loading song stats: \(error)")
                 await MainActor.run {
                     self.isLoadingStats = false
                 }
@@ -322,28 +319,3 @@ private struct InfoRow: View {
     }
 }
 
-#if DEBUG
-struct NewSongDetailView_Previews: PreviewProvider {
-    static var previews: some View {
-        NavigationView {
-            NewSongDetailView(song: Song(
-                id: UUID(),
-                title: "Test Song",
-                artist: "Test Artist",
-                album: "Test Album",
-                albumArtUrl: "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/a7/94/a4/a794a464-9a33-6906-8968-358177435875/196589921191.jpg/1000x1000bb.jpg",
-                duration: 210000,
-                genre: "Pop",
-                releaseDate: Date(),
-                createdAt: Date(),
-                spotifyId: nil,
-                appleMusicId: nil,
-                previewUrl: "https://example.com/preview.mp3",
-                externalUrls: nil,
-                playedAt: nil,
-                isrc: nil
-            ))
-        }
-    }
-}
-#endif 

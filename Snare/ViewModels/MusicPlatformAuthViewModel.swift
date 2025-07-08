@@ -61,62 +61,42 @@ class MusicPlatformAuthViewModel: ObservableObject {
     }
     
     func handleSpotifyCallback(url: URL) {
-        print("[DEBUG] Spotify: handleSpotifyCallback called with URL: \(url)")
         
         guard !isHandlingCallback else {
-            print("[DEBUG] Spotify: Callback handling already in progress. Ignoring.")
             return
         }
         isHandlingCallback = true
         
         Task {
             do {
-                print("[DEBUG] Spotify: Extracting authorization code from URL...")
                 let code = try await spotifyService.handleCallbackAsync(url: url)
-                print("[DEBUG] Spotify: Authorization code extracted: \(code.prefix(10))...")
                 
-                print("[DEBUG] Spotify: Exchanging code for tokens...")
                 let response = try await spotifyService.exchangeCodeForTokenAsync(code: code)
-                print("[DEBUG] Spotify: Token exchange successful")
-                print("[DEBUG] Spotify: Access token received: \(response.accessToken.prefix(10))...")
-                print("[DEBUG] Spotify: Refresh token received: \(response.refreshToken?.prefix(10) ?? "none")...")
-                print("[DEBUG] Spotify: Expires in: \(response.expiresIn) seconds")
                 
-                print("[DEBUG] Spotify: Saving tokens to database...")
                 try await self.spotifyService.saveTokens(
                     accessToken: response.accessToken,
                     refreshToken: response.refreshToken ?? "",
                     expiresIn: response.expiresIn
                 )
-                print("[DEBUG] Spotify: Tokens saved successfully")
                 
                 // Verify tokens were saved by trying to retrieve them
-                print("[DEBUG] Spotify: Verifying saved tokens...")
                 let savedConnection = try await spotifyService.getTokens()
                 if let connection = savedConnection {
-                    print("[DEBUG] Spotify: Token verification successful")
-                    print("[DEBUG] Spotify: Saved access token: \(connection.accessToken.prefix(10))...")
-                    print("[DEBUG] Spotify: Token expires at: \(connection.tokenExpiresAt?.description ?? "unknown")")
                 } else {
-                    print("[DEBUG] Spotify: ❌ Token verification failed - no tokens found after saving!")
                 }
                 
                 await MainActor.run {
                     self.isSpotifyAuthorized = true
-                    print("[DEBUG] Spotify: isSpotifyAuthorized set to true.")
                 }
                 
             } catch {
                 await MainActor.run {
                     self.error = "Failed to authenticate with Spotify: \(error.localizedDescription)"
-                    print("[DEBUG] Spotify: ❌ Auth failed: \(error.localizedDescription)")
-                    print("[DEBUG] Spotify: Error type: \(type(of: error))")
                 }
             }
             
             await MainActor.run {
                 self.isHandlingCallback = false
-                print("[DEBUG] Spotify: Callback handling completed")
             }
         }
     }

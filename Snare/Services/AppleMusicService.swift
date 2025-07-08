@@ -145,12 +145,6 @@ final class AppleMusicService {
             let response = try await request.response()
         
             if response.items.isEmpty {
-                print("[DEBUG] Apple Music: No items in response - user may have no recent playback history")
-                print("[DEBUG] Apple Music: This could mean:")
-                print("[DEBUG] Apple Music:   1. User hasn't played music recently")
-                print("[DEBUG] Apple Music:   2. User hasn't played music through Apple Music app")
-                print("[DEBUG] Apple Music:   3. User's Apple Music subscription is inactive")
-                print("[DEBUG] Apple Music:   4. Privacy settings are blocking access")
                 return []
             }
             
@@ -162,17 +156,13 @@ final class AppleMusicService {
                 // Estimate playedAt by subtracting minutes from now for each song
                 // More recent songs (lower index) get more recent timestamps
                 let estimatedPlayedAt = now.addingTimeInterval(-Double(index * 3 * 60)) // 3 minutes apart
-                print("[DEBUG] Apple Music: Processing song \(index + 1): \(song.title) by \(song.artistName)")
                 let convertedSong = await convertToAppSong(song, playedAt: estimatedPlayedAt)
                 songs.append(convertedSong)
             }
             
-            print("[DEBUG] Apple Music: Successfully converted \(songs.count) songs")
             return songs
             
         } catch {
-            print("[DEBUG] Apple Music: Error in getRecentlyPlayed: \(error.localizedDescription)")
-            print("[DEBUG] Apple Music: Error type: \(type(of: error))")
             throw AppleMusicError.apiError("Failed to fetch recently played: \(error.localizedDescription)")
         }
     }
@@ -466,12 +456,10 @@ final class AppleMusicService {
         if let artwork = song.artwork {
             let artworkUrl = artwork.url(width: 300, height: 300)?.absoluteString ?? ""
             if !artworkUrl.isEmpty {
-                print("✅ Using Apple Music native artwork for: \(album)")
                 return artworkUrl
             }
         }
         
-        print("⚠️ No Apple Music artwork, falling back to MusicBrainz for: \(album)")
         // Fallback to MusicBrainz only when Apple Music doesn't have artwork
         return ""
     }
@@ -482,12 +470,10 @@ final class AppleMusicService {
         if let artwork = album.artwork {
             let artworkUrl = artwork.url(width: 300, height: 300)?.absoluteString ?? ""
             if !artworkUrl.isEmpty {
-                print("✅ Using Apple Music native album artwork for: \(albumName)")
                 return artworkUrl
             }
         }
         
-        print("⚠️ No Apple Music album artwork, falling back to MusicBrainz for: \(albumName)")
         // Fallback to MusicBrainz only when Apple Music doesn't have artwork
         return ""
     }
@@ -498,11 +484,9 @@ final class AppleMusicService {
         if let artwork = artwork, !artwork.url.isEmpty {
             // Apple Music backend typically provides template URLs like {w}x{h}bb.jpg
             let artworkUrl = artwork.url.replacingOccurrences(of: "{w}", with: "300").replacingOccurrences(of: "{h}", with: "300")
-            print("✅ Using Apple Music backend artwork for: \(album)")
             return artworkUrl
         }
         
-        print("⚠️ No Apple Music backend artwork, falling back to MusicBrainz for: \(album)")
         // Fallback to MusicBrainz only when Apple Music doesn't have artwork
         return ""
     }
