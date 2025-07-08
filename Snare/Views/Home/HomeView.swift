@@ -8,37 +8,14 @@ import UIKit
 struct HomeView: View {
     @StateObject private var viewModel = HomeViewModel()
     @EnvironmentObject var authViewModel: AuthViewModel
-    @State private var showMyActivitySheet = false
-    @State private var includeMyActivity = true
-    @State private var showingAuthAlert = false
-    @State private var showProfileEdit = false
     @State private var scrollOffset: CGFloat = 0
     @State private var selectedProfileId: String? = nil
-    @State private var selectedSongForPreview: Song? = nil
     @State private var selectedFeedItem: FeedItem? = nil
     @State private var showSongReviews = false
     @State private var startingSong: Song? = nil
     @StateObject private var followingMusicVM = FollowingMusicViewModel()
     
-    // Selection for full review view
-    private struct ReviewSelection: Identifiable {
-        let review: UserFavorite
-        let profile: Profile
-        var id: String { review.id }
-    }
-    @State private var selectedReview: ReviewSelection? = nil
     @State private var selectedReviewItem: FeedItem? = nil
-    
-    private var filteredFollowingActivity: [FeedItem] {
-        let myIdString = viewModel.currentUserID?.uuidString
-        let base = viewModel.displayedFollowingActivity
-        if includeMyActivity { return base }
-
-        return base.filter { item in
-            guard let myIdString = myIdString else { return true }
-            return item.userId != myIdString
-        }
-    }
     
     var body: some View {
         NavigationView {
@@ -47,11 +24,9 @@ struct HomeView: View {
                 
                 ScrollView {
                     LazyVStack(spacing: 0) {
-                        // Header with greeting
                         headerSection
                             .offset(y: -scrollOffset * 0.3)
                         
-                        // Main content
                         content
                             .padding(.top, 20)
                     }
@@ -105,6 +80,7 @@ struct HomeView: View {
             )
         }
         .navigationViewStyle(StackNavigationViewStyle())
+
         .sheet(item: $selectedSongForPreview) { song in
             SongPreviewModal(
                 song: song,
@@ -139,6 +115,8 @@ struct HomeView: View {
                 )
             }
         }
+
+
         .sheet(item: $selectedFeedItem) { item in
             PostDetailSheet(feedItem: item)
                 .environmentObject(authViewModel)
@@ -176,10 +154,6 @@ struct HomeView: View {
         .sheet(item: $followingMusicVM.selectedUser) { profile in
             RecentPlaysSheet(profile: profile, followingMusicVM: followingMusicVM)
                 .environmentObject(authViewModel)
-        }
-        // My activity include/exclude sheet
-        .sheet(isPresented: $showMyActivitySheet) {
-            MyActivitySheet(includeMyActivity: $includeMyActivity)
         }
     }
     
@@ -264,9 +238,8 @@ struct HomeView: View {
                         .foregroundColor(.gray)
                         .padding(.horizontal, 20)
                 } else {
-                    let activities = filteredFollowingActivity
                     LazyVStack(spacing: 16) {
-                        ForEach(activities) { activity in
+                        ForEach(viewModel.displayedFollowingActivity) { activity in
                             followingActivityRow(for: activity)
                                 .onAppear {
                                     viewModel.loadMoreFollowingActivityIfNeeded(currentItem: activity)

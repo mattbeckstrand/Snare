@@ -7,6 +7,8 @@ struct NewSongDetailView: View {
     @State private var artistImageURL: String = ""
     @State private var stats: SongStats?
     @State private var isLoadingStats = false
+    @State private var showListenersSheet = false
+    @State private var showReviewsSheet = false
 
     var body: some View {
         ScrollView {
@@ -17,16 +19,21 @@ struct NewSongDetailView: View {
                 // 2. Metadata + album art row (slightly overlaps header)
                 InfoRow(song: song)
 
-                // 3. Action Buttons (Trailer/Preview)
+                // 3. Action Buttons
                 HStack(spacing: 16) {
-                    if let previewUrl = song.previewUrl, let url = URL(string: previewUrl) {
-                        Button(action: {
-                            // Play preview
-                        }) {
-                            Label("Play Preview", systemImage: "play.fill")
+                    Button(action: {
+                        Task {
+                            do {
+                                try await AppleMusicService.shared.playSong(song)
+                            } catch {
+                                print("Failed to play song: \(error)")
+                            }
                         }
-                        .buttonStyle(.borderedProminent)
+                    }) {
+                        Label("Play Song", systemImage: "play.fill")
                     }
+                    .buttonStyle(.borderedProminent)
+
                     Text(formatDuration(song.duration))
                         .font(.subheadline)
                         .foregroundColor(.secondary)
@@ -72,8 +79,14 @@ struct NewSongDetailView: View {
                 
                 // 6. Stats Boxes
                 HStack(spacing: 16) {
-                    StatBox(value: stats != nil ? formatCount(stats!.listenCount) : "—", label: "Listens")
+                    Button(action: { showListenersSheet = true }) {
+                        StatBox(value: stats != nil ? formatCount(stats!.listenCount) : "—", label: "Listens")
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    Button(action: { showReviewsSheet = true }) {
                     StatBox(value: stats != nil ? formatCount(stats!.reviewCount) : "—", label: "Reviews")
+                    }
+                    .buttonStyle(PlainButtonStyle())
                     StatBox(value: stats != nil ? formatCount(stats!.shareCount) : "—", label: "Shares")
                 }
                 .padding(.horizontal)
@@ -98,6 +111,12 @@ struct NewSongDetailView: View {
         .ignoresSafeArea(edges: .top)
         .onAppear {
             loadStats()
+        }
+        .sheet(isPresented: $showListenersSheet) {
+            SongListenersSheet(song: song)
+        }
+        .sheet(isPresented: $showReviewsSheet) {
+            SongReviewsSheet(song: song)
         }
     }
     

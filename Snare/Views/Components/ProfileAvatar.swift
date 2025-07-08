@@ -17,10 +17,6 @@ struct ProfileAvatar: View {
         self.size = size
         self.borderWidth = borderWidth
         self.borderColor = borderColor
-        
-        if let url = avatarUrl {
-            print("🎭 ProfileAvatar created for URL: \(url)")
-        }
     }
     
     var body: some View {
@@ -59,9 +55,6 @@ struct ProfileAvatar: View {
         .onChange(of: avatarUrl) { newUrl in
             // Reset failed state when URL changes
             imageLoadFailed = false
-            if let url = newUrl {
-                print("🔄 ProfileAvatar URL changed to: \(url)")
-            }
         }
     }
     
