@@ -230,11 +230,44 @@ final class ListeningHistoryService: ObservableObject {
         print("[DEBUG] Apple Music: Fetched \(recentlyPlayed.count) tracks from API")
 
         // Process all recently played songs. The storeRecentlyPlayed function now handles
-        // robust deduplication, so we don't need the brittle "last_seen_id" logic here.
+
+        // ----------------------------------------------------------------------
+        // Heuristic de-duplication for Apple Music
+        // ----------------------------------------------------------------------
+        // Apple Music’s API does NOT include a played-at timestamp, which means we
+        // cannot rely solely on `storeRecentlyPlayed`’s timestamp-based checks to
+        // avoid duplicates. Instead we remember the *last* track we saw in the
+        // most recent successful sync. On the next sync we walk the “recently
+        // played” list until we encounter that track – everything *before* that
+        // is new and needs to be stored, everything after has already been
+        // persisted.
+
+        // Look-up the last Apple Music song ID we stored (if any).
+        let lastSeenId = getLastSeenAppleMusicSong()?.songId
+
+        // Collect new songs until we hit the previously seen track.
+        var songsToStore: [Song] = []
         for song in recentlyPlayed {
+            let currentId = song.appleMusicId ?? song.id.uuidString
+            if let lastSeenId = lastSeenId, currentId == lastSeenId {
+                // We have reached songs we processed in a previous sync – stop here.
+                break
+            }
+            songsToStore.append(song)
+        }
+
+        // Insert in chronological order (oldest first) for realistic timestamps.
+        for song in songsToStore.reversed() {
             if await storeRecentlyPlayed(song, source: "apple_music") {
                 newPlaysCount += 1
             }
+        }
+
+        // Remember the very first song from this fetch so we can recognise it
+        // next time and avoid re-inserting duplicates.
+        if let firstSong = recentlyPlayed.first {
+            let newLastSeenId = firstSong.appleMusicId ?? firstSong.id.uuidString
+            setLastSeenAppleMusicSongId(newLastSeenId)
         }
         
         print("[DEBUG] Apple Music: Sync completed with \(newPlaysCount) new plays")
