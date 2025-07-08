@@ -135,11 +135,13 @@ final class AppleMusicService {
     func getRecentlyPlayed(limit: Int = 20) async throws -> [Song] {
         print("in recently played inside apple music service")
         guard await authService.isAuthorized() else {
+            print("apple music not authorized")
             throw AppleMusicError.notAuthorized
         }
         
         
         do {
+            print("starting music recently played reuest")
             var request = MusicRecentlyPlayedRequest<MusicKit.Song>()
             request.limit = limit
             
