@@ -681,6 +681,7 @@ class SupabaseService {
             .from("platform_connections")
             .select("*, music_platforms(*)")
             .eq("user_id", value: userIdString)
+            .eq("is_active", value: true)
         return try await query.execute().value
     }
     
@@ -690,6 +691,7 @@ class SupabaseService {
             .from("platform_connections")
             .select("*, music_platforms(*)")
             .eq("user_id", value: userIdString)
+            .eq("is_active", value: true)
         return try await query.execute().value
     }
 

@@ -139,6 +139,7 @@ struct MusicPlatformSettingsView: View {
 struct PlatformConnectionRow: View {
     let connection: PlatformConnection
     @State private var showingDisconnectAlert = false
+    @EnvironmentObject var profileViewModel: ProfileViewModel
     
     var body: some View {
         HStack(spacing: 12) {
@@ -171,7 +172,7 @@ struct PlatformConnectionRow: View {
             Button("Disconnect", role: .destructive) {
                 Task {
                     // TODO: Implement disconnect functionality
-                    await disconnectPlatform()
+                    await profileViewModel.disconnectPlatform(apiIdentifier: apiIdentifier)
                 }
             }
         } message: {
@@ -208,11 +209,6 @@ struct PlatformConnectionRow: View {
         default:
             return Color.blue
         }
-    }
-    
-    private func disconnectPlatform() async {
-        // TODO: Implement platform disconnection
-        print("Disconnecting platform: \(connection.platformId)")
     }
 }
 

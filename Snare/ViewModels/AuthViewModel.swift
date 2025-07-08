@@ -234,6 +234,11 @@ class AuthViewModel: ObservableObject {
                     self.isAuthenticated = false
                     self.authState = .signedOut
                     self.user = nil
+                    
+                    // Reset all relevant services and view models
+                    MusicPlatformAuthViewModel.shared.reset()
+                    ListeningHistoryService.shared.reset()
+                    ProfileViewModel.shared.clearAllCache()
                 }
             } catch {
                 await MainActor.run {
