@@ -215,6 +215,7 @@ struct ShareTypeButton: View {
         appleMusicId: nil,
         previewUrl: nil,
         externalUrls: nil,
-        playedAt: Date()
+        playedAt: Date(),
+        isrc: nil
     ))
 } 

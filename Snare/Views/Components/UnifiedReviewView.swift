@@ -773,7 +773,7 @@ extension UnifiedReviewView {
 struct UnifiedReviewView_Previews: PreviewProvider {
     static var previews: some View {
         UnifiedReviewView.create(
-            for: Song(id: UUID(), title: "Preview Song", artist: "Preview Artist", album: "Preview Album", albumArtUrl: "", duration: 0, genre: nil, releaseDate: nil, createdAt: Date(), spotifyId: nil, appleMusicId: nil, previewUrl: nil, externalUrls: nil, playedAt: nil),
+            for: Song(id: UUID(), title: "Preview Song", artist: "Preview Artist", album: "Preview Album", albumArtUrl: "", duration: 0, genre: nil, releaseDate: nil, createdAt: Date(), spotifyId: nil, appleMusicId: nil, previewUrl: nil, externalUrls: nil, playedAt: nil, isrc: nil),
             isPresented: .constant(true)
         )
     }

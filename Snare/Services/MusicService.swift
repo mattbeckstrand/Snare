@@ -18,7 +18,19 @@ class MusicService {
     
     /// Verifies if a song exists in the database by its unique identifier or title/artist
     func verifySongExists(song: Song) async throws -> Bool {
-        // First check by platform IDs
+        // First check by ISRC if available
+        if let isrc = song.isrc, !isrc.isEmpty {
+            let response: [Song] = try await client.database
+                .from("songs")
+                .select()
+                .eq("isrc", value: isrc)
+                .limit(1)
+                .execute()
+                .value
+            if !response.isEmpty { return true }
+        }
+        
+        // Then check by platform IDs
         if let appleMusicId = song.appleMusicId, !appleMusicId.isEmpty {
             let response: [Song] = try await client.database
                 .from("songs")
@@ -71,6 +83,7 @@ class MusicService {
         let appleMusicId: String?
         let previewUrl: String?
         let externalUrls: [String: String]?
+        let isrc: String?
         
         enum CodingKeys: String, CodingKey {
             case id
@@ -86,12 +99,35 @@ class MusicService {
             case appleMusicId = "apple_music_id"
             case previewUrl = "preview_url"
             case externalUrls = "external_urls"
+            case isrc
         }
     }
 
     /// Upserts a song using the correct unique identifier and improved duplicate detection
     func storeSong(_ song: Song) async throws {
-        // First, check if we already have this song by platform ID
+        print("🔍 [MusicService] Storing song: \(song.title) by \(song.artist)")
+        print("🔍 [MusicService] Song ISRC: \(song.isrc ?? "nil")")
+        
+        // First priority: Check if we already have this song by ISRC
+        if let isrc = song.isrc, !isrc.isEmpty {
+            print("🔍 [MusicService] Checking for existing song with ISRC: \(isrc)")
+            let existing: [Song] = try await client.database
+                .from("songs")
+                .select()
+                .eq("isrc", value: isrc)
+                .limit(1)
+                .execute()
+                .value
+            if !existing.isEmpty {
+                print("🔄 [MusicService] Song already exists with ISRC: \(isrc)")
+                return
+            }
+            print("🔍 [MusicService] No existing song found with ISRC: \(isrc)")
+        } else {
+            print("🔍 [MusicService] No ISRC provided for song")
+        }
+        
+        // Second priority: Check by platform ID
         if let appleMusicId = song.appleMusicId, !appleMusicId.isEmpty {
             let existing: [Song] = try await client.database
                 .from("songs")
@@ -120,14 +156,20 @@ class MusicService {
             }
         }
         
-        // Check for existing songs with same title and artist to prevent duplicates
+        // Final fallback: Check for existing songs with same title and artist to prevent duplicates
         let existingSongs = try await findExistingSongs(title: song.title, artist: song.artist)
         if let existingSong = existingSongs.first {
             print("🔄 [MusicService] Found existing song with same title/artist: \(existingSong.title) by \(existingSong.artist)")
             
-            // Update the existing song with new platform ID if it doesn't have one
+            // Update the existing song with new platform ID or ISRC if it doesn't have one
             var needsUpdate = false
             var updateData: [String: String] = [:]
+            
+            if let isrc = song.isrc, existingSong.isrc == nil {
+                updateData["isrc"] = isrc
+                needsUpdate = true
+                print("🔍 [MusicService] Will update existing song with ISRC: \(isrc)")
+            }
             
             if song.appleMusicId != nil && existingSong.appleMusicId == nil {
                 updateData["apple_music_id"] = song.appleMusicId
@@ -145,7 +187,7 @@ class MusicService {
                     .update(updateData)
                     .eq("id", value: existingSong.id.uuidString)
                     .execute()
-                print("✅ [MusicService] Updated existing song with new platform ID")
+                print("✅ [MusicService] Updated existing song with new platform ID or ISRC")
             }
             return
         }
@@ -164,8 +206,11 @@ class MusicService {
             spotifyId: song.spotifyId,
             appleMusicId: song.appleMusicId,
             previewUrl: song.previewUrl,
-            externalUrls: song.externalUrls
+            externalUrls: song.externalUrls,
+            isrc: song.isrc
         )
+        
+        print("🔍 [MusicService] Creating new song with ISRC: \(song.isrc ?? "nil")")
         
         try await client.database
             .from("songs")
@@ -193,6 +238,18 @@ class MusicService {
                 
                 return titleMatch == searchTitle && artistMatch == searchArtist
             }
+    }
+    
+    /// Find existing songs by ISRC
+    func findSongByISRC(_ isrc: String) async throws -> Song? {
+        let songs: [Song] = try await client.database
+            .from("songs")
+            .select()
+            .eq("isrc", value: isrc)
+            .limit(1)
+            .execute()
+            .value
+        return songs.first
     }
     
     /// Simple method to find existing songs by title/artist match (for compatibility)
@@ -289,7 +346,8 @@ class MusicService {
                 appleMusicId: nil as String?,
                 previewUrl: nil as String?,
                 externalUrls: nil as [String: String]?,
-                playedAt: nil as Date?
+                playedAt: nil as Date?,
+                isrc: nil as String?
             )
             songs.append(song)
         }

@@ -27,7 +27,8 @@ struct MusicArtworkView: View {
             appleMusicId: appleMusicId,
             previewUrl: nil,
             externalUrls: nil,
-            playedAt: nil
+            playedAt: nil,
+            isrc: nil
         )
     }
 
@@ -48,7 +49,8 @@ struct MusicArtworkView: View {
             appleMusicId: appleMusicId,
             previewUrl: nil,
             externalUrls: nil,
-            playedAt: nil
+            playedAt: nil,
+            isrc: nil
         )
     }
 

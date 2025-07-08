@@ -541,7 +541,8 @@ class SupabaseService {
                     appleMusicId: song.appleMusicId,
                     previewUrl: song.previewUrl,
                     externalUrls: song.externalUrls,
-                    playedAt: song.playedAt
+                    playedAt: song.playedAt,
+                    isrc: song.isrc
                 )
             }
             

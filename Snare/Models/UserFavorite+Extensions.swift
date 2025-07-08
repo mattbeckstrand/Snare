@@ -34,7 +34,8 @@ extension UserFavorite {
             appleMusicId: nil,
             previewUrl: nil,
             externalUrls: nil,
-            playedAt: nil
+            playedAt: nil,
+            isrc: nil
         )
     }
     

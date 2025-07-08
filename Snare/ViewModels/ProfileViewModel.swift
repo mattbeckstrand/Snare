@@ -522,6 +522,9 @@ class ProfileViewModel: ObservableObject {
             // Simple check: only add if not already in favorites
             if !favoriteSongs.contains(where: { $0.id == song.id }) {
                 try await musicService.addFavoriteSong(song)
+                // Invalidate cache to ensure fresh data on next load
+                cacheService.remove(for: favoritesCacheKey)
+                hasLoadedFavorites = false
                 await fetchFavorites()
             }
         } catch {
@@ -539,6 +542,8 @@ class ProfileViewModel: ObservableObject {
         // Background database operation
         do {
             try await musicService.addFavoriteAlbum(album)
+            // Invalidate cache to ensure fresh data on next load
+            cacheService.remove(for: favoritesCacheKey)
             // Success - no need to revert
         } catch {
             // Revert optimistic update on failure
@@ -556,6 +561,8 @@ class ProfileViewModel: ObservableObject {
         // Background database operation
         do {
             try await musicService.addFavoriteArtist(artist)
+            // Invalidate cache to ensure fresh data on next load
+            cacheService.remove(for: favoritesCacheKey)
             // Success - no need to revert
         } catch {
             // Revert optimistic update on failure
@@ -572,6 +579,8 @@ class ProfileViewModel: ObservableObject {
         // Background database operation
         do {
             try await musicService.removeFavoriteSong(song)
+            // Invalidate cache to ensure fresh data on next load
+            cacheService.remove(for: favoritesCacheKey)
             // Success - no need to revert
         } catch {
             // Revert optimistic update on failure
@@ -589,6 +598,8 @@ class ProfileViewModel: ObservableObject {
         // Background database operation
         do {
             try await musicService.removeFavoriteAlbum(album)
+            // Invalidate cache to ensure fresh data on next load
+            cacheService.remove(for: favoritesCacheKey)
             // Success - no need to revert
         } catch {
             // Revert optimistic update on failure
@@ -606,6 +617,8 @@ class ProfileViewModel: ObservableObject {
         // Background database operation
         do {
             try await musicService.removeFavoriteArtist(artist)
+            // Invalidate cache to ensure fresh data on next load
+            cacheService.remove(for: favoritesCacheKey)
             // Success - no need to revert
         } catch {
             // Revert optimistic update on failure
@@ -834,6 +847,15 @@ class ProfileViewModel: ObservableObject {
         hasLoadedFollowerInfo = false
         await fetchData()
         await fetchFollowerInfo()
+    }
+    
+    // Debug function to clear all cache if something goes wrong
+    func clearAllCache() {
+        print("🗑️ Clearing all cache")
+        cacheService.clearAll()
+        hasLoadedProfile = false
+        hasLoadedFavorites = false
+        hasLoadedFollowerInfo = false
     }
     
     // MARK: - Privacy & Notification Settings

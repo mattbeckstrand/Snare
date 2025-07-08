@@ -340,7 +340,8 @@ struct NewSongDetailView_Previews: PreviewProvider {
                 appleMusicId: nil,
                 previewUrl: "https://example.com/preview.mp3",
                 externalUrls: nil,
-                playedAt: nil
+                playedAt: nil,
+                isrc: nil
             ))
         }
     }

@@ -324,7 +324,8 @@ final class AppleMusicService {
             appleMusicId: appleSong.id.rawValue,
             previewUrl: appleSong.previewAssets?.first?.url?.absoluteString ?? "",
             externalUrls: ["apple_music": "https://music.apple.com/us/song/\(appleSong.id.rawValue)"],
-            playedAt: playedAt
+            playedAt: playedAt,
+            isrc: nil // Apple Music doesn't provide ISRC through MusicKit
         )
     }
     
@@ -433,7 +434,8 @@ final class AppleMusicService {
                                     appleMusicId: event.id,
                                     previewUrl: nil,
                                     externalUrls: ["apple_music": "https://music.apple.com/us/song/\(event.id)"],
-                                    playedAt: playedAt
+                                    playedAt: playedAt,
+                                    isrc: nil // Apple Music doesn't provide ISRC through backend API
                                 )
                             }
                         }

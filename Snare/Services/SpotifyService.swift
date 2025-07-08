@@ -303,6 +303,14 @@ final class SpotifyService {
         }()
         let createdAt = Date()
         
+        // Extract ISRC from external_ids if available
+        let isrc = track.external_ids?["isrc"]
+        
+        // Debug logging for ISRC
+        print("🔍 [SpotifyService] Converting track: \(title) by \(artist)")
+        print("🔍 [SpotifyService] Track external_ids: \(track.external_ids ?? [:])")
+        print("🔍 [SpotifyService] Extracted ISRC: \(isrc ?? "nil")")
+        
         return Song(
             id: stableId,
             title: title,
@@ -317,7 +325,8 @@ final class SpotifyService {
             appleMusicId: nil,
             previewUrl: track.previewUrl,
             externalUrls: track.externalUrls,
-            playedAt: playedAt
+            playedAt: playedAt,
+            isrc: isrc
         )
     }
 
