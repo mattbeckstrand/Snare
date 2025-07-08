@@ -58,9 +58,9 @@ struct ProfileView: View {
     @State private var selectedMediaDetail: MediaDetailView.MediaType?
     
     // Ratings state for the favorite views
-    @State private var songRatings: [UUID: Int] = [:]
-    @State private var albumRatings: [String: Int] = [:]
-    @State private var artistRatings: [String: Int] = [:]
+    @State private var songRatings: [UUID: Double] = [:]
+    @State private var albumRatings: [String: Double] = [:]
+    @State private var artistRatings: [String: Double] = [:]
 
     
     enum FavoritesTab: String, CaseIterable {
@@ -239,7 +239,7 @@ private extension ProfileView {
     }
     
     func loadSongRatings() async {
-        var ratings: [UUID: Int] = [:]
+        var ratings: [UUID: Double] = [:]
         
         for song in viewModel.favoriteSongs {
             if let rating = await UnifiedReviewService.shared.getRating(for: song) {
@@ -253,7 +253,7 @@ private extension ProfileView {
     }
     
     func loadAlbumRatings() async {
-        var ratings: [String: Int] = [:]
+        var ratings: [String: Double] = [:]
         
         for album in viewModel.favoriteAlbums {
             if let rating = await UnifiedReviewService.shared.getRating(for: album) {
@@ -267,7 +267,7 @@ private extension ProfileView {
     }
     
     func loadArtistRatings() async {
-        var ratings: [String: Int] = [:]
+        var ratings: [String: Double] = [:]
         
         for artist in viewModel.favoriteArtists {
             if let rating = await UnifiedReviewService.shared.getRating(for: artist) {

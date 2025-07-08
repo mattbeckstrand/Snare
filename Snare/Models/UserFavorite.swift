@@ -12,7 +12,7 @@ struct UserFavorite: Identifiable, Codable, Equatable {
     let artist: String?
     let album: String?
     let review: String?
-    let rating: Int?
+    let rating: Double?
     // Relationships (optional)
     var user: Profile?
     var song: Song?

@@ -830,13 +830,23 @@ struct VerticalReviewCard: View {
     }
     
     // MARK: - Display Rating Stars
-    private func displayRatingStars(rating: Int) -> some View {
+    private func displayRatingStars(rating: Double) -> some View {
         HStack(spacing: 6) {
-            ForEach(1...5, id: \.self) { star in
-                Image(systemName: star <= rating ? "star.fill" : "star")
+            ForEach(0..<5, id: \.self) { index in
+                let lower = Double(index)
+                let symbol: String = {
+                    if rating >= lower + 1 {
+                        return "star.fill"
+                    } else if rating >= lower + 0.5 {
+                        return "star.leadinghalf.filled"
+                    } else {
+                        return "star"
+                    }
+                }()
+                Image(systemName: symbol)
                     .font(.system(size: 22, weight: .medium))
-                    .foregroundColor(star <= rating ? .yellow : .gray.opacity(0.2))
-                    .shadow(color: star <= rating ? .yellow.opacity(0.3) : .clear, radius: 2, x: 0, y: 1)
+                    .foregroundColor(symbol == "star" ? .gray.opacity(0.2) : .yellow)
+                    .shadow(color: symbol == "star" ? .clear : .yellow.opacity(0.3), radius: 2, x: 0, y: 1)
             }
         }
     }
@@ -1005,14 +1015,14 @@ struct VerticalReviewCard: View {
 struct ReviewEditSheet: View {
     let review: UserFavorite
     var onDismiss: () -> Void
-    var onSave: (String, Int?) -> Void
+    var onSave: (String, Double?) -> Void
     @State private var editedReviewText: String
-    @State private var editedRating: Int
+    @State private var editedRating: Double
     @State private var isSaving = false
     @StateObject private var reviewService = UnifiedReviewService.shared
     @Environment(\.presentationMode) private var presentationMode
     
-    init(review: UserFavorite, onDismiss: @escaping () -> Void, onSave: @escaping (String, Int?) -> Void) {
+    init(review: UserFavorite, onDismiss: @escaping () -> Void, onSave: @escaping (String, Double?) -> Void) {
         self.review = review
         self.onDismiss = onDismiss
         self.onSave = onSave
@@ -1024,18 +1034,12 @@ struct ReviewEditSheet: View {
         NavigationView {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    // Star rating
-                    HStack(spacing: 6) {
-                        ForEach(1...5, id: \.self) { star in
-                            Button(action: { editedRating = star }) {
-                                Image(systemName: star <= editedRating ? "star.fill" : "star")
-                                    .font(.system(size: 32, weight: .medium))
-                                    .foregroundColor(star <= editedRating ? .yellow : .gray.opacity(0.2))
-                                    .shadow(color: star <= editedRating ? .yellow.opacity(0.3) : .clear, radius: 2, x: 0, y: 1)
-                            }
-                            .buttonStyle(PlainButtonStyle())
-                        }
-                    }
+                    // Star rating with half steps
+                    StarRatingSliderView(
+                        rating: $editedRating,
+                        size: 32,
+                        onRatingChanged: { _ in }
+                    )
                     .padding(.top, 32)
                     .frame(maxWidth: .infinity, alignment: .center)
                     

@@ -8,7 +8,7 @@ struct FavoriteSongsSection: View {
     @Binding var showSongReviews: Bool
     @Binding var startingSong: Song?
     var homeViewModel: HomeViewModel
-    @State private var songRatings: [UUID: Int] = [:]
+    @State private var songRatings: [UUID: Double] = [:]
     @State private var loadingTask: Task<Void, Never>? = nil
     @State private var songToDelete: Song? = nil
     @State private var showDeleteConfirmation = false
@@ -188,7 +188,7 @@ struct FavoriteSongsSection: View {
     private func loadSongRatings() {
         loadingTask?.cancel()
         loadingTask = Task {
-            var ratings: [UUID: Int] = [:]
+            var ratings: [UUID: Double] = [:]
             for song in profileViewModel.favoriteSongs {
                 if let rating = await UnifiedReviewService.shared.getRating(for: song) {
                     ratings[song.id] = rating

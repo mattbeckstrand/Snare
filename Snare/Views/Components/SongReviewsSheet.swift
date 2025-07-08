@@ -71,10 +71,20 @@ private struct ReviewRow: View {
                         .font(.headline)
                     if let rating = review.rating, rating > 0 {
                         HStack(spacing: 2) {
-                            ForEach(0..<5) { index in
-                                Image(systemName: index < rating ? "star.fill" : "star")
+                            ForEach(0..<5, id: \.self) { index in
+                                let lower = Double(index)
+                                let symbol: String = {
+                                    if rating >= lower + 1.0 {
+                                        return "star.fill"
+                                    } else if rating >= lower + 0.5 {
+                                        return "star.leadinghalf.filled"
+                                    } else {
+                                        return "star"
+                                    }
+                                }()
+                                Image(systemName: symbol)
                                     .font(.system(size: 12))
-                                    .foregroundColor(index < rating ? .yellow : .gray.opacity(0.3))
+                                    .foregroundColor(symbol == "star" ? .gray.opacity(0.3) : .yellow)
                             }
                         }
                     }

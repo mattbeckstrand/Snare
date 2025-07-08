@@ -8,7 +8,7 @@ struct FavoriteArtistsSection: View {
     @Binding var showArtistReviews: Bool
     @Binding var startingArtist: String?
     var homeViewModel: HomeViewModel
-    @State private var artistRatings: [String: Int] = [:]
+    @State private var artistRatings: [String: Double] = [:]
     @State private var loadingTask: Task<Void, Never>? = nil
     @State private var artistToDelete: String? = nil
     @State private var showDeleteConfirmation = false
@@ -218,7 +218,7 @@ struct FavoriteArtistsSection: View {
     private func loadArtistRatings() {
         loadingTask?.cancel()
         loadingTask = Task {
-            var ratings: [String: Int] = [:]
+            var ratings: [String: Double] = [:]
             for artist in profileViewModel.favoriteArtists {
                 if Task.isCancelled { return }
                 do {

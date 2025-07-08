@@ -3,7 +3,9 @@ import Supabase
 
 struct NewSongDetailView: View {
     let song: Song
-    @State private var userRating: Int = 0
+    @State private var userRating: Double = 0
+    @State private var userReview: String = ""
+    @State private var showCreateReviewSheet = false
     @State private var artistImageURL: String = ""
     @State private var stats: SongStats?
     @State private var isLoadingStats = false
@@ -59,16 +61,24 @@ struct NewSongDetailView: View {
                     
                     Divider()
                     
-                    VStack(spacing: 8) {
+                    VStack(spacing: 12) {
                         Text("Your Rating")
                             .font(.headline)
-                        StarRatingView(
+                        StarRatingSliderView(
                             rating: $userRating,
+                            size: 32,
                             onRatingChanged: { newRating in
-                                // Add logic to save the rating
-                            },
-                            size: 32
+                                self.userRating = newRating
+                                saveReview()
+                            }
                         )
+
+                        // Button to open full review modal
+                        Button(action: { showCreateReviewSheet = true }) {
+                            Text(userReview.isEmpty ? "Leave a Full Review" : "Edit Full Review")
+                                .font(.subheadline)
+                                .fontWeight(.semibold)
+                        }
                     }
                     .frame(maxWidth: .infinity)
 
@@ -109,12 +119,18 @@ struct NewSongDetailView: View {
         .ignoresSafeArea(edges: .top)
         .onAppear {
             loadStats()
+            loadUserReviewAndRating()
         }
         .sheet(isPresented: $showListenersSheet) {
             SongListenersSheet(song: song)
         }
         .sheet(isPresented: $showReviewsSheet) {
             SongReviewsSheet(song: song)
+        }
+        .sheet(isPresented: $showCreateReviewSheet) {
+            UnifiedReviewView.create(for: song, isPresented: $showCreateReviewSheet) {
+                loadUserReviewAndRating()
+            }
         }
     }
     
@@ -133,6 +149,38 @@ struct NewSongDetailView: View {
                 await MainActor.run {
                     self.isLoadingStats = false
                 }
+            }
+        }
+    }
+
+    // MARK: - Load & Save Review
+    private func loadUserReviewAndRating() {
+        Task {
+            let reviewData = await UnifiedReviewService.shared.loadReviewData(for: song)
+            await MainActor.run {
+                self.userReview = reviewData.review
+                self.userRating = reviewData.rating
+            }
+        }
+    }
+
+    private func saveReview() {
+        let trimmedReview = userReview.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        Task {
+            do {
+                try await UnifiedReviewService.shared.updateReview(
+                    for: song,
+                    review: trimmedReview.isEmpty ? nil : trimmedReview,
+                    rating: userRating == 0 ? nil : userRating
+                )
+
+                // Refresh data after save
+                await MainActor.run {
+                    self.userReview = trimmedReview
+                }
+            } catch {
+                // Error handling could be added later
             }
         }
     }
@@ -164,10 +212,12 @@ struct RatingsView: View {
     private var totalRatings: Int {
         stats?.reviewCount ?? 0
     }
+    private let ratingSteps: [Double] = (1...10).map { Double($0) / 2.0 } // [0.5, 1.0 ... 5.0]
+
     private var ratingsPercentages: [Double] {
-        guard let stats = stats, totalRatings > 0 else { return Array(repeating: 0, count: 5) }
-        return (1...5).map { rating in
-            Double(stats.ratingDistribution[rating] ?? 0) / Double(totalRatings)
+        guard let stats = stats, totalRatings > 0 else { return Array(repeating: 0, count: 10) }
+        return ratingSteps.map { ratingValue in
+            Double(stats.ratingDistribution[ratingValue] ?? 0) / Double(totalRatings)
         }
     }
     
@@ -181,16 +231,19 @@ struct RatingsView: View {
                     .foregroundColor(.secondary)
             }
             
-            HStack(alignment: .bottom, spacing: 6) {
-                ForEach(0..<5) { index in
+            HStack(alignment: .bottom, spacing: 3) {
+                ForEach(0..<10) { index in
+                    let isFullStar = (index + 1) % 2 == 0
                     VStack(spacing: 4) {
                         Rectangle()
-                            .fill(Color.accentColor.opacity(0.6))
+                            .fill(Color.accentColor.opacity(isFullStar ? 0.6 : 0.3))
                             .frame(height: ratingsPercentages[index] * 60)
-                            .cornerRadius(4)
-                        Image(systemName: "\(index + 1).star.fill")
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
+                            .cornerRadius(3)
+                        if isFullStar {
+                            Image(systemName: "\((index + 1) / 2).star.fill")
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+                        }
                     }
                 }
             }

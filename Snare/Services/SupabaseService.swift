@@ -1199,7 +1199,7 @@ public struct SongStats {
     let listenCount: Int
     let shareCount: Int
     let averageRating: Double
-    let ratingDistribution: [Int: Int] // [rating: count]
+    let ratingDistribution: [Double: Int] // [rating: count]
 }
 
 extension SupabaseService {
@@ -1217,12 +1217,12 @@ extension SupabaseService {
         
         // Calculate review stats
         let reviewCount = reviews.count
-        var ratingSum = 0
+        var ratingSum: Double = 0
         var ratingCount = 0
-        var ratingDistribution: [Int: Int] = [:]
+        var ratingDistribution: [Double: Int] = [:]
         
         for review in reviews {
-            if let rating = review.rating {
+            if let rating = review.rating, rating > 0 {
                 ratingSum += rating
                 ratingCount += 1
                 ratingDistribution[rating, default: 0] += 1

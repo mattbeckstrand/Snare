@@ -4,9 +4,9 @@ struct ProfileSheetManager: View {
     let sheet: ProfileView.ActiveSheet
     
     @ObservedObject var viewModel: ProfileViewModel
-    @Binding var songRatings: [UUID: Int]
-    @Binding var albumRatings: [String: Int]
-    @Binding var artistRatings: [String: Int]
+    @Binding var songRatings: [UUID: Double]
+    @Binding var albumRatings: [String: Double]
+    @Binding var artistRatings: [String: Double]
     @Binding var selectedSong: Song?
     @Binding var selectedAlbum: Album?
     @Binding var selectedArtist: String?

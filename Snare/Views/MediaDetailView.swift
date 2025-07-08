@@ -5,10 +5,29 @@ import SwiftUI
 
 struct MediaDetailView: View {
     // MARK: - Media Types
-    enum MediaType {
+    enum MediaType: Identifiable, Hashable {
         case song(Song)
         case album(Album)
         case artist(String)
+        
+        // Identifiable conformance
+        var id: String {
+            switch self {
+            case .song(let song): return song.id.uuidString
+            case .album(let album): return album.id.uuidString
+            case .artist(let name): return name
+            }
+        }
+        
+        // Hashable conformance
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(id)
+        }
+        
+        // Equatable via id
+        static func == (lhs: MediaType, rhs: MediaType) -> Bool {
+            lhs.id == rhs.id
+        }
         
         var title: String {
             switch self {
@@ -63,7 +82,7 @@ struct MediaDetailView: View {
     @State private var showReviewModal = false
     @State private var showShareSheet = false
     @State private var myReview: String? = nil
-    @State private var myRating: Int? = nil
+    @State private var myRating: Double? = nil
     @State private var isFavorite = false
     @State private var comments: [ReviewComment] = []
     @State private var newComment: String = ""
@@ -245,9 +264,20 @@ struct MediaDetailView: View {
             }
             if let rating = myRating, rating > 0 {
                 HStack(spacing: 2) {
-                    ForEach(0..<5) { idx in
-                        Image(systemName: idx < rating ? "star.fill" : "star")
-                            .foregroundColor(.yellow)
+                    ForEach(0..<5, id: \.self) { idx in
+                        // Determine full, half, or empty star
+                        let lower = Double(idx)
+                        let symbol: String = {
+                            if rating >= lower + 1.0 {
+                                return "star.fill"
+                            } else if rating >= lower + 0.5 {
+                                return "star.leadinghalf.filled"
+                            } else {
+                                return "star"
+                            }
+                        }()
+                        Image(systemName: symbol)
+                            .foregroundColor(symbol == "star" ? .gray : .yellow)
                     }
                 }
             }
@@ -270,10 +300,20 @@ struct MediaDetailView: View {
             
             if let rating = favorite.rating, rating > 0 {
                 HStack(spacing: 2) {
-                    ForEach(0..<5) { index in
-                        Image(systemName: index < rating ? "star.fill" : "star")
+                    ForEach(0..<5, id: \.self) { index in
+                        let symbol: String = {
+                            let lower = Double(index)
+                            if rating >= lower + 1.0 {
+                                return "star.fill"
+                            } else if rating >= lower + 0.5 {
+                                return "star.leadinghalf.filled"
+                            } else {
+                                return "star"
+                            }
+                        }()
+                        Image(systemName: symbol)
                             .font(.system(size: 24))
-                            .foregroundColor(index < rating ? .yellow : .gray.opacity(0.3))
+                            .foregroundColor(symbol == "star" ? .gray : .yellow)
                     }
                 }
             }
@@ -534,7 +574,7 @@ extension UnifiedReviewService {
         }
     }
     
-    func getRating(for mediaType: MediaDetailView.MediaType) async -> Int? {
+    func getRating(for mediaType: MediaDetailView.MediaType) async -> Double? {
         switch mediaType {
         case .song(let song):
             return await getRating(for: song)

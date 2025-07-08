@@ -16,7 +16,7 @@ struct PriorityFeedCard: View {
     private var shareType: ShareType?
     private var shareMessage: String?
     private var reviewText: String?
-    private var rating: Int?
+    private var rating: Double?
     private var timestamp: Date
     
     // Artist review helpers
@@ -302,7 +302,7 @@ struct PriorityFeedCard: View {
                             .font(.system(size: 15, weight: .regular, design: .serif))
                             .foregroundColor(.secondary)
                     }
-                    if let rating = rating {
+                    if let rating = rating, rating > 0 {
                         starRating(rating)
                     }
                 } else if let song = listeningHistory?.song {
@@ -385,12 +385,22 @@ struct PriorityFeedCard: View {
         .shadow(color: Color.amber.opacity(0.3), radius: 2, x: 0, y: 1)
     }
     
-    private func starRating(_ rating: Int) -> some View {
+    private func starRating(_ rating: Double) -> some View {
         HStack(spacing: 2) {
-            ForEach(0..<5) { index in
-                Image(systemName: index < rating ? "star.fill" : "star")
-                    .font(.system(size: 12))
-                    .foregroundColor(.amber)
+            ForEach(0..<5, id: \.self) { index in
+                let lower = Double(index)
+                let symbol: String = {
+                    if rating >= lower + 1.0 {
+                        return "star.fill"
+                    } else if rating >= lower + 0.5 {
+                        return "star.leadinghalf.filled"
+                    } else {
+                        return "star"
+                    }
+                }()
+                Image(systemName: symbol)
+                    .font(.system(size: 16))
+                    .foregroundColor(symbol == "star" ? .gray.opacity(0.3) : .yellow)
             }
         }
         .padding(.top, 2)
@@ -560,7 +570,7 @@ struct FeedCardContent: View {
     let albumArtUrl: String
     let reviewText: String?
     let shareMessage: String?
-    let rating: Int?
+    let rating: Double?
     // Store service IDs for MusicArtworkView fallbacks
     let appleMusicId: String?
     let spotifyId: String?
@@ -648,12 +658,22 @@ struct FeedCardContent: View {
         }
     }
     
-    private func starRating(_ rating: Int) -> some View {
+    private func starRating(_ rating: Double) -> some View {
         HStack(spacing: 2) {
-            ForEach(0..<5) { index in
-                Image(systemName: index < rating ? "star.fill" : "star")
+            ForEach(0..<5, id: \.self) { index in
+                let lower = Double(index)
+                let symbol: String = {
+                    if rating >= lower + 1.0 {
+                        return "star.fill"
+                    } else if rating >= lower + 0.5 {
+                        return "star.leadinghalf.filled"
+                    } else {
+                        return "star"
+                    }
+                }()
+                Image(systemName: symbol)
                     .font(.system(size: 12))
-                    .foregroundColor(.amber)
+                    .foregroundColor(symbol == "star" ? .gray.opacity(0.3) : .yellow)
             }
         }
         .padding(.top, 2)
