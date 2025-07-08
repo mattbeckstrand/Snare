@@ -187,11 +187,13 @@ final class ListeningHistoryService: ObservableObject {
         var isAuthorized = await AppleMusicAuthService.shared.isAuthorized()
         // If not authorized, request permission. This will trigger the iOS popup
         // if the user hasn't made a choice before.
+        print("got here")
         if !isAuthorized {
             print("Apple Music not authorized, requesting permission...")
             _ = await AppleMusicAuthService.shared.requestAuthorization()
             isAuthorized = await AppleMusicAuthService.shared.isAuthorized()
         }
+        print("got here 2")
    // If we're still not authorized after the check and potential request, skip the sync.
         guard isAuthorized else {
             print("Apple Music permission was not granted, skipping sync.")

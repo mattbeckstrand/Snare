@@ -16,6 +16,7 @@ public struct Song: Identifiable, Codable, Hashable {
     public let externalUrls: [String: String]?
     public let playedAt: Date?
     public let isrc: String?
+    public var about: String?
     
     public var artworkURL: URL? {
         if albumArtUrl.hasPrefix("http") {
@@ -40,9 +41,10 @@ public struct Song: Identifiable, Codable, Hashable {
         case externalUrls = "external_urls"
         case playedAt = "played_at"
         case isrc
+        case about
     }
 
-    public init(id: UUID, title: String, artist: String, album: String, albumArtUrl: String, duration: Double, genre: String?, releaseDate: Date?, createdAt: Date, spotifyId: String?, appleMusicId: String?, previewUrl: String?, externalUrls: [String : String]?, playedAt: Date?, isrc: String?) {
+    public init(id: UUID, title: String, artist: String, album: String, albumArtUrl: String, duration: Double, genre: String?, releaseDate: Date?, createdAt: Date, spotifyId: String?, appleMusicId: String?, previewUrl: String?, externalUrls: [String : String]?, playedAt: Date?, isrc: String?, about: String? = nil) {
         self.id = id
         self.title = title
         self.artist = artist
@@ -58,5 +60,6 @@ public struct Song: Identifiable, Codable, Hashable {
         self.externalUrls = externalUrls
         self.playedAt = playedAt
         self.isrc = isrc
+        self.about = about
     }
 } 
