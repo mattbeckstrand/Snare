@@ -133,6 +133,7 @@ final class AppleMusicService {
     /// - Parameter limit: Maximum number of items to return
     /// - Returns: Array of recently played songs with full details
     func getRecentlyPlayed(limit: Int = 20) async throws -> [Song] {
+        print("in recently played inside apple music service")
         guard await authService.isAuthorized() else {
             throw AppleMusicError.notAuthorized
         }
