@@ -182,14 +182,18 @@ final class ListeningHistoryService: ObservableObject {
     // MARK: - Internal Sync Methods (no concurrency protection)
     
     private func performAppleMusicSync() async -> Int {
+        print("[DEBUG] Starting Apple Music sync")
         guard await AppleMusicAuthService.shared.isAuthorized() else {
+            print("[DEBUG] Apple Music not authorized, skipping sync")
             return 0
         }
         
         do {
             let applePlays = try await syncAppleMusic()
+            print("[DEBUG] Apple Music sync completed successfully: \(applePlays) new plays")
             return applePlays
         } catch {
+            print("[DEBUG] Apple Music sync failed with error: \(error.localizedDescription)")
             return 0
         }
     }
