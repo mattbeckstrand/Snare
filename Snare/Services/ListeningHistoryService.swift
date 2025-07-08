@@ -182,9 +182,19 @@ final class ListeningHistoryService: ObservableObject {
     // MARK: - Internal Sync Methods (no concurrency protection)
     
     private func performAppleMusicSync() async -> Int {
-        print("[DEBUG] Starting Apple Music sync")
-        guard await AppleMusicAuthService.shared.isAuthorized() else {
-            print("[DEBUG] Apple Music not authorized, skipping sync")
+        print("Starting Apple Music sync")
+        // First, check if we're authorized.
+        var isAuthorized = await AppleMusicAuthService.shared.isAuthorized()
+        // If not authorized, request permission. This will trigger the iOS popup
+        // if the user hasn't made a choice before.
+        if !isAuthorized {
+            print("Apple Music not authorized, requesting permission...")
+            _ = await AppleMusicAuthService.shared.requestAuthorization()
+            isAuthorized = await AppleMusicAuthService.shared.isAuthorized()
+        }
+   // If we're still not authorized after the check and potential request, skip the sync.
+        guard isAuthorized else {
+            print("Apple Music permission was not granted, skipping sync.")
             return 0
         }
         
