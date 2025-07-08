@@ -129,15 +129,15 @@ final class ListeningHistoryService: ObservableObject {
         }
         isSyncInProgress = true
         syncLock.unlock()
-        
+        print("syncing right now!!! \n")
         defer {
             syncLock.lock()
             isSyncInProgress = false
             syncLock.unlock()
         }
-        
+        print("apple music sync")
         let result = await performAppleMusicSync()
-        
+        print("back! \n")
         // Post notification if any new plays were synced
         if result > 0 {
             NotificationCenter.default.post(name: .listeningHistorySynced, object: nil)
