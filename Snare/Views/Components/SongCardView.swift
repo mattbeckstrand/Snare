@@ -8,25 +8,28 @@ public struct SongCardView: View {
     }
     
     public var body: some View {
-        NavigationLink(destination: NewSongDetailView(song: song)) {
+        Button(action: {
+            // Intentionally left blank to allow NavigationLink to handle tap
+        }) {
             VStack(alignment: .leading, spacing: 8) {
                 MusicArtworkView(song: song)
-                    .frame(width: 160, height: 160)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .shadow(color: .black.opacity(0.1), radius: 8, x: 0, y: 4)
-                
-                Text(song.title)
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
-                    .foregroundColor(.black)
-                    .lineLimit(1)
-                
-                Text(song.artist)
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundColor(.gray)
-                    .lineLimit(1)
+                    .frame(width: 150, height: 150)
+                    .cornerRadius(12)
+                    .shadow(color: .black.opacity(0.1), radius: 6, x: 0, y: 3)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(song.title)
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .foregroundColor(.primary)
+                        .lineLimit(1)
+                    
+                    Text(song.artist)
+                        .font(.system(size: 13, weight: .medium, design: .rounded))
+                        .foregroundColor(.gray)
+                        .lineLimit(1)
+                }
             }
-            .frame(width: 160)
         }
         .buttonStyle(PlainButtonStyle())
     }
-} 
+}

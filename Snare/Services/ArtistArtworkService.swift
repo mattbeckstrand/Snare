@@ -23,8 +23,9 @@ actor ArtistArtworkService {
             return spotifyUrl
         }
         
-        // 2️⃣ Fallback to iTunes Search (no auth required)
-        if let itunesUrl = await getiTunesArtwork(artist: artist), !itunesUrl.isEmpty {
+        // 2️⃣ Fallback to iTunes Search (shared helper, no auth required)
+        let itunesUrl = await ItunesArtworkService.shared.lookup(term: artist, entity: "musicArtist")
+        if !itunesUrl.isEmpty {
             cache[artist] = itunesUrl
             return itunesUrl
         }
@@ -58,28 +59,6 @@ actor ArtistArtworkService {
             }
         } catch {
             print("❌ Spotify artwork lookup failed for \(artist): \(error.localizedDescription)")
-        }
-        return nil
-    }
-    
-    /// Lightweight public iTunes Search API (no auth) – returns 100x100 but we upgrade to 300x300
-    private func getiTunesArtwork(artist: String) async -> String? {
-        let query = artist.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty,
-              let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else { return nil }
-        let urlString = "https://itunes.apple.com/search?term=\(encoded)&media=music&entity=musicArtist&limit=1"
-        guard let url = URL(string: urlString) else { return nil }
-        do {
-            let (data, _) = try await URLSession.shared.data(from: url)
-            if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let results = json["results"] as? [[String: Any]],
-               let first = results.first,
-               let art100 = first["artworkUrl100"] as? String {
-                // Upgrade resolution if possible
-                return art100.replacingOccurrences(of: "100x100bb.jpg", with: "300x300bb.jpg")
-            }
-        } catch {
-            print("❌ iTunes artwork lookup failed for \(artist): \(error.localizedDescription)")
         }
         return nil
     }
