@@ -48,6 +48,7 @@ class ProfileViewModel: ObservableObject {
     private let supabaseService: SupabaseService
     private let profileService: ProfileService
     private let musicService: MusicService
+    private let cacheService: CacheService
     private var cancellables = Set<AnyCancellable>()
     private var songSearchTask: Task<Void, Never>?
     private var albumSearchTask: Task<Void, Never>?
@@ -58,10 +59,15 @@ class ProfileViewModel: ObservableObject {
     private var hasLoadedFavorites = false
     private var hasLoadedFollowerInfo = false
     
+    private let profileCacheKey = "profile_cache"
+    private let favoritesCacheKey = "favorites_cache"
+    private let followerInfoCacheKey = "follower_info_cache"
+    
     private init() {
         self.supabaseService = SupabaseService.shared
         self.profileService = ProfileService.shared
         self.musicService = MusicService.shared
+        self.cacheService = CacheService.shared
         print("🎯 ProfileViewModel.shared initialized")
         $songSearchText
             .debounce(for: .milliseconds(350), scheduler: RunLoop.main)
@@ -83,21 +89,29 @@ class ProfileViewModel: ObservableObject {
             }.store(in: &cancellables)
     }
     
-    func fetchUserProfile() async throws {
+    func fetchUserProfile() async {
+        if let cachedProfile: Profile = cacheService.load(type: Profile.self, for: profileCacheKey) {
+            self.user = cachedProfile
+        }
+
         do {
             let profile = try await profileService.fetchCurrentUserProfileAsync()
-            await MainActor.run {
-                self.user = profile
-                
-                // Preload the avatar image if available
-                if let avatarUrl = profile.avatarURL, !avatarUrl.isEmpty {
-                    print("🚀 Preloading avatar for user: \(profile.displayName ?? "Unknown")")
-                    ImageCacheService.shared.preloadImage(urlString: avatarUrl)
+            if profile != self.user {
+                await MainActor.run {
+                    self.user = profile
+                    self.cacheService.save(object: profile, for: self.profileCacheKey)
                 }
             }
+            
+            // Preload the avatar image if available
+            if let avatarUrl = profile.avatarURL, !avatarUrl.isEmpty {
+                print("🚀 Preloading avatar for user: \(profile.displayName ?? "Unknown")")
+                ImageCacheService.shared.preloadImage(urlString: avatarUrl)
+            }
         } catch {
-            // Re-throw the error to be handled by the caller
-            throw error
+            await MainActor.run {
+                self.error = error
+            }
         }
     }
     
@@ -159,7 +173,7 @@ class ProfileViewModel: ObservableObject {
         
         do {
             // Load user profile first to get avatar URL immediately
-            try await fetchUserProfile()
+            await fetchUserProfile()
             hasLoadedProfile = true
             
             // Then load favorites in the background
@@ -173,6 +187,10 @@ class ProfileViewModel: ObservableObject {
     
     func fetchFavorites() async {
         print("🔄 ProfileViewModel.fetchFavorites() called - hasLoadedFavorites: \(hasLoadedFavorites)")
+        
+        if let cachedFavorites: [Song] = cacheService.load(type: [Song].self, for: favoritesCacheKey) {
+            self.favoriteSongs = cachedFavorites
+        }
         
         // Only fetch if we haven't loaded favorites yet
         guard !hasLoadedFavorites else {
@@ -194,7 +212,11 @@ class ProfileViewModel: ObservableObject {
             let (songs, albums, artists) = try await (songsTask, albumsTask, artistsTask)
             
             await MainActor.run {
-                self.favoriteSongs = songs
+                if self.favoriteSongs != songs {
+                    self.favoriteSongs = songs
+                    self.cacheService.save(object: songs, for: self.favoritesCacheKey)
+                }
+
                 self.favoriteAlbums = albums
                 self.favoriteArtists = artists
                 self.hasLoadedFavorites = true
@@ -453,6 +475,10 @@ class ProfileViewModel: ObservableObject {
     func fetchFollowerInfo() async {
         print("🔄 ProfileViewModel.fetchFollowerInfo() called - hasLoadedFollowerInfo: \(hasLoadedFollowerInfo)")
         
+        if let cachedFollowers: [Profile] = cacheService.load(type: [Profile].self, for: followerInfoCacheKey) {
+            self.followers = cachedFollowers
+        }
+
         // Only fetch if we haven't loaded follower info yet
         guard !hasLoadedFollowerInfo else {
             print("✅ Follower info already loaded, skipping fetch")
@@ -474,7 +500,10 @@ class ProfileViewModel: ObservableObject {
             let (fetchedFollowers, fetchedFollowing) = try await (followersTask, followingTask)
             
             await MainActor.run {
-                self.followers = fetchedFollowers
+                if self.followers != fetchedFollowers {
+                    self.followers = fetchedFollowers
+                    self.cacheService.save(object: fetchedFollowers, for: self.followerInfoCacheKey)
+                }
                 self.following = fetchedFollowing
                 self.followerCount = fetchedFollowers.count
                 self.followingCount = fetchedFollowing.count
@@ -776,24 +805,30 @@ class ProfileViewModel: ObservableObject {
     // Force refresh methods for when you actually want to reload
     func forceRefreshProfile() async {
         print("🔄 Force refreshing profile data")
+        cacheService.remove(for: profileCacheKey)
         hasLoadedProfile = false
         await fetchData()
     }
     
     func forceRefreshFavorites() async {
         print("🔄 Force refreshing favorites")
+        cacheService.remove(for: favoritesCacheKey)
         hasLoadedFavorites = false
         await fetchFavorites()
     }
     
     func forceRefreshFollowerInfo() async {
         print("🔄 Force refreshing follower info")
+        cacheService.remove(for: followerInfoCacheKey)
         hasLoadedFollowerInfo = false
         await fetchFollowerInfo()
     }
     
     func forceRefreshAll() async {
         print("🔄 Force refreshing all data")
+        cacheService.remove(for: profileCacheKey)
+        cacheService.remove(for: favoritesCacheKey)
+        cacheService.remove(for: followerInfoCacheKey)
         hasLoadedProfile = false
         hasLoadedFavorites = false
         hasLoadedFollowerInfo = false

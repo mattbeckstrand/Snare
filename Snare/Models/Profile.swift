@@ -45,7 +45,7 @@ public struct PrivacySettings: Codable {
     }
 }
 
-public class Profile: Identifiable, Codable {
+public struct Profile: Identifiable, Codable, Equatable {
     public let id: String
     public var username: String?
     public var display_name: String?
@@ -59,6 +59,14 @@ public class Profile: Identifiable, Codable {
     public var name: String?
     public var provider: String?
     public var password: String?
+
+    public static func == (lhs: Profile, rhs: Profile) -> Bool {
+        lhs.id == rhs.id &&
+        lhs.username == rhs.username &&
+        lhs.display_name == rhs.display_name &&
+        lhs.avatar_url == rhs.avatar_url &&
+        lhs.bio == rhs.bio
+    }
 
     public enum CodingKeys: String, CodingKey {
         case id

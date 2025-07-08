@@ -11,6 +11,7 @@ struct HomeView: View {
     @State private var scrollOffset: CGFloat = 0
     @State private var selectedProfileId: String? = nil
     @State private var selectedFeedItem: FeedItem? = nil
+    @State private var selectedSongForPreview: Song? = nil
     @State private var showSongReviews = false
     @State private var startingSong: Song? = nil
     @StateObject private var followingMusicVM = FollowingMusicViewModel()
