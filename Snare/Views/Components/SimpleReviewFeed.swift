@@ -1424,6 +1424,10 @@ struct IGCommentRowView: View {
     
     @State private var showDeleteAlert = false
     @EnvironmentObject private var authViewModel: AuthViewModel
+    @State private var isLiked = false
+    @State private var likeCount = 0
+    @State private var isLoadingLike = false
+    let reviewCommentService = ReviewCommentService.shared
     
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -1446,11 +1450,15 @@ struct IGCommentRowView: View {
                 }
                 Spacer()
                 VStack(alignment: .center, spacing: 2) {
-                    Button(action: {}) {
-                        Image(systemName: "heart")
+                    Button(action: toggleLike) {
+                        Image(systemName: isLiked ? "heart.fill" : "heart")
                             .font(.system(size: 16, weight: .medium))
-                            .foregroundColor(.gray)
+                            .foregroundColor(isLiked ? .red : .gray)
                     }
+                    .disabled(isLoadingLike)
+                    Text("\(likeCount)")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.gray)
                 }
                 .frame(width: 32, height: 32, alignment: .center)
                 .padding(.trailing, 12)
@@ -1468,7 +1476,7 @@ struct IGCommentRowView: View {
                     .foregroundColor(.gray)
             }
             .padding(.leading, 46)
-            .padding(.bottom, 6) // Add extra space below reply button
+            .padding(.bottom, 6)
         }
         .alert("Delete Comment", isPresented: $showDeleteAlert) {
             Button("Delete", role: .destructive) {
@@ -1482,6 +1490,10 @@ struct IGCommentRowView: View {
             if isCurrentUserComment {
                 showDeleteAlert = true
             }
+        }
+        .onAppear {
+            loadLikeStatus()
+            loadLikeCount()
         }
     }
     
@@ -1507,6 +1519,62 @@ struct IGCommentRowView: View {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .abbreviated
         return formatter.localizedString(for: date, relativeTo: Date())
+    }
+
+    private func loadLikeStatus() {
+        Task {
+            do {
+                let liked = try await reviewCommentService.hasLikedComment(comment.id)
+                await MainActor.run {
+                    isLiked = liked
+                }
+            } catch {
+                print("Error loading like status: \(error)")
+            }
+        }
+    }
+    private func loadLikeCount() {
+        Task {
+            do {
+                let count = try await reviewCommentService.getLikeCount(for: comment.id)
+                await MainActor.run {
+                    likeCount = count
+                }
+            } catch {
+                print("Error loading like count: \(error)")
+            }
+        }
+    }
+    private func toggleLike() {
+        guard !isLoadingLike else { return }
+        isLoadingLike = true
+        let wasLiked = isLiked
+        // Optimistic update
+        isLiked.toggle()
+        likeCount += isLiked ? 1 : -1
+        Task {
+            do {
+                if wasLiked {
+                    try await reviewCommentService.unlikeComment(comment.id)
+                } else {
+                    try await reviewCommentService.likeComment(comment.id)
+                }
+                // Reload actual count and status from server
+                await loadLikeCount()
+                await loadLikeStatus()
+                await MainActor.run {
+                    isLoadingLike = false
+                }
+            } catch {
+                // Revert optimistic update on error
+                await MainActor.run {
+                    isLiked = wasLiked
+                    likeCount += wasLiked ? 1 : -1
+                    isLoadingLike = false
+                }
+                print("Error toggling like: \(error)")
+            }
+        }
     }
 }
 
