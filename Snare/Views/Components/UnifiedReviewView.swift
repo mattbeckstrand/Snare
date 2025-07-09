@@ -39,6 +39,7 @@ struct UnifiedReviewView: View {
     @State private var isSubmitting = false
     @State private var showDeleteAlert = false
     @State private var showFullReview = false
+    @State private var validationMessage: String? = nil
     
     // MARK: - Initializers
     init(
@@ -402,6 +403,12 @@ struct UnifiedReviewView: View {
                     .background(Color.clear)
                     .scrollContentBackground(.hidden)
             }
+            if let message = validationMessage {
+                Text(message)
+                    .font(.system(size:14))
+                    .foregroundColor(.red)
+                    .padding(.top, 4)
+            }
         }
     }
     
@@ -582,7 +589,10 @@ struct UnifiedReviewView: View {
     }
     
     private var hasChanges: Bool {
-        reviewText != originalReview || rating != originalRating
+        if !reviewText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return rating > 0
+        }
+        return rating > 0
     }
     
     private var hasExistingReview: Bool {
@@ -767,7 +777,13 @@ struct UnifiedReviewView: View {
     private func submitReview() {
         print("🔄 [UnifiedReviewView] Starting submitReview")
         print("📊 [UnifiedReviewView] Current state - rating: \(rating), reviewText: '\(reviewText)', canSubmit: \(canSubmit)")
+        validationMessage = nil
         
+
+        if !reviewText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && rating == 0 {
+            validationMessage = "Please add a rating to your review"
+            return
+        }
         Task {
             await MainActor.run {
                 isSubmitting = true

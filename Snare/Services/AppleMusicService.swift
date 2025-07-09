@@ -162,7 +162,7 @@ final class AppleMusicService {
                 let convertedSong = await convertToAppSong(song, playedAt: estimatedPlayedAt)
                 songs.append(convertedSong)
             }
-            
+            print("returning")
             return songs
             
         } catch {
