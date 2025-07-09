@@ -364,24 +364,22 @@ struct UnifiedReviewView: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
             
-            // Debug info
-            VStack(spacing: 4) {
-                Text("Debug: rating = \(rating), canSubmit = \(canSubmit)")
-                    .font(.system(size: 12))
-                    .foregroundColor(.gray)
-                Text("reviewText.isEmpty = \(reviewText.isEmpty), reviewText.trimmed.isEmpty = \(reviewText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)")
-                    .font(.system(size: 12))
-                    .foregroundColor(.gray)
-            }
         }
     }
     
     // MARK: - Review Text Section
     private var reviewTextSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 18) {
+            if let message = validationMessage {
+                Text(message)
+                    .font(.system(size:14))
+                    .foregroundColor(.red)
+                    .padding(.top, 4)
+            }
             Text("Add a comment (optional)")
                 .font(.system(size: 16, weight: .medium))
                 .foregroundColor(.primary)
+                .padding(.top, 10)
             
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 16)
@@ -396,6 +394,7 @@ struct UnifiedReviewView: View {
                         .padding(.top, 12)
                 }
                 
+                
                 TextEditor(text: $reviewText)
                     .font(.system(size: 16))
                     .padding(.horizontal, 12)
@@ -403,12 +402,7 @@ struct UnifiedReviewView: View {
                     .background(Color.clear)
                     .scrollContentBackground(.hidden)
             }
-            if let message = validationMessage {
-                Text(message)
-                    .font(.system(size:14))
-                    .foregroundColor(.red)
-                    .padding(.top, 4)
-            }
+            
         }
     }
     
@@ -786,37 +780,26 @@ struct UnifiedReviewView: View {
         }
         Task {
             await MainActor.run {
-                isSubmitting = true
-                print("⏳ [UnifiedReviewView] Set isSubmitting to true")
-            }
+                isSubmitting = true            }
             
             do {
                 let reviewToSubmit = reviewText.isEmpty ? nil : reviewText
                 let ratingToSubmit = rating > 0 ? rating : nil
                 
-                print("📝 [UnifiedReviewView] Submitting - review: \(reviewToSubmit?.prefix(50) ?? "nil"), rating: \(ratingToSubmit ?? 0)")
-                
                 switch contentType {
                 case .song(let song):
-                    print("🎵 [UnifiedReviewView] Submitting song review for: \(song.title)")
                     try await reviewService.updateReview(for: song, review: reviewToSubmit, rating: ratingToSubmit)
                 case .album(let album):
-                    print("💿 [UnifiedReviewView] Submitting album review for: \(album.title)")
                     try await reviewService.updateReview(for: album, review: reviewToSubmit, rating: ratingToSubmit)
-                case .artist(let artist):
-                    print("🎤 [UnifiedReviewView] Submitting artist review for: \(artist)")
+                case .artist(let artist):                
                     try await reviewService.updateReview(for: artist, review: reviewToSubmit, rating: ratingToSubmit)
                 case .userFavorite:
                     print("❌ [UnifiedReviewView] ERROR: userFavorite case in create mode")
                     break
-                }
-                
-                print("✅ [UnifiedReviewView] Review submitted successfully")
-                
+                }                
                 await MainActor.run {
                     isSubmitting = false
                     isPresented = false
-                    print("🎉 [UnifiedReviewView] Dismissing modal and calling onSuccess")
                     onSuccess?()
                 }
                 

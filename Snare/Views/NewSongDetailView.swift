@@ -14,15 +14,16 @@ struct NewSongDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 10) {
                 // 1. Hero Header
                 HeroHeaderView(song: song)
 
                 // 2. Metadata + album art row (slightly overlaps header)
                 InfoRow(song: song)
+                .padding(.bottom, 0)
 
                 // 3. Action Buttons
-                HStack(spacing: 16) {
+                HStack(spacing: 0) {
                     Button(action: {
                         Task {
                             do {
@@ -35,21 +36,22 @@ struct NewSongDetailView: View {
                     }
                     .buttonStyle(.borderedProminent)
 
-                    Text(formatDuration(song.duration))
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
+                    // Text(formatDuration(song.duration))
+                    //     .font(.subheadline)
+                    //     .foregroundColor(.secondary)
                 }
                 .padding(.horizontal)
+                .padding(.bottom, 25)
 
                 // 4. Description
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("About This Song")
-                        .font(.title2)
-                        .fontWeight(.bold)
-                    Text("This is a placeholder for the song description. More details about the song's background, production, and meaning would go here.")
-                        .font(.body)
-                }
-                .padding(.horizontal)
+                // VStack(alignment: .leading, spacing: 8) {
+                //     Text("About This Song")
+                //         .font(.title2)
+                //         .fontWeight(.bold)
+                //     Text("This is a placeholder for the song description. More details about the song's background, production, and meaning would go here.")
+                //         .font(.body)
+                // }
+                // .padding(.horizontal)
 
                 // 5. Ratings Section
                 VStack(alignment: .leading, spacing: 16) {
@@ -215,7 +217,7 @@ struct RatingsView: View {
     private let ratingSteps: [Double] = (1...10).map { Double($0) / 2.0 } // [0.5, 1.0 ... 5.0]
 
     private var ratingsPercentages: [Double] {
-        guard let stats = stats, totalRatings > 0 else { return Array(repeating: 0, count: 10) }
+        guard let stats = stats, totalRatings > 0 else { return Array(repeating: 0.0, count: 10) }
         return ratingSteps.map { ratingValue in
             Double(stats.ratingDistribution[ratingValue] ?? 0) / Double(totalRatings)
         }
@@ -231,42 +233,28 @@ struct RatingsView: View {
                     .foregroundColor(.secondary)
             }
             
-            HStack(alignment: .bottom, spacing: 3) {
-                ForEach(0..<10) { index in
-                    let isFullStar = (index + 1) % 2 == 0
-                    VStack(spacing: 4) {
-                        Rectangle()
-                            .fill(Color.accentColor.opacity(isFullStar ? 0.6 : 0.3))
-                            .frame(height: ratingsPercentages[index] * 60)
-                            .cornerRadius(3)
-                        if isFullStar {
-                            Image(systemName: "\((index + 1) / 2).star.fill")
-                                .font(.caption2)
-                                .foregroundColor(.secondary)
+            VStack(spacing: 0) {
+                HStack(alignment: .bottom, spacing: 3) {
+                    ForEach(0..<10) { index in
+                        let isFullStar = (index + 1) % 2 == 0
+                        VStack(spacing: 4) {
+                            Rectangle()
+                                .fill(Color.accentColor.opacity(isFullStar ? 0.6 : 0.3))
+                                .frame(height: ratingsPercentages[index] * 60)
+                                .cornerRadius(3)
+                            if isFullStar {
+                                Image(systemName: "\((index + 1) / 2).star.fill")
+                                    .font(.caption2)
+                                    .foregroundColor(.secondary)
+                            }
                         }
                     }
                 }
+                
+                Rectangle()
+                    .frame(height: 1)
+                    .foregroundColor(Color(.systemGray4))
             }
-            .frame(height: 80)
-            
-            VStack(alignment: .leading) {
-                Text("\(formatCount(totalRatings)) ratings")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-        }
-        .padding()
-        .background(Color(.systemGray6))
-        .cornerRadius(12)
-    }
-    
-    private func formatCount(_ count: Int) -> String {
-        if count >= 1_000_000 {
-            return String(format: "%.1fM", Double(count) / 1_000_000)
-        } else if count >= 1_000 {
-            return String(format: "%.1fK", Double(count) / 1_000)
-        } else {
-            return "\(count)"
         }
     }
 }
