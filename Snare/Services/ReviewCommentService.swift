@@ -16,13 +16,14 @@ class ReviewCommentService: ObservableObject {
     
     // MARK: - Review Comment Operations
     
-    func addComment(reviewId: String, content: String) async throws -> ReviewComment {
+    func addComment(reviewId: String, content: String, parentId: UUID? = nil) async throws -> ReviewComment {
         let userId = try await client.auth.session.user.id
         
         let commentInsert = ReviewCommentInsert(
             review_id: reviewId,
             author_id: userId.uuidString,
-            content: content
+            content: content,
+            parent_id: parentId?.uuidString // Pass parent_id for threading
         )
         
         let response: [ReviewComment] = try await client.database
@@ -72,12 +73,11 @@ class ReviewCommentService: ObservableObject {
     }
     
     func getCommentCount(for reviewId: String) async throws -> Int {
-        let response: [ReviewComment] = try await client.database
+        let response = try await client.database
             .from("review_comments")
-            .select("id")
+            .select("id", head: true) // Only get the count, not the rows
             .eq("review_id", value: reviewId)
             .execute()
-            .value
-        return response.count
+        return response.count ?? 0
     }
 } 

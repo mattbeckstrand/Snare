@@ -50,7 +50,7 @@ struct ReviewComment: Codable, Identifiable {
     let authorId: UUID
     let content: String
     let createdAt: Date
-    
+    let parentId: UUID? // <-- Add this for threading
     // Optional relationship data
     var author: Profile?
 
@@ -59,6 +59,7 @@ struct ReviewComment: Codable, Identifiable {
         case reviewId = "review_id"
         case authorId = "author_id"
         case createdAt = "created_at"
+        case parentId = "parent_id"
         case author
     }
 }
@@ -67,6 +68,7 @@ struct ReviewCommentInsert: Encodable {
     let review_id: String
     let author_id: String
     let content: String
+    let parent_id: String? // <-- Add this for threading
 }
 
 // If needed for compatibility, add:
