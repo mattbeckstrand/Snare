@@ -475,32 +475,21 @@ struct VerticalReviewCard: View {
                     .padding(.horizontal, 24)
                     .frame(height: 80)
                     
-                    // Calculate available height for review text
-                    GeometryReader { geo in
-                        let totalHeight = geo.size.height
-                        // Estimate heights of header, artwork, title/artist, rating, paddings, and social icons
-                        let headerHeight: CGFloat = 90 + 20 + 24 // top + bottom + horizontal padding
-                        let artworkHeight: CGFloat = 280 + 24 // artwork + horizontal padding
-                        let titleArtistRatingHeight: CGFloat = 80 + 24 // title/artist/rating + horizontal padding
-                        let socialIconsHeight: CGFloat = 60 + 16 // bottom padding + icons
-                        let verticalSpacing: CGFloat = 16 + 12 // paddings between sections
-                        let reviewTextBottomGap: CGFloat = 8
-                        let availableHeight = totalHeight - headerHeight - artworkHeight - titleArtistRatingHeight - socialIconsHeight - verticalSpacing - reviewTextBottomGap
-                        ZStack(alignment: .bottomTrailing) {
-                            ReviewTextWithShowMore(
-                                text: review.review ?? "",
-                                isTruncated: $isReviewTruncated,
-                                showFullReview: $showFullReview,
-                                isCurrentUser: isCurrentUser,
-                                onEdit: { isEditing = true },
-                                availableHeight: availableHeight > 0 ? availableHeight : 120, // fallback
-                                enableShowMore: enableShowMore
-                            )
-                            .padding(.horizontal, 24)
-                            .padding(.top, 16)
-                            .padding(.bottom, reviewTextBottomGap)
-                            .frame(maxHeight: .infinity, alignment: .top)
-                        }
+                    // Review text section - extends to bottom with 8pt padding
+                    VStack {
+                        ReviewTextWithShowMore(
+                            text: review.review ?? "",
+                            isTruncated: $isReviewTruncated,
+                            showFullReview: $showFullReview,
+                            isCurrentUser: isCurrentUser,
+                            onEdit: { isEditing = true },
+                            availableHeight: 200, // Will be calculated dynamically
+                            enableShowMore: enableShowMore
+                        )
+                        .padding(.horizontal, 24)
+                        .padding(.top, 16)
+                        .padding(.bottom, 8)
+                        Spacer()
                     }
                     .frame(maxHeight: .infinity)
                 }
