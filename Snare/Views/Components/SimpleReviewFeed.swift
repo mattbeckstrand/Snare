@@ -1423,6 +1423,9 @@ struct IGCommentRowView: View {
     var isReply: Bool = false
     
     @State private var showDeleteAlert = false
+    @State private var showReportAlert = false
+    @State private var isPressed = false
+    @State private var showReportSheet = false
     @EnvironmentObject private var authViewModel: AuthViewModel
     @State private var isLiked = false
     @State private var likeCount = 0
@@ -1478,18 +1481,53 @@ struct IGCommentRowView: View {
             .padding(.leading, 46)
             .padding(.bottom, 6)
         }
+        .contentShape(Rectangle())
+        .contextMenu {
+            // Always show report option for all comments
+            Button(action: {
+                showReportAlert = true
+            }) {
+                Label("Report Comment", systemImage: "exclamationmark.triangle")
+            }
+            .foregroundColor(.orange)
+            
+            // Show delete option only for user's own comments
+            if isCurrentUserComment {
+                Button(action: {
+                    showDeleteAlert = true
+                }) {
+                    Label("Delete Comment", systemImage: "trash")
+                }
+                .foregroundColor(.red)
+            }
+        }
+        .scaleEffect(isPressed ? 0.98 : 1.0)
+        .animation(.easeInOut(duration: 0.1), value: isPressed)
+        .onLongPressGesture(minimumDuration: 0.5, maximumDistance: 50) {
+            // Haptic feedback
+            let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
+            impactFeedback.impactOccurred()
+        } onPressingChanged: { pressing in
+            isPressed = pressing
+        }
         .alert("Delete Comment", isPresented: $showDeleteAlert) {
             Button("Delete", role: .destructive) {
                 deleteComment()
             }
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("Are you sure you want to delete this comment?")
+            Text("Are you sure you want to delete this comment? This action cannot be undone.")
         }
-        .onLongPressGesture {
-            if isCurrentUserComment {
-                showDeleteAlert = true
+        .alert("Report Comment", isPresented: $showReportAlert) {
+            Button("Report", role: .destructive) {
+                reportComment()
             }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("Are you sure you want to report this comment? It will be reviewed by our team.")
+        }
+        .sheet(isPresented: $showReportSheet) {
+            ReportCommentSheet(comment: comment, onDismiss: { showReportSheet = false })
         }
         .onAppear {
             loadLikeStatus()
@@ -1498,8 +1536,9 @@ struct IGCommentRowView: View {
     }
     
     private var isCurrentUserComment: Bool {
-        guard let currentUserId = authViewModel.user?.id else { return false }
-        return comment.authorId.uuidString == currentUserId
+        guard let currentUserId = authViewModel.user?.id,
+              let userUUID = UUID(uuidString: currentUserId) else { return false }
+        return comment.authorId == userUUID
     }
     
     private func deleteComment() {
@@ -1513,6 +1552,10 @@ struct IGCommentRowView: View {
                 print("Error deleting comment: \(error)")
             }
         }
+    }
+    
+    private func reportComment() {
+        showReportSheet = true
     }
     
     private func timeAgoString(from date: Date) -> String {
@@ -2128,5 +2171,25 @@ struct CommentThreadView: View {
         }
     }
 } 
+
+// Simple placeholder for reporting a comment
+struct ReportCommentSheet: View {
+    let comment: ReviewComment
+    let onDismiss: () -> Void
+
+    var body: some View {
+        VStack(spacing: 24) {
+            Text("Report Comment")
+                .font(.headline)
+            Text(comment.content)
+                .padding()
+            Button("Dismiss") {
+                onDismiss()
+            }
+            .padding()
+        }
+        .padding()
+    }
+}
 
  
