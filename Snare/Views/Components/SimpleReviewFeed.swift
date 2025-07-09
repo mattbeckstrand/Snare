@@ -72,14 +72,10 @@ struct SimpleReviewFeed: View {
     // MARK: - Body
     var body: some View {
         ZStack(alignment: .topLeading) {
-            // Background gradient for more professional look
-            LinearGradient(
-                gradient: Gradient(colors: [Color.white, Color.gray.opacity(0.02)]),
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
-            
+            // Professional dark background
+            Color.black
+                .ignoresSafeArea()
+
             if isLoading && reviews.isEmpty {
                 loadingView
             } else if reviews.isEmpty {
@@ -116,28 +112,18 @@ struct SimpleReviewFeed: View {
     // MARK: - Enhanced Loading View
     private var loadingView: some View {
         VStack(spacing: 24) {
-            // Animated loading indicator
-            ZStack {
-                Circle()
-                    .stroke(Color.gray.opacity(0.2), lineWidth: 4)
-                    .frame(width: 60, height: 60)
-                
-                Circle()
-                    .trim(from: 0, to: 0.7)
-                    .stroke(Color.blue, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                    .frame(width: 60, height: 60)
-                    .rotationEffect(.degrees(-90))
-                    .animation(.linear(duration: 1).repeatForever(autoreverses: false), value: UUID())
-            }
-            
+            ProgressView()
+                .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                .scaleEffect(1.5)
+
             VStack(spacing: 8) {
                 Text("Loading Reviews")
                     .font(.system(size: 20, weight: .semibold))
-                    .foregroundColor(.primary)
+                    .foregroundColor(.white)
                 
                 Text("Finding the best music recommendations")
                     .font(.system(size: 15, weight: .regular))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(.gray)
                     .multilineTextAlignment(.center)
             }
         }
@@ -147,25 +133,18 @@ struct SimpleReviewFeed: View {
     // MARK: - Enhanced Empty View
     private var emptyView: some View {
         VStack(spacing: 24) {
-            // Enhanced empty state icon
-            ZStack {
-                Circle()
-                    .fill(Color.gray.opacity(0.1))
-                    .frame(width: 120, height: 120)
-                
-                Image(systemName: "music.note.list")
-                    .font(.system(size: 48, weight: .light))
-                    .foregroundColor(.gray.opacity(0.6))
-            }
-            
+            Image(systemName: "music.note.list")
+                .font(.system(size: 48, weight: .light))
+                .foregroundColor(.gray)
+
             VStack(spacing: 12) {
                 Text("No Reviews Yet")
                     .font(.system(size: 24, weight: .bold))
-                    .foregroundColor(.primary)
+                    .foregroundColor(.white)
                 
                 Text("Be the first to share your thoughts on this music!")
                     .font(.system(size: 16, weight: .regular))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(.gray)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 32)
             }
@@ -446,217 +425,257 @@ struct VerticalReviewCard: View {
     @State private var showShareSheet = false
     @State private var showFullReview = false
     @State private var isReviewTruncated = false
+    @State private var showMoreOptions = false
+    @State private var showReportSheet = false
 
     @StateObject private var supabaseService = SupabaseService.shared
     @StateObject private var reviewCommentService = ReviewCommentService.shared
+    @StateObject private var reviewService = UnifiedReviewService.shared
 
     var body: some View {
         GeometryReader { geometry in
-            ZStack(alignment: .bottomTrailing) {
-                Color.white
+            ZStack {
+                // MARK: - Background Layer
+                // Blurred artwork as the background for a premium feel.
+                albumArtworkView(isBackground: true)
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                    .blur(radius: 30, opaque: true)
+                    .scaleEffect(1.2) // Scale up to avoid transparent edges from blur
+                    .clipped()
                 
+                // Darkening overlay for text legibility.
+                Color.black.opacity(0.35)
+                
+                // MARK: - Content Layer
                 VStack(spacing: 0) {
                     headerSection
-                        .padding(.horizontal, 24)
-                        .padding(.top, 90)
-                        .padding(.bottom, 20)
-                    albumArtworkSection
-                        .padding(.horizontal, 24)
-                        .frame(height: 280)
-                    VStack(spacing: 12) {
+                        .padding(.horizontal)
+                        .padding(.top, geometry.safeAreaInsets.top + 60)
+                    
+                    Spacer()
+                    
+                    VStack(spacing: 16) {
+                        albumArtworkView() // Main, non-blurred artwork
+                            .frame(width: geometry.size.width * 0.7, height: geometry.size.width * 0.7)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .shadow(color: .black.opacity(0.3), radius: 15, x: 0, y: 10)
+                        
                         titleArtistSection
-                            .frame(maxWidth: .infinity)
-                            .multilineTextAlignment(.center)
+                        
                         if let rating = review.rating, rating > 0 {
                             displayRatingStars(rating: rating)
-                                .frame(maxWidth: .infinity)
                         }
-                    }
-                    .padding(.horizontal, 24)
-                    .frame(height: 80)
-                    
-                    // Review text section - extends to bottom with 8pt padding
-                    VStack {
+                        
                         ReviewTextWithShowMore(
                             text: review.review ?? "",
                             isTruncated: $isReviewTruncated,
                             showFullReview: $showFullReview,
-                            isCurrentUser: isCurrentUser,
-                            onEdit: { isEditing = true },
-                            availableHeight: 200, // Will be calculated dynamically
+                            availableHeight: 100, // Fixed height for review snippet
                             enableShowMore: enableShowMore
                         )
-                        .padding(.horizontal, 24)
-                        .padding(.top, 16)
-                        .padding(.bottom, 8)
-                        Spacer()
+                        .padding(.leading, 32)
+                        .padding(.trailing, 60) // Prevent text from overlapping with social buttons
                     }
-                    .frame(maxHeight: .infinity)
+                    
+                    Spacer()
                 }
-                // Social icons overlay, moved up slightly (about 40px higher)
-                VStack(spacing: 16) {
-                    VStack(spacing: 4) {
+                .foregroundColor(.white) // Make all text white by default
+                .padding(.bottom, 100) // Space for social buttons and safe area
+                
+                // MARK: - Social Interaction Overlay
+                VStack(spacing: 18) {
+                    // Like Button
+                    VStack(spacing: 6) {
                         Button(action: toggleLike) {
                             if isLoadingLike {
-                                ProgressView()
-                                    .scaleEffect(0.8)
+                                ProgressView().progressViewStyle(CircularProgressViewStyle(tint: .white)).scaleEffect(0.7)
                             } else {
                                 Image(systemName: isLiked ? "heart.fill" : "heart")
-                                    .font(.system(size: 20, weight: .medium))
-                                    .foregroundColor(isLiked ? .red : .primary)
+                                    .font(.system(size: 22, weight: .medium))
+                                    .foregroundColor(isLiked ? .red : .white)
                                     .scaleEffect(isLiked ? 1.2 : 1.0)
                                     .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isLiked)
-                                    .shadow(color: .black.opacity(0.1), radius: 2, x: 0, y: 1)
+                                    .shadow(color: .black.opacity(0.4), radius: 5, x: 0, y: 2)
                             }
                         }
                         .buttonStyle(PlainButtonStyle())
                         .disabled(isLoadingLike)
-                        if likeCount > 0 {
-                            Text("\(likeCount)")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(.primary)
-                        }
+                        
+                        Text(likeCount > 0 ? "\(likeCount)" : "0")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.white)
+                            .shadow(radius: 2)
+                            .opacity(likeCount > 0 ? 1 : 0)
                     }
-                    VStack(spacing: 4) {
+                    
+                    // Comment Button
+                    VStack(spacing: 0) {
                         Button(action: { showComments = true }) {
                             Image(systemName: "message")
-                                .font(.system(size: 20, weight: .medium))
-                                .foregroundColor(.primary)
-                                .shadow(color: .black.opacity(0.1), radius: 2, x: 0, y: 1)
+                                .font(.system(size: 22, weight: .medium))
+                                .foregroundColor(.white)
+                                .shadow(color: .black.opacity(0.4), radius: 5, x: 0, y: 2)
                         }
                         .buttonStyle(PlainButtonStyle())
-                        if commentCount > 0 {
-                            Text("\(commentCount)")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(.primary)
-                        }
+                        
+                        Text(commentCount > 0 ? "\(commentCount)" : "0")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.white)
+                            .shadow(radius: 2)
+                            .opacity(commentCount > 0 ? 1 : 0)
                     }
-                    VStack(spacing: 4) {
-                        Button(action: { showShareSheet = true }) {
-                            Image(systemName: "paperplane")
-                                .font(.system(size: 20, weight: .medium))
-                                .foregroundColor(.primary)
-                                .shadow(color: .black.opacity(0.1), radius: 2, x: 0, y: 1)
-                        }
-                        .buttonStyle(PlainButtonStyle())
+                    
+                    // Share Button
+                    Button(action: { showShareSheet = true }) {
+                        Image(systemName: "paperplane")
+                            .font(.system(size: 22, weight: .medium))
+                            .foregroundColor(.white)
+                            .shadow(color: .black.opacity(0.4), radius: 5, x: 0, y: 2)
                     }
-                }
-                .padding(.trailing, 24)
-                .padding(.bottom, 60) // moved up ~40px from previous 20
-                
-                // Show full review modal
-                .sheet(isPresented: $showFullReview) {
-                    NavigationView {
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 16) {
-                                // Header with title and artist
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Text(review.title ?? "Unknown")
-                                        .font(.system(size: 24, weight: .bold))
-                                        .foregroundColor(.primary)
-                                    
-                                    if let artist = review.artist, !artist.isEmpty {
-                                        Text(artist)
-                                            .font(.system(size: 18, weight: .medium))
-                                            .foregroundColor(.secondary)
-                                    }
-                                }
-                                .padding(.horizontal, 20)
-                                .padding(.top, 20)
-                                
-                                // Rating if available
-                                if let rating = review.rating, rating > 0 {
-                                    HStack(spacing: 6) {
-                                        ForEach(0..<5, id: \.self) { index in
-                                            let lower = Double(index)
-                                            let symbol: String = {
-                                                if rating >= lower + 1 {
-                                                    return "star.fill"
-                                                } else if rating >= lower + 0.5 {
-                                                    return "star.leadinghalf.filled"
-                                                } else {
-                                                    return "star"
-                                                }
-                                            }()
-                                            Image(systemName: symbol)
-                                                .font(.system(size: 20, weight: .medium))
-                                                .foregroundColor(symbol == "star" ? .gray.opacity(0.2) : .yellow)
-                                        }
-                                    }
-                                    .padding(.horizontal, 20)
-                                }
-                                
-                                Divider()
-                                    .padding(.horizontal, 20)
-                                
-                                // Full review text
-                                Text(review.review ?? "")
-                                    .font(.system(size: 16, weight: .regular))
-                                    .foregroundColor(.primary)
-                                    .multilineTextAlignment(.leading)
-                                    .padding(.horizontal, 20)
-                                    .padding(.bottom, 40)
-                            }
-                        }
-                        .navigationTitle("Full Review")
-                        .navigationBarTitleDisplayMode(.inline)
-                        .navigationBarItems(trailing: Button("Done") { showFullReview = false })
+                    .buttonStyle(PlainButtonStyle())
+                    
+                    // More options button
+                    Button(action: { showMoreOptions = true }) {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 22, weight: .medium))
+                            .foregroundColor(.white)
+                            .shadow(color: .black.opacity(0.4), radius: 5, x: 0, y: 2)
                     }
+                    .buttonStyle(PlainButtonStyle())
                 }
-                // Sheets for edit/comments/share
-                .sheet(isPresented: $isEditing) {
-                    ReviewEditSheet(
-                        review: review,
-                        onDismiss: { isEditing = false },
-                        onSave: { newText, newRating in
-                            isEditing = false
-                            onReviewUpdated?()
-                        }
-                    )
-                }
-                .sheet(isPresented: $showComments) {
-                    ReviewCommentsSheet(
-                        review: review,
-                        commentCount: $commentCount,
-                        onDismiss: { showComments = false }
-                    )
-                }
-                .sheet(isPresented: $showShareSheet) {
-                    ReviewShareSheet(
-                        review: review,
-                        onDismiss: { showShareSheet = false }
-                    )
-                }
+                .padding(.trailing, 20)
+                .padding(.bottom, 90)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
+            .background(Color.black) // Fallback background
+            .clipped()
+            .confirmationDialog("More Options", isPresented: $showMoreOptions, titleVisibility: .visible) {
+                if isCurrentUser {
+                    Button("Edit Review") {
+                        isEditing = true
+                    }
+                    Button("Delete Review", role: .destructive) {
+                        deleteReview()
+                    }
+                } else {
+                    Button("Report Review", role: .destructive) {
+                        showReportSheet = true
+                    }
+                }
+                
+                Button("Cancel", role: .cancel) { }
+            }
+            .sheet(isPresented: $showReportSheet) {
+                ReportReviewSheet(review: review, onDismiss: { showReportSheet = false })
+            }
             .onTapGesture {
                 onCardTapped()
             }
             .onAppear {
                 loadSocialData()
             }
+            // Show full review modal
+            .sheet(isPresented: $showFullReview) {
+                NavigationView {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            // Header with title and artist
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(review.title ?? "Unknown")
+                                    .font(.system(size: 24, weight: .bold))
+                                    .foregroundColor(.primary)
+                                
+                                if let artist = review.artist, !artist.isEmpty {
+                                    Text(artist)
+                                        .font(.system(size: 18, weight: .medium))
+                                        .foregroundColor(.secondary)
+                                }
+                            }
+                            .padding(.horizontal, 20)
+                            .padding(.top, 20)
+                            
+                            // Rating if available
+                            if let rating = review.rating, rating > 0 {
+                                HStack(spacing: 6) {
+                                    ForEach(0..<5, id: \.self) { index in
+                                        let lower = Double(index)
+                                        let symbol: String = {
+                                            if rating >= lower + 1 {
+                                                return "star.fill"
+                                            } else if rating >= lower + 0.5 {
+                                                return "star.leadinghalf.filled"
+                                            } else {
+                                                return "star"
+                                            }
+                                        }()
+                                        Image(systemName: symbol)
+                                            .font(.system(size: 20, weight: .medium))
+                                            .foregroundColor(symbol == "star" ? .gray.opacity(0.2) : .yellow)
+                                    }
+                                }
+                                .padding(.horizontal, 20)
+                            }
+                            
+                            Divider()
+                                .padding(.horizontal, 20)
+                            
+                            // Full review text
+                            Text(review.review ?? "")
+                                .font(.system(size: 16, weight: .regular))
+                                .foregroundColor(.primary)
+                                .multilineTextAlignment(.leading)
+                                .padding(.horizontal, 20)
+                                .padding(.bottom, 40)
+                        }
+                    }
+                    .navigationTitle("Full Review")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .navigationBarItems(trailing: Button("Done") { showFullReview = false })
+                }
+            }
+            // Sheets for edit/comments/share
+            .sheet(isPresented: $isEditing) {
+                ReviewEditSheet(
+                    review: review,
+                    onDismiss: { isEditing = false },
+                    onSave: { newText, newRating in
+                        isEditing = false
+                        onReviewUpdated?()
+                    }
+                )
+            }
+            .sheet(isPresented: $showComments) {
+                ReviewCommentsSheet(
+                    review: review,
+                    commentCount: $commentCount,
+                    onDismiss: { showComments = false }
+                )
+            }
+            .sheet(isPresented: $showShareSheet) {
+                ReviewShareSheet(
+                    review: review,
+                    onDismiss: { showShareSheet = false }
+                )
+            }
         }
     }
     
     // MARK: - Enhanced Header Section
     private var headerSection: some View {
-        HStack(spacing: 16) {
-            // User info with enhanced styling
-            VStack(alignment: .leading, spacing: 6) {
+        HStack(spacing: 12) {
+            ProfileAvatar(avatarUrl: profile?.avatar_url, size: 40, borderWidth: 1, borderColor: .white.opacity(0.5))
+            
+            VStack(alignment: .leading, spacing: 2) {
                 Text(reviewLabel)
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundColor(.primary)
+                    .font(.system(size: 16, weight: .bold))
                 
-                HStack(spacing: 6) {
-                    Image(systemName: "clock")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.secondary)
-                    
-                    Text(formatDate(review.createdAt))
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundColor(.secondary)
-                }
+                Text(formatDate(review.createdAt))
+                    .font(.system(size: 13, weight: .medium))
+                    .opacity(0.8)
             }
+            .shadow(color: .black.opacity(0.3), radius: 2)
             
             Spacer()
             
@@ -690,44 +709,24 @@ struct VerticalReviewCard: View {
     }
     
     // MARK: - Enhanced Album Artwork Section
-    private var albumArtworkSection: some View {
-        VStack(spacing: 20) {
-            albumArtworkView
-                .frame(width: 260, height: 260)
-                .shadow(color: .black.opacity(0.15), radius: 20, x: 0, y: 10)
-                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
-                        .stroke(
-                            LinearGradient(
-                                gradient: Gradient(colors: [Color.white.opacity(0.3), Color.clear]),
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 1
-                        )
-                )
-                .scaleEffect(imageLoaded ? 1.0 : 0.95)
-                .animation(.easeOut(duration: 0.3), value: imageLoaded)
-        }
-    }
-    
-    private var albumArtworkView: some View {
+    @ViewBuilder
+    private func albumArtworkView(isBackground: Bool = false) -> some View {
         ZStack {
             // Enhanced background with gradient
-            RoundedRectangle(cornerRadius: 28)
-                .fill(
-                    LinearGradient(
-                        gradient: Gradient(colors: [Color.gray.opacity(0.1), Color.gray.opacity(0.05)]),
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
+            if !isBackground {
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(
+                        LinearGradient(
+                            gradient: Gradient(colors: [Color.gray.opacity(0.1), Color.gray.opacity(0.05)]),
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
                     )
-                )
+            }
 
             // Song review: use MusicArtworkView if Song object is available
             if review.itemType == "song", let song = review.toSong() {
                 MusicArtworkView(song: song)
-                    .clipShape(RoundedRectangle(cornerRadius: 28))
             } else {
                 // Try to extract artwork URL from metadata
                 let artUrl: String? = {
@@ -755,7 +754,6 @@ struct VerticalReviewCard: View {
                             artistName: review.title ?? review.artist ?? "Unknown Artist",
                             artworkUrl: url
                         )
-                        .clipShape(RoundedRectangle(cornerRadius: 28))
                         .onAppear { imageLoaded = true }
                     } else {
                         CachedAsyncImage(urlString: url) { image in
@@ -764,9 +762,12 @@ struct VerticalReviewCard: View {
                                 .aspectRatio(contentMode: .fill)
                                 .onAppear { imageLoaded = true }
                         } placeholder: {
-                            placeholderView
+                            if isBackground {
+                                Rectangle().fill(Color.gray)
+                            } else {
+                                placeholderView
+                            }
                         }
-                        .clipShape(RoundedRectangle(cornerRadius: 28))
                     }
                 } else {
                     if review.itemType == "artist" {
@@ -774,10 +775,13 @@ struct VerticalReviewCard: View {
                         ArtistArtworkView(
                             artistName: review.title ?? review.artist ?? "Unknown Artist"
                         )
-                        .clipShape(RoundedRectangle(cornerRadius: 28))
                         .onAppear { imageLoaded = true }
                     } else {
-                        placeholderView
+                        if isBackground {
+                            Rectangle().fill(Color.gray)
+                        } else {
+                            placeholderView
+                        }
                     }
                 }
             }
@@ -785,120 +789,50 @@ struct VerticalReviewCard: View {
     }
     
     private var placeholderView: some View {
-        VStack(spacing: 20) {
-            ZStack {
-                Circle()
-                    .fill(Color.gray.opacity(0.1))
-                    .frame(width: 80, height: 80)
-                
+        ZStack {
+            RoundedRectangle(cornerRadius: 16)
+                .fill(Color.black.opacity(0.2))
+
+            VStack(spacing: 12) {
                 Image(systemName: getPlaceholderIcon())
-                    .font(.system(size: 36, weight: .light))
-                    .foregroundColor(.gray.opacity(0.5))
+                    .font(.system(size: 40, weight: .light))
+                    .foregroundColor(.white.opacity(0.6))
+                
+                Text(getPlaceholderText())
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(.white.opacity(0.8))
             }
-            
-            Text(getPlaceholderText())
-                .font(.system(size: 16, weight: .medium))
-                .foregroundColor(.secondary)
         }
     }
     
     // MARK: - Enhanced Title and Artist Section
     private var titleArtistSection: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 4) {
             Text(review.title ?? "Unknown")
-                .font(.system(size: 26, weight: .bold))
-                .foregroundColor(.primary)
+                .font(.system(size: 24, weight: .bold))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
-                .shadow(color: .black.opacity(0.1), radius: 1, x: 0, y: 1)
             
             if let artist = review.artist, !artist.isEmpty {
                 HStack(spacing: 8) {
-                    Image(systemName: "music.mic")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundColor(.secondary)
-                    
                     Text(artist)
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundColor(.secondary)
+                        .font(.system(size: 17, weight: .medium))
+                        .opacity(0.8)
                         .multilineTextAlignment(.center)
                         .lineLimit(1)
                 }
             }
         }
-        .padding(.horizontal, 8)
-    }
-    
-    // MARK: - Enhanced Review Text Section
-    private var reviewTextDisplay: some View {
-        HStack(alignment: .top, spacing: 8) {
-            VStack(alignment: .leading, spacing: 8) {
-                if let text = review.review, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text(text)
-                        .font(.system(size: 16, weight: .regular))
-                        .foregroundColor(.primary)
-                        .padding(.top, 4)
-                } else {
-                    Text("No review text yet.")
-                        .font(.system(size: 16, weight: .regular))
-                        .foregroundColor(.secondary)
-                        .italic()
-                        .padding(.top, 4)
-                }
-            }
-            
-            Spacer()
-            
-            // Edit button - restored to old style
-            if isCurrentUser {
-                Button(action: { isEditing = true }) {
-                    Image(systemName: "pencil.circle")
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundColor(.blue)
-                }
-                .padding(.top, 4)
-                .accessibilityLabel("Edit Review")
-            }
-        }
+        .shadow(color: .black.opacity(0.5), radius: 3, x: 0, y: 2)
         .padding(.horizontal, 24)
     }
     
-    // Show full review text (no truncation)
-    private var reviewTextDisplayFull: some View {
-        HStack(alignment: .top, spacing: 8) {
-            VStack(alignment: .leading, spacing: 8) {
-                if let text = review.review, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text(text)
-                        .font(.system(size: 16, weight: .regular))
-                        .foregroundColor(.primary)
-                        .padding(.top, 4)
-                        .fixedSize(horizontal: false, vertical: true) // Allow full text
-                } else {
-                    Text("No review text yet.")
-                        .font(.system(size: 16, weight: .regular))
-                        .foregroundColor(.secondary)
-                        .italic()
-                        .padding(.top, 4)
-                }
-            }
-            Spacer()
-            if isCurrentUser {
-                Button(action: { isEditing = true }) {
-                    Image(systemName: "pencil.circle")
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundColor(.blue)
-                }
-                .padding(.top, 4)
-                .accessibilityLabel("Edit Review")
-            }
-        }
-        .padding(.horizontal, 24)
-    }
+    // MARK: - Enhanced Review Text Section - REMOVED, functionality in ReviewTextWithShowMore
     
     // MARK: - Display Rating Stars
     private func displayRatingStars(rating: Double) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             ForEach(0..<5, id: \.self) { index in
                 let lower = Double(index)
                 let symbol: String = {
@@ -911,9 +845,9 @@ struct VerticalReviewCard: View {
                     }
                 }()
                 Image(systemName: symbol)
-                    .font(.system(size: 22, weight: .medium))
-                    .foregroundColor(symbol == "star" ? .gray.opacity(0.2) : .yellow)
-                    .shadow(color: symbol == "star" ? .clear : .yellow.opacity(0.3), radius: 2, x: 0, y: 1)
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundColor(symbol == "star" ? Color.white.opacity(0.3) : .yellow)
+                    .shadow(color: symbol == "star" ? .clear : .yellow.opacity(0.5), radius: 3, x: 0, y: 1)
             }
         }
     }
@@ -1073,6 +1007,34 @@ struct VerticalReviewCard: View {
                     isLoadingLike = false
                 }
                 print("Error toggling like: \(error)")
+            }
+        }
+    }
+
+    private func deleteReview() {
+        Task {
+            do {
+                switch review.itemType {
+                case "song":
+                    if let song = review.toSong() {
+                        try await reviewService.deleteReview(for: song)
+                    }
+                case "album":
+                    if let album = review.toAlbum() {
+                        try await reviewService.deleteReview(for: album)
+                    }
+                case "artist":
+                    if let artistName = review.title {
+                        try await reviewService.deleteReview(for: artistName)
+                    }
+                default:
+                    break
+                }
+                await MainActor.run {
+                    onReviewUpdated?()
+                }
+            } catch {
+                print("Error deleting review: \(error)")
             }
         }
     }
@@ -1833,8 +1795,6 @@ struct ReviewTextWithShowMore: View {
     let text: String
     @Binding var isTruncated: Bool
     @Binding var showFullReview: Bool
-    let isCurrentUser: Bool
-    let onEdit: () -> Void
     var availableHeight: CGFloat
     let enableShowMore: Bool
     
@@ -1843,82 +1803,40 @@ struct ReviewTextWithShowMore: View {
     @State private var maxLines: Int = 3 // will be set dynamically
     
     var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            ZStack(alignment: .bottomLeading) {
-                if needsTruncation {
-                    // Truncated text with blue ... more
-                    (
-                        Text(truncatedText)
-                            .font(.system(size: 16, weight: .regular))
-                            .foregroundColor(.primary)
-                        +
-                        Text("... more")
-                            .font(.system(size: 16, weight: .regular))
-                            .foregroundColor(.blue)
-                    )
+        ZStack(alignment: .bottomLeading) {
+            if needsTruncation {
+                // Truncated text with off-white ... more
+                (
+                    Text(truncatedText)
+                        .font(.system(size: 15, weight: .regular))
+                        .foregroundColor(.white)
+                    +
+                    Text("... more")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(Color(white: 0.8))
+                )
+                .multilineTextAlignment(.leading)
+                .lineLimit(maxLines)
+                .shadow(color: .black.opacity(0.5), radius: 2)
+            } else {
+                Text(text.isEmpty ? "No review text yet." : text)
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundColor(text.isEmpty ? .gray : .white)
+                    .italic(text.isEmpty)
                     .multilineTextAlignment(.leading)
-                    .lineLimit(maxLines)
-                } else {
-                    Text(text.isEmpty ? "No review text yet." : text)
-                        .font(.system(size: 16, weight: .regular))
-                        .foregroundColor(text.isEmpty ? .secondary : .primary)
-                        .italic(text.isEmpty)
-                        .multilineTextAlignment(.leading)
-                        .lineLimit(nil)
-                }
+                    .lineLimit(nil)
+                    .shadow(color: .black.opacity(0.5), radius: 2)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .onAppear {
-                updateTruncation()
-            }
-            if isCurrentUser {
-                Spacer(minLength: 4)
-                Button(action: onEdit) {
-                    Image(systemName: "pencil.circle")
-                        .font(.system(size: 20, weight: .medium))
-                        .foregroundColor(.blue)
-                        .shadow(color: .black.opacity(0.1), radius: 2, x: 0, y: 1)
-                }
-                .buttonStyle(PlainButtonStyle())
-                .padding(.top, 2)
-            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onAppear {
+            updateTruncation()
         }
         .padding(.top, 0)
         .contentShape(Rectangle())
         .onTapGesture {
             if isTruncated {
                 showFullReview = true
-            }
-        }
-        // Instagram-style modal
-        .fullScreenCover(isPresented: $showFullReview) {
-            ZStack {
-                // Translucent blurred background
-                VisualEffectBlur(blurStyle: .systemUltraThinMaterialDark)
-                    .ignoresSafeArea()
-                VStack {
-                    HStack {
-                        Spacer()
-                        Button(action: { showFullReview = false }) {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 28, weight: .bold))
-                                .foregroundColor(.white)
-                                .shadow(radius: 4)
-                        }
-                        .padding()
-                    }
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 24) {
-                            Text(text)
-                                .font(.system(size: 18, weight: .regular))
-                                .foregroundColor(.white)
-                                .padding(.horizontal, 24)
-                                .padding(.top, 16)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    Spacer()
-                }
             }
         }
     }
@@ -1932,7 +1850,7 @@ struct ReviewTextWithShowMore: View {
         label.numberOfLines = maxLines
         label.font = font
         label.text = text
-        let width = UIScreen.main.bounds.width - 48 - 8 - (isCurrentUser ? 36 : 0)
+        let width = UIScreen.main.bounds.width - 32 - 60
         let size = label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
         let fullSize = UILabel()
         fullSize.numberOfLines = 0

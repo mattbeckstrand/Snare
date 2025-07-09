@@ -167,8 +167,8 @@ struct DiscoverView: View {
     @ViewBuilder
     private var mainContent: some View {
         VStack(spacing: 32) {
-            // Genre stories
-            genreStoriesSection
+//            // Genre stories
+//            genreStoriesSection
             
             // Popular this week - Letterboxd style
             popularThisWeekSection
