@@ -15,43 +15,51 @@ struct NotificationView: View {
                 } else if notificationService.notifications.isEmpty {
                     emptyView
                 } else {
-                    VStack {
+                    VStack(spacing: 0) {
+                        // Header row with title and menu
+                        HStack {
+                            Text("Notifications")
+                                .font(.system(size: 34, weight: .bold))
+                                .foregroundColor(.primary)
+                            Spacer()
+                            Menu {
+                                Button("Mark All as Read") {
+                                    Task {
+                                        await notificationService.markAllAsRead()
+                                    }
+                                }
+                                .disabled(notificationService.unreadCount == 0)
+                                Button("Clear All", role: .destructive) {
+                                    Task {
+                                        await notificationService.clearAllNotifications()
+                                    }
+                                }
+                                .disabled(notificationService.notifications.isEmpty)
+                            } label: {
+                                Image(systemName: "ellipsis")
+                                    .font(.system(size: 24, weight: .bold))
+                                    .foregroundColor(.primary)
+                                    .padding(.trailing, 2)
+                            }
+                        }
+                        .padding(.horizontal)
+                        .padding(.top, 16) // Increased top padding
+                        .padding(.bottom, 2)
+                        // Toggle
                         HStack {
                             Toggle(isOn: $showOnlyFollowRequests) {
                                 Text("Show only follow requests")
                                     .font(.subheadline)
                             }
                             .toggleStyle(SwitchToggleStyle())
-                            .padding([.top, .horizontal])
+                            .padding(.horizontal)
+                            .padding(.top, 2)
                         }
+                        .padding(.bottom, 20) // More space below toggle
                         notificationsList
                     }
                 }
             }
-            .navigationTitle("Notifications")
-            .navigationBarTitleDisplayMode(.large)
-            .navigationBarItems(
-                leading: Button("Close") {
-                    presentationMode.wrappedValue.dismiss()
-                },
-                trailing: Menu {
-                    Button("Mark All as Read") {
-                        Task {
-                            await notificationService.markAllAsRead()
-                        }
-                    }
-                    .disabled(notificationService.unreadCount == 0)
-                    Button("Clear All", role: .destructive) {
-                        Task {
-                            await notificationService.clearAllNotifications()
-                        }
-                    }
-                    .disabled(notificationService.notifications.isEmpty)
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.title2)
-                }
-            )
             .onAppear {
                 Task {
                     await notificationService.fetchNotifications()
@@ -100,27 +108,24 @@ struct NotificationView: View {
     
     // MARK: - Notifications List
     private var notificationsList: some View {
-        // Sort: follow requests first, then others by createdAt descending
-        let sortedNotifications = notificationService.notifications
-            .sorted { lhs, rhs in
-                if lhs.type == .follow && rhs.type != .follow { return true }
-                if lhs.type != .follow && rhs.type == .follow { return false }
-                return lhs.createdAt > rhs.createdAt
-            }
-        let filteredNotifications = showOnlyFollowRequests ? sortedNotifications.filter { $0.type == .follow } : sortedNotifications
+        // Use grouped notifications instead of individual ones
+        let filteredNotifications = showOnlyFollowRequests ? 
+            notificationService.groupedNotifications.filter { $0.type == .follow } : 
+            notificationService.groupedNotifications
+        
         return List {
-            ForEach(filteredNotifications) { notification in
-                NotificationRowView(notification: notification) {
+            ForEach(filteredNotifications) { groupedNotification in
+                GroupedNotificationRowView(groupedNotification: groupedNotification) {
                     // Handle notification tap using DeepLinkService
                     Task {
-                        if !notification.isRead {
-                            await notificationService.markAsRead(notification.id)
+                        if !groupedNotification.isRead {
+                            await notificationService.markGroupAsRead(groupedNotification.key)
                         }
-                        handleNotificationTap(notification)
+                        handleGroupedNotificationTap(groupedNotification)
                     }
                 } onDelete: {
                     Task {
-                        await notificationService.deleteNotification(notification.id)
+                        await notificationService.deleteGroup(groupedNotification.key)
                     }
                 }
             }
@@ -128,16 +133,135 @@ struct NotificationView: View {
         .listStyle(PlainListStyle())
     }
     
-    // MARK: - Handle Notification Tap
-    private func handleNotificationTap(_ notification: UserNotification) {
-        print("🔔 [NotificationView] Tapped notification: \(notification.type)")
-        print("🔔 [NotificationView] Notification data: \(notification.data?.description ?? "nil")")
+    // MARK: - Handle Grouped Notification Tap
+    private func handleGroupedNotificationTap(_ groupedNotification: GroupedNotification) {
+        print("🔔 [NotificationView] Tapped grouped notification: \(groupedNotification.type)")
+        print("🔔 [NotificationView] Group count: \(groupedNotification.count)")
+        print("🔔 [NotificationView] Latest notification data: \(groupedNotification.latestNotification?.data?.description ?? "nil")")
         
-        // Use DeepLinkService to handle navigation
-        deepLinkService.navigateToNotification(notification)
+        // Use DeepLinkService to handle navigation with the latest notification
+        if let latestNotification = groupedNotification.latestNotification {
+            deepLinkService.navigateToNotification(latestNotification)
+        }
         
         // Dismiss the notification view to allow deep link navigation
         presentationMode.wrappedValue.dismiss()
+    }
+}
+
+// MARK: - Grouped Notification Row View
+struct GroupedNotificationRowView: View {
+    let groupedNotification: GroupedNotification
+    let onTap: () -> Void
+    let onDelete: () -> Void
+    
+    private var displayMessage: String {
+        guard let notification = groupedNotification.latestNotification else {
+            return "Notification"
+        }
+        let displayNames = NotificationService.shared.getDisplayNames(for: groupedNotification)
+        switch groupedNotification.type {
+        case .like:
+            if let commentId = notification.data?.commentId, let commentContent = notification.data?.commentContent {
+                return "\(displayNames) liked your comment: \(commentContent)"
+            } else if let reviewTitle = notification.data?.reviewTitle {
+                return "\(displayNames) liked your review: \(reviewTitle)"
+            }
+        case .comment:
+            if let commentId = notification.data?.commentId, let commentContent = notification.data?.commentContent {
+                return "\(displayNames) replied to your comment: \(commentContent)"
+            } else if let reviewTitle = notification.data?.reviewTitle {
+                return "\(displayNames) commented on your review: \(reviewTitle)"
+            }
+        case .follow:
+            return "\(displayNames) requested to follow you."
+        case .message, .listeningActivity:
+            return notification.message
+        }
+        return notification.message
+    }
+    
+    var body: some View {
+        ZStack(alignment: .leading) {
+            // Left accent bar for unread
+            if !groupedNotification.isRead {
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(Color.primary)
+                    .frame(width: 4)
+                    .padding(.vertical, 8)
+                    .padding(.leading, 2)
+            }
+            HStack(spacing: 16) {
+                // Icon in a bordered circle
+                ZStack {
+                    Circle()
+                        .strokeBorder(Color.primary.opacity(0.15), lineWidth: 2)
+                        .background(Circle().fill(Color(.systemBackground)))
+                        .frame(width: 48, height: 48)
+                    Image(systemName: groupedNotification.type.icon)
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundColor(.primary)
+                    // Count badge
+                    if groupedNotification.count > 1 {
+                        VStack {
+                            HStack {
+                                Spacer()
+                                Text("\(groupedNotification.count)")
+                                    .font(.system(size: 11, weight: .bold).monospacedDigit())
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 2)
+                                    .background(Color.primary)
+                                    .clipShape(Capsule())
+                                    .offset(x: 10, y: -10)
+                            }
+                            Spacer()
+                        }
+                    }
+                }
+                // Notification content
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(groupedNotification.latestNotification?.title ?? "Notification")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.primary)
+                    Text(displayMessage)
+                        .font(.system(size: 14))
+                        .foregroundColor(.secondary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    Text(timeAgoString(from: groupedNotification.createdAt))
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundColor(.secondary)
+                        .padding(.top, 2)
+                }
+                Spacer()
+            }
+            .padding(18)
+            .background(
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(Color(.systemBackground))
+                    .shadow(color: Color.primary.opacity(0.07), radius: 6, x: 0, y: 2)
+            )
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { onTap() }
+        .swipeActions(edge: .trailing) {
+            Button("Delete", role: .destructive) { onDelete() }
+            if !groupedNotification.isRead {
+                Button("Mark as Read") {
+                    Task { await NotificationService.shared.markGroupAsRead(groupedNotification.key) }
+                }.tint(.gray)
+            }
+        }
+        .animation(.easeInOut(duration: 0.18), value: groupedNotification.isRead)
+    }
+    
+    private func timeAgoString(from date: Date) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .abbreviated
+        return formatter.localizedString(for: date, relativeTo: Date())
     }
 }
 
