@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RootView: View {
     @StateObject private var authViewModel = AuthViewModel()
+    @StateObject private var deepLinkService = DeepLinkService.shared
     
     var body: some View {
         Group {
@@ -36,15 +37,17 @@ struct RootView: View {
                 case .complete:
                     ContentView()
                         .environmentObject(authViewModel)
+                        .environmentObject(deepLinkService)
                 default:
                     ProgressView("Loading...")
                 }
             }
         }
         .onOpenURL { url in
-            if url.scheme == "snare", url.host == "callback" {
-                MusicPlatformAuthViewModel.shared.handleSpotifyCallback(url: url)
-            }
+            print("🔗 [RootView] Received URL: \(url)")
+            
+            // Handle all deep links through the DeepLinkService
+            deepLinkService.handleURL(url)
         }
     }
 }

@@ -7,6 +7,7 @@ struct SettingsView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     @State private var showingDeleteAccountAlert = false
     @State private var showingSignOutAlert = false
+    @State private var showingDeepLinkTest = false
     
     var body: some View {
         NavigationView {
@@ -113,6 +114,22 @@ struct SettingsView: View {
                     Text("Preferences")
                 }
                 
+                // Development Section (for testing)
+                #if DEBUG
+                Section {
+                    Button(action: { showingDeepLinkTest = true }) {
+                        SettingsRow(
+                            icon: "link",
+                            title: "Deep Link Testing",
+                            subtitle: "Test notification deep links",
+                            hasDisclosure: false
+                        )
+                    }
+                } header: {
+                    Text("Development")
+                }
+                #endif
+                
                 // Support Section
                 Section {
                     NavigationLink(destination: HelpSupportView()) {
@@ -164,6 +181,10 @@ struct SettingsView: View {
             .navigationBarItems(
                 trailing: Button("Done") { dismiss() }
             )
+        }
+        .sheet(isPresented: $showingDeepLinkTest) {
+            DeepLinkTestView()
+                .environmentObject(DeepLinkService.shared)
         }
         .alert("Sign Out", isPresented: $showingSignOutAlert) {
             Button("Cancel", role: .cancel) { }

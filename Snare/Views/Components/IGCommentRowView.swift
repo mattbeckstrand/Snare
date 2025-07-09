@@ -6,74 +6,80 @@ struct IGCommentRowView: View {
     var onReply: (() -> Void)? = nil
     let onDelete: () -> Void
     
-    @State private var showDeleteAlert = false
+    @State private var showActionDialog = false
+    @State private var isPressed = false
+    @State private var showReportSheet = false // NEW
+    @State private var isLiked = false
+    @State private var likeCount = 0
+    @State private var isLoadingLike = false
     @EnvironmentObject private var authViewModel: AuthViewModel
     
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            // Profile avatar
-            ProfileAvatar.small(avatarUrl: comment.author?.avatar_url)
-            
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(comment.author?.display_name ?? comment.author?.username ?? "Unknown")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(.primary)
-                    Text(timeAgoString(from: comment.createdAt))
-                        .font(.system(size: 12))
-                        .foregroundColor(.secondary)
-                }
-                Text(comment.content)
-                    .font(.system(size: 15))
-                    .foregroundColor(.primary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button(action: { onReply?() }) {
-                    Text("Reply")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(.blue)
-                        .padding(.top, 2)
-                }
-            }
-            Spacer()
-            // Like button (stub, not functional yet)
-            VStack(spacing: 2) {
-                Button(action: {}) {
-                    Image(systemName: "heart")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundColor(.secondary)
-                }
-                // Like count (stub)
-                // Text("0")
-                //     .font(.system(size: 12))
-                //     .foregroundColor(.secondary)
-            }
-            // More (delete) for own comment
-            if isCurrentUserComment {
-                Button(action: { showDeleteAlert = true }) {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 14))
-                        .foregroundColor(.secondary)
-                }
-            }
+        IGCommentRowContent(
+            comment: comment,
+            isLiked: isLiked,
+            likeCount: likeCount,
+            isCurrentUserComment: isCurrentUserComment,
+            isLoadingLike: isLoadingLike,
+            onReply: onReply,
+            onDelete: { showActionDialog = true },
+            onLike: toggleLike
+        )
+        .onAppear {
+            loadLikeState()
         }
-        .alert("Delete Comment", isPresented: $showDeleteAlert) {
-            Button("Delete", role: .destructive) {
-                deleteComment()
+        .contentShape(Rectangle())
+        .scaleEffect(isPressed ? 0.97 : 1.0)
+        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: isPressed)
+        .gesture(
+            LongPressGesture(minimumDuration: 0.5)
+                .onChanged { _ in
+                    if !isPressed {
+                        isPressed = true
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    }
+                }
+                .onEnded { _ in
+                    isPressed = false
+                    showActionDialog = true
+                }
+        )
+        .transition(.scale.combined(with: .opacity))
+        .confirmationDialog(
+            isCurrentUserComment ? "Comment Options" : "Report Comment",
+            isPresented: $showActionDialog,
+            titleVisibility: .visible
+        ) {
+            if isCurrentUserComment {
+                Button {
+                    deleteComment()
+                } label: {
+                    Label("Delete Comment", systemImage: "trash")
+                }
+            } else {
+                Button {
+                    reportComment()
+                } label: {
+                    Label("Report Comment", systemImage: "exclamationmark.bubble")
+                }
             }
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("Are you sure you want to delete this comment?")
-        }
-        .onLongPressGesture {
             if isCurrentUserComment {
-                showDeleteAlert = true
+                Text("Are you sure you want to delete this comment? This action cannot be undone.")
+            } else {
+                Text("Do you want to report this comment as inappropriate or abusive?")
             }
         }
     }
     
     private var isCurrentUserComment: Bool {
         guard let currentUserId = authViewModel.user?.id else { return false }
-        return comment.authorId.uuidString == currentUserId
+        // comment.authorId is UUID, currentUserId is String
+        if let currentUserUUID = UUID(uuidString: currentUserId) {
+            return comment.authorId == currentUserUUID
+        }
+        return false
     }
     
     private func deleteComment() {
@@ -89,6 +95,142 @@ struct IGCommentRowView: View {
         }
     }
     
+    private func reportComment() {
+        // TODO: Implement actual report logic (e.g., call a service, show a toast)
+        print("Reported comment: \(comment.id)")
+    }
+    
+    private func timeAgoString(from date: Date) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .abbreviated
+        return formatter.localizedString(for: date, relativeTo: Date())
+    }
+    
+    private func loadLikeState() {
+        Task {
+            do {
+                async let liked = ReviewCommentService.shared.hasLikedComment(comment.id)
+                async let count = ReviewCommentService.shared.getLikeCount(for: comment.id)
+                let (isLikedResult, likeCountResult) = await (try? liked, try? count)
+                await MainActor.run {
+                    self.isLiked = isLikedResult ?? false
+                    self.likeCount = likeCountResult ?? 0
+                }
+            } catch {
+                print("Error loading like state: \(error)")
+            }
+        }
+    }
+    
+    private func toggleLike() {
+        guard !isCurrentUserComment else { return }
+        isLoadingLike = true
+        Task {
+            do {
+                if isLiked {
+                    try await ReviewCommentService.shared.unlikeComment(comment.id)
+                } else {
+                    try await ReviewCommentService.shared.likeComment(comment.id)
+                }
+                // Reload like state
+                await MainActor.run {
+                    isLiked.toggle()
+                    likeCount += isLiked ? 1 : -1
+                }
+            } catch {
+                print("Error toggling like: \(error)")
+            }
+            isLoadingLike = false
+        }
+    }
+}
+
+private struct IGCommentRowContent: View {
+    let comment: ReviewComment
+    let isLiked: Bool
+    let likeCount: Int
+    let isCurrentUserComment: Bool
+    let isLoadingLike: Bool
+    var onReply: (() -> Void)?
+    var onDelete: () -> Void
+    var onLike: () -> Void
+    @State private var animateLike = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            // Profile avatar with border and shadow
+            ProfileAvatar.small(avatarUrl: comment.author?.avatar_url)
+                .frame(width: 40, height: 40)
+                .clipShape(Circle())
+                .overlay(Circle().stroke(Color(.systemGray4), lineWidth: 1.5))
+                .shadow(color: Color(.systemGray3).opacity(0.3), radius: 2, x: 0, y: 1)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Text(comment.author?.display_name ?? comment.author?.username ?? "Unknown")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.primary)
+                    Text(timeAgoString(from: comment.createdAt))
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundColor(.secondary)
+                }
+                Text(comment.content)
+                    .font(.system(size: 15))
+                    .foregroundColor(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(action: { onReply?() }) {
+                    Text("Reply")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(.blue)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 4)
+                        .background(Color(.systemGray6))
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(PlainButtonStyle())
+            }
+            Spacer()
+            // Like button
+            VStack(spacing: 2) {
+                Button(action: {
+                    withAnimation(.spring(response: 0.25, dampingFraction: 0.5)) {
+                        animateLike = true
+                    }
+                    onLike()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                        animateLike = false
+                    }
+                }) {
+                    Image(systemName: isLiked ? "heart.fill" : "heart")
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundColor(isLiked ? Color.red : Color(.systemGray3))
+                        .scaleEffect(animateLike ? 1.3 : 1.0)
+                }
+                .buttonStyle(PlainButtonStyle())
+                .disabled(isCurrentUserComment || isLoadingLike)
+                Text("\(likeCount)")
+                    .font(.system(size: 13))
+                    .foregroundColor(.secondary)
+            }
+            // More (delete) for own comment
+            if isCurrentUserComment {
+                Button(action: { onDelete() }) {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 16))
+                        .foregroundColor(.secondary)
+                }
+                .buttonStyle(PlainButtonStyle())
+            }
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color(.systemGray6))
+                .shadow(color: Color(.systemGray3).opacity(0.18), radius: 6, x: 0, y: 2)
+        )
+        .padding(.vertical, 4)
+        .contentShape(Rectangle()) // Ensures the long-press covers the whole row
+        // Remove any default tap effect by not using Button for the row itself
+    }
     private func timeAgoString(from date: Date) -> String {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .abbreviated
