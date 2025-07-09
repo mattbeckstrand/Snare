@@ -1185,11 +1185,8 @@ struct ReviewCommentsSheet: View {
     @State private var newComment = ""
     @State private var isLoading = false
     @State private var isPostingComment = false
-    @State private var keyboardHeight: CGFloat = 0
     @State private var replyingTo: ReviewComment? = nil
     @State private var replyParent: ReviewComment? = nil // Track the top-level comment for reply
-    @State private var keyboardWillShow: NSObjectProtocol? = nil
-    @State private var keyboardWillHide: NSObjectProtocol? = nil
     @State private var expandedComments: Set<UUID> = [] // Track which comments have their replies shown
     @State private var repliesShown: [UUID: Int] = [:] // Track how many replies are shown per comment
     @State private var inputBarHeight: CGFloat = 44 // Approximate height of input bar only
@@ -1236,95 +1233,61 @@ struct ReviewCommentsSheet: View {
             ScrollViewReader { scrollProxy in
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: 0) {
-                        let grouped = Dictionary<UUID?, [ReviewComment]>(grouping: comments, by: { comment in
-                            if let pid = comment.parentId, !(pid.uuidString.isEmpty) {
-                                return pid
-                            } else {
-                                return nil
+                        if isLoading {
+                            VStack {
+                                Spacer()
+                                ProgressView()
+                                Text("Loading comments...")
+                                    .font(.system(size: 14))
+                                    .foregroundColor(.secondary)
+                                    .padding(.top, 8)
+                                Spacer()
                             }
-                        })
-                        let topLevel = grouped[nil] ?? []
-                        Group {
-                            if isLoading {
-                                VStack {
-                                    Spacer()
-                                    ProgressView()
-                                    Text("Loading comments...")
-                                        .font(.system(size: 14))
-                                        .foregroundColor(.secondary)
-                                        .padding(.top, 8)
-                                    Spacer()
-                                }
-                            } else if comments.isEmpty {
-                                VStack {
-                                    Spacer()
-                                    Image(systemName: "message")
-                                        .font(.system(size: 48))
-                                        .foregroundColor(.gray.opacity(0.5))
-                                    Text("No comments yet")
-                                        .font(.system(size: 16, weight: .medium))
-                                        .foregroundColor(.secondary)
-                                        .padding(.top, 12)
-                                    Text("Be the first to comment!")
-                                        .font(.system(size: 14))
-                                        .foregroundColor(.secondary)
-                                    Spacer()
-                                }
-                            } else {
-                                LazyVStack(spacing: 20) {
-                                    ForEach(topLevel) { comment in
-                                        IGCommentRowView(comment: comment, onReply: {
-                                            replyingTo = comment
-                                            replyParent = comment
-                                            if newComment.isEmpty {
-                                                newComment = ""
-                                            }
-                                            DispatchQueue.main.async {
-                                                scrollProxy.scrollTo(comment.id, anchor: .center)
-                                            }
-                                        }) {
-                                            if let index = comments.firstIndex(where: { $0.id == comment.id }) {
-                                                comments.remove(at: index)
-                                                commentCount = max(0, commentCount - 1)
-                                            }
-                                        }
-                                        .id(comment.id)
-                                        if let replies = grouped[comment.id], !replies.isEmpty {
-                                            let shown = repliesShown[comment.id] ?? replies.count
-                                            let toShow = expandedComments.contains(comment.id) ? min(shown, replies.count) : 0
-                                            let visibleReplies = Array(replies.prefix(toShow))
-                                            ForEach(visibleReplies) { reply in
-                                                IGCommentRowView(comment: reply, onReply: {
-                                                    replyingTo = reply
-                                                    replyParent = comment
-                                                    if newComment.isEmpty || !newComment.hasPrefix("@\(reply.author?.username ?? reply.author?.display_name ?? "user") ") {
-                                                        newComment = "@\(reply.author?.username ?? reply.author?.display_name ?? "user") "
-                                                    }
-                                                    DispatchQueue.main.async {
-                                                        scrollProxy.scrollTo(reply.id, anchor: .center)
-                                                    }
-                                                }) {
-                                                    if let index = comments.firstIndex(where: { $0.id == reply.id }) {
-                                                        comments.remove(at: index)
-                                                        commentCount = max(0, commentCount - 1)
-                                                    }
-                                                }
-                                                .padding(.leading, 32)
-                                                .id(reply.id)
-                                            }
-                                            // ... view/hide replies buttons ...
-                                        }
+                        } else if comments.isEmpty {
+                            VStack {
+                                Spacer()
+                                Image(systemName: "message")
+                                    .font(.system(size: 48))
+                                    .foregroundColor(.gray.opacity(0.5))
+                                Text("No comments yet")
+                                    .font(.system(size: 16, weight: .medium))
+                                    .foregroundColor(.secondary)
+                                    .padding(.top, 12)
+                                Text("Be the first to comment!")
+                                    .font(.system(size: 14))
+                                    .foregroundColor(.secondary)
+                                Spacer()
+                            }
+                        } else {
+                            // Recursive comment rendering
+                            CommentThreadView(
+                                comments: comments,
+                                parentId: nil,
+                                indentLevel: 0,
+                                expandedComments: $expandedComments,
+                                onReply: { comment in
+                                    replyingTo = comment
+                                    replyParent = comment.parentId == nil ? comment : comments.first(where: { $0.id == comment.parentId }) ?? comment
+                                    let prefix = "@\(comment.author?.username ?? comment.author?.display_name ?? "user") "
+                                    if !newComment.hasPrefix(prefix) {
+                                        newComment = prefix
                                     }
-                                    // Scroll-to-bottom anchor
-                                    Color.clear.frame(height: 1).id("BottomAnchor")
+                                    DispatchQueue.main.async {
+                                        scrollProxy.scrollTo(comment.id, anchor: .center)
+                                    }
+                                },
+                                onDelete: { comment in
+                                    if let index = comments.firstIndex(where: { $0.id == comment.id }) {
+                                        comments.remove(at: index)
+                                        commentCount = max(0, commentCount - 1)
+                                    }
                                 }
-                                .padding(.horizontal, 16)
-                                .padding(.top, 8)
-                                .padding(.bottom, 8)
-                            }
+                            )
+                            // Scroll-to-bottom anchor
+                            Color.clear.frame(height: 1).id("BottomAnchor")
                         }
-                        .background(Color(.systemBackground).opacity(0.98))
                     }
+                    .background(Color(.systemBackground).opacity(0.98))
                     .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ScrollToBottomComment"))) { _ in
                         withAnimation {
                             scrollProxy.scrollTo("BottomAnchor", anchor: .bottom)
@@ -1370,9 +1333,9 @@ struct ReviewCommentsSheet: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(Color(.systemBackground).opacity(0.98))
+            .background(Color(.systemBackground))
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .shadow(color: Color.black.opacity(0.04), radius: 2, x: 0, y: -1)
+            .shadow(color: Color.black.opacity(0.08), radius: 4, x: 0, y: -2)
             .background(
                 GeometryReader { geo in
                     Color.clear
@@ -1381,8 +1344,6 @@ struct ReviewCommentsSheet: View {
                         }
                 }
             )
-            .padding(.bottom, keyboardHeight)
-            .animation(.easeOut(duration: 0.2), value: keyboardHeight)
         }
         .onAppear {
             loadComments()
@@ -1398,8 +1359,6 @@ struct ReviewCommentsSheet: View {
                 repliesShown[comment.id] = (grouped[comment.id]?.count ?? 0)
             }
         }
-        .onAppear(perform: subscribeToKeyboardNotifications)
-        .onDisappear(perform: unsubscribeFromKeyboardNotifications)
     }
 
     private func loadComments() {
@@ -1426,7 +1385,6 @@ struct ReviewCommentsSheet: View {
 
         isPostingComment = true
         let parentId: UUID? = replyParent?.id // always reply to top-level
-        let wasReplying = replyingTo != nil
         newComment = ""
         replyingTo = nil
         replyParent = nil
@@ -1455,26 +1413,6 @@ struct ReviewCommentsSheet: View {
             }
         }
     }
-
-    // Keyboard avoidance helpers
-    private func subscribeToKeyboardNotifications() {
-        keyboardWillShow = NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { notif in
-            if let frame = notif.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect {
-                self.keyboardHeight = frame.height - (UIApplication.shared.windows.first?.safeAreaInsets.bottom ?? 0)
-            }
-        }
-        keyboardWillHide = NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { _ in
-            self.keyboardHeight = 0
-        }
-    }
-    private func unsubscribeFromKeyboardNotifications() {
-        if let willShow = keyboardWillShow {
-            NotificationCenter.default.removeObserver(willShow)
-        }
-        if let willHide = keyboardWillHide {
-            NotificationCenter.default.removeObserver(willHide)
-        }
-    }
 }
 
 // MARK: - Instagram-style Comment Row View
@@ -1482,56 +1420,55 @@ struct IGCommentRowView: View {
     let comment: ReviewComment
     var onReply: (() -> Void)? = nil
     let onDelete: () -> Void
+    var isReply: Bool = false
     
     @State private var showDeleteAlert = false
     @EnvironmentObject private var authViewModel: AuthViewModel
     
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            // Profile avatar
-            ProfileAvatar.small(avatarUrl: comment.author?.avatar_url)
-            
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(comment.author?.display_name ?? comment.author?.username ?? "Unknown")
-                        .font(.system(size: 15, weight: .semibold))
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .center, spacing: 10) {
+                ProfileAvatar.small(avatarUrl: comment.author?.avatar_url)
+                    .padding(.leading, 2)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(comment.author?.display_name ?? comment.author?.username ?? "Unknown")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(.primary)
+                        Text(timeAgoString(from: comment.createdAt))
+                            .font(.system(size: 12))
+                            .foregroundColor(.gray)
+                    }
+                    Text(comment.content)
+                        .font(.system(size: 15))
                         .foregroundColor(.primary)
-                    Text(timeAgoString(from: comment.createdAt))
-                        .font(.system(size: 12))
-                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Text(comment.content)
-                    .font(.system(size: 15))
-                    .foregroundColor(.primary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button(action: { onReply?() }) {
-                    Text("Reply")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(.blue)
-                        .padding(.top, 2)
+                Spacer()
+                VStack(alignment: .center, spacing: 2) {
+                    Button(action: {}) {
+                        Image(systemName: "heart")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(.gray)
+                    }
                 }
-            }
-            Spacer()
-            // Like button (stub, not functional yet)
-            VStack(spacing: 2) {
-                Button(action: {}) {
-                    Image(systemName: "heart")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundColor(.secondary)
-                }
-                // Like count (stub)
-                // Text("0")
-                //     .font(.system(size: 12))
-                //     .foregroundColor(.secondary)
-            }
-            // More (delete) for own comment
-            if isCurrentUserComment {
-                Button(action: { showDeleteAlert = true }) {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 14))
-                        .foregroundColor(.secondary)
+                .frame(width: 32, height: 32, alignment: .center)
+                .padding(.trailing, 12)
+                if isCurrentUserComment {
+                    Button(action: { showDeleteAlert = true }) {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 14))
+                            .foregroundColor(.gray)
+                    }
                 }
             }
+            Button(action: { onReply?() }) {
+                Text("Reply")
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundColor(.gray)
+            }
+            .padding(.leading, 46)
+            .padding(.bottom, 6) // Add extra space below reply button
         }
         .alert("Delete Comment", isPresented: $showDeleteAlert) {
             Button("Delete", role: .destructive) {
@@ -2066,6 +2003,62 @@ struct VisualEffectBlur: UIViewRepresentable {
         return UIVisualEffectView(effect: UIBlurEffect(style: blurStyle))
     }
     func updateUIView(_ uiView: UIVisualEffectView, context: Context) {}
+} 
+
+// Recursive comment thread view
+struct CommentThreadView: View {
+    let comments: [ReviewComment]
+    let parentId: UUID?
+    let indentLevel: Int
+    @Binding var expandedComments: Set<UUID>
+    let onReply: (ReviewComment) -> Void
+    let onDelete: (ReviewComment) -> Void
+    
+    var body: some View {
+        let grouped = Dictionary(grouping: comments, by: { $0.parentId })
+        let children = grouped[parentId] ?? []
+        ForEach(children) { comment in
+            let replies = grouped[comment.id] ?? []
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top, spacing: 0) {
+                    if indentLevel > 0 {
+                        Spacer().frame(width: CGFloat(indentLevel) * 36)
+                    }
+                    IGCommentRowView(comment: comment, onReply: { onReply(comment) }, onDelete: { onDelete(comment) }, isReply: indentLevel > 0)
+                }
+                // Show/hide replies button
+                if !replies.isEmpty {
+                    if expandedComments.contains(comment.id) {
+                        Button(action: { expandedComments.remove(comment.id) }) {
+                            Text("Hide replies")
+                                .font(.system(size: 13, weight: .regular))
+                                .foregroundColor(.gray)
+                                .padding(.leading, CGFloat(indentLevel + 1) * 36)
+                        }
+                        .padding(.bottom, 6) // Move closer to the comment
+                        // Show replies
+                        CommentThreadView(
+                            comments: comments,
+                            parentId: comment.id,
+                            indentLevel: indentLevel + 1,
+                            expandedComments: $expandedComments,
+                            onReply: onReply,
+                            onDelete: onDelete
+                        )
+                    } else {
+                        Button(action: { expandedComments.insert(comment.id) }) {
+                            Text("View \(replies.count) more repl\(replies.count == 1 ? "y" : "ies")")
+                                .font(.system(size: 13, weight: .regular))
+                                .foregroundColor(.gray)
+                                .padding(.leading, CGFloat(indentLevel + 1) * 36)
+                        }
+                        .padding(.bottom, 6) // Move closer to the comment
+                    }
+                }
+                Spacer().frame(height: (indentLevel == 0 ? (replies.isEmpty ? 18 : 24) : 10)) // Space between this comment and the next
+            }
+        }
+    }
 } 
 
  
