@@ -8,6 +8,7 @@ class NotificationService: ObservableObject {
     
     private let client: SupabaseClient
     @Published var notifications: [UserNotification] = []
+    @Published var groupedNotifications: [GroupedNotification] = []
     @Published var unreadCount: Int = 0
     @Published var isLoading = false
     @Published var error: String?
@@ -44,6 +45,12 @@ class NotificationService: ObservableObject {
             notifications = response
             unreadCount = response.filter { !$0.isRead }.count
             
+            // Group notifications
+            await groupNotifications()
+            
+            // Update unread count based on grouped notifications
+            unreadCount = groupedNotifications.filter { !$0.isRead }.count
+            
         } catch {
             self.error = "Failed to fetch notifications: \(error.localizedDescription)"
         }
@@ -63,11 +70,46 @@ class NotificationService: ObservableObject {
             // Update local state
             if let index = notifications.firstIndex(where: { $0.id == notificationId }) {
                 notifications[index].isRead = true
-                unreadCount = max(0, unreadCount - 1)
             }
+            
+            // Update grouped notifications
+            await groupNotifications()
             
         } catch {
             self.error = "Failed to mark notification as read: \(error.localizedDescription)"
+        }
+    }
+    
+    /// Mark all notifications in a group as read
+    func markGroupAsRead(_ groupKey: String) async {
+        do {
+            let group = groupedNotifications.first { $0.key == groupKey }
+            guard let group = group else { return }
+            
+            // Mark all notifications in the group as read
+            for notification in group.notifications {
+                try await client.database
+                    .from("notifications")
+                    .update(["is_read": true])
+                    .eq("id", value: notification.id.uuidString)
+                    .execute()
+            }
+            
+            // Update local state
+            for notificationId in group.notifications.map({ $0.id }) {
+                if let index = notifications.firstIndex(where: { $0.id == notificationId }) {
+                    notifications[index].isRead = true
+                }
+            }
+            
+            // Update grouped notifications
+            await groupNotifications()
+            
+            // Update unread count
+            unreadCount = groupedNotifications.filter { !$0.isRead }.count
+            
+        } catch {
+            self.error = "Failed to mark group as read: \(error.localizedDescription)"
         }
     }
     
@@ -90,6 +132,9 @@ class NotificationService: ObservableObject {
             }
             unreadCount = 0
             
+            // Update grouped notifications
+            await groupNotifications()
+            
         } catch {
             self.error = "Failed to mark all notifications as read: \(error.localizedDescription)"
         }
@@ -105,16 +150,44 @@ class NotificationService: ObservableObject {
                 .execute()
             
             // Update local state
-            if let index = notifications.firstIndex(where: { $0.id == notificationId }) {
-                let wasUnread = !notifications[index].isRead
-                notifications.remove(at: index)
-                if wasUnread {
-                    unreadCount = max(0, unreadCount - 1)
-                }
-            }
+            notifications.removeAll { $0.id == notificationId }
+            
+            // Update grouped notifications
+            await groupNotifications()
             
         } catch {
             self.error = "Failed to delete notification: \(error.localizedDescription)"
+        }
+    }
+    
+    /// Delete all notifications in a group
+    func deleteGroup(_ groupKey: String) async {
+        do {
+            let group = groupedNotifications.first { $0.key == groupKey }
+            guard let group = group else { return }
+            
+            // Delete all notifications in the group
+            for notification in group.notifications {
+                try await client.database
+                    .from("notifications")
+                    .delete()
+                    .eq("id", value: notification.id.uuidString)
+                    .execute()
+            }
+            
+            // Update local state
+            for notificationId in group.notifications.map({ $0.id }) {
+                notifications.removeAll { $0.id == notificationId }
+            }
+            
+            // Update grouped notifications
+            await groupNotifications()
+            
+            // Update unread count
+            unreadCount = groupedNotifications.filter { !$0.isRead }.count
+            
+        } catch {
+            self.error = "Failed to delete group: \(error.localizedDescription)"
         }
     }
     
@@ -133,6 +206,9 @@ class NotificationService: ObservableObject {
             // Update local state
             notifications.removeAll()
             unreadCount = 0
+            
+            // Update grouped notifications
+            await groupNotifications()
             
         } catch {
             self.error = "Failed to clear notifications: \(error.localizedDescription)"
@@ -153,7 +229,12 @@ class NotificationService: ObservableObject {
                 .execute()
                 .value
             
-            unreadCount = response.count
+            // Update notifications and group them
+            notifications = response
+            await groupNotifications()
+            
+            // Count unread grouped notifications
+            unreadCount = groupedNotifications.filter { !$0.isRead }.count
             
         } catch {
             self.error = "Failed to fetch unread count: \(error.localizedDescription)"
@@ -259,6 +340,116 @@ class NotificationService: ObservableObject {
             .from("notifications")
             .insert([notification])
             .execute()
+    }
+    
+    /// Group notifications by type and target (review/comment)
+    private func groupNotifications() async {
+        var groupedDict: [String: GroupedNotification] = [:]
+        
+        for notification in notifications {
+            let groupKey = createGroupKey(for: notification)
+            
+            if var existingGroup = groupedDict[groupKey] {
+                // Mutate a copy, then reassign
+                existingGroup.notifications.append(notification)
+                existingGroup.count += 1
+                existingGroup.latestNotification = notification
+                existingGroup.isRead = existingGroup.isRead && notification.isRead
+                groupedDict[groupKey] = existingGroup
+            } else {
+                // Create new group
+                let groupedNotification = GroupedNotification(
+                    key: groupKey,
+                    type: notification.type,
+                    notifications: [notification],
+                    count: 1,
+                    latestNotification: notification,
+                    isRead: notification.isRead,
+                    createdAt: notification.createdAt
+                )
+                groupedDict[groupKey] = groupedNotification
+            }
+        }
+        
+        // Convert to array and sort
+        groupedNotifications = Array(groupedDict.values).sorted { lhs, rhs in
+            if lhs.type == .follow && rhs.type != .follow { return true }
+            if lhs.type != .follow && rhs.type == .follow { return false }
+            return lhs.createdAt > rhs.createdAt
+        }
+        
+        // Update unread count based on grouped notifications
+        unreadCount = groupedNotifications.filter { !$0.isRead }.count
+    }
+    
+    /// Create a unique key for grouping notifications
+    private func createGroupKey(for notification: UserNotification) -> String {
+        switch notification.type {
+        case .like:
+            if let commentId = notification.data?.commentId {
+                return "like_comment_\(commentId.uuidString)"
+            } else if let reviewId = notification.data?.reviewId {
+                return "like_review_\(reviewId)"
+            }
+        case .comment:
+            if let commentId = notification.data?.commentId {
+                return "comment_reply_\(commentId.uuidString)"
+            } else if let reviewId = notification.data?.reviewId {
+                return "comment_review_\(reviewId)"
+            }
+        case .follow:
+            if let followerId = notification.data?.followerId {
+                return "follow_\(followerId.uuidString)"
+            }
+        case .message, .listeningActivity:
+            break
+        }
+        
+        // Fallback: use notification ID for unique notifications
+        return "unique_\(notification.id.uuidString)"
+    }
+    
+    /// Get display names for grouped notifications (up to 3 most recent)
+    func getDisplayNames(for groupedNotification: GroupedNotification) -> String {
+        let notifications = groupedNotification.notifications.sorted { $0.createdAt > $1.createdAt }
+        
+        switch groupedNotification.type {
+        case .like:
+            let names = notifications.compactMap { $0.data?.likerName }.prefix(3)
+            if names.count == 1 {
+                return names.first ?? "Someone"
+            } else if names.count == 2 {
+                return "\(names[0]) and \(names[1])"
+            } else if names.count == 3 {
+                return "\(names[0]), \(names[1]), and \(names[2])"
+            } else {
+                return "\(names.count) people"
+            }
+        case .comment:
+            let names = notifications.compactMap { $0.data?.commenterName }.prefix(3)
+            if names.count == 1 {
+                return names.first ?? "Someone"
+            } else if names.count == 2 {
+                return "\(names[0]) and \(names[1])"
+            } else if names.count == 3 {
+                return "\(names[0]), \(names[1]), and \(names[2])"
+            } else {
+                return "\(names.count) people"
+            }
+        case .follow:
+            let names = notifications.compactMap { $0.data?.followerName }.prefix(3)
+            if names.count == 1 {
+                return names.first ?? "Someone"
+            } else if names.count == 2 {
+                return "\(names[0]) and \(names[1])"
+            } else if names.count == 3 {
+                return "\(names[0]), \(names[1]), and \(names[2])"
+            } else {
+                return "\(names.count) people"
+            }
+        case .message, .listeningActivity:
+            return groupedNotification.latestNotification?.data?.commenterName ?? "Someone"
+        }
     }
 }
 
@@ -443,4 +634,47 @@ struct NotificationInsert: Encodable {
     let is_read: Bool
     let created_at: String
     let expires_at: String
+} 
+
+struct GroupedNotification: Identifiable, Codable {
+    let id = UUID() // Unique identifier for the grouped item
+    let key: String
+    let type: NotificationType
+    var notifications: [UserNotification]
+    var count: Int
+    var latestNotification: UserNotification?
+    var isRead: Bool
+    let createdAt: Date
+    
+    enum CodingKeys: String, CodingKey {
+        case key
+        case type
+        case notifications
+        case count
+        case latestNotification
+        case isRead = "is_read"
+        case createdAt = "created_at"
+    }
+    
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        
+        key = try container.decode(String.self, forKey: .key)
+        type = try container.decode(NotificationType.self, forKey: .type)
+        notifications = try container.decode([UserNotification].self, forKey: .notifications)
+        count = try container.decode(Int.self, forKey: .count)
+        latestNotification = try container.decode(UserNotification.self, forKey: .latestNotification)
+        isRead = try container.decode(Bool.self, forKey: .isRead)
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+    }
+    
+    init(key: String, type: NotificationType, notifications: [UserNotification], count: Int, latestNotification: UserNotification?, isRead: Bool, createdAt: Date) {
+        self.key = key
+        self.type = type
+        self.notifications = notifications
+        self.count = count
+        self.latestNotification = latestNotification
+        self.isRead = isRead
+        self.createdAt = createdAt
+    }
 } 
