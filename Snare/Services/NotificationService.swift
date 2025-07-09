@@ -230,6 +230,36 @@ class NotificationService: ObservableObject {
     func clearError() {
         error = nil
     }
+
+    func createNotification(
+        userId: UUID,
+        type: NotificationType,
+        title: String,
+        message: String,
+        data: NotificationData?,
+        expiresAt: Date? = nil
+    ) async throws {
+        let notificationId = UUID()
+        let now = Date()
+        let expires = expiresAt ?? now.addingTimeInterval(60 * 60 * 24 * 30) // default: 30 days
+
+        let dataString = data != nil ? (try? JSONEncoder().encode(data!).toJSONString()) ?? "{}" : "{}"
+        let notification = NotificationInsert(
+            id: notificationId.uuidString,
+            user_id: userId.uuidString,
+            type: type.rawValue,
+            title: title,
+            message: message,
+            data: dataString,
+            is_read: false,
+            created_at: now.iso8601,
+            expires_at: expires.iso8601
+        )
+        try await client.database
+            .from("notifications")
+            .insert([notification])
+            .execute()
+    }
 }
 
 // MARK: - Supporting Data Structures
@@ -255,6 +285,26 @@ struct UserNotification: Codable, Identifiable {
         case isRead = "is_read"
         case createdAt = "created_at"
         case expiresAt = "expires_at"
+    }
+    
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        
+        id = try container.decode(UUID.self, forKey: .id)
+        userId = try container.decode(UUID.self, forKey: .userId)
+        type = try container.decode(NotificationType.self, forKey: .type)
+        title = try container.decode(String.self, forKey: .title)
+        message = try container.decode(String.self, forKey: .message)
+        isRead = try container.decode(Bool.self, forKey: .isRead)
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+        expiresAt = try container.decode(Date.self, forKey: .expiresAt)
+        
+        // Handle data field which can be JSONB or null
+        if let dataValue = try? container.decode(NotificationData.self, forKey: .data) {
+            data = dataValue
+        } else {
+            data = nil
+        }
     }
 }
 
@@ -306,6 +356,8 @@ struct NotificationData: Codable {
     let reviewTitle: String?
     let reviewType: String?
     let commentContent: String?
+    let followerId: UUID?
+    let followerName: String?
     
     enum CodingKeys: String, CodingKey {
         case reviewId = "review_id"
@@ -317,5 +369,29 @@ struct NotificationData: Codable {
         case reviewTitle = "review_title"
         case reviewType = "review_type"
         case commentContent = "comment_content"
+        case followerId = "follower_id"
+        case followerName = "follower_name"
     }
+    
+    var description: String {
+        return "NotificationData(reviewId: \(reviewId ?? "nil"), commentId: \(commentId?.uuidString ?? "nil"), likerId: \(likerId?.uuidString ?? "nil"), commenterId: \(commenterId?.uuidString ?? "nil"), followerId: \(followerId?.uuidString ?? "nil"), reviewTitle: \(reviewTitle ?? "nil"))"
+    }
+} 
+
+extension Data {
+    func toJSONString() -> String? {
+        String(data: self, encoding: .utf8)
+    }
+} 
+
+struct NotificationInsert: Encodable {
+    let id: String
+    let user_id: String
+    let type: String
+    let title: String
+    let message: String
+    let data: String
+    let is_read: Bool
+    let created_at: String
+    let expires_at: String
 } 

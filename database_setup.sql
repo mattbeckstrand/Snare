@@ -576,6 +576,40 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
+-- Function to create a notification for follow requests
+CREATE OR REPLACE FUNCTION create_follow_request_notification()
+RETURNS TRIGGER AS $$
+DECLARE
+    follower_name TEXT;
+BEGIN
+    -- Only notify for pending follow requests
+    IF NEW.status = 'pending' THEN
+        -- Get the follower's display name or username
+        SELECT COALESCE(p.display_name, p.username)
+        INTO follower_name
+        FROM profiles p
+        WHERE p.id = NEW.follower_id;
+
+        -- Check if the target user has follow notifications enabled (optional, or always send)
+        -- For now, always send
+
+        -- Create notification
+        INSERT INTO notifications (user_id, type, title, message, data)
+        VALUES (
+            NEW.following_id,
+            'follow',
+            'New Follow Request',
+            follower_name || ' requested to follow you.',
+            jsonb_build_object(
+                'follower_id', NEW.follower_id,
+                'follower_name', follower_name
+            )
+        );
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
 -- Function to clean up expired notifications
 CREATE OR REPLACE FUNCTION cleanup_expired_notifications()
 RETURNS void AS $$
@@ -598,6 +632,12 @@ CREATE TRIGGER create_comment_notification_trigger
     AFTER INSERT ON review_comments
     FOR EACH ROW
     EXECUTE FUNCTION create_comment_notification();
+
+-- Trigger for follow request notifications
+CREATE TRIGGER create_follow_request_notification_trigger
+    AFTER INSERT ON user_relationships
+    FOR EACH ROW
+    EXECUTE FUNCTION create_follow_request_notification();
 
 -- Trigger to update updated_at on review_comments
 CREATE OR REPLACE FUNCTION update_review_comment_timestamp()

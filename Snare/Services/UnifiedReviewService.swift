@@ -187,6 +187,23 @@ class UnifiedReviewService: ObservableObject {
             .value
     }
     
+    func fetchReviewById(_ reviewId: String) async throws -> UserFavorite? {
+        print("🔍 [UnifiedReviewService] Fetching review by ID: \(reviewId)")
+        let reviews: [UserFavorite] = try await client.from("reviews")
+            .select("*, user:profiles(*)")
+            .eq("id", value: reviewId)
+            .limit(1)
+            .execute()
+            .value
+        
+        print("🔍 [UnifiedReviewService] Found \(reviews.count) reviews")
+        if let review = reviews.first {
+            print("🔍 [UnifiedReviewService] Review title: \(review.title ?? "nil")")
+        }
+        
+        return reviews.first
+    }
+    
     func clearError() {
         error = nil
     }

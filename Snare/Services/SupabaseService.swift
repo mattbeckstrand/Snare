@@ -3,6 +3,7 @@ import Combine
 import SwiftUI
 import Supabase
 
+
 // Remove all @_exported imports since we're using models from Models.swift directly
 @MainActor
 class SupabaseService: ObservableObject {
@@ -1055,17 +1056,55 @@ class SupabaseService: ObservableObject {
         guard let user = authService.session?.user else {
             throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
         }
-        
         let like = ReviewLikeInsert(
             user_id: user.id.uuidString,
             review_id: reviewId
         )
-        
         try await client.database
             .from("review_likes")
             .upsert(like, onConflict: "user_id,review_id")
             .execute()
-        
+        // Notification logic
+        let reviews: [UserFavorite] = try await client.database
+            .from("reviews")
+            .select("*")
+            .eq("id", value: reviewId)
+            .execute().value
+        if let review = reviews.first, review.userId != user.id.uuidString {
+            // Try to convert review.userId to UUID for notification
+            if let reviewOwnerUUID = UUID(uuidString: review.userId) {
+                // Fetch the user's profile for display name/username
+                let profiles: [Profile] = try await client.database
+                    .from("profiles")
+                    .select("*")
+                    .eq("id", value: user.id.uuidString)
+                    .execute().value
+                let userProfile = profiles.first
+                let likerName = userProfile?.displayName ?? userProfile?.username ?? "Someone"
+                let data = NotificationData(
+                    reviewId: reviewId,
+                    commentId: nil,
+                    likerId: user.id,
+                    likerName: likerName,
+                    commenterId: nil,
+                    commenterName: nil,
+                    reviewTitle: review.title,
+                    reviewType: review.itemType,
+                    commentContent: nil,
+                    followerId: nil,
+                    followerName: nil
+                )
+                try await NotificationService.shared.createNotification(
+                    userId: reviewOwnerUUID,
+                    type: .like,
+                    title: "New Like",
+                    message: "\(data.likerName ?? "Someone") liked your review.",
+                    data: data
+                )
+            } else {
+                print("[DEBUG] Could not convert review.userId to UUID: \(review.userId)")
+            }
+        }
     }
     
     /// Unlike a review

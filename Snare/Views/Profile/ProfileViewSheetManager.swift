@@ -20,7 +20,7 @@ struct ProfileSheetManager: View {
             SettingsView()
                 .environmentObject(viewModel)
         case .followRequests:
-            FollowRequestView()
+            NotificationView()
         case .followers:
             FollowListView(profiles: viewModel.followers, listType: .followers)
         case .following:
