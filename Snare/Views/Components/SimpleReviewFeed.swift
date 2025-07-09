@@ -36,6 +36,7 @@ struct SimpleReviewFeed: View {
     @State private var currentPage = 0
     @State private var targetReviewId: String?
     @State private var shouldScrollToTarget = false
+    @State private var selectedSongForDetail: Song? = nil
     @GestureState private var dragOffset: CGSize = .zero
     
     private let pageSize = 20
@@ -68,6 +69,27 @@ struct SimpleReviewFeed: View {
             else { pagedVerticalFeed }
         }
         .ignoresSafeArea() // <-- This is critical!
+        .background(
+            ZStack {
+                NavigationLink(
+                    destination: Group {
+                        if let song = selectedSongForDetail {
+                            NewSongDetailView(song: song)
+                                .environmentObject(authViewModel)
+                        } else {
+                            EmptyView()
+                        }
+                    },
+                    isActive: Binding(
+                        get: { selectedSongForDetail != nil },
+                        set: { if !$0 { selectedSongForDetail = nil } }
+                    )
+                ) {
+                    EmptyView()
+                }
+            }
+            .hidden()
+        )
         .gesture(dismissGesture)
         .onAppear(perform: loadInitialReviews)
     }
@@ -117,7 +139,15 @@ struct SimpleReviewFeed: View {
                                 isCurrentUser: review.userId == authViewModel.user?.id,
                                 onCardTapped: { onReviewTapped?(review, profiles[review.userId]) },
                                 onReviewUpdated: onReviewUpdated,
-                                onAlbumArtTapped: onAlbumArtTapped,
+                                onAlbumArtTapped: { favorite in
+                                    if let onAlbumArtTapped = onAlbumArtTapped {
+                                        onAlbumArtTapped(favorite)
+                                    } else {
+                                        if favorite.itemType == "song", let song = favorite.toSong() {
+                                            self.selectedSongForDetail = song
+                                        }
+                                    }
+                                },
                                 enableShowMore: true
                             )
                             .frame(height: geometry.size.height)

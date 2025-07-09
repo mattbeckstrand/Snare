@@ -29,6 +29,7 @@ struct UnifiedReviewView: View {
     let onDelete: (() -> Void)?
     let onUserTapped: (() -> Void)?
     let onCardTapped: (() -> Void)?
+    let onAlbumArtTapped: ((UserFavorite) -> Void)?
     
     // MARK: - State
     @StateObject private var reviewService = UnifiedReviewService.shared
@@ -51,7 +52,8 @@ struct UnifiedReviewView: View {
         onSuccess: (() -> Void)? = nil,
         onDelete: (() -> Void)? = nil,
         onUserTapped: (() -> Void)? = nil,
-        onCardTapped: (() -> Void)? = nil
+        onCardTapped: (() -> Void)? = nil,
+        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil
     ) {
         self.mode = mode
         self.contentType = contentType
@@ -62,6 +64,7 @@ struct UnifiedReviewView: View {
         self.onDelete = onDelete
         self.onUserTapped = onUserTapped
         self.onCardTapped = onCardTapped
+        self.onAlbumArtTapped = onAlbumArtTapped
     }
     
     // MARK: - Body
@@ -150,7 +153,8 @@ struct UnifiedReviewView: View {
             RoundedRectangle(cornerRadius: 18)
                 .fill(Color(.systemBackground))
                 .shadow(color: Color.black.opacity(0.08), radius: 8, x: 0, y: 4)
-            VStack(alignment: .leading, spacing: 0) {
+
+            VStack(alignment: .leading, spacing: 12) {
                 // Header (user info)
                 if showUser {
                     headerView
@@ -166,8 +170,6 @@ struct UnifiedReviewView: View {
             }
             .padding(16)
         }
-        .padding(.vertical, 6)
-        .padding(.horizontal, 2)
         .contentShape(Rectangle())
         .onTapGesture {
             onCardTapped?()
@@ -221,8 +223,6 @@ struct UnifiedReviewView: View {
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
     }
     
     // MARK: - Content View
@@ -233,6 +233,11 @@ struct UnifiedReviewView: View {
                 .frame(width: 90, height: 90)
                 .cornerRadius(14)
                 .shadow(radius: 4)
+                .onTapGesture {
+                    if let fav = currentUserFavorite {
+                        onAlbumArtTapped?(fav)
+                    }
+                }
             
             // Content info
             VStack(alignment: .leading, spacing: 8) {
@@ -264,18 +269,14 @@ struct UnifiedReviewView: View {
             
             Spacer()
         }
-        .padding(.horizontal, 16)
     }
     
     // MARK: - Review Text View
     private func reviewTextView(_ text: String) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Spacer().frame(height: 8)
-            
-            VStack(alignment: .leading, spacing: 8) {
-                Text(displayReviewText(text))
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundColor(.secondary)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(displayReviewText(text))
+                .font(.system(size: 16, weight: .medium))
+                .foregroundColor(.secondary)
                     .lineLimit(reviewTextLineLimit)
                     .multilineTextAlignment(.leading)
                 
@@ -289,10 +290,8 @@ struct UnifiedReviewView: View {
                     .foregroundColor(.blue)
                 }
             }
-            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-    }
     
     // MARK: - Modal Content Section
     private var modalContentSection: some View {
@@ -873,24 +872,26 @@ extension UnifiedReviewView {
     }
     
     // For displaying existing reviews
-    static func display(favorite: UserFavorite, profile: Profile?, onUserTapped: (() -> Void)? = nil, onCardTapped: (() -> Void)? = nil) -> UnifiedReviewView {
+    static func display(favorite: UserFavorite, profile: Profile?, onUserTapped: (() -> Void)? = nil, onCardTapped: (() -> Void)? = nil, onAlbumArtTapped: ((UserFavorite) -> Void)? = nil) -> UnifiedReviewView {
         UnifiedReviewView(
             mode: .display,
             contentType: .userFavorite(favorite, profile),
             showUser: true,
             onUserTapped: onUserTapped,
-            onCardTapped: onCardTapped
+            onCardTapped: onCardTapped,
+            onAlbumArtTapped: onAlbumArtTapped
         )
     }
     
     // For card display (simplified)
-    static func card(favorite: UserFavorite, profile: Profile?, onUserTapped: (() -> Void)? = nil, onCardTapped: (() -> Void)? = nil) -> UnifiedReviewView {
+    static func card(favorite: UserFavorite, profile: Profile?, onUserTapped: (() -> Void)? = nil, onCardTapped: (() -> Void)? = nil, onAlbumArtTapped: ((UserFavorite) -> Void)? = nil) -> UnifiedReviewView {
         UnifiedReviewView(
             mode: .display,
             contentType: .userFavorite(favorite, profile),
             showUser: true,
             onUserTapped: onUserTapped,
-            onCardTapped: onCardTapped
+            onCardTapped: onCardTapped,
+            onAlbumArtTapped: onAlbumArtTapped
         )
     }
 }

@@ -19,6 +19,7 @@ struct HomeView: View {
     @State private var selectedReviewItem: FeedItem? = nil
     @State private var selectedSongForReview: Song? = nil
     @State private var showReviewModal = false
+    @State private var selectedSongForDetail: Song? = nil
     
     var body: some View {
         NavigationView {
@@ -31,7 +32,7 @@ struct HomeView: View {
                             .offset(y: -scrollOffset * 0.3)
                         
                         content
-                            .padding(.top, 20)
+                            .padding(.top, 10)
                     }
                 }
                 .coordinateSpace(name: "scroll")
@@ -86,16 +87,29 @@ struct HomeView: View {
 
         .fullScreenCover(isPresented: $showSongReviews) {
             if let song = startingSong {
-                SimpleReviewFeed.songReviews(
-                    startingWith: song,
-                    title: "Song Reviews",
-                    onReviewTapped: { review, profile in
-                        // Navigate to the review detail view
-                        if let profile = profile {
-                            selectedReviewItem = .review(review, profile)
+                NavigationView {
+                    SimpleReviewFeed.songReviews(
+                        startingWith: song,
+                        title: "Song Reviews",
+                        onReviewTapped: { review, profile in
+                            // Navigate to the review detail view
+                            if let profile = profile {
+                                selectedReviewItem = .review(review, profile)
+                            }
+                        },
+                        onAlbumArtTapped: { favorite in
+                            if favorite.itemType == "song", let song = favorite.toSong() {
+                                // Dismiss the sheet and then navigate
+                                showSongReviews = false
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                                    self.selectedSongForDetail = song
+                                }
+                            }
                         }
-                    }
-                )
+                    )
+                    .navigationBarHidden(true)
+                }
+                .navigationViewStyle(StackNavigationViewStyle())
             }
         }
 
@@ -132,6 +146,15 @@ struct HomeView: View {
                             }
                         },
                         onUserTapped: { profile in selectedProfileId = profile.id },
+                        onAlbumArtTapped: { favorite in
+                            if favorite.itemType == "song", let song = favorite.toSong() {
+                                // Dismiss the sheet and then navigate
+                                selectedReviewItem = nil
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                                    self.selectedSongForDetail = song
+                                }
+                            }
+                        },
                         startingItem: startingItem // <-- This must match the tapped review!
                     )
                     .environmentObject(authViewModel)
@@ -143,6 +166,27 @@ struct HomeView: View {
                 }
             }
         }
+        .background(
+            ZStack {
+                NavigationLink(
+                    destination: Group {
+                        if let song = selectedSongForDetail {
+                            NewSongDetailView(song: song)
+                                .environmentObject(authViewModel)
+                        } else {
+                            EmptyView()
+                        }
+                    },
+                    isActive: Binding(
+                        get: { selectedSongForDetail != nil },
+                        set: { if !$0 { selectedSongForDetail = nil } }
+                    )
+                ) {
+                    EmptyView()
+                }
+            }
+            .hidden()
+        )
         // Sheet to show a user's recent 25 plays when their avatar is tapped
         .sheet(item: $followingMusicVM.selectedUser) { profile in
             RecentPlaysSheet(profile: profile, followingMusicVM: followingMusicVM)
@@ -282,6 +326,11 @@ struct HomeView: View {
                     print("Tapped review: \(review.id), type: \(review.itemType), title: \(review.title ?? "nil")")
                 }
                 selectedReviewItem = activity
+                },
+                onAlbumArtTapped: { favorite in
+                    if favorite.itemType == "song", let song = favorite.toSong() {
+                        self.selectedSongForDetail = song
+                    }
                 }
             )
             .buttonStyle(PlainButtonStyle())
