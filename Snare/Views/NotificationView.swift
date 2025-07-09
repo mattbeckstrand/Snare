@@ -2,17 +2,10 @@ import SwiftUI
 
 struct NotificationView: View {
     @StateObject private var notificationService = NotificationService.shared
+    @EnvironmentObject var deepLinkService: DeepLinkService
     @Environment(\.presentationMode) private var presentationMode
     @State private var showOnlyFollowRequests = false
     @EnvironmentObject var authViewModel: AuthViewModel
-    
-    // Navigation state
-    @State private var selectedReview: UserFavorite?
-    @State private var selectedProfile: Profile?
-    @State private var showReviewFeed = false
-    @State private var showUserProfile = false
-    @State private var showComments = false
-    @State private var selectedComment: ReviewComment?
     
     var body: some View {
         NavigationView {
@@ -68,52 +61,6 @@ struct NotificationView: View {
                 await notificationService.fetchNotifications()
             }
         }
-        // Navigation sheets
-        .fullScreenCover(isPresented: $showReviewFeed) {
-            NavigationView {
-                if let review = selectedReview {
-                    let startingItem: SimpleReviewFeed.StartingItem? = {
-                        switch review.itemType {
-                        case "song":
-                            if let song = review.toSong() { return .song(song) }
-                        case "album":
-                            if let album = review.toAlbum() { return .album(album) }
-                        case "artist":
-                            if let artistName = review.title { return .artist(artistName) }
-                        default: break
-                        }
-                        return nil
-                    }()
-                    SimpleReviewFeed(
-                        filter: .all,
-                        title: "Reviews",
-                        onReviewTapped: { _, _ in },
-                        onUserTapped: { profile in
-                            selectedProfile = profile
-                            showUserProfile = true
-                        },
-                        startingItem: startingItem
-                    )
-                    .environmentObject(authViewModel)
-                } else {
-                    ProgressView("Loading...")
-                }
-            }
-        }
-        .sheet(isPresented: $showUserProfile) {
-            if let profile = selectedProfile, let userId = UUID(uuidString: profile.id) {
-                UserProfileView(userID: userId)
-            }
-        }
-        .sheet(isPresented: $showComments) {
-            if let review = selectedReview {
-                ReviewCommentsSheet(
-                    review: review,
-                    commentCount: .constant(0),
-                    onDismiss: { showComments = false }
-                )
-            }
-        }
     }
     
     // MARK: - Loading View
@@ -164,7 +111,7 @@ struct NotificationView: View {
         return List {
             ForEach(filteredNotifications) { notification in
                 NotificationRowView(notification: notification) {
-                    // Handle notification tap
+                    // Handle notification tap using DeepLinkService
                     Task {
                         if !notification.isRead {
                             await notificationService.markAsRead(notification.id)
@@ -186,58 +133,11 @@ struct NotificationView: View {
         print("🔔 [NotificationView] Tapped notification: \(notification.type)")
         print("🔔 [NotificationView] Notification data: \(notification.data?.description ?? "nil")")
         
-        Task {
-            switch notification.type {
-            case .like, .comment:
-                // Navigate to review detail
-                if let reviewId = notification.data?.reviewId {
-                    print("🔔 [NotificationView] Review ID: \(reviewId)")
-                    do {
-                        let review = try await UnifiedReviewService.shared.fetchReviewById(reviewId)
-                        print("🔔 [NotificationView] Fetched review: \(review?.title ?? "nil")")
-                        await MainActor.run {
-                            selectedReview = review
-                            if notification.type == .comment {
-                                // For comments, show the comments sheet directly
-                                print("🔔 [NotificationView] Showing comments sheet")
-                                showComments = true
-                            } else {
-                                // For likes, show the review feed
-                                print("🔔 [NotificationView] Showing review feed")
-                                showReviewFeed = true
-                            }
-                        }
-                    } catch {
-                        print("❌ [NotificationView] Failed to fetch review: \(error)")
-                    }
-                } else {
-                    print("❌ [NotificationView] No review ID found in notification data")
-                }
-            case .follow:
-                // Navigate to user profile
-                if let userId = notification.data?.followerId {
-                    
-                    do {
-                        let profile = try await ProfileService.shared.fetchUserProfile(userId: userId.uuidString)
-                        print("🔔 [NotificationView] Fetched profile: \(profile.displayName ?? "nil")")
-                        await MainActor.run {
-                            selectedProfile = profile
-                            showUserProfile = true
-                        }
-                    } catch {
-                        print("❌ [NotificationView] Failed to fetch user profile: \(error)")
-                    }
-                } else {
-                    print("❌ [NotificationView] No follower ID found in notification data")
-                }
-            case .message:
-                // Navigate to messages - implement when messaging is available
-                print("Navigate to messages")
-            case .listeningActivity:
-                // Navigate to activity feed - implement when activity feed is available
-                print("Navigate to activity feed")
-            }
-        }
+        // Use DeepLinkService to handle navigation
+        deepLinkService.navigateToNotification(notification)
+        
+        // Dismiss the notification view to allow deep link navigation
+        presentationMode.wrappedValue.dismiss()
     }
 }
 
@@ -356,5 +256,6 @@ struct NotificationRowView: View {
 struct NotificationView_Previews: PreviewProvider {
     static var previews: some View {
         NotificationView()
+            .environmentObject(DeepLinkService.shared)
     }
 } 

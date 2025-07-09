@@ -306,6 +306,29 @@ struct UserNotification: Codable, Identifiable {
             data = nil
         }
     }
+    
+    // Add memberwise initializer
+    init(
+        id: UUID,
+        userId: UUID,
+        type: NotificationType,
+        title: String,
+        message: String,
+        data: NotificationData?,
+        isRead: Bool,
+        createdAt: Date,
+        expiresAt: Date
+    ) {
+        self.id = id
+        self.userId = userId
+        self.type = type
+        self.title = title
+        self.message = message
+        self.data = data
+        self.isRead = isRead
+        self.createdAt = createdAt
+        self.expiresAt = expiresAt
+    }
 }
 
 enum NotificationType: String, Codable {
@@ -375,6 +398,32 @@ struct NotificationData: Codable {
     
     var description: String {
         return "NotificationData(reviewId: \(reviewId ?? "nil"), commentId: \(commentId?.uuidString ?? "nil"), likerId: \(likerId?.uuidString ?? "nil"), commenterId: \(commenterId?.uuidString ?? "nil"), followerId: \(followerId?.uuidString ?? "nil"), reviewTitle: \(reviewTitle ?? "nil"))"
+    }
+    
+    init(
+        reviewId: String? = nil,
+        commentId: UUID? = nil,
+        likerId: UUID? = nil,
+        likerName: String? = nil,
+        commenterId: UUID? = nil,
+        commenterName: String? = nil,
+        reviewTitle: String? = nil,
+        reviewType: String? = nil,
+        commentContent: String? = nil,
+        followerId: UUID? = nil,
+        followerName: String? = nil
+    ) {
+        self.reviewId = reviewId
+        self.commentId = commentId
+        self.likerId = likerId
+        self.likerName = likerName
+        self.commenterId = commenterId
+        self.commenterName = commenterName
+        self.reviewTitle = reviewTitle
+        self.reviewType = reviewType
+        self.commentContent = commentContent
+        self.followerId = followerId
+        self.followerName = followerName
     }
 } 
 

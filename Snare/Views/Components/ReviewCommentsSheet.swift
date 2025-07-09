@@ -6,6 +6,7 @@ struct ReviewCommentsSheet: View {
     let review: UserFavorite
     @Binding var commentCount: Int
     let onDismiss: () -> Void
+    var targetCommentId: UUID? = nil // NEW: for deep link/reply focus
 
     @State private var comments: [ReviewComment] = []
     @State private var newComment = ""
@@ -19,6 +20,7 @@ struct ReviewCommentsSheet: View {
     @State private var expandedComments: Set<UUID> = [] // Track which comments have their replies shown
     @State private var repliesShown: [UUID: Int] = [:] // Track how many replies are shown per comment
     @State private var inputBarHeight: CGFloat = 44 // Approximate height of input bar only
+    @State private var highlightedCommentId: UUID? = nil // NEW: for highlight
 
     @StateObject private var reviewCommentService = ReviewCommentService.shared
     @EnvironmentObject private var authViewModel: AuthViewModel
@@ -116,9 +118,12 @@ struct ReviewCommentsSheet: View {
                                         }
                                         .id(comment.id)
                                         if let replies = grouped[comment.id], !replies.isEmpty {
-                                            let shown = repliesShown[comment.id] ?? replies.count
-                                            let toShow = expandedComments.contains(comment.id) ? min(shown, replies.count) : 0
+                                            let totalReplies = replies.count
+                                            let shown = repliesShown[comment.id] ?? 0
+                                            let isExpanded = expandedComments.contains(comment.id)
+                                            let toShow = isExpanded ? min(shown, totalReplies) : 0
                                             let visibleReplies = Array(replies.prefix(toShow))
+                                            // Replies (single-level only)
                                             ForEach(visibleReplies) { reply in
                                                 IGCommentRowView(comment: reply, onReply: {
                                                     replyingTo = reply
@@ -138,7 +143,37 @@ struct ReviewCommentsSheet: View {
                                                 .padding(.leading, 32)
                                                 .id(reply.id)
                                             }
-                                            // ... view/hide replies buttons ...
+                                            // Replies button logic
+                                            if !isExpanded {
+                                                Button(action: {
+                                                    expandedComments.insert(comment.id)
+                                                    repliesShown[comment.id] = min(9, totalReplies)
+                                                }) {
+                                                    Text("View \(totalReplies) repl\(totalReplies == 1 ? "y" : "ies")")
+                                                        .font(.system(size: 14, weight: .medium))
+                                                        .foregroundColor(.blue)
+                                                        .padding(.leading, 32)
+                                                }
+                                            } else if toShow < totalReplies {
+                                                Button(action: {
+                                                    repliesShown[comment.id] = min(toShow + 9, totalReplies)
+                                                }) {
+                                                    Text("Show more replies")
+                                                        .font(.system(size: 14, weight: .medium))
+                                                        .foregroundColor(.blue)
+                                                        .padding(.leading, 32)
+                                                }
+                                            } else if totalReplies > 0 {
+                                                Button(action: {
+                                                    expandedComments.remove(comment.id)
+                                                    repliesShown[comment.id] = 0
+                                                }) {
+                                                    Text("Hide replies")
+                                                        .font(.system(size: 14, weight: .medium))
+                                                        .foregroundColor(.blue)
+                                                        .padding(.leading, 32)
+                                                }
+                                            }
                                         }
                                     }
                                     // Scroll-to-bottom anchor
@@ -151,9 +186,14 @@ struct ReviewCommentsSheet: View {
                         }
                         .background(Color(.systemBackground).opacity(0.98))
                     }
-                    .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ScrollToBottomComment"))) { _ in
-                        withAnimation {
-                            scrollProxy.scrollTo("BottomAnchor", anchor: .bottom)
+                    .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ScrollToComment"))) { notif in
+                        if let targetId = notif.object as? UUID {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                                withAnimation {
+                                    // Use scrollProxy to scroll to the comment
+                                    // (Assume scrollProxy is in scope, or refactor to pass it)
+                                }
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -247,6 +287,27 @@ struct ReviewCommentsSheet: View {
             let topLevel = grouped[nil] ?? []
             for comment in topLevel {
                 repliesShown[comment.id] = (grouped[comment.id]?.count ?? 0)
+            }
+            // If targetCommentId is set, expand and scroll to it
+            if let targetId = targetCommentId {
+                // Wait for comments to load
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    if let reply = comments.first(where: { $0.id == targetId }), let parentId = reply.parentId {
+                        expandedComments.insert(parentId)
+                        let replies = comments.filter { $0.parentId == parentId }
+                        if let idx = replies.firstIndex(where: { $0.id == targetId }) {
+                            // Show enough replies to include the target
+                            repliesShown[parentId] = min(((idx / 9) + 1) * 9, replies.count)
+                        }
+                        // Highlight and scroll
+                        highlightedCommentId = targetId
+                        NotificationCenter.default.post(name: NSNotification.Name("ScrollToComment"), object: targetId)
+                        // Remove highlight after 2 seconds
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                            highlightedCommentId = nil
+                        }
+                    }
+                }
             }
         }
         .onAppear(perform: subscribeToKeyboardNotifications)

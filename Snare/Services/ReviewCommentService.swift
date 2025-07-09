@@ -55,14 +55,14 @@ class ReviewCommentService: ObservableObject {
             if let parentComment = parentComments.first, parentComment.authorId != userId {
                 let data = NotificationData(
                     reviewId: nil,
-                    commentId: parentId,
+                    commentId: newComment.id, // FIX: use reply's ID, not parent
                     likerId: nil,
                     likerName: nil,
                     commenterId: userId,
                     commenterName: commenterName,
                     reviewTitle: nil,
                     reviewType: nil,
-                    commentContent: content,
+                    commentContent: content, // reply's content
                     followerId: nil,
                     followerName: nil
                 )
