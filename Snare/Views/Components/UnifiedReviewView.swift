@@ -280,15 +280,15 @@ struct UnifiedReviewView: View {
                     .lineLimit(reviewTextLineLimit)
                     .multilineTextAlignment(.leading)
                 
-                if shouldShowReadMore(text) {
-                    Button(showFullReview ? "Show Less" : "Read More") {
-                        withAnimation(.easeInOut(duration: 0.3)) {
-                            showFullReview.toggle()
-                        }
-                    }
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(.blue)
-                }
+                // if shouldShowReadMore(text) {
+                //     Button(showFullReview ? "Show Less" : "Read More") {
+                //         withAnimation(.easeInOut(duration: 0.3)) {
+                //             showFullReview.toggle()
+                //         }
+                //     }
+                //     .font(.system(size: 12, weight: .medium))
+                //     .foregroundColor(.blue)
+                // }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

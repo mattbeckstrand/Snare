@@ -29,10 +29,10 @@ struct HomeView: View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         headerSection
-                            .offset(y: -scrollOffset * 0.3)
+                            .offset(y: -scrollOffset * 0.05)
                         
                         content
-                            .padding(.top, 10)
+                            .padding(.top, 5)
                     }
                 }
                 .coordinateSpace(name: "scroll")
@@ -261,7 +261,7 @@ struct HomeView: View {
                                         }
                                     }) {
                                         VStack {
-                                            ProfileAvatar(avatarUrl: user.avatar_url, size: 60)
+                                            ProfileAvatar(avatarUrl: user.avatar_url, size: 70)
                                             Text(user.display_name ?? user.username ?? "Unknown")
                                                 .font(.caption)
                                                 .lineLimit(1)
