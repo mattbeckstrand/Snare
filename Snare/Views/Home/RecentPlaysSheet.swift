@@ -29,14 +29,12 @@ struct RecentPlaysSheet: View {
         }
         .fullScreenCover(isPresented: $showReviewCover) {
             if let song = selectedSong {
-                NavigationView {
-                    SimpleReviewFeed.songReviews(
-                        title: "Song Reviews",
-                        onReviewTapped: { review, profile in
-                            // Handle review tap
-                        }
-                    )
-                }
+                SimpleReviewFeed.songReviews(
+                    title: "Song Reviews",
+                    onReviewTapped: { review, profile in
+                        // Handle review tap
+                    }
+                )
             }
         }
         .sheet(isPresented: $showDiscoverySheet) {

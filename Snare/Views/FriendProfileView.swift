@@ -175,37 +175,31 @@ struct FriendProfileView: View {
         }
         // Present separate review feeds
         .fullScreenCover(isPresented: $showSongReviews) {
-            NavigationView {
-                SimpleReviewFeed.userReviews(
-                    userId: viewModel.user?.id ?? "",
-                    title: "\(viewModel.user?.displayName ?? viewModel.user?.username ?? "User")'s Song Reviews",
-                    onReviewTapped: { review, profile in
-                        // Handle review tap
-                    }
-                )
-            }
+            SimpleReviewFeed.userReviews(
+                userId: viewModel.user?.id ?? "",
+                title: "\(viewModel.user?.displayName ?? viewModel.user?.username ?? "User")'s Song Reviews",
+                onReviewTapped: { review, profile in
+                    // Handle review tap
+                }
+            )
         }
         .fullScreenCover(isPresented: $showAlbumReviews) {
-            NavigationView {
-                SimpleReviewFeed.userReviews(
-                    userId: viewModel.user?.id ?? "",
-                    title: "\(viewModel.user?.displayName ?? viewModel.user?.username ?? "User")'s Album Reviews",
-                    onReviewTapped: { review, profile in
-                        // Handle review tap
-                    }
-                )
-            }
+            SimpleReviewFeed.userReviews(
+                userId: viewModel.user?.id ?? "",
+                title: "\(viewModel.user?.displayName ?? viewModel.user?.username ?? "User")'s Album Reviews",
+                onReviewTapped: { review, profile in
+                    // Handle review tap
+                }
+            )
         }
         .fullScreenCover(isPresented: $showArtistReviews) {
-            NavigationView {
-                SimpleReviewFeed.userReviews(
-                    userId: viewModel.user?.id ?? "",
-                    title: "\(viewModel.user?.displayName ?? viewModel.user?.username ?? "User")'s Artist Reviews",
-                    onReviewTapped: { review, profile in
-                        // Handle review tap
-                    }
-                )
-            }
+            SimpleReviewFeed.userReviews(
+                userId: viewModel.user?.id ?? "",
+                title: "\(viewModel.user?.displayName ?? viewModel.user?.username ?? "User")'s Artist Reviews",
+                onReviewTapped: { review, profile in
+                    // Handle review tap
+                }
+            )
         }
     }
 }

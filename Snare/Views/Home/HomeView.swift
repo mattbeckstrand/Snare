@@ -90,7 +90,10 @@ struct HomeView: View {
                     startingWith: song,
                     title: "Song Reviews",
                     onReviewTapped: { review, profile in
-                        // Handle review tap if needed
+                        // Navigate to the review detail view
+                        if let profile = profile {
+                            selectedReviewItem = .review(review, profile)
+                        }
                     }
                 )
             }
@@ -119,11 +122,22 @@ struct HomeView: View {
                     SimpleReviewFeed(
                         filter: .all,
                         title: "Reviews",
-                        onReviewTapped: { _, _ in },
+                        onReviewTapped: { review, profile in
+                            // Navigate to the review detail view
+                            if let profile = profile {
+                                print("Setting selectedReviewItem (from fullScreenCover): review id: \(review.id), profile id: \(profile.id)")
+                                selectedReviewItem = .review(review, profile)
+                            } else {
+                                print("Tapped review (from fullScreenCover) but profile was nil. Review id: \(review.id)")
+                            }
+                        },
                         onUserTapped: { profile in selectedProfileId = profile.id },
-                        startingItem: startingItem
+                        startingItem: startingItem // <-- This must match the tapped review!
                     )
                     .environmentObject(authViewModel)
+                    .onAppear {
+                        print("Presenting fullScreenCover for selectedReviewItem: \(item)")
+                    }
                 } else {
                     EmptyView()
                 }
@@ -264,7 +278,10 @@ struct HomeView: View {
                     selectedProfileId = profile.id
                 },
                 onCardTapped: {
-                    selectedReviewItem = activity
+                    if case .review(let review, _) = activity {
+                    print("Tapped review: \(review.id), type: \(review.itemType), title: \(review.title ?? "nil")")
+                }
+                selectedReviewItem = activity
                 }
             )
             .buttonStyle(PlainButtonStyle())
