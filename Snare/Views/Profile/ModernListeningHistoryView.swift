@@ -437,23 +437,11 @@ struct ModernListeningHistoryView: View {
                     .foregroundColor(rankColor(for: rank))
             }
             
-            // Album Art
-            Group {
-                if let url = URL(string: item.song.albumArtUrl), !item.song.albumArtUrl.isEmpty {
-                    CachedAsyncImage(urlString: item.song.albumArtUrl) { image in
-                        image
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                    } placeholder: {
-                        placeholderView(icon: "music.note", color: .black)
-                    }
-                } else {
-                    placeholderView(icon: "music.note", color: .black)
-                }
-            }
-            .frame(width: 56, height: 56)
-            .cornerRadius(12)
-            .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+            // Artwork
+            MusicArtworkView(song: item.song)
+                .frame(width: 56, height: 56)
+                .cornerRadius(12)
+                .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
             
             // Content
             VStack(alignment: .leading, spacing: 4) {
@@ -508,23 +496,11 @@ struct ModernListeningHistoryView: View {
                     .foregroundColor(rankColor(for: rank))
             }
             
-            // Album Art
-            Group {
-                if let url = URL(string: item.albumArtUrl), !item.albumArtUrl.isEmpty {
-                    CachedAsyncImage(urlString: item.albumArtUrl) { image in
-                        image
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                    } placeholder: {
-                        placeholderView(icon: "opticaldisc", color: .black)
-                    }
-                } else {
-                    placeholderView(icon: "opticaldisc", color: .black)
-                }
-            }
-            .frame(width: 56, height: 56)
-            .cornerRadius(12)
-            .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+            // Artwork
+            AlbumArtworkView(albumName: item.albumName, artistName: item.artistName, artworkUrl: item.albumArtUrl)
+                .frame(width: 56, height: 56)
+                .cornerRadius(12)
+                .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
             
             // Content
             VStack(alignment: .leading, spacing: 4) {
@@ -579,21 +555,10 @@ struct ModernListeningHistoryView: View {
                     .foregroundColor(rankColor(for: rank))
             }
             
-            // Artist Avatar
-            Circle()
-                .fill(
-                    LinearGradient(
-                        gradient: Gradient(colors: [Color(.systemGray5), Color(.systemGray4)]),
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
+            // Artwork
+            ArtistArtworkView(artistName: item.artistName)
                 .frame(width: 56, height: 56)
-                .overlay(
-                    Image(systemName: "person.fill")
-                        .font(.system(size: 20, weight: .light))
-                        .foregroundColor(.secondary)
-                )
+                .clipShape(Circle())
                 .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
             
             // Content
