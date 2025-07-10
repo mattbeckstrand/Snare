@@ -126,24 +126,24 @@ class DiscoverViewModel: ObservableObject {
         do {
             // Fetch sequentially to avoid too many concurrent requests
             
-            // Fetch most listened songs today (with counts)
-            let listenedSongCounts = try await supabaseService.fetchMostListenedSongsToday(limit: 10)
+            // Fetch most listened songs this week (with counts)
+            let listenedSongCounts = try await supabaseService.fetchMostListenedSongsThisWeek(limit: 10)
             
-            // Fetch most reviewed songs today (with counts)
-            let reviewedSongCounts = try await supabaseService.fetchMostReviewedSongsToday(limit: 10)
+            // Fetch most reviewed songs this week (with counts)
+            let reviewedSongCounts = try await supabaseService.fetchMostReviewedSongsThisWeek(limit: 10)
 
             let listenedSongs = listenedSongCounts.map { $0.song }
             let reviewedSongs = reviewedSongCounts.map { $0.song }
             
-            // Fetch friends who listened and reviewed these songs today (24 hours)
+            // Fetch friends who listened and reviewed these songs this week (168 hours)
             let listenedSongIds = listenedSongs.map { $0.id }
             let reviewedSongIds = reviewedSongs.map { $0.id }
 
-            let friendsWhoListened = try await supabaseService.fetchFriendsWhoListenedToSongs(listenedSongIds, timeWindow: 24)
-            let friendsWhoReviewed = try await supabaseService.fetchFriendsWhoReviewedSongs(reviewedSongIds, timeWindow: 24)
+            let friendsWhoListened = try await supabaseService.fetchFriendsWhoListenedToSongs(listenedSongIds, timeWindow: 168)
+            let friendsWhoReviewed = try await supabaseService.fetchFriendsWhoReviewedSongs(reviewedSongIds, timeWindow: 168)
             
-            // Create enhanced daily popular songs
-            let listenedSongsDaily = listenedSongCounts.map { pair in
+            // Create enhanced weekly popular songs
+            let listenedSongsWeekly = listenedSongCounts.map { pair in
                 PopularSongDaily(
                     song: pair.song,
                     friendsWhoListened: friendsWhoListened[pair.song.id] ?? [],
@@ -151,7 +151,7 @@ class DiscoverViewModel: ObservableObject {
                 )
             }
             
-            let reviewedSongsDaily = reviewedSongCounts.map { pair in
+            let reviewedSongsWeekly = reviewedSongCounts.map { pair in
                 PopularSongDaily(
                     song: pair.song,
                     friendsWhoListened: friendsWhoReviewed[pair.song.id] ?? [],
@@ -159,12 +159,12 @@ class DiscoverViewModel: ObservableObject {
                 )
             }
             
-            // Fetch most liked review today
-            let likedReview = try await supabaseService.fetchMostLikedReviewToday()
+            // Fetch most liked review this week
+            let likedReview = try await supabaseService.fetchMostLikedReviewThisWeek()
             
             await MainActor.run {
-                self.mostListenedToday = listenedSongsDaily
-                self.mostReviewedToday = reviewedSongsDaily
+                self.mostListenedToday = listenedSongsWeekly
+                self.mostReviewedToday = reviewedSongsWeekly
                 self.mostLikedReviewToday = likedReview
 
                 for (index, item) in self.mostListenedToday.enumerated() {
