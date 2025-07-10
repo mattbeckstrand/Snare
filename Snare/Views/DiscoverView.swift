@@ -178,8 +178,8 @@ struct DiscoverView: View {
                 followingActivitySection
             }
             
-            // For you section
-            forYouSection
+//            // For you section
+//            forYouSection
         }
     }
     

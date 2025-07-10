@@ -815,7 +815,7 @@ struct ViewOnlyCompactFavoriteSongCard: View {
                                 Image(systemName: "star.fill")
                                     .font(.system(size: 8))
                                     .foregroundColor(.yellow)
-                                Text("\(rating)")
+                                Text(formatRating(rating))
                                     .font(.system(size: 8, weight: .bold))
                                     .foregroundColor(.white)
                             }
@@ -915,7 +915,7 @@ struct ViewOnlyCompactFavoriteAlbumCard: View {
                                 Image(systemName: "star.fill")
                                     .font(.system(size: 8))
                                     .foregroundColor(.yellow)
-                                Text("\(rating)")
+                                Text(formatRating(rating))
                                     .font(.system(size: 8, weight: .bold))
                                     .foregroundColor(.white)
                             }
@@ -1001,7 +1001,7 @@ struct ViewOnlyCompactFavoriteArtistCard: View {
                                 Image(systemName: "star.fill")
                                     .font(.system(size: 8))
                                     .foregroundColor(.yellow)
-                                Text("\(rating)")
+                                Text(formatRating(rating))
                                     .font(.system(size: 8, weight: .bold))
                                     .foregroundColor(.white)
                             }
@@ -1018,6 +1018,11 @@ struct ViewOnlyCompactFavoriteArtistCard: View {
         }
 
     }
+}
+
+private func formatRating(_ rating: Double) -> String {
+    let isWhole = rating.truncatingRemainder(dividingBy: 1) == 0
+    return isWhole ? String(format: "%.0f", rating) : String(format: "%.1f", rating)
 }
 
 // MARK: - User Profile Sheet Manager
