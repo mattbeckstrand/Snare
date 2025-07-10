@@ -14,6 +14,7 @@ struct ModernListeningHistoryView: View {
     @StateObject private var loadingStateManager = LoadingStateManager.shared
     @StateObject private var musicServiceManager = MusicServiceManager.shared
     @State private var showDebugView = false
+    @State private var showFilterSheet = false
     
     init(viewModel: ProfileViewModel) {
         self.viewModel = viewModel
@@ -21,242 +22,31 @@ struct ModernListeningHistoryView: View {
     
     var body: some View {
         NavigationView {
-            VStack(spacing: 0) {
-                // Modern Header with Stats
-                VStack(spacing: 20) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Listening History")
-                                .font(.system(size: 28, weight: .bold))
-                                .foregroundColor(.primary)
-                            Text(getStatsText())
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundColor(.secondary)
-                        }
-                        Spacer()
-                        
-                        HStack(spacing: 12) {
-                            Button(action: {
-                                showDebugView = true
-                            }) {
-                                Image(systemName: "gearshape.fill")
-                                    .font(.system(size: 16, weight: .medium))
-                                    .foregroundColor(.secondary)
-                                    .frame(width: 36, height: 36)
-                                    .background(Color(.systemGray6))
-                                    .clipShape(Circle())
-                            }
-                            
-                            Button(action: {
-                                dismiss()
-                            }) {
-                                Image(systemName: "xmark")
-                                    .font(.system(size: 16, weight: .semibold))
-                                    .foregroundColor(.primary)
-                                    .frame(width: 36, height: 36)
-                                    .background(Color(.systemGray6))
-                                    .clipShape(Circle())
-                            }
-                        }
-                    }
-                    
-                    // Modern Filter Pills
-                    VStack(spacing: 16) {
-                        // Time Period Pills
-                        HStack(spacing: 8) {
-                            ForEach(TimePeriod.allCases, id: \.self) { period in
-                                Button(action: {
-                                    viewModel.selectedTimePeriod = period
-                                }) {
-                                    Text(period.rawValue)
-                                        .font(.system(size: 14, weight: .medium))
-                                        .foregroundColor(viewModel.selectedTimePeriod == period ? .white : .primary)
-                                        .padding(.horizontal, 16)
-                                        .padding(.vertical, 10)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: 20)
-                                                .fill(viewModel.selectedTimePeriod == period ? Color.black : Color(.systemGray6))
-                                        )
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 20)
-                                                .stroke(Color(.systemGray4), lineWidth: viewModel.selectedTimePeriod == period ? 0 : 0.5)
-                                        )
-                                }
-                                .buttonStyle(PlainButtonStyle())
-                            }
-                            Spacer()
-                        }
-                        
-                        // Content Type Pills
-                        HStack(spacing: 8) {
-                            ForEach(ContentType.allCases, id: \.self) { type in
-                                Button(action: {
-                                    viewModel.selectedContentType = type
-                                }) {
-                                    HStack(spacing: 6) {
-                                        Image(systemName: getContentTypeIcon(type))
-                                            .font(.system(size: 12, weight: .medium))
-                                        Text(type.rawValue)
-                                            .font(.system(size: 14, weight: .medium))
-                                    }
-                                    .foregroundColor(viewModel.selectedContentType == type ? .white : .primary)
-                                    .padding(.horizontal, 16)
-                                    .padding(.vertical, 10)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 20)
-                                            .fill(viewModel.selectedContentType == type ? Color.black : Color(.systemGray6))
-                                    )
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 20)
-                                            .stroke(Color(.systemGray4), lineWidth: viewModel.selectedContentType == type ? 0 : 0.5)
-                                    )
-                                }
-                                .buttonStyle(PlainButtonStyle())
-                            }
-                            Spacer()
-                        }
-                    }
-                }
-                .padding(.horizontal, 24)
-                .padding(.vertical, 20)
-                .background(
-                    LinearGradient(
-                        gradient: Gradient(colors: [Color.white, Color(.systemGray6).opacity(0.3)]),
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
+            ZStack {
+                // Background gradient
+                LinearGradient(
+                    gradient: Gradient(colors: [
+                        Color(.systemBackground),
+                        Color(.systemGray6).opacity(0.3)
+                    ]),
+                    startPoint: .top,
+                    endPoint: .bottom
                 )
-                .overlay(
-                    Rectangle()
-                        .frame(height: 1)
-                        .foregroundColor(Color(.systemGray5)),
-                    alignment: .bottom
-                )
+                .ignoresSafeArea()
                 
-                // Content
-                if loadingStateManager.isLoading {
-                    VStack(spacing: 24) {
-                        ZStack {
-                            Circle()
-                                .stroke(Color(.systemGray5), lineWidth: 3)
-                                .frame(width: 60, height: 60)
-                            
-                            ProgressView()
-                                .scaleEffect(1.5)
-                                .progressViewStyle(CircularProgressViewStyle(tint: .black))
-                        }
-                        
-                        VStack(spacing: 8) {
-                            Text(loadingStateManager.loadingMessage.isEmpty ? "Loading your music history" : loadingStateManager.loadingMessage)
-                                .font(.system(size: 18, weight: .semibold))
-                                .foregroundColor(.primary)
-                            if loadingStateManager.loadingMessage.isEmpty {
-                                Text("Analyzing your listening patterns...")
-                                    .font(.system(size: 14, weight: .medium))
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color(.systemGray6).opacity(0.3))
-                } else if let errorMessage = loadingStateManager.error {
-                    VStack(spacing: 28) {
-                        ZStack {
-                            Circle()
-                                .fill(Color(.systemGray6))
-                                .frame(width: 80, height: 80)
-                            
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.system(size: 32, weight: .medium))
-                                .foregroundColor(.primary)
-                        }
-                        
-                        VStack(spacing: 12) {
-                            Text("Unable to Load History")
-                                .font(.system(size: 20, weight: .semibold))
-                                .foregroundColor(.primary)
-                            Text(errorMessage)
-                                .font(.system(size: 15, weight: .medium))
-                                .foregroundColor(.secondary)
-                                .multilineTextAlignment(.center)
-                                .padding(.horizontal, 32)
-                        }
-                        
-                        Button("Try Again") {
-                            Task {
-                                await loadListeningHistory()
-                            }
-                        }
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 32)
-                        .padding(.vertical, 14)
-                        .background(
-                            RoundedRectangle(cornerRadius: 14)
-                                .fill(
-                                    LinearGradient(
-                                        gradient: Gradient(colors: [Color.black, Color(.systemGray)]),
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
-                        )
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color(.systemGray6).opacity(0.3))
-                    .padding()
-                } else if getDisplayItemsCount() == 0 {
-                    VStack(spacing: 28) {
-                        ZStack {
-                            Circle()
-                                .fill(Color(.systemGray6))
-                                .frame(width: 80, height: 80)
-                            
-                            Image(systemName: getEmptyStateIcon())
-                                .font(.system(size: 32, weight: .light))
-                                .foregroundColor(.secondary)
-                        }
-                        
-                        VStack(spacing: 12) {
-                            Text("No \(viewModel.selectedContentType.rawValue.lowercased()) found")
-                                .font(.system(size: 20, weight: .semibold))
-                                .foregroundColor(.primary)
-                            Text("Your music activity will appear here once you connect your music platforms and start listening")
-                                .font(.system(size: 15, weight: .medium))
-                                .foregroundColor(.secondary)
-                                .multilineTextAlignment(.center)
-                                .padding(.horizontal, 32)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color(.systemGray6).opacity(0.3))
-                    .padding()
-                } else {
-                    ScrollView {
-                        LazyVStack(spacing: 12) {
-                            switch viewModel.selectedContentType {
-                            case .songs:
-                                ForEach(viewModel.songDisplayItems, id: \.id) { item in
-                                    createModernSongCard(item)
-                                        .padding(.horizontal, 20)
-                                }
-                            case .albums:
-                                ForEach(viewModel.albumDisplayItems, id: \.id) { item in
-                                    createModernAlbumCard(item)
-                                        .padding(.horizontal, 20)
-                                }
-                            case .artists:
-                                ForEach(viewModel.artistDisplayItems, id: \.id) { item in
-                                    createModernArtistCard(item)
-                                        .padding(.horizontal, 20)
-                                }
-                            }
-                        }
-                        .padding(.vertical, 16)
-                    }
-                    .background(Color(.systemGray6).opacity(0.3))
-                    .refreshable {
-                        await loadListeningHistory()
+                VStack(spacing: 0) {
+                    // Simplified Header Section
+                    simplifiedHeaderSection
+                    
+                    // Content
+                    if loadingStateManager.isLoading {
+                        enhancedLoadingView
+                    } else if let errorMessage = loadingStateManager.error {
+                        enhancedErrorView(errorMessage: errorMessage)
+                    } else if getDisplayItemsCount() == 0 {
+                        enhancedEmptyStateView
+                    } else {
+                        simplifiedContentSection
                     }
                 }
             }
@@ -276,8 +66,593 @@ struct ModernListeningHistoryView: View {
         .sheet(isPresented: $showDebugView) {
             MusicHistoryDebugView()
         }
+        .sheet(isPresented: $showFilterSheet) {
+            FilterSheetView(
+                selectedTimePeriod: $viewModel.selectedTimePeriod,
+                selectedContentType: $viewModel.selectedContentType
+            )
+        }
     }
     
+    // MARK: - Simplified Header Section
+    private var simplifiedHeaderSection: some View {
+        VStack(spacing: 0) {
+            // Main Header
+            VStack(spacing: 16) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Music Stats")
+                            .font(.system(size: 32, weight: .bold, design: .rounded))
+                            .foregroundColor(.primary)
+                        
+                        Text(getEnhancedStatsText())
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    
+                    // Single Filter Button
+                    Button(action: { showFilterSheet = true }) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "slider.horizontal.3")
+                                .font(.system(size: 14, weight: .medium))
+                            Text("Filter")
+                                .font(.system(size: 14, weight: .medium))
+                        }
+                        .foregroundColor(.primary)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(
+                            RoundedRectangle(cornerRadius: 20)
+                                .fill(Color(.systemGray6))
+                        )
+                    }
+                    
+                    // Close Button
+                    Button(action: { dismiss() }) {
+                        ZStack {
+                            Circle()
+                                .fill(Color(.systemGray6))
+                                .frame(width: 36, height: 36)
+                            
+                            Image(systemName: "xmark")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(.primary)
+                        }
+                    }
+                }
+                
+                // Current Filter Display
+                currentFilterDisplay
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 20)
+            
+            // Summary Stats Cards (only if data exists)
+            if getDisplayItemsCount() > 0 {
+                simplifiedSummaryStatsSection
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 20)
+            }
+        }
+        .background(
+            LinearGradient(
+                gradient: Gradient(colors: [
+                    Color.white,
+                    Color(.systemGray6).opacity(0.3)
+                ]),
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        )
+        .overlay(
+            Rectangle()
+                .frame(height: 1)
+                .foregroundColor(Color(.systemGray5)),
+            alignment: .bottom
+        )
+    }
+    
+    // MARK: - Current Filter Display
+    private var currentFilterDisplay: some View {
+        HStack(spacing: 12) {
+            // Time Period Badge
+            HStack(spacing: 4) {
+                Image(systemName: "clock")
+                    .font(.system(size: 12, weight: .medium))
+                Text(viewModel.selectedTimePeriod.rawValue)
+                    .font(.system(size: 12, weight: .medium))
+            }
+            .foregroundColor(.white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            gradient: Gradient(colors: [.black, .gray]),
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+            )
+            
+            // Content Type Badge
+            HStack(spacing: 4) {
+                Image(systemName: getContentTypeIcon(viewModel.selectedContentType))
+                    .font(.system(size: 12, weight: .medium))
+                Text(viewModel.selectedContentType.rawValue)
+                    .font(.system(size: 12, weight: .medium))
+            }
+            .foregroundColor(.white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            gradient: Gradient(colors: [.black, .gray]),
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+            )
+            
+            Spacer()
+        }
+    }
+    
+    // MARK: - Simplified Summary Stats Section
+    private var simplifiedSummaryStatsSection: some View {
+        HStack(spacing: 16) {
+            // Total Items
+            VStack(spacing: 8) {
+                Text("\(getDisplayItemsCount())")
+                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .foregroundColor(.primary)
+                Text("Items")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 16)
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Color(.systemBackground))
+                    .shadow(color: .black.opacity(0.05), radius: 4, x: 0, y: 2)
+            )
+            
+            // Total Plays
+            VStack(spacing: 8) {
+                Text("\(getTotalPlays())")
+                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .foregroundColor(.primary)
+                Text("Plays")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 16)
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Color(.systemBackground))
+                    .shadow(color: .black.opacity(0.05), radius: 4, x: 0, y: 2)
+            )
+        }
+    }
+    
+    // MARK: - Enhanced Loading View
+    private var enhancedLoadingView: some View {
+        VStack(spacing: 32) {
+            // Animated loading indicator
+            ZStack {
+                Circle()
+                    .stroke(Color(.systemGray5), lineWidth: 4)
+                    .frame(width: 80, height: 80)
+                
+                Circle()
+                    .trim(from: 0, to: 0.7)
+                    .stroke(
+                        LinearGradient(
+                            gradient: Gradient(colors: [.black, .gray]),
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        ),
+                        style: StrokeStyle(lineWidth: 4, lineCap: .round)
+                    )
+                    .frame(width: 80, height: 80)
+                    .rotationEffect(.degrees(-90))
+                    .animation(.linear(duration: 1).repeatForever(autoreverses: false), value: UUID())
+            }
+            
+            VStack(spacing: 12) {
+                Text(loadingStateManager.loadingMessage.isEmpty ? "Analyzing Your Music" : loadingStateManager.loadingMessage)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundColor(.primary)
+                
+                if loadingStateManager.loadingMessage.isEmpty {
+                    Text("Discovering your listening patterns and favorite tracks...")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundColor(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 40)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+    
+    // MARK: - Enhanced Error View
+    private func enhancedErrorView(errorMessage: String) -> some View {
+        VStack(spacing: 32) {
+            // Error icon with animation
+            ZStack {
+                Circle()
+                    .fill(Color(.systemGray6))
+                    .frame(width: 100, height: 100)
+                
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 40, weight: .medium))
+                    .foregroundColor(.orange)
+            }
+            
+            VStack(spacing: 16) {
+                Text("Unable to Load History")
+                    .font(.system(size: 24, weight: .bold))
+                    .foregroundColor(.primary)
+                
+                Text(errorMessage)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 40)
+            }
+            
+            Button(action: {
+                Task {
+                    await loadListeningHistory()
+                }
+            }) {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 16, weight: .medium))
+                    Text("Try Again")
+                        .font(.system(size: 16, weight: .semibold))
+                }
+                .foregroundColor(.white)
+                .padding(.horizontal, 32)
+                .padding(.vertical, 16)
+                .background(
+                    RoundedRectangle(cornerRadius: 16)
+                        .fill(
+                            LinearGradient(
+                                gradient: Gradient(colors: [.black, .gray]),
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                )
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding()
+    }
+    
+    // MARK: - Enhanced Empty State View
+    private var enhancedEmptyStateView: some View {
+        VStack(spacing: 32) {
+            // Empty state icon
+            ZStack {
+                Circle()
+                    .fill(Color(.systemGray6))
+                    .frame(width: 100, height: 100)
+                
+                Image(systemName: getEmptyStateIcon())
+                    .font(.system(size: 40, weight: .light))
+                    .foregroundColor(.secondary)
+            }
+            
+            VStack(spacing: 16) {
+                Text("No \(viewModel.selectedContentType.rawValue.lowercased()) found")
+                    .font(.system(size: 24, weight: .bold))
+                    .foregroundColor(.primary)
+                
+                Text("Connect your music platforms and start listening to see your personalized music statistics here.")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 40)
+            }
+            
+            // Action button
+            Button(action: {
+                // Could navigate to music platform settings
+            }) {
+                HStack(spacing: 8) {
+                    Image(systemName: "music.note.list")
+                        .font(.system(size: 16, weight: .medium))
+                    Text("Connect Music Platforms")
+                        .font(.system(size: 16, weight: .semibold))
+                }
+                .foregroundColor(.white)
+                .padding(.horizontal, 32)
+                .padding(.vertical, 16)
+                .background(
+                    RoundedRectangle(cornerRadius: 16)
+                        .fill(
+                            LinearGradient(
+                                gradient: Gradient(colors: [.black, .gray]),
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                )
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding()
+    }
+    
+    // MARK: - Simplified Content Section
+    private var simplifiedContentSection: some View {
+        ScrollView {
+            LazyVStack(spacing: 12) {
+                switch viewModel.selectedContentType {
+                case .songs:
+                    ForEach(Array(viewModel.songDisplayItems.enumerated()), id: \.element.id) { index, item in
+                        createSimplifiedSongCard(item, rank: index + 1)
+                            .padding(.horizontal, 20)
+                    }
+                case .albums:
+                    ForEach(Array(viewModel.albumDisplayItems.enumerated()), id: \.element.id) { index, item in
+                        createSimplifiedAlbumCard(item, rank: index + 1)
+                            .padding(.horizontal, 20)
+                    }
+                case .artists:
+                    ForEach(Array(viewModel.artistDisplayItems.enumerated()), id: \.element.id) { index, item in
+                        createSimplifiedArtistCard(item, rank: index + 1)
+                            .padding(.horizontal, 20)
+                    }
+                }
+            }
+            .padding(.vertical, 20)
+        }
+        .refreshable {
+            await loadListeningHistory()
+        }
+    }
+    
+    // MARK: - Simplified Card Creators
+    @ViewBuilder
+    private func createSimplifiedSongCard(_ item: SongDisplayItem, rank: Int) -> some View {
+        HStack(spacing: 16) {
+            // Rank Badge
+            ZStack {
+                Circle()
+                    .fill(rankColor(for: rank).opacity(0.1))
+                    .frame(width: 40, height: 40)
+                
+                Text("\(rank)")
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .foregroundColor(rankColor(for: rank))
+            }
+            
+            // Album Art
+            Group {
+                if let url = URL(string: item.song.albumArtUrl), !item.song.albumArtUrl.isEmpty {
+                    CachedAsyncImage(urlString: item.song.albumArtUrl) { image in
+                        image
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                    } placeholder: {
+                        placeholderView(icon: "music.note", color: .black)
+                    }
+                } else {
+                    placeholderView(icon: "music.note", color: .black)
+                }
+            }
+            .frame(width: 56, height: 56)
+            .cornerRadius(12)
+            .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+            
+            // Content
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.song.title)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.primary)
+                    .lineLimit(1)
+                
+                Text(item.song.artist)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                
+                HStack(spacing: 8) {
+                    Text("\(item.playCount) plays")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.secondary)
+                    
+                    Text("•")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.secondary)
+                    
+                    Text(formatDate(item.lastPlayed))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.secondary)
+                    
+                    Spacer()
+                }
+            }
+            
+            Spacer()
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 16)
+                .fill(Color(.systemBackground))
+                .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
+        )
+    }
+    
+    @ViewBuilder
+    private func createSimplifiedAlbumCard(_ item: AlbumDisplayItem, rank: Int) -> some View {
+        HStack(spacing: 16) {
+            // Rank Badge
+            ZStack {
+                Circle()
+                    .fill(rankColor(for: rank).opacity(0.1))
+                    .frame(width: 40, height: 40)
+                
+                Text("\(rank)")
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .foregroundColor(rankColor(for: rank))
+            }
+            
+            // Album Art
+            Group {
+                if let url = URL(string: item.albumArtUrl), !item.albumArtUrl.isEmpty {
+                    CachedAsyncImage(urlString: item.albumArtUrl) { image in
+                        image
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                    } placeholder: {
+                        placeholderView(icon: "opticaldisc", color: .black)
+                    }
+                } else {
+                    placeholderView(icon: "opticaldisc", color: .black)
+                }
+            }
+            .frame(width: 56, height: 56)
+            .cornerRadius(12)
+            .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+            
+            // Content
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.albumName)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.primary)
+                    .lineLimit(1)
+                
+                Text(item.artistName)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                
+                HStack(spacing: 8) {
+                    Text("\(item.playCount) plays")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.secondary)
+                    
+                    Text("•")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.secondary)
+                    
+                    Text(formatDate(item.lastPlayed))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.secondary)
+                    
+                    Spacer()
+                }
+            }
+            
+            Spacer()
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 16)
+                .fill(Color(.systemBackground))
+                .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
+        )
+    }
+    
+    @ViewBuilder
+    private func createSimplifiedArtistCard(_ item: ArtistDisplayItem, rank: Int) -> some View {
+        HStack(spacing: 16) {
+            // Rank Badge
+            ZStack {
+                Circle()
+                    .fill(rankColor(for: rank).opacity(0.1))
+                    .frame(width: 40, height: 40)
+                
+                Text("\(rank)")
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .foregroundColor(rankColor(for: rank))
+            }
+            
+            // Artist Avatar
+            Circle()
+                .fill(
+                    LinearGradient(
+                        gradient: Gradient(colors: [Color(.systemGray5), Color(.systemGray4)]),
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .frame(width: 56, height: 56)
+                .overlay(
+                    Image(systemName: "person.fill")
+                        .font(.system(size: 20, weight: .light))
+                        .foregroundColor(.secondary)
+                )
+                .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+            
+            // Content
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.artistName)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.primary)
+                    .lineLimit(1)
+                
+                Text("Top song: \(item.topSong)")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                
+                HStack(spacing: 8) {
+                    Text("\(item.playCount) plays")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.secondary)
+                    
+                    Text("•")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.secondary)
+                    
+                    Text(formatDate(item.lastPlayed))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.secondary)
+                    
+                    Spacer()
+                }
+            }
+            
+            Spacer()
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 16)
+                .fill(Color(.systemBackground))
+                .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
+        )
+    }
+    
+    // MARK: - Helper Views
+    private func placeholderView(icon: String, color: Color) -> some View {
+        RoundedRectangle(cornerRadius: 12)
+            .fill(
+                LinearGradient(
+                    gradient: Gradient(colors: [color.opacity(0.1), color.opacity(0.05)]),
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+            .overlay(
+                Image(systemName: icon)
+                    .font(.system(size: 18, weight: .light))
+                    .foregroundColor(color)
+            )
+    }
+    
+    // MARK: - Helper Methods
     private func getContentTypeIcon(_ type: ContentType) -> String {
         switch type {
         case .songs:
@@ -289,345 +664,67 @@ struct ModernListeningHistoryView: View {
         }
     }
     
-    @ViewBuilder
-    private func createModernSongCard(_ item: SongDisplayItem) -> some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 16) {
-                // Modern Album Art
-                Group {
-                    if let url = URL(string: item.song.albumArtUrl), !item.song.albumArtUrl.isEmpty {
-                        CachedAsyncImage(urlString: item.song.albumArtUrl) { image in
-                            image
-                                .resizable()
-                                .aspectRatio(contentMode: .fill)
-                        } placeholder: {
-                            RoundedRectangle(cornerRadius: 12)
-                                .fill(
-                                    LinearGradient(
-                                        gradient: Gradient(colors: [Color(.systemGray5), Color(.systemGray4)]),
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
-                                .overlay(
-                                    Image(systemName: "music.note")
-                                        .font(.system(size: 20, weight: .light))
-                                        .foregroundColor(.secondary)
-                                )
-                        }
-                    } else {
-                        // Placeholder when there's no URL
-                        RoundedRectangle(cornerRadius: 12)
-                            .fill(
-                                LinearGradient(
-                                    gradient: Gradient(colors: [Color(.systemGray5), Color(.systemGray4)]),
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                            .overlay(
-                                Image(systemName: "music.note")
-                                    .font(.system(size: 20, weight: .light))
-                                    .foregroundColor(.secondary)
-                            )
-                    }
-                }
-                .frame(width: 64, height: 64)
-                .cornerRadius(12)
-                .shadow(color: .black.opacity(0.1), radius: 5, x: 0, y: 2)
-                
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(item.song.title)
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundColor(.primary)
-                        .lineLimit(1)
-                    
-                    Text(item.song.artist)
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
-                    
-                    HStack(spacing: 12) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "clock")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundColor(.secondary)
-                            Text(formatDate(item.lastPlayed))
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(.secondary)
-                        }
-                        
-                        if !item.sources.isEmpty {
-                            HStack(spacing: 4) {
-                                Image(systemName: "music.note")
-                                    .font(.system(size: 10, weight: .medium))
-                                    .foregroundColor(.secondary)
-                                Text(getSourcesDisplayText(item.sources))
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-                        
-                        Spacer()
-                        
-                        // Modern play count badge
-                        HStack(spacing: 4) {
-                            Text("\(item.playCount)")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundColor(.white)
-                            Image(systemName: "play.fill")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundColor(.white)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(
-                            Capsule()
-                                .fill(
-                                    LinearGradient(
-                                        gradient: Gradient(colors: [Color.black, Color(.systemGray)]),
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
-                        )
-                    }
-                }
-                
-                Spacer()
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 16)
+    private func rankColor(for rank: Int) -> Color {
+        switch rank {
+        case 1: return .black
+        case 2: return .gray
+        case 3: return .gray
+        default: return .black
         }
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color.white)
-                .shadow(color: Color.black.opacity(0.04), radius: 8, x: 0, y: 2)
-        )
     }
     
-    @ViewBuilder
-    private func createModernAlbumCard(_ item: AlbumDisplayItem) -> some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 16) {
-                // Modern Album Art
-                Group {
-                    if let url = URL(string: item.albumArtUrl), !item.albumArtUrl.isEmpty {
-                        CachedAsyncImage(urlString: item.albumArtUrl) { image in
-                            image
-                                .resizable()
-                                .aspectRatio(contentMode: .fill)
-                        } placeholder: {
-                            RoundedRectangle(cornerRadius: 12)
-                                .fill(
-                                    LinearGradient(
-                                        gradient: Gradient(colors: [Color(.systemGray5), Color(.systemGray4)]),
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
-                                .overlay(
-                                    Image(systemName: "opticaldisc")
-                                        .font(.system(size: 20, weight: .light))
-                                        .foregroundColor(.secondary)
-                                )
-                        }
-                    } else {
-                        // Placeholder when there's no URL
-                        RoundedRectangle(cornerRadius: 12)
-                            .fill(
-                                LinearGradient(
-                                    gradient: Gradient(colors: [Color(.systemGray5), Color(.systemGray4)]),
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                            .overlay(
-                                Image(systemName: "opticaldisc")
-                                    .font(.system(size: 20, weight: .light))
-                                    .foregroundColor(.secondary)
-                            )
-                    }
-                }
-                .frame(width: 64, height: 64)
-                .cornerRadius(12)
-                .shadow(color: .black.opacity(0.1), radius: 5, x: 0, y: 2)
-                
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(item.albumName)
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundColor(.primary)
-                        .lineLimit(1)
-                    
-                    Text(item.artistName)
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
-                    
-                    HStack(spacing: 12) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "clock")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundColor(.secondary)
-                            Text(formatDate(item.lastPlayed))
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(.secondary)
-                        }
-                        
-                        if !item.sources.isEmpty {
-                            HStack(spacing: 4) {
-                                Image(systemName: "music.note")
-                                    .font(.system(size: 10, weight: .medium))
-                                    .foregroundColor(.secondary)
-                                Text(getSourcesDisplayText(item.sources))
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-                        
-                        Spacer()
-                        
-                        // Modern play count badge
-                        HStack(spacing: 4) {
-                            Text("\(item.playCount)")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundColor(.white)
-                            Image(systemName: "opticaldisc")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundColor(.white)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(
-                            Capsule()
-                                .fill(
-                                    LinearGradient(
-                                        gradient: Gradient(colors: [Color.black, Color(.systemGray)]),
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
-                        )
-                    }
-                }
-                
-                Spacer()
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 16)
-        }
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color.white)
-                .shadow(color: Color.black.opacity(0.04), radius: 8, x: 0, y: 2)
-        )
+    private func getEnhancedStatsText() -> String {
+        let filteredCount = getDisplayItemsCount()
+        let timePeriodText = viewModel.selectedTimePeriod.rawValue.lowercased()
+        let contentTypeText = viewModel.selectedContentType.rawValue.lowercased()
+        
+        return "\(filteredCount) \(contentTypeText) • \(timePeriodText)"
     }
     
-    @ViewBuilder
-    private func createModernArtistCard(_ item: ArtistDisplayItem) -> some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 16) {
-                // Modern Artist Avatar
-                Circle()
-                    .fill(
-                        LinearGradient(
-                            gradient: Gradient(colors: [Color(.systemGray5), Color(.systemGray4)]),
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .frame(width: 60, height: 60)
-                    .overlay(
-                        Image(systemName: "person.fill")
-                            .font(.system(size: 24, weight: .light))
-                            .foregroundColor(.secondary)
-                    )
-                
-                // Content
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(item.artistName)
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundColor(.primary)
-                        .lineLimit(1)
-                    
-                    Text("Top song: \(item.topSong)")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
-                    
-                    HStack(spacing: 12) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "clock")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundColor(.secondary)
-                            Text(formatDate(item.lastPlayed))
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(.secondary)
-                        }
-                        
-                        if !item.sources.isEmpty {
-                            HStack(spacing: 4) {
-                                Image(systemName: "music.note")
-                                    .font(.system(size: 10, weight: .medium))
-                                    .foregroundColor(.secondary)
-                                Text(getSourcesDisplayText(item.sources))
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-                        
-                        Spacer()
-                        
-                        // Modern play count badge
-                        HStack(spacing: 4) {
-                            Text("\(item.playCount)")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundColor(.white)
-                            Image(systemName: "person.fill")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundColor(.white)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(
-                            Capsule()
-                                .fill(
-                                    LinearGradient(
-                                        gradient: Gradient(colors: [Color.black, Color(.systemGray)]),
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
-                        )
-                    }
-                }
-                
-                Spacer()
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 16)
+    private func getDisplayItemsCount() -> Int {
+        switch viewModel.selectedContentType {
+        case .songs:
+            return viewModel.songDisplayItems.count
+        case .albums:
+            return viewModel.albumDisplayItems.count
+        case .artists:
+            return viewModel.artistDisplayItems.count
         }
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color.white)
-                .shadow(color: Color.black.opacity(0.04), radius: 8, x: 0, y: 2)
-        )
+    }
+    
+    private func getTotalPlays() -> Int {
+        switch viewModel.selectedContentType {
+        case .songs:
+            return viewModel.songDisplayItems.reduce(0) { $0 + $1.playCount }
+        case .albums:
+            return viewModel.albumDisplayItems.reduce(0) { $0 + $1.playCount }
+        case .artists:
+            return viewModel.artistDisplayItems.reduce(0) { $0 + $1.playCount }
+        }
+    }
+    
+    private func getEmptyStateIcon() -> String {
+        switch viewModel.selectedContentType {
+        case .songs:
+            return "music.note.list"
+        case .albums:
+            return "opticaldisc"
+        case .artists:
+            return "person.2"
+        }
     }
     
     private func loadListeningHistory() async {
         loadingStateManager.startHistoryLoading()
         
         do {
-            
             // Only sync if we don't have much data already
             if viewModel.listeningHistory.count < 50 {
                 await musicServiceManager.quickSync()
-            } else {
             }
             
             // Always fetch to ensure we have the latest data
             await viewModel.fetchListeningHistory()
-            
             
             loadingStateManager.stopHistoryLoading()
         } catch {
@@ -673,244 +770,152 @@ struct ModernListeningHistoryView: View {
         let sourceEmojis = sources.compactMap { getSourceDisplayName($0) }
         return sourceEmojis.joined(separator: " ")
     }
+}
+
+// MARK: - Filter Sheet View
+struct FilterSheetView: View {
+    @Binding var selectedTimePeriod: TimePeriod
+    @Binding var selectedContentType: ContentType
+    @Environment(\.dismiss) private var dismiss
     
-    private func getStatsText() -> String {
-        let filteredCount = getDisplayItemsCount()
-        let timePeriodText = viewModel.selectedTimePeriod.rawValue.lowercased()
-        let contentTypeText = viewModel.selectedContentType.rawValue.lowercased()
-        
-        return "\(filteredCount) \(contentTypeText) • \(timePeriodText)"
-    }
-    
-    private func getDisplayItemsCount() -> Int {
-        switch viewModel.selectedContentType {
-        case .songs:
-            return viewModel.songDisplayItems.count
-        case .albums:
-            return viewModel.albumDisplayItems.count
-        case .artists:
-            return viewModel.artistDisplayItems.count
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 24) {
+                TimePeriodSection(selectedTimePeriod: $selectedTimePeriod)
+                ContentTypeSection(selectedContentType: $selectedContentType)
+                Spacer()
+            }
+            .padding(24)
+            .navigationTitle("Filter Options")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.black)
+                }
+            }
         }
     }
-    
-    private func getEmptyStateIcon() -> String {
-        switch viewModel.selectedContentType {
+}
+
+private struct TimePeriodSection: View {
+    @Binding var selectedTimePeriod: TimePeriod
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Time Period")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundColor(.primary)
+            LazyVGrid(columns: [GridItem(.flexible())], spacing: 12) {
+                ForEach(TimePeriod.allCases, id: \.self) { period in
+                    TimePeriodButton(period: period, selectedTimePeriod: $selectedTimePeriod)
+                }
+            }
+        }
+    }
+}
+
+private struct TimePeriodButton: View {
+    let period: TimePeriod
+    @Binding var selectedTimePeriod: TimePeriod
+    var body: some View {
+        Button(action: { selectedTimePeriod = period }) {
+            HStack {
+                Text(period.rawValue)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(selectedTimePeriod == period ? .white : .primary)
+                Spacer()
+                if selectedTimePeriod == period {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(.white)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(
+                        selectedTimePeriod == period ?
+                            AnyShapeStyle(LinearGradient(
+                                gradient: Gradient(colors: [.black, .gray]),
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )) :
+                            AnyShapeStyle(Color(.systemGray6))
+                    )
+            )
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+}
+
+private struct ContentTypeSection: View {
+    @Binding var selectedContentType: ContentType
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Content Type")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundColor(.primary)
+            LazyVGrid(columns: [GridItem(.flexible())], spacing: 12) {
+                ForEach(ContentType.allCases, id: \.self) { type in
+                    ContentTypeButton(type: type, selectedContentType: $selectedContentType)
+                }
+            }
+        }
+    }
+}
+
+private struct ContentTypeButton: View {
+    let type: ContentType
+    @Binding var selectedContentType: ContentType
+    var body: some View {
+        Button(action: { selectedContentType = type }) {
+            HStack {
+                Image(systemName: getContentTypeIcon(type))
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(selectedContentType == type ? .white : .primary)
+                Text(type.rawValue)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(selectedContentType == type ? .white : .primary)
+                Spacer()
+                if selectedContentType == type {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(.white)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(
+                        selectedContentType == type ?
+                            AnyShapeStyle(LinearGradient(
+                                gradient: Gradient(colors: [.black, .gray]),
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )) :
+                            AnyShapeStyle(Color(.systemGray6))
+                    )
+            )
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+    private func getContentTypeIcon(_ type: ContentType) -> String {
+        switch type {
         case .songs:
-            return "music.note.list"
+            return "music.note"
         case .albums:
             return "opticaldisc"
         case .artists:
-            return "person.2"
+            return "person.circle"
         }
     }
-    
-    @ViewBuilder
-    private func createSongRowView(_ item: SongDisplayItem) -> some View {
-        HStack {
-            // Album art or placeholder
-            Group {
-                if let url = URL(string: item.song.albumArtUrl), !item.song.albumArtUrl.isEmpty {
-                    CachedAsyncImage(urlString: item.song.albumArtUrl) { image in
-                        image
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                    } placeholder: {
-                        Color(.systemGray5)
-                            .overlay(
-                                ProgressView()
-                                    .scaleEffect(0.8)
-                            )
-                    }
-                } else {
-                    Color(.systemGray5)
-                        .overlay(
-                            Image(systemName: "music.note")
-                                .foregroundColor(.gray)
-                        )
-                }
-            }
-            .frame(width: 50, height: 50)
-            .cornerRadius(8)
-            
-            VStack(alignment: .leading, spacing: 6) {
-                Text(item.song.title)
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundColor(.primary)
-                    .lineLimit(1)
-                Text(item.song.artist)
-                    .font(.system(size: 14, weight: .regular))
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-                HStack {
-                    Text("Last played \(formatDate(item.lastPlayed))")
-                        .font(.system(size: 12, weight: .regular))
-                        .foregroundColor(.secondary)
-                    Spacer()
-                    // Play count badge - elegant black and white
-                    HStack(spacing: 4) {
-                        Image(systemName: "play.circle")
-                            .foregroundColor(.primary)
-                            .font(.system(size: 12, weight: .medium))
-                        Text("\(item.playCount)")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(.primary)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(Color(.systemGray6))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12)
-                            .stroke(Color(.systemGray4), lineWidth: 0.5)
-                    )
-                    .cornerRadius(12)
-                    
-                    if !item.sources.isEmpty {
-                        Text(getSourcesDisplayText(item.sources))
-                            .font(.system(size: 11, weight: .medium))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color(.systemGray5))
-                            .cornerRadius(6)
-                    }
-                }
-            }
-            
-            Spacer()
-        }
-    }
-    
-    @ViewBuilder
-    private func createAlbumRowView(_ item: AlbumDisplayItem) -> some View {
-        HStack {
-            // Album art or placeholder
-            Group {
-                if let url = URL(string: item.albumArtUrl), !item.albumArtUrl.isEmpty {
-                    CachedAsyncImage(urlString: item.albumArtUrl) { image in
-                        image
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                    } placeholder: {
-                        Color(.systemGray5)
-                            .overlay(
-                                ProgressView()
-                                    .scaleEffect(0.8)
-                            )
-                    }
-                } else {
-                    Color(.systemGray5)
-                        .overlay(
-                            Image(systemName: "opticaldisc")
-                                .foregroundColor(.gray)
-                        )
-                }
-            }
-            .frame(width: 50, height: 50)
-            .cornerRadius(8)
-            
-            VStack(alignment: .leading, spacing: 6) {
-                Text(item.albumName)
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundColor(.primary)
-                    .lineLimit(1)
-                Text(item.artistName)
-                    .font(.system(size: 14, weight: .regular))
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-                HStack {
-                    Text("Last played \(formatDate(item.lastPlayed))")
-                        .font(.system(size: 12, weight: .regular))
-                        .foregroundColor(.secondary)
-                    Spacer()
-                    // Play count badge - elegant black and white
-                    HStack(spacing: 4) {
-                        Image(systemName: "opticaldisc")
-                            .foregroundColor(.primary)
-                            .font(.system(size: 12, weight: .medium))
-                        Text("\(item.playCount)")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(.primary)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(Color(.systemGray6))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12)
-                            .stroke(Color(.systemGray4), lineWidth: 0.5)
-                    )
-                    .cornerRadius(12)
-                    
-                    if !item.sources.isEmpty {
-                        Text(getSourcesDisplayText(item.sources))
-                            .font(.system(size: 11, weight: .medium))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color(.systemGray5))
-                            .cornerRadius(6)
-                    }
-                }
-            }
-            
-            Spacer()
-        }
-    }
-    
-    @ViewBuilder
-    private func createArtistRowView(_ item: ArtistDisplayItem) -> some View {
-        HStack {
-            // Artist placeholder
-            Circle()
-                .fill(Color(.systemGray5))
-                .frame(width: 50, height: 50)
-                .overlay(
-                    Image(systemName: "person.fill")
-                        .foregroundColor(.gray)
-                        .font(.title2)
-                )
-            
-            VStack(alignment: .leading, spacing: 6) {
-                Text(item.artistName)
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundColor(.primary)
-                    .lineLimit(1)
-                Text("Top song: \(item.topSong)")
-                    .font(.system(size: 14, weight: .regular))
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-                HStack {
-                    Text("Last played \(formatDate(item.lastPlayed))")
-                        .font(.system(size: 12, weight: .regular))
-                        .foregroundColor(.secondary)
-                    Spacer()
-                    // Play count badge - elegant black and white
-                    HStack(spacing: 4) {
-                        Image(systemName: "person.circle")
-                            .foregroundColor(.primary)
-                            .font(.system(size: 12, weight: .medium))
-                        Text("\(item.playCount)")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(.primary)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(Color(.systemGray6))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12)
-                            .stroke(Color(.systemGray4), lineWidth: 0.5)
-                    )
-                    .cornerRadius(12)
-                    
-                    if !item.sources.isEmpty {
-                        Text(getSourcesDisplayText(item.sources))
-                            .font(.system(size: 11, weight: .medium))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color(.systemGray5))
-                            .cornerRadius(6)
-                    }
-                }
-            }
-            
-            Spacer()
-        }
-    }
+}
+
+#Preview {
+    ModernListeningHistoryView(viewModel: ProfileViewModel.shared)
 } 

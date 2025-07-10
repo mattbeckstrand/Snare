@@ -1033,7 +1033,7 @@ struct UserProfileSheetManager: View {
         case .following:
             FollowListView(profiles: viewModel.following, listType: .following)
         case .listeningHistory:
-            FriendListeningHistoryView(viewModel: viewModel)
+            ModernListeningHistoryView(viewModel: ProfileViewModel.shared)
         case .favoriteSongs, .favoriteAlbums, .favoriteArtists:
             // Favorites are view-only for friends' profiles
             EmptyView()
