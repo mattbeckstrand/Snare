@@ -31,4 +31,27 @@ class ReportService: ObservableObject {
 
         _ = try await client.functions.invoke("create-report", options: FunctionInvokeOptions(body: reportDetails))
     }
+    
+    /// Submits a report for a specific comment.
+    func submitCommentReport(commentId: UUID, reason: String, comments: String) async throws {
+        print("[DEBUG] ReportService: Submitting report for commentId: \(commentId.uuidString)")
+        isSubmitting = true
+        defer { isSubmitting = false }
+
+        struct CommentReportPayload: Encodable {
+            let comment_id: String
+            let reason: String
+            let comments: String
+        }
+
+        let reportDetails = CommentReportPayload(
+            comment_id: commentId.uuidString,
+            reason: reason,
+            comments: comments
+        )
+        print("[DEBUG] ReportService: Payload: \(reportDetails)")
+
+        _ = try await client.functions.invoke("create-comment-report", options: FunctionInvokeOptions(body: reportDetails))
+        print("[DEBUG] ReportService: Invocation successful for commentId: \(commentId.uuidString)")
+    }
 } 

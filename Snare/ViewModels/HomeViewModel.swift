@@ -27,6 +27,9 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     private var lastFetchTime: Date?
     private var cacheValidDuration: TimeInterval = 60 // 1 minute cache
     
+    // Add a flag to ensure data is loaded only once
+    private var hasLoadedInitialData = false
+
     // Computed properties from managers
     var isLoading: Bool { loadingStateManager.isLoading }
     var error: String? { loadingStateManager.error }
@@ -38,13 +41,15 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     init() {
         self.currentUserID = authService.session?.user.id
         
-        // Cancel any existing task and start new one
-        loadDataTask?.cancel()
-        loadDataTask = Task {
-            await loadAllData()
-        }
+        // Defer loading to a specific function call
     }
     
+    func loadInitialData() async {
+        guard !hasLoadedInitialData else { return }
+        hasLoadedInitialData = true
+        await loadAllData()
+    }
+
     func loadAllData() async {
         // Use cached data when available unless a manual refresh invalidates it
         if let lastFetch = lastFetchTime,
@@ -163,31 +168,39 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         appleMusicAuthStatus = await AppleMusicService.shared.authService.getCurrentAuthStatus()
     }
     
-    func refreshAll() async {
-        // Clear cache to force fresh data
-        lastFetchTime = nil
-        
-        // Sync platforms first
-        await musicServiceManager.syncAllPlatforms()
-        
-        // Then refresh content
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await self.fetchFollowingActivity() }
-            group.addTask { await self.fetchRecentlyPlayed() }
-        }
-    }
-    
-    func refresh() async {
-        // Cancel any existing refresh task
-        refreshTask?.cancel()
-        
-        refreshTask = Task {
-            // Clear cache to force fresh data on refresh
-            lastFetchTime = nil
-            await loadAllData()
+    func refresh(force: Bool = false) async {
+        // Prevent multiple refreshes from running simultaneously
+        guard refreshTask == nil else {
+            // A refresh is already in progress, let it complete
+            return await refreshTask?.value ?? ()
         }
         
-        await refreshTask?.value
+        let task = Task {
+            // If forced, clear the cache. Otherwise, respect the cache duration.
+            if !force {
+                if let lastFetch = lastFetchTime, Date().timeIntervalSince(lastFetch) < cacheValidDuration {
+                    return // It's too soon to refresh
+                }
+            }
+            lastFetchTime = nil // Invalidate cache for this refresh
+
+            // Sync platforms first if needed
+            if musicServiceManager.hasAnyConnection && musicServiceManager.needsSync {
+                await musicServiceManager.syncAllPlatforms()
+            }
+            
+            // Then refresh content
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { await self.fetchFollowingActivity() }
+                group.addTask { await self.fetchRecentlyPlayed() }
+            }
+            
+            // Mark the refresh as complete
+            refreshTask = nil
+        }
+        
+        self.refreshTask = task
+        await task.value
     }
     
     /// Loads the next page of following activity when the user scrolls near the end of the current list.

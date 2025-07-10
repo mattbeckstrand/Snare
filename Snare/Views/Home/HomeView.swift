@@ -43,19 +43,17 @@ struct HomeView: View {
                     // Always trigger a lightweight background sync first, so
                     // the feed reflects plays from the last few minutes.
                     await SyncManager.shared.quickSync()
-                    await viewModel.refresh()
+                    await viewModel.refresh(force: true)
                 }
             }
             .navigationBarHidden(true)
             .onAppear {
                 Task {
-                    await viewModel.refresh()
-                    // Load following list for the new carousel
+                    // This will now only run once
+                    await viewModel.loadInitialData()
+                    
+                    // These can still run every time the view appears
                     await followingMusicVM.loadFollowing()
-                    // Kick off a quick background sync when the Home tab becomes
-                    // visible. We guard with `needsSync` so this runs at most
-                    // once every 5 minutes, preventing excessive network/API
-                    // usage as the user switches tabs.
                     if SyncManager.shared.needsSync {
                         await SyncManager.shared.quickSync()
                     }
@@ -186,7 +184,7 @@ struct HomeView: View {
                     onSuccess: {
                         // Refresh the home view after review is added
                         Task {
-                            await viewModel.refresh()
+                            await viewModel.refresh(force: true)
                         }
                     }
                 )
@@ -309,7 +307,6 @@ struct HomeView: View {
                 },
                 onCardTapped: {
                     if case .review(let review, _) = activity {
-                    print("Tapped review: \(review.id), type: \(review.itemType), title: \(review.title ?? "nil")")
                 }
                 selectedReviewItem = activity
                 },
