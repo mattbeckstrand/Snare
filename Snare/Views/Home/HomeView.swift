@@ -96,15 +96,6 @@ struct HomeView: View {
                             if let profile = profile {
                                 selectedReviewItem = .review(review, profile)
                             }
-                        },
-                        onAlbumArtTapped: { favorite in
-                            if favorite.itemType == "song", let song = favorite.toSong() {
-                                // Dismiss the sheet and then navigate
-                                showSongReviews = false
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                                    self.selectedSongForDetail = song
-                                }
-                            }
                         }
                     )
                     .navigationBarHidden(true)
@@ -119,52 +110,47 @@ struct HomeView: View {
         }
         // Full review detail view in Reels style
         .fullScreenCover(item: $selectedReviewItem) { item in
-            Group {
-                if case .review(let review, _) = item {
-                    let startingItem: SimpleReviewFeed.StartingItem? = {
-                        switch review.itemType {
-                        case "song":
-                            if let song = review.toSong() { return .song(song) }
-                        case "album":
-                            if let album = review.toAlbum() { return .album(album) }
-                        case "artist":
-                            if let artistName = review.title { return .artist(artistName) }
-                        default: break
-                        }
-                        return nil
-                    }()
-                    SimpleReviewFeed(
-                        filter: .all,
-                        title: "Reviews",
-                        onReviewTapped: { review, profile in
-                            // Navigate to the review detail view
-                            if let profile = profile {
-                                print("Setting selectedReviewItem (from fullScreenCover): review id: \(review.id), profile id: \(profile.id)")
-                                selectedReviewItem = .review(review, profile)
-                            } else {
-                                print("Tapped review (from fullScreenCover) but profile was nil. Review id: \(review.id)")
+            NavigationView {
+                Group {
+                    if case .review(let review, _) = item {
+                        let startingItem: SimpleReviewFeed.StartingItem? = {
+                            switch review.itemType {
+                            case "song":
+                                if let song = review.toSong() { return .song(song) }
+                            case "album":
+                                if let album = review.toAlbum() { return .album(album) }
+                            case "artist":
+                                if let artistName = review.title { return .artist(artistName) }
+                            default: break
                             }
-                        },
-                        onUserTapped: { profile in selectedProfileId = profile.id },
-                        onAlbumArtTapped: { favorite in
-                            if favorite.itemType == "song", let song = favorite.toSong() {
-                                // Dismiss the sheet and then navigate
-                                selectedReviewItem = nil
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                                    self.selectedSongForDetail = song
+                            return nil
+                        }()
+                        SimpleReviewFeed(
+                            filter: .all,
+                            title: "Reviews",
+                            onReviewTapped: { review, profile in
+                                // Navigate to the review detail view
+                                if let profile = profile {
+                                    print("Setting selectedReviewItem (from fullScreenCover): review id: \(review.id), profile id: \(profile.id)")
+                                    selectedReviewItem = .review(review, profile)
+                                } else {
+                                    print("Tapped review (from fullScreenCover) but profile was nil. Review id: \(review.id)")
                                 }
-                            }
-                        },
-                        startingItem: startingItem // <-- This must match the tapped review!
-                    )
-                    .environmentObject(authViewModel)
-                    .onAppear {
-                        print("Presenting fullScreenCover for selectedReviewItem: \(item)")
+                            },
+                            onUserTapped: { profile in selectedProfileId = profile.id },
+                            startingItem: startingItem // <-- This must match the tapped review!
+                        )
+                        .environmentObject(authViewModel)
+                        .onAppear {
+                            print("Presenting fullScreenCover for selectedReviewItem: \(item)")
+                        }
+                    } else {
+                        EmptyView()
                     }
-                } else {
-                    EmptyView()
                 }
+                .navigationBarHidden(true)
             }
+            .navigationViewStyle(StackNavigationViewStyle())
         }
         .background(
             ZStack {
