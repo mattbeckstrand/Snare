@@ -8,7 +8,7 @@ struct IGCommentRowView: View {
     
     @State private var showActionDialog = false
     @State private var isPressed = false
-    @State private var showReportSheet = false // NEW
+    @State private var showReportSheet = false
     @State private var isLiked = false
     @State private var likeCount = 0
     @State private var isLoadingLike = false
@@ -71,6 +71,9 @@ struct IGCommentRowView: View {
                 Text("Do you want to report this comment as inappropriate or abusive?")
             }
         }
+        .sheet(isPresented: $showReportSheet) {
+            ReportCommentSheet(comment: comment, onDismiss: { showReportSheet = false })
+        }
     }
     
     private var isCurrentUserComment: Bool {
@@ -96,8 +99,8 @@ struct IGCommentRowView: View {
     }
     
     private func reportComment() {
-        // TODO: Implement actual report logic (e.g., call a service, show a toast)
-        print("Reported comment: \(comment.id)")
+        print("[DEBUG] Report button tapped for comment: \(comment.id)")
+        showReportSheet = true
     }
     
     private func timeAgoString(from date: Date) -> String {
@@ -111,7 +114,7 @@ struct IGCommentRowView: View {
             do {
                 async let liked = ReviewCommentService.shared.hasLikedComment(comment.id)
                 async let count = ReviewCommentService.shared.getLikeCount(for: comment.id)
-                let (isLikedResult, likeCountResult) = await (try? liked, try? count)
+                let (isLikedResult, likeCountResult) = await (try liked, try count)
                 await MainActor.run {
                     self.isLiked = isLikedResult ?? false
                     self.likeCount = likeCountResult ?? 0
@@ -123,8 +126,9 @@ struct IGCommentRowView: View {
     }
     
     private func toggleLike() {
-        guard !isCurrentUserComment else { return }
+        guard !isCurrentUserComment, !isLoadingLike else { return }
         isLoadingLike = true
+        
         Task {
             do {
                 if isLiked {
@@ -132,15 +136,18 @@ struct IGCommentRowView: View {
                 } else {
                     try await ReviewCommentService.shared.likeComment(comment.id)
                 }
-                // Reload like state
+                
                 await MainActor.run {
                     isLiked.toggle()
                     likeCount += isLiked ? 1 : -1
+                    isLoadingLike = false
                 }
             } catch {
+                await MainActor.run {
+                    isLoadingLike = false
+                }
                 print("Error toggling like: \(error)")
             }
-            isLoadingLike = false
         }
     }
 }
