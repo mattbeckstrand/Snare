@@ -74,6 +74,12 @@ final class ListeningHistoryService: ObservableObject {
             syncLock.unlock()
         }
         
+        let enableHistory = UserDefaults.standard.bool(forKey: "enableListeningHistory")
+        let includePrivate = UserDefaults.standard.bool(forKey: "includePrivateListening")
+        if !enableHistory && !includePrivate {
+            return
+        }
+        
         var totalNewPlays = 0
         
 
@@ -129,13 +135,20 @@ final class ListeningHistoryService: ObservableObject {
         }
         isSyncInProgress = true
         syncLock.unlock()
-        print("syncing right now!!! \n")
+        
         defer {
             syncLock.lock()
             isSyncInProgress = false
             syncLock.unlock()
         }
-        print("apple music sync")
+        
+        let enableHistory = UserDefaults.standard.bool(forKey: "enableListeningHistory")
+        let includePrivate = UserDefaults.standard.bool(forKey: "includePrivateListening")
+        if !enableHistory && !includePrivate {
+            return 0
+        }
+        
+        print("syncing right now!!! \n")
         let result = await performAppleMusicSync()
         print("back! \n")
         // Post notification if any new plays were synced
@@ -164,6 +177,12 @@ final class ListeningHistoryService: ObservableObject {
             syncLock.lock()
             isSyncInProgress = false
             syncLock.unlock()
+        }
+        
+        let enableHistory = UserDefaults.standard.bool(forKey: "enableListeningHistory")
+        let includePrivate = UserDefaults.standard.bool(forKey: "includePrivateListening")
+        if !enableHistory && !includePrivate {
+            return 0
         }
         
         let result = await performSpotifySync()
