@@ -59,6 +59,8 @@ public struct Profile: Identifiable, Codable, Equatable {
     public var name: String?
     public var provider: String?
     public var password: String?
+    public var onboarding_completed: Bool?
+    public var is_active: Bool?
 
     public static func == (lhs: Profile, rhs: Profile) -> Bool {
         lhs.id == rhs.id &&
@@ -82,6 +84,8 @@ public struct Profile: Identifiable, Codable, Equatable {
         case name
         case provider
         case password
+        case onboarding_completed
+        case is_active
     }
 
     public var displayName: String? { display_name ?? name }
@@ -91,7 +95,7 @@ public struct Profile: Identifiable, Codable, Equatable {
     public var favoriteAlbum: String? { nil }
     public var favoriteSong: String? { nil }
 
-    public init(id: String, username: String?, display_name: String?, avatar_url: String?, bio: String?, created_at: String?, theme_preference: String?, notification_settings: NotificationSettings?, privacy_settings: PrivacySettings?, website_links: [String]?, name: String?, provider: String?, password: String?) {
+    public init(id: String, username: String?, display_name: String?, avatar_url: String?, bio: String?, created_at: String?, theme_preference: String?, notification_settings: NotificationSettings?, privacy_settings: PrivacySettings?, website_links: [String]?, name: String?, provider: String?, password: String?, onboarding_completed: Bool? = false, is_active: Bool? = true) {
         self.id = id
         self.username = username
         self.display_name = display_name
@@ -105,5 +109,7 @@ public struct Profile: Identifiable, Codable, Equatable {
         self.name = name
         self.provider = provider
         self.password = password
+        self.onboarding_completed = onboarding_completed
+        self.is_active = is_active
     }
 } 

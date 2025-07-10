@@ -181,7 +181,7 @@ class ProfileViewModel: ObservableObject {
                 password: currentUser.password
             )
             try await profileService.updateProfile(updatedProfile)
-            try await fetchUserProfile()
+            await fetchUserProfile()
         } catch {
             self.error = error
         }
@@ -672,7 +672,7 @@ class ProfileViewModel: ObservableObject {
             )
             
             try await profileService.updateProfile(updatedProfile)
-            try await fetchUserProfile()
+            await fetchUserProfile()
             await authViewModel.refreshUser()
         } catch {
             self.error = error
@@ -773,50 +773,11 @@ class ProfileViewModel: ObservableObject {
         }
     }
     
-    // Create a new profile if one does not exist
-    func createProfile(name: String, bio: String, image: UIImage?) async {
-        isLoading = true
-        defer { isLoading = false }
-        
-        guard let _ = try? await ProfileService.shared.getCurrentUserId() else {
-            self.error = NSError(domain: "Profile", code: 401, userInfo: [NSLocalizedDescriptionKey: "User not authenticated"])
-            return
-        }
-        
-        do {
-            var avatarUrl: String? = nil
-            if let image = image {
-                avatarUrl = try await profileService.uploadProfileImage(image)
-            }
-            
-            let newProfile = Profile(
-                id: Foundation.UUID().uuidString,
-                username: name,
-                display_name: name,
-                avatar_url: avatarUrl,
-                bio: bio,
-                created_at: ISO8601DateFormatter().string(from: Date()),
-                theme_preference: nil,
-                notification_settings: nil,
-                privacy_settings: nil,
-                website_links: nil,
-                name: name,
-                provider: nil,
-                password: nil
-            )
-            
-            try await profileService.createProfile(newProfile)
-            try await fetchUserProfile()
-        } catch {
-            self.error = error
-        }
-    }
-    
     func updateProfile(_ profile: Profile) {
         Task {
             do {
                 try await profileService.updateProfile(profile)
-                try await fetchUserProfile()
+                await fetchUserProfile()
             } catch {
                 self.error = error
             }
