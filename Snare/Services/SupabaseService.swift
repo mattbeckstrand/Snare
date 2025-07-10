@@ -925,6 +925,177 @@ class SupabaseService: ObservableObject {
         return nil
     }
     
+    // MARK: - Popular Songs (Weekly)
+    
+    /// Fetch songs with the most plays this week
+    func fetchMostListenedSongsThisWeek(limit: Int = 10) async throws -> [SongCount] {
+        
+        // Calendar week start in UTC to avoid timezone skew
+        var utcCalendar = Calendar(identifier: .gregorian)
+        utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let startOfWeekUTC = utcCalendar.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
+        
+        let response: [ListeningHistory] = try await client.database
+            .from("listening_history")
+            .select()
+            .gte("timestamp", value: startOfWeekUTC)
+            .execute()
+            .value
+        
+        // Aggregate play counts by song_id (String)
+        var songPlayCounts: [String: Int] = [:]
+        for entry in response {
+            let songId = entry.songId.uuidString
+            songPlayCounts[songId, default: 0] += 1
+        }
+        
+        // Get top song IDs sorted by play count desc
+        let topSongIds = songPlayCounts.sorted { $0.value > $1.value }
+            .prefix(limit)
+            .map { $0.key }
+        
+        guard !topSongIds.isEmpty else {
+            return []
+        }
+        
+        // Fetch song records for those IDs
+        let songs: [Song] = try await client.database
+            .from("songs")
+            .select()
+            .in("id", values: topSongIds)
+            .execute()
+            .value
+        
+        // Build lookup and sort songs to preserve order by play count
+        var playCountLookup: [String: Int] = [:]
+        for (id, count) in songPlayCounts {
+            playCountLookup[id] = count
+        }
+        let sortedSongs = songs.sorted { first, second in
+            let firstCount = playCountLookup[first.id.uuidString] ?? 0
+            let secondCount = playCountLookup[second.id.uuidString] ?? 0
+            return firstCount > secondCount
+        }
+        
+        let songCounts = sortedSongs.map { song in
+            SongCount(song: song, count: playCountLookup[song.id.uuidString] ?? 0)
+        }
+        return songCounts
+    }
+    
+    /// Fetch songs with the most reviews this week
+    func fetchMostReviewedSongsThisWeek(limit: Int = 10) async throws -> [SongCount] {
+        
+        // Calendar week start in UTC for reviews
+        var utcCalendarReview = Calendar(identifier: .gregorian)
+        utcCalendarReview.timeZone = TimeZone(secondsFromGMT: 0)!
+        let startOfWeekUTCReview = utcCalendarReview.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
+        
+        let response: [UserFavorite] = try await client.database
+            .from("reviews")
+            .select()
+            .eq("item_type", value: "song")
+            .gte("created_at", value: startOfWeekUTCReview)
+            .execute()
+            .value
+        
+        // Filter to only reviews (has rating or review text)
+        let reviewsOnly = response.filter { $0.rating != nil || ($0.review != nil && !$0.review!.isEmpty) }
+        
+        // Aggregate by song and count reviews
+        var songReviewCounts: [String: (songId: String, reviewCount: Int)] = [:]
+        
+        for review in reviewsOnly {
+            let songId = review.itemId
+            
+            if let existing = songReviewCounts[songId] {
+                songReviewCounts[songId] = (songId: existing.songId, reviewCount: existing.reviewCount + 1)
+            } else {
+                songReviewCounts[songId] = (songId: songId, reviewCount: 1)
+            }
+        }
+        
+        // Sort by review count and get song IDs
+        let topSongIds = songReviewCounts.values
+            .sorted { $0.reviewCount > $1.reviewCount }
+            .prefix(limit)
+            .map { $0.songId }
+        
+        // Fetch the actual songs
+        if topSongIds.isEmpty {
+            return []
+        }
+        
+        let songs: [Song] = try await client.database
+            .from("songs")
+            .select()
+            .in("id", values: topSongIds)
+            .execute()
+            .value
+        
+        // Preserve the review-count ordering
+        // Build a lookup of song ID -> review count (using the earlier aggregation)
+        var reviewCountLookup: [String: Int] = [:]
+        for (songId, tuple) in songReviewCounts {
+            reviewCountLookup[songId] = tuple.reviewCount
+        }
+
+        let sortedSongs = songs.sorted { first, second in
+            let firstCount = reviewCountLookup[first.id.uuidString] ?? 0
+            let secondCount = reviewCountLookup[second.id.uuidString] ?? 0
+            return firstCount > secondCount
+        }
+        
+        let songCounts = sortedSongs.map { song in
+            SongCount(song: song, count: reviewCountLookup[song.id.uuidString] ?? 0)
+        }
+        return songCounts
+    }
+    
+    /// Fetch the most liked review of this week
+    func fetchMostLikedReviewThisWeek() async throws -> MostLikedReview? {
+        
+        let startOfWeek = Calendar.current.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
+        
+        let response: [UserFavorite] = try await client.database
+            .from("reviews")
+            .select("*, user:profiles!user_id(*)")
+            .eq("item_type", value: "song")
+            .gte("created_at", value: startOfWeek)
+            .execute()
+            .value
+        
+        // Filter to only reviews with content
+        let reviewsWithContent = response.filter { 
+            ($0.rating != nil && $0.rating! > 0) || 
+            ($0.review != nil && !$0.review!.isEmpty) 
+        }
+        
+        // For now, just return the first review as a placeholder
+        // In the future, you might want to implement a like system
+        if let firstReview = reviewsWithContent.first {
+            // Fetch the song details
+            let songId = firstReview.itemId
+            let songs: [Song] = try await client.database
+                .from("songs")
+                .select()
+                .eq("id", value: songId)
+                .execute()
+                .value
+            
+            if let song = songs.first {
+                let mostLikedReview = MostLikedReview(
+                    review: firstReview,
+                    song: song,
+                    likeCount: 1 // Placeholder
+                )
+                return mostLikedReview
+            }
+        }
+        
+        return nil
+    }
+    
     /// Fetch friends who listened to specific songs within a time window
     /// - Parameters:
     ///   - songIds: Array of song UUIDs to check

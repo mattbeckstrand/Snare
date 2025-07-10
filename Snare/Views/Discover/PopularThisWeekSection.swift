@@ -2,6 +2,8 @@ import SwiftUI
 
 struct PopularThisWeekSection: View {
     @ObservedObject var viewModel: DiscoverViewModel = DiscoverViewModel.shared
+    @State private var selectedProfileId: String? = nil
+    @State private var selectedReviewItem: FeedItem? = nil
     
     var body: some View {
         VStack(alignment: .leading, spacing: 32) {
@@ -14,13 +16,46 @@ struct PopularThisWeekSection: View {
             // Review Spotlights
             mostLikedReviewSection
         }
+        .fullScreenCover(item: $selectedReviewItem) { item in
+            if case .review(let review, _) = item {
+                let startingItem: SimpleReviewFeed.StartingItem? = {
+                    switch review.itemType {
+                    case "song":
+                        if let song = review.toSong() { return .song(song) }
+                    case "album":
+                        if let album = review.toAlbum() { return .album(album) }
+                    case "artist":
+                        if let artistName = review.title { return .artist(artistName) }
+                    default: break
+                    }
+                    return nil
+                }()
+                SimpleReviewFeed(
+                    filter: .all,
+                    title: "Reviews",
+                    onReviewTapped: { _, _ in },
+                    onUserTapped: { profile in
+                        selectedReviewItem = nil
+                        selectedProfileId = profile.id
+                    },
+                    startingItem: startingItem
+                )
+            } else {
+                EmptyView()
+            }
+        }
+        .sheet(item: $selectedProfileId) { userId in
+            if let uuid = UUID(uuidString: userId) {
+                UserProfileView(userID: uuid)
+            }
+        }
     }
     
-    // MARK: - Most Listened Today
+    // MARK: - Most Listened This Week
     private var mostListenedSection: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text("Most Listened Today")
+                Text("Most Listened This Week")
                     .font(.system(size: 20, weight: .bold, design: .rounded))
                     .foregroundColor(.black)
                 
@@ -39,7 +74,7 @@ struct PopularThisWeekSection: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 20)
             } else if viewModel.mostListenedToday.isEmpty {
-                Text("No songs played today yet")
+                Text("No songs played this week yet")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundColor(.gray)
                     .padding(.horizontal, 20)
@@ -49,11 +84,11 @@ struct PopularThisWeekSection: View {
         }
     }
     
-    // MARK: - Most Reviews Today
+    // MARK: - Most Reviews This Week
     private var mostReviewedSection: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text("Most Reviews Today")
+                Text("Most Reviews This Week")
                     .font(.system(size: 20, weight: .bold, design: .rounded))
                     .foregroundColor(.black)
                 
@@ -72,7 +107,7 @@ struct PopularThisWeekSection: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 20)
             } else if viewModel.mostReviewedToday.isEmpty {
-                Text("No songs reviewed today yet")
+                Text("No songs reviewed this week yet")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundColor(.gray)
                     .padding(.horizontal, 20)
@@ -105,10 +140,22 @@ struct PopularThisWeekSection: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 20)
             } else if let mostLikedReview = viewModel.mostLikedReviewToday {
-                MostLikedReviewCard(mostLikedReview: mostLikedReview)
-                    .padding(.horizontal, 20)
+                MostLikedReviewCard(
+                    mostLikedReview: mostLikedReview,
+                    onUserTapped: {
+                        if let profile = mostLikedReview.review.user {
+                            self.selectedProfileId = profile.id
+                        }
+                    },
+                    onCardTapped: {
+                        if let user = mostLikedReview.review.user {
+                            self.selectedReviewItem = .review(mostLikedReview.review, user)
+                        }
+                    }
+                )
+                .padding(.horizontal, 20)
             } else {
-                Text("No review spotlights today yet")
+                Text("No review spotlights this week yet")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundColor(.gray)
                     .padding(.horizontal, 20)
@@ -183,18 +230,18 @@ struct AlbumArtworkCard: View {
 // MARK: - Most Liked Review Card (Simplified using UnifiedReviewView)
 struct MostLikedReviewCard: View {
     let mostLikedReview: MostLikedReview
+    var onUserTapped: () -> Void
+    var onCardTapped: () -> Void
     
     var body: some View {
-        NavigationLink(destination: NewSongDetailView(song: mostLikedReview.song)) {
-            UnifiedReviewView.card(
-                favorite: mostLikedReview.review,
-                profile: mostLikedReview.review.user,
-                onCardTapped: nil
-            )
-            .padding(16)
-            .background(Color(.systemGray6))
-            .cornerRadius(12)
-        }
-        .buttonStyle(PlainButtonStyle())
+        UnifiedReviewView.card(
+            favorite: mostLikedReview.review,
+            profile: mostLikedReview.review.user,
+            onUserTapped: onUserTapped,
+            onCardTapped: onCardTapped
+        )
+        .padding(16)
+        .background(Color(.systemGray6))
+        .cornerRadius(12)
     }
 } 
