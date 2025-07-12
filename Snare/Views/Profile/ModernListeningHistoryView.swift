@@ -15,6 +15,10 @@ struct ModernListeningHistoryView: View {
     @StateObject private var musicServiceManager = MusicServiceManager.shared
     @State private var showDebugView = false
     @State private var showFilterSheet = false
+    @State private var showShareSheet = false
+    @State private var selectedSongForSharing: Song? = nil
+    @State private var selectedAlbumForSharing: Album? = nil
+    @State private var selectedArtistForSharing: String? = nil
     
     init(viewModel: ProfileViewModel) {
         self.viewModel = viewModel
@@ -71,6 +75,21 @@ struct ModernListeningHistoryView: View {
                 selectedTimePeriod: $viewModel.selectedTimePeriod,
                 selectedContentType: $viewModel.selectedContentType
             )
+        }
+        .sheet(isPresented: $showShareSheet) {
+            if let song = selectedSongForSharing {
+                ShareDiscoverySheet(song: song) {
+                    selectedSongForSharing = nil
+                }
+            } else if let album = selectedAlbumForSharing {
+                ShareDiscoverySheet(album: album) {
+                    selectedAlbumForSharing = nil
+                }
+            } else if let artist = selectedArtistForSharing {
+                ShareDiscoverySheet(artist: artist) {
+                    selectedArtistForSharing = nil
+                }
+            }
         }
     }
     
@@ -437,23 +456,11 @@ struct ModernListeningHistoryView: View {
                     .foregroundColor(rankColor(for: rank))
             }
             
-            // Album Art
-            Group {
-                if let url = URL(string: item.song.albumArtUrl), !item.song.albumArtUrl.isEmpty {
-                    CachedAsyncImage(urlString: item.song.albumArtUrl) { image in
-                        image
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                    } placeholder: {
-                        placeholderView(icon: "music.note", color: .black)
-                    }
-                } else {
-                    placeholderView(icon: "music.note", color: .black)
-                }
-            }
-            .frame(width: 56, height: 56)
-            .cornerRadius(12)
-            .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+            // Album Art - Use MusicArtworkView for consistent artwork handling
+            MusicArtworkView(song: item.song)
+                .frame(width: 56, height: 56)
+                .cornerRadius(12)
+                .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
             
             // Content
             VStack(alignment: .leading, spacing: 4) {
@@ -485,6 +492,21 @@ struct ModernListeningHistoryView: View {
             }
             
             Spacer()
+            
+            // Share Button
+            Button(action: {
+                selectedSongForSharing = item.song
+                showShareSheet = true
+            }) {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(.secondary)
+                    .padding(8)
+                    .background(
+                        Circle()
+                            .fill(Color(.systemGray6))
+                    )
+            }
         }
         .padding(16)
         .background(
@@ -508,23 +530,28 @@ struct ModernListeningHistoryView: View {
                     .foregroundColor(rankColor(for: rank))
             }
             
-            // Album Art
-            Group {
-                if let url = URL(string: item.albumArtUrl), !item.albumArtUrl.isEmpty {
-                    CachedAsyncImage(urlString: item.albumArtUrl) { image in
-                        image
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                    } placeholder: {
-                        placeholderView(icon: "opticaldisc", color: .black)
-                    }
-                } else {
-                    placeholderView(icon: "opticaldisc", color: .black)
-                }
-            }
-            .frame(width: 56, height: 56)
-            .cornerRadius(12)
-            .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+            // Album Art - Create a Song object from album data for MusicArtworkView
+            let albumSong = Song(
+                id: UUID(),
+                title: item.albumName,
+                artist: item.artistName,
+                album: item.albumName,
+                albumArtUrl: item.albumArtUrl,
+                duration: 0,
+                genre: nil,
+                releaseDate: nil,
+                createdAt: Date(),
+                spotifyId: nil,
+                appleMusicId: nil,
+                previewUrl: nil,
+                externalUrls: nil,
+                playedAt: nil,
+                isrc: nil
+            )
+            MusicArtworkView(song: albumSong)
+                .frame(width: 56, height: 56)
+                .cornerRadius(12)
+                .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
             
             // Content
             VStack(alignment: .leading, spacing: 4) {
@@ -556,6 +583,35 @@ struct ModernListeningHistoryView: View {
             }
             
             Spacer()
+            
+            // Share Button
+            Button(action: {
+                let album = Album(
+                    id: UUID(),
+                    title: item.albumName,
+                    artist: item.artistName,
+                    artworkUrl: item.albumArtUrl,
+                    releaseDate: nil,
+                    totalTracks: nil,
+                    genres: nil,
+                    createdAt: Date(),
+                    appleMusicId: nil,
+                    spotifyId: nil,
+                    previewUrl: nil,
+                    externalUrls: nil
+                )
+                selectedAlbumForSharing = album
+                showShareSheet = true
+            }) {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(.secondary)
+                    .padding(8)
+                    .background(
+                        Circle()
+                            .fill(Color(.systemGray6))
+                    )
+            }
         }
         .padding(16)
         .background(
@@ -579,21 +635,10 @@ struct ModernListeningHistoryView: View {
                     .foregroundColor(rankColor(for: rank))
             }
             
-            // Artist Avatar
-            Circle()
-                .fill(
-                    LinearGradient(
-                        gradient: Gradient(colors: [Color(.systemGray5), Color(.systemGray4)]),
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
+            // Artist Avatar - Use ArtistArtworkView for consistent artwork handling
+            ArtistArtworkView(artistName: item.artistName)
                 .frame(width: 56, height: 56)
-                .overlay(
-                    Image(systemName: "person.fill")
-                        .font(.system(size: 20, weight: .light))
-                        .foregroundColor(.secondary)
-                )
+                .cornerRadius(28) // Make it circular
                 .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
             
             // Content
@@ -626,6 +671,21 @@ struct ModernListeningHistoryView: View {
             }
             
             Spacer()
+            
+            // Share Button
+            Button(action: {
+                selectedArtistForSharing = item.artistName
+                showShareSheet = true
+            }) {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(.secondary)
+                    .padding(8)
+                    .background(
+                        Circle()
+                            .fill(Color(.systemGray6))
+                    )
+            }
         }
         .padding(16)
         .background(

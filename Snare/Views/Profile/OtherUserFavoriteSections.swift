@@ -172,20 +172,26 @@ struct OtherUserSongCard: View {
                     RoundedRectangle(cornerRadius: 12)
                         .fill(Color.gray.opacity(0.1))
                         .aspectRatio(1, contentMode: .fit)
-                    
-                    if let metadata = favorite.itemMetadata,
-                       let data = metadata.data(using: .utf8),
-                       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                       let artUrl = json["albumArtUrl"] as? String,
-                       !artUrl.isEmpty {
-                        CachedAsyncImage(urlString: artUrl) { image in
-                            image
-                                .resizable()
-                                .aspectRatio(contentMode: .fill)
-                        } placeholder: {
-                            Image(systemName: "music.note")
-                                .font(.system(size: 24))
-                                .foregroundColor(.gray)
+                    let artUrl: String? = {
+                        if let metadata = favorite.itemMetadata,
+                           let data = metadata.data(using: .utf8),
+                           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                           let artUrl = json["albumArtUrl"] as? String, !artUrl.isEmpty {
+                            return artUrl
+                        }
+                        return nil
+                    }()
+                    if let urlString = artUrl, let url = URL(string: urlString), !urlString.isEmpty {
+                        AsyncImage(url: url) { phase in
+                            if let image = phase.image {
+                                image
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fill)
+                            } else {
+                                Image(systemName: "music.note")
+                                    .font(.system(size: 24))
+                                    .foregroundColor(.gray)
+                            }
                         }
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                     } else {
@@ -247,20 +253,26 @@ struct OtherUserAlbumCard: View {
                     RoundedRectangle(cornerRadius: 12)
                         .fill(Color.gray.opacity(0.1))
                         .aspectRatio(1, contentMode: .fit)
-                    
-                    if let metadata = favorite.itemMetadata,
-                       let data = metadata.data(using: .utf8),
-                       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                       let artUrl = json["artworkUrl"] as? String,
-                       !artUrl.isEmpty {
-                        CachedAsyncImage(urlString: artUrl) { image in
-                            image
-                                .resizable()
-                                .aspectRatio(contentMode: .fill)
-                        } placeholder: {
-                            Image(systemName: "square.stack")
-                                .font(.system(size: 24))
-                                .foregroundColor(.gray)
+                    let artUrl: String? = {
+                        if let metadata = favorite.itemMetadata,
+                           let data = metadata.data(using: .utf8),
+                           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                           let artUrl = json["artworkUrl"] as? String, !artUrl.isEmpty {
+                            return artUrl
+                        }
+                        return nil
+                    }()
+                    if let urlString = artUrl, let url = URL(string: urlString), !urlString.isEmpty {
+                        AsyncImage(url: url) { phase in
+                            if let image = phase.image {
+                                image
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fill)
+                            } else {
+                                Image(systemName: "square.stack")
+                                    .font(.system(size: 24))
+                                    .foregroundColor(.gray)
+                            }
                         }
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                     } else {

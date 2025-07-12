@@ -1,32 +1,92 @@
 import SwiftUI
 
+// MARK: - Generic Share Discovery Sheet
 struct ShareDiscoverySheet: View {
-    let song: Song
+    enum MediaType {
+        case song(Song)
+        case album(Album)
+        case artist(String)
+        
+        var title: String {
+            switch self {
+            case .song(let song): return song.title
+            case .album(let album): return album.title
+            case .artist(let artist): return artist
+            }
+        }
+        
+        var artist: String {
+            switch self {
+            case .song(let song): return song.artist
+            case .album(let album): return album.artist
+            case .artist(let artist): return artist
+            }
+        }
+        
+        var subtitle: String? {
+            switch self {
+            case .song(let song): return song.album
+            case .album: return nil
+            case .artist: return nil
+            }
+        }
+        
+        var artworkUrl: String? {
+            switch self {
+            case .song(let song): return song.albumArtUrl
+            case .album(let album): return album.artworkUrl
+            case .artist: return nil
+            }
+        }
+    }
+    
+    let mediaType: MediaType
     var onShare: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     
     @State private var selectedShareType: ShareType = .discovery
     @State private var shareMessage: String = ""
     @State private var isSharing = false
+    @State private var showErrorAlert = false
+    @State private var errorMessage = ""
+    
+    // Convenience initializers
+    init(song: Song, onShare: (() -> Void)? = nil) {
+        self.mediaType = .song(song)
+        self.onShare = onShare
+    }
+    
+    init(album: Album, onShare: (() -> Void)? = nil) {
+        self.mediaType = .album(album)
+        self.onShare = onShare
+    }
+    
+    init(artist: String, onShare: (() -> Void)? = nil) {
+        self.mediaType = .artist(artist)
+        self.onShare = onShare
+    }
     
     var body: some View {
         NavigationView {
             VStack(spacing: 28) {
-                // Song info
+                // Media info
                 HStack(spacing: 16) {
-                    MusicArtworkView(song: song)
-                        .frame(width: 80, height: 80)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                        .shadow(radius: 4)
+                    mediaArtworkView
                     
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(song.title)
+                        Text(mediaType.title)
                             .font(.system(size: 18, weight: .semibold, design: .rounded))
                             .lineLimit(2)
-                        Text(song.artist)
+                        Text(mediaType.artist)
                             .font(.system(size: 15, weight: .medium, design: .rounded))
                             .foregroundColor(.secondary)
                             .lineLimit(1)
+                        if let subtitle = mediaType.subtitle {
+                            Text(subtitle)
+                                .font(.system(size: 13, weight: .regular, design: .rounded))
+                                .foregroundColor(.secondary)
+                                .lineLimit(1)
+                        }
                     }
                     
                     Spacer()
@@ -134,17 +194,88 @@ struct ShareDiscoverySheet: View {
                 }
             }
         }
+        .alert("Error Sharing", isPresented: $showErrorAlert) {
+            Button("OK") { }
+        } message: {
+            Text(errorMessage)
+        }
+    }
+    
+    @ViewBuilder
+    private var mediaArtworkView: some View {
+        switch mediaType {
+        case .song(let song):
+            MusicArtworkView(song: song)
+                .frame(width: 80, height: 80)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .shadow(radius: 4)
+        case .album(let album):
+            let artworkUrl = album.artworkUrl
+            if !artworkUrl.isEmpty {
+                AsyncImage(url: URL(string: artworkUrl)) { image in
+                    image
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    Rectangle()
+                        .fill(Color.gray.opacity(0.3))
+                        .overlay(
+                            Image(systemName: "music.note")
+                                .font(.title)
+                                .foregroundColor(.gray)
+                        )
+                }
+                .frame(width: 80, height: 80)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .shadow(radius: 4)
+            } else {
+                Rectangle()
+                    .fill(Color.gray.opacity(0.3))
+                    .frame(width: 80, height: 80)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(
+                        Image(systemName: "music.note")
+                            .font(.title)
+                            .foregroundColor(.gray)
+                    )
+            }
+        case .artist:
+            Rectangle()
+                .fill(Color.gray.opacity(0.3))
+                .frame(width: 80, height: 80)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .overlay(
+                    Image(systemName: "person.fill")
+                        .font(.title)
+                        .foregroundColor(.gray)
+                )
+        }
     }
     
     private func shareDiscovery() {
         isSharing = true
         Task {
             do {
-                try await SupabaseService.shared.promoteToShare(
-                    song: song,
-                    shareType: selectedShareType,
-                    shareMessage: shareMessage.isEmpty ? nil : shareMessage
-                )
+                switch mediaType {
+                case .song(let song):
+                    try await SupabaseService.shared.promoteToShare(
+                        song: song,
+                        shareType: selectedShareType,
+                        shareMessage: shareMessage.isEmpty ? nil : shareMessage
+                    )
+                case .album(let album):
+                    try await SupabaseService.shared.promoteAlbumToShare(
+                        album: album,
+                        shareType: selectedShareType,
+                        shareMessage: shareMessage.isEmpty ? nil : shareMessage
+                    )
+                case .artist(let artist):
+                    try await SupabaseService.shared.promoteArtistToShare(
+                        artist: artist,
+                        shareType: selectedShareType,
+                        shareMessage: shareMessage.isEmpty ? nil : shareMessage
+                    )
+                }
                 
                 await MainActor.run {
                     dismiss()
@@ -153,10 +284,26 @@ struct ShareDiscoverySheet: View {
             } catch {
                 await MainActor.run {
                     isSharing = false
-                    // TODO: Show error alert
+                    errorMessage = error.localizedDescription
+                    showErrorAlert = true
                 }
             }
         }
+    }
+}
+
+// MARK: - Legacy Support (for backward compatibility)
+extension ShareDiscoverySheet {
+    static func forSong(_ song: Song, onShare: (() -> Void)? = nil) -> ShareDiscoverySheet {
+        return ShareDiscoverySheet(song: song, onShare: onShare)
+    }
+    
+    static func forAlbum(_ album: Album, onShare: (() -> Void)? = nil) -> ShareDiscoverySheet {
+        return ShareDiscoverySheet(album: album, onShare: onShare)
+    }
+    
+    static func forArtist(_ artist: String, onShare: (() -> Void)? = nil) -> ShareDiscoverySheet {
+        return ShareDiscoverySheet(artist: artist, onShare: onShare)
     }
 }
 

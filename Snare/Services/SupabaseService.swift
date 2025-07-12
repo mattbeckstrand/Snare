@@ -17,6 +17,7 @@ class SupabaseService: ObservableObject {
     
     let client: SupabaseClient
     private let authService = AuthService.shared
+    private let musicService = MusicService.shared
     
     public var useMockData: Bool = false
     
@@ -575,67 +576,189 @@ class SupabaseService: ObservableObject {
         }
         
         let userId = user.id
-        let songId = song.id
         
-        // Check if there's already a listening history record for this song today
-        let startOfDay = Calendar.current.startOfDay(for: Date())
-        let endOfDay = Calendar.current.date(byAdding: .day, value: 1, to: startOfDay)!
+        // First, ensure the song is stored in the database
+        try await musicService.storeSong(song)
         
-        let existingHistoryResponse: [ListeningHistoryRecord] = try await client
-            .from("listening_history")
-            .select("*")
-            .eq("user_id", value: userId)
-            .eq("song_id", value: songId)
-            .gte("timestamp", value: startOfDay.iso8601)
-            .lt("timestamp", value: endOfDay.iso8601)
+        // Get the canonical song ID from the database
+        let canonicalSongId = try await musicService.getCanonicalSongId(for: song)
+        
+        // Fetch existing review for this user/song
+        let existing: [UserFavorite] = try await client.database
+            .from("reviews")
+            .select()
+            .eq("user_id", value: userId.uuidString)
+            .eq("item_type", value: "song")
+            .eq("item_id", value: canonicalSongId.uuidString)
             .limit(1)
             .execute()
             .value
-        
-        if let existingHistory = existingHistoryResponse.first {
-            // Update existing record to become a share
-            let updatedRecord = ListeningHistoryRecord(
-                id: existingHistory.id,
-                userId: existingHistory.userId,
-                songId: existingHistory.songId,
-                platformId: existingHistory.platformId,
-                timestamp: existingHistory.timestamp,
-                durationSeconds: existingHistory.durationSeconds,
-                importedAt: existingHistory.importedAt,
-                source: existingHistory.source,
-                externalReference: existingHistory.externalReference,
-                shareType: shareType.rawValue,
-                shareMessage: shareMessage,
-                isPromoted: true
-            )
-            
-            try await client
-                .from("listening_history")
-                .update(updatedRecord)
-                .eq("id", value: existingHistory.id)
-                .execute()
+        let reviewId: String
+        if let existingReview = existing.first {
+            reviewId = existingReview.id
         } else {
-            // Create new share record
-            let newShareRecord = ListeningHistoryRecord(
-                id: UUID(),
-                userId: userId,
-                songId: songId,
-                platformId: nil,
-                timestamp: Date(),
-                durationSeconds: nil,
-                importedAt: Date(),
-                source: "manual_share",
-                externalReference: nil,
-                shareType: shareType.rawValue,
-                shareMessage: shareMessage,
-                isPromoted: true
-            )
-            
-            try await client
-                .from("listening_history")
-                .insert(newShareRecord)
-                .execute()
+            reviewId = UUID().uuidString
         }
+        
+        // Prepare metadata for the share
+        let metadata: [String: Any] = [
+            "share_type": shareType.rawValue,
+            "share_message": shareMessage ?? "",
+            "is_promoted": true,
+            "title": song.title,
+            "artist": song.artist,
+            "album": song.album,
+            "albumArtUrl": song.albumArtUrl,
+            "spotifyId": song.spotifyId ?? "",
+            "appleMusicId": song.appleMusicId ?? ""
+        ]
+        let metadataData = try JSONSerialization.data(withJSONObject: metadata)
+        let metadataJson = String(data: metadataData, encoding: .utf8)
+        
+        // Create a share record in the reviews table
+        let shareRecord = UserFavoriteInsert(
+            id: reviewId,
+            user_id: userId.uuidString,
+            item_type: "song",
+            item_id: canonicalSongId.uuidString,
+            song_id: canonicalSongId.uuidString,
+            display_order: 0,
+            created_at: Date().iso8601String,
+            item_metadata: metadataJson,
+            title: song.title,
+            artist: song.artist,
+            album: song.album,
+            review: shareMessage, // Use the share message as the review text
+            rating: nil
+        )
+        
+        // Use upsert to prevent duplicates
+        try await client.database
+            .from("reviews")
+            .upsert(shareRecord, onConflict: "user_id,item_type,item_id")
+            .execute()
+    }
+    
+    // SHARE DISCOVERY: Share an album to friends
+    func promoteAlbumToShare(album: Album, shareType: ShareType, shareMessage: String?) async throws {
+        guard let user = authService.session?.user else {
+            throw NSError(domain: "AuthError", code: 401, userInfo: [NSLocalizedDescriptionKey: "User not authenticated"])
+        }
+        
+        let userId = user.id
+        
+        // Fetch existing review for this user/album
+        let existing: [UserFavorite] = try await client.database
+            .from("reviews")
+            .select()
+            .eq("user_id", value: userId.uuidString)
+            .eq("item_type", value: "album")
+            .eq("item_id", value: album.id.uuidString)
+            .limit(1)
+            .execute()
+            .value
+        let reviewId: String
+        if let existingReview = existing.first {
+            reviewId = existingReview.id
+        } else {
+            reviewId = UUID().uuidString
+        }
+        
+        // Prepare metadata for the share
+        let metadata: [String: Any] = [
+            "share_type": shareType.rawValue,
+            "share_message": shareMessage ?? "",
+            "is_promoted": true,
+            "title": album.title,
+            "artist": album.artist,
+            "artworkUrl": album.artworkUrl,
+            "spotifyId": album.spotifyId ?? "",
+            "appleMusicId": album.appleMusicId ?? ""
+        ]
+        let metadataData = try JSONSerialization.data(withJSONObject: metadata)
+        let metadataJson = String(data: metadataData, encoding: .utf8)
+        
+        // Create a share record in the reviews table
+        let shareRecord = UserFavoriteInsert(
+            id: reviewId,
+            user_id: userId.uuidString,
+            item_type: "album",
+            item_id: album.id.uuidString,
+            song_id: nil,
+            display_order: 0,
+            created_at: Date().iso8601String,
+            item_metadata: metadataJson,
+            title: album.title,
+            artist: album.artist,
+            album: album.title,
+            review: shareMessage, // Use the share message as the review text
+            rating: nil
+        )
+        
+        // Use upsert to prevent duplicates
+        try await client.database
+            .from("reviews")
+            .upsert(shareRecord, onConflict: "user_id,item_type,item_id")
+            .execute()
+    }
+    
+    // SHARE DISCOVERY: Share an artist to friends
+    func promoteArtistToShare(artist: String, shareType: ShareType, shareMessage: String?) async throws {
+        guard let user = authService.session?.user else {
+            throw NSError(domain: "AuthError", code: 401, userInfo: [NSLocalizedDescriptionKey: "User not authenticated"])
+        }
+        
+        let userId = user.id
+        
+        // Fetch existing review for this user/artist
+        let existing: [UserFavorite] = try await client.database
+            .from("reviews")
+            .select()
+            .eq("user_id", value: userId.uuidString)
+            .eq("item_type", value: "artist")
+            .eq("item_id", value: artist)
+            .limit(1)
+            .execute()
+            .value
+        let reviewId: String
+        if let existingReview = existing.first {
+            reviewId = existingReview.id
+        } else {
+            reviewId = UUID().uuidString
+        }
+        
+        // Prepare metadata for the share
+        let metadata: [String: Any] = [
+            "share_type": shareType.rawValue,
+            "share_message": shareMessage ?? "",
+            "is_promoted": true,
+            "artist": artist
+        ]
+        let metadataData = try JSONSerialization.data(withJSONObject: metadata)
+        let metadataJson = String(data: metadataData, encoding: .utf8)
+        
+        // Create a share record in the reviews table
+        let shareRecord = UserFavoriteInsert(
+            id: reviewId,
+            user_id: userId.uuidString,
+            item_type: "artist",
+            item_id: artist,
+            song_id: nil,
+            display_order: 0,
+            created_at: Date().iso8601String,
+            item_metadata: metadataJson,
+            title: artist,
+            artist: artist,
+            album: nil,
+            review: shareMessage, // Use the share message as the review text
+            rating: nil
+        )
+        
+        // Use upsert to prevent duplicates
+        try await client.database
+            .from("reviews")
+            .upsert(shareRecord, onConflict: "user_id,item_type,item_id")
+            .execute()
     }
     
     // MARK: - Song Operations

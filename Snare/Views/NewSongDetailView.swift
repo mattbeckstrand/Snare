@@ -11,6 +11,7 @@ struct NewSongDetailView: View {
     @State private var isLoadingStats = false
     @State private var showListenersSheet = false
     @State private var showReviewsSheet = false
+    @State private var showShareSheet = false
 
     var body: some View {
         ScrollView {
@@ -22,7 +23,7 @@ struct NewSongDetailView: View {
                 InfoRow(song: song)
                 .padding(.bottom, 0)
 
-                // 3. Action Buttons
+                // 3. Action Buttons (remove share button from here)
                 HStack(spacing: 0) {
                     Button(action: {
                         Task {
@@ -35,15 +36,11 @@ struct NewSongDetailView: View {
                         Label("Play Song", systemImage: "play.fill")
                     }
                     .buttonStyle(.borderedProminent)
-
-                    // Text(formatDuration(song.duration))
-                    //     .font(.subheadline)
-                    //     .foregroundColor(.secondary)
                 }
                 .padding(.horizontal)
                 .padding(.bottom, 25)
 
-                // 4. Description
+                // 4. Description (optional)
                 // VStack(alignment: .leading, spacing: 8) {
                 //     Text("About This Song")
                 //         .font(.title2)
@@ -118,6 +115,15 @@ struct NewSongDetailView: View {
         }
         .navigationTitle(song.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button(action: { showShareSheet = true }) {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 18, weight: .semibold))
+                }
+                .accessibilityLabel("Share Song")
+            }
+        }
         .ignoresSafeArea(edges: .top)
         .onAppear {
             loadStats()
@@ -133,6 +139,9 @@ struct NewSongDetailView: View {
             UnifiedReviewView.create(for: song, isPresented: $showCreateReviewSheet) {
                 loadUserReviewAndRating()
             }
+        }
+        .sheet(isPresented: $showShareSheet) {
+            ShareDiscoverySheet(song: song)
         }
     }
     

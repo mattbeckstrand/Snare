@@ -770,26 +770,12 @@ struct ViewOnlyCompactFavoriteSongCard: View {
     var body: some View {
         Button(action: onTap) {
             ZStack {
-                // Album art or placeholder - Instagram style square image
-                if let metadata = favorite.itemMetadata,
-                   let data = metadata.data(using: .utf8),
-                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                   let artUrl = json["albumArtUrl"] as? String,
-                   !artUrl.isEmpty {
-                    CachedAsyncImage(urlString: artUrl) { image in
-                        image
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                    } placeholder: {
-                        Rectangle()
-                            .fill(Color.gray.opacity(0.1))
-                            .overlay(
-                                Image(systemName: "music.note")
-                                    .font(.system(size: 20))
-                                    .foregroundColor(.gray)
-                            )
-                    }
+                // Album art - Use MusicArtworkView for consistent artwork handling
+                if let song = favorite.toSong() {
+                    MusicArtworkView(song: song)
+                        .aspectRatio(contentMode: .fill)
                 } else {
+                    // Fallback placeholder if we can't create a Song object
                     Rectangle()
                         .fill(Color.gray.opacity(0.1))
                         .overlay(
@@ -870,26 +856,29 @@ struct ViewOnlyCompactFavoriteAlbumCard: View {
     var body: some View {
         Button(action: onTap) {
             ZStack {
-                // Album art or placeholder - Instagram style square image
-                if let metadata = favorite.itemMetadata,
-                   let data = metadata.data(using: .utf8),
-                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                   let artUrl = json["albumArtUrl"] as? String,
-                   !artUrl.isEmpty {
-                    CachedAsyncImage(urlString: artUrl) { image in
-                        image
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                    } placeholder: {
-                        Rectangle()
-                            .fill(Color.gray.opacity(0.1))
-                            .overlay(
-                                Image(systemName: "opticaldisc")
-                                    .font(.system(size: 20))
-                                    .foregroundColor(.gray)
-                            )
-                    }
+                // Album art - Create a Song object from album data for MusicArtworkView
+                if let album = favorite.toAlbum() {
+                    let albumSong = Song(
+                        id: UUID(),
+                        title: album.title,
+                        artist: album.artist,
+                        album: album.title,
+                        albumArtUrl: album.artworkUrl,
+                        duration: 0,
+                        genre: nil,
+                        releaseDate: nil,
+                        createdAt: Date(),
+                        spotifyId: nil,
+                        appleMusicId: nil,
+                        previewUrl: nil,
+                        externalUrls: nil,
+                        playedAt: nil,
+                        isrc: nil
+                    )
+                    MusicArtworkView(song: albumSong)
+                        .aspectRatio(contentMode: .fill)
                 } else {
+                    // Fallback placeholder if we can't create an Album object
                     Rectangle()
                         .fill(Color.gray.opacity(0.1))
                         .overlay(
