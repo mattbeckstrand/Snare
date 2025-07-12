@@ -214,7 +214,41 @@ CREATE POLICY "Users can only follow from their own account." ON user_relationsh
 CREATE POLICY "Users can only unfollow for themselves." ON user_relationships
   FOR DELETE USING (auth.uid() = follower_id);
 
--- 8. CONVERSATIONS TABLE
+-- 8. DISCOVERIES TABLE
+CREATE TABLE discoveries (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  item_type TEXT NOT NULL CHECK (item_type IN ('song', 'album', 'artist')),
+  item_id TEXT NOT NULL,
+  title TEXT,
+  artist TEXT,
+  album TEXT,
+  message TEXT,
+  metadata TEXT,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- Create indexes for faster querying
+CREATE INDEX discoveries_user_id_idx ON discoveries(user_id);
+CREATE INDEX discoveries_item_type_idx ON discoveries(item_type);
+CREATE INDEX discoveries_created_at_idx ON discoveries(created_at DESC);
+
+-- Add Row Level Security (RLS) policies for discoveries
+ALTER TABLE discoveries ENABLE ROW LEVEL SECURITY;
+
+-- Allow users to view all discoveries (public data)
+CREATE POLICY "Discoveries are viewable by everyone." ON discoveries
+  FOR SELECT USING (true);
+
+-- Allow users to create their own discoveries
+CREATE POLICY "Users can create their own discoveries." ON discoveries
+  FOR INSERT USING (auth.uid() = user_id);
+
+-- Allow users to delete their own discoveries
+CREATE POLICY "Users can delete their own discoveries." ON discoveries
+  FOR DELETE USING (auth.uid() = user_id);
+
+-- 9. CONVERSATIONS TABLE
 CREATE TABLE conversations (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   participant_ids UUID[] NOT NULL,
@@ -237,7 +271,7 @@ CREATE POLICY "Users can view their conversations." ON conversations
 CREATE POLICY "Users can create conversations including themselves." ON conversations
   FOR INSERT USING (auth.uid() = ANY(participant_ids));
 
--- 9. DIRECT MESSAGES TABLE
+-- 10. DIRECT MESSAGES TABLE
 CREATE TABLE direct_messages (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   conversation_id UUID NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
@@ -366,6 +400,7 @@ COMMENT ON TABLE songs IS 'Song information with platform-specific IDs';
 COMMENT ON TABLE listening_history IS 'User listening activity tracking';
 COMMENT ON TABLE reviews IS 'Unified reviews table for songs, albums, and artists';
 COMMENT ON TABLE user_relationships IS 'User relationships (followers/following)';
+COMMENT ON TABLE discoveries IS 'User discoveries shared with friends';
 COMMENT ON TABLE conversations IS 'Direct message conversations between users';
 COMMENT ON TABLE direct_messages IS 'Individual messages in conversations';
 

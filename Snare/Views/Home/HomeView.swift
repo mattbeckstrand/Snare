@@ -22,6 +22,8 @@ struct HomeView: View {
     @State private var selectedSongForDetail: Song? = nil
     @AppStorage("enableListeningHistory") private var enableListeningHistory = true
     @State private var showingGhostConfirmation = false
+    @State private var showDiscoverySheet = false
+    @State private var discoveryToShare: (type: String, song: Song?, album: Album?, artist: String?)? = nil
     
     var body: some View {
         NavigationView {
@@ -206,6 +208,26 @@ struct HomeView: View {
                 )
             }
         }
+        .sheet(isPresented: $showDiscoverySheet) {
+            if let toShare = discoveryToShare {
+                if toShare.type == "song", let song = toShare.song {
+                    ShareDiscoverySheet(song: song) {
+                        showDiscoverySheet = false
+                        Task { await viewModel.refresh(force: true) }
+                    }
+                } else if toShare.type == "album", let album = toShare.album {
+                    ShareDiscoverySheet(album: album) {
+                        showDiscoverySheet = false
+                        Task { await viewModel.refresh(force: true) }
+                    }
+                } else if toShare.type == "artist", let artist = toShare.artist {
+                    ShareDiscoverySheet(artist: artist) {
+                        showDiscoverySheet = false
+                        Task { await viewModel.refresh(force: true) }
+                    }
+                }
+            }
+        }
     }
     
     private var headerSection: some View {
@@ -325,6 +347,17 @@ struct HomeView: View {
                     .padding(.horizontal, 20)
                 }
             }
+            VStack {
+                Text("DEBUG: All Discoveries")
+                    .font(.headline)
+                    .foregroundColor(.red)
+                ForEach(viewModel.followingActivity) { item in
+                    if case .discovery(let discovery, _) = item {
+                        Text(discovery.title ?? "No Title")
+                            .foregroundColor(.red)
+                    }
+                }
+            }
         }
     }
     
@@ -352,6 +385,48 @@ struct HomeView: View {
                     }
                 }
             )
+            .buttonStyle(PlainButtonStyle())
+        case .discovery(let discovery, let profile):
+            Button {
+                selectedFeedItem = activity
+            } label: {
+                ZStack(alignment: .topTrailing) {
+                    HStack(alignment: .top, spacing: 12) {
+                        Image(systemName: "sparkles")
+                            .foregroundColor(.blue)
+                            .font(.system(size: 24, weight: .bold))
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(discovery.title ?? "Discovery")
+                                .font(.headline)
+                            if let message = discovery.message, !message.isEmpty {
+                                Text(message)
+                                    .font(.subheadline)
+                                    .foregroundColor(.secondary)
+                            }
+                            Text("by \(profile.displayName ?? profile.username ?? "Unknown")")
+                                .font(.caption)
+                                .foregroundColor(.gray)
+                        }
+                        Spacer()
+                    }
+                    .padding(12)
+                    .background(Color.blue.opacity(0.05))
+                    .cornerRadius(10)
+                    // Discovery pill in top right
+                    HStack {
+                        Spacer()
+                        Text("DISCOVERY")
+                            .font(.caption2)
+                            .fontWeight(.bold)
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(Color.blue)
+                            .clipShape(Capsule())
+                            .padding([.top, .trailing], 8)
+                    }
+                }
+            }
             .buttonStyle(PlainButtonStyle())
         }
     }

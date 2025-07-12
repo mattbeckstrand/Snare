@@ -61,6 +61,14 @@ struct VerticalReviewCard: View {
                 .foregroundColor(.white).padding(.bottom, 100)
 
                 socialOverlay
+                
+                // Discovery indicator in top right
+                if isDiscoveryShare {
+                    discoveryIndicator
+                        .padding(.top, geometry.safeAreaInsets.top + 20)
+                        .padding(.trailing, 20)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                }
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
             .background(Color.black)
@@ -329,5 +337,40 @@ struct VerticalReviewCard: View {
                 await MainActor.run { onReviewUpdated?() }
             } catch { print("Error deleting review: \(error)") }
         }
+    }
+
+    // MARK: - Discovery Indicator
+    private var discoveryIndicator: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(.white)
+            Text("Discovery")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundColor(.white)
+                .tracking(0.5)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(
+            LinearGradient(
+                gradient: Gradient(colors: [Color.blue, Color.blue.opacity(0.8)]),
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
+        .clipShape(Capsule())
+        .shadow(color: Color.blue.opacity(0.4), radius: 4, x: 0, y: 2)
+    }
+
+    // MARK: - Computed Properties
+    private var isDiscoveryShare: Bool {
+        if let metadata = review.itemMetadata,
+           let data = metadata.data(using: .utf8),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let shareType = json["share_type"] as? String {
+            return shareType == "discovery"
+        }
+        return false
     }
 } 

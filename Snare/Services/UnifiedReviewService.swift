@@ -176,6 +176,17 @@ class UnifiedReviewService: ObservableObject {
             .value
     }
     
+    // Fetch discovery shares for homepage feed
+    func fetchDiscoveryShares(limit: Int = 50, offset: Int = 0) async throws -> [UserFavorite] {
+        try await client.from("reviews")
+            .select("*, user:profiles(*)")
+            .contains("item_metadata", value: ["share_type": "discovery"])
+            .order("created_at", ascending: false)
+            .range(from: offset, to: offset + limit - 1)
+            .execute()
+            .value
+    }
+    
     func fetchUserReviews(userId: String, limit: Int = 50, offset: Int = 0) async throws -> [UserFavorite] {
         try await client.from("reviews")
             .select("*, user:profiles(*)")
@@ -185,6 +196,22 @@ class UnifiedReviewService: ObservableObject {
             .range(from: offset, to: offset + limit - 1)
             .execute()
             .value
+    }
+    
+    // Fetch user reviews excluding discovery shares (for profile pages)
+    func fetchUserReviewsExcludingDiscoveries(userId: String, limit: Int = 50, offset: Int = 0) async throws -> [UserFavorite] {
+        let allReviews = try await fetchUserReviews(userId: userId, limit: limit * 2, offset: offset)
+        
+        // Filter out discovery shares
+        return allReviews.filter { review in
+            if let metadata = review.itemMetadata,
+               let data = metadata.data(using: .utf8),
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let shareType = json["share_type"] as? String {
+                return shareType != "discovery"
+            }
+            return true // Keep reviews without share_type metadata
+        }
     }
     
     func fetchReviewById(_ reviewId: String) async throws -> UserFavorite? {

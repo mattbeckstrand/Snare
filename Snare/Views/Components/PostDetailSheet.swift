@@ -84,6 +84,11 @@ struct PostDetailSheet: View {
             CompactFeedRow(listeningHistory: history)
         case .review(let favorite, let profile):
             UnifiedReviewView.display(favorite: favorite, profile: profile)
+        case .discovery(let discovery, let profile):
+            // TODO: Replace with your custom Discovery view
+            Text("Discovery by \(profile.displayName ?? "Unknown"):\n\(discovery.title ?? "")")
+                .font(.headline)
+                .padding()
         }
     }
     
@@ -157,6 +162,8 @@ struct PostDetailSheet: View {
             pillView(text: history.shareType.displayName, color: history.shareType.color)
         case .review:
             pillView(text: "Review", color: .orange)
+        case .discovery:
+            pillView(text: "Discovery", color: .blue)
         }
     }
     
@@ -192,6 +199,9 @@ struct PostDetailSheet: View {
                 }
             default: break
             }
+        case .discovery:
+            // No favorite action for discovery
+            break
         }
     }
     
@@ -218,6 +228,8 @@ struct PostDetailSheet: View {
             default:
                 isFavorited = false
             }
+        case .discovery:
+            isFavorited = false
         }
     }
 } 
