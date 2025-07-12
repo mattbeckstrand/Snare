@@ -89,21 +89,30 @@ class ProfileService {
             .value
     }
 
-    func createProfile(_ profile: Profile) async throws {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        let data = try encoder.encode(profile)
-        let url = URL(string: "\(AppConfig.shared.supabaseUrl)/rest/v1/profiles")!
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.addValue("Bearer \(AppConfig.shared.supabaseAnonKey)", forHTTPHeaderField: "Authorization")
-        request.addValue(AppConfig.shared.supabaseAnonKey, forHTTPHeaderField: "apikey")
-        request.httpBody = data
-        let (_, response) = try await URLSession.shared.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode < 300 else {
-            throw NSError(domain: "ProfileService", code: 500, userInfo: [NSLocalizedDescriptionKey: "Failed to create profile"])
+    func completeOnboardingProfile(userId: String, username: String, displayName: String, bio: String?, avatarUrl: String?, websiteLinks: [String]?) async throws {
+        struct ProfileUpdate: Encodable {
+            let username: String
+            let display_name: String
+            let bio: String?
+            let avatar_url: String?
+            let website_links: [String]?
+            let onboarding_completed: Bool
         }
+        
+        let update = ProfileUpdate(
+            username: username,
+            display_name: displayName,
+            bio: bio,
+            avatar_url: avatarUrl,
+            website_links: websiteLinks,
+            onboarding_completed: true
+        )
+        
+        try await client
+            .from("profiles")
+            .update(update)
+            .eq("id", value: userId)
+            .execute()
     }
 
     func uploadProfileImage(_ image: UIImage) async throws -> String {
@@ -129,13 +138,15 @@ class ProfileService {
         return url.absoluteString
     }
 
-    func isUsernameTaken(_ username: String) async throws -> Bool {
-        let profiles: [Profile] = try await client.database
+    func isUsernameTaken(_ username: String, excludingUserId: String? = nil) async throws -> Bool {
+        var query = client.database
             .from("profiles")
             .select()
             .eq("username", value: username)
-            .execute()
-            .value
+        if let userId = excludingUserId {
+            query = query.neq("id", value: userId)
+        }
+        let profiles: [Profile] = try await query.execute().value
         return !profiles.isEmpty
     }
 

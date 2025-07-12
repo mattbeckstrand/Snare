@@ -16,7 +16,6 @@ class AuthViewModel: ObservableObject {
     
     enum AuthState {
         case signedOut
-        case signedIn
         case onboardingProfile
         case onboardingPlatform
         case complete
@@ -89,21 +88,43 @@ class AuthViewModel: ObservableObject {
         Task {
             await MainActor.run {
                 self.isLoadingOnboarding = true
+                self.error = nil
             }
             
             do {
-                // First ensure the platform auth view model has checked existing authorizations
+                // Step 1: Fetch the user's profile. This is the source of truth.
+                let profile = try await profileService.fetchCurrentUserProfileAsync()
+                await MainActor.run {
+                    self.user = profile
+                }
+                print("[Onboarding] profile.onboarding_completed: \(profile.onboarding_completed ?? false)")
+                
+                // Step 2: Check if the user has completed the initial profile setup.
+                if profile.onboarding_completed != true {
+                    print("[Onboarding] Profile not complete, going to onboardingProfile")
+                    await MainActor.run {
+                        self.isLoadingOnboarding = false
+                        self.authState = .onboardingProfile
+                    }
+                    return
+                }
+                
+                // Step 3: If profile is complete, check for music platform connections.
                 let platformAuthViewModel = MusicPlatformAuthViewModel.shared
                 await platformAuthViewModel.ensureInitialized()
                 
-                let hasLocalAuth = platformAuthViewModel.isSpotifyAuthorized || platformAuthViewModel.isAppleMusicAuthorized
-                
-                // Also check database for platform connections
+                // Only consider local auth valid if there is a matching db connection
                 let connections = try await supabaseService.fetchUserPlatformConnectionsAsync()
                 let hasDbConnections = !connections.isEmpty
+                let spotifyPlatformId = UUID(uuidString: "b715612c-4085-45a6-9894-83c77448d6e5")!
+                let appleMusicPlatformId = UUID(uuidString: "245d86e8-4d9a-4e6b-8c6c-551b3830f4af")!
+                let hasLocalAuth = (platformAuthViewModel.isSpotifyAuthorized && connections.contains { $0.platformId == spotifyPlatformId }) ||
+                                   (platformAuthViewModel.isAppleMusicAuthorized && connections.contains { $0.platformId == appleMusicPlatformId })
+                print("[Onboarding] hasLocalAuth: \(hasLocalAuth)")
+                print("[Onboarding] hasDbConnections: \(hasDbConnections)")
                 
-                // If user has either local auth OR database connections, they're connected
                 if !hasLocalAuth && !hasDbConnections {
+                    print("[Onboarding] No platform connected, going to onboardingPlatform")
                     await MainActor.run {
                         self.isLoadingOnboarding = false
                         self.authState = .onboardingPlatform
@@ -111,32 +132,31 @@ class AuthViewModel: ObservableObject {
                     return
                 }
                 
-                let profile = try await profileService.fetchCurrentUserProfileAsync()
-                if profile != nil {
-                    await MainActor.run {
-                        self.user = profile
-                        self.isLoadingOnboarding = false
-                        self.authState = .complete
-                    }
-                } else {
-                    await MainActor.run {
-                        self.isLoadingOnboarding = false
-                        self.authState = .onboardingProfile
-                    }
+                // Step 4: If profile is complete and platforms are connected, onboarding is done.
+                print("[Onboarding] Onboarding complete, going to complete state")
+                await MainActor.run {
+                    self.isLoadingOnboarding = false
+                    self.authState = .complete
                 }
+                
             } catch {
                 let nsError = error as NSError
                 if nsError.domain == "ProfileService" && nsError.code == 404 {
-                    // User's profile doesn't exist on the backend, but they had a session.
-                    // This can happen if the user was deleted.
-                    // We should sign them out to clear the stale session.
+                    // This can happen if the auth session is stale and the user has been deleted,
+                    // or if the trigger failed. Signing out is the safest recovery.
+                    await MainActor.run {
+                        self.error = "Your profile could not be found. Please sign in again."
+                    }
                     signOut()
                 } else {
                     await MainActor.run {
-                        self.isLoadingOnboarding = false
-                        self.error = "Failed to check onboarding state: \(error.localizedDescription)"
-                        self.authState = .signedOut
+                        self.error = "Failed to check your account status: \(error.localizedDescription)"
                     }
+                }
+                // In case of any error, we reset the state.
+                await MainActor.run {
+                    self.isLoadingOnboarding = false
+                    self.authState = .signedOut
                 }
             }
         }
@@ -186,13 +206,13 @@ class AuthViewModel: ObservableObject {
         }
     }
     
-    func signUp(email: String, password: String) {
+    func signUp(email: String, password: String, username: String) {
         isLoading = true
         error = nil
         
         Task {
             do {
-                _ = try await authService.signUp(email: email, password: password)
+                _ = try await authService.signUp(email: email, password: password, username: username)
                 await MainActor.run {
                     self.isLoading = false
                 }

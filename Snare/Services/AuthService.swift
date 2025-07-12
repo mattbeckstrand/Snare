@@ -38,8 +38,12 @@ class AuthService {
         return session
     }
 
-    func signUp(email: String, password: String) async throws -> Session {
-        let response = try await client.auth.signUp(email: email, password: password)
+    func signUp(email: String, password: String, username: String) async throws -> Session {
+        let response = try await client.auth.signUp(
+            email: email,
+            password: password,
+            data: ["username": AnyJSON.string(username)]
+        )
         
         guard let session = response.session else {
             throw NSError(domain: "AuthService", code: -1, userInfo: [NSLocalizedDescriptionKey: "User registration successful, but session is missing. Email confirmation might be required."])
@@ -52,6 +56,9 @@ class AuthService {
     func signOut() async throws {
         try await client.auth.signOut()
         self.session = nil
+        // Reset local music provider state
+        MusicPlatformAuthViewModel.shared.disconnectSpotify()
+        MusicPlatformAuthViewModel.shared.disconnectAppleMusic()
     }
 
     func updatePassword(newPassword: String) async throws {

@@ -20,6 +20,8 @@ struct HomeView: View {
     @State private var selectedSongForReview: Song? = nil
     @State private var showReviewModal = false
     @State private var selectedSongForDetail: Song? = nil
+    @AppStorage("enableListeningHistory") private var enableListeningHistory = true
+    @State private var showingGhostConfirmation = false
     
     var body: some View {
         NavigationView {
@@ -43,19 +45,17 @@ struct HomeView: View {
                     // Always trigger a lightweight background sync first, so
                     // the feed reflects plays from the last few minutes.
                     await SyncManager.shared.quickSync()
-                    await viewModel.refresh()
+                    await viewModel.refresh(force: true)
                 }
             }
             .navigationBarHidden(true)
             .onAppear {
                 Task {
-                    await viewModel.refresh()
-                    // Load following list for the new carousel
+                    // This will now only run once
+                    await viewModel.loadInitialData()
+                    
+                    // These can still run every time the view appears
                     await followingMusicVM.loadFollowing()
-                    // Kick off a quick background sync when the Home tab becomes
-                    // visible. We guard with `needsSync` so this runs at most
-                    // once every 5 minutes, preventing excessive network/API
-                    // usage as the user switches tabs.
                     if SyncManager.shared.needsSync {
                         await SyncManager.shared.quickSync()
                     }
@@ -96,6 +96,15 @@ struct HomeView: View {
                             if let profile = profile {
                                 selectedReviewItem = .review(review, profile)
                             }
+                        },
+                        onAlbumArtTapped: { favorite in
+                            if favorite.itemType == "song", let song = favorite.toSong() {
+                                // Dismiss the sheet and then navigate
+                                showSongReviews = false
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                                    self.selectedSongForDetail = song
+                                }
+                            }
                         }
                     )
                     .navigationBarHidden(true)
@@ -110,47 +119,52 @@ struct HomeView: View {
         }
         // Full review detail view in Reels style
         .fullScreenCover(item: $selectedReviewItem) { item in
-            NavigationView {
-                Group {
-                    if case .review(let review, _) = item {
-                        let startingItem: SimpleReviewFeed.StartingItem? = {
-                            switch review.itemType {
-                            case "song":
-                                if let song = review.toSong() { return .song(song) }
-                            case "album":
-                                if let album = review.toAlbum() { return .album(album) }
-                            case "artist":
-                                if let artistName = review.title { return .artist(artistName) }
-                            default: break
-                            }
-                            return nil
-                        }()
-                        SimpleReviewFeed(
-                            filter: .all,
-                            title: "Reviews",
-                            onReviewTapped: { review, profile in
-                                // Navigate to the review detail view
-                                if let profile = profile {
-                                    print("Setting selectedReviewItem (from fullScreenCover): review id: \(review.id), profile id: \(profile.id)")
-                                    selectedReviewItem = .review(review, profile)
-                                } else {
-                                    print("Tapped review (from fullScreenCover) but profile was nil. Review id: \(review.id)")
-                                }
-                            },
-                            onUserTapped: { profile in selectedProfileId = profile.id },
-                            startingItem: startingItem // <-- This must match the tapped review!
-                        )
-                        .environmentObject(authViewModel)
-                        .onAppear {
-                            print("Presenting fullScreenCover for selectedReviewItem: \(item)")
+            Group {
+                if case .review(let review, _) = item {
+                    let startingItem: SimpleReviewFeed.StartingItem? = {
+                        switch review.itemType {
+                        case "song":
+                            if let song = review.toSong() { return .song(song) }
+                        case "album":
+                            if let album = review.toAlbum() { return .album(album) }
+                        case "artist":
+                            if let artistName = review.title { return .artist(artistName) }
+                        default: break
                         }
-                    } else {
-                        EmptyView()
+                        return nil
+                    }()
+                    SimpleReviewFeed(
+                        filter: .all,
+                        title: "Reviews",
+                        onReviewTapped: { review, profile in
+                            // Navigate to the review detail view
+                            if let profile = profile {
+                                print("Setting selectedReviewItem (from fullScreenCover): review id: \(review.id), profile id: \(profile.id)")
+                                selectedReviewItem = .review(review, profile)
+                            } else {
+                                print("Tapped review (from fullScreenCover) but profile was nil. Review id: \(review.id)")
+                            }
+                        },
+                        onUserTapped: { profile in selectedProfileId = profile.id },
+                        onAlbumArtTapped: { favorite in
+                            if favorite.itemType == "song", let song = favorite.toSong() {
+                                // Dismiss the sheet and then navigate
+                                selectedReviewItem = nil
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                                    self.selectedSongForDetail = song
+                                }
+                            }
+                        },
+                        startingItem: startingItem // <-- This must match the tapped review!
+                    )
+                    .environmentObject(authViewModel)
+                    .onAppear {
+                        print("Presenting fullScreenCover for selectedReviewItem: \(item)")
                     }
+                } else {
+                    EmptyView()
                 }
-                .navigationBarHidden(true)
             }
-            .navigationViewStyle(StackNavigationViewStyle())
         }
         .background(
             ZStack {
@@ -186,7 +200,7 @@ struct HomeView: View {
                     onSuccess: {
                         // Refresh the home view after review is added
                         Task {
-                            await viewModel.refresh()
+                            await viewModel.refresh(force: true)
                         }
                     }
                 )
@@ -201,6 +215,26 @@ struct HomeView: View {
                 .foregroundColor(.primary)
                 .accessibilityLabel("Anthology")
             Spacer()
+            Button {
+                if enableListeningHistory {
+                    showingGhostConfirmation = true
+                } else {
+                    enableListeningHistory = true
+                }
+            } label: {
+                Image(systemName: enableListeningHistory ? "eye" : "eye.slash")
+                    .foregroundColor(enableListeningHistory ? .accentColor : .gray)
+                    .font(.system(size: 24))
+            }
+            .confirmationDialog("Enable Ghost Mode?", isPresented: $showingGhostConfirmation, titleVisibility: .visible) {
+                Button("Yes, go ghost", role: .destructive) {
+                    enableListeningHistory = false
+                }
+                Button("Cancel", role: .cancel) { }
+            } message: {
+                Text("This will stop tracking your listening history. Your existing history remains visible. Turn back on anytime.")
+            }
+            .accessibilityLabel("Toggle listening history tracking, currently \(enableListeningHistory ? "on" : "off")")
         }
         .padding(.horizontal, 20)
         .padding(.top, 20)
@@ -309,7 +343,6 @@ struct HomeView: View {
                 },
                 onCardTapped: {
                     if case .review(let review, _) = activity {
-                    print("Tapped review: \(review.id), type: \(review.itemType), title: \(review.title ?? "nil")")
                 }
                 selectedReviewItem = activity
                 },

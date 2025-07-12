@@ -65,7 +65,9 @@ struct ProfileCreationView: View {
                             .foregroundColor(.black)
                             .font(.system(size: 18, weight: .medium, design: .rounded))
                             .onChange(of: username) { newValue in
-                                checkUsernameUniqueness(newValue)
+                                Task {
+                                    await checkUsernameUniqueness(newValue)
+                                }
                             }
                         if isCheckingUsername {
                             HStack(spacing: 6) {
@@ -111,7 +113,7 @@ struct ProfileCreationView: View {
                                 }
                             }
                         }
-                        Button(action: { websiteLinks.append("") }) {
+                        Button(action: { self.websiteLinks.append("") }) {
                             HStack(spacing: 6) {
                                 Image(systemName: "plus.circle")
                                 Text("Add Link")
@@ -120,37 +122,50 @@ struct ProfileCreationView: View {
                             .foregroundColor(.black)
                         }
                     }
-                if let error = error {
-                    Text(error)
-                        .foregroundColor(.red)
-                            .font(.callout)
-                            .multilineTextAlignment(.center)
-                }
-                Button(action: {
-                    Task {
-                        await saveProfile()
+                    if let error = error {
+                        Text(error)
+                            .foregroundColor(.red)
+                                .font(.callout)
+                                .multilineTextAlignment(.center)
                     }
-                }) {
-                    if isSaving {
-                        ProgressView()
-                    } else {
-                        Text("Save")
-                                .font(.headline)
-                                .foregroundColor(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding()
-                                .background(displayName.isEmpty || !isUsernameValid(username) || !isUsernameUnique ? Color.gray : Color.black)
-                                .cornerRadius(12)
+                    Button(action: {
+                        Task {
+                            await saveProfile()
+                        }
+                    }) {
+                        if isSaving {
+                            ProgressView()
+                        } else {
+                            Text("Save")
+                                    .font(.headline)
+                                    .foregroundColor(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding()
+                                    .background(displayName.isEmpty || !isUsernameValid(username) || !isUsernameUnique ? Color.gray : Color.black)
+                                    .cornerRadius(12)
+                        }
                     }
+                        .disabled(displayName.isEmpty || isSaving || !isUsernameValid(username) || !isUsernameUnique)
+                    Spacer()
                 }
-                    .disabled(displayName.isEmpty || isSaving || !isUsernameValid(username) || !isUsernameUnique)
-                Spacer()
-            }
                 .padding(.horizontal, 28)
                 .padding(.bottom, 40)
             }
+            .onAppear {
+                if let user = authViewModel.user {
+                    self.username = user.username ?? ""
+                    self.displayName = user.display_name ?? ""
+                    self.bio = user.bio ?? ""
+                    self.websiteLinks = user.website_links ?? [""]
+                    if self.websiteLinks.isEmpty {
+                        self.websiteLinks.append("")
+                    }
+                    self.avatarUrl = user.avatar_url
+                }
+            }
         }
     }
+
 
     private func isUsernameValid(_ username: String) -> Bool {
         let trimmed = username.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -160,61 +175,55 @@ struct ProfileCreationView: View {
         return !trimmed.isEmpty && matches && !isPlaceholder
     }
 
-    private func checkUsernameUniqueness(_ username: String) {
+    private func checkUsernameUniqueness(_ username: String) async {
         let trimmed = username.trimmingCharacters(in: .whitespacesAndNewlines)
         guard isUsernameValid(trimmed) else {
-            isUsernameUnique = true // Don't show uniqueness error for invalid usernames
+            self.isUsernameUnique = true // Don't show uniqueness error for invalid usernames
             return
         }
-        isCheckingUsername = true
-        isUsernameUnique = true
-        Task {
-            do {
-                let exists = try await ProfileService.shared.isUsernameTaken(trimmed)
-                await MainActor.run {
-                    isUsernameUnique = !exists
-                    isCheckingUsername = false
-                }
-            } catch {
-                await MainActor.run {
-                    isUsernameUnique = true // Fail open
-                    isCheckingUsername = false
-                }
+        self.isCheckingUsername = true
+        self.isUsernameUnique = true
+        do {
+            let exists = try await ProfileService.shared.isUsernameTaken(trimmed, excludingUserId: authViewModel.user?.id)
+            await MainActor.run {
+                self.isUsernameUnique = !exists
+                self.isCheckingUsername = false
+            }
+        } catch {
+            await MainActor.run {
+                self.isUsernameUnique = true // Fail open
+                self.isCheckingUsername = false
             }
         }
     }
 
     private func saveProfile() async {
-        isSaving = true
-        error = nil
+        self.isSaving = true
+        self.error = nil
         guard isUsernameValid(username) else {
-            error = "Please enter a valid username (3-20 letters, numbers, or underscores, no placeholders)."
-            isSaving = false
+            self.error = "Please enter a valid username (3-20 letters, numbers, or underscores, no placeholders)."
+            self.isSaving = false
+            return
+        }
+        guard let userId = authViewModel.user?.id else {
+            self.error = "Could not find user ID. Please try again."
+            self.isSaving = false
             return
         }
         do {
-            var avatarUrlToSave: String? = avatarUrl
-            if let image = profileImage {
+            var avatarUrlToSave: String? = self.avatarUrl
+            if let image = self.profileImage {
                 avatarUrlToSave = try? await ProfileService.shared.uploadProfileImage(image)
             }
-
-            let newProfile = Profile(
-                id: "", // The service should handle the ID from the authenticated user
-                username: username,
-                display_name: displayName,
-                avatar_url: avatarUrlToSave,
-                bio: bio,
-                created_at: nil,
-                theme_preference: nil,
-                notification_settings: nil,
-                privacy_settings: nil,
-                website_links: websiteLinks.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty },
-                name: displayName,
-                provider: nil,
-                password: nil
-            )
             
-            try await ProfileService.shared.createProfile(newProfile)
+            try await ProfileService.shared.completeOnboardingProfile(
+                userId: userId,
+                username: self.username,
+                displayName: self.displayName,
+                bio: self.bio,
+                avatarUrl: avatarUrlToSave,
+                websiteLinks: self.websiteLinks.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            )
             
             // Call the async method directly since we're already in an async context
             await authViewModel.didCreateProfile()
@@ -224,7 +233,7 @@ struct ProfileCreationView: View {
             }
         }
         await MainActor.run {
-            isSaving = false
+            self.isSaving = false
         }
     }
 } 
