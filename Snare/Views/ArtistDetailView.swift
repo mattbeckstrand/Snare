@@ -24,7 +24,7 @@ struct ArtistDetailView: View {
                 ArtistHeroHeaderView(artistName: artistName)
 
                 // 2. Artist Info Row
-                ArtistInfoRow(artistName: artistName)
+                ArtistInfoRow(artistName: artistName, discography: discography)
                     .padding(.bottom, 0)
 
                 // 3. Action Buttons
@@ -359,24 +359,38 @@ struct ArtistHeroHeaderView: View {
 // MARK: - Artist Info Row
 private struct ArtistInfoRow: View {
     let artistName: String
+    let discography: [Album]
     
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(artistName)
-                    .font(.title).bold()
-                Text("Artist")
-                    .font(.title3)
-                    .foregroundColor(.secondary)
-            }
-            Spacer()
-            ArtistAvatarView(artistName: artistName)
-                .frame(width: 170, height: 170)
-                .clipShape(Circle())
-                .shadow(radius: 6)
-                .offset(y: -20)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(artistName)
+                .font(.title).bold()
+            Text("Artist")
+                .font(.title3)
+                .foregroundColor(.secondary)
         }
         .padding(.horizontal)
+        
+        // Discography Carousel (replaces avatar)
+        if !discography.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 16) {
+                    ForEach(discography) { album in
+                        VStack {
+                            AlbumArtworkView(albumName: album.title, artistName: album.artist, artworkUrl: album.artworkUrl)
+                                .frame(width: 120, height: 120)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                            Text(album.title)
+                                .font(.caption)
+                                .foregroundColor(.primary)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .padding(.horizontal)
+            }
+            .padding(.bottom, 10)
+        }
     }
 }
 
