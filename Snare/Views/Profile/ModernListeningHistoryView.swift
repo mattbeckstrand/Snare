@@ -53,6 +53,23 @@ struct ModernListeningHistoryView: View {
                     } else {
                         simplifiedContentSection
                     }
+                    // NavigationLink for song detail navigation
+                    NavigationLink(
+                        destination: Group {
+                            if let song = selectedSongForDetail {
+                                NewSongDetailView(song: song)
+                            } else {
+                                EmptyView()
+                            }
+                        },
+                        isActive: Binding(
+                            get: { selectedSongForDetail != nil },
+                            set: { if !$0 { selectedSongForDetail = nil } }
+                        )
+                    ) {
+                        EmptyView()
+                    }
+                    .hidden()
                 }
             }
             .navigationBarHidden(true)
@@ -92,24 +109,6 @@ struct ModernListeningHistoryView: View {
                 }
             }
         }
-        .background(
-            NavigationLink(
-                destination: Group {
-                    if let song = selectedSongForDetail {
-                        NewSongDetailView(song: song)
-                    } else {
-                        EmptyView()
-                    }
-                },
-                isActive: Binding(
-                    get: { selectedSongForDetail != nil },
-                    set: { if !$0 { selectedSongForDetail = nil } }
-                )
-            ) {
-                EmptyView()
-            }
-            .hidden()
-        )
     }
     
     // MARK: - Simplified Header Section
@@ -680,8 +679,28 @@ struct ModernListeningHistoryView: View {
             ArtistArtworkView(artistName: item.artistName)
                 .frame(width: 56, height: 56)
                 .cornerRadius(28) // Make it circular
-
                 .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+                .onTapGesture {
+                    // Create a Song object from artist data for navigation
+                    let songForNavigation = Song(
+                        id: UUID(),
+                        title: item.topSong,
+                        artist: item.artistName,
+                        album: "",
+                        albumArtUrl: "",
+                        duration: 0,
+                        genre: nil,
+                        releaseDate: nil,
+                        createdAt: Date(),
+                        spotifyId: nil,
+                        appleMusicId: nil,
+                        previewUrl: nil,
+                        externalUrls: nil,
+                        playedAt: nil,
+                        isrc: nil
+                    )
+                    selectedSongForDetail = songForNavigation
+                }
             
             // Content
             VStack(alignment: .leading, spacing: 4) {

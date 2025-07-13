@@ -12,6 +12,7 @@ struct RecentPlaysSheet: View {
     @State private var showDiscoverySheet = false
     @State private var showReviewModal = false
     @State private var showUserProfile = false
+    @State private var selectedSongForDetail: Song? = nil
     
     var body: some View {
         NavigationView {
@@ -19,6 +20,24 @@ struct RecentPlaysSheet: View {
                 header
                 Divider()
                 songList
+                // NavigationLink for song detail navigation
+                NavigationLink(
+                    destination: Group {
+                        if let song = selectedSongForDetail {
+                            NewSongDetailView(song: song)
+                                .environmentObject(authViewModel)
+                        } else {
+                            EmptyView()
+                        }
+                    },
+                    isActive: Binding(
+                        get: { selectedSongForDetail != nil },
+                        set: { if !$0 { selectedSongForDetail = nil } }
+                    )
+                ) {
+                    EmptyView()
+                }
+                .hidden()
             }
             .background(Color(.systemBackground))
             .navigationBarTitleDisplayMode(.inline)
@@ -102,12 +121,19 @@ struct RecentPlaysSheet: View {
             LazyVStack(spacing: 16) {
                 ForEach(followingMusicVM.userHistory) { entry in
                     if let song = entry.song {
-                        SongRow(song: song, timestamp: entry.timestamp, source: nil)
-                            .padding(.horizontal, 20)
-                            .onTapGesture {
-                                selectedSong = song
-                                showActionDialog = true
+                        SongRow(
+                            song: song, 
+                            timestamp: entry.timestamp, 
+                            source: nil,
+                            onAlbumArtTapped: {
+                                selectedSongForDetail = song
                             }
+                        )
+                        .padding(.horizontal, 20)
+                        .onTapGesture {
+                            selectedSong = song
+                            showActionDialog = true
+                        }
                     }
                 }
             }
