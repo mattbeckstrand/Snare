@@ -1,0 +1,464 @@
+import SwiftUI
+import Supabase
+
+struct AlbumDetailView: View {
+    let album: Album
+    @State private var userRating: Double = 0
+    @State private var userReview: String = ""
+    @State private var showCreateReviewSheet = false
+    @State private var artistImageURL: String = ""
+    @State private var stats: AlbumStats?
+    @State private var isLoadingStats = false
+    @State private var showListenersSheet = false
+    @State private var showReviewsSheet = false
+    @State private var showShareSheet = false
+    @State private var tracklist: [Song] = []
+    @State private var isLoadingTracklist = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                // 1. Hero Header
+                AlbumHeroHeaderView(album: album)
+
+                // 2. Metadata + album art row (slightly overlaps header)
+                AlbumInfoRow(album: album)
+                    .padding(.bottom, 0)
+
+                // 3. Action Buttons
+                HStack(spacing: 0) {
+                    Button(action: {
+                        Task {
+                            do {
+                                try await AppleMusicService.shared.playAlbum(album)
+                            } catch {
+                                // Handle error
+                            }
+                        }
+                    }) {
+                        Label("Play Album", systemImage: "play.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                .padding(.horizontal)
+                .padding(.bottom, 25)
+
+                // 4. Tracklist Section
+                if !tracklist.isEmpty {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text("Tracklist")
+                            .font(.title2)
+                            .fontWeight(.bold)
+                            .padding(.horizontal)
+                        
+                        TracklistView(tracks: tracklist)
+                    }
+                    .padding(.bottom, 20)
+                }
+
+                // 5. Ratings Section
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Ratings")
+                        .font(.title2)
+                        .fontWeight(.bold)
+                    
+                    AlbumRatingsView(stats: stats)
+                    
+                    Divider()
+                    
+                    VStack(spacing: 12) {
+                        Text("Your Rating")
+                            .font(.headline)
+                        StarRatingSliderView(
+                            rating: $userRating,
+                            size: 32,
+                            onRatingChanged: { newRating in
+                                self.userRating = newRating
+                                saveReview()
+                            }
+                        )
+
+                        // Button to open full review modal
+                        Button(action: { showCreateReviewSheet = true }) {
+                            Text(userReview.isEmpty ? "Leave a Full Review" : "Edit Full Review")
+                                .font(.subheadline)
+                                .fontWeight(.semibold)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .padding(.horizontal)
+                
+                // 6. Stats Boxes
+                HStack(spacing: 16) {
+                    Button(action: { showListenersSheet = true }) {
+                        StatBox(value: stats != nil ? formatCount(stats!.listenCount) : "—", label: "Listens")
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    Button(action: { showReviewsSheet = true }) {
+                        StatBox(value: stats != nil ? formatCount(stats!.reviewCount) : "—", label: "Reviews")
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    StatBox(value: stats != nil ? formatCount(stats!.shareCount) : "—", label: "Shares")
+                }
+                .padding(.horizontal)
+            }
+        }
+        .navigationTitle(album.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button(action: { showShareSheet = true }) {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 18, weight: .semibold))
+                }
+                .accessibilityLabel("Share Album")
+            }
+        }
+        .ignoresSafeArea(edges: .top)
+        .onAppear {
+            loadStats()
+            loadUserReviewAndRating()
+            loadTracklist()
+        }
+        .sheet(isPresented: $showListenersSheet) {
+            AlbumListenersSheet(album: album)
+        }
+        .sheet(isPresented: $showReviewsSheet) {
+            AlbumReviewsSheet(album: album)
+        }
+        .sheet(isPresented: $showCreateReviewSheet) {
+            UnifiedReviewView.create(for: album, isPresented: $showCreateReviewSheet) {
+                loadUserReviewAndRating()
+            }
+        }
+        .sheet(isPresented: $showShareSheet) {
+            ShareDiscoverySheet(album: album)
+        }
+    }
+    
+    private func loadStats() {
+        guard !isLoadingStats else { return }
+        isLoadingStats = true
+        
+        Task {
+            do {
+                let albumStats = try await SupabaseService.shared.fetchAlbumStats(albumId: album.id)
+                await MainActor.run {
+                    self.stats = albumStats
+                    self.isLoadingStats = false
+                }
+            } catch {
+                await MainActor.run {
+                    self.isLoadingStats = false
+                }
+            }
+        }
+    }
+    
+    private func loadTracklist() {
+        guard !isLoadingTracklist else { return }
+        isLoadingTracklist = true
+        
+        Task {
+            do {
+                let tracks = try await AppleMusicService.shared.getAlbumTracks(albumId: album.appleMusicId)
+                await MainActor.run {
+                    self.tracklist = tracks
+                    self.isLoadingTracklist = false
+                }
+            } catch {
+                await MainActor.run {
+                    self.isLoadingTracklist = false
+                }
+            }
+        }
+    }
+
+    // MARK: - Load & Save Review
+    private func loadUserReviewAndRating() {
+        Task {
+            let reviewData = await UnifiedReviewService.shared.loadReviewData(for: album)
+            await MainActor.run {
+                self.userReview = reviewData.review
+                self.userRating = reviewData.rating
+            }
+        }
+    }
+
+    private func saveReview() {
+        let trimmedReview = userReview.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        Task {
+            do {
+                try await UnifiedReviewService.shared.updateReview(
+                    for: album,
+                    review: trimmedReview.isEmpty ? nil : trimmedReview,
+                    rating: userRating == 0 ? nil : userRating
+                )
+
+                // Refresh data after save
+                await MainActor.run {
+                    self.userReview = trimmedReview
+                }
+            } catch {
+                // Error handling could be added later
+            }
+        }
+    }
+
+    private func formatCount(_ count: Int) -> String {
+        if count >= 1_000_000 {
+            return String(format: "%.1fM", Double(count) / 1_000_000)
+        } else if count >= 1_000 {
+            return String(format: "%.1fK", Double(count) / 1_000)
+        } else {
+            return "\(count)"
+        }
+    }
+}
+
+// MARK: - Album Stats Model
+struct AlbumStats {
+    let listenCount: Int
+    let reviewCount: Int
+    let shareCount: Int
+    let averageRating: Double
+    let ratingDistribution: [Double: Int]
+}
+
+// MARK: - Album Ratings View
+struct AlbumRatingsView: View {
+    let stats: AlbumStats?
+    
+    private var averageRating: Double {
+        stats?.averageRating ?? 0
+    }
+    private var totalRatings: Int {
+        stats?.reviewCount ?? 0
+    }
+    private let ratingSteps: [Double] = (1...10).map { Double($0) / 2.0 } // [0.5, 1.0 ... 5.0]
+
+    private var ratingsPercentages: [Double] {
+        guard let stats = stats, totalRatings > 0 else { return Array(repeating: 0.0, count: 10) }
+        return ratingSteps.map { ratingValue in
+            Double(stats.ratingDistribution[ratingValue] ?? 0) / Double(totalRatings)
+        }
+    }
+    
+    var body: some View {
+        HStack(spacing: 20) {
+            VStack(alignment: .leading) {
+                Text(String(format: "%.1f", averageRating))
+                    .font(.system(size: 44, weight: .bold, design: .rounded))
+                Text("out of 5")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            
+            VStack(spacing: 0) {
+                HStack(alignment: .bottom, spacing: 3) {
+                    ForEach(0..<10) { index in
+                        let isFullStar = (index + 1) % 2 == 0
+                        VStack(spacing: 4) {
+                            Rectangle()
+                                .fill(Color.accentColor.opacity(isFullStar ? 0.6 : 0.3))
+                                .frame(height: ratingsPercentages[index] * 60)
+                                .cornerRadius(3)
+                            if isFullStar {
+                                Image(systemName: "\((index + 1) / 2).star.fill")
+                                    .font(.caption2)
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                    }
+                }
+                
+                Rectangle()
+                    .frame(height: 1)
+                    .foregroundColor(Color(.systemGray4))
+            }
+        }
+    }
+}
+
+// MARK: - Album Hero Header
+struct AlbumHeroHeaderView: View {
+    let album: Album
+    @State private var artistImageURL: String = ""
+    
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            Group {
+                if !artistImageURL.isEmpty {
+                    CachedAsyncImage(urlString: artistImageURL) { image in
+                        image.resizable().aspectRatio(contentMode: .fill)
+                    } placeholder: {
+                        AlbumArtworkView(albumName: album.title, artistName: album.artist, artworkUrl: album.artworkUrl)
+                    }
+                } else {
+                    AlbumArtworkView(albumName: album.title, artistName: album.artist, artworkUrl: album.artworkUrl)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 300)
+            .clipped()
+            .overlay(
+                LinearGradient(
+                    gradient: Gradient(colors: [.clear, Color(.systemBackground)]),
+                    startPoint: .center,
+                    endPoint: .bottom
+                )
+            )
+        }
+        .frame(height: 300)
+        .onAppear {
+            Task {
+                let url = await ArtistArtworkService.shared.getArtworkUrl(for: album.artist)
+                await MainActor.run { self.artistImageURL = url }
+            }
+        }
+    }
+}
+
+// MARK: - Album Info Row
+private struct AlbumInfoRow: View {
+    let album: Album
+    
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(album.title)
+                    .font(.title).bold()
+                Text(album.artist)
+                    .font(.title3)
+                    .foregroundColor(.secondary)
+                if let date = album.releaseDate {
+                    Text(date, formatter: itemFormatter)
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                }
+                if let trackCount = album.totalTracks {
+                    Text("\(trackCount) tracks")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                }
+                if let genre = album.genre {
+                    Text(genre)
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                }
+            }
+            Spacer()
+            AlbumArtworkView(albumName: album.title, artistName: album.artist, artworkUrl: album.artworkUrl)
+                .frame(width: 170, height: 170)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .shadow(radius: 6)
+                .offset(y: -20)
+        }
+        .padding(.horizontal)
+    }
+}
+
+// MARK: - Tracklist View
+struct TracklistView: View {
+    let tracks: [Song]
+    
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
+                NavigationLink(destination: NewSongDetailView(song: track)) {
+                    TrackRow(track: track, trackNumber: index + 1)
+                }
+                .buttonStyle(PlainButtonStyle())
+                
+                if index < tracks.count - 1 {
+                    Divider()
+                        .padding(.horizontal)
+                }
+            }
+        }
+        .padding(.horizontal)
+        .background(Color(.systemGray6))
+        .cornerRadius(12)
+        .padding(.horizontal)
+    }
+}
+
+// MARK: - Track Row
+struct TrackRow: View {
+    let track: Song
+    let trackNumber: Int
+    
+    var body: some View {
+        HStack {
+            Text("\(trackNumber)")
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .frame(width: 20, alignment: .leading)
+            
+            VStack(alignment: .leading, spacing: 2) {
+                Text(track.title)
+                    .font(.body)
+                    .foregroundColor(.primary)
+                    .lineLimit(1)
+                
+                if let duration = formatDuration(track.duration) {
+                    Text(duration)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+            }
+            
+            Spacer()
+            
+            Image(systemName: "chevron.right")
+                .font(.caption)
+                .foregroundColor(.secondary)
+        }
+        .padding(.vertical, 8)
+        .padding(.horizontal)
+    }
+    
+    private func formatDuration(_ duration: Double) -> String? {
+        guard duration > 0 else { return nil }
+        let totalSeconds = Int(duration / 1000)
+        let minutes = totalSeconds / 60
+        let seconds = totalSeconds % 60
+        return String(format: "%d:%02d", minutes, seconds)
+    }
+}
+
+
+
+// MARK: - Placeholder Sheet Views
+struct AlbumListenersSheet: View {
+    let album: Album
+    
+    var body: some View {
+        NavigationView {
+            Text("Album Listeners - Coming Soon")
+                .navigationTitle("Listeners")
+                .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
+struct AlbumReviewsSheet: View {
+    let album: Album
+    
+    var body: some View {
+        NavigationView {
+            SimpleReviewFeed.albumReviews(startingWith: album, title: "Album Reviews")
+                .navigationTitle("Reviews")
+                .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
+private let itemFormatter: DateFormatter = {
+    let formatter = DateFormatter()
+    formatter.dateStyle = .long
+    formatter.timeStyle = .none
+    return formatter
+}()

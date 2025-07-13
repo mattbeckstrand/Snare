@@ -20,6 +20,8 @@ struct HomeView: View {
     @State private var selectedSongForReview: Song? = nil
     @State private var showReviewModal = false
     @State private var selectedSongForDetail: Song? = nil
+    @State private var selectedAlbumForDetail: Album? = nil
+    @State private var selectedArtistForDetail: String? = nil
     @AppStorage("enableListeningHistory") private var enableListeningHistory = true
     @State private var showingGhostConfirmation = false
     @State private var showDiscoverySheet = false
@@ -100,11 +102,24 @@ struct HomeView: View {
                             }
                         },
                         onAlbumArtTapped: { favorite in
-                            if favorite.itemType == "song", let song = favorite.toSong() {
-                                // Dismiss the sheet and then navigate
-                                showSongReviews = false
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                                    self.selectedSongForDetail = song
+                            // Dismiss the sheet and then navigate
+                            showSongReviews = false
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                                switch favorite.itemType {
+                                case "song":
+                                    if let song = favorite.toSong() {
+                                        self.selectedSongForDetail = song
+                                    }
+                                case "album":
+                                    if let album = favorite.toAlbum() {
+                                        self.selectedAlbumForDetail = album
+                                    }
+                                case "artist":
+                                    if let artistName = favorite.title {
+                                        self.selectedArtistForDetail = artistName
+                                    }
+                                default:
+                                    break
                                 }
                             }
                         }
@@ -146,11 +161,24 @@ struct HomeView: View {
                         },
                         onUserTapped: { profile in selectedProfileId = profile.id },
                         onAlbumArtTapped: { favorite in
-                            if favorite.itemType == "song", let song = favorite.toSong() {
-                                // Dismiss the sheet and then navigate
-                                selectedReviewItem = nil
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                                    self.selectedSongForDetail = song
+                            // Dismiss the sheet and then navigate
+                            selectedReviewItem = nil
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                                switch favorite.itemType {
+                                case "song":
+                                    if let song = favorite.toSong() {
+                                        self.selectedSongForDetail = song
+                                    }
+                                case "album":
+                                    if let album = favorite.toAlbum() {
+                                        self.selectedAlbumForDetail = album
+                                    }
+                                case "artist":
+                                    if let artistName = favorite.title {
+                                        self.selectedArtistForDetail = artistName
+                                    }
+                                default:
+                                    break
                                 }
                             }
                         },
@@ -176,6 +204,40 @@ struct HomeView: View {
                     isActive: Binding(
                         get: { selectedSongForDetail != nil },
                         set: { if !$0 { selectedSongForDetail = nil } }
+                    )
+                ) {
+                    EmptyView()
+                }
+                
+                NavigationLink(
+                    destination: Group {
+                        if let album = selectedAlbumForDetail {
+                            AlbumDetailView(album: album)
+                                .environmentObject(authViewModel)
+                        } else {
+                            EmptyView()
+                        }
+                    },
+                    isActive: Binding(
+                        get: { selectedAlbumForDetail != nil },
+                        set: { if !$0 { selectedAlbumForDetail = nil } }
+                    )
+                ) {
+                    EmptyView()
+                }
+                
+                NavigationLink(
+                    destination: Group {
+                        if let artist = selectedArtistForDetail {
+                            ArtistDetailView(artistName: artist)
+                                .environmentObject(authViewModel)
+                        } else {
+                            EmptyView()
+                        }
+                    },
+                    isActive: Binding(
+                        get: { selectedArtistForDetail != nil },
+                        set: { if !$0 { selectedArtistForDetail = nil } }
                     )
                 ) {
                     EmptyView()
@@ -363,8 +425,21 @@ struct HomeView: View {
                 selectedReviewItem = activity
                 },
                 onAlbumArtTapped: { favorite in
-                    if favorite.itemType == "song", let song = favorite.toSong() {
-                        self.selectedSongForDetail = song
+                    switch favorite.itemType {
+                    case "song":
+                        if let song = favorite.toSong() {
+                            self.selectedSongForDetail = song
+                        }
+                    case "album":
+                        if let album = favorite.toAlbum() {
+                            self.selectedAlbumForDetail = album
+                        }
+                    case "artist":
+                        if let artistName = favorite.title {
+                            self.selectedArtistForDetail = artistName
+                        }
+                    default:
+                        break
                     }
                 }
             )

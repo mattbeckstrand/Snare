@@ -37,6 +37,8 @@ struct SimpleReviewFeed: View {
     @State private var targetReviewId: String?
     @State private var shouldScrollToTarget = false
     @State private var selectedSongForDetail: Song? = nil
+    @State private var selectedAlbumForDetail: Album? = nil
+    @State private var selectedArtistForDetail: String? = nil
     @GestureState private var dragOffset: CGSize = .zero
     
     private let pageSize = 20
@@ -83,6 +85,40 @@ struct SimpleReviewFeed: View {
                     isActive: Binding(
                         get: { selectedSongForDetail != nil },
                         set: { if !$0 { selectedSongForDetail = nil } }
+                    )
+                ) {
+                    EmptyView()
+                }
+                
+                NavigationLink(
+                    destination: Group {
+                        if let album = selectedAlbumForDetail {
+                            AlbumDetailView(album: album)
+                                .environmentObject(authViewModel)
+                        } else {
+                            EmptyView()
+                        }
+                    },
+                    isActive: Binding(
+                        get: { selectedAlbumForDetail != nil },
+                        set: { if !$0 { selectedAlbumForDetail = nil } }
+                    )
+                ) {
+                    EmptyView()
+                }
+                
+                NavigationLink(
+                    destination: Group {
+                        if let artist = selectedArtistForDetail {
+                            ArtistDetailView(artistName: artist)
+                                .environmentObject(authViewModel)
+                        } else {
+                            EmptyView()
+                        }
+                    },
+                    isActive: Binding(
+                        get: { selectedArtistForDetail != nil },
+                        set: { if !$0 { selectedArtistForDetail = nil } }
                     )
                 ) {
                     EmptyView()
@@ -143,8 +179,21 @@ struct SimpleReviewFeed: View {
                                     if let onAlbumArtTapped = onAlbumArtTapped {
                                         onAlbumArtTapped(favorite)
                                     } else {
-                                        if favorite.itemType == "song", let song = favorite.toSong() {
-                                            self.selectedSongForDetail = song
+                                        switch favorite.itemType {
+                                        case "song":
+                                            if let song = favorite.toSong() {
+                                                self.selectedSongForDetail = song
+                                            }
+                                        case "album":
+                                            if let album = favorite.toAlbum() {
+                                                self.selectedAlbumForDetail = album
+                                            }
+                                        case "artist":
+                                            if let artistName = favorite.title {
+                                                self.selectedArtistForDetail = artistName
+                                            }
+                                        default:
+                                            break
                                         }
                                     }
                                 },
