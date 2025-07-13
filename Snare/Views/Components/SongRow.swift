@@ -4,19 +4,22 @@ public struct SongRow: View {
     let song: Song
     let timestamp: Date?
     let source: String?
+    let onAlbumArtTapped: (() -> Void)?
     
     // Convenience initializer for simple usage without timestamp/source
-    public init(song: Song) {
+    public init(song: Song, onAlbumArtTapped: (() -> Void)? = nil) {
         self.song = song
         self.timestamp = nil
         self.source = nil
+        self.onAlbumArtTapped = onAlbumArtTapped
     }
     
     // Full initializer for usage with timestamp and source
-    public init(song: Song, timestamp: Date?, source: String?) {
+    public init(song: Song, timestamp: Date?, source: String?, onAlbumArtTapped: (() -> Void)? = nil) {
         self.song = song
         self.timestamp = timestamp
         self.source = source
+        self.onAlbumArtTapped = onAlbumArtTapped
     }
     
     private var systemBackground: Color {
@@ -34,6 +37,9 @@ public struct SongRow: View {
                 .frame(width: 50, height: 50)
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+                .onTapGesture {
+                    onAlbumArtTapped?()
+                }
             
             // Song Info
             VStack(alignment: .leading, spacing: 4) {

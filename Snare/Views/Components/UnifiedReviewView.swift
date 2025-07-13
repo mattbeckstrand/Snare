@@ -768,47 +768,37 @@ struct UnifiedReviewView: View {
     }
     
     private func submitReview() {
-        print("🔄 [UnifiedReviewView] Starting submitReview")
-        print("📊 [UnifiedReviewView] Current state - rating: \(rating), reviewText: '\(reviewText)', canSubmit: \(canSubmit)")
         validationMessage = nil
-        
-
-        if !reviewText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && rating == 0 {
-            validationMessage = "Please add a rating to your review"
+        // Check if we have something to submit (either rating or review text)
+        if rating == 0 && reviewText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            validationMessage = "Please add a rating or write a review."
             return
         }
         Task {
             await MainActor.run {
-                isSubmitting = true            }
-            
+                isSubmitting = true
+            }
             do {
                 let reviewToSubmit = reviewText.isEmpty ? nil : reviewText
                 let ratingToSubmit = rating > 0 ? rating : nil
-                
                 switch contentType {
                 case .song(let song):
                     try await reviewService.updateReview(for: song, review: reviewToSubmit, rating: ratingToSubmit)
                 case .album(let album):
                     try await reviewService.updateReview(for: album, review: reviewToSubmit, rating: ratingToSubmit)
-                case .artist(let artist):                
+                case .artist(let artist):
                     try await reviewService.updateReview(for: artist, review: reviewToSubmit, rating: ratingToSubmit)
                 case .userFavorite:
-                    print("❌ [UnifiedReviewView] ERROR: userFavorite case in create mode")
                     break
-                }                
+                }
                 await MainActor.run {
                     isSubmitting = false
                     isPresented = false
                     onSuccess?()
                 }
-                
             } catch {
-                print("❌ [UnifiedReviewView] ERROR submitting review: \(error)")
-                print("🔍 [UnifiedReviewView] Error details: \(error.localizedDescription)")
-                
                 await MainActor.run {
                     isSubmitting = false
-                    print("🔄 [UnifiedReviewView] Reset isSubmitting to false due to error")
                 }
             }
         }

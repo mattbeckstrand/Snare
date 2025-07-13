@@ -56,6 +56,8 @@ struct ProfileView: View {
     @State private var startingArtist: String?
     @State private var showMediaDetail = false
     @State private var selectedMediaDetail: MediaDetailView.MediaType?
+    @State private var selectedSongForDetail: Song? = nil
+    @State private var pendingSongForDetail: Song? = nil
     
     // Ratings state for the favorite views
     @State private var songRatings: [UUID: Double] = [:]
@@ -152,52 +154,118 @@ struct ProfileView: View {
                                 selectedArtist: $selectedArtist)
                 .environmentObject(authViewModel)
         }
-        .fullScreenCover(isPresented: $showSongReviews, onDismiss: { startingSong = nil }) {
-            if let song = startingSong {
-                SimpleReviewFeed.userSongReviews(
-                    userId: authViewModel.user?.id ?? "",
-                    startingWith: song,
-                    title: "My Song Reviews",
-                    onReviewTapped: { review, profile in handleReviewTap(review: review) }
-                )
-            } else {
-                SimpleReviewFeed.userSongReviews(
-                    userId: authViewModel.user?.id ?? "",
-                    title: "My Song Reviews",
-                    onReviewTapped: { review, profile in handleReviewTap(review: review) }
-                )
+        .fullScreenCover(isPresented: $showSongReviews, onDismiss: {
+            if let song = pendingSongForDetail {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    selectedSongForDetail = song
+                    pendingSongForDetail = nil
+                }
+            }
+            startingSong = nil
+        }) {
+            NavigationView {
+                if let song = startingSong {
+                    SimpleReviewFeed.userSongReviews(
+                        userId: authViewModel.user?.id ?? "",
+                        startingWith: song,
+                        title: "My Song Reviews",
+                        onReviewTapped: { review, profile in handleReviewTap(review: review) },
+                        onAlbumArtTapped: { favorite in
+                            if favorite.itemType == "song", let song = favorite.toSong() {
+                                pendingSongForDetail = song
+                                showSongReviews = false
+                            }
+                        }
+                    )
+                } else {
+                    SimpleReviewFeed.userSongReviews(
+                        userId: authViewModel.user?.id ?? "",
+                        title: "My Song Reviews",
+                        onReviewTapped: { review, profile in handleReviewTap(review: review) },
+                        onAlbumArtTapped: { favorite in
+                            if favorite.itemType == "song", let song = favorite.toSong() {
+                                pendingSongForDetail = song
+                                showSongReviews = false
+                            }
+                        }
+                    )
+                }
             }
         }
-        .fullScreenCover(isPresented: $showAlbumReviews, onDismiss: { startingAlbum = nil }) {
-            if let album = startingAlbum {
-                SimpleReviewFeed.userAlbumReviews(
-                    userId: authViewModel.user?.id ?? "",
-                    startingWith: album,
-                    title: "My Album Reviews",
-                    onReviewTapped: { review, profile in handleReviewTap(review: review) }
-                )
-            } else {
-                SimpleReviewFeed.userAlbumReviews(
-                    userId: authViewModel.user?.id ?? "",
-                    title: "My Album Reviews",
-                    onReviewTapped: { review, profile in handleReviewTap(review: review) }
-                )
+        .fullScreenCover(isPresented: $showAlbumReviews, onDismiss: {
+            if let song = pendingSongForDetail {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    selectedSongForDetail = song
+                    pendingSongForDetail = nil
+                }
+            }
+            startingAlbum = nil
+        }) {
+            NavigationView {
+                if let album = startingAlbum {
+                    SimpleReviewFeed.userAlbumReviews(
+                        userId: authViewModel.user?.id ?? "",
+                        startingWith: album,
+                        title: "My Album Reviews",
+                        onReviewTapped: { review, profile in handleReviewTap(review: review) },
+                        onAlbumArtTapped: { favorite in
+                            if favorite.itemType == "song", let song = favorite.toSong() {
+                                pendingSongForDetail = song
+                                showAlbumReviews = false
+                            }
+                        }
+                    )
+                } else {
+                    SimpleReviewFeed.userAlbumReviews(
+                        userId: authViewModel.user?.id ?? "",
+                        title: "My Album Reviews",
+                        onReviewTapped: { review, profile in handleReviewTap(review: review) },
+                        onAlbumArtTapped: { favorite in
+                            if favorite.itemType == "song", let song = favorite.toSong() {
+                                pendingSongForDetail = song
+                                showAlbumReviews = false
+                            }
+                        }
+                    )
+                }
             }
         }
-        .fullScreenCover(isPresented: $showArtistReviews, onDismiss: { startingArtist = nil }) {
-            if let artist = startingArtist {
-                SimpleReviewFeed.userArtistReviews(
-                    userId: authViewModel.user?.id ?? "",
-                    startingWith: artist,
-                    title: "My Artist Reviews",
-                    onReviewTapped: { review, profile in handleReviewTap(review: review) }
-                )
-            } else {
-                SimpleReviewFeed.userArtistReviews(
-                    userId: authViewModel.user?.id ?? "",
-                    title: "My Artist Reviews",
-                    onReviewTapped: { review, profile in handleReviewTap(review: review) }
-                )
+        .fullScreenCover(isPresented: $showArtistReviews, onDismiss: {
+            if let song = pendingSongForDetail {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    selectedSongForDetail = song
+                    pendingSongForDetail = nil
+                }
+            }
+            startingArtist = nil
+        }) {
+            NavigationView {
+                if let artist = startingArtist {
+                    SimpleReviewFeed.userArtistReviews(
+                        userId: authViewModel.user?.id ?? "",
+                        startingWith: artist,
+                        title: "My Artist Reviews",
+                        onReviewTapped: { review, profile in handleReviewTap(review: review) },
+                        onAlbumArtTapped: { favorite in
+                            if favorite.itemType == "song", let song = favorite.toSong() {
+                                pendingSongForDetail = song
+                                showArtistReviews = false
+                            }
+                        }
+                    )
+                } else {
+                    SimpleReviewFeed.userArtistReviews(
+                        userId: authViewModel.user?.id ?? "",
+                        title: "My Artist Reviews",
+                        onReviewTapped: { review, profile in handleReviewTap(review: review) },
+                        onAlbumArtTapped: { favorite in
+                            if favorite.itemType == "song", let song = favorite.toSong() {
+                                pendingSongForDetail = song
+                                showArtistReviews = false
+                            }
+                        }
+                    )
+                }
             }
         }
         .sheet(isPresented: $showMediaDetail) {
@@ -222,6 +290,25 @@ struct ProfileView: View {
                 }
             }
         }
+        .background(
+            NavigationLink(
+                destination: Group {
+                    if let song = selectedSongForDetail {
+                        NewSongDetailView(song: song)
+                            .environmentObject(authViewModel)
+                    } else {
+                        EmptyView()
+                    }
+                },
+                isActive: Binding(
+                    get: { selectedSongForDetail != nil },
+                    set: { if !$0 { selectedSongForDetail = nil } }
+                )
+            ) {
+                EmptyView()
+            }
+            .hidden()
+        )
     }
 
 }

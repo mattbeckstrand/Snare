@@ -14,6 +14,8 @@ struct FavoriteSongsSection: View {
     @State private var showDeleteConfirmation = false
     @State private var showReviewModal = false
     @State private var songToReview: Song? = nil
+    // Track the last song added from search to make the + button green
+    @State private var lastAddedSongId: UUID? = nil
     
     private var searchBar: some View {
         HStack {
@@ -44,16 +46,20 @@ struct FavoriteSongsSection: View {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(profileViewModel.debouncedSongResults, id: \.id) { song in
                         let isAlreadyFavorited = profileViewModel.favoriteSongs.contains(where: { $0.id == song.id })
+                        let isJustAdded = lastAddedSongId == song.id
                         Button(action: {
                             if !isAlreadyFavorited {
+                                // Update UI state immediately for responsiveness
+                                lastAddedSongId = song.id
+                                songToReview = song
+                                showReviewModal = true
+                                // Perform async add in the background
                                 Task {
                                     await profileViewModel.addFavoriteSong(song)
-                                    profileViewModel.songSearchText = ""
-                                    profileViewModel.debouncedSongResults = []
-                                    profileViewModel.isSongSearchActive = false
                                     await MainActor.run {
-                                        songToReview = song
-                                        showReviewModal = true
+                                        profileViewModel.songSearchText = ""
+                                        profileViewModel.debouncedSongResults = []
+                                        profileViewModel.isSongSearchActive = false
                                     }
                                 }
                             }
@@ -75,7 +81,7 @@ struct FavoriteSongsSection: View {
                                         .foregroundColor(.gray)
                                 }
                                 Spacer()
-                                if isAlreadyFavorited {
+                                if isAlreadyFavorited || isJustAdded {
                                     Image(systemName: "checkmark.circle.fill")
                                         .foregroundColor(.green)
                                 } else {
@@ -168,16 +174,19 @@ struct FavoriteSongsSection: View {
                 secondaryButton: .cancel()
             )
         }
-        .sheet(isPresented: $showReviewModal) {
+        .sheet(isPresented: $showReviewModal, onDismiss: { lastAddedSongId = nil }) {
             if let song = songToReview {
                 UnifiedReviewView.create(
                     for: song,
                     isPresented: $showReviewModal,
                     onSuccess: {
+                        print("🔄 [FavoriteSongsSection] onSuccess callback triggered")
                         Task {
+                            print("🔄 [FavoriteSongsSection] Starting refresh tasks")
                             await profileViewModel.fetchFavorites()
                             await loadSongRatings()
-                            await homeViewModel.refresh()
+                            await homeViewModel.refresh(force: true)
+                            print("✅ [FavoriteSongsSection] Refresh tasks completed")
                         }
                     }
                 )

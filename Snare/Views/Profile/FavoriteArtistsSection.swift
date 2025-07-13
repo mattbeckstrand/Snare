@@ -38,7 +38,7 @@ struct FavoriteArtistsSection: View {
                     Task {
                         await profileViewModel.fetchFavorites()
                         await loadArtistRatings()
-                        await homeViewModel.refresh()
+                        await homeViewModel.refresh(force: true)
                     }
                 }
             )
@@ -75,7 +75,7 @@ struct FavoriteArtistsSection: View {
                         Task {
                             await profileViewModel.fetchFavorites()
                             await loadArtistRatings()
-                            await homeViewModel.refresh()
+                            await homeViewModel.refresh(force: true)
                         }
                     }
                 )
@@ -123,7 +123,7 @@ struct FavoriteArtistsSection: View {
                                     showReviewModal = true
                                     await profileViewModel.fetchFavorites()
                                     await loadArtistRatings()
-                                    await homeViewModel.refresh()
+                                    await homeViewModel.refresh(force: true)
                                 }
                             }
                         }) {

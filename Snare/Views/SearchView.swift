@@ -45,6 +45,7 @@ struct SearchView: View {
     @State private var searchText = ""
     @State private var selectedGenre: String? = nil
     @State private var showingAllGenres = false
+    @State private var selectedSongForDetail: Song? = nil
     
     // Helper properties for colors
     private var systemBackground: Color {
@@ -110,14 +111,37 @@ struct SearchView: View {
                         // Search results
                         LazyVStack(spacing: 12) {
                             ForEach(viewModel.searchResults) { song in
-                                SongRow(song: song)
-                                    .padding(.horizontal)
+                                SongRow(
+                                    song: song,
+                                    onAlbumArtTapped: {
+                                        selectedSongForDetail = song
+                                    }
+                                )
+                                .padding(.horizontal)
                             }
                         }
                     }
                 }
             }
             .navigationTitle("Search")
+            .background(
+                NavigationLink(
+                    destination: Group {
+                        if let song = selectedSongForDetail {
+                            NewSongDetailView(song: song)
+                        } else {
+                            EmptyView()
+                        }
+                    },
+                    isActive: Binding(
+                        get: { selectedSongForDetail != nil },
+                        set: { if !$0 { selectedSongForDetail = nil } }
+                    )
+                ) {
+                    EmptyView()
+                }
+                .hidden()
+            )
         }
     }
 }

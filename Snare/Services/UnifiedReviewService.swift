@@ -134,10 +134,11 @@ class UnifiedReviewService: ObservableObject {
     // MARK: - Fetch Community Reviews
     
     func fetchReviewsForSong(_ song: Song, limit: Int = 20) async throws -> [UserFavorite] {
-        try await client.from("reviews")
+        let canonicalSongId = try await MusicService.shared.getCanonicalSongId(for: song)
+        return try await client.from("reviews")
             .select("*, user:profiles(*)")
             .eq("item_type", value: "song")
-            .eq("item_id", value: song.id.uuidString)
+            .eq("item_id", value: canonicalSongId.uuidString)
             .order("created_at", ascending: false)
             .limit(limit)
             .execute()
@@ -245,6 +246,10 @@ class UnifiedReviewService: ObservableObject {
         let userId = try await client.auth.session.user.id
         print("👤 [UnifiedReviewService] User ID: \(userId)")
         
+        // Get the canonical song ID to ensure consistency with other parts of the system
+        let canonicalSongId = try await MusicService.shared.getCanonicalSongId(for: song)
+        print("🎵 [UnifiedReviewService] Canonical song ID: \(canonicalSongId)")
+        
         let metadata: [String: Any] = [
             "title": song.title,
             "artist": song.artist,
@@ -260,8 +265,8 @@ class UnifiedReviewService: ObservableObject {
             id: UUID().uuidString,
             user_id: userId.uuidString,
             item_type: "song",
-            item_id: song.id.uuidString,
-            song_id: song.id.uuidString,
+            item_id: canonicalSongId.uuidString,
+            song_id: canonicalSongId.uuidString,
             display_order: 0,
             created_at: Date().iso8601String,
             item_metadata: metadataJson,
@@ -285,12 +290,13 @@ class UnifiedReviewService: ObservableObject {
     
     private func getSongReview(_ song: Song) async throws -> String? {
         let userId = try await client.auth.session.user.id
+        let canonicalSongId = try await MusicService.shared.getCanonicalSongId(for: song)
         let favorites: [UserFavorite] = try await client.database
             .from("reviews")
             .select()
             .eq("user_id", value: userId.uuidString)
             .eq("item_type", value: "song")
-            .eq("item_id", value: song.id.uuidString)
+            .eq("item_id", value: canonicalSongId.uuidString)
             .execute()
             .value
         
@@ -299,12 +305,13 @@ class UnifiedReviewService: ObservableObject {
     
     private func getSongRating(_ song: Song) async throws -> Double? {
         let userId = try await client.auth.session.user.id
+        let canonicalSongId = try await MusicService.shared.getCanonicalSongId(for: song)
         let favorites: [UserFavorite] = try await client.database
             .from("reviews")
             .select()
             .eq("user_id", value: userId.uuidString)
             .eq("item_type", value: "song")
-            .eq("item_id", value: song.id.uuidString)
+            .eq("item_id", value: canonicalSongId.uuidString)
             .execute()
             .value
         
@@ -313,12 +320,13 @@ class UnifiedReviewService: ObservableObject {
     
     private func deleteSongReview(_ song: Song) async throws {
         let userId = try await client.auth.session.user.id
+        let canonicalSongId = try await MusicService.shared.getCanonicalSongId(for: song)
         try await client.database
             .from("reviews")
             .delete()
             .eq("user_id", value: userId.uuidString)
             .eq("item_type", value: "song")
-            .eq("item_id", value: song.id.uuidString)
+            .eq("item_id", value: canonicalSongId.uuidString)
             .execute()
     }
     

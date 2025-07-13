@@ -115,13 +115,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             do {
                 discoveries = try await DiscoveryService.shared.fetchDiscoveries(limit: 100)
             } catch {
-                print("Error fetching discoveries: \(error)")
-            }
-
-            print("Fetched \(discoveries.count) discoveries from DB")
-            print("userIdsToFetch: \(userIdsToFetch)")
-            for d in discoveries {
-                print("discovery.userId: \(d.userId)")
+                // Silently handle discovery fetch errors
             }
             // 3. Filter to only intentional shares (exclude routine listening)
             let intentionalHistory = allHistory.filter { $0.shareType != .routine }
@@ -137,10 +131,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             let userIdsSet = Set(userIdsToFetch.map { $0.lowercased() })
             let followedDiscoveries = discoveries.filter { discovery in
                 userIdsSet.contains(discovery.userId.lowercased())
-            }
-            print("After filtering, \(followedDiscoveries.count) discoveries remain")
-            for d in followedDiscoveries {
-                print("Discovery: \(d.title ?? "No Title") by user \(d.userId)")
             }
             // 6. Create FeedItems for all types
             var processedFeed: [FeedItem] = []
@@ -165,7 +155,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                     return nil
                 }
             }
-            print("Discovery FeedItems: \(discoveryFeedItems.count)")
             // Combine and sort by timestamp
             processedFeed = (shareFeedItems + reviewFeedItems + discoveryFeedItems).sorted { $0.timestamp > $1.timestamp }
 
