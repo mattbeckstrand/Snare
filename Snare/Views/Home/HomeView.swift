@@ -141,10 +141,7 @@ struct HomeView: View {
                         onReviewTapped: { review, profile in
                             // Navigate to the review detail view
                             if let profile = profile {
-                                print("Setting selectedReviewItem (from fullScreenCover): review id: \(review.id), profile id: \(profile.id)")
                                 selectedReviewItem = .review(review, profile)
-                            } else {
-                                print("Tapped review (from fullScreenCover) but profile was nil. Review id: \(review.id)")
                             }
                         },
                         onUserTapped: { profile in selectedProfileId = profile.id },
@@ -160,9 +157,6 @@ struct HomeView: View {
                         startingItem: startingItem // <-- This must match the tapped review!
                     )
                     .environmentObject(authViewModel)
-                    .onAppear {
-                        print("Presenting fullScreenCover for selectedReviewItem: \(item)")
-                    }
                 } else {
                     EmptyView()
                 }
@@ -345,17 +339,6 @@ struct HomeView: View {
                         }
                     }
                     .padding(.horizontal, 20)
-                }
-            }
-            VStack {
-                Text("DEBUG: All Discoveries")
-                    .font(.headline)
-                    .foregroundColor(.red)
-                ForEach(viewModel.followingActivity) { item in
-                    if case .discovery(let discovery, _) = item {
-                        Text(discovery.title ?? "No Title")
-                            .foregroundColor(.red)
-                    }
                 }
             }
         }

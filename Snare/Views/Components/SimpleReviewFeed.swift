@@ -158,14 +158,12 @@ struct SimpleReviewFeed: View {
                 }
                 .onAppear {
                     if let targetId = targetReviewId {
-                        print("DEBUG: Initial onAppear scroll to targetReviewId: \(targetId)")
                         proxy.scrollTo(targetId, anchor: .top)
                         shouldScrollToTarget = false
                     }
                 }
                 .onChange(of: shouldScrollToTarget) { scroll in
                     if scroll, let targetId = targetReviewId {
-                        print("DEBUG: Scrolling to targetReviewId: \(targetId)")
                         proxy.scrollTo(targetId, anchor: .top)
                         shouldScrollToTarget = false
                     }
@@ -202,9 +200,6 @@ struct SimpleReviewFeed: View {
                             if let index = findIndexFor(item, in: newReviews) {
                                 targetReviewId = newReviews[index].id
                                 shouldScrollToTarget = true
-                                print("DEBUG: Found starting item at index \(index). targetReviewId set to \(targetReviewId ?? "nil")")
-                            } else {
-                                print("DEBUG: Starting item NOT found in first batch of reviews (count: \(newReviews.count)). Will start at top.")
                             }
                         }
                         } else {
@@ -218,7 +213,6 @@ struct SimpleReviewFeed: View {
                         if targetReviewId == nil, let item = startingItem, let index = findIndexFor(item, in: reviews) {
                             targetReviewId = reviews[index].id
                             shouldScrollToTarget = true
-                            print("DEBUG: Found starting item in subsequent page at index \(index). targetReviewId now set to \(targetReviewId ?? "nil")")
                         }
                     }
                     isLoading = false
