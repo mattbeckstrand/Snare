@@ -44,7 +44,6 @@ struct ShareDiscoverySheet: View {
     var onShare: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     
-    @State private var selectedShareType: ShareType = .discovery
     @State private var shareMessage: String = ""
     @State private var isSharing = false
     @State private var showErrorAlert = false
@@ -95,42 +94,20 @@ struct ShareDiscoverySheet: View {
                 
                 Divider()
                 
-                // Share type selection
+                // Discovery sharing info
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("How do you want to share this?")
-                        .font(.headline)
-                        .padding(.horizontal)
-                    
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                        ShareTypeButton(
-                            shareType: .discovery,
-                            icon: "sparkles",
-                            title: "Discovery",
-                            subtitle: "Just found this gem!",
-                            isSelected: selectedShareType == .discovery
-                        ) {
-                            selectedShareType = .discovery
+                    HStack(spacing: 12) {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 24, weight: .medium))
+                            .foregroundColor(.blue)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Share Discovery")
+                                .font(.headline)
+                            Text("Share this gem with your friends!")
+                                .font(.system(size: 14, weight: .regular))
+                                .foregroundColor(.secondary)
                         }
-                        
-                        ShareTypeButton(
-                            shareType: .recommendation,
-                            icon: "hand.thumbsup.fill",
-                            title: "Recommend",
-                            subtitle: "You should hear this",
-                            isSelected: selectedShareType == .recommendation
-                        ) {
-                            selectedShareType = .recommendation
-                        }
-                        
-                        ShareTypeButton(
-                            shareType: .favorite,
-                            icon: "heart.fill",
-                            title: "Favorite",
-                            subtitle: "This is amazing",
-                            isSelected: selectedShareType == .favorite
-                        ) {
-                            selectedShareType = .favorite
-                        }
+                        Spacer()
                     }
                     .padding(.horizontal)
                 }
@@ -169,13 +146,13 @@ struct ShareDiscoverySheet: View {
                             Image(systemName: "paperplane.fill")
                                 .font(.system(size: 16))
                         }
-                        Text(isSharing ? "Sharing…" : "Share")
+                        Text(isSharing ? "Sharing…" : "Share Discovery")
                             .font(.system(size: 16, weight: .semibold, design: .rounded))
                     }
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)
-                    .background(Color.black)
+                    .background(Color.blue)
                     .cornerRadius(14)
                 }
                 .disabled(isSharing)
@@ -256,27 +233,56 @@ struct ShareDiscoverySheet: View {
         isSharing = true
         Task {
             do {
-                switch mediaType {
-                case .song(let song):
-                    try await SupabaseService.shared.promoteToShare(
-                        song: song,
-                        shareType: selectedShareType,
-                        shareMessage: shareMessage.isEmpty ? nil : shareMessage
-                    )
-                case .album(let album):
-                    try await SupabaseService.shared.promoteAlbumToShare(
-                        album: album,
-                        shareType: selectedShareType,
-                        shareMessage: shareMessage.isEmpty ? nil : shareMessage
-                    )
-                case .artist(let artist):
-                    try await SupabaseService.shared.promoteArtistToShare(
-                        artist: artist,
-                        shareType: selectedShareType,
-                        shareMessage: shareMessage.isEmpty ? nil : shareMessage
-                    )
+                guard let userId = AuthService.shared.session?.user.id else {
+                    throw NSError(domain: "Auth", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
                 }
-                
+                let (itemType, itemId, title, artist, album, metadata): (String, String, String?, String?, String?, String?) = {
+                    switch mediaType {
+                    case .song(let song):
+                        let metaDict: [String: Any] = [
+                            "type": "song",
+                            "title": song.title,
+                            "artist": song.artist,
+                            "album": song.album ?? "",
+                            "albumArtUrl": song.albumArtUrl ?? "",
+                            "spotifyId": song.spotifyId ?? "",
+                            "appleMusicId": song.appleMusicId ?? ""
+                        ]
+                        let metaData = try? JSONSerialization.data(withJSONObject: metaDict)
+                        let metaJson = metaData.flatMap { String(data: $0, encoding: .utf8) }
+                        return ("song", song.id.uuidString, song.title, song.artist, song.album, metaJson)
+                    case .album(let album):
+                        let metaDict: [String: Any] = [
+                            "type": "album",
+                            "title": album.title,
+                            "artist": album.artist,
+                            "artworkUrl": album.artworkUrl ?? "",
+                            "spotifyId": album.spotifyId ?? "",
+                            "appleMusicId": album.appleMusicId ?? ""
+                        ]
+                        let metaData = try? JSONSerialization.data(withJSONObject: metaDict)
+                        let metaJson = metaData.flatMap { String(data: $0, encoding: .utf8) }
+                        return ("album", album.id.uuidString, album.title, album.artist, album.title, metaJson)
+                    case .artist(let artist):
+                        let metaDict: [String: Any] = [
+                            "type": "artist",
+                            "artist": artist
+                        ]
+                        let metaData = try? JSONSerialization.data(withJSONObject: metaDict)
+                        let metaJson = metaData.flatMap { String(data: $0, encoding: .utf8) }
+                        return ("artist", artist, artist, artist, nil, metaJson)
+                    }
+                }()
+                try await DiscoveryService.shared.createDiscovery(
+                    userId: userId.uuidString,
+                    itemType: itemType,
+                    itemId: itemId,
+                    title: title,
+                    artist: artist,
+                    album: album,
+                    message: shareMessage.isEmpty ? nil : shareMessage,
+                    metadata: metadata
+                )
                 await MainActor.run {
                     dismiss()
                     onShare?()
@@ -305,61 +311,4 @@ extension ShareDiscoverySheet {
     static func forArtist(_ artist: String, onShare: (() -> Void)? = nil) -> ShareDiscoverySheet {
         return ShareDiscoverySheet(artist: artist, onShare: onShare)
     }
-}
-
-struct ShareTypeButton: View {
-    let shareType: ShareType
-    let icon: String
-    let title: String
-    let subtitle: String
-    let isSelected: Bool
-    let onTap: () -> Void
-    
-    var body: some View {
-        Button(action: onTap) {
-            VStack(spacing: 8) {
-                Image(systemName: icon)
-                    .font(.system(size: 24))
-                    .foregroundColor(isSelected ? .white : .primary)
-                
-                Text(title)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(isSelected ? .white : .primary)
-                
-                Text(subtitle)
-                    .font(.system(size: 11))
-                    .foregroundColor(isSelected ? .white.opacity(0.8) : .secondary)
-                    .multilineTextAlignment(.center)
-            }
-            .frame(height: 80)
-            .frame(maxWidth: .infinity)
-            .background(isSelected ? Color.black : Color(.systemGray6))
-            .cornerRadius(12)
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(isSelected ? Color.black : Color.clear, lineWidth: 2)
-            )
-        }
-        .buttonStyle(PlainButtonStyle())
-    }
-}
-
-#Preview {
-    ShareDiscoverySheet(song: Song(
-        id: UUID(),
-        title: "Sample Song",
-        artist: "Sample Artist",
-        album: "Sample Album",
-        albumArtUrl: "",
-        duration: 180,
-        genre: nil,
-        releaseDate: nil,
-        createdAt: Date(),
-        spotifyId: nil,
-        appleMusicId: nil,
-        previewUrl: nil,
-        externalUrls: nil,
-        playedAt: Date(),
-        isrc: nil
-    ))
 } 

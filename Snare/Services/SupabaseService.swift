@@ -853,7 +853,17 @@ class SupabaseService: ObservableObject {
             .limit(50)
             .execute()
             .value
-        return reviews
+        
+        // Filter out discovery shares since they're handled separately
+        return reviews.filter { review in
+            if let metadata = review.itemMetadata,
+               let data = metadata.data(using: .utf8),
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let shareType = json["share_type"] as? String {
+                return shareType != "discovery"
+            }
+            return true // Keep reviews without share_type metadata
+        }
     }
     
     // MARK: - Genre and Trending
@@ -950,8 +960,20 @@ class SupabaseService: ObservableObject {
             .execute()
             .value
         
-        // Filter to only reviews (has rating or review text)
-        let reviewsOnly = response.filter { $0.rating != nil || ($0.review != nil && !$0.review!.isEmpty) }
+        // Filter to only reviews (has rating or review text) and exclude discovery shares
+        let reviewsOnly = response.filter { review in
+            let hasContent = review.rating != nil || (review.review != nil && !review.review!.isEmpty)
+            let isNotDiscovery = {
+                if let metadata = review.itemMetadata,
+                   let data = metadata.data(using: .utf8),
+                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let shareType = json["share_type"] as? String {
+                    return shareType != "discovery"
+                }
+                return true // Keep reviews without share_type metadata
+            }()
+            return hasContent && isNotDiscovery
+        }
         
         // Aggregate by song and count reviews
         var songReviewCounts: [String: (songId: String, reviewCount: Int)] = [:]
@@ -1017,10 +1039,19 @@ class SupabaseService: ObservableObject {
             .execute()
             .value
         
-        // Filter to only reviews with content
-        let reviewsWithContent = response.filter { 
-            ($0.rating != nil && $0.rating! > 0) || 
-            ($0.review != nil && !$0.review!.isEmpty) 
+        // Filter to only reviews with content and exclude discovery shares
+        let reviewsWithContent = response.filter { review in
+            let hasContent = (review.rating != nil && review.rating! > 0) || (review.review != nil && !review.review!.isEmpty)
+            let isNotDiscovery = {
+                if let metadata = review.itemMetadata,
+                   let data = metadata.data(using: .utf8),
+                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let shareType = json["share_type"] as? String {
+                    return shareType != "discovery"
+                }
+                return true // Keep reviews without share_type metadata
+            }()
+            return hasContent && isNotDiscovery
         }
         
         // For now, just return the first review as a placeholder
@@ -1122,8 +1153,20 @@ class SupabaseService: ObservableObject {
             .execute()
             .value
         
-        // Filter to only reviews (has rating or review text)
-        let reviewsOnly = response.filter { $0.rating != nil || ($0.review != nil && !$0.review!.isEmpty) }
+        // Filter to only reviews (has rating or review text) and exclude discovery shares
+        let reviewsOnly = response.filter { review in
+            let hasContent = review.rating != nil || (review.review != nil && !review.review!.isEmpty)
+            let isNotDiscovery = {
+                if let metadata = review.itemMetadata,
+                   let data = metadata.data(using: .utf8),
+                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let shareType = json["share_type"] as? String {
+                    return shareType != "discovery"
+                }
+                return true // Keep reviews without share_type metadata
+            }()
+            return hasContent && isNotDiscovery
+        }
         
         // Aggregate by song and count reviews
         var songReviewCounts: [String: (songId: String, reviewCount: Int)] = [:]
@@ -1188,10 +1231,19 @@ class SupabaseService: ObservableObject {
             .execute()
             .value
         
-        // Filter to only reviews with content
-        let reviewsWithContent = response.filter { 
-            ($0.rating != nil && $0.rating! > 0) || 
-            ($0.review != nil && !$0.review!.isEmpty) 
+        // Filter to only reviews with content and exclude discovery shares
+        let reviewsWithContent = response.filter { review in
+            let hasContent = (review.rating != nil && review.rating! > 0) || (review.review != nil && !review.review!.isEmpty)
+            let isNotDiscovery = {
+                if let metadata = review.itemMetadata,
+                   let data = metadata.data(using: .utf8),
+                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let shareType = json["share_type"] as? String {
+                    return shareType != "discovery"
+                }
+                return true // Keep reviews without share_type metadata
+            }()
+            return hasContent && isNotDiscovery
         }
         
         // For now, just return the first review as a placeholder
@@ -1443,6 +1495,147 @@ class SupabaseService: ObservableObject {
             .value
         
         return likes.count
+    }
+
+    // DISCOVERY SHARES: Create discovery shares for homepage feed only
+    func createDiscoveryShare(song: Song, shareMessage: String?) async throws {
+        guard let user = authService.session?.user else {
+            throw NSError(domain: "AuthError", code: 401, userInfo: [NSLocalizedDescriptionKey: "User not authenticated"])
+        }
+        
+        let userId = user.id
+        
+        // First, ensure the song is stored in the database
+        try await musicService.storeSong(song)
+        
+        // Get the canonical song ID from the database
+        let canonicalSongId = try await musicService.getCanonicalSongId(for: song)
+        
+        // Prepare metadata for the discovery share
+        let metadata: [String: Any] = [
+            "share_type": "discovery",
+            "share_message": shareMessage ?? "",
+            "is_promoted": true,
+            "title": song.title,
+            "artist": song.artist,
+            "album": song.album,
+            "albumArtUrl": song.albumArtUrl,
+            "spotifyId": song.spotifyId ?? "",
+            "appleMusicId": song.appleMusicId ?? ""
+        ]
+        let metadataData = try JSONSerialization.data(withJSONObject: metadata)
+        let metadataJson = String(data: metadataData, encoding: .utf8)
+        
+        // Create a discovery share record in the reviews table
+        let discoveryRecord = UserFavoriteInsert(
+            id: UUID().uuidString,
+            user_id: userId.uuidString,
+            item_type: "song",
+            item_id: canonicalSongId.uuidString,
+            song_id: canonicalSongId.uuidString,
+            display_order: 0,
+            created_at: Date().iso8601String,
+            item_metadata: metadataJson,
+            title: song.title,
+            artist: song.artist,
+            album: song.album,
+            review: shareMessage, // Use the share message as the review text
+            rating: nil
+        )
+        
+        // Insert the discovery share (no upsert to allow multiple discoveries of the same song)
+        try await client.database
+            .from("reviews")
+            .insert(discoveryRecord)
+            .execute()
+    }
+    
+    // DISCOVERY SHARES: Create album discovery share
+    func createAlbumDiscoveryShare(album: Album, shareMessage: String?) async throws {
+        guard let user = authService.session?.user else {
+            throw NSError(domain: "AuthError", code: 401, userInfo: [NSLocalizedDescriptionKey: "User not authenticated"])
+        }
+        
+        let userId = user.id
+        
+        // Prepare metadata for the discovery share
+        let metadata: [String: Any] = [
+            "share_type": "discovery",
+            "share_message": shareMessage ?? "",
+            "is_promoted": true,
+            "title": album.title,
+            "artist": album.artist,
+            "artworkUrl": album.artworkUrl,
+            "spotifyId": album.spotifyId ?? "",
+            "appleMusicId": album.appleMusicId ?? ""
+        ]
+        let metadataData = try JSONSerialization.data(withJSONObject: metadata)
+        let metadataJson = String(data: metadataData, encoding: .utf8)
+        
+        // Create a discovery share record in the reviews table
+        let discoveryRecord = UserFavoriteInsert(
+            id: UUID().uuidString,
+            user_id: userId.uuidString,
+            item_type: "album",
+            item_id: album.id.uuidString,
+            song_id: nil,
+            display_order: 0,
+            created_at: Date().iso8601String,
+            item_metadata: metadataJson,
+            title: album.title,
+            artist: album.artist,
+            album: album.title,
+            review: shareMessage, // Use the share message as the review text
+            rating: nil
+        )
+        
+        // Insert the discovery share
+        try await client.database
+            .from("reviews")
+            .insert(discoveryRecord)
+            .execute()
+    }
+    
+    // DISCOVERY SHARES: Create artist discovery share
+    func createArtistDiscoveryShare(artist: String, shareMessage: String?) async throws {
+        guard let user = authService.session?.user else {
+            throw NSError(domain: "AuthError", code: 401, userInfo: [NSLocalizedDescriptionKey: "User not authenticated"])
+        }
+        
+        let userId = user.id
+        
+        // Prepare metadata for the discovery share
+        let metadata: [String: Any] = [
+            "share_type": "discovery",
+            "share_message": shareMessage ?? "",
+            "is_promoted": true,
+            "artist": artist
+        ]
+        let metadataData = try JSONSerialization.data(withJSONObject: metadata)
+        let metadataJson = String(data: metadataData, encoding: .utf8)
+        
+        // Create a discovery share record in the reviews table
+        let discoveryRecord = UserFavoriteInsert(
+            id: UUID().uuidString,
+            user_id: userId.uuidString,
+            item_type: "artist",
+            item_id: artist,
+            song_id: nil,
+            display_order: 0,
+            created_at: Date().iso8601String,
+            item_metadata: metadataJson,
+            title: artist,
+            artist: artist,
+            album: nil,
+            review: shareMessage, // Use the share message as the review text
+            rating: nil
+        )
+        
+        // Insert the discovery share
+        try await client.database
+            .from("reviews")
+            .insert(discoveryRecord)
+            .execute()
     }
 
 }

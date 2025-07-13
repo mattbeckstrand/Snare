@@ -455,12 +455,6 @@ struct ModernListeningHistoryView: View {
                     .font(.system(size: 14, weight: .bold, design: .rounded))
                     .foregroundColor(rankColor(for: rank))
             }
-            
-<<<<<<< HEAD
-            // Album Art - Use MusicArtworkView for consistent artwork handling
-=======
-            // Artwork
->>>>>>> 6ddce7752a573fc9abce19e4b84cc5394e43fb3c
             MusicArtworkView(song: item.song)
                 .frame(width: 56, height: 56)
                 .cornerRadius(12)
@@ -534,7 +528,6 @@ struct ModernListeningHistoryView: View {
                     .foregroundColor(rankColor(for: rank))
             }
             
-<<<<<<< HEAD
             // Album Art - Create a Song object from album data for MusicArtworkView
             let albumSong = Song(
                 id: UUID(),
@@ -554,10 +547,7 @@ struct ModernListeningHistoryView: View {
                 isrc: nil
             )
             MusicArtworkView(song: albumSong)
-=======
-            // Artwork
-            AlbumArtworkView(albumName: item.albumName, artistName: item.artistName, artworkUrl: item.albumArtUrl)
->>>>>>> 6ddce7752a573fc9abce19e4b84cc5394e43fb3c
+
                 .frame(width: 56, height: 56)
                 .cornerRadius(12)
                 .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
@@ -644,17 +634,11 @@ struct ModernListeningHistoryView: View {
                     .foregroundColor(rankColor(for: rank))
             }
             
-<<<<<<< HEAD
             // Artist Avatar - Use ArtistArtworkView for consistent artwork handling
             ArtistArtworkView(artistName: item.artistName)
                 .frame(width: 56, height: 56)
                 .cornerRadius(28) // Make it circular
-=======
-            // Artwork
-            ArtistArtworkView(artistName: item.artistName)
-                .frame(width: 56, height: 56)
-                .clipShape(Circle())
->>>>>>> 6ddce7752a573fc9abce19e4b84cc5394e43fb3c
+
                 .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
             
             // Content

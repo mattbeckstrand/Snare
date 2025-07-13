@@ -246,15 +246,15 @@ struct SimpleReviewFeed: View {
             let all = try await reviewService.fetchAllReviews(limit: limit * 2, offset: offset)
             return all.filter { $0.itemType == "artist" }
         case .user(let userId):
-            return try await reviewService.fetchUserReviews(userId: userId, limit: limit, offset: offset)
+            return try await reviewService.fetchUserReviewsExcludingDiscoveries(userId: userId, limit: limit, offset: offset)
         case .userSongs(let userId):
-            let all = try await reviewService.fetchUserReviews(userId: userId, limit: limit * 2, offset: offset)
+            let all = try await reviewService.fetchUserReviewsExcludingDiscoveries(userId: userId, limit: limit * 2, offset: offset)
             return all.filter { $0.itemType == "song" }
         case .userAlbums(let userId):
-            let all = try await reviewService.fetchUserReviews(userId: userId, limit: limit * 2, offset: offset)
+            let all = try await reviewService.fetchUserReviewsExcludingDiscoveries(userId: userId, limit: limit * 2, offset: offset)
             return all.filter { $0.itemType == "album" }
         case .userArtists(let userId):
-            let all = try await reviewService.fetchUserReviews(userId: userId, limit: limit * 2, offset: offset)
+            let all = try await reviewService.fetchUserReviewsExcludingDiscoveries(userId: userId, limit: limit * 2, offset: offset)
             return all.filter { $0.itemType == "artist" }
         }
     }
