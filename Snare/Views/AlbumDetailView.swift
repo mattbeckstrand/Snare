@@ -294,7 +294,7 @@ struct AlbumHeroHeaderView: View {
                     CachedAsyncImage(urlString: artistImageURL) { image in
                         image.resizable().aspectRatio(contentMode: .fill)
                     } placeholder: {
-                        AlbumArtworkView(album: album)
+                        AlbumArtworkView(albumName: album.title, artistName: album.artist, artworkUrl: album.artworkUrl)
                     }
                 } else {
                     AlbumArtworkView(albumName: album.title, artistName: album.artist, artworkUrl: album.artworkUrl)

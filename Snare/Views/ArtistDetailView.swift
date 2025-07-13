@@ -453,7 +453,7 @@ struct DiscographyView: View {
             HStack(spacing: 16) {
                 ForEach(albums) { album in
                     NavigationLink(destination: AlbumDetailView(album: album)) {
-                        AlbumCard(album: album)
+                        AlbumCard(album: album, width: 140, height: 140)
                     }
                     .buttonStyle(PlainButtonStyle())
                 }
@@ -463,34 +463,8 @@ struct DiscographyView: View {
     }
 }
 
-// MARK: - Album Card
-struct AlbumCard: View {
-    let album: Album
-    
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            AlbumArtworkView(albumName: album.title, artistName: album.artist, artworkUrl: album.artworkUrl)
-                .frame(width: 140, height: 140)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .shadow(radius: 4)
-            
-            VStack(alignment: .leading, spacing: 2) {
-                Text(album.title)
-                    .font(.caption)
-                    .fontWeight(.medium)
-                    .foregroundColor(.primary)
-                    .lineLimit(2)
-                
-                if let releaseDate = album.releaseDate {
-                    Text(DateFormatter.year.string(from: releaseDate))
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
-                }
-            }
-            .frame(width: 140, alignment: .leading)
-        }
-    }
-}
+// MARK: - Album Card (using shared component)
+// AlbumCard is defined in Views/Shared/Components.swift
 
 // MARK: - Artist Avatar View
 struct ArtistAvatarView: View {

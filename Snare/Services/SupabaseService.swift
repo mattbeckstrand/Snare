@@ -1820,3 +1820,129 @@ public struct SongCount {
     let song: Song
     let count: Int
 }
+
+// MARK: - Artist Stats
+extension SupabaseService {
+    /// Fetch artist statistics
+    /// - Parameter artistName: The name of the artist
+    /// - Returns: ArtistStats containing listen count, review count, share count, and rating info
+    func fetchArtistStats(artistName: String) async throws -> ArtistStats {
+        
+        // Fetch reviews/ratings for the artist
+        let reviews: [UserFavorite] = try await client.database
+            .from("reviews")
+            .select()
+            .eq("item_type", value: "artist")
+            .eq("item_id", value: artistName)
+            .execute()
+            .value
+        
+        // Calculate review stats
+        let reviewCount = reviews.count
+        var ratingSum: Double = 0
+        var ratingCount = 0
+        var ratingDistribution: [Double: Int] = [:]
+        
+        for review in reviews {
+            if let rating = review.rating, rating > 0 {
+                ratingSum += rating
+                ratingCount += 1
+                ratingDistribution[rating, default: 0] += 1
+            }
+        }
+        
+        let averageRating = ratingCount > 0 ? Double(ratingSum) / Double(ratingCount) : 0.0
+        
+        // Get listening history for songs by this artist
+        let history: [ListeningHistory] = try await client.database
+            .from("listening_history")
+            .select("*, song:songs(*)")
+            .execute()
+            .value
+        
+        // Filter listening history to only include songs by the artist
+        let artistHistory = history.filter { entry in
+            entry.song?.artist.lowercased() == artistName.lowercased()
+        }
+        
+        // Calculate listen and share counts
+        let listenCount = artistHistory.filter { $0.shareType == .routine }.count
+        let shareCount = artistHistory.filter { $0.isPromoted }.count
+        
+        return ArtistStats(
+            listenCount: listenCount,
+            reviewCount: reviewCount,
+            shareCount: shareCount,
+            averageRating: averageRating,
+            ratingDistribution: ratingDistribution
+        )
+    }
+    
+    /// Fetch album statistics
+    /// - Parameter albumId: The UUID of the album
+    /// - Returns: AlbumStats containing listen count, review count, share count, and rating info
+    func fetchAlbumStats(albumId: UUID) async throws -> AlbumStats {
+        
+        // Fetch reviews/ratings for the album
+        let reviews: [UserFavorite] = try await client.database
+            .from("reviews")
+            .select()
+            .eq("item_type", value: "album")
+            .eq("item_id", value: albumId.uuidString)
+            .execute()
+            .value
+        
+        // Calculate review stats
+        let reviewCount = reviews.count
+        var ratingSum: Double = 0
+        var ratingCount = 0
+        var ratingDistribution: [Double: Int] = [:]
+        
+        for review in reviews {
+            if let rating = review.rating, rating > 0 {
+                ratingSum += rating
+                ratingCount += 1
+                ratingDistribution[rating, default: 0] += 1
+            }
+        }
+        
+        let averageRating = ratingCount > 0 ? Double(ratingSum) / Double(ratingCount) : 0.0
+        
+        // Get listening history for songs in this album
+        let history: [ListeningHistory] = try await client.database
+            .from("listening_history")
+            .select("*, song:songs(*)")
+            .execute()
+            .value
+        
+        // Get the album details first to match songs
+        let albums: [Album] = try await client.database
+            .from("albums")
+            .select()
+            .eq("id", value: albumId.uuidString)
+            .execute()
+            .value
+        
+        guard let album = albums.first else {
+            throw NSError(domain: "SupabaseService", code: 404, userInfo: [NSLocalizedDescriptionKey: "Album not found"])
+        }
+        
+        // Filter listening history to only include songs from this album
+        let albumHistory = history.filter { entry in
+            entry.song?.album.lowercased() == album.title.lowercased() && 
+            entry.song?.artist.lowercased() == album.artist.lowercased()
+        }
+        
+        // Calculate listen and share counts
+        let listenCount = albumHistory.filter { $0.shareType == .routine }.count
+        let shareCount = albumHistory.filter { $0.isPromoted }.count
+        
+        return AlbumStats(
+            listenCount: listenCount,
+            reviewCount: reviewCount,
+            shareCount: shareCount,
+            averageRating: averageRating,
+            ratingDistribution: ratingDistribution
+        )
+    }
+}

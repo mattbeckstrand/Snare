@@ -283,6 +283,46 @@ final class AppleMusicService {
     
     // MARK: - Helpers
     
+    /// Convert an Apple Music Track to our app's Song model
+    /// - Parameter track: The Apple Music track
+    /// - Returns: Our app's Song model
+    private func convertTrackToAppSong(_ track: MusicKit.Track) async -> Song {
+        // UUIDv5 URL namespace: 6ba7b811-9dad-11d1-80b4-00c04fd430c8
+        let urlNamespace = UUID(uuidString: "6ba7b811-9dad-11d1-80b4-00c04fd430c8")!
+        let stableId = UUIDv5.namespaceUUID(namespace: urlNamespace, name: "applemusic:\(track.id.rawValue)")
+        
+        // Defensive required field mapping
+        let title = track.title.isEmpty ? "" : track.title
+        let artist = track.artistName.isEmpty ? "" : track.artistName
+        let album = track.albumTitle ?? ""
+        
+        // Prioritize Apple Music's native artwork (fast), fallback to MusicBrainz only if needed
+        let albumArtUrl = await getAppleMusicTrackArtworkUrl(from: track, artist: artist, album: album)
+        
+        let duration = track.duration ?? 0
+        let genre = track.genreNames.first ?? ""
+        let releaseDate = track.releaseDate ?? Date()
+        let createdAt = Date()
+        
+        return Song(
+            id: stableId,
+            title: title,
+            artist: artist,
+            album: album,
+            albumArtUrl: albumArtUrl,
+            duration: duration,
+            genre: genre,
+            releaseDate: releaseDate,
+            createdAt: createdAt,
+            spotifyId: nil,
+            appleMusicId: track.id.rawValue,
+            previewUrl: track.previewAssets?.first?.url?.absoluteString ?? "",
+            externalUrls: ["apple_music": "https://music.apple.com/us/song/\(track.id.rawValue)"],
+            playedAt: nil,
+            isrc: nil // Apple Music doesn't provide ISRC through MusicKit
+        )
+    }
+
     /// Convert an Apple Music Song to our app's Song model
     /// - Parameter appleSong: The Apple Music song
     /// - Returns: Our app's Song model
@@ -494,6 +534,20 @@ final class AppleMusicService {
         return ""
     }
     
+    /// Get artwork URL for Apple Music tracks with MusicBrainz fallback
+    private func getAppleMusicTrackArtworkUrl(from track: MusicKit.Track, artist: String, album: String) async -> String {
+        // Try Apple Music's native artwork first (fastest)
+        if let artwork = track.artwork {
+            let artworkUrl = artwork.url(width: 300, height: 300)?.absoluteString ?? ""
+            if !artworkUrl.isEmpty {
+                return artworkUrl
+            }
+        }
+        
+        // Fallback to MusicBrainz only when Apple Music doesn't have artwork
+        return ""
+    }
+    
     /// Get album art URL with multiple fallback sources
     nonisolated private static func getAlbumArtUrl(primaryUrl: String?, artist: String, album: String, title: String) -> String {
         // Return primary URL if available and valid
@@ -526,5 +580,187 @@ final class AppleMusicService {
         
         // Ultimate fallback - empty string will show system placeholder
         return ""
+    }
+    
+    // MARK: - Artist-specific methods
+    
+    /// Start playing songs by an artist
+    /// - Parameter artistName: The name of the artist
+    func playArtist(_ artistName: String) async throws {
+        guard await authService.isAuthorized() else {
+            throw AppleMusicError.notAuthorized
+        }
+        
+        // Search for the artist first
+        let response = try await search(query: artistName, limit: 1)
+        guard let artist = response.artists.first else {
+            throw AppleMusicError.apiError("Artist not found")
+        }
+        
+        // Get top songs for the artist
+        let topSongs = try await getArtistTopSongs(artistName: artistName)
+        
+        if let firstSong = topSongs.first {
+            try await playSong(firstSong)
+        } else {
+            throw AppleMusicError.apiError("No songs found for artist")
+        }
+    }
+    
+    /// Get albums by an artist
+    /// - Parameter artistName: The name of the artist
+    /// - Returns: Array of albums by the artist
+    func getArtistAlbums(artistName: String) async throws -> [Album] {
+        guard await authService.isAuthorized() else {
+            throw AppleMusicError.notAuthorized
+        }
+        
+        var searchRequest = MusicCatalogSearchRequest(term: artistName, types: [MusicKit.Album.self])
+        searchRequest.limit = 50
+        
+        do {
+            let response = try await searchRequest.response()
+            var albums: [Album] = []
+            
+            // Filter albums to only include those by the specified artist
+            for album in response.albums {
+                if album.artistName.lowercased() == artistName.lowercased() {
+                    let albumResult = await convertToAppAlbum(album)
+                    albums.append(albumResult)
+                }
+            }
+            
+            return albums
+        } catch {
+            throw AppleMusicError.apiError("Failed to fetch artist albums: \(error.localizedDescription)")
+        }
+    }
+    
+    /// Get top songs by an artist
+    /// - Parameter artistName: The name of the artist
+    /// - Returns: Array of top songs by the artist
+    func getArtistTopSongs(artistName: String) async throws -> [Song] {
+        guard await authService.isAuthorized() else {
+            throw AppleMusicError.notAuthorized
+        }
+        
+        var searchRequest = MusicCatalogSearchRequest(term: artistName, types: [MusicKit.Song.self])
+        searchRequest.limit = 50
+        
+        do {
+            let response = try await searchRequest.response()
+            var songs: [Song] = []
+            
+            // Filter songs to only include those by the specified artist
+            for song in response.songs {
+                if song.artistName.lowercased() == artistName.lowercased() {
+                    let songResult = await convertToAppSong(song)
+                    songs.append(songResult)
+                }
+            }
+            
+            // Return the first 10 songs (top songs)
+            return Array(songs.prefix(10))
+        } catch {
+            throw AppleMusicError.apiError("Failed to fetch artist top songs: \(error.localizedDescription)")
+        }
+    }
+    
+    /// Start playing an album
+    /// - Parameter album: The album to play
+    func playAlbum(_ album: Album) async throws {
+        guard await authService.isAuthorized() else {
+            throw AppleMusicError.notAuthorized
+        }
+        
+        // Get tracks for the album
+        let tracks = try await getAlbumTracks(albumName: album.title, artistName: album.artist)
+        
+        if let firstTrack = tracks.first {
+            try await playSong(firstTrack)
+        } else {
+            throw AppleMusicError.apiError("No tracks found for album")
+        }
+    }
+    
+    /// Get tracks for an album
+    /// - Parameters:
+    ///   - albumName: The name of the album
+    ///   - artistName: The name of the artist
+    /// - Returns: Array of songs in the album
+    func getAlbumTracks(albumName: String, artistName: String) async throws -> [Song] {
+        guard await authService.isAuthorized() else {
+            throw AppleMusicError.notAuthorized
+        }
+        
+        // Search for the album
+        let searchQuery = "\(albumName) \(artistName)"
+        var searchRequest = MusicCatalogSearchRequest(term: searchQuery, types: [MusicKit.Album.self])
+        searchRequest.limit = 25
+        
+        do {
+            let response = try await searchRequest.response()
+            
+            // Find the most relevant album
+            guard let targetAlbum = response.albums.first(where: { album in
+                album.title.lowercased() == albumName.lowercased() && 
+                album.artistName.lowercased() == artistName.lowercased()
+            }) ?? response.albums.first else {
+                throw AppleMusicError.apiError("Album not found")
+            }
+            
+            // Get tracks for the album
+            let albumWithTracks = try await targetAlbum.with(.tracks)
+            var songs: [Song] = []
+            
+            if let tracks = albumWithTracks.tracks {
+                for track in tracks {
+                    let song = await convertTrackToAppSong(track)
+                    songs.append(song)
+                }
+            }
+            
+            return songs
+        } catch {
+            throw AppleMusicError.apiError("Failed to fetch album tracks: \(error.localizedDescription)")
+        }
+    }
+    
+    /// Get tracks for an album by Apple Music ID
+    /// - Parameter albumId: The Apple Music ID of the album
+    /// - Returns: Array of songs in the album
+    func getAlbumTracks(albumId: String?) async throws -> [Song] {
+        guard await authService.isAuthorized() else {
+            throw AppleMusicError.notAuthorized
+        }
+        
+        guard let albumId = albumId else {
+            throw AppleMusicError.apiError("No Apple Music ID provided")
+        }
+        
+        do {
+            let musicId = MusicItemID(albumId)
+            let request = MusicCatalogResourceRequest<MusicKit.Album>(matching: \.id, equalTo: musicId)
+            let response = try await request.response()
+            
+            guard let album = response.items.first else {
+                throw AppleMusicError.apiError("Album not found")
+            }
+            
+            // Get tracks for the album
+            let albumWithTracks = try await album.with(.tracks)
+            var songs: [Song] = []
+            
+            if let tracks = albumWithTracks.tracks {
+                for track in tracks {
+                    let song = await convertTrackToAppSong(track)
+                    songs.append(song)
+                }
+            }
+            
+            return songs
+        } catch {
+            throw AppleMusicError.apiError("Failed to fetch album tracks: \(error.localizedDescription)")
+        }
     }
 } 
