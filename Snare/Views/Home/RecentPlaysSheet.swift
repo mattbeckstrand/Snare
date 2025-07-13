@@ -3,6 +3,7 @@ import SwiftUI
 struct RecentPlaysSheet: View {
     let profile: Profile
     @ObservedObject var followingMusicVM: FollowingMusicViewModel
+    @EnvironmentObject var authViewModel: AuthViewModel
     
     // Local UI state
     @State private var selectedSong: Song? = nil
@@ -10,6 +11,7 @@ struct RecentPlaysSheet: View {
     @State private var showReviewCover = false
     @State private var showDiscoverySheet = false
     @State private var showReviewModal = false
+    @State private var showUserProfile = false
     
     var body: some View {
         NavigationView {
@@ -21,8 +23,8 @@ struct RecentPlaysSheet: View {
             .background(Color(.systemBackground))
             .navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden(true)
-            .navigationBarItems(trailing:
-                Button("Done") {
+            .navigationBarItems(
+                trailing: Button("Done") {
                     followingMusicVM.selectedUser = nil
                 }
             )
@@ -67,12 +69,24 @@ struct RecentPlaysSheet: View {
             }
             Button("Cancel", role: .cancel) { }
         }
+        .fullScreenCover(isPresented: $showUserProfile) {
+            if let uuid = UUID(uuidString: profile.id) {
+                UserProfileView(userID: uuid)
+                    .environmentObject(authViewModel)
+            }
+        }
     }
     
     // MARK: - Sub-views
     private var header: some View {
         VStack(spacing: 12) {
-            ProfileAvatar.large(avatarUrl: profile.avatar_url)
+            Button(action: {
+                showUserProfile = true
+            }) {
+                ProfileAvatar.large(avatarUrl: profile.avatar_url)
+            }
+            .buttonStyle(PlainButtonStyle())
+            
             Text(profile.display_name ?? profile.username ?? "User")
                 .font(.system(size: 20, weight: .semibold, design: .rounded))
             Text("Recently Played")

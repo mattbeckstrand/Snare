@@ -4,6 +4,7 @@ struct UserProfileView: View {
     let userID: UUID
     @StateObject private var viewModel = UserProfileViewModel()
     @EnvironmentObject var authViewModel: AuthViewModel
+    @Environment(\.dismiss) private var dismiss
     
     enum ActiveSheet: Identifiable {
         case followers, following
@@ -171,7 +172,22 @@ struct UserProfileView: View {
                     .padding()
                 }
             }
-            .navigationBarHidden(true)
+            .navigationBarHidden(false)
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarBackButtonHidden(true)
+            .navigationBarItems(
+                leading: Button(action: {
+                    dismiss()
+                }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 16, weight: .medium))
+                        Text("Back")
+                            .font(.system(size: 16, weight: .medium))
+                    }
+                    .foregroundColor(.blue)
+                }
+            )
         }
         .navigationViewStyle(StackNavigationViewStyle())
         .sheet(item: $activeSheet) { sheet in
