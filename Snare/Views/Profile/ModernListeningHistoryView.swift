@@ -19,6 +19,7 @@ struct ModernListeningHistoryView: View {
     @State private var selectedSongForSharing: Song? = nil
     @State private var selectedAlbumForSharing: Album? = nil
     @State private var selectedArtistForSharing: String? = nil
+    @State private var selectedSongForDetail: Song? = nil
     
     init(viewModel: ProfileViewModel) {
         self.viewModel = viewModel
@@ -91,6 +92,24 @@ struct ModernListeningHistoryView: View {
                 }
             }
         }
+        .background(
+            NavigationLink(
+                destination: Group {
+                    if let song = selectedSongForDetail {
+                        NewSongDetailView(song: song)
+                    } else {
+                        EmptyView()
+                    }
+                },
+                isActive: Binding(
+                    get: { selectedSongForDetail != nil },
+                    set: { if !$0 { selectedSongForDetail = nil } }
+                )
+            ) {
+                EmptyView()
+            }
+            .hidden()
+        )
     }
     
     // MARK: - Simplified Header Section
@@ -459,6 +478,9 @@ struct ModernListeningHistoryView: View {
                 .frame(width: 56, height: 56)
                 .cornerRadius(12)
                 .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+                .onTapGesture {
+                    selectedSongForDetail = item.song
+                }
             
             // Content
             VStack(alignment: .leading, spacing: 4) {
@@ -547,10 +569,30 @@ struct ModernListeningHistoryView: View {
                 isrc: nil
             )
             MusicArtworkView(song: albumSong)
-
                 .frame(width: 56, height: 56)
                 .cornerRadius(12)
                 .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+                .onTapGesture {
+                    // Create a Song object from album data for navigation
+                    let songForNavigation = Song(
+                        id: UUID(),
+                        title: item.albumName,
+                        artist: item.artistName,
+                        album: item.albumName,
+                        albumArtUrl: item.albumArtUrl,
+                        duration: 0,
+                        genre: nil,
+                        releaseDate: nil,
+                        createdAt: Date(),
+                        spotifyId: nil,
+                        appleMusicId: nil,
+                        previewUrl: nil,
+                        externalUrls: nil,
+                        playedAt: nil,
+                        isrc: nil
+                    )
+                    selectedSongForDetail = songForNavigation
+                }
             
             // Content
             VStack(alignment: .leading, spacing: 4) {
