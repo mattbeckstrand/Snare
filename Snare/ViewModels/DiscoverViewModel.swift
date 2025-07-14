@@ -20,8 +20,9 @@ class DiscoverViewModel: ObservableObject {
     @Published var searchResults: [Song] = []
     @Published var isSearching: Bool = false
     @Published var showingSearch: Bool = false
-    @Published var searchScope: SearchScope = .music
+    @Published var searchFilter: SearchFilter = .all
     @Published var userSearchResults: [Profile] = []
+    @Published var tastemakers: [Tastemaker] = []
     
     // New: Popular this week data
     @Published var popularSongs: [PopularSong] = []
@@ -43,7 +44,8 @@ class DiscoverViewModel: ObservableObject {
     
     let genres = ["All", "Pop", "Rock", "Hip-Hop", "Electronic", "R&B", "Country", "Jazz", "Classical", "Indie", "Metal"]
     
-    enum SearchScope: String, CaseIterable {
+    enum SearchFilter: String, CaseIterable {
+        case all = "All"
         case music = "Music"
         case people = "People"
     }
@@ -80,6 +82,7 @@ class DiscoverViewModel: ObservableObject {
         error = nil
         
         // Run requests sequentially to avoid overwhelming the database
+        await fetchTastemakers()
         await fetchRecentlyPlayed()
         await fetchFollowingActivity()
         await fetchPopularContent()
@@ -180,6 +183,38 @@ class DiscoverViewModel: ObservableObject {
         }
     }
     
+    private func fetchTastemakers() async {
+        do {
+            let profiles = try await ProfileService.shared.fetchTastemakers()
+            
+            let tastemakers = await withTaskGroup(of: Tastemaker.self, returning: [Tastemaker].self) { group in
+                for profile in profiles {
+                    group.addTask {
+                        async let lastListenedSong = ListeningHistoryService.shared.fetchLastListenedSong(for: profile.id)
+                        async let latestDiscovery = DiscoveryService.shared.fetchLatestDiscovery(for: profile.id)
+                        
+                        let (song, discovery) = await (lastListenedSong, latestDiscovery)
+                        
+                        return Tastemaker(profile: profile, lastListenedSong: song, latestDiscovery: discovery)
+                    }
+                }
+                
+                var results = [Tastemaker]()
+                for await result in group {
+                    results.append(result)
+                }
+                return results
+            }
+            
+            await MainActor.run {
+                self.tastemakers = tastemakers
+            }
+        } catch {
+            // Handle error, maybe log it. For now, we'll just print it.
+            print("Error fetching tastemakers: \(error)")
+        }
+    }
+
     private func fetchPopularSongs() async throws -> [PopularSong] {
         // Use already fetched recently played data to avoid another database call
         guard !recentlyPlayed.isEmpty else {
@@ -272,12 +307,10 @@ class DiscoverViewModel: ObservableObject {
         
         isSearching = true
         Task {
-            switch searchScope {
-            case .music:
-                await searchMusic(query: query)
-            case .people:
-                await searchUsers(query: query)
-            }
+            async let musicTask: Void = searchMusic(query: query)
+            async let usersTask: Void = searchUsers(query: query)
+            _ = await [musicTask, usersTask]
+            
             await MainActor.run {
                 self.isSearching = false
             }

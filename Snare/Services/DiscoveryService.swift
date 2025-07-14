@@ -53,4 +53,21 @@ class DiscoveryService: ObservableObject {
             .execute()
             .value
     }
+    
+    func fetchLatestDiscovery(for userId: String) async -> Discovery? {
+        do {
+            let discoveries: [Discovery] = try await client
+                .from("discoveries")
+                .select("*, user:profiles(*)")
+                .eq("user_id", value: userId)
+                .order("created_at", ascending: false)
+                .limit(1)
+                .execute()
+                .value
+            return discoveries.first
+        } catch {
+            print("Failed to fetch latest discovery for user \(userId): \(error)")
+            return nil
+        }
+    }
 } 

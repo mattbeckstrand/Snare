@@ -87,15 +87,7 @@ struct DiscoverView: View {
             .padding(.horizontal, 20)
             .padding(.top, 10)
 
-            // Scope Picker
-            Picker("Search Scope", selection: $viewModel.searchScope) {
-                ForEach(DiscoverViewModel.SearchScope.allCases, id: \.self) { scope in
-                    Text(scope.rawValue).tag(scope)
-                }
-            }
-            .pickerStyle(SegmentedPickerStyle())
-            .padding(.horizontal, 20)
-            .padding(.bottom, 10)
+            // Scope Picker removed
         }
     }
     
@@ -104,18 +96,27 @@ struct DiscoverView: View {
             if viewModel.isSearching {
                 ProgressView().padding(.top, 40)
             } else {
-                switch viewModel.searchScope {
-                case .music:
-                    if viewModel.searchResults.isEmpty && !viewModel.searchText.isEmpty {
-                        emptyResultsView(for: .music)
-                    } else {
-                        musicResultsGrid
+                
+                Picker("Filter", selection: $viewModel.searchFilter) {
+                    ForEach(DiscoverViewModel.SearchFilter.allCases, id: \.self) { scope in
+                        Text(scope.rawValue).tag(scope)
                     }
-                case .people:
-                    if viewModel.userSearchResults.isEmpty && !viewModel.searchText.isEmpty {
-                        emptyResultsView(for: .people)
-                    } else {
-                        peopleResultsList
+                }
+                .pickerStyle(SegmentedPickerStyle())
+                .padding(.horizontal, 20)
+
+                if viewModel.searchResults.isEmpty && viewModel.userSearchResults.isEmpty && !viewModel.searchText.isEmpty {
+                    emptyResultsView(for: .all)
+                } else {
+                    if viewModel.searchFilter == .all || viewModel.searchFilter == .people {
+                        if !viewModel.userSearchResults.isEmpty {
+                            peopleResultsList
+                        }
+                    }
+                    if viewModel.searchFilter == .all || viewModel.searchFilter == .music {
+                        if !viewModel.searchResults.isEmpty {
+                            musicResultsGrid
+                        }
                     }
                 }
             }
@@ -146,10 +147,20 @@ struct DiscoverView: View {
         .padding(.top, 20)
     }
     
-    @ViewBuilder
-    private func emptyResultsView(for scope: DiscoverViewModel.SearchScope) -> some View {
-        VStack(spacing: 16) {
-            Image(systemName: scope == .music ? "music.note.list" : "person.3.fill")
+    private func emptyResultsView(for scope: DiscoverViewModel.SearchFilter) -> some View {
+        let (imageName, message): (String, String) = {
+            switch scope {
+            case .music:
+                return ("music.note.list", "Try searching for different keywords")
+            case .people:
+                return ("person.3.fill", "Try searching for a different username")
+            case .all:
+                return ("magnifyingglass", "Try searching for something else")
+            }
+        }()
+
+        return VStack(spacing: 16) {
+            Image(systemName: imageName)
                 .font(.system(size: 48))
                 .foregroundColor(.gray.opacity(0.5))
             
@@ -157,7 +168,7 @@ struct DiscoverView: View {
                 .font(.system(size: 18, weight: .semibold, design: .rounded))
                 .foregroundColor(.black)
             
-            Text(scope == .music ? "Try searching for different keywords" : "Try searching for a different username")
+            Text(message)
                 .font(.system(size: 14, weight: .medium, design: .rounded))
                 .foregroundColor(.gray)
         }
@@ -167,96 +178,80 @@ struct DiscoverView: View {
     @ViewBuilder
     private var mainContent: some View {
         VStack(spacing: 32) {
-//            // Genre stories
-//            genreStoriesSection
-            
-            // Popular this week - Letterboxd style
-            popularThisWeekSection
-            
-            // Following activity
-            if !viewModel.followingActivity.isEmpty {
-                followingActivitySection
+            // Tastemakers section
+            tastemakersSection
+
+            // Top Songs This Week section
+            if !viewModel.mostListenedToday.isEmpty {
+                topSongsSection
             }
-            
-//            // For you section
-//            forYouSection
         }
     }
     
-    private var genreStoriesSection: some View {
+    private var tastemakersSection: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text("Genres")
+                Text("Tastemakers")
                     .font(.system(size: 20, weight: .bold, design: .rounded))
                     .foregroundColor(.black)
                 
                 Spacer()
+                
+                Button(action: {
+                    // See all action
+                }) {
+                    Text("See All")
+                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        .foregroundColor(.blue)
+                }
             }
             .padding(.horizontal, 20)
             
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 16) {
-                    ForEach(viewModel.genres, id: \.self) { genre in
-                        GenreStoryCard(
-                            genre: genre,
-                            isSelected: viewModel.selectedGenre == genre
-                        ) {
-                            withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
-                                viewModel.selectGenre(genre == "All" ? nil : genre)
-                            }
-                        }
+                    ForEach(viewModel.tastemakers) { tastemaker in
+                        TastemakerCardView(tastemaker: tastemaker)
                     }
                 }
                 .padding(.horizontal, 20)
             }
         }
     }
-    
-    private var followingActivitySection: some View {
-        VStack(alignment: .leading) {
-            Text("Following Activity")
-                .font(.headline)
-                .padding(.horizontal)
-            
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 16) {
-                    ForEach(viewModel.followingActivity.prefix(10)) { activity in
-                        if let userProfile = activity.user, let song = activity.song {
-                            let user = User(from: userProfile)
-                            NavigationLink(destination: UserProfileView(userID: UUID(uuidString: user.id) ?? UUID())) {
-                                ActivityRow(user: user, song: song, timestamp: activity.timestamp)
-                            }
-                        }
-                    }
-                }
-                .padding(.horizontal)
-            }
-        }
-    }
-    
-    private var popularThisWeekSection: some View {
-        PopularThisWeekSection()
-    }
-    
-    private var forYouSection: some View {
+
+    // MARK: - Top Songs Section
+
+    @State private var showAllTopSongs = false
+    private var topSongsSection: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("For You")
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
-                    .foregroundColor(.black)
-                
-                Spacer()
+            Text("Top Songs This Week")
+                .font(.system(size: 20, weight: .bold, design: .rounded))
+                .foregroundColor(.black)
+                .padding(.horizontal, 20)
+
+            VStack(spacing: 8) {
+                ForEach(Array(viewModel.mostListenedToday.prefix(5).enumerated()), id: \.offset) { index, item in
+                    NavigationLink(destination: NewSongDetailView(song: item.song)) {
+                        TopSongRowView(song: item.song, listenCount: item.metricCount, rank: index + 1)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
             }
             .padding(.horizontal, 20)
-            
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 16) {
-                    ForEach(viewModel.recommendations) { song in
-                        SongCard(song: song, width: 160, height: 160)
-                    }
-                }
-                .padding(.horizontal, 20)
+
+            // Show All button
+            Button(action: {
+                showAllTopSongs = true
+            }) {
+                Text("Show All")
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .foregroundColor(.blue)
             }
+            .padding(.top, 4)
+            .padding(.horizontal, 20)
+            .sheet(isPresented: $showAllTopSongs) {
+                TopSongsFullListView(songs: viewModel.mostListenedToday)
+            }
+            .padding(.horizontal, 20)
         }
     }
 }
