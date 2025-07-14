@@ -500,6 +500,15 @@ class SupabaseService: ObservableObject {
         return normalizeListeningHistoryArtworkUrls(response)
     }
     
+    func getListeningHistoryCount(userId: UUID) async throws -> Int {
+        let response = try await client.database
+            .from("listening_history")
+            .select("id", count: .exact)
+            .eq("user_id", value: userId.uuidString)
+            .execute()
+        return response.count ?? 0
+    }
+    
     // PERFORMANCE OPTIMIZATION: Bulk fetch most recent listening history for multiple users
     func fetchBulkMostRecentListeningHistory(userIds: [UUID]) async throws -> [ListeningHistory] {
         guard !userIds.isEmpty else { return [] }

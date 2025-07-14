@@ -11,12 +11,12 @@ struct DiscoverView: View {
     var body: some View {
         NavigationView {
             ZStack {
-                Color.white.ignoresSafeArea()
+                Color(.systemBackground).ignoresSafeArea()
                 
                 VStack(spacing: 0) {
                     // Search bar at top
                     searchBarSection
-                        .background(Color.white)
+                        .background(Color(.systemBackground))
                         .zIndex(1)
                     
                     ScrollView {

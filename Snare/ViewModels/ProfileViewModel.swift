@@ -25,6 +25,7 @@ class ProfileViewModel: ObservableObject {
     @Published var artistDisplayItems: [ArtistDisplayItem] = []
     @Published var selectedTimePeriod: TimePeriod = .allTime
     @Published var selectedContentType: ContentType = .songs
+    @Published var totalListeningHistoryCount: Int = 0
     
     // Computed property to get error message string
     var errorMessage: String? {
@@ -49,6 +50,8 @@ class ProfileViewModel: ObservableObject {
     @Published var following: [Profile] = []
     @Published var followerCount: Int = 0
     @Published var followingCount: Int = 0
+    
+    @AppStorage("colorSchemePreference") var colorSchemePreference: String = "system" // "light", "dark", or "system"
     
     private let supabaseService: SupabaseService
     private let profileService: ProfileService
@@ -255,10 +258,14 @@ class ProfileViewModel: ObservableObject {
         guard let userId = user?.id else {
             listeningHistory = []
             listeningHistoryDisplay = []
+            totalListeningHistoryCount = 0
             return
         }
         
         do {
+            // Fetch total count first
+            totalListeningHistoryCount = try await supabaseService.getListeningHistoryCount(userId: Foundation.UUID(uuidString: userId) ?? Foundation.UUID())
+            
             // Use much higher limit and proper service
             listeningHistory = try await supabaseService.fetchListeningHistory(userId: Foundation.UUID(uuidString: userId) ?? Foundation.UUID(), limit: 500)
             

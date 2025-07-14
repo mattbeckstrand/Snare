@@ -28,19 +28,9 @@ struct ModernListeningHistoryView: View {
     var body: some View {
         NavigationView {
             ZStack {
-                // Background gradient
-                LinearGradient(
-                    gradient: Gradient(colors: [
-                        Color(.systemBackground),
-                        Color(.systemGray6).opacity(0.3)
-                    ]),
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .ignoresSafeArea()
+                Color.white.ignoresSafeArea()
                 
                 VStack(spacing: 0) {
-                    // Simplified Header Section
                     simplifiedHeaderSection
                     
                     // Content
@@ -71,6 +61,7 @@ struct ModernListeningHistoryView: View {
                     }
                     .hidden()
                 }
+                .ignoresSafeArea(edges: .top) // Ensure content starts at the very top
             }
             .navigationBarHidden(true)
         }
@@ -163,7 +154,8 @@ struct ModernListeningHistoryView: View {
                 currentFilterDisplay
             }
             .padding(.horizontal, 24)
-            .padding(.vertical, 20)
+            .padding(.top, 16) // Add some top padding
+            .padding(.bottom, 12)
             
             // Summary Stats Cards (only if data exists)
             if getDisplayItemsCount() > 0 {
@@ -172,16 +164,7 @@ struct ModernListeningHistoryView: View {
                     .padding(.bottom, 20)
             }
         }
-        .background(
-            LinearGradient(
-                gradient: Gradient(colors: [
-                    Color.white,
-                    Color(.systemGray6).opacity(0.3)
-                ]),
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        )
+        .background(Color.white)
         .overlay(
             Rectangle()
                 .frame(height: 1)
@@ -247,7 +230,7 @@ struct ModernListeningHistoryView: View {
                 Text("\(getDisplayItemsCount())")
                     .font(.system(size: 24, weight: .bold, design: .rounded))
                     .foregroundColor(.primary)
-                Text("Items")
+                Text(getCurrentItemLabel())
                     .font(.system(size: 12, weight: .medium))
                     .foregroundColor(.secondary)
             }
@@ -261,7 +244,7 @@ struct ModernListeningHistoryView: View {
             
             // Total Plays
             VStack(spacing: 8) {
-                Text("\(getTotalPlays())")
+                Text("\(getGlobalTotalPlays())")
                     .font(.system(size: 24, weight: .bold, design: .rounded))
                     .foregroundColor(.primary)
                 Text("Plays")
@@ -277,7 +260,16 @@ struct ModernListeningHistoryView: View {
             )
         }
     }
-    
+
+    // Helper for dynamic label
+    private func getCurrentItemLabel() -> String {
+        switch viewModel.selectedContentType {
+        case .songs: return "Songs"
+        case .albums: return "Albums"
+        case .artists: return "Artists"
+        }
+    }
+
     // MARK: - Enhanced Loading View
     private var enhancedLoadingView: some View {
         VStack(spacing: 32) {
@@ -431,6 +423,7 @@ struct ModernListeningHistoryView: View {
     }
     
     // MARK: - Simplified Content Section
+    @State private var scrollViewId = UUID()
     private var simplifiedContentSection: some View {
         ScrollView {
             LazyVStack(spacing: 12) {
@@ -453,6 +446,13 @@ struct ModernListeningHistoryView: View {
                 }
             }
             .padding(.vertical, 20)
+        }
+        .id(scrollViewId)
+        .onChange(of: viewModel.selectedTimePeriod) { _ in
+            scrollViewId = UUID()
+        }
+        .onChange(of: viewModel.selectedContentType) { _ in
+            scrollViewId = UUID()
         }
         .refreshable {
             await loadListeningHistory()
@@ -822,6 +822,12 @@ struct ModernListeningHistoryView: View {
         case .artists:
             return viewModel.artistDisplayItems.reduce(0) { $0 + $1.playCount }
         }
+    }
+    
+    // Helper for global play count
+    private func getGlobalTotalPlays() -> Int {
+        // Return the total count from the database, regardless of filters
+        return viewModel.totalListeningHistoryCount
     }
     
     private func getEmptyStateIcon() -> String {
