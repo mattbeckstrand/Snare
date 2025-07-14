@@ -22,4 +22,31 @@ struct Discovery: Identifiable, Codable {
         case createdAt = "created_at"
         case user
     }
+}
+
+extension Discovery {
+    func toSong() -> Song? {
+        guard let title = title, let artist = artist else { return nil }
+
+        let songId = UUID(uuidString: itemId) ?? UUID()
+        
+        return Song(
+            id: songId,
+            title: title,
+            artist: artist,
+            album: album ?? "",
+            albumArtUrl: metadata ?? "",
+            duration: 0.0,
+            genre: nil,
+            releaseDate: nil,
+            createdAt: createdAt,
+            spotifyId: nil,
+            appleMusicId: nil,
+            previewUrl: nil,
+            externalUrls: nil,
+            playedAt: nil,
+            isrc: nil,
+            about: message
+        )
+    }
 } 

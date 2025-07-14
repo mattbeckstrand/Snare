@@ -225,6 +225,16 @@ class ProfileService {
         return response.map { $0.following }
     }
     
+    // Fetch tastemakers
+    func fetchTastemakers() async throws -> [Profile] {
+        return try await client.database
+            .from("profiles")
+            .select("*, follower_count:user_relationships!follower_id(count)")
+            .eq("tastemaker", value: true)
+            .execute()
+            .value
+    }
+
     // MARK: - Additional Profile Operations
     
     // Update user profile with bio, avatarUrl, and websiteLinks

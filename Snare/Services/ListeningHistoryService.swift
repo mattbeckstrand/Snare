@@ -198,6 +198,18 @@ final class ListeningHistoryService: ObservableObject {
         return result
     }
     
+    // MARK: - Song Playback
+    
+    func fetchLastListenedSong(for userId: String) async -> Song? {
+        do {
+            let history: [ListeningHistory] = try await supabaseService.fetchListeningHistory(userId: UUID(uuidString: userId)!, limit: 1)
+            return history.first?.song
+        } catch {
+            print("Failed to fetch last listened song for user \(userId): \(error)")
+            return nil
+        }
+    }
+    
     // MARK: - Internal Sync Methods (no concurrency protection)
     
     private func performAppleMusicSync() async -> Int {
