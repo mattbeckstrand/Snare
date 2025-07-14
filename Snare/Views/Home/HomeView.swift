@@ -30,7 +30,7 @@ struct HomeView: View {
     var body: some View {
         NavigationView {
             ZStack {
-                Color.white.ignoresSafeArea()
+                Color(.systemBackground).ignoresSafeArea()
                 
                 ScrollView {
                     LazyVStack(spacing: 0) {

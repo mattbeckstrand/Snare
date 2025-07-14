@@ -13,10 +13,12 @@ import SwiftUI
 struct SnareApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var didRunInitialSync = false
+    @AppStorage("colorSchemePreference") private var colorSchemePreference: String = "system"
 
     var body: some Scene {
         WindowGroup {
             RootView()
+                .preferredColorScheme(resolveColorScheme())
                 .task {
                     // Perform an initial hard sync once the UI is up.
                     await runHardSyncIfNeeded(reason: "app_launch")
@@ -46,6 +48,14 @@ struct SnareApp: App {
 
         if reason == "app_launch" {
             didRunInitialSync = true
+        }
+    }
+
+    private func resolveColorScheme() -> ColorScheme? {
+        switch colorSchemePreference {
+        case "light": return .light
+        case "dark": return .dark
+        default: return nil // system
         }
     }
 }

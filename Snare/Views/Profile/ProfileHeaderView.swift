@@ -9,75 +9,93 @@ struct ProfileHeaderView: View {
     private let showCacheDebug = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            // Debug info (remove this later)
-            if showCacheDebug {
-                debugView
-            }
-            
-            // Main profile section - Instagram style
-            VStack(spacing: 16) {
-                // Top row: Profile pic + stats
-                HStack(alignment: .center, spacing: 0) {
-                    // Left side: Profile image only
-                    profileImage
-                        .frame(width: 100)
-                    
-                    Spacer()
-                    
-                    // Right side: Stats (Instagram style horizontal layout)
-                    HStack(spacing: 32) {
-                        VStack(spacing: 2) {
-                            Text("\(viewModel.followingCount)")
-                                .font(.system(size: 20, weight: .semibold, design: .rounded))
-                                .foregroundColor(.black)
-                                .redacted(reason: viewModel.isLoading ? .placeholder : [])
-                            
-                            Button(action: { activeSheet = .following }) {
-                                Text("following")
-                                    .font(.system(size: 14, weight: .regular, design: .rounded))
-                                    .foregroundColor(.gray)
-                            }
-                            .disabled(viewModel.isLoading)
-                        }
-                        
-                        VStack(spacing: 2) {
-                            Text("\(viewModel.followerCount)")
-                                .font(.system(size: 20, weight: .semibold, design: .rounded))
-                                .foregroundColor(.black)
-                                .redacted(reason: viewModel.isLoading ? .placeholder : [])
-                            
-                            Button(action: { activeSheet = .followers }) {
-                                Text("followers")
-                                    .font(.system(size: 14, weight: .regular, design: .rounded))
-                                    .foregroundColor(.gray)
-                            }
-                            .disabled(viewModel.isLoading)
-                        }
-                        
-                        VStack(spacing: 2) {
-                            Text("\(viewModel.favoriteSongs.count + viewModel.favoriteAlbums.count + viewModel.favoriteArtists.count)")
-                                .font(.system(size: 20, weight: .semibold, design: .rounded))
-                                .foregroundColor(.black)
-                                .redacted(reason: viewModel.isLoading ? .placeholder : [])
-                            
-                            Button(action: { /* Add reviews action */ }) {
-                                Text("reviews")
-                                    .font(.system(size: 14, weight: .regular, design: .rounded))
-                                    .foregroundColor(.gray)
-                            }
-                            .disabled(viewModel.isLoading)
+        VStack(alignment: .leading, spacing: 0) {
+            // Top row: Profile image, name, username (with alignment)
+            HStack(alignment: .top, spacing: 16) {
+                profileImage
+                    .frame(width: 72, height: 72)
+                    .clipShape(Circle())
+                ZStack(alignment: .leading) {
+                    // Username aligned to bottom of profile pic
+                    VStack(alignment: .leading, spacing: 0) {
+                        Spacer()
+                        if let username = viewModel.user?.username {
+                            Text("@\(username)")
+                                .font(.system(size: 15, weight: .regular))
+                                .foregroundColor(Color(hex: "#8DA9C4"))
+                                .frame(height: 22) // Ensures height for alignment
+                        } else {
+                            Spacer().frame(height: 22)
                         }
                     }
-                    .padding(.trailing, 8)
+                    .frame(height: 72, alignment: .bottom)
+                    // Display name centered with profile pic
+                    VStack(alignment: .leading, spacing: 0) {
+                        Spacer()
+                        Text(viewModel.user?.displayName ?? (viewModel.isLoading ? "Loading..." : "No name"))
+                            .font(.system(size: 22, weight: .bold, design: .rounded))
+                            .foregroundColor(Color(hex: "#134074"))
+                            .redacted(reason: viewModel.isLoading ? .placeholder : [])
+                        Spacer()
+                    }
+                    .frame(height: 72, alignment: .center)
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
+
+            // Bio and website(s)
+            if let bio = viewModel.user?.bio, !bio.isEmpty {
+                Text(bio)
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundColor(.black)
+                    .lineLimit(nil)
+                    .multilineTextAlignment(.leading)
+                    .redacted(reason: viewModel.isLoading ? .placeholder : [])
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+            } else if viewModel.isLoading {
+                Text("Loading bio information...")
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundColor(.black)
+                    .redacted(reason: .placeholder)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+            }
+            if let websiteLinks = viewModel.user?.website_links, !websiteLinks.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(websiteLinks.prefix(3), id: \.self) { website in
+                        let displayText = website.hasPrefix("http") ? 
+                            String(website.dropFirst(website.hasPrefix("https://") ? 8 : 7)) : website
+                        let urlString = website.hasPrefix("http") ? website : "https://\(website)"
+                        if let url = URL(string: urlString) {
+                            Link(destination: url) {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "link")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundColor(Color(hex: "#134074"))
+                                    Text(displayText)
+                                        .font(.system(size: 15, weight: .regular))
+                                        .foregroundColor(Color(hex: "#134074"))
+                                }
+                            }
+                        } else {
+                            HStack(spacing: 4) {
+                                Image(systemName: "link")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundColor(Color(hex: "#134074"))
+                                Text(displayText)
+                                    .font(.system(size: 15, weight: .regular))
+                                    .foregroundColor(Color(hex: "#134074"))
+                            }
+                        }
+                    }
                 }
                 .padding(.horizontal, 20)
+                .padding(.top, 2)
             }
-            .padding(.top, 12)
-            .padding(.bottom, 16)
-            
-            // Bio and links section (full width like Instagram)
-            bioAndLinksSection
+            // (Removed static stats row here)
         }
     }
     

@@ -64,6 +64,29 @@ struct ProfileView: View {
     @State private var albumRatings: [String: Double] = [:]
     @State private var artistRatings: [String: Double] = [:]
 
+    // New: Interactive stats tab
+    enum ProfileTab: String, CaseIterable {
+        case listens = "Listens"
+        case reviews = "Reviews"
+        case followers = "Followers"
+        case following = "Following"
+    }
+    @State private var selectedProfileTab: ProfileTab = .listens
+
+    // Helper: rolling 14-day listens count
+    private var rollingListensCount: Int {
+        let calendar = Calendar.current
+        let now = Date()
+        guard let twoWeeksAgo = calendar.date(byAdding: .day, value: -14, to: now) else { return 0 }
+        return viewModel.listeningHistory.filter { $0.timestamp >= twoWeeksAgo }.count
+    }
+    // Helper: reviews count
+    private var reviewsCount: Int {
+        viewModel.favoriteSongs.count + viewModel.favoriteAlbums.count + viewModel.favoriteArtists.count
+    }
+    // Helper: followers/following
+    private var followersCount: Int { viewModel.followerCount }
+    private var followingCount: Int { viewModel.followingCount }
     
     enum FavoritesTab: String, CaseIterable {
         case songs, albums, artists
@@ -86,45 +109,91 @@ struct ProfileView: View {
     var body: some View {
         NavigationView {
             ZStack {
-                Color.white.ignoresSafeArea()
-                
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        // Clean profile header
-                        ProfileHeaderView(
-                            viewModel: viewModel,
-                            activeSheet: $activeSheet
-                        )
-                        
-                        // Favorites section
-                        FavoritesView(
-                            profileViewModel: viewModel,
-                            selectedFavoritesTab: $selectedFavoritesTab,
-                            selectedSong: $selectedSong,
-                            selectedAlbum: $selectedAlbum,
-                            selectedArtist: $selectedArtist,
-                            refreshTrigger: $refreshTrigger,
-                            showSongReviews: $showSongReviews,
-                            showAlbumReviews: $showAlbumReviews,
-                            showArtistReviews: $showArtistReviews,
-                            startingSong: $startingSong,
-                            startingAlbum: $startingAlbum,
-                            startingArtist: $startingArtist,
-                            homeViewModel: homeViewModel
-                        )
-                        .padding(.top, 16)
-                        .padding(.bottom, 32)
+                Color(.systemBackground).ignoresSafeArea()
+                VStack(spacing: 0) {
+                    // Color scheme toggle
+                    Picker("Appearance", selection: $viewModel.colorSchemePreference) {
+                        Text("System").tag("system")
+                        Text("Light").tag("light")
+                        Text("Dark").tag("dark")
                     }
-                }
-                .refreshable {
-                    Task {
-                        await SyncManager.shared.quickSync()
-                        // Force refresh all data
-                        await viewModel.forceRefreshAll()
-                        await loadAllRatings()
+                    .pickerStyle(SegmentedPickerStyle())
+                    .padding([.top, .horizontal])
+                    
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            // Clean profile header
+                            ProfileHeaderView(
+                                viewModel: viewModel,
+                                activeSheet: $activeSheet
+                            )
+
+                            Spacer().frame(height: 8)
+
+                            // Interactive stats tab bar with numbers
+                            HStack(spacing: 0) {
+                                ForEach(ProfileTab.allCases, id: \.self) { tab in
+                                    Button(action: { selectedProfileTab = tab }) {
+                                        VStack(spacing: 2) {
+                                            // Show number above label
+                                            Text(tab == .listens ? "\(rollingListensCount)" :
+                                                 tab == .reviews ? "\(reviewsCount)" :
+                                                 tab == .followers ? "\(followersCount)" :
+                                                 tab == .following ? "\(followingCount)" : "")
+                                                .font(.system(size: 18, weight: .bold))
+                                                .foregroundColor(selectedProfileTab == tab ? Color(hex: "#134074") : Color(hex: "#8DA9C4"))
+                                            Text(tab.rawValue)
+                                                .font(.system(size: 16, weight: selectedProfileTab == tab ? .bold : .regular))
+                                                .foregroundColor(selectedProfileTab == tab ? Color(hex: "#134074") : Color(hex: "#8DA9C4"))
+                                            if selectedProfileTab == tab {
+                                                Rectangle()
+                                                    .fill(Color(hex: "#134074"))
+                                                    .frame(height: 3)
+                                                    .cornerRadius(2)
+                                            } else {
+                                                Rectangle()
+                                                    .fill(Color.clear)
+                                                    .frame(height: 3)
+                                            }
+                                        }
+                                        .frame(maxWidth: .infinity)
+                                    }
+                                }
+                            }
+                            .padding(.top, 8)
+                            .padding(.horizontal, 8)
+
+                            // Main content for selected tab
+                            Group {
+                                if selectedProfileTab == .listens {
+                                    ListensWrappedView(viewModel: viewModel)
+                                } else if selectedProfileTab == .reviews {
+                                    // Placeholder for reviews tab
+                                    Text("Reviews coming soon...")
+                                        .padding()
+                                } else if selectedProfileTab == .followers {
+                                    // Placeholder for followers tab
+                                    Text("Followers coming soon...")
+                                        .padding()
+                                } else if selectedProfileTab == .following {
+                                    // Placeholder for following tab
+                                    Text("Following coming soon...")
+                                        .padding()
+                                }
+                            }
+                            .padding(.top, 16)
+                        }
                     }
+                    .refreshable {
+                        Task {
+                            await SyncManager.shared.quickSync()
+                            // Force refresh all data
+                            await viewModel.forceRefreshAll()
+                            await loadAllRatings()
+                        }
+                    }
+                    .padding(.vertical)
                 }
-                .padding(.vertical)
             }
             .navigationBarHidden(true)
         }
