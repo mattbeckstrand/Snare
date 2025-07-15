@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import Foundation
 import PhotosUI
 
 #if canImport(UIKit)
@@ -55,10 +56,9 @@ struct ProfileView: View {
     @State private var selectedSongForDetail: Song? = nil
     @State private var pendingSongForDetail: Song? = nil
     @State private var showReviewCreation = false
-    @State private var showFollowersSearch = false
-    @State private var showFollowingSearch = false
-    @State private var followersSearchText = ""
-    @State private var followingSearchText = ""
+    @State private var showRepliesSearch = false
+    @State private var repliesSearchText = ""
+
     @State private var showPlaylistSelector = false
     
     // Ratings state for the favorite views
@@ -71,8 +71,7 @@ struct ProfileView: View {
         case listens = "Listens"
         case reviews = "Reviews"
         case playlists = "Playlists"
-        case followers = "Followers"
-        case following = "Following"
+        case replies = "Replies"
     }
     @State private var selectedProfileTab: ProfileTab = .listens
 
@@ -86,11 +85,9 @@ struct ProfileView: View {
     private var reviewsCount: Int {
         return viewModel.userFavorites.count
     }
-    // Helper: followers/following
-    private var followersCount: Int { viewModel.followerCount }
-    private var followingCount: Int { viewModel.followingCount }
+
     
-    // Helper: tab number - only show numbers when data is loaded
+    // Helper: tab number - only show numbers when data is properly loaded
     private func tabNumber(for tab: ProfileTab) -> String {
         // Don't show numbers until data is properly loaded
         if viewModel.isLoading || (viewModel.user == nil && viewModel.listeningHistory.isEmpty) {
@@ -107,11 +104,12 @@ struct ProfileView: View {
         case .reviews:
             return "\(reviewsCount)"
         case .playlists:
-            return "\(viewModel.playlists.count)"
-        case .followers:
-            return "\(followersCount)"
-        case .following:
-            return "\(followingCount)"
+            // Show count of selected playlists, not all available playlists
+            let selectedPlaylistIds = Set(UserDefaults.standard.stringArray(forKey: "selectedPlaylistIds") ?? [])
+            return "\(selectedPlaylistIds.count)"
+        case .replies:
+            // Always show the reply count, even if it's 0 (means no comments yet)
+            return "\(viewModel.replyCount)"
         }
     }
     
@@ -143,23 +141,13 @@ struct ProfileView: View {
     private func platformLogo(for platform: String) -> some View {
         switch platform.lowercased() {
         case "apple music":
-            HStack(spacing: 4) {
-                Image(systemName: "applelogo")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundColor(.black)
-                Text("Apple Music")
-                    .font(.system(size: 15, weight: .regular))
-                    .foregroundColor(.gray)
-            }
+            Image(systemName: "applelogo")
+                .font(.system(size: 16, weight: .medium))
+                .foregroundColor(.black)
         case "spotify":
-            HStack(spacing: 4) {
-                Image(systemName: "music.note")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundColor(.green)
-                Text("Spotify")
-                    .font(.system(size: 15, weight: .regular))
-                    .foregroundColor(.gray)
-            }
+            Image(systemName: "music.note")
+                .font(.system(size: 16, weight: .medium))
+                .foregroundColor(.green)
         default:
             HStack(spacing: 4) {
                 Image(systemName: "music.note")
@@ -255,7 +243,45 @@ struct ProfileView: View {
                             // Add Review/Search/Stats button (positioned above stats banner)
                             if selectedProfileTab == .reviews {
                                 HStack {
+                                    // Followers and Following counts - left aligned
+                                    HStack(spacing: 16) {
+                                        Button(action: { activeSheet = .followers }) {
+                                            HStack(spacing: 4) {
+                                                Text("\(viewModel.followerCount)")
+                                                    .font(.system(size: 14, weight: .bold))
+                                                    .foregroundColor(.black)
+                                                Text("followers")
+                                                    .font(.system(size: 12, weight: .regular))
+                                                    .foregroundColor(.gray)
+                                            }
+                                        }
+                                        .buttonStyle(PlainButtonStyle())
+                                        
+                                        Button(action: { activeSheet = .following }) {
+                                            HStack(spacing: 4) {
+                                                Text("\(viewModel.followingCount)")
+                                                    .font(.system(size: 14, weight: .bold))
+                                                    .foregroundColor(.black)
+                                                Text("following")
+                                                    .font(.system(size: 12, weight: .regular))
+                                                    .foregroundColor(.gray)
+                                            }
+                                        }
+                                        .buttonStyle(PlainButtonStyle())
+                                    }
+                                    
+                                    // Connected platforms logos - left aligned
+                                    if !getConnectedPlatforms().isEmpty {
+                                        HStack(spacing: 8) {
+                                            ForEach(getConnectedPlatforms(), id: \.self) { platform in
+                                                platformLogo(for: platform)
+                                            }
+                                        }
+                                        .padding(.leading, 12)
+                                    }
+                                    
                                     Spacer()
+                                    
                                     Button(action: { showReviewCreation.toggle() }) {
                                         HStack(spacing: 6) {
                                             Image(systemName: showReviewCreation ? "minus" : "plus")
@@ -276,13 +302,41 @@ struct ProfileView: View {
                                 .padding(.bottom, 6)
                             } else if selectedProfileTab == .listens {
                                 HStack {
-                                    // Connected platforms logos
+                                    // Followers and Following counts - left aligned
+                                    HStack(spacing: 16) {
+                                        Button(action: { activeSheet = .followers }) {
+                                            HStack(spacing: 4) {
+                                                Text("\(viewModel.followerCount)")
+                                                    .font(.system(size: 14, weight: .bold))
+                                                    .foregroundColor(.black)
+                                                Text("followers")
+                                                    .font(.system(size: 12, weight: .regular))
+                                                    .foregroundColor(.gray)
+                                            }
+                                        }
+                                        .buttonStyle(PlainButtonStyle())
+                                        
+                                        Button(action: { activeSheet = .following }) {
+                                            HStack(spacing: 4) {
+                                                Text("\(viewModel.followingCount)")
+                                                    .font(.system(size: 14, weight: .bold))
+                                                    .foregroundColor(.black)
+                                                Text("following")
+                                                    .font(.system(size: 12, weight: .regular))
+                                                    .foregroundColor(.gray)
+                                            }
+                                        }
+                                        .buttonStyle(PlainButtonStyle())
+                                    }
+                                    
+                                    // Connected platforms logos - left aligned
                                     if !getConnectedPlatforms().isEmpty {
                                         HStack(spacing: 8) {
                                             ForEach(getConnectedPlatforms(), id: \.self) { platform in
                                                 platformLogo(for: platform)
                                             }
                                         }
+                                        .padding(.leading, 12)
                                     }
                                     
                                     Spacer()
@@ -305,7 +359,45 @@ struct ProfileView: View {
                                 .padding(.bottom, 6)
                             } else if selectedProfileTab == .playlists {
                                 HStack {
+                                    // Followers and Following counts - left aligned
+                                    HStack(spacing: 16) {
+                                        Button(action: { activeSheet = .followers }) {
+                                            HStack(spacing: 4) {
+                                                Text("\(viewModel.followerCount)")
+                                                    .font(.system(size: 14, weight: .bold))
+                                                    .foregroundColor(.black)
+                                                Text("followers")
+                                                    .font(.system(size: 12, weight: .regular))
+                                                    .foregroundColor(.gray)
+                                            }
+                                        }
+                                        .buttonStyle(PlainButtonStyle())
+                                        
+                                        Button(action: { activeSheet = .following }) {
+                                            HStack(spacing: 4) {
+                                                Text("\(viewModel.followingCount)")
+                                                    .font(.system(size: 14, weight: .bold))
+                                                    .foregroundColor(.black)
+                                                Text("following")
+                                                    .font(.system(size: 12, weight: .regular))
+                                                    .foregroundColor(.gray)
+                                            }
+                                        }
+                                        .buttonStyle(PlainButtonStyle())
+                                    }
+                                    
+                                    // Connected platforms logos - left aligned
+                                    if !getConnectedPlatforms().isEmpty {
+                                        HStack(spacing: 8) {
+                                            ForEach(getConnectedPlatforms(), id: \.self) { platform in
+                                                platformLogo(for: platform)
+                                            }
+                                        }
+                                        .padding(.leading, 12)
+                                    }
+                                    
                                     Spacer()
+                                    
                                     Button(action: { showPlaylistSelector = true }) {
                                         HStack(spacing: 6) {
                                             Image(systemName: "plus")
@@ -324,26 +416,52 @@ struct ProfileView: View {
                                 }
                                 .padding(.horizontal, 20)
                                 .padding(.bottom, 6)
-                            } else if selectedProfileTab == .followers || selectedProfileTab == .following {
+                            } else if selectedProfileTab == .replies {
                                 HStack {
-                                    Spacer()
-                                    Button(action: {
-                                        if selectedProfileTab == .followers {
-                                            showFollowersSearch.toggle()
-                                            if !showFollowersSearch {
-                                                followersSearchText = ""
-                                            }
-                                        } else {
-                                            showFollowingSearch.toggle()
-                                            if !showFollowingSearch {
-                                                followingSearchText = ""
+                                    // Followers and Following counts - left aligned
+                                    HStack(spacing: 16) {
+                                        Button(action: { activeSheet = .followers }) {
+                                            HStack(spacing: 4) {
+                                                Text("\(viewModel.followerCount)")
+                                                    .font(.system(size: 14, weight: .bold))
+                                                    .foregroundColor(.black)
+                                                Text("followers")
+                                                    .font(.system(size: 12, weight: .regular))
+                                                    .foregroundColor(.gray)
                                             }
                                         }
-                                    }) {
+                                        .buttonStyle(PlainButtonStyle())
+                                        
+                                        Button(action: { activeSheet = .following }) {
+                                            HStack(spacing: 4) {
+                                                Text("\(viewModel.followingCount)")
+                                                    .font(.system(size: 14, weight: .bold))
+                                                    .foregroundColor(.black)
+                                                Text("following")
+                                                    .font(.system(size: 12, weight: .regular))
+                                                    .foregroundColor(.gray)
+                                            }
+                                        }
+                                        .buttonStyle(PlainButtonStyle())
+                                    }
+                                    
+                                    // Connected platforms logos - left aligned
+                                    if !getConnectedPlatforms().isEmpty {
+                                        HStack(spacing: 8) {
+                                            ForEach(getConnectedPlatforms(), id: \.self) { platform in
+                                                platformLogo(for: platform)
+                                            }
+                                        }
+                                        .padding(.leading, 12)
+                                    }
+                                    
+                                    Spacer()
+                                    
+                                    Button(action: { showRepliesSearch.toggle() }) {
                                         HStack(spacing: 6) {
-                                            Image(systemName: (selectedProfileTab == .followers ? showFollowersSearch : showFollowingSearch) ? "xmark" : "magnifyingglass")
+                                            Image(systemName: showRepliesSearch ? "xmark" : "magnifyingglass")
                                                 .font(.system(size: 14, weight: .semibold))
-                                            Text((selectedProfileTab == .followers ? showFollowersSearch : showFollowingSearch) ? "Cancel" : "Search")
+                                            Text(showRepliesSearch ? "Cancel" : "Search")
                                                 .font(.system(size: 14, weight: .semibold))
                                         }
                                         .foregroundColor(.white)
@@ -359,19 +477,26 @@ struct ProfileView: View {
                                 .padding(.bottom, 6)
                             }
 
-                            // Interactive stats tab bar with numbers - Twitter style
+                            // Interactive stats tab bar with numbers - evenly distributed across full width
                             HStack(spacing: 0) {
                                 ForEach(ProfileTab.allCases, id: \.self) { tab in
                                     Button(action: { 
                                         selectedProfileTab = tab
+                                        // Refresh reply count when replies tab is selected
+                                        if tab == .replies {
+                                            Task {
+                                                await viewModel.forceRefreshReplyCount()
+                                                print("[DEBUG] ProfileView: Refreshed reply count, current value: \(viewModel.replyCount)")
+                                            }
+                                        }
                                     }) {
-                                        VStack(spacing: 2) {
+                                        VStack(spacing: 1) {
                                             // Show number above label
                                             Text(tabNumber(for: tab))
-                                                .font(.system(size: 18, weight: .bold))
+                                                .font(.system(size: 16, weight: .bold))
                                                 .foregroundColor(selectedProfileTab == tab ? .black : .gray)
                                             Text(tab.rawValue)
-                                                .font(.system(size: 13, weight: selectedProfileTab == tab ? .semibold : .medium))
+                                                .font(.system(size: 11, weight: selectedProfileTab == tab ? .semibold : .medium))
                                                 .foregroundColor(selectedProfileTab == tab ? .black : .gray)
                                             if selectedProfileTab == tab {
                                                 Rectangle()
@@ -387,63 +512,37 @@ struct ProfileView: View {
                                     }
                                 }
                             }
-                            .padding(.top, 8)
-                            .padding(.horizontal, 20)
+                            .padding(.top, 6)
 
-                            // Search bar for followers/following
-                            if (selectedProfileTab == .followers && showFollowersSearch) || (selectedProfileTab == .following && showFollowingSearch) {
-                                VStack(spacing: 0) {
-                                    // Search bar
-                                    HStack {
-                                        HStack(spacing: 12) {
-                                            Image(systemName: "magnifyingglass")
-                                                .font(.system(size: 16, weight: .medium))
-                                                .foregroundColor(.secondary)
-                                            
-                                            TextField(
-                                                selectedProfileTab == .followers ? "Search followers..." : "Search following...",
-                                                text: selectedProfileTab == .followers ? $followersSearchText : $followingSearchText
-                                            )
+                            // Search bar for replies
+                            if selectedProfileTab == .replies && showRepliesSearch {
+                                HStack {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: "magnifyingglass")
+                                            .font(.system(size: 16, weight: .medium))
+                                            .foregroundColor(.secondary)
+                                        
+                                        TextField("Search replies...", text: $repliesSearchText)
                                             .font(.system(size: 16, weight: .medium))
                                             .textFieldStyle(PlainTextFieldStyle())
-                                            
-                                            if (selectedProfileTab == .followers && !followersSearchText.isEmpty) || (selectedProfileTab == .following && !followingSearchText.isEmpty) {
-                                                Button(action: {
-                                                    if selectedProfileTab == .followers {
-                                                        followersSearchText = ""
-                                                    } else {
-                                                        followingSearchText = ""
-                                                    }
-                                                }) {
-                                                    Image(systemName: "xmark.circle.fill")
-                                                        .font(.system(size: 16, weight: .medium))
-                                                        .foregroundColor(.secondary)
-                                                }
+                                        
+                                        if !repliesSearchText.isEmpty {
+                                            Button(action: { repliesSearchText = "" }) {
+                                                Image(systemName: "xmark.circle.fill")
+                                                    .font(.system(size: 16, weight: .medium))
+                                                    .foregroundColor(.secondary)
                                             }
                                         }
-                                        .padding(.horizontal, 16)
-                                        .padding(.vertical, 12)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: 12)
-                                                .fill(Color(.systemGray6))
-                                        )
                                     }
-                                    .padding(.horizontal, 20)
-                                    
-                                    // Search results overlay
-                                    if (selectedProfileTab == .followers && !followersSearchText.isEmpty) || (selectedProfileTab == .following && !followingSearchText.isEmpty) {
-                                        let searchText = selectedProfileTab == .followers ? followersSearchText : followingSearchText
-                                        let searchType: FollowersFollowingView.FollowType = selectedProfileTab == .followers ? .followers : .following
-                                        
-                                        SearchResultsView(
-                                            viewModel: viewModel,
-                                            type: searchType,
-                                            searchText: searchText
-                                        )
-                                        .padding(.top, 8)
-                                        .zIndex(1) // Ensure search results appear on top
-                                    }
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 12)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 12)
+                                            .fill(Color(.systemGray6))
+                                    )
                                 }
+                                .padding(.horizontal, 20)
+                                .padding(.top, 8)
                             }
 
                             // Main content for selected tab
@@ -459,20 +558,9 @@ struct ProfileView: View {
                                 } else if selectedProfileTab == .playlists {
                                     PlaylistsView(viewModel: viewModel)
                                         .padding(.top, 8)
-                                } else if selectedProfileTab == .followers {
-                                    FollowersFollowingView(
-                                        viewModel: viewModel,
-                                        type: .followers,
-                                        searchText: followersSearchText
-                                    )
-                                    .padding(.top, 8)
-                                } else if selectedProfileTab == .following {
-                                    FollowersFollowingView(
-                                        viewModel: viewModel,
-                                        type: .following,
-                                        searchText: followingSearchText
-                                    )
-                                    .padding(.top, 8)
+                                } else if selectedProfileTab == .replies {
+                                    RepliesView(viewModel: viewModel, searchText: repliesSearchText)
+                                        .padding(.top, 8)
                                 }
                             }
                         }
@@ -483,6 +571,7 @@ struct ProfileView: View {
                             // Force refresh all data
                             await viewModel.forceRefreshAll()
                             await viewModel.fetchUserFavorites()
+                            await viewModel.fetchReplyCount()
                             await loadAllRatings()
                         }
                     }
@@ -499,6 +588,7 @@ struct ProfileView: View {
                 await viewModel.fetchFavorites()
                 await viewModel.fetchUserFavorites()
                 await viewModel.fetchFollowerInfo()
+                await viewModel.fetchReplyCount()
                 await viewModel.fetchListeningHistory()
                 await viewModel.fetchPlaylists()
                 await loadAllRatings()
@@ -512,17 +602,7 @@ struct ProfileView: View {
                 }
             }
         }
-        .onChange(of: selectedProfileTab) { _, newTab in
-            // Reset search state when switching tabs
-            if newTab != .followers {
-                showFollowersSearch = false
-                followersSearchText = ""
-            }
-            if newTab != .following {
-                showFollowingSearch = false
-                followingSearchText = ""
-            }
-        }
+
         .sheet(item: $activeSheet) { sheet in
             ProfileSheetManager(sheet: sheet,
                                 viewModel: viewModel,
@@ -540,10 +620,20 @@ struct ProfileView: View {
                 selectedIds: Set(UserDefaults.standard.stringArray(forKey: "selectedPlaylistIds") ?? []),
                 onDone: { newSelection in
                     UserDefaults.standard.set(Array(newSelection), forKey: "selectedPlaylistIds")
+                    // Post notification to refresh playlists view
+                    NotificationCenter.default.post(name: NSNotification.Name("PlaylistsUpdated"), object: nil)
                     showPlaylistSelector = false
                 },
                 onCancel: { showPlaylistSelector = false }
             )
+        }
+        .onChange(of: showPlaylistSelector) { _, isPresented in
+            // When playlist selector is dismissed, refresh the view model to update playlists
+            if !isPresented {
+                Task {
+                    await viewModel.fetchPlaylists()
+                }
+            }
         }
         .fullScreenCover(isPresented: $showSongReviews, onDismiss: {
             if let song = pendingSongForDetail {
@@ -1910,6 +2000,240 @@ struct EmptyFollowersFollowingView: View {
             Text(isSearching ? "No results found" : "No \(type.title.lowercased()) yet")
                 .font(.system(size: 14, weight: .medium))
                 .foregroundColor(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 24)
+    }
+}
+
+// MARK: - Replies View
+struct RepliesView: View {
+    @ObservedObject var viewModel: ProfileViewModel
+    let searchText: String
+    @State private var replies: [ReviewComment] = []
+    @State private var isLoading = false
+    @State private var hasMoreData = true
+    @State private var currentPage = 0
+    
+    private let pageSize = 20
+    
+    private var filteredReplies: [ReviewComment] {
+        if searchText.isEmpty {
+            return replies
+        } else {
+            return replies.filter { reply in
+                let content = reply.content.lowercased()
+                let authorName = (reply.author?.display_name ?? reply.author?.username ?? "").lowercased()
+                let searchLower = searchText.lowercased()
+                
+                return content.contains(searchLower) || authorName.contains(searchLower)
+            }
+        }
+    }
+    
+    var body: some View {
+        VStack(spacing: 20) {
+            if isLoading && replies.isEmpty {
+                ProgressView()
+                    .padding(.top, 20)
+            } else if filteredReplies.isEmpty {
+                EmptyRepliesView()
+                    .padding(.horizontal, 20)
+            } else {
+                LazyVStack(spacing: 12) {
+                    ForEach(filteredReplies) { reply in
+                        ReplyRowView(reply: reply)
+                    }
+                    
+                    if hasMoreData && !isLoading && searchText.isEmpty {
+                        Button(action: loadMoreReplies) {
+                            Text("Load More")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundColor(.blue)
+                                .padding(.vertical, 8)
+                        }
+                    }
+                    
+                    if isLoading {
+                        ProgressView()
+                            .padding(.vertical, 8)
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+        }
+        .onAppear {
+            if replies.isEmpty {
+                loadReplies()
+            }
+        }
+    }
+    
+    private func loadReplies() {
+        guard !isLoading else { return }
+        isLoading = true
+        
+        Task {
+            do {
+                guard let session = AuthService.shared.session else { return }
+                let userId = session.user.id
+                
+                let newReplies = try await ReviewCommentService.shared.getUserComments(
+                    userId: userId,
+                    limit: pageSize,
+                    offset: 0
+                )
+                
+                await MainActor.run {
+                    self.replies = newReplies
+                    self.currentPage = 1
+                    self.hasMoreData = newReplies.count == pageSize
+                    self.isLoading = false
+                }
+            } catch {
+                await MainActor.run {
+                    self.isLoading = false
+                }
+                print("Error loading replies: \(error)")
+            }
+        }
+    }
+    
+    private func loadMoreReplies() {
+        guard !isLoading && hasMoreData else { return }
+        isLoading = true
+        
+        Task {
+            do {
+                guard let session = AuthService.shared.session else { return }
+                let userId = session.user.id
+                
+                let newReplies = try await ReviewCommentService.shared.getUserComments(
+                    userId: userId,
+                    limit: pageSize,
+                    offset: currentPage * pageSize
+                )
+                
+                await MainActor.run {
+                    self.replies.append(contentsOf: newReplies)
+                    self.currentPage += 1
+                    self.hasMoreData = newReplies.count == pageSize
+                    self.isLoading = false
+                }
+            } catch {
+                await MainActor.run {
+                    self.isLoading = false
+                }
+                print("Error loading more replies: \(error)")
+            }
+        }
+    }
+}
+
+struct ReplyRowView: View {
+    let reply: ReviewComment
+    @State private var showReviewDetail = false
+    @State private var review: UserFavorite?
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 12) {
+                // Profile avatar
+                ProfileAvatar(avatarUrl: reply.author?.avatar_url, size: 40)
+                    .cornerRadius(20)
+                
+                VStack(alignment: .leading, spacing: 4) {
+                    // User info and timestamp
+                    HStack {
+                        Text(reply.author?.display_name ?? reply.author?.username ?? "Unknown")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(.primary)
+                        
+                        Text(timeAgoString(from: reply.createdAt))
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundColor(.secondary)
+                        
+                        Spacer()
+                    }
+                    
+                    // Reply content
+                    Text(reply.content)
+                        .font(.system(size: 14, weight: .regular))
+                        .foregroundColor(.primary)
+                        .lineLimit(3)
+                    
+                    // Context info (what review this was on)
+                    if let review = review {
+                        Button(action: { showReviewDetail = true }) {
+                            HStack(spacing: 4) {
+                                Image(systemName: "message")
+                                    .font(.system(size: 10))
+                                    .foregroundColor(.secondary)
+                                Text("on \(review.title ?? "review")")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundColor(.blue)
+                            }
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(Color(.systemGray6))
+        .cornerRadius(12)
+        .onAppear {
+            loadReviewContext()
+        }
+        .sheet(isPresented: $showReviewDetail) {
+            if let review = review {
+                ReviewDetailView(favorite: review, profile: reply.author)
+            }
+        }
+    }
+    
+    private func loadReviewContext() {
+        Task {
+            do {
+                let reviews: [UserFavorite] = try await SupabaseService.shared.client.database
+                    .from("reviews")
+                    .select("*")
+                    .eq("id", value: reply.reviewId)
+                    .execute()
+                    .value
+                
+                await MainActor.run {
+                    self.review = reviews.first
+                }
+            } catch {
+                print("Error loading review context: \(error)")
+            }
+        }
+    }
+    
+    private func timeAgoString(from date: Date) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .abbreviated
+        return formatter.localizedString(for: date, relativeTo: Date())
+    }
+}
+
+struct EmptyRepliesView: View {
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "message")
+                .font(.system(size: 24, weight: .light))
+                .foregroundColor(.secondary)
+            
+            Text("No comments yet")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(.secondary)
+            
+            Text("Your comments on reviews and discoveries will appear here")
+                .font(.system(size: 12, weight: .regular))
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 24)
