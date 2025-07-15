@@ -70,4 +70,81 @@ class DiscoveryService: ObservableObject {
             return nil
         }
     }
+    
+    func fetchPopularAlbums(limit: Int = 20) async throws -> [Album] {
+        print("🔄 Starting to fetch popular albums...")
+        
+        // Fetch from both services
+        async let spotifyAlbums = try await SpotifyService.shared.fetchPopularAlbums(limit: limit)
+        async let appleMusicAlbums = try await AppleMusicService.shared.fetchPopularAlbums(limit: limit)
+        
+        var allAlbums: [Album] = []
+        
+        do {
+            let spotify = try await spotifyAlbums
+            allAlbums.append(contentsOf: spotify)
+            print("🎵 Spotify returned \(spotify.count) popular albums")
+        } catch {
+            print("❌ Spotify popular albums failed: \(error)")
+        }
+        
+        do {
+            let appleMusic = try await appleMusicAlbums
+            allAlbums.append(contentsOf: appleMusic)
+            print("📱 Apple Music returned \(appleMusic.count) popular albums")
+        } catch {
+            print("❌ Apple Music popular albums failed: \(error)")
+        }
+        
+        print("🔗 Combined popular albums: \(allAlbums.count)")
+        
+        // Remove duplicates and limit results
+        let uniqueAlbums = allAlbums.removingDuplicates { $0.title == $1.title && $0.artist == $1.artist }
+        let finalAlbums = Array(uniqueAlbums.prefix(limit))
+        
+        print("📋 Final popular albums to show: \(finalAlbums.count)")
+        print("✅ Popular albums updated: \(finalAlbums.count) albums")
+        
+        return finalAlbums
+    }
+    
+    func fetchNewReleases(limit: Int = 20) async throws -> [Album] {
+        print("🔄 Starting to fetch new releases...")
+        
+        // Fetch from both services
+        async let spotifyAlbums = try await SpotifyService.shared.fetchNewReleases(limit: limit)
+        async let appleMusicAlbums = try await AppleMusicService.shared.fetchNewReleases(limit: limit)
+        
+        var allAlbums: [Album] = []
+        
+        do {
+            let spotify = try await spotifyAlbums
+            allAlbums.append(contentsOf: spotify)
+            print("🎵 Spotify returned \(spotify.count) new releases")
+        } catch {
+            print("❌ Spotify new releases failed: \(error)")
+        }
+        
+        do {
+            let appleMusic = try await appleMusicAlbums
+            allAlbums.append(contentsOf: appleMusic)
+            print("📱 Apple Music returned \(appleMusic.count) new releases")
+        } catch {
+            print("❌ Apple Music new releases failed: \(error)")
+        }
+        
+        print("🔗 Combined new releases: \(allAlbums.count)")
+        
+        // Remove duplicates and sort by release date
+        let uniqueAlbums = allAlbums.removingDuplicates { $0.title.lowercased() == $1.title.lowercased() && $0.artist.lowercased() == $1.artist.lowercased() }
+        let sortedAlbums = uniqueAlbums.sorted { 
+            ($0.releaseDate ?? Date.distantPast) > ($1.releaseDate ?? Date.distantPast) 
+        }
+        let finalAlbums = Array(sortedAlbums.prefix(limit))
+        
+        print("📋 Final new releases to show: \(finalAlbums.count)")
+        print("✅ New releases updated: \(finalAlbums.count) albums")
+        
+        return finalAlbums
+    }
 } 

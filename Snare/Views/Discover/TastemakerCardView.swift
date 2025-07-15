@@ -1,9 +1,14 @@
 
 import SwiftUI
 
+struct AdaptiveColors {
+    static let cardBackground = Color("CardBackground", bundle: nil)
+}
+
 struct TastemakerCardView: View {
     let tastemaker: Tastemaker
     @State private var songToPreview: Song?
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -16,7 +21,7 @@ struct TastemakerCardView: View {
                     HStack(alignment: .center, spacing: 4) {
                         Text(tastemaker.profile.displayName ?? tastemaker.profile.username ?? "Tastemaker")
                             .font(.system(size: 18, weight: .bold, design: .rounded))
-                            .foregroundColor(.white)
+                            .foregroundColor(Color.primary)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
 
@@ -27,18 +32,10 @@ struct TastemakerCardView: View {
                         // Crown badge removed per new design
                     }
 
-                    // Optional bio / tagline
-                    if let bio = tastemaker.profile.bio, !bio.isEmpty {
-                        Text(bio)
-                            .font(.system(size: 12, weight: .regular, design: .rounded))
-                            .foregroundColor(.gray.opacity(0.8))
-                            .lineLimit(1)
-                    }
-
                     // Followers
                     Text("\(formattedFollowerCount) followers")
                         .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundColor(.gray)
+                        .foregroundColor(Color.secondary)
                 }
 
                 Spacer(minLength: 0)
@@ -77,10 +74,10 @@ struct TastemakerCardView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(song.title.prefix(25))
                                 .font(.system(size: 15, weight: .semibold, design: .rounded))
-                                .foregroundColor(.white)
+                                .foregroundColor(Color.primary)
                             Text(song.artist)
                                 .font(.system(size: 12, design: .rounded))
-                                .foregroundColor(.gray)
+                                .foregroundColor(Color.secondary)
                         }
                         Spacer()
                         Button(action: {
@@ -93,7 +90,7 @@ struct TastemakerCardView: View {
                     }
                 }
                 .padding(6)
-                .background(Color.white.opacity(0.04))
+                .background(Color.secondary.opacity(colorScheme == .light ? 0.05 : 0.04))
                 .cornerRadius(12)
                 .padding(.bottom, 2)
             }
@@ -122,10 +119,10 @@ struct TastemakerCardView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(discovery.title?.prefix(25) ?? "Unknown")
                                 .font(.system(size: 15, weight: .semibold, design: .rounded))
-                                .foregroundColor(.white)
+                                .foregroundColor(Color.primary)
                             Text(discovery.artist ?? "Unknown")
                                 .font(.system(size: 12, design: .rounded))
-                                .foregroundColor(.gray)
+                                .foregroundColor(Color.secondary)
                         }
                         Spacer()
                     }
@@ -133,12 +130,12 @@ struct TastemakerCardView: View {
             }
         }
         .padding(16)
-        .background(Color(red: 0.1, green: 0.1, blue: 0.16))
+        .background(Color(colorScheme == .light ? UIColor.secondarySystemBackground : UIColor(red: 0.1, green: 0.1, blue: 0.16, alpha: 1)))
         .cornerRadius(20)
         .frame(width: 280)
         .overlay(
             RoundedRectangle(cornerRadius: 20)
-                .stroke(Color.white.opacity(0.05), lineWidth: 0.5)
+                .stroke(Color.primary.opacity(0.05), lineWidth: 0.5)
         )
         .shadow(color: .black.opacity(0.18), radius: 4, x: 0, y: 3)
         .sheet(isPresented: .constant(songToPreview != nil)) {

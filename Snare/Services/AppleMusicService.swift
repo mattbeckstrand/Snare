@@ -763,4 +763,74 @@ final class AppleMusicService {
             throw AppleMusicError.apiError("Failed to fetch album tracks: \(error.localizedDescription)")
         }
     }
+
+    func fetchNewReleases(limit: Int = 20) async throws -> [Album] {
+        print("📱 Apple Music: Starting fetchNewReleases...")
+        
+        let status = await MusicAuthorization.request()
+        guard status == .authorized else {
+            print("❌ Apple Music: Not authorized")
+            throw AppleMusicError.notAuthorized
+        }
+        
+        do {
+            // Use Apple Music's charts API to get new releases
+            var chartsRequest = MusicCatalogChartsRequest(kinds: [.mostPlayed], types: [MusicKit.Album.self])
+            chartsRequest.limit = limit
+            
+            let response = try await chartsRequest.response()
+            
+            let albums = response.albumCharts.first?.items ?? []
+            print("📱 Apple Music: Found \(albums.count) chart albums")
+            
+            // Filter to only include recent releases (last 30 days)
+            let thirtyDaysAgo = Calendar.current.date(byAdding: .day, value: -30, to: Date()) ?? Date()
+            
+            let convertedAlbums = albums.compactMap { album -> Album? in
+                // Only include albums released in the last 30 days
+                guard let releaseDate = album.releaseDate, releaseDate >= thirtyDaysAgo else {
+                    print("📅 Skipping album '\(album.title)' - released \(album.releaseDate?.description ?? "unknown date")")
+                    return nil
+                }
+                
+                print("✅ Including album '\(album.title)' by \(album.artistName) from Apple Music - released \(album.releaseDate?.description ?? "unknown date")")
+                
+                return Album(
+                    id: UUID(),
+                    title: album.title,
+                    artist: album.artistName,
+                    artworkUrl: album.artwork?.url(width: 300, height: 300)?.absoluteString ?? "",
+                    releaseDate: album.releaseDate,
+                    totalTracks: album.trackCount,
+                    genres: album.genreNames,
+                    createdAt: Date(),
+                    appleMusicId: album.id.rawValue,
+                    spotifyId: nil,
+                    previewUrl: nil,
+                    externalUrls: nil
+                )
+            }
+            
+            print("📱 Apple Music: Converted \(convertedAlbums.count) albums")
+            return convertedAlbums
+            
+        } catch {
+            print("❌ Apple Music: Error fetching new releases: \(error)")
+            // Fall back to empty array if there's an error
+            return []
+        }
+    }
+    
+    func fetchPopularAlbums(limit: Int = 20) async throws -> [Album] {
+        print("🔥 Apple Music: Starting fetchPopularAlbums...")
+        guard await authService.isAuthorized() else {
+            print("❌ Apple Music: Not authorized")
+            throw AppleMusicError.notAuthorized
+        }
+        
+        print("✅ Apple Music: Authorized, returning empty array for now")
+        // For now, return empty array - Spotify will provide the popular albums
+        // Apple Music's charts API is complex and requires more setup
+        return []
+    }
 } 

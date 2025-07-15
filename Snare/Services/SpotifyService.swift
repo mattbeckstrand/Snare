@@ -479,4 +479,261 @@ final class SpotifyService {
         }
         return nil
     }
+    
+    // MARK: - New Releases
+    
+    func fetchNewReleases(limit: Int = 20) async throws -> [Album] {
+        print("🎵 Spotify: Starting fetchNewReleases...")
+        // Use client credentials flow for public data (no user auth required)
+        let accessToken: String
+        do {
+            accessToken = try await getClientCredentialsToken()
+            print("✅ Spotify: Got client credentials token")
+        } catch {
+            print("❌ Spotify: Failed to get client credentials token: \(error)")
+            return []
+        }
+        
+        let url = "https://api.spotify.com/v1/browse/new-releases?limit=\(limit)"
+        
+        var request = URLRequest(url: URL(string: url)!)
+        request.httpMethod = "GET"
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        
+        print("🌐 Spotify: Making request to \(url)")
+        let (data, _) = try await URLSession.shared.data(for: request)
+        
+        print("📦 Spotify: Got response data (\(data.count) bytes)")
+        
+        struct NewReleasesResponse: Codable {
+            let albums: AlbumsContainer
+        }
+        
+        struct AlbumsContainer: Codable {
+            let items: [SpotifyAlbum]
+        }
+        
+        struct SpotifyAlbum: Codable {
+            let id: String
+            let name: String
+            let artists: [SpotifyArtist]
+            let images: [SpotifyImage]
+            let release_date: String
+            let total_tracks: Int
+        }
+        
+        struct SpotifyArtist: Codable {
+            let name: String
+        }
+        
+        struct SpotifyImage: Codable {
+            let url: String
+            let height: Int?
+            let width: Int?
+        }
+        
+        let response = try JSONDecoder().decode(NewReleasesResponse.self, from: data)
+        
+        print("🎵 Spotify: Decoded \(response.albums.items.count) albums")
+        
+        // Return the featured new releases as-is (Spotify curates these as significant releases)
+        return response.albums.items.compactMap { album in
+            let dateFormatter = DateFormatter()
+            dateFormatter.dateFormat = "yyyy-MM-dd"
+            let releaseDate = dateFormatter.date(from: album.release_date)
+            
+            print("✅ Including album '\(album.name)' by \(album.artists.first?.name ?? "Unknown") - released \(album.release_date)")
+            
+            return Album(
+                id: UUID(),
+                title: album.name,
+                artist: album.artists.first?.name ?? "Unknown Artist",
+                artworkUrl: album.images.first?.url ?? "",
+                releaseDate: releaseDate,
+                totalTracks: album.total_tracks,
+                genres: nil,
+                createdAt: Date(),
+                appleMusicId: nil,
+                spotifyId: album.id,
+                previewUrl: nil,
+                externalUrls: nil
+            )
+        }
+    }
+    
+    // MARK: - Popular Albums
+    
+    func fetchPopularAlbums(limit: Int = 20) async throws -> [Album] {
+        print("🔥 Spotify: Starting fetchPopularAlbums...")
+        let accessToken = try await getClientCredentialsToken()
+        print("✅ Spotify: Got client credentials token for popular albums")
+        
+        // Get featured playlists first
+        let playlistsUrl = "https://api.spotify.com/v1/browse/featured-playlists?limit=10"
+        
+        var playlistRequest = URLRequest(url: URL(string: playlistsUrl)!)
+        playlistRequest.httpMethod = "GET"
+        playlistRequest.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        
+        print("🌐 Spotify: Getting featured playlists...")
+        let (playlistData, _) = try await URLSession.shared.data(for: playlistRequest)
+        
+        struct FeaturedPlaylistsResponse: Codable {
+            let playlists: PlaylistsContainer
+        }
+        
+        struct PlaylistsContainer: Codable {
+            let items: [SpotifyPlaylist]
+        }
+        
+        struct SpotifyPlaylist: Codable {
+            let id: String
+            let name: String
+        }
+        
+        let playlistResponse = try JSONDecoder().decode(FeaturedPlaylistsResponse.self, from: playlistData)
+        print("🎵 Spotify: Found \(playlistResponse.playlists.items.count) featured playlists")
+        
+        var allAlbums: [Album] = []
+        
+        // Get tracks from the first few playlists
+        for playlist in playlistResponse.playlists.items.prefix(3) {
+            let tracksUrl = "https://api.spotify.com/v1/playlists/\(playlist.id)/tracks?limit=50"
+            
+            var tracksRequest = URLRequest(url: URL(string: tracksUrl)!)
+            tracksRequest.httpMethod = "GET"
+            tracksRequest.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+            
+            do {
+                let (tracksData, _) = try await URLSession.shared.data(for: tracksRequest)
+                
+                struct PlaylistTracksResponse: Codable {
+                    let items: [PlaylistTrackItem]
+                }
+                
+                struct PlaylistTrackItem: Codable {
+                    let track: SpotifyTrack?
+                }
+                
+                struct SpotifyTrack: Codable {
+                    let album: SpotifyAlbum
+                }
+                
+                struct SpotifyAlbum: Codable {
+                    let id: String
+                    let name: String
+                    let artists: [SpotifyArtist]
+                    let images: [SpotifyImage]
+                    let release_date: String
+                    let total_tracks: Int
+                }
+                
+                struct SpotifyArtist: Codable {
+                    let name: String
+                }
+                
+                struct SpotifyImage: Codable {
+                    let url: String
+                    let height: Int?
+                    let width: Int?
+                }
+                
+                let tracksResponse = try JSONDecoder().decode(PlaylistTracksResponse.self, from: tracksData)
+                
+                // Extract unique albums from tracks
+                let albumsFromPlaylist = tracksResponse.items.compactMap { item -> Album? in
+                    guard let track = item.track else { return nil }
+                    
+                    let dateFormatter = DateFormatter()
+                    dateFormatter.dateFormat = "yyyy-MM-dd"
+                    let releaseDate = dateFormatter.date(from: track.album.release_date)
+                    
+                    return Album(
+                        id: UUID(),
+                        title: track.album.name,
+                        artist: track.album.artists.first?.name ?? "Unknown Artist",
+                        artworkUrl: track.album.images.first?.url ?? "",
+                        releaseDate: releaseDate,
+                        totalTracks: track.album.total_tracks,
+                        genres: nil,
+                        createdAt: Date(),
+                        appleMusicId: nil,
+                        spotifyId: track.album.id,
+                        previewUrl: nil,
+                        externalUrls: nil
+                    )
+                }
+                
+                allAlbums.append(contentsOf: albumsFromPlaylist)
+                print("🎵 Added \(albumsFromPlaylist.count) albums from playlist '\(playlist.name)'")
+                
+            } catch {
+                print("❌ Error getting tracks for playlist \(playlist.name): \(error)")
+            }
+        }
+        
+        // Remove duplicates based on Spotify ID and limit results
+        let uniqueAlbums = Array(Set(allAlbums.map { $0.spotifyId }).compactMap { spotifyId in
+            allAlbums.first { $0.spotifyId == spotifyId }
+        }.prefix(limit))
+        
+        print("🔥 Spotify: Returning \(uniqueAlbums.count) popular albums")
+        return uniqueAlbums
+    }
+    
+    // MARK: - Client Credentials Flow
+    
+    private func getClientCredentialsToken() async throws -> String {
+        let clientId = AppConfig.shared.spotifyClientId
+        let clientSecret = AppConfig.shared.spotifyClientSecret
+        
+        print("🔑 Spotify: Getting client credentials token...")
+        print("🔑 Client ID: \(clientId.isEmpty ? "❌ EMPTY" : "✅ Present")")
+        print("🔑 Client Secret: \(clientSecret.isEmpty ? "❌ EMPTY" : "✅ Present")")
+        
+        guard !clientId.isEmpty && !clientSecret.isEmpty else {
+            print("❌ Spotify credentials not configured")
+            throw SpotifyError.notAuthorized
+        }
+        
+        let url = URL(string: "https://accounts.spotify.com/api/token")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        
+        let authString = "\(clientId):\(clientSecret)".data(using: .utf8)!.base64EncodedString()
+        request.addValue("Basic \(authString)", forHTTPHeaderField: "Authorization")
+        
+        let body = ["grant_type": "client_credentials"]
+        request.httpBody = body.map { key, value in
+            "\(key)=\(value)"
+        }.joined(separator: "&").data(using: .utf8)
+        
+        request.addValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        
+        let (data, response) = try await URLSession.shared.data(for: request)
+        
+        guard let httpResponse = response as? HTTPURLResponse else {
+            print("❌ No HTTP response")
+            throw SpotifyError.networkError
+        }
+        
+        print("🌐 Spotify token response: \(httpResponse.statusCode)")
+        
+        if httpResponse.statusCode != 200 {
+            if let errorString = String(data: data, encoding: .utf8) {
+                print("❌ Spotify token error: \(errorString)")
+            }
+            throw SpotifyError.notAuthorized
+        }
+        
+        struct ClientCredentialsResponse: Codable {
+            let access_token: String
+            let token_type: String
+            let expires_in: Int
+        }
+        
+        let tokenResponse = try JSONDecoder().decode(ClientCredentialsResponse.self, from: data)
+        print("✅ Spotify: Got access token (expires in \(tokenResponse.expires_in) seconds)")
+        return tokenResponse.access_token
+    }
 } 

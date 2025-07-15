@@ -316,7 +316,7 @@ struct HomeView: View {
         }
         .padding(.horizontal, 20)
         .padding(.top, 20)
-        .background(Color.white)
+        .background(Color(.systemBackground))
     }
     
     private var content: some View {
