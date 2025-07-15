@@ -7,6 +7,7 @@ struct FeedReviewCard: View {
     let profile: Profile?
     var onUserTapped: (() -> Void)? = nil
     var onCardTapped: (() -> Void)? = nil
+    var onAlbumArtTapped: (() -> Void)? = nil
 
     // Extract title/artist
     private var title: String {
@@ -19,8 +20,8 @@ struct FeedReviewCard: View {
     var body: some View {
         Button(action: { onCardTapped?() }) {
             HStack(spacing: 12) {
-                // Artwork
-                ZStack(alignment: .bottomTrailing) {
+                // Artwork with rating overlay
+                ZStack(alignment: .topLeading) {
                     if favorite.itemType == "song", let song = favorite.toSong() {
                         MusicArtworkView(song: song)
                             .aspectRatio(contentMode: .fill)
@@ -31,13 +32,10 @@ struct FeedReviewCard: View {
                             Color(.secondarySystemBackground)
                                 .onAppear {
                                     #if DEBUG
-                                    print("🖼️ Placeholder image shown for album: \(title), URL: \(album.artworkUrl)")
+                                    print("🖼️ No artwork available for: \(title)")
                                     #endif
                                 }
                         }
-                    } else if favorite.itemType == "artist" {
-                        ArtistArtworkView(artistName: favorite.title ?? favorite.artist ?? "Unknown Artist")
-                            .aspectRatio(contentMode: .fill)
                     } else {
                         Color(.secondarySystemBackground)
                             .onAppear {
@@ -46,9 +44,29 @@ struct FeedReviewCard: View {
                                 #endif
                             }
                     }
+                    
+                    // Star rating overlay
+                    if let rating = favorite.rating, rating > 0 {
+                        HStack(spacing: 2) {
+                            Image(systemName: "star.fill")
+                                .font(.system(size: 10))
+                                .foregroundColor(.yellow)
+                            Text(formatRating(rating))
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundColor(.white)
+                        }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(Color.black.opacity(0.7))
+                        .cornerRadius(8)
+                        .padding(6)
+                    }
                 }
                 .frame(width: 120, height: 120)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .onTapGesture {
+                    onAlbumArtTapped?()
+                }
                 // Details column
                 VStack(alignment: .leading, spacing: 6) {
                     // Avatar + username + rating row
@@ -63,16 +81,6 @@ struct FeedReviewCard: View {
                             Text(name)
                                 .font(.system(size: 14, weight: .semibold))
                                 .lineLimit(1)
-                        }
-                        if let rating = favorite.rating, rating > 0 {
-                            HStack(spacing: 2) {
-                                Image(systemName: "star.fill")
-                                    .font(.system(size: 12))
-                                    .foregroundColor(.yellow)
-                                Text(String(format: "%.1f", rating))
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(.secondary)
-                            }
                         }
                     }
 
@@ -203,6 +211,15 @@ struct FeedReviewCard: View {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.count <= 80 { return trimmed }
         return String(trimmed.prefix(77)) + "…"
+    }
+
+    private func formatRating(_ rating: Double) -> String {
+        let roundedRating = rating.rounded()
+        if roundedRating.truncatingRemainder(dividingBy: 1) == 0 {
+            return String(format: "%.0f", roundedRating)
+        } else {
+            return String(format: "%.1f", roundedRating)
+        }
     }
 }
 

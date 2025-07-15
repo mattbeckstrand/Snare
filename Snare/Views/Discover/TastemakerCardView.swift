@@ -78,13 +78,15 @@ struct TastemakerCardView: View {
             // Now Playing
             if let song = tastemaker.lastListenedSong {
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack {
+                    // Dynamic status based on last played time
+                    let status = getPlayStatus(for: song)
+                    HStack(spacing: 4) {
                         Circle()
-                            .fill(Color.green)
+                            .fill(status.color)
                             .frame(width: 8, height: 8)
-                        Text("Now Playing")
+                        Text(status.text)
                             .font(.system(size: 13, weight: .semibold, design: .rounded))
-                            .foregroundColor(.green)
+                            .foregroundColor(status.color)
                     }
                     
                     HStack(spacing: 12) {
@@ -268,6 +270,20 @@ struct TastemakerCardView: View {
     }
 
     // rating helper removed – no longer needed
+
+    // MARK: - Play Status Helper
+    private func getPlayStatus(for song: Song) -> (text: String, color: Color) {
+        guard let playedAt = song.playedAt else {
+            return ("Played recently", .blue)
+        }
+        
+        let minutesAgo = Calendar.current.dateComponents([.minute], from: playedAt, to: Date()).minute ?? 0
+        if minutesAgo < 4 {
+            return ("Now Playing", .green)
+        } else {
+            return ("Played \(minutesAgo)m ago", .blue)
+        }
+    }
 }
 
 struct TastemakerCardView_Previews: PreviewProvider {

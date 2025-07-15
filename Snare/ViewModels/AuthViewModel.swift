@@ -22,6 +22,7 @@ class AuthViewModel: ObservableObject {
     }
     
     @Published var authState: AuthState = .signedOut
+    @Published var profile: Profile?
     
     private var cancellables = Set<AnyCancellable>()
     private let authService = AuthService.shared

@@ -137,11 +137,15 @@ struct HomeView: View {
         // Full review detail view in Reels style
         .fullScreenCover(item: $selectedReviewItem) { item in
             Group {
-                if case .review(let review, let profile) = item {
+                switch item {
+                case .review(let review, let profile):
                     NavigationView {
                         ReviewDetailView(favorite: review, profile: profile)
+                            .environmentObject(authViewModel)
                     }
-                } else {
+                case .discovery(let discovery, let profile):
+                    NavigationView { DiscoveryDetailView(discovery: discovery, profile: profile) }
+                default:
                     EmptyView()
                 }
             }
@@ -377,6 +381,9 @@ struct HomeView: View {
                 },
                 onCardTapped: {
                     selectedReviewItem = activity
+                },
+                onAlbumArtTapped: {
+                    handleAlbumArtTap(for: review)
                 }
             )
             .buttonStyle(PlainButtonStyle())
@@ -385,8 +392,36 @@ struct HomeView: View {
                 discovery: discovery,
                 profile: profile,
                 onUserTapped: { selectedProfileId = profile.id },
-                onCardTapped: { selectedFeedItem = activity }
+                onCardTapped: { selectedReviewItem = activity },
+                onAlbumArtTapped: {
+                    handleAlbumArtTap(for: discovery)
+                }
             )
+        }
+    }
+    
+    private func handleAlbumArtTap(for favorite: UserFavorite) {
+        switch favorite.itemType {
+        case "song":
+            if let song = favorite.toSong() {
+                selectedSongForDetail = song
+            }
+        case "album":
+            if let album = favorite.toAlbum() {
+                selectedAlbumForDetail = album
+            }
+        case "artist":
+            if let artistName = favorite.title {
+                selectedArtistForDetail = artistName
+            }
+        default:
+            break
+        }
+    }
+    
+    private func handleAlbumArtTap(for discovery: Discovery) {
+        if let song = discovery.toSong() {
+            selectedSongForDetail = song
         }
     }
     

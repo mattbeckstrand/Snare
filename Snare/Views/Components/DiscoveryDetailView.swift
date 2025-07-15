@@ -1,0 +1,170 @@
+import SwiftUI
+
+/// Detailed view for a Discovery share, mirroring ReviewDetailView styling (likes, comments, share).
+struct DiscoveryDetailView: View {
+    let discovery: Discovery
+    let profile: Profile?
+    @Environment(\.dismiss) private var dismiss
+    
+    // Social state (placeholder, backend integration TBD)
+    @State private var isLiked = false
+    @State private var likeCount = 0
+    @State private var commentCount = 0
+    @State private var showComments = false
+    @State private var showShareSheet = false
+    
+    @StateObject private var reviewCommentService = ReviewCommentService.shared
+    
+    private var song: Song? { discovery.toSong() }
+    
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                headerRow
+                // Discovery pill (matches feed style)
+                discoveryPill
+                    .padding(.vertical, 2)
+                
+                if let message = discovery.message, !message.isEmpty {
+                    Text(message)
+                        .font(.body)
+                        .foregroundColor(.primary)
+                }
+                
+                // Artwork
+                if let song = song {
+                    MusicArtworkView(song: song)
+                        .frame(maxWidth: .infinity)
+                        .aspectRatio(1, contentMode: .fit)
+                        .clipped()
+                        .cornerRadius(12)
+                }
+                
+                // Timestamp
+                Text(discovery.createdAt.formatted(date: .abbreviated, time: .shortened))
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+                
+                // Social bar
+                HStack(spacing: 24) {
+                    likeButton
+                    commentButton
+                    Button(action: { showShareSheet = true }) {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                }
+                .font(.system(size: 18, weight: .medium))
+                .foregroundColor(.primary)
+                
+                Divider().padding(.vertical, 4)
+                Text("Replies")
+                    .font(.headline)
+                    .foregroundColor(.primary)
+            }
+            .padding()
+        }
+        .navigationTitle("Post")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarLeading) {
+                Button(action: { dismiss() }) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 16, weight: .medium))
+                }
+            }
+        }
+        .onAppear {
+            loadSocialData()
+        }
+    }
+    
+    private var headerRow: some View {
+        HStack(alignment: .top, spacing: 8) {
+            if let url = profile?.avatar_url {
+                ProfileAvatar(avatarUrl: url, size: 40)
+            }
+            VStack(alignment: .leading) {
+                Text(profile?.displayName ?? profile?.username ?? "Unknown")
+                    .font(.headline)
+                Text("@" + (profile?.username ?? ""))
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+            }
+            Spacer()
+        }
+    }
+    
+    private var likeButton: some View {
+        Button(action: toggleLike) {
+            HStack(spacing: 4) {
+                Image(systemName: isLiked ? "heart.fill" : "heart")
+                    .foregroundColor(isLiked ? .red : .primary)
+                if likeCount > 0 {
+                    Text("\(likeCount)")
+                }
+            }
+        }
+    }
+    private var commentButton: some View {
+        Button(action: { showComments = true }) {
+            HStack(spacing: 4) {
+                Image(systemName: "message")
+                if commentCount > 0 {
+                    Text("\(commentCount)")
+                }
+            }
+        }
+    }
+    
+    private func toggleLike() {
+        isLiked.toggle()
+        likeCount += isLiked ? 1 : -1
+    }
+
+    private func loadSocialData() {
+        Task {
+            await loadCommentCount()
+            // TODO: Add like count loading for discoveries when backend supports it
+        }
+    }
+
+    private func loadCommentCount() async {
+        // For now, discoveries don't have comments in the backend
+        // This is a placeholder for future implementation
+        await MainActor.run { commentCount = 0 }
+    }
+
+    // MARK: - Discovery Pill (re-used style)
+    private var discoveryPill: some View {
+        Text("DISCOVERY")
+            .font(.caption2.bold())
+            .foregroundColor(.white)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(
+                LinearGradient(colors: [Color.purple, Color.indigo], startPoint: .top, endPoint: .bottom)
+            )
+            .clipShape(Capsule())
+    }
+}
+
+#if DEBUG
+struct DiscoveryDetailView_Previews: PreviewProvider {
+    static var previews: some View {
+        let dummy = Discovery(
+            id: UUID().uuidString,
+            userId: UUID().uuidString,
+            itemType: "song",
+            itemId: UUID().uuidString,
+            title: "Sample Song",
+            artist: "Artist",
+            album: "Album",
+            message: "You have to check this out!",
+            metadata: nil,
+            createdAt: Date(),
+            user: nil
+        )
+        DiscoveryDetailView(discovery: dummy, profile: nil)
+    }
+}
+#endif 

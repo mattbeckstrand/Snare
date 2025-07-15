@@ -213,9 +213,12 @@ class ReviewCommentService: ObservableObject {
     }
     
     func getCommentCount(for reviewId: String) async throws -> Int {
+        // Use head: true with count: .exact so Supabase returns the total number of rows in the
+        // Content-Range header. Without `count: .exact` the `count` property will be nil and the UI
+        // will always show 0 comments.
         let response = try await client.database
             .from("review_comments")
-            .select("id", head: true) // Only get the count, not the rows
+            .select("id", head: true, count: .exact)
             .eq("review_id", value: reviewId)
             .execute()
         return response.count ?? 0

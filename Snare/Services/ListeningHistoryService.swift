@@ -232,7 +232,31 @@ final class ListeningHistoryService: ObservableObject {
     func fetchLastListenedSong(for userId: String) async -> Song? {
         do {
             let history: [ListeningHistory] = try await supabaseService.fetchListeningHistory(userId: UUID(uuidString: userId)!, limit: 1)
-            return history.first?.song
+            guard let lastListen = history.first, var song = lastListen.song else {
+                return nil
+            }
+            
+            // Create a new song instance with the correct playedAt timestamp
+            let songWithTimestamp = Song(
+                id: song.id,
+                title: song.title,
+                artist: song.artist,
+                album: song.album,
+                albumArtUrl: song.albumArtUrl,
+                duration: song.duration,
+                genre: song.genre,
+                releaseDate: song.releaseDate,
+                createdAt: song.createdAt,
+                spotifyId: song.spotifyId,
+                appleMusicId: song.appleMusicId,
+                previewUrl: song.previewUrl,
+                externalUrls: song.externalUrls,
+                playedAt: lastListen.timestamp, // Use the history timestamp
+                isrc: song.isrc,
+                about: song.about
+            )
+            
+            return songWithTimestamp
         } catch {
             print("Failed to fetch last listened song for user \(userId): \(error)")
             return nil

@@ -191,10 +191,6 @@ private struct IGCommentRowContent: View {
                     Text("Reply")
                         .font(.system(size: 13, weight: .medium))
                         .foregroundColor(.blue)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 4)
-                        .background(Color(.systemGray6))
-                        .clipShape(Capsule())
                 }
                 .buttonStyle(PlainButtonStyle())
             }
@@ -231,19 +227,15 @@ private struct IGCommentRowContent: View {
                 .buttonStyle(PlainButtonStyle())
             }
         }
-        .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(isHighlighted ? Color.blue.opacity(0.1) : Color(.systemGray6))
-                .shadow(color: Color(.systemGray3).opacity(0.18), radius: 6, x: 0, y: 2)
-        )
+        .padding(.vertical, 8)
+        .padding(.trailing, 8)
+        // Subtle bottom divider similar to Twitter
         .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(isHighlighted ? Color.blue.opacity(0.3) : Color.clear, lineWidth: 2)
+            Divider()
+                .padding(.leading, 54) // align under text leaving avatar gap
+                .opacity(0.6)
+            , alignment: .bottom
         )
-        .scaleEffect(isHighlighted ? 1.02 : 1.0)
-        .animation(.easeInOut(duration: 0.3), value: isHighlighted)
-        .padding(.vertical, 4)
         .contentShape(Rectangle()) // Ensures the long-press covers the whole row
         // Remove any default tap effect by not using Button for the row itself
     }
