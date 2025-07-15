@@ -107,7 +107,9 @@ struct ProfileView: View {
         case .reviews:
             return "\(reviewsCount)"
         case .playlists:
-            return "\(viewModel.playlists.count)"
+            // Show count of selected playlists, not all available playlists
+            let selectedPlaylistIds = Set(UserDefaults.standard.stringArray(forKey: "selectedPlaylistIds") ?? [])
+            return "\(selectedPlaylistIds.count)"
         case .followers:
             return "\(followersCount)"
         case .following:

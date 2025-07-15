@@ -112,13 +112,13 @@ struct PlaylistsView: View {
                                     // Remove from selected playlists
                                     selectedPlaylistIds.remove(playlist.id)
                                     UserDefaults.standard.set(Array(selectedPlaylistIds), forKey: "selectedPlaylistIds")
+                                },
+                                onLongPress: {
+                                    // Show delete confirmation
+                                    selectedPlaylist = playlist
+                                    showDeleteConfirmation = true
                                 }
                             )
-                            .onLongPressGesture {
-                                // Show delete confirmation
-                                selectedPlaylist = playlist
-                                showDeleteConfirmation = true
-                            }
                         }
                     }
                     .padding(.horizontal, 20)
@@ -186,72 +186,77 @@ struct PlaylistGridCard: View {
     let playlist: Playlist
     let onTap: () -> Void
     let onDelete: () -> Void
+    let onLongPress: () -> Void
     
     var body: some View {
-        Button(action: onTap) {
-            VStack(spacing: 8) {
-                // Playlist artwork - smaller size
-                ZStack {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(Color.gray.opacity(0.1))
-                        .frame(width: 80, height: 80)
-                    
-                    if let artworkUrl = playlist.artworkUrl, let url = URL(string: artworkUrl) {
-                        AsyncImage(url: url) { phase in
-                            if let image = phase.image {
-                                image
-                                    .resizable()
-                                    .aspectRatio(contentMode: .fill)
-                            } else {
-                                Image(systemName: "music.note.list")
-                                    .font(.system(size: 24))
-                                    .foregroundColor(.gray)
-                            }
-                        }
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                    } else {
-                        Image(systemName: "music.note.list")
-                            .font(.system(size: 24))
-                            .foregroundColor(.gray)
-                    }
-                }
-
-                // Playlist details
-                VStack(spacing: 2) {
-                    Text(playlist.name)
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
-                        .foregroundColor(.primary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.center)
-
-                    HStack(spacing: 4) {
-                        if let owner = playlist.owner {
-                            Text("by \(owner)")
-                                .font(.system(size: 12, design: .rounded))
-                                .foregroundColor(.secondary)
-                                .lineLimit(1)
-                        }
-                        
-                        if playlist.owner == "You" {
-                            Image(systemName: "person.circle.fill")
-                                .font(.system(size: 8))
-                                .foregroundColor(.blue)
-                        } else if !playlist.isPublic {
-                            Image(systemName: "lock.fill")
-                                .font(.system(size: 8))
-                                .foregroundColor(.orange)
+        VStack(spacing: 8) {
+            // Playlist artwork - smaller size
+            ZStack {
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color.gray.opacity(0.1))
+                    .frame(width: 80, height: 80)
+                
+                if let artworkUrl = playlist.artworkUrl, let url = URL(string: artworkUrl) {
+                    AsyncImage(url: url) { phase in
+                        if let image = phase.image {
+                            image
+                                .resizable()
+                                .aspectRatio(contentMode: .fill)
+                        } else {
+                            Image(systemName: "music.note.list")
+                                .font(.system(size: 24))
+                                .foregroundColor(.gray)
                         }
                     }
-                    
-                    Text("\(playlist.trackCount) tracks")
-                        .font(.system(size: 12, design: .rounded))
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                } else {
+                    Image(systemName: "music.note.list")
+                        .font(.system(size: 24))
+                        .foregroundColor(.gray)
                 }
             }
-            .padding(.vertical, 8)
+
+            // Playlist details
+            VStack(spacing: 2) {
+                Text(playlist.name)
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .foregroundColor(.primary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+
+                HStack(spacing: 4) {
+                    if let owner = playlist.owner {
+                        Text("by \(owner)")
+                            .font(.system(size: 12, design: .rounded))
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                    }
+                    
+                    if playlist.owner == "You" {
+                        Image(systemName: "person.circle.fill")
+                            .font(.system(size: 8))
+                            .foregroundColor(.blue)
+                    } else if !playlist.isPublic {
+                        Image(systemName: "lock.fill")
+                            .font(.system(size: 8))
+                            .foregroundColor(.orange)
+                    }
+                }
+                
+                Text("\(playlist.trackCount) tracks")
+                    .font(.system(size: 12, design: .rounded))
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+            }
         }
-        .buttonStyle(PlainButtonStyle())
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            onTap()
+        }
+        .onLongPressGesture(minimumDuration: 0.5) {
+            onLongPress()
+        }
     }
 }
 
