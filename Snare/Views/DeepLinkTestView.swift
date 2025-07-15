@@ -25,6 +25,14 @@ struct DeepLinkTestView: View {
                         dismiss()
                     }
                     
+                    Button("Test Follow Request") {
+                        deepLinkService.testNotificationDeepLink(
+                            type: .follow,
+                            followerId: "test-follower-123"
+                        )
+                        dismiss()
+                    }
+                    
                     Button("Test Comment Notification") {
                         deepLinkService.testNotificationDeepLink(
                             type: .comment,

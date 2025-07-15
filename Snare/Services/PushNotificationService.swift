@@ -301,43 +301,42 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
     // MARK: - Deep Link Creation
     
     private func createDeepLinkFromUserInfo(_ userInfo: [String: Any]) {
-        guard let notificationIdString = userInfo["notificationId"] as? String,
-              let notificationId = UUID(uuidString: notificationIdString),
+        guard let notificationId = userInfo["notification_id"] as? String,
               let typeString = userInfo["type"] as? String,
               let type = NotificationType(rawValue: typeString) else {
-            print("❌ [PushNotificationService] Invalid notification data in userInfo: \(userInfo)")
+            print("❌ [PushNotificationService] Invalid userInfo for deep link creation")
             return
         }
         
-        // Create notification data from userInfo
-        let data = NotificationData(
-            reviewId: userInfo["reviewId"] as? String,
-            commentId: (userInfo["commentId"] as? String).flatMap { UUID(uuidString: $0) },
-            likerId: (userInfo["likerId"] as? String).flatMap { UUID(uuidString: $0) },
-            likerName: userInfo["likerName"] as? String,
-            commenterId: (userInfo["commenterId"] as? String).flatMap { UUID(uuidString: $0) },
-            commenterName: userInfo["commenterName"] as? String,
-            reviewTitle: userInfo["reviewTitle"] as? String,
-            reviewType: userInfo["reviewType"] as? String,
-            commentContent: userInfo["commentContent"] as? String,
-            followerId: (userInfo["followerId"] as? String).flatMap { UUID(uuidString: $0) },
-            followerName: userInfo["followerName"] as? String
+        // Create notification data using the proper initializer
+        let notificationData = NotificationData(
+            reviewId: userInfo["review_id"] as? String,
+            commentId: (userInfo["comment_id"] as? String).flatMap { UUID(uuidString: $0) },
+            likerId: (userInfo["liker_id"] as? String).flatMap { UUID(uuidString: $0) },
+            likerName: userInfo["liker_name"] as? String,
+            commenterId: (userInfo["commenter_id"] as? String).flatMap { UUID(uuidString: $0) },
+            commenterName: userInfo["commenter_name"] as? String,
+            reviewTitle: userInfo["review_title"] as? String,
+            reviewType: userInfo["review_type"] as? String,
+            commentContent: userInfo["comment_content"] as? String,
+            followerId: (userInfo["follower_id"] as? String).flatMap { UUID(uuidString: $0) },
+            followerName: userInfo["follower_name"] as? String
         )
         
         // Create notification object
         let notification = UserNotification(
-            id: notificationId,
+            id: UUID(uuidString: notificationId) ?? UUID(),
             userId: UUID(), // This will be set by the service
             type: type,
             title: userInfo["title"] as? String ?? "Notification",
             message: userInfo["message"] as? String ?? "",
-            data: data,
+            data: notificationData,
             isRead: false,
             createdAt: Date(),
             expiresAt: Date().addingTimeInterval(86400)
         )
         
-        // Use DeepLinkService to handle navigation
+        // Use DeepLinkService to handle navigation on main actor
         DispatchQueue.main.async {
             DeepLinkService.shared.navigateToNotification(notification)
         }
