@@ -70,6 +70,8 @@ struct NotificationView: View {
             }
             .onAppear {
                 print("🔔 [NotificationView] View appeared")
+                // Clear the app badge when notifications are opened
+                PushNotificationService.shared.clearBadge()
                 Task {
                     print("🔔 [NotificationView] Fetching notifications...")
                     await notificationService.fetchNotifications()

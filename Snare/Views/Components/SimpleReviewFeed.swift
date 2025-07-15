@@ -23,6 +23,7 @@ struct SimpleReviewFeed: View {
     let onReviewUpdated: (() -> Void)?
     let onAlbumArtTapped: ((UserFavorite) -> Void)?
     let startingItem: StartingItem?
+    let initialTargetReviewId: String? // Direct review ID for deep linking
     
     // MARK: - State
     @StateObject private var reviewService = UnifiedReviewService.shared
@@ -41,6 +42,13 @@ struct SimpleReviewFeed: View {
     @State private var selectedArtistForDetail: String? = nil
     @GestureState private var dragOffset: CGSize = .zero
     
+    // Enhanced deep linking state
+    @State private var deepLinkReviewId: String?
+    @State private var hasSearchedForDeepLink = false
+    @State private var maxSearchPages = 5 // Limit search to prevent infinite loading
+    @State private var scrollRetryCount = 0
+    @State private var maxScrollRetries = 3
+    
     private let pageSize = 20
     
     // MARK: - Initializer
@@ -51,7 +59,8 @@ struct SimpleReviewFeed: View {
         onUserTapped: ((Profile) -> Void)? = nil,
         onReviewUpdated: (() -> Void)? = nil,
         onAlbumArtTapped: ((UserFavorite) -> Void)? = nil,
-        startingItem: StartingItem? = nil
+        startingItem: StartingItem? = nil,
+        targetReviewId: String? = nil
     ) {
         self.filter = filter
         self.title = title
@@ -60,6 +69,7 @@ struct SimpleReviewFeed: View {
         self.onReviewUpdated = onReviewUpdated
         self.onAlbumArtTapped = onAlbumArtTapped
         self.startingItem = startingItem
+        self.initialTargetReviewId = targetReviewId
     }
     
     // MARK: - Body
@@ -127,7 +137,9 @@ struct SimpleReviewFeed: View {
             .hidden()
         )
         .gesture(dismissGesture)
-        .onAppear(perform: loadInitialReviews)
+        .onAppear {
+            loadInitialReviews()
+        }
     }
 
     private var dismissGesture: some Gesture {
@@ -201,20 +213,43 @@ struct SimpleReviewFeed: View {
                             )
                             .frame(height: geometry.size.height)
                             .id(review.id)
-                            .onAppear { if review.id == reviews.last?.id { loadMoreReviews() } }
+                            .onAppear { 
+                                if review.id == reviews.last?.id { 
+                                    Task {
+                                        loadMoreReviews()
+                                    }
+                                } 
+                            }
                         }
                     }
                 }
                 .onAppear {
                     if let targetId = targetReviewId {
-                        proxy.scrollTo(targetId, anchor: .top)
+                        print("🎯 [SimpleReviewFeed] Attempting to scroll to target review: \(targetId)")
+                        // Add a small delay to ensure the view is fully loaded
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                            proxy.scrollTo(targetId, anchor: .top)
+                        }
                         shouldScrollToTarget = false
                     }
                 }
                 .onChange(of: shouldScrollToTarget) { scroll in
                     if scroll, let targetId = targetReviewId {
-                        proxy.scrollTo(targetId, anchor: .top)
+                        print("🎯 [SimpleReviewFeed] Scrolling to target review: \(targetId) (attempt \(scrollRetryCount + 1))")
+                        // Add a small delay to ensure the view is fully loaded
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                            proxy.scrollTo(targetId, anchor: .top)
+                        }
                         shouldScrollToTarget = false
+                        scrollRetryCount += 1
+                        
+                        // If we've tried multiple times and still haven't found it, try loading more content
+                        if scrollRetryCount >= maxScrollRetries && !hasSearchedForDeepLink {
+                            print("🔄 [SimpleReviewFeed] Scroll retries exhausted, attempting to load more content")
+                            Task {
+                                loadMoreReviews()
+                            }
+                        }
                     }
                 }
             }
@@ -225,11 +260,24 @@ struct SimpleReviewFeed: View {
     // MARK: - Data Logic
     private func loadInitialReviews() {
         guard reviews.isEmpty else { return }
+        
+        // Set up deep linking target
+        if let targetId = initialTargetReviewId {
+            deepLinkReviewId = targetId
+            print("🎯 [SimpleReviewFeed] Deep linking to review ID: \(targetId)")
+        }
+        
         loadReviews(isInitial: true)
     }
 
     private func loadMoreReviews() {
         guard !isLoading, hasMoreData else { return }
+        
+        // If we're searching for a deep link target and haven't found it yet, load more aggressively
+        if let targetId = deepLinkReviewId, targetReviewId == nil, !hasSearchedForDeepLink {
+            print("🔍 [SimpleReviewFeed] Loading more reviews to find deep link target: \(targetId)")
+        }
+        
         loadReviews()
     }
 
@@ -245,24 +293,53 @@ struct SimpleReviewFeed: View {
                 await MainActor.run {
                     if isInitial {
                         reviews = newReviews
-                        if let item = startingItem {
+                        
+                        // Handle deep linking with priority for targetReviewId
+                        if let targetId = deepLinkReviewId {
+                            if let index = newReviews.firstIndex(where: { $0.id == targetId }) {
+                                print("🎯 [SimpleReviewFeed] Found target review at index \(index)")
+                                targetReviewId = newReviews[index].id
+                                shouldScrollToTarget = true
+                                scrollRetryCount = 0 // Reset retry count when found
+                            } else {
+                                print("🎯 [SimpleReviewFeed] Target review not found in initial batch, will search more pages")
+                                // Continue searching in subsequent pages
+                            }
+                        } else if let item = startingItem {
+                            // Fallback to starting item matching
                             if let index = findIndexFor(item, in: newReviews) {
                                 targetReviewId = newReviews[index].id
                                 shouldScrollToTarget = true
+                                scrollRetryCount = 0 // Reset retry count when found
                             }
                         }
-                        } else {
+                    } else {
                         reviews.append(contentsOf: newReviews)
+                        
+                        // Continue searching for deep link target in subsequent pages
+                        if let targetId = deepLinkReviewId, targetReviewId == nil, !hasSearchedForDeepLink {
+                            if let index = reviews.firstIndex(where: { $0.id == targetId }) {
+                                print("🎯 [SimpleReviewFeed] Found target review in page \(pageToLoad) at index \(index)")
+                                targetReviewId = reviews[index].id
+                                shouldScrollToTarget = true
+                                hasSearchedForDeepLink = true
+                                scrollRetryCount = 0 // Reset retry count when found
+                            } else if pageToLoad >= maxSearchPages {
+                                print("🎯 [SimpleReviewFeed] Reached max search pages, stopping deep link search")
+                                hasSearchedForDeepLink = true
+                                // Fallback: try to fetch the specific review directly
+                                // Note: This will be called outside of MainActor.run
+                                Task {
+                                    await fetchSpecificReview(targetId: targetId)
+                                }
+                            }
+                        }
                     }
+                    
                     profiles.merge(newProfiles) { _, new in new }
                     hasMoreData = newReviews.count >= pageSize
                     if !isInitial {
                         currentPage = pageToLoad
-                        // If we haven't located the starting item yet, attempt to find it in the newly loaded page
-                        if targetReviewId == nil, let item = startingItem, let index = findIndexFor(item, in: reviews) {
-                            targetReviewId = reviews[index].id
-                            shouldScrollToTarget = true
-                        }
                     }
                     isLoading = false
                 }
@@ -273,8 +350,11 @@ struct SimpleReviewFeed: View {
     }
     
     private func fetchReviews(page: Int) async throws -> [UserFavorite] {
-        let limit = (page == 0 && startingItem != nil) ? pageSize * 15 : pageSize
+        // Load more reviews initially when deep linking to increase chances of finding target
+        let limit = (page == 0 && (startingItem != nil || initialTargetReviewId != nil)) ? pageSize * 15 : pageSize
         let offset = page * pageSize
+        
+        print("📄 [SimpleReviewFeed] Fetching page \(page) with limit \(limit), offset \(offset)")
         
         switch filter {
         case .all:
@@ -322,6 +402,32 @@ struct SimpleReviewFeed: View {
             return reviews.firstIndex { $0.matches(artist: artist) }
         }
     }
+
+    private func fetchSpecificReview(targetId: String) async {
+        print("🔍 [SimpleReviewFeed] Attempting to fetch specific review with ID: \(targetId) after max search pages reached.")
+        do {
+            if let specificReview = try await reviewService.fetchReviewById(targetId) {
+                await MainActor.run {
+                    if let index = reviews.firstIndex(where: { $0.id == targetId }) {
+                        reviews[index] = specificReview
+                        print("✅ [SimpleReviewFeed] Found specific review at index \(index) and updated feed.")
+                    } else {
+                        print("✅ [SimpleReviewFeed] Adding specific review to the beginning of the feed.")
+                        // Add it to the beginning so it's visible
+                        reviews.insert(specificReview, at: 0)
+                    }
+                    targetReviewId = targetId
+                    shouldScrollToTarget = true
+                    scrollRetryCount = 0 // Reset retry count when found
+                    print("✅ [SimpleReviewFeed] Deep linking target review found after fallback.")
+                }
+            } else {
+                print("❌ [SimpleReviewFeed] Specific review not found in database.")
+            }
+        } catch {
+            print("❌ [SimpleReviewFeed] Failed to fetch specific review with ID \(targetId): \(error.localizedDescription)")
+        }
+    }
 }
 
 // MARK: - Previews & Initializers
@@ -331,7 +437,8 @@ extension SimpleReviewFeed {
         onReviewTapped: ((UserFavorite, Profile?) -> Void)? = nil,
         onUserTapped: ((Profile) -> Void)? = nil,
         onReviewUpdated: (() -> Void)? = nil,
-        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil
+        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil,
+        targetReviewId: String? = nil
     ) -> SimpleReviewFeed {
         SimpleReviewFeed(
             filter: .all,
@@ -339,7 +446,8 @@ extension SimpleReviewFeed {
             onReviewTapped: onReviewTapped,
             onUserTapped: onUserTapped,
             onReviewUpdated: onReviewUpdated,
-            onAlbumArtTapped: onAlbumArtTapped
+            onAlbumArtTapped: onAlbumArtTapped,
+            targetReviewId: targetReviewId
         )
     }
     
@@ -348,7 +456,8 @@ extension SimpleReviewFeed {
         onReviewTapped: ((UserFavorite, Profile?) -> Void)? = nil,
         onUserTapped: ((Profile) -> Void)? = nil,
         onReviewUpdated: (() -> Void)? = nil,
-        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil
+        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil,
+        targetReviewId: String? = nil
     ) -> SimpleReviewFeed {
         SimpleReviewFeed(
             filter: .songs,
@@ -356,7 +465,8 @@ extension SimpleReviewFeed {
             onReviewTapped: onReviewTapped,
             onUserTapped: onUserTapped,
             onReviewUpdated: onReviewUpdated,
-            onAlbumArtTapped: onAlbumArtTapped
+            onAlbumArtTapped: onAlbumArtTapped,
+            targetReviewId: targetReviewId
         )
     }
     
@@ -366,7 +476,8 @@ extension SimpleReviewFeed {
         onReviewTapped: ((UserFavorite, Profile?) -> Void)? = nil,
         onUserTapped: ((Profile) -> Void)? = nil,
         onReviewUpdated: (() -> Void)? = nil,
-        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil
+        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil,
+        targetReviewId: String? = nil
     ) -> SimpleReviewFeed {
         SimpleReviewFeed(
             filter: .songs,
@@ -375,7 +486,8 @@ extension SimpleReviewFeed {
             onUserTapped: onUserTapped,
             onReviewUpdated: onReviewUpdated,
             onAlbumArtTapped: onAlbumArtTapped,
-            startingItem: .song(song)
+            startingItem: .song(song),
+            targetReviewId: targetReviewId
         )
     }
     
@@ -383,14 +495,16 @@ extension SimpleReviewFeed {
         title: String = "Album Reviews",
         onReviewTapped: ((UserFavorite, Profile?) -> Void)? = nil,
         onUserTapped: ((Profile) -> Void)? = nil,
-        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil
+        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil,
+        targetReviewId: String? = nil
     ) -> SimpleReviewFeed {
         SimpleReviewFeed(
             filter: .albums,
             title: title,
             onReviewTapped: onReviewTapped,
             onUserTapped: onUserTapped,
-            onAlbumArtTapped: onAlbumArtTapped
+            onAlbumArtTapped: onAlbumArtTapped,
+            targetReviewId: targetReviewId
         )
     }
     
@@ -399,7 +513,8 @@ extension SimpleReviewFeed {
         title: String = "Album Reviews",
         onReviewTapped: ((UserFavorite, Profile?) -> Void)? = nil,
         onUserTapped: ((Profile) -> Void)? = nil,
-        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil
+        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil,
+        targetReviewId: String? = nil
     ) -> SimpleReviewFeed {
         SimpleReviewFeed(
             filter: .albums,
@@ -407,7 +522,8 @@ extension SimpleReviewFeed {
             onReviewTapped: onReviewTapped,
             onUserTapped: onUserTapped,
             onAlbumArtTapped: onAlbumArtTapped,
-            startingItem: .album(album)
+            startingItem: .album(album),
+            targetReviewId: targetReviewId
         )
     }
     
@@ -415,14 +531,16 @@ extension SimpleReviewFeed {
         title: String = "Artist Reviews",
         onReviewTapped: ((UserFavorite, Profile?) -> Void)? = nil,
         onUserTapped: ((Profile) -> Void)? = nil,
-        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil
+        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil,
+        targetReviewId: String? = nil
     ) -> SimpleReviewFeed {
         SimpleReviewFeed(
             filter: .artists,
             title: title,
             onReviewTapped: onReviewTapped,
             onUserTapped: onUserTapped,
-            onAlbumArtTapped: onAlbumArtTapped
+            onAlbumArtTapped: onAlbumArtTapped,
+            targetReviewId: targetReviewId
         )
     }
     
@@ -431,7 +549,8 @@ extension SimpleReviewFeed {
         title: String = "Artist Reviews",
         onReviewTapped: ((UserFavorite, Profile?) -> Void)? = nil,
         onUserTapped: ((Profile) -> Void)? = nil,
-        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil
+        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil,
+        targetReviewId: String? = nil
     ) -> SimpleReviewFeed {
         SimpleReviewFeed(
             filter: .artists,
@@ -439,7 +558,8 @@ extension SimpleReviewFeed {
             onReviewTapped: onReviewTapped,
             onUserTapped: onUserTapped,
             onAlbumArtTapped: onAlbumArtTapped,
-            startingItem: .artist(artist)
+            startingItem: .artist(artist),
+            targetReviewId: targetReviewId
         )
     }
     
@@ -448,14 +568,16 @@ extension SimpleReviewFeed {
         title: String? = nil,
         onReviewTapped: ((UserFavorite, Profile?) -> Void)? = nil,
         onUserTapped: ((Profile) -> Void)? = nil,
-        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil
+        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil,
+        targetReviewId: String? = nil
     ) -> SimpleReviewFeed {
         SimpleReviewFeed(
             filter: .user(userId),
             title: title,
             onReviewTapped: onReviewTapped,
             onUserTapped: onUserTapped,
-            onAlbumArtTapped: onAlbumArtTapped
+            onAlbumArtTapped: onAlbumArtTapped,
+            targetReviewId: targetReviewId
         )
     }
     
@@ -464,14 +586,16 @@ extension SimpleReviewFeed {
         title: String? = nil,
         onReviewTapped: ((UserFavorite, Profile?) -> Void)? = nil,
         onUserTapped: ((Profile) -> Void)? = nil,
-        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil
+        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil,
+        targetReviewId: String? = nil
     ) -> SimpleReviewFeed {
         SimpleReviewFeed(
             filter: .userSongs(userId),
             title: title,
             onReviewTapped: onReviewTapped,
             onUserTapped: onUserTapped,
-            onAlbumArtTapped: onAlbumArtTapped
+            onAlbumArtTapped: onAlbumArtTapped,
+            targetReviewId: targetReviewId
         )
     }
     
@@ -481,7 +605,8 @@ extension SimpleReviewFeed {
         title: String? = nil,
         onReviewTapped: ((UserFavorite, Profile?) -> Void)? = nil,
         onUserTapped: ((Profile) -> Void)? = nil,
-        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil
+        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil,
+        targetReviewId: String? = nil
     ) -> SimpleReviewFeed {
         SimpleReviewFeed(
             filter: .userSongs(userId),
@@ -489,7 +614,8 @@ extension SimpleReviewFeed {
             onReviewTapped: onReviewTapped,
             onUserTapped: onUserTapped,
             onAlbumArtTapped: onAlbumArtTapped,
-            startingItem: .song(song)
+            startingItem: .song(song),
+            targetReviewId: targetReviewId
         )
     }
     
@@ -498,14 +624,16 @@ extension SimpleReviewFeed {
         title: String? = nil,
         onReviewTapped: ((UserFavorite, Profile?) -> Void)? = nil,
         onUserTapped: ((Profile) -> Void)? = nil,
-        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil
+        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil,
+        targetReviewId: String? = nil
     ) -> SimpleReviewFeed {
         SimpleReviewFeed(
             filter: .userAlbums(userId),
             title: title,
             onReviewTapped: onReviewTapped,
             onUserTapped: onUserTapped,
-            onAlbumArtTapped: onAlbumArtTapped
+            onAlbumArtTapped: onAlbumArtTapped,
+            targetReviewId: targetReviewId
         )
     }
     
@@ -515,7 +643,8 @@ extension SimpleReviewFeed {
         title: String? = nil,
         onReviewTapped: ((UserFavorite, Profile?) -> Void)? = nil,
         onUserTapped: ((Profile) -> Void)? = nil,
-        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil
+        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil,
+        targetReviewId: String? = nil
     ) -> SimpleReviewFeed {
         SimpleReviewFeed(
             filter: .userAlbums(userId),
@@ -523,7 +652,8 @@ extension SimpleReviewFeed {
             onReviewTapped: onReviewTapped,
             onUserTapped: onUserTapped,
             onAlbumArtTapped: onAlbumArtTapped,
-            startingItem: .album(album)
+            startingItem: .album(album),
+            targetReviewId: targetReviewId
         )
     }
     
@@ -532,14 +662,16 @@ extension SimpleReviewFeed {
         title: String? = nil,
         onReviewTapped: ((UserFavorite, Profile?) -> Void)? = nil,
         onUserTapped: ((Profile) -> Void)? = nil,
-        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil
+        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil,
+        targetReviewId: String? = nil
     ) -> SimpleReviewFeed {
         SimpleReviewFeed(
             filter: .userArtists(userId),
             title: title,
             onReviewTapped: onReviewTapped,
             onUserTapped: onUserTapped,
-            onAlbumArtTapped: onAlbumArtTapped
+            onAlbumArtTapped: onAlbumArtTapped,
+            targetReviewId: targetReviewId
         )
     }
     
@@ -549,7 +681,8 @@ extension SimpleReviewFeed {
         title: String? = nil,
         onReviewTapped: ((UserFavorite, Profile?) -> Void)? = nil,
         onUserTapped: ((Profile) -> Void)? = nil,
-        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil
+        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil,
+        targetReviewId: String? = nil
     ) -> SimpleReviewFeed {
         SimpleReviewFeed(
             filter: .userArtists(userId),
@@ -557,7 +690,8 @@ extension SimpleReviewFeed {
             onReviewTapped: onReviewTapped,
             onUserTapped: onUserTapped,
             onAlbumArtTapped: onAlbumArtTapped,
-            startingItem: .artist(artist)
+            startingItem: .artist(artist),
+            targetReviewId: targetReviewId
         )
     }
 }

@@ -25,65 +25,59 @@ class NotificationService: ObservableObject {
     // MARK: - Notification Operations
     
     /// Fetch notifications for the current user
-    func fetchNotifications(limit: Int = 50) async {
-        print("🔔 [NotificationService] Starting fetchNotifications")
-        isLoading = true
-        error = nil
-        
+    func fetchNotifications() async {
         do {
             let session = try await client.auth.session
             let userId = session.user.id
-            print("🔔 [NotificationService] User ID: \(userId.uuidString)")
             
-            let response: [UserNotification] = try await client.database
+            isLoading = true
+            error = nil
+            
+            let fetchedNotifications: [UserNotification] = try await client
                 .from("notifications")
                 .select()
                 .eq("user_id", value: userId.uuidString)
                 .order("created_at", ascending: false)
-                .limit(limit)
                 .execute()
                 .value
             
-            print("🔔 [NotificationService] Raw response count: \(response.count)")
-            notifications = response
-            unreadCount = response.filter { !$0.isRead }.count
-            print("🔔 [NotificationService] Unread count: \(unreadCount)")
-            
-            // Group notifications
-            await groupNotifications()
-            
-            // Update unread count based on grouped notifications
-            unreadCount = groupedNotifications.filter { !$0.isRead }.count
-            print("🔔 [NotificationService] Final grouped unread count: \(unreadCount)")
-            
+            await MainActor.run {
+                self.notifications = fetchedNotifications
+                self.unreadCount = fetchedNotifications.filter { !$0.isRead }.count
+                self.updateGroupedNotifications()
+                // Sync badge count with PushNotificationService
+                PushNotificationService.shared.setBadgeCount(self.unreadCount)
+                self.isLoading = false
+            }
         } catch {
-            print("🔔 [NotificationService] Error fetching notifications: \(error)")
-            self.error = "Failed to fetch notifications: \(error.localizedDescription)"
+            await MainActor.run {
+                self.error = "Failed to fetch notifications: \(error.localizedDescription)"
+                self.isLoading = false
+            }
         }
-        
-        isLoading = false
-        print("🔔 [NotificationService] fetchNotifications completed")
     }
     
-    /// Mark a notification as read
+    /// Mark a specific notification as read
     func markAsRead(_ notificationId: UUID) async {
         do {
-            try await client.database
+            try await client
                 .from("notifications")
                 .update(["is_read": true])
                 .eq("id", value: notificationId.uuidString)
                 .execute()
             
             // Update local state
-            if let index = notifications.firstIndex(where: { $0.id == notificationId }) {
-                notifications[index].isRead = true
+            await MainActor.run {
+                if let index = notifications.firstIndex(where: { $0.id == notificationId }) {
+                    notifications[index].isRead = true
+                    unreadCount = max(0, unreadCount - 1)
+                    updateGroupedNotifications()
+                    // Sync badge count with PushNotificationService
+                    PushNotificationService.shared.setBadgeCount(unreadCount)
+                }
             }
-            
-            // Update grouped notifications
-            await groupNotifications()
-            
         } catch {
-            self.error = "Failed to mark notification as read: \(error.localizedDescription)"
+            print("Failed to mark notification as read: \(error)")
         }
     }
     
@@ -95,7 +89,7 @@ class NotificationService: ObservableObject {
             
             // Mark all notifications in the group as read
             for notification in group.notifications {
-                try await client.database
+                try await client
                     .from("notifications")
                     .update(["is_read": true])
                     .eq("id", value: notification.id.uuidString)
@@ -126,31 +120,31 @@ class NotificationService: ObservableObject {
             let session = try await client.auth.session
             let userId = session.user.id
             
-            try await client.database
+            try await client
                 .from("notifications")
                 .update(["is_read": true])
                 .eq("user_id", value: userId.uuidString)
-                .eq("is_read", value: false)
                 .execute()
             
             // Update local state
-            for index in notifications.indices {
-                notifications[index].isRead = true
+            await MainActor.run {
+                for i in notifications.indices {
+                    notifications[i].isRead = true
+                }
+                unreadCount = 0
+                updateGroupedNotifications()
+                // Sync badge count with PushNotificationService
+                PushNotificationService.shared.setBadgeCount(0)
             }
-            unreadCount = 0
-            
-            // Update grouped notifications
-            await groupNotifications()
-            
         } catch {
-            self.error = "Failed to mark all notifications as read: \(error.localizedDescription)"
+            print("Failed to mark all notifications as read: \(error)")
         }
     }
     
     /// Delete a notification
     func deleteNotification(_ notificationId: UUID) async {
         do {
-            try await client.database
+            try await client
                 .from("notifications")
                 .delete()
                 .eq("id", value: notificationId.uuidString)
@@ -175,7 +169,7 @@ class NotificationService: ObservableObject {
             
             // Delete all notifications in the group
             for notification in group.notifications {
-                try await client.database
+                try await client
                     .from("notifications")
                     .delete()
                     .eq("id", value: notification.id.uuidString)
@@ -204,7 +198,7 @@ class NotificationService: ObservableObject {
             let session = try await client.auth.session
             let userId = session.user.id
             
-            try await client.database
+            try await client
                 .from("notifications")
                 .delete()
                 .eq("user_id", value: userId.uuidString)
@@ -228,7 +222,7 @@ class NotificationService: ObservableObject {
             let session = try await client.auth.session
             let userId = session.user.id
             
-            let response: [UserNotification] = try await client.database
+            let response: [UserNotification] = try await client
                 .from("notifications")
                 .select("id")
                 .eq("user_id", value: userId.uuidString)
@@ -251,7 +245,7 @@ class NotificationService: ObservableObject {
     /// Clean up expired notifications (call periodically)
     func cleanupExpiredNotifications() async {
         do {
-            try await client.database
+            try await client
                 .rpc("cleanup_expired_notifications")
                 .execute()
         } catch {
@@ -343,12 +337,19 @@ class NotificationService: ObservableObject {
             created_at: now.iso8601,
             expires_at: expires.iso8601
         )
-        try await client.database
+        try await client
             .from("notifications")
             .insert([notification])
             .execute()
         
         return notificationId
+    }
+    
+    /// Update grouped notifications (synchronous wrapper for groupNotifications)
+    private func updateGroupedNotifications() {
+        Task {
+            await groupNotifications()
+        }
     }
     
     /// Group notifications by type and target (review/comment)

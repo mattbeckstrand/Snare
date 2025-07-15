@@ -28,6 +28,7 @@ struct ProfileView: View {
     @EnvironmentObject var musicPlatformAuthViewModel: MusicPlatformAuthViewModel
     @ObservedObject private var viewModel = ProfileViewModel.shared
     @ObservedObject var homeViewModel: HomeViewModel
+    @StateObject private var notificationService = NotificationService.shared
     
     enum ActiveSheet: Identifiable {
         case musicHistory, editProfile, followRequests, followers, following
@@ -200,14 +201,24 @@ struct ProfileView: View {
                             Button(action: {
                                 activeSheet = .followRequests
                             }) {
-                                Image(systemName: "bell")
-                                    .font(.system(size: 18, weight: .medium))
-                                    .foregroundColor(.black)
-                                    .frame(width: 32, height: 32)
-                                    .background(
+                                ZStack {
+                                    Image(systemName: "bell")
+                                        .font(.system(size: 18, weight: .medium))
+                                        .foregroundColor(.black)
+                                        .frame(width: 32, height: 32)
+                                        .background(
+                                            Circle()
+                                                .fill(Color(.systemGray6))
+                                        )
+                                    
+                                    // Notification badge (red dot)
+                                    if notificationService.unreadCount > 0 {
                                         Circle()
-                                            .fill(Color(.systemGray6))
-                                    )
+                                            .fill(Color.red)
+                                            .frame(width: 8, height: 8)
+                                            .offset(x: 12, y: -12)
+                                    }
+                                }
                             }
                             
                             Button(action: {
@@ -462,6 +473,8 @@ struct ProfileView: View {
                 await viewModel.fetchFollowerInfo()
                 await viewModel.fetchListeningHistory()
                 await loadAllRatings()
+                // Fetch notifications for badge count
+                await notificationService.fetchNotifications()
                 // Perform a lightweight sync when the Profile tab appears so
                 // the user always sees up-to-date data. The SyncManager's
                 // internal 5-minute guard prevents excessive refreshes.

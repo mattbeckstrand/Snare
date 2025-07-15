@@ -5,6 +5,7 @@ struct ContentView: View {
     @EnvironmentObject var deepLinkService: DeepLinkService
     var userProfile: Profile?
     @StateObject private var platformAuthViewModel = MusicPlatformAuthViewModel.shared
+    @StateObject private var notificationService = NotificationService.shared
     
     // Navigation state for deep links
     @State private var selectedTab = 0
@@ -37,7 +38,10 @@ struct ContentView: View {
                     .tabItem { Label("Discover", systemImage: "magnifyingglass") }
                     .tag(1)
                 ProfileView(homeViewModel: HomeViewModel())
-                    .tabItem { Label("Profile", systemImage: "person") }
+                    .tabItem { 
+                        Label("Profile", systemImage: "person")
+                    }
+                    .badge(notificationService.unreadCount > 0 ? notificationService.unreadCount : 0)
                     .tag(2)
             }
         }
@@ -50,6 +54,12 @@ struct ContentView: View {
         .onReceive(deepLinkService.$pendingDestination) { destination in
             if let destination = destination {
                 prepareNavigation(for: destination)
+            }
+        }
+        .onAppear {
+            // Fetch notifications for badge count
+            Task {
+                await notificationService.fetchNotifications()
             }
         }
         // Navigation sheets for deep links
@@ -76,7 +86,8 @@ struct ContentView: View {
                             selectedProfile = profile
                             showUserProfile = true
                         },
-                        startingItem: startingItem
+                        startingItem: startingItem,
+                        targetReviewId: review.id // Pass the review ID directly for reliable deep linking
                     )
                     .environmentObject(authViewModel)
                 }
