@@ -7,6 +7,7 @@ struct PlaylistsView: View {
     @State private var playlistSongs: [Song] = []
     @State private var isLoadingPlaylistSongs = false
     @State private var selectedPlaylistIds: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "selectedPlaylistIds") ?? [])
+    @State private var showDeleteConfirmation = false
     
     var body: some View {
         // Make filteredPlaylists available everywhere in the body
@@ -113,6 +114,11 @@ struct PlaylistsView: View {
                                     UserDefaults.standard.set(Array(selectedPlaylistIds), forKey: "selectedPlaylistIds")
                                 }
                             )
+                            .onLongPressGesture {
+                                // Show delete confirmation
+                                selectedPlaylist = playlist
+                                showDeleteConfirmation = true
+                            }
                         }
                     }
                     .padding(.horizontal, 20)
@@ -135,6 +141,19 @@ struct PlaylistsView: View {
         }
         .onChange(of: selectedPlaylistIds) { _, _ in
             // Refresh the view when playlist selection changes
+        }
+        .confirmationDialog("Remove Playlist", isPresented: $showDeleteConfirmation, titleVisibility: .visible) {
+            Button("Remove from Profile", role: .destructive) {
+                if let playlist = selectedPlaylist {
+                    selectedPlaylistIds.remove(playlist.id)
+                    UserDefaults.standard.set(Array(selectedPlaylistIds), forKey: "selectedPlaylistIds")
+                }
+            }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            if let playlist = selectedPlaylist {
+                Text("This will remove \"\(playlist.name)\" from your profile. The playlist itself will not be deleted.")
+            }
         }
     }
     
@@ -167,7 +186,6 @@ struct PlaylistGridCard: View {
     let playlist: Playlist
     let onTap: () -> Void
     let onDelete: () -> Void
-    @State private var showDeleteConfirmation = false
     
     var body: some View {
         Button(action: onTap) {
@@ -234,17 +252,6 @@ struct PlaylistGridCard: View {
             .padding(.vertical, 8)
         }
         .buttonStyle(PlainButtonStyle())
-        .onLongPressGesture {
-            showDeleteConfirmation = true
-        }
-        .confirmationDialog("Remove Playlist", isPresented: $showDeleteConfirmation, titleVisibility: .visible) {
-            Button("Remove from Profile", role: .destructive) {
-                onDelete()
-            }
-            Button("Cancel", role: .cancel) { }
-        } message: {
-            Text("This will remove \"\(playlist.name)\" from your profile. The playlist itself will not be deleted.")
-        }
     }
 }
 
@@ -394,31 +401,71 @@ struct PlaylistDetailModalView: View {
 struct PlaylistSongRow: View {
     let song: Song
     let rank: Int
+    @State private var showActionDialog = false
+    @State private var showSongDetail = false
+    @State private var showReviewModal = false
+    @State private var showDiscoverySheet = false
     
     var body: some View {
         // Same design as TopMusicRow from ListensWrappedView but without purple numbers and listen counts
         HStack(spacing: 8) {
-            // Album artwork - use MusicArtworkView like in ListensWrappedView
-            MusicArtworkView(song: song)
-                .frame(width: 44, height: 44)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-
-            // Song details
-            VStack(alignment: .leading, spacing: 1) {
-                Text(song.title)
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .foregroundColor(.primary)
-                    .lineLimit(1)
-
-                Text(song.artist)
-                    .font(.system(size: 13, design: .rounded))
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
+            // Album artwork - clickable to go to song detail
+            Button(action: {
+                showSongDetail = true
+            }) {
+                MusicArtworkView(song: song)
+                    .frame(width: 44, height: 44)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
             }
+            .buttonStyle(PlainButtonStyle())
+
+            // Song details - clickable for action options
+            Button(action: {
+                showActionDialog = true
+            }) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(song.title)
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundColor(.primary)
+                        .lineLimit(1)
+
+                    Text(song.artist)
+                        .font(.system(size: 13, design: .rounded))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .buttonStyle(PlainButtonStyle())
 
             Spacer()
         }
         .padding(.vertical, 4)
+        .confirmationDialog("What would you like to do?", isPresented: $showActionDialog, titleVisibility: .visible) {
+            Button("Review Song") {
+                showReviewModal = true
+            }
+            Button("Add to Discovery") {
+                showDiscoverySheet = true
+            }
+            Button("Cancel", role: .cancel) { }
+        }
+        .fullScreenCover(isPresented: $showSongDetail) {
+            NewSongDetailView(song: song)
+        }
+        .sheet(isPresented: $showReviewModal) {
+            UnifiedReviewView.create(
+                for: song,
+                isPresented: $showReviewModal,
+                onSuccess: {
+                    // Review was added successfully
+                }
+            )
+        }
+        .sheet(isPresented: $showDiscoverySheet) {
+            ShareDiscoverySheet(song: song) {
+                showDiscoverySheet = false
+            }
+        }
     }
 } 
 
