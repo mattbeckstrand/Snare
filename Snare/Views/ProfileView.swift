@@ -6,11 +6,6 @@ import PhotosUI
 import UIKit
 #endif
 
-// Extension to make String identifiable for sheet presentations
-extension String: Identifiable {
-    public var id: String { self }
-}
-
 struct EditableProfile: Identifiable {
     var id: String { userID }
     var userID: String
@@ -58,6 +53,7 @@ struct ProfileView: View {
     @State private var selectedMediaDetail: MediaDetailView.MediaType?
     @State private var selectedSongForDetail: Song? = nil
     @State private var pendingSongForDetail: Song? = nil
+    @State private var showReviewCreation = false
     
     // Ratings state for the favorite views
     @State private var songRatings: [UUID: Double] = [:]
@@ -82,11 +78,25 @@ struct ProfileView: View {
     }
     // Helper: reviews count
     private var reviewsCount: Int {
-        viewModel.favoriteSongs.count + viewModel.favoriteAlbums.count + viewModel.favoriteArtists.count
+        viewModel.favoriteSongs.count + viewModel.favoriteAlbums.count
     }
     // Helper: followers/following
     private var followersCount: Int { viewModel.followerCount }
     private var followingCount: Int { viewModel.followingCount }
+    
+    // Helper: tab number
+    private func tabNumber(for tab: ProfileTab) -> String {
+        switch tab {
+        case .listens:
+            return "\(rollingListensCount)"
+        case .reviews:
+            return "\(reviewsCount)"
+        case .followers:
+            return "\(followersCount)"
+        case .following:
+            return "\(followingCount)"
+        }
+    }
     
     enum FavoritesTab: String, CaseIterable {
         case songs, albums, artists
@@ -109,16 +119,51 @@ struct ProfileView: View {
     var body: some View {
         NavigationView {
             ZStack {
-                Color(.systemBackground).ignoresSafeArea()
+                // Vibrant blue gradient background
+                LinearGradient(
+                    gradient: Gradient(colors: [
+                        Color(hex: "#007AFF").opacity(0.05),
+                        Color(hex: "#FFFFFF")
+                    ]),
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .ignoresSafeArea()
+                
                 VStack(spacing: 0) {
-                    // Color scheme toggle
-                    Picker("Appearance", selection: $viewModel.colorSchemePreference) {
-                        Text("System").tag("system")
-                        Text("Light").tag("light")
-                        Text("Dark").tag("dark")
+                    // Header with notification and settings buttons
+                    HStack {
+                        Spacer()
+                        HStack(spacing: 16) {
+                            Button(action: {
+                                // TODO: Implement notifications
+                            }) {
+                                Image(systemName: "bell.fill")
+                                    .font(.system(size: 20, weight: .medium))
+                                    .foregroundColor(Color(hex: "#007AFF"))
+                                    .frame(width: 44, height: 44)
+                                    .background(
+                                        Circle()
+                                            .fill(Color(hex: "#007AFF").opacity(0.1))
+                                    )
+                            }
+                            
+                            Button(action: {
+                                activeSheet = .editProfile
+                            }) {
+                                Image(systemName: "gearshape.fill")
+                                    .font(.system(size: 20, weight: .medium))
+                                    .foregroundColor(Color(hex: "#007AFF"))
+                                    .frame(width: 44, height: 44)
+                                    .background(
+                                        Circle()
+                                            .fill(Color(hex: "#007AFF").opacity(0.1))
+                                    )
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.top, 8)
                     }
-                    .pickerStyle(SegmentedPickerStyle())
-                    .padding([.top, .horizontal])
                     
                     ScrollView {
                         LazyVStack(spacing: 0) {
@@ -128,26 +173,54 @@ struct ProfileView: View {
                                 activeSheet: $activeSheet
                             )
 
-                            Spacer().frame(height: 8)
+                            Spacer().frame(height: 16)
+
+                            // Add Review button (only show when reviews tab is selected) - positioned above stats banner
+                            if selectedProfileTab == .reviews {
+                                HStack {
+                                    Spacer()
+                                    Button(action: { showReviewCreation.toggle() }) {
+                                        HStack(spacing: 6) {
+                                            Image(systemName: showReviewCreation ? "minus" : "plus")
+                                                .font(.system(size: 14, weight: .semibold))
+                                            Text(showReviewCreation ? "Cancel" : "Add Review")
+                                                .font(.system(size: 14, weight: .semibold))
+                                        }
+                                        .foregroundColor(.white)
+                                        .padding(.horizontal, 16)
+                                        .padding(.vertical, 8)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 20)
+                                                .fill(Color(hex: "#007AFF"))
+                                        )
+                                    }
+                                }
+                                .padding(.horizontal, 20)
+                                .padding(.bottom, 8)
+                            }
 
                             // Interactive stats tab bar with numbers
                             HStack(spacing: 0) {
                                 ForEach(ProfileTab.allCases, id: \.self) { tab in
-                                    Button(action: { selectedProfileTab = tab }) {
-                                        VStack(spacing: 2) {
+                                    Button(action: { 
+                                        selectedProfileTab = tab
+                                        if tab == .followers {
+                                            activeSheet = .followers
+                                        } else if tab == .following {
+                                            activeSheet = .following
+                                        }
+                                    }) {
+                                        VStack(spacing: 4) {
                                             // Show number above label
-                                            Text(tab == .listens ? "\(rollingListensCount)" :
-                                                 tab == .reviews ? "\(reviewsCount)" :
-                                                 tab == .followers ? "\(followersCount)" :
-                                                 tab == .following ? "\(followingCount)" : "")
-                                                .font(.system(size: 18, weight: .bold))
-                                                .foregroundColor(selectedProfileTab == tab ? Color(hex: "#134074") : Color(hex: "#8DA9C4"))
+                                            Text(tabNumber(for: tab))
+                                                .font(.system(size: 20, weight: .bold))
+                                                .foregroundColor(selectedProfileTab == tab ? Color(hex: "#007AFF") : Color(hex: "#8E8E93"))
                                             Text(tab.rawValue)
-                                                .font(.system(size: 16, weight: selectedProfileTab == tab ? .bold : .regular))
-                                                .foregroundColor(selectedProfileTab == tab ? Color(hex: "#134074") : Color(hex: "#8DA9C4"))
+                                                .font(.system(size: 14, weight: selectedProfileTab == tab ? .semibold : .medium))
+                                                .foregroundColor(selectedProfileTab == tab ? Color(hex: "#007AFF") : Color(hex: "#8E8E93"))
                                             if selectedProfileTab == tab {
                                                 Rectangle()
-                                                    .fill(Color(hex: "#134074"))
+                                                    .fill(Color(hex: "#007AFF"))
                                                     .frame(height: 3)
                                                     .cornerRadius(2)
                                             } else {
@@ -162,26 +235,30 @@ struct ProfileView: View {
                             }
                             .padding(.top, 8)
                             .padding(.horizontal, 8)
+                            .background(
+                                RoundedRectangle(cornerRadius: 16)
+                                    .fill(Color.white)
+                                    .shadow(color: Color.black.opacity(0.05), radius: 8, x: 0, y: 2)
+                            )
+                            .padding(.horizontal, 16)
 
                             // Main content for selected tab
                             Group {
                                 if selectedProfileTab == .listens {
                                     ListensWrappedView(viewModel: viewModel)
                                 } else if selectedProfileTab == .reviews {
-                                    // Placeholder for reviews tab
-                                    Text("Reviews coming soon...")
-                                        .padding()
+                                    UnifiedReviewsView(
+                                        viewModel: viewModel,
+                                        showReviewCreation: $showReviewCreation
+                                    )
                                 } else if selectedProfileTab == .followers {
-                                    // Placeholder for followers tab
-                                    Text("Followers coming soon...")
-                                        .padding()
+                                    // This will be handled by the sheet
+                                    EmptyView()
                                 } else if selectedProfileTab == .following {
-                                    // Placeholder for following tab
-                                    Text("Following coming soon...")
-                                        .padding()
+                                    // This will be handled by the sheet
+                                    EmptyView()
                                 }
                             }
-                            .padding(.top, 16)
                         }
                     }
                     .refreshable {
@@ -189,6 +266,7 @@ struct ProfileView: View {
                             await SyncManager.shared.quickSync()
                             // Force refresh all data
                             await viewModel.forceRefreshAll()
+                            await viewModel.fetchUserFavorites()
                             await loadAllRatings()
                         }
                     }
@@ -202,6 +280,7 @@ struct ProfileView: View {
             Task {
                 await viewModel.fetchData()
                 await viewModel.fetchFavorites()
+                await viewModel.fetchUserFavorites()
                 await viewModel.fetchFollowerInfo()
                 await loadAllRatings()
                 // Perform a lightweight sync when the Profile tab appears so
@@ -379,7 +458,539 @@ struct ProfileView: View {
             .hidden()
         )
     }
+}
 
+
+
+// MARK: - Helper Functions
+private func extractArtworkUrlFromMetadata(_ metadata: String?) -> String {
+    guard let metadataString = metadata,
+          let metadataData = metadataString.data(using: .utf8),
+          let metadata = try? JSONSerialization.jsonObject(with: metadataData) as? [String: Any] else {
+        return ""
+    }
+    return metadata["artworkUrl"] as? String ?? metadata["albumArtUrl"] as? String ?? ""
+}
+
+private func extractAlbumArtUrlFromMetadata(_ metadata: String?, itemType: String) -> String? {
+    guard let metadataString = metadata,
+          let metadataData = metadataString.data(using: .utf8),
+          let json = try? JSONSerialization.jsonObject(with: metadataData) as? [String: Any] else {
+        return nil
+    }
+    
+    if itemType == "song" {
+        return json["albumArtUrl"] as? String
+    } else if itemType == "album" {
+        return json["albumArtUrl"] as? String ?? json["artworkUrl"] as? String
+    }
+    return nil
+}
+
+// MARK: - Unified Reviews View
+struct UnifiedReviewsView: View {
+    @ObservedObject var viewModel: ProfileViewModel
+    @EnvironmentObject var authViewModel: AuthViewModel
+    @Binding var showReviewCreation: Bool
+    
+    @State private var showMediaDetail = false
+    @State private var selectedMediaDetail: MediaDetailView.MediaType?
+    @State private var selectedSongForDetail: Song? = nil
+    @State private var pendingSongForDetail: Song? = nil
+    @State private var searchText = ""
+    @State private var searchResults: [ReviewCreationModal.SearchResult] = []
+    @State private var selectedItem: ReviewCreationModal.SearchResult?
+    @State private var showReviewModal = false
+    
+    private var combinedReviews: [UserFavorite] {
+        return viewModel.userFavorites
+    }
+    
+    var body: some View {
+        VStack(spacing: showReviewCreation ? 20 : 0) {
+
+            
+            // Search bar (shown when adding review)
+            if showReviewCreation {
+                VStack(spacing: 12) {
+                    HStack {
+                        Image(systemName: "magnifyingglass")
+                            .foregroundColor(.secondary)
+                        
+                        TextField("Search for songs or albums...", text: $searchText)
+                            .textFieldStyle(PlainTextFieldStyle())
+                        
+                        if !searchText.isEmpty {
+                            Button(action: { searchText = "" }) {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12)
+                            .fill(Color(.systemGray6))
+                    )
+                    .padding(.horizontal, 20)
+                    
+                    // Search results
+                    if !searchText.isEmpty && !searchResults.isEmpty {
+                        ScrollView {
+                            LazyVStack(spacing: 8) {
+                                ForEach(searchResults, id: \.id) { result in
+                                    ProfileSearchResultRow(
+                                        result: result,
+                                        isSelected: selectedItem?.id == result.id
+                                    ) {
+                                        selectedItem = result
+                                        searchText = result.title
+                                        // Immediately show the modal after selection
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                                            showReviewModal = true
+                                        }
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 20)
+                        }
+                        .frame(maxHeight: 200)
+                    }
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+            
+            if combinedReviews.isEmpty {
+                EmptyReviewsView()
+            } else {
+                // Grid Layout for Reviews (3 columns Instagram style)
+                LazyVGrid(columns: [
+                    GridItem(.flexible(), spacing: 0),
+                    GridItem(.flexible(), spacing: 0),
+                    GridItem(.flexible(), spacing: 0)
+                ], spacing: 0) {
+                    ForEach(combinedReviews) { review in
+                        ReviewGridCard(review: review)
+                            .onTapGesture {
+                                handleReviewTap(review)
+                            }
+                    }
+                }
+            }
+        }
+        .onChange(of: searchText) { newValue in
+            performSearch(query: newValue)
+        }
+        .sheet(isPresented: $showReviewModal) {
+            if let item = selectedItem {
+                Group {
+                    switch item {
+                    case .song(let song):
+                        UnifiedReviewView.create(
+                            for: song,
+                            isPresented: $showReviewModal,
+                            onSuccess: {
+                                Task {
+                                    await viewModel.fetchUserFavorites()
+                                }
+                                // Clear selection after successful submission
+                                selectedItem = nil
+                                searchText = ""
+                                // Explicitly close the modal
+                                showReviewModal = false
+                            }
+                        )
+                    case .album(let album):
+                        UnifiedReviewView.create(
+                            for: album,
+                            isPresented: $showReviewModal,
+                            onSuccess: {
+                                Task {
+                                    await viewModel.fetchUserFavorites()
+                                }
+                                // Clear selection after successful submission
+                                selectedItem = nil
+                                searchText = ""
+                                // Explicitly close the modal
+                                showReviewModal = false
+                            }
+                        )
+                    case .artist(let artist):
+                        UnifiedReviewView.create(
+                            for: artist,
+                            isPresented: $showReviewModal,
+                            onSuccess: {
+                                Task {
+                                    await viewModel.fetchUserFavorites()
+                                }
+                                // Clear selection after successful submission
+                                selectedItem = nil
+                                searchText = ""
+                                // Explicitly close the modal
+                                showReviewModal = false
+                            }
+                        )
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $showMediaDetail) {
+            if let mediaType = selectedMediaDetail {
+                MediaDetailView(
+                    mediaType: mediaType,
+                    isOwner: true,
+                    userFavorite: nil,
+                    onDelete: {
+                        // Handle delete based on media type
+                        Task {
+                            switch mediaType {
+                            case .song(let song):
+                                await viewModel.removeFavoriteSong(song)
+                            case .album(let album):
+                                await viewModel.removeFavoriteAlbum(album)
+                            case .artist(let artist):
+                                await viewModel.removeFavoriteArtist(artist)
+                            }
+                            showMediaDetail = false
+                        }
+                    }
+                )
+            }
+        }
+        .sheet(item: $selectedSongForDetail) { song in
+            NewSongDetailView(song: song)
+        }
+    }
+    
+    private func handleReviewTap(_ review: UserFavorite) {
+        // Parse metadata to get artwork URL
+        var albumArtUrl = ""
+        if let metadataString = review.itemMetadata,
+           let metadataData = metadataString.data(using: .utf8),
+           let metadata = try? JSONSerialization.jsonObject(with: metadataData) as? [String: Any] {
+            albumArtUrl = metadata["artworkUrl"] as? String ?? metadata["albumArtUrl"] as? String ?? ""
+        }
+        
+        // Create a Song object for navigation
+        let song = Song(
+            id: UUID(),
+            title: review.title ?? "Unknown",
+            artist: review.artist ?? "Unknown Artist",
+            album: review.album ?? "Unknown Album",
+            albumArtUrl: albumArtUrl,
+            duration: 0,
+            genre: nil,
+            releaseDate: nil,
+            createdAt: review.createdAt,
+            spotifyId: nil,
+            appleMusicId: nil,
+            previewUrl: nil,
+            externalUrls: nil,
+            playedAt: nil,
+            isrc: nil
+        )
+        selectedSongForDetail = song
+    }
+    
+    private func performSearch(query: String) {
+        guard !query.isEmpty else {
+            searchResults = []
+            return
+        }
+        
+        Task {
+            do {
+                async let songsTask = viewModel.searchSongs(query: query)
+                async let albumsTask = viewModel.searchAlbums(query: query)
+                
+                let (songs, albums) = try await (songsTask, albumsTask)
+                
+                await MainActor.run {
+                    var results: [ReviewCreationModal.SearchResult] = []
+                    
+                    // Add songs (limit to 5)
+                    results.append(contentsOf: songs.prefix(5).map { ReviewCreationModal.SearchResult.song($0) })
+                    
+                    // Add albums (limit to 5)
+                    results.append(contentsOf: albums.prefix(5).map { ReviewCreationModal.SearchResult.album($0) })
+                    
+                    self.searchResults = results
+                }
+            } catch {
+                print("Search error: \(error)")
+                await MainActor.run {
+                    self.searchResults = []
+                }
+            }
+        }
+    }
+}
+
+struct ReviewGridCard: View {
+    let review: UserFavorite
+    
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            artworkSection
+            contentSection
+        }
+    }
+    
+    private var artworkSection: some View {
+        let artworkUrl = extractArtworkUrlFromMetadata(review.itemMetadata)
+        
+        return ZStack(alignment: .topTrailing) {
+            // Main artwork
+            Group {
+                if !artworkUrl.isEmpty {
+                    AsyncImage(url: URL(string: artworkUrl)) { image in
+                        image
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                    } placeholder: {
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(Color(.systemGray5))
+                            .overlay(
+                                Image(systemName: "music.note")
+                                    .font(.system(size: 16))
+                                    .foregroundColor(.secondary)
+                            )
+                    }
+                    .aspectRatio(1, contentMode: .fill)
+                    .clipped()
+                } else {
+                    Rectangle()
+                        .fill(Color(.systemGray5))
+                        .aspectRatio(1, contentMode: .fill)
+                        .overlay(
+                            Image(systemName: "music.note")
+                                .font(.system(size: 16))
+                                .foregroundColor(.secondary)
+                        )
+                }
+            }
+            
+            // Star rating in top-right corner - pill-shaped badge
+            if let rating = review.rating, rating > 0 {
+                HStack(spacing: 3) {
+                    Text("\(Int(round(rating)))")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(.white)
+                    Image(systemName: "star.fill")
+                        .font(.system(size: 11))
+                        .foregroundColor(Color(hex: "#FFD700"))
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(
+                    Capsule()
+                        .fill(Color.black.opacity(0.5))
+                        .shadow(color: .black.opacity(0.2), radius: 2, x: 0, y: 1)
+                )
+                .padding(.top, 8)
+                .padding(.trailing, 8)
+            }
+        }
+    }
+    
+    private var contentSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Spacer()
+            
+            // Title and Artist at bottom - enhanced text visibility
+            VStack(alignment: .leading, spacing: 2) {
+                Text(review.title ?? "Unknown")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                    .shadow(color: .black.opacity(0.8), radius: 4, x: 0, y: 2)
+                    .shadow(color: .black.opacity(0.6), radius: 2, x: 0, y: 1)
+                
+                Text(review.artist ?? "Unknown Artist")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.9))
+                    .lineLimit(1)
+                    .shadow(color: .black.opacity(0.8), radius: 4, x: 0, y: 2)
+                    .shadow(color: .black.opacity(0.6), radius: 2, x: 0, y: 1)
+            }
+            .padding(.horizontal, 10)
+            .padding(.bottom, 10)
+        }
+    }
+    
+    private func formatDate(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .short
+        formatter.timeStyle = .none
+        return formatter.string(from: date)
+    }
+}
+
+struct EmptyReviewsView: View {
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "star.circle")
+                .font(.system(size: 48, weight: .light))
+                .foregroundColor(.secondary)
+            
+            VStack(spacing: 8) {
+                Text("No Reviews Yet")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(.primary)
+                
+                Text("Start reviewing your favorite music to see them here")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 40)
+    }
+}
+
+// MARK: - Review Card Component
+struct ReviewCard: View {
+    let review: UserFavorite
+    let onTap: () -> Void
+    
+    var body: some View {
+        Button(action: onTap) {
+            VStack(alignment: .leading, spacing: 12) {
+                // Album Art
+                let albumArtUrl = extractAlbumArtUrlFromMetadata(review.itemMetadata, itemType: review.itemType)
+                AsyncImage(url: URL(string: albumArtUrl ?? "")) { image in
+                    image
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    Rectangle()
+                        .fill(Color(hex: "#F2F2F7"))
+                        .overlay(
+                            Image(systemName: review.itemType == "song" ? "music.note" : "square.stack")
+                                .font(.system(size: 24))
+                                .foregroundColor(Color(hex: "#8E8E93"))
+                        )
+                }
+                .frame(width: .infinity, height: 120)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                
+                // Title and Artist
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(review.title ?? "Unknown")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(Color(hex: "#007AFF"))
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    
+                    Text(review.artist ?? "Unknown Artist")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                    
+                    // Type indicator
+                    HStack {
+                        Image(systemName: review.itemType == "song" ? "music.note" : "square.stack")
+                            .font(.system(size: 12))
+                            .foregroundColor(Color(hex: "#007AFF"))
+                        Text(review.itemType == "song" ? "Song" : "Album")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(Color(hex: "#007AFF"))
+                        Spacer()
+                    }
+                }
+            }
+            .padding(12)
+            .background(
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(Color.white)
+                    .shadow(color: Color.black.opacity(0.08), radius: 8, x: 0, y: 4)
+            )
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+}
+
+// MARK: - Profile Search Result Row
+struct ProfileSearchResultRow: View {
+    let result: ReviewCreationModal.SearchResult
+    let isSelected: Bool
+    let onTap: () -> Void
+    
+    @State private var isPressed = false
+    
+    var body: some View {
+        Button(action: {
+            isPressed = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                onTap()
+                isPressed = false
+            }
+        }) {
+            HStack(spacing: 12) {
+                // Artwork
+                AsyncImage(url: URL(string: result.artworkUrl)) { image in
+                    image
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    Rectangle()
+                        .fill(Color.gray.opacity(0.1))
+                        .overlay(
+                            Image(systemName: iconName)
+                                .font(.system(size: 20))
+                                .foregroundColor(.gray)
+                        )
+                }
+                .frame(width: 50, height: 50)
+                .cornerRadius(8)
+                
+                // Content info
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(result.title)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.primary)
+                        .lineLimit(1)
+                    
+                    Text(result.subtitle)
+                        .font(.system(size: 14, weight: .regular))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+                
+                Spacer()
+                
+                // Selection indicator
+                if isSelected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 20))
+                        .foregroundColor(.green)
+                } else {
+                    Image(systemName: "plus.circle")
+                        .font(.system(size: 20))
+                        .foregroundColor(.blue)
+                }
+            }
+            .padding(.vertical, 8)
+            .padding(.horizontal, 16)
+            .background(
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(isSelected ? Color.green.opacity(0.1) : Color.clear)
+            )
+        }
+        .scaleEffect(isPressed ? 0.95 : 1.0)
+        .animation(.easeInOut(duration: 0.1), value: isPressed)
+        .buttonStyle(PlainButtonStyle())
+    }
+    
+    private var iconName: String {
+        switch result {
+        case .song: return "music.note"
+        case .album: return "opticaldisc"
+        case .artist: return "person.fill"
+        }
+    }
 }
 
 // MARK: - ProfileView Extension
@@ -521,8 +1132,6 @@ private extension ProfileView {
         }
         return nil
     }
-    
-
 }
 
 #Preview {

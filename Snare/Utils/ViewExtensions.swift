@@ -51,4 +51,9 @@ struct RoundedCorner: Shape {
         )
         return Path(path.cgPath)
     }
+}
+
+// Make String conform to Identifiable for use with .sheet(item:)
+extension String: Identifiable {
+    public var id: String { self }
 } 

@@ -41,6 +41,7 @@ struct UnifiedReviewView: View {
     @State private var showDeleteAlert = false
     @State private var showFullReview = false
     @State private var validationMessage: String? = nil
+    @FocusState private var isTextFieldFocused: Bool
     
     // MARK: - Initializers
     init(
@@ -132,6 +133,7 @@ struct UnifiedReviewView: View {
                 }
             }
         }
+        .scrollDismissesKeyboard(.interactively)
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .onAppear {
@@ -400,6 +402,7 @@ struct UnifiedReviewView: View {
                     .padding(.vertical, 8)
                     .background(Color.clear)
                     .scrollContentBackground(.hidden)
+                    .focused($isTextFieldFocused)
             }
             
         }
@@ -768,6 +771,9 @@ struct UnifiedReviewView: View {
     }
     
     private func submitReview() {
+        // Dismiss keyboard immediately when share button is pressed
+        isTextFieldFocused = false
+        
         validationMessage = nil
         // Check if we have something to submit (either rating or review text)
         if rating == 0 && reviewText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
