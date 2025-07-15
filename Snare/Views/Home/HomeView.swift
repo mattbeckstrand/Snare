@@ -137,11 +137,15 @@ struct HomeView: View {
         // Full review detail view in Reels style
         .fullScreenCover(item: $selectedReviewItem) { item in
             Group {
-                if case .review(let review, let profile) = item {
+                switch item {
+                case .review(let review, let profile):
                     NavigationView {
                         ReviewDetailView(favorite: review, profile: profile)
+                            .environmentObject(authViewModel)
                     }
-                } else {
+                case .discovery(let discovery, let profile):
+                    NavigationView { DiscoveryDetailView(discovery: discovery, profile: profile) }
+                default:
                     EmptyView()
                 }
             }
@@ -385,7 +389,7 @@ struct HomeView: View {
                 discovery: discovery,
                 profile: profile,
                 onUserTapped: { selectedProfileId = profile.id },
-                onCardTapped: { selectedFeedItem = activity }
+                onCardTapped: { selectedReviewItem = activity }
             )
         }
     }
