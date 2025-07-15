@@ -1,29 +1,49 @@
 
 import SwiftUI
 
+// Needed for playing songs and managing follow state
+// MusicServiceManager is used to trigger playback, RelationshipService provides follow/unfollow helpers.
+// No additional frameworks required.
+
 struct AdaptiveColors {
     static let cardBackground = Color("CardBackground", bundle: nil)
 }
 
 struct TastemakerCardView: View {
     let tastemaker: Tastemaker
-    @State private var songToPreview: Song?
+    // Removed unused songToPreview state
+    // Relationship state for follow button
+    @State private var relationshipStatus: RelationshipStatus = .notFollowing
+    @State private var isProcessingFollow = false
+
+    // Navigation helpers
+    @State private var showProfile = false
+    @State private var selectedSongForDetail: Song?
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             // Header
             HStack(alignment: .top, spacing: 12) {
-                ProfileAvatar.medium(avatarUrl: tastemaker.profile.avatar_url)
+                // Avatar + name navigate to profile
+                NavigationLink(destination: destinationProfileView, isActive: $showProfile) { EmptyView() }.hidden()
+
+                Button(action: { showProfile = true }) {
+                    ProfileAvatar.medium(avatarUrl: tastemaker.profile.avatar_url)
+                }
+                .buttonStyle(PlainButtonStyle())
 
                 VStack(alignment: .leading, spacing: 8) {
                     // Name with badges
                     HStack(alignment: .center, spacing: 4) {
-                        Text(tastemaker.profile.displayName ?? tastemaker.profile.username ?? "Tastemaker")
-                            .font(.system(size: 18, weight: .bold, design: .rounded))
-                            .foregroundColor(Color.primary)
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
+                        Button(action: { showProfile = true }) {
+                            Text(tastemaker.profile.displayName ?? tastemaker.profile.username ?? "Tastemaker")
+                                .font(.system(size: 18, weight: .bold, design: .rounded))
+                                .foregroundColor(Color.primary)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .buttonStyle(PlainButtonStyle())
 
                         Image(systemName: "checkmark.seal.fill")
                             .font(.system(size: 12))
@@ -40,17 +60,18 @@ struct TastemakerCardView: View {
 
                 Spacer(minLength: 0)
 
-                // Follow button
-                Button(action: {
-                    // Follow action
-                }) {
-                    Text("Follow")
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(Color.purple)
-                        .cornerRadius(18)
+                // Follow button (hidden for self or already following)
+                if shouldShowFollowButton {
+                    Button(action: handleFollowAction) {
+                        Text(followButtonTitle)
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(followButtonColor)
+                            .cornerRadius(18)
+                    }
+                    .disabled(isProcessingFollow)
                 }
             }
             
@@ -81,7 +102,9 @@ struct TastemakerCardView: View {
                         }
                         Spacer()
                         Button(action: {
-                            songToPreview = song
+                            Task {
+                                _ = try? await MusicServiceManager.shared.playSong(song)
+                            }
                         }) {
                             Image(systemName: "play.circle.fill")
                                 .font(.system(size: 28))
@@ -93,6 +116,10 @@ struct TastemakerCardView: View {
                 .background(Color.secondary.opacity(colorScheme == .light ? 0.05 : 0.04))
                 .cornerRadius(12)
                 .padding(.bottom, 2)
+                // Navigate to detail on tap (excluding play button)
+                .onTapGesture {
+                    selectedSongForDetail = song
+                }
             }
 
             // Latest Pick
@@ -127,6 +154,11 @@ struct TastemakerCardView: View {
                         Spacer()
                     }
                 }
+                .onTapGesture {
+                    if let song = discovery.toSong() {
+                        selectedSongForDetail = song
+                    }
+                }
             }
         }
         .padding(16)
@@ -138,25 +170,91 @@ struct TastemakerCardView: View {
                 .stroke(Color.primary.opacity(0.05), lineWidth: 0.5)
         )
         .shadow(color: .black.opacity(0.18), radius: 4, x: 0, y: 3)
-        .sheet(isPresented: .constant(songToPreview != nil)) {
-            if let song = songToPreview {
-                SongPreviewModal(
-                    song: song,
-                    isOwner: false,
-                    isPresented: .constant(true),
-                    onAddReview: { songToPreview = nil },
-                    onViewDetails: { songToPreview = nil },
-                    onShare: { songToPreview = nil },
-                    onAddToFavorites: { songToPreview = nil }
-                )
-                .onDisappear {
-                    songToPreview = nil
-                }
+        // Removed preview modal fallback for play button
+        // Song detail navigation sheet
+        .sheet(item: $selectedSongForDetail) { song in
+            NavigationView {
+                NewSongDetailView(song: song)
             }
         }
+        .onAppear(perform: loadRelationshipStatus)
     }
 
     // MARK: - Helpers
+
+    private var destinationProfileView: some View {
+        // Safely unwrap UUID – fallback blank view if invalid
+        if let uuid = UUID(uuidString: tastemaker.profile.id) {
+            return AnyView(UserProfileView(userID: uuid, showCustomNavBar: false))
+        } else {
+            return AnyView(EmptyView())
+        }
+    }
+
+    private var followButtonTitle: String {
+        switch relationshipStatus {
+        case .following: return "Following"
+        case .pending:   return "Pending"
+        case .notFollowing: return "Follow"
+        case .isSelf: return "You"
+        }
+    }
+
+    private var followButtonColor: Color {
+        switch relationshipStatus {
+        case .following, .pending: return Color.gray
+        case .notFollowing: return Color.purple
+        case .isSelf: return Color.gray.opacity(0.6)
+        }
+    }
+
+    private var shouldShowFollowButton: Bool {
+        switch relationshipStatus {
+        case .notFollowing, .pending:
+            return true
+        case .following, .isSelf:
+            return false
+        }
+    }
+
+    private func handleFollowAction() {
+        guard !isProcessingFollow,
+              let targetUUID = UUID(uuidString: tastemaker.profile.id) else { return }
+
+        isProcessingFollow = true
+
+        Task {
+            do {
+                switch relationshipStatus {
+                case .following, .pending:
+                    try await RelationshipService.shared.unfollow(userId: targetUUID)
+                    relationshipStatus = .notFollowing
+                case .notFollowing:
+                    let isPrivate = tastemaker.profile.privacy_settings?.is_private_account ?? false
+                    try await RelationshipService.shared.follow(userId: targetUUID, isPrivate: isPrivate)
+                    relationshipStatus = isPrivate ? .pending : .following
+                case .isSelf:
+                    break
+                }
+            } catch {
+                // Basic error handling – could be expanded with alerts
+                print("Follow action error: \(error.localizedDescription)")
+            }
+            isProcessingFollow = false
+        }
+    }
+
+    private func loadRelationshipStatus() {
+        Task {
+            guard let targetUUID = UUID(uuidString: tastemaker.profile.id) else { return }
+            do {
+                relationshipStatus = try await RelationshipService.shared.getRelationshipStatus(for: targetUUID)
+            } catch {
+                // Default to not following on error
+                relationshipStatus = .notFollowing
+            }
+        }
+    }
 
     private var formattedFollowerCount: String {
         let count = tastemaker.profile.followerCount ?? 0

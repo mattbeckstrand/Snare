@@ -765,11 +765,11 @@ final class AppleMusicService {
     }
 
     func fetchNewReleases(limit: Int = 20) async throws -> [Album] {
-        print("📱 Apple Music: Starting fetchNewReleases...")
+        // print("📱 Apple Music: Starting fetchNewReleases...")
         
         let status = await MusicAuthorization.request()
         guard status == .authorized else {
-            print("❌ Apple Music: Not authorized")
+            // print("❌ Apple Music: Not authorized")
             throw AppleMusicError.notAuthorized
         }
         
@@ -781,7 +781,7 @@ final class AppleMusicService {
             let response = try await chartsRequest.response()
             
             let albums = response.albumCharts.first?.items ?? []
-            print("📱 Apple Music: Found \(albums.count) chart albums")
+            // print("📱 Apple Music: Found \(albums.count) chart albums")
             
             // Filter to only include recent releases (last 30 days)
             let thirtyDaysAgo = Calendar.current.date(byAdding: .day, value: -30, to: Date()) ?? Date()
@@ -789,11 +789,11 @@ final class AppleMusicService {
             let convertedAlbums = albums.compactMap { album -> Album? in
                 // Only include albums released in the last 30 days
                 guard let releaseDate = album.releaseDate, releaseDate >= thirtyDaysAgo else {
-                    print("📅 Skipping album '\(album.title)' - released \(album.releaseDate?.description ?? "unknown date")")
+                    // print("📅 Skipping album '\(album.title)' - released \(album.releaseDate?.description ?? "unknown date")")
                     return nil
                 }
                 
-                print("✅ Including album '\(album.title)' by \(album.artistName) from Apple Music - released \(album.releaseDate?.description ?? "unknown date")")
+                // print("✅ Including album '\(album.title)' by \(album.artistName) from Apple Music - released \(album.releaseDate?.description ?? "unknown date")")
                 
                 return Album(
                     id: UUID(),
@@ -811,11 +811,11 @@ final class AppleMusicService {
                 )
             }
             
-            print("📱 Apple Music: Converted \(convertedAlbums.count) albums")
+            // print("📱 Apple Music: Converted \(convertedAlbums.count) albums")
             return convertedAlbums
             
         } catch {
-            print("❌ Apple Music: Error fetching new releases: \(error)")
+            // print("❌ Apple Music: Error fetching new releases: \(error)")
             // Fall back to empty array if there's an error
             return []
         }
