@@ -69,25 +69,33 @@ struct ProfileView: View {
     }
     @State private var selectedProfileTab: ProfileTab = .listens
 
-    // Helper: rolling 30-day listens count
+    // Helper: rolling 30-day listens count - use the same logic as ModernListeningHistoryView
     private var rollingListensCount: Int {
-        let calendar = Calendar.current
-        let now = Date()
-        guard let thirtyDaysAgo = calendar.date(byAdding: .day, value: -30, to: now) else { return 0 }
-        return viewModel.listeningHistory.filter { $0.timestamp >= thirtyDaysAgo }.count
+        // Use the total listening history count from the database for accuracy
+        // Only return the count if listening history has been loaded
+        return viewModel.totalListeningHistoryCount
     }
-    // Helper: reviews count
+    // Helper: reviews count - use actual user favorites count
     private var reviewsCount: Int {
-        viewModel.favoriteSongs.count + viewModel.favoriteAlbums.count
+        return viewModel.userFavorites.count
     }
     // Helper: followers/following
     private var followersCount: Int { viewModel.followerCount }
     private var followingCount: Int { viewModel.followingCount }
     
-    // Helper: tab number
+    // Helper: tab number - only show numbers when data is loaded
     private func tabNumber(for tab: ProfileTab) -> String {
+        // Don't show numbers until data is properly loaded
+        if viewModel.isLoading || (viewModel.user == nil && viewModel.listeningHistory.isEmpty) {
+            return "—"
+        }
+        
         switch tab {
         case .listens:
+            // Only show listens count if listening history has been loaded
+            if viewModel.listeningHistory.isEmpty && viewModel.totalListeningHistoryCount == 0 {
+                return "—"
+            }
             return "\(rollingListensCount)"
         case .reviews:
             return "\(reviewsCount)"
