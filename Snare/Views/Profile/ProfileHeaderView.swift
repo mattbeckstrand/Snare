@@ -54,7 +54,7 @@ struct ProfileHeaderView: View {
                 
                 Spacer()
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 20)
             .padding(.top, 12)
             
             // Bio and website links - below profile pic, left aligned
