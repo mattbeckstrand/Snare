@@ -35,6 +35,14 @@ struct NotificationView: View {
                                     }
                                 }
                                 .disabled(notificationService.notifications.isEmpty)
+                                
+                                #if DEBUG
+                                Button("Create Test Notifications") {
+                                    Task {
+                                        await createTestNotifications()
+                                    }
+                                }
+                                #endif
                             } label: {
                                 Image(systemName: "ellipsis")
                                     .font(.system(size: 24, weight: .bold))
@@ -61,8 +69,12 @@ struct NotificationView: View {
                 }
             }
             .onAppear {
+                print("🔔 [NotificationView] View appeared")
                 Task {
+                    print("🔔 [NotificationView] Fetching notifications...")
                     await notificationService.fetchNotifications()
+                    print("🔔 [NotificationView] Notifications fetched. Count: \(notificationService.notifications.count)")
+                    print("🔔 [NotificationView] Grouped notifications count: \(notificationService.groupedNotifications.count)")
                 }
             }
             .refreshable {
@@ -70,6 +82,64 @@ struct NotificationView: View {
             }
         }
     }
+    
+    // MARK: - Test Functions
+    
+    #if DEBUG
+    private func createTestNotifications() async {
+        print("🔔 [NotificationView] Creating test notifications...")
+        
+        do {
+            let session = try await SupabaseService.shared.client.auth.session
+            let userId = session.user.id
+            
+            // Create a test like notification
+            try await notificationService.createNotification(
+                userId: userId,
+                type: .like,
+                title: "New Like",
+                message: "Someone liked your review",
+                data: NotificationData(
+                    reviewId: "test-review-123",
+                    likerName: "Test User",
+                    reviewTitle: "Test Review"
+                )
+            )
+            
+            // Create a test comment notification
+            try await notificationService.createNotification(
+                userId: userId,
+                type: .comment,
+                title: "New Comment",
+                message: "Someone commented on your review",
+                data: NotificationData(
+                    reviewId: "test-review-456",
+                    commenterName: "Test Commenter",
+                    commentContent: "Great review!"
+                )
+            )
+            
+            // Create a test follow notification
+            try await notificationService.createNotification(
+                userId: userId,
+                type: .follow,
+                title: "New Follower",
+                message: "Someone started following you",
+                data: NotificationData(
+                    followerName: "Test Follower"
+                )
+            )
+            
+            print("🔔 [NotificationView] Test notifications created successfully")
+            
+            // Refresh the notifications list
+            await notificationService.fetchNotifications()
+            
+        } catch {
+            print("🔔 [NotificationView] Error creating test notifications: \(error)")
+        }
+    }
+    #endif
     
     // MARK: - Loading View
     private var loadingView: some View {

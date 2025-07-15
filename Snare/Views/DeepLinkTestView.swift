@@ -8,10 +8,19 @@ struct DeepLinkTestView: View {
         NavigationView {
             List {
                 Section("Test Notification Deep Links") {
-                    Button("Test Like Notification") {
+                    Button("Test Review Like") {
                         deepLinkService.testNotificationDeepLink(
                             type: .like,
                             reviewId: "test-review-123"
+                        )
+                        dismiss()
+                    }
+                    
+                    Button("Test Comment Like") {
+                        deepLinkService.testNotificationDeepLink(
+                            type: .like,
+                            reviewId: "test-review-456",
+                            commentId: "test-comment-789"
                         )
                         dismiss()
                     }
@@ -20,6 +29,15 @@ struct DeepLinkTestView: View {
                         deepLinkService.testNotificationDeepLink(
                             type: .comment,
                             reviewId: "test-review-456"
+                        )
+                        dismiss()
+                    }
+                    
+                    Button("Test Comment Reply") {
+                        deepLinkService.testNotificationDeepLink(
+                            type: .comment,
+                            reviewId: "test-review-456",
+                            commentId: "test-comment-789"
                         )
                         dismiss()
                     }

@@ -267,27 +267,107 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
     // MARK: - Action Handlers
     
     private func handleLikeAction(userInfo: [String: Any]) {
-        // TODO: Implement like action
-        print("Like action triggered with userInfo: \(userInfo)")
+        // Create deep link for like notification
+        createDeepLinkFromUserInfo(userInfo)
     }
     
     private func handleReplyAction(userInfo: [String: Any], reply: String) {
-        // TODO: Implement reply action
-        print("Reply action triggered with reply: \(reply), userInfo: \(userInfo)")
+        // First create the reply
+        Task {
+            await handleReplyCreation(userInfo: userInfo, reply: reply)
+        }
+        // Then create deep link to the comment thread
+        createDeepLinkFromUserInfo(userInfo)
     }
     
     private func handleFollowAction(userInfo: [String: Any]) {
-        // TODO: Implement follow action
-        print("Follow action triggered with userInfo: \(userInfo)")
+        // Create deep link for follow notification
+        createDeepLinkFromUserInfo(userInfo)
     }
     
     private func handleMessageAction(userInfo: [String: Any], message: String) {
-        // TODO: Implement message action
-        print("Message action triggered with message: \(message), userInfo: \(userInfo)")
+        // Handle message creation and then deep link
+        Task {
+            await handleMessageCreation(userInfo: userInfo, message: message)
+        }
+        createDeepLinkFromUserInfo(userInfo)
     }
     
     private func handleDefaultAction(userInfo: [String: Any]) {
-        // TODO: Implement default tap action
-        print("Default action triggered with userInfo: \(userInfo)")
+        // Create deep link for default tap action
+        createDeepLinkFromUserInfo(userInfo)
+    }
+    
+    // MARK: - Deep Link Creation
+    
+    private func createDeepLinkFromUserInfo(_ userInfo: [String: Any]) {
+        guard let notificationIdString = userInfo["notificationId"] as? String,
+              let notificationId = UUID(uuidString: notificationIdString),
+              let typeString = userInfo["type"] as? String,
+              let type = NotificationType(rawValue: typeString) else {
+            print("❌ [PushNotificationService] Invalid notification data in userInfo: \(userInfo)")
+            return
+        }
+        
+        // Create notification data from userInfo
+        let data = NotificationData(
+            reviewId: userInfo["reviewId"] as? String,
+            commentId: (userInfo["commentId"] as? String).flatMap { UUID(uuidString: $0) },
+            likerId: (userInfo["likerId"] as? String).flatMap { UUID(uuidString: $0) },
+            likerName: userInfo["likerName"] as? String,
+            commenterId: (userInfo["commenterId"] as? String).flatMap { UUID(uuidString: $0) },
+            commenterName: userInfo["commenterName"] as? String,
+            reviewTitle: userInfo["reviewTitle"] as? String,
+            reviewType: userInfo["reviewType"] as? String,
+            commentContent: userInfo["commentContent"] as? String,
+            followerId: (userInfo["followerId"] as? String).flatMap { UUID(uuidString: $0) },
+            followerName: userInfo["followerName"] as? String
+        )
+        
+        // Create notification object
+        let notification = UserNotification(
+            id: notificationId,
+            userId: UUID(), // This will be set by the service
+            type: type,
+            title: userInfo["title"] as? String ?? "Notification",
+            message: userInfo["message"] as? String ?? "",
+            data: data,
+            isRead: false,
+            createdAt: Date(),
+            expiresAt: Date().addingTimeInterval(86400)
+        )
+        
+        // Use DeepLinkService to handle navigation
+        DispatchQueue.main.async {
+            DeepLinkService.shared.navigateToNotification(notification)
+        }
+    }
+    
+    // MARK: - Action Implementation
+    
+    private func handleReplyCreation(userInfo: [String: Any], reply: String) async {
+        guard let reviewId = userInfo["reviewId"] as? String,
+              let commentIdString = userInfo["commentId"] as? String,
+              let commentId = UUID(uuidString: commentIdString) else {
+            print("❌ [PushNotificationService] Missing data for reply creation")
+            return
+        }
+        
+        do {
+            // Create reply to the comment
+            _ = try await ReviewCommentService.shared.addComment(
+                reviewId: reviewId,
+                content: reply,
+                parentId: commentId
+            )
+            print("✅ [PushNotificationService] Reply created successfully")
+        } catch {
+            print("❌ [PushNotificationService] Failed to create reply: \(error)")
+        }
+    }
+    
+    private func handleMessageCreation(userInfo: [String: Any], message: String) async {
+        // TODO: Implement message creation when messaging is available
+        print("📝 [PushNotificationService] Message creation not implemented yet")
     }
 } 

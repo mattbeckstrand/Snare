@@ -198,7 +198,7 @@ struct ProfileView: View {
                         Spacer()
                         HStack(spacing: 12) {
                             Button(action: {
-                                // TODO: Implement notifications
+                                activeSheet = .followRequests
                             }) {
                                 Image(systemName: "bell")
                                     .font(.system(size: 18, weight: .medium))

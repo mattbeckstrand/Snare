@@ -66,13 +66,14 @@ class ReviewCommentService: ObservableObject {
                     followerId: nil,
                     followerName: nil
                 )
-                try await NotificationService.shared.createNotification(
+                let notificationId = try await NotificationService.shared.createNotification(
                     userId: parentComment.authorId,
                     type: .comment,
                     title: "New Reply",
                     message: "\(data.commenterName ?? "Someone") replied to your comment.",
                     data: data
                 )
+                print("[DEBUG] New Reply notification ID: \(notificationId)")
             }
         } else {
             // This is a top-level comment on a review
@@ -95,13 +96,14 @@ class ReviewCommentService: ObservableObject {
                     followerId: nil,
                     followerName: nil
                 )
-                try await NotificationService.shared.createNotification(
+                let notificationId = try await NotificationService.shared.createNotification(
                     userId: reviewOwnerId,
                     type: .comment,
                     title: "New Comment",
                     message: "\(data.commenterName ?? "Someone") commented on your review.",
                     data: data
                 )
+                print("[DEBUG] New Comment notification ID: \(notificationId)")
             }
         }
         return newComment
@@ -226,7 +228,7 @@ class ReviewCommentService: ObservableObject {
                 let currentProfile = profiles.first
                 let likerName = currentProfile?.displayName ?? currentProfile?.username ?? "Someone"
                 let data = NotificationData(
-                    reviewId: nil,
+                    reviewId: comment.reviewId, // FIXED: Include the reviewId for proper deep linking
                     commentId: commentId,
                     likerId: userId,
                     likerName: likerName,
@@ -238,13 +240,14 @@ class ReviewCommentService: ObservableObject {
                     followerId: nil,
                     followerName: nil
                 )
-                try await NotificationService.shared.createNotification(
+                let notificationId = try await NotificationService.shared.createNotification(
                     userId: comment.authorId,
                     type: .like,
                     title: "New Like",
                     message: "\(data.likerName ?? "Someone") liked your comment.",
                     data: data
                 )
+                print("[DEBUG] New Like notification ID: \(notificationId)")
             }
         } catch let error as PostgrestError {
             if error.code == "23505" {

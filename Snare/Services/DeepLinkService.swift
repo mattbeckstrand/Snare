@@ -106,7 +106,7 @@ struct NotificationDeepLink {
 enum NavigationDestination: Identifiable {
     case reviewDetail(reviewId: String)
     case userProfile(userId: String)
-    case comments(reviewId: String)
+    case comments(reviewId: String, targetCommentId: UUID? = nil)
     case songDetail(songId: String)
     case albumDetail(albumId: String)
     case artistDetail(artistName: String)
@@ -117,7 +117,12 @@ enum NavigationDestination: Identifiable {
         switch self {
         case .reviewDetail(let reviewId): return "review-\(reviewId)"
         case .userProfile(let userId): return "profile-\(userId)"
-        case .comments(let reviewId): return "comments-\(reviewId)"
+        case .comments(let reviewId, let targetCommentId): 
+            if let commentId = targetCommentId {
+                return "comments-\(reviewId)-\(commentId)"
+            } else {
+                return "comments-\(reviewId)"
+            }
         case .songDetail(let songId): return "song-\(songId)"
         case .albumDetail(let albumId): return "album-\(albumId)"
         case .artistDetail(let artistName): return "artist-\(artistName)"
@@ -165,6 +170,10 @@ class DeepLinkService: ObservableObject {
         }
         
         print("🔗 [DeepLinkService] Parsed deep link: \(deepLink)")
+        print("🔗 [DeepLinkService] Notification type: \(deepLink.type)")
+        print("🔗 [DeepLinkService] Review ID: \(deepLink.data?.reviewId ?? "nil")")
+        print("🔗 [DeepLinkService] Comment ID: \(deepLink.data?.commentId?.uuidString ?? "nil")")
+        print("🔗 [DeepLinkService] Follower ID: \(deepLink.data?.followerId?.uuidString ?? "nil")")
         
         // Mark notification as read
         Task {
@@ -173,6 +182,8 @@ class DeepLinkService: ObservableObject {
         
         // Determine navigation destination
         let destination = determineDestination(for: deepLink)
+        
+        print("🔗 [DeepLinkService] Determined destination: \(destination)")
         
         // Set navigation state
         pendingDestination = destination
@@ -185,12 +196,25 @@ class DeepLinkService: ObservableObject {
     
     private func determineDestination(for deepLink: NotificationDeepLink) -> NavigationDestination {
         switch deepLink.type {
-        case .like, .comment:
+        case .like:
+            // Check if this is a comment like or review like
+            if let commentId = deepLink.data?.commentId, let reviewId = deepLink.data?.reviewId {
+                // This is a comment like - navigate to comments with the specific comment highlighted
+                return .comments(reviewId: reviewId, targetCommentId: commentId)
+            } else if let reviewId = deepLink.data?.reviewId {
+                // This is a review like - navigate to the review in SimpleReviewFeed
+                return .reviewDetail(reviewId: reviewId)
+            }
+            
+        case .comment:
             if let reviewId = deepLink.data?.reviewId {
-                if deepLink.type == .comment {
-                    return .comments(reviewId: reviewId)
+                // Check if this is a reply to a comment
+                if let commentId = deepLink.data?.commentId {
+                    // This is a reply to a specific comment - navigate to comments with that comment highlighted
+                    return .comments(reviewId: reviewId, targetCommentId: commentId)
                 } else {
-                    return .reviewDetail(reviewId: reviewId)
+                    // This is a new comment on a review - navigate to comments
+                    return .comments(reviewId: reviewId)
                 }
             }
             
@@ -226,7 +250,7 @@ class DeepLinkService: ObservableObject {
     // MARK: - Testing Utilities
     
     /// Test method to simulate a notification deep link
-    func testNotificationDeepLink(type: NotificationType, reviewId: String? = nil, followerId: String? = nil) {
+    func testNotificationDeepLink(type: NotificationType, reviewId: String? = nil, commentId: String? = nil, followerId: String? = nil) {
         let testNotification = UserNotification(
             id: UUID(),
             userId: UUID(),
@@ -235,6 +259,7 @@ class DeepLinkService: ObservableObject {
             message: "This is a test notification",
             data: NotificationData(
                 reviewId: reviewId,
+                commentId: commentId != nil ? UUID(uuidString: commentId!) : nil,
                 followerId: followerId != nil ? UUID(uuidString: followerId!) : nil
             ),
             isRead: false,
@@ -246,7 +271,7 @@ class DeepLinkService: ObservableObject {
     }
     
     /// Generate a test URL for a notification
-    func generateTestURL(type: NotificationType, reviewId: String? = nil, followerId: String? = nil) -> URL {
+    func generateTestURL(type: NotificationType, reviewId: String? = nil, commentId: String? = nil, followerId: String? = nil) -> URL {
         let testNotification = UserNotification(
             id: UUID(),
             userId: UUID(),
@@ -255,6 +280,7 @@ class DeepLinkService: ObservableObject {
             message: "Test",
             data: NotificationData(
                 reviewId: reviewId,
+                commentId: commentId != nil ? UUID(uuidString: commentId!) : nil,
                 followerId: followerId != nil ? UUID(uuidString: followerId!) : nil
             ),
             isRead: false,

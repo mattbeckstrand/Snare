@@ -26,12 +26,14 @@ class NotificationService: ObservableObject {
     
     /// Fetch notifications for the current user
     func fetchNotifications(limit: Int = 50) async {
+        print("🔔 [NotificationService] Starting fetchNotifications")
         isLoading = true
         error = nil
         
         do {
             let session = try await client.auth.session
             let userId = session.user.id
+            print("🔔 [NotificationService] User ID: \(userId.uuidString)")
             
             let response: [UserNotification] = try await client.database
                 .from("notifications")
@@ -42,20 +44,25 @@ class NotificationService: ObservableObject {
                 .execute()
                 .value
             
+            print("🔔 [NotificationService] Raw response count: \(response.count)")
             notifications = response
             unreadCount = response.filter { !$0.isRead }.count
+            print("🔔 [NotificationService] Unread count: \(unreadCount)")
             
             // Group notifications
             await groupNotifications()
             
             // Update unread count based on grouped notifications
             unreadCount = groupedNotifications.filter { !$0.isRead }.count
+            print("🔔 [NotificationService] Final grouped unread count: \(unreadCount)")
             
         } catch {
+            print("🔔 [NotificationService] Error fetching notifications: \(error)")
             self.error = "Failed to fetch notifications: \(error.localizedDescription)"
         }
         
         isLoading = false
+        print("🔔 [NotificationService] fetchNotifications completed")
     }
     
     /// Mark a notification as read
@@ -319,7 +326,7 @@ class NotificationService: ObservableObject {
         message: String,
         data: NotificationData?,
         expiresAt: Date? = nil
-    ) async throws {
+    ) async throws -> UUID {
         let notificationId = UUID()
         let now = Date()
         let expires = expiresAt ?? now.addingTimeInterval(60 * 60 * 24 * 30) // default: 30 days
@@ -340,6 +347,8 @@ class NotificationService: ObservableObject {
             .from("notifications")
             .insert([notification])
             .execute()
+        
+        return notificationId
     }
     
     /// Group notifications by type and target (review/comment)
