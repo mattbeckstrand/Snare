@@ -137,54 +137,10 @@ struct HomeView: View {
         // Full review detail view in Reels style
         .fullScreenCover(item: $selectedReviewItem) { item in
             Group {
-                if case .review(let review, _) = item {
-                    let startingItem: SimpleReviewFeed.StartingItem? = {
-                        switch review.itemType {
-                        case "song":
-                            if let song = review.toSong() { return .song(song) }
-                        case "album":
-                            if let album = review.toAlbum() { return .album(album) }
-                        case "artist":
-                            if let artistName = review.title { return .artist(artistName) }
-                        default: break
-                        }
-                        return nil
-                    }()
-                    SimpleReviewFeed(
-                        filter: .all,
-                        title: "Reviews",
-                        onReviewTapped: { review, profile in
-                            // Navigate to the review detail view
-                            if let profile = profile {
-                                selectedReviewItem = .review(review, profile)
-                            }
-                        },
-                        onUserTapped: { profile in selectedProfileId = profile.id },
-                        onAlbumArtTapped: { favorite in
-                            // Dismiss the sheet and then navigate
-                            selectedReviewItem = nil
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                                switch favorite.itemType {
-                                case "song":
-                                    if let song = favorite.toSong() {
-                                        self.selectedSongForDetail = song
-                                    }
-                                case "album":
-                                    if let album = favorite.toAlbum() {
-                                        self.selectedAlbumForDetail = album
-                                    }
-                                case "artist":
-                                    if let artistName = favorite.title {
-                                        self.selectedArtistForDetail = artistName
-                                    }
-                                default:
-                                    break
-                                }
-                            }
-                        },
-                        startingItem: startingItem // <-- This must match the tapped review!
-                    )
-                    .environmentObject(authViewModel)
+                if case .review(let review, let profile) = item {
+                    NavigationView {
+                        ReviewDetailView(favorite: review, profile: profile)
+                    }
                 } else {
                     EmptyView()
                 }

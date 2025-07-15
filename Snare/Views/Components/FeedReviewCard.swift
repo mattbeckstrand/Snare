@@ -59,21 +59,36 @@ struct FeedReviewCard: View {
                                 #endif
                             }
                     }
-                    // tiny avatar overlay on artwork corner
-                    if let url = profile?.avatar_url {
-                        Button(action: { onUserTapped?() }) {
-                            ProfileAvatar(avatarUrl: url, size: 24)
-                                .overlay(Circle().stroke(Color.white, lineWidth: 2))
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                        .offset(x: -4, y: -4)
-                    }
                 }
                 .frame(width: 120, height: 120)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-
                 // Details column
                 VStack(alignment: .leading, spacing: 6) {
+                    // Avatar + username + rating row
+                    HStack(spacing: 6) {
+                        if let url = profile?.avatar_url {
+                            Button(action: { onUserTapped?() }) {
+                                ProfileAvatar(avatarUrl: url, size: 24)
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                        }
+                        if let name = profile?.displayName ?? profile?.username {
+                            Text(name)
+                                .font(.system(size: 14, weight: .semibold))
+                                .lineLimit(1)
+                        }
+                        if let rating = favorite.rating, rating > 0 {
+                            HStack(spacing: 2) {
+                                Image(systemName: "star.fill")
+                                    .font(.system(size: 12))
+                                    .foregroundColor(.yellow)
+                                Text(String(format: "%.1f", rating))
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                    }
+
                     // Title & Artist
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title)
@@ -95,18 +110,16 @@ struct FeedReviewCard: View {
                             .lineLimit(3)
                     }
 
-                    // Rating stars row
-                    if let rating = favorite.rating, rating > 0 {
-                        HStack(spacing: 2) {
-                            ForEach(0..<5) { idx in
-                                let filled = rating >= Double(idx)+1
-                                let half = !filled && rating >= Double(idx)+0.5
-                                Image(systemName: filled ? "star.fill" : (half ? "star.leadinghalf.filled" : "star"))
-                                    .font(.system(size: 12))
-                                    .foregroundColor(filled || half ? .yellow : .secondary)
-                            }
+                    // Social bar
+                    HStack(spacing: 20) {
+                        likeButton
+                        commentButton
+                        Button(action: { onCardTapped?() }) {
+                            Image(systemName: "square.and.arrow.up")
+                                .font(.system(size: 14))
                         }
                     }
+                    .foregroundColor(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -116,6 +129,85 @@ struct FeedReviewCard: View {
             .shadow(color: Color.black.opacity(0.08), radius: 6, x: 0, y: 4)
         }
         .buttonStyle(PlainButtonStyle())
+        .onAppear(perform: loadSocialData)
+    }
+
+    // MARK: Social state & buttons
+    @State private var isLiked = false
+    @State private var likeCount = 0
+    @State private var commentCount = 0
+    @State private var isLoadingLike = false
+    @StateObject private var supabaseService = SupabaseService.shared
+    @StateObject private var reviewCommentService = ReviewCommentService.shared
+
+    private var likeButton: some View {
+        Button(action: toggleLike) {
+            HStack(spacing: 3) {
+                if isLoadingLike {
+                    ProgressView().scaleEffect(0.4)
+                } else {
+                    Image(systemName: isLiked ? "heart.fill" : "heart")
+                        .foregroundColor(isLiked ? .red : .secondary)
+                        .font(.system(size: 14))
+                }
+                if likeCount > 0 {
+                    Text("\(likeCount)").font(.system(size: 12))
+                }
+            }
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+
+    private var commentButton: some View {
+        Button(action: { onCardTapped?() }) {
+            HStack(spacing: 3) {
+                Image(systemName: "message")
+                    .font(.system(size: 14))
+                if commentCount > 0 {
+                    Text("\(commentCount)").font(.system(size: 12))
+                }
+            }
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+
+    private func loadSocialData() {
+        Task {
+            do {
+                let liked = try await supabaseService.hasLikedReview(favorite.id)
+                let likes = try await supabaseService.getLikeCount(for: favorite.id)
+                let comments = try await reviewCommentService.getCommentCount(for: favorite.id)
+                await MainActor.run {
+                    isLiked = liked
+                    likeCount = likes
+                    commentCount = comments
+                }
+            } catch {}
+        }
+    }
+
+    private func toggleLike() {
+        guard !isLoadingLike else { return }
+        isLoadingLike = true
+        let prev = isLiked
+        isLiked.toggle()
+        likeCount += isLiked ? 1 : -1
+        Task {
+            do {
+                if prev {
+                    try await supabaseService.unlikeReview(favorite.id)
+                } else {
+                    try await supabaseService.likeReview(favorite.id)
+                }
+                await MainActor.run { isLoadingLike = false }
+            } catch {
+                await MainActor.run {
+                    isLiked = prev
+                    likeCount += prev ? 1 : -1
+                    isLoadingLike = false
+                }
+            }
+        }
     }
 
     private var reviewSnippet: String? {
