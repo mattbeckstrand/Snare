@@ -610,6 +610,8 @@ class ProfileViewModel: ObservableObject {
         await fetchReplyCount()
     }
     
+
+    
     func addFavoriteSong(_ song: Song) async {
         do {
             // Simple check: only add if not already in favorites

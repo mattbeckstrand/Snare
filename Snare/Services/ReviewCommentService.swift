@@ -132,8 +132,21 @@ class ReviewCommentService: ObservableObject {
     
     func getUserCommentCount(userId: UUID) async throws -> Int {
         print("[DEBUG] Getting comment count for user: \(userId)")
+        print("[DEBUG] User ID as string: \(userId.uuidString)")
         
-        // Count review comments
+        // First, let's check if there are any comments at all in the table
+        let allComments: [ReviewComment] = try await client.database
+            .from("review_comments")
+            .select("id, author_id, content")
+            .execute()
+            .value
+        
+        print("[DEBUG] Total comments in table: \(allComments.count)")
+        for comment in allComments.prefix(5) {
+            print("[DEBUG] Comment: id=\(comment.id), author_id=\(comment.authorId), content=\(comment.content.prefix(50))")
+        }
+        
+        // Count review comments for this specific user
         let reviewComments: [ReviewComment] = try await client.database
             .from("review_comments")
             .select("id")
@@ -142,7 +155,7 @@ class ReviewCommentService: ObservableObject {
             .value
         
         let reviewCommentCount = reviewComments.count
-        print("[DEBUG] Found \(reviewCommentCount) review comments")
+        print("[DEBUG] Found \(reviewCommentCount) review comments for user \(userId.uuidString)")
         
         // Count profile comments (if the table exists and is used)
         var profileCommentCount = 0

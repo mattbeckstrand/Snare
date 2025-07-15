@@ -141,23 +141,13 @@ struct ProfileView: View {
     private func platformLogo(for platform: String) -> some View {
         switch platform.lowercased() {
         case "apple music":
-            HStack(spacing: 4) {
-                Image(systemName: "applelogo")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundColor(.black)
-                Text("Apple Music")
-                    .font(.system(size: 15, weight: .regular))
-                    .foregroundColor(.gray)
-            }
+            Image(systemName: "applelogo")
+                .font(.system(size: 16, weight: .medium))
+                .foregroundColor(.black)
         case "spotify":
-            HStack(spacing: 4) {
-                Image(systemName: "music.note")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundColor(.green)
-                Text("Spotify")
-                    .font(.system(size: 15, weight: .regular))
-                    .foregroundColor(.gray)
-            }
+            Image(systemName: "music.note")
+                .font(.system(size: 16, weight: .medium))
+                .foregroundColor(.green)
         default:
             HStack(spacing: 4) {
                 Image(systemName: "music.note")
@@ -253,7 +243,45 @@ struct ProfileView: View {
                             // Add Review/Search/Stats button (positioned above stats banner)
                             if selectedProfileTab == .reviews {
                                 HStack {
+                                    // Followers and Following counts - left aligned
+                                    HStack(spacing: 16) {
+                                        Button(action: { activeSheet = .followers }) {
+                                            HStack(spacing: 4) {
+                                                Text("\(viewModel.followerCount)")
+                                                    .font(.system(size: 14, weight: .bold))
+                                                    .foregroundColor(.black)
+                                                Text("followers")
+                                                    .font(.system(size: 12, weight: .regular))
+                                                    .foregroundColor(.gray)
+                                            }
+                                        }
+                                        .buttonStyle(PlainButtonStyle())
+                                        
+                                        Button(action: { activeSheet = .following }) {
+                                            HStack(spacing: 4) {
+                                                Text("\(viewModel.followingCount)")
+                                                    .font(.system(size: 14, weight: .bold))
+                                                    .foregroundColor(.black)
+                                                Text("following")
+                                                    .font(.system(size: 12, weight: .regular))
+                                                    .foregroundColor(.gray)
+                                            }
+                                        }
+                                        .buttonStyle(PlainButtonStyle())
+                                    }
+                                    
+                                    // Connected platforms logos - left aligned
+                                    if !getConnectedPlatforms().isEmpty {
+                                        HStack(spacing: 8) {
+                                            ForEach(getConnectedPlatforms(), id: \.self) { platform in
+                                                platformLogo(for: platform)
+                                            }
+                                        }
+                                        .padding(.leading, 12)
+                                    }
+                                    
                                     Spacer()
+                                    
                                     Button(action: { showReviewCreation.toggle() }) {
                                         HStack(spacing: 6) {
                                             Image(systemName: showReviewCreation ? "minus" : "plus")
@@ -274,13 +302,41 @@ struct ProfileView: View {
                                 .padding(.bottom, 6)
                             } else if selectedProfileTab == .listens {
                                 HStack {
-                                    // Connected platforms logos
+                                    // Followers and Following counts - left aligned
+                                    HStack(spacing: 16) {
+                                        Button(action: { activeSheet = .followers }) {
+                                            HStack(spacing: 4) {
+                                                Text("\(viewModel.followerCount)")
+                                                    .font(.system(size: 14, weight: .bold))
+                                                    .foregroundColor(.black)
+                                                Text("followers")
+                                                    .font(.system(size: 12, weight: .regular))
+                                                    .foregroundColor(.gray)
+                                            }
+                                        }
+                                        .buttonStyle(PlainButtonStyle())
+                                        
+                                        Button(action: { activeSheet = .following }) {
+                                            HStack(spacing: 4) {
+                                                Text("\(viewModel.followingCount)")
+                                                    .font(.system(size: 14, weight: .bold))
+                                                    .foregroundColor(.black)
+                                                Text("following")
+                                                    .font(.system(size: 12, weight: .regular))
+                                                    .foregroundColor(.gray)
+                                            }
+                                        }
+                                        .buttonStyle(PlainButtonStyle())
+                                    }
+                                    
+                                    // Connected platforms logos - left aligned
                                     if !getConnectedPlatforms().isEmpty {
                                         HStack(spacing: 8) {
                                             ForEach(getConnectedPlatforms(), id: \.self) { platform in
                                                 platformLogo(for: platform)
                                             }
                                         }
+                                        .padding(.leading, 12)
                                     }
                                     
                                     Spacer()
@@ -303,7 +359,45 @@ struct ProfileView: View {
                                 .padding(.bottom, 6)
                             } else if selectedProfileTab == .playlists {
                                 HStack {
+                                    // Followers and Following counts - left aligned
+                                    HStack(spacing: 16) {
+                                        Button(action: { activeSheet = .followers }) {
+                                            HStack(spacing: 4) {
+                                                Text("\(viewModel.followerCount)")
+                                                    .font(.system(size: 14, weight: .bold))
+                                                    .foregroundColor(.black)
+                                                Text("followers")
+                                                    .font(.system(size: 12, weight: .regular))
+                                                    .foregroundColor(.gray)
+                                            }
+                                        }
+                                        .buttonStyle(PlainButtonStyle())
+                                        
+                                        Button(action: { activeSheet = .following }) {
+                                            HStack(spacing: 4) {
+                                                Text("\(viewModel.followingCount)")
+                                                    .font(.system(size: 14, weight: .bold))
+                                                    .foregroundColor(.black)
+                                                Text("following")
+                                                    .font(.system(size: 12, weight: .regular))
+                                                    .foregroundColor(.gray)
+                                            }
+                                        }
+                                        .buttonStyle(PlainButtonStyle())
+                                    }
+                                    
+                                    // Connected platforms logos - left aligned
+                                    if !getConnectedPlatforms().isEmpty {
+                                        HStack(spacing: 8) {
+                                            ForEach(getConnectedPlatforms(), id: \.self) { platform in
+                                                platformLogo(for: platform)
+                                            }
+                                        }
+                                        .padding(.leading, 12)
+                                    }
+                                    
                                     Spacer()
+                                    
                                     Button(action: { showPlaylistSelector = true }) {
                                         HStack(spacing: 6) {
                                             Image(systemName: "plus")
@@ -324,7 +418,45 @@ struct ProfileView: View {
                                 .padding(.bottom, 6)
                             } else if selectedProfileTab == .replies {
                                 HStack {
+                                    // Followers and Following counts - left aligned
+                                    HStack(spacing: 16) {
+                                        Button(action: { activeSheet = .followers }) {
+                                            HStack(spacing: 4) {
+                                                Text("\(viewModel.followerCount)")
+                                                    .font(.system(size: 14, weight: .bold))
+                                                    .foregroundColor(.black)
+                                                Text("followers")
+                                                    .font(.system(size: 12, weight: .regular))
+                                                    .foregroundColor(.gray)
+                                            }
+                                        }
+                                        .buttonStyle(PlainButtonStyle())
+                                        
+                                        Button(action: { activeSheet = .following }) {
+                                            HStack(spacing: 4) {
+                                                Text("\(viewModel.followingCount)")
+                                                    .font(.system(size: 14, weight: .bold))
+                                                    .foregroundColor(.black)
+                                                Text("following")
+                                                    .font(.system(size: 12, weight: .regular))
+                                                    .foregroundColor(.gray)
+                                            }
+                                        }
+                                        .buttonStyle(PlainButtonStyle())
+                                    }
+                                    
+                                    // Connected platforms logos - left aligned
+                                    if !getConnectedPlatforms().isEmpty {
+                                        HStack(spacing: 8) {
+                                            ForEach(getConnectedPlatforms(), id: \.self) { platform in
+                                                platformLogo(for: platform)
+                                            }
+                                        }
+                                        .padding(.leading, 12)
+                                    }
+                                    
                                     Spacer()
+                                    
                                     Button(action: { showRepliesSearch.toggle() }) {
                                         HStack(spacing: 6) {
                                             Image(systemName: showRepliesSearch ? "xmark" : "magnifyingglass")
@@ -345,43 +477,40 @@ struct ProfileView: View {
                                 .padding(.bottom, 6)
                             }
 
-                            // Interactive stats tab bar with numbers - Twitter style (horizontally scrollable)
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 0) {
-                                    ForEach(ProfileTab.allCases, id: \.self) { tab in
-                                        Button(action: { 
-                                            selectedProfileTab = tab
-                                            // Refresh reply count when replies tab is selected
-                                            if tab == .replies {
-                                                Task {
-                                                    await viewModel.forceRefreshReplyCount()
-                                                }
+                            // Interactive stats tab bar with numbers - evenly distributed across full width
+                            HStack(spacing: 0) {
+                                ForEach(ProfileTab.allCases, id: \.self) { tab in
+                                    Button(action: { 
+                                        selectedProfileTab = tab
+                                        // Refresh reply count when replies tab is selected
+                                        if tab == .replies {
+                                            Task {
+                                                await viewModel.forceRefreshReplyCount()
+                                                print("[DEBUG] ProfileView: Refreshed reply count, current value: \(viewModel.replyCount)")
                                             }
-                                        }) {
-                                            VStack(spacing: 1) {
-                                                // Show number above label
-                                                Text(tabNumber(for: tab))
-                                                    .font(.system(size: 16, weight: .bold))
-                                                    .foregroundColor(selectedProfileTab == tab ? .black : .gray)
-                                                Text(tab.rawValue)
-                                                    .font(.system(size: 11, weight: selectedProfileTab == tab ? .semibold : .medium))
-                                                    .foregroundColor(selectedProfileTab == tab ? .black : .gray)
-                                                if selectedProfileTab == tab {
-                                                    Rectangle()
-                                                        .fill(Color.blue)
-                                                        .frame(height: 2)
-                                                } else {
-                                                    Rectangle()
-                                                        .fill(Color.clear)
-                                                        .frame(height: 2)
-                                                }
-                                            }
-                                            .frame(minWidth: 60)
-                                            .padding(.horizontal, 8)
                                         }
+                                    }) {
+                                        VStack(spacing: 1) {
+                                            // Show number above label
+                                            Text(tabNumber(for: tab))
+                                                .font(.system(size: 16, weight: .bold))
+                                                .foregroundColor(selectedProfileTab == tab ? .black : .gray)
+                                            Text(tab.rawValue)
+                                                .font(.system(size: 11, weight: selectedProfileTab == tab ? .semibold : .medium))
+                                                .foregroundColor(selectedProfileTab == tab ? .black : .gray)
+                                            if selectedProfileTab == tab {
+                                                Rectangle()
+                                                    .fill(Color.blue)
+                                                    .frame(height: 2)
+                                            } else {
+                                                Rectangle()
+                                                    .fill(Color.clear)
+                                                    .frame(height: 2)
+                                            }
+                                        }
+                                        .frame(maxWidth: .infinity)
                                     }
                                 }
-                                .padding(.horizontal, 16)
                             }
                             .padding(.top, 6)
 
