@@ -6,6 +6,7 @@ struct FeedDiscoveryCard: View {
     let profile: Profile?
     var onUserTapped: (() -> Void)? = nil
     var onCardTapped: (() -> Void)? = nil
+    var onAlbumArtTapped: (() -> Void)? = nil
 
     // MARK: - Helpers
     private var song: Song? { discovery.toSong() }
@@ -30,6 +31,9 @@ struct FeedDiscoveryCard: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(discoveryPill, alignment: .topLeading)
+                .onTapGesture {
+                    onAlbumArtTapped?()
+                }
 
                 // Username, song title, and artist
                 VStack(alignment: .leading, spacing: 4) {

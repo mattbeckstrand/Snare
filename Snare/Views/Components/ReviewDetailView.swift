@@ -197,7 +197,7 @@ struct ReviewDetailView: View {
                     let half = !filled && rating >= Double(idx)+0.5
                     Image(systemName: filled ? "star.fill" : (half ? "star.leadinghalf.filled" : "star"))
                         .foregroundColor(filled || half ? .yellow : .secondary)
-                        .font(.system(size: 10))
+                        .font(.system(size: 14))
                 }
                 Text(String(format: "%.1f", rating))
                     .foregroundColor(.secondary)

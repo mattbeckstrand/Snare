@@ -299,6 +299,7 @@ struct StatBox: View {
 struct HeroHeaderView: View {
     let song: Song
     @State private var artistImageURL: String = ""
+    @State private var isLoadingArtistImage = true
     
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
@@ -308,10 +309,24 @@ struct HeroHeaderView: View {
                     CachedAsyncImage(urlString: artistImageURL) { image in
                         image.resizable().aspectRatio(contentMode: .fill)
                     } placeholder: {
-                        MusicArtworkView(song: song)
+                        // Show a loading state instead of album art
+                        Rectangle()
+                            .fill(Color.gray.opacity(0.3))
+                            .overlay(
+                                ProgressView()
+                                    .scaleEffect(1.2)
+                                    .foregroundColor(.white)
+                            )
                     }
                 } else {
-                    MusicArtworkView(song: song)
+                    // Show a loading state instead of album art
+                    Rectangle()
+                        .fill(Color.gray.opacity(0.3))
+                        .overlay(
+                            ProgressView()
+                                .scaleEffect(1.2)
+                                .foregroundColor(.white)
+                        )
                 }
             }
             .frame(maxWidth: .infinity)
@@ -329,10 +344,13 @@ struct HeroHeaderView: View {
         }
         .frame(height: 300)
         .onAppear {
-            // Fetch the artist artwork once when header appears
+            // Fetch the artist artwork immediately when header appears
             Task {
                 let url = await ArtistArtworkService.shared.getArtworkUrl(for: song.artist)
-                await MainActor.run { self.artistImageURL = url }
+                await MainActor.run { 
+                    self.artistImageURL = url
+                    self.isLoadingArtistImage = false
+                }
             }
         }
     }

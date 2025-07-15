@@ -381,6 +381,9 @@ struct HomeView: View {
                 },
                 onCardTapped: {
                     selectedReviewItem = activity
+                },
+                onAlbumArtTapped: {
+                    handleAlbumArtTap(for: review)
                 }
             )
             .buttonStyle(PlainButtonStyle())
@@ -389,8 +392,36 @@ struct HomeView: View {
                 discovery: discovery,
                 profile: profile,
                 onUserTapped: { selectedProfileId = profile.id },
-                onCardTapped: { selectedReviewItem = activity }
+                onCardTapped: { selectedReviewItem = activity },
+                onAlbumArtTapped: {
+                    handleAlbumArtTap(for: discovery)
+                }
             )
+        }
+    }
+    
+    private func handleAlbumArtTap(for favorite: UserFavorite) {
+        switch favorite.itemType {
+        case "song":
+            if let song = favorite.toSong() {
+                selectedSongForDetail = song
+            }
+        case "album":
+            if let album = favorite.toAlbum() {
+                selectedAlbumForDetail = album
+            }
+        case "artist":
+            if let artistName = favorite.title {
+                selectedArtistForDetail = artistName
+            }
+        default:
+            break
+        }
+    }
+    
+    private func handleAlbumArtTap(for discovery: Discovery) {
+        if let song = discovery.toSong() {
+            selectedSongForDetail = song
         }
     }
     
