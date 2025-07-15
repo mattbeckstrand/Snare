@@ -31,7 +31,7 @@ struct ProfileView: View {
     
     enum ActiveSheet: Identifiable {
         case musicHistory, editProfile, followRequests, followers, following
-        case favoriteSongs, favoriteAlbums, favoriteArtists
+        case favoriteSongs, favoriteAlbums, favoriteArtists, recentlyPlayed
         
         var id: Self { self }
     }
@@ -54,6 +54,10 @@ struct ProfileView: View {
     @State private var selectedSongForDetail: Song? = nil
     @State private var pendingSongForDetail: Song? = nil
     @State private var showReviewCreation = false
+    @State private var showFollowersSearch = false
+    @State private var showFollowingSearch = false
+    @State private var followersSearchText = ""
+    @State private var followingSearchText = ""
     
     // Ratings state for the favorite views
     @State private var songRatings: [UUID: Double] = [:]
@@ -170,7 +174,7 @@ struct ProfileView: View {
                             }
                         }
                         .padding(.horizontal, 20)
-                        .padding(.top, 8)
+                        .padding(.top, 4)
                     }
                     
                     ScrollView {
@@ -181,9 +185,9 @@ struct ProfileView: View {
                                 activeSheet: $activeSheet
                             )
 
-                            Spacer().frame(height: 16)
+                            Spacer().frame(height: 4)
 
-                            // Add Review button (only show when reviews tab is selected) - positioned above stats banner
+                            // Add Review/Search/Stats button (positioned above stats banner)
                             if selectedProfileTab == .reviews {
                                 HStack {
                                     Spacer()
@@ -205,6 +209,58 @@ struct ProfileView: View {
                                 }
                                 .padding(.horizontal, 20)
                                 .padding(.bottom, 8)
+                            } else if selectedProfileTab == .listens {
+                                HStack {
+                                    Spacer()
+                                    Button(action: { activeSheet = .recentlyPlayed }) {
+                                        HStack(spacing: 6) {
+                                            Text("Recently Listened")
+                                                .font(.system(size: 14, weight: .semibold))
+                                        }
+                                        .foregroundColor(.white)
+                                        .padding(.horizontal, 16)
+                                        .padding(.vertical, 8)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 20)
+                                                .fill(Color(hex: "#007AFF"))
+                                        )
+                                    }
+                                }
+                                .padding(.horizontal, 20)
+                                .padding(.bottom, 8)
+                            } else if selectedProfileTab == .followers || selectedProfileTab == .following {
+                                HStack {
+                                    Spacer()
+                                    Button(action: {
+                                        if selectedProfileTab == .followers {
+                                            showFollowersSearch.toggle()
+                                            if !showFollowersSearch {
+                                                followersSearchText = ""
+                                            }
+                                        } else {
+                                            showFollowingSearch.toggle()
+                                            if !showFollowingSearch {
+                                                followingSearchText = ""
+                                            }
+                                        }
+                                    }) {
+                                        HStack(spacing: 6) {
+                                            Image(systemName: (selectedProfileTab == .followers ? showFollowersSearch : showFollowingSearch) ? "xmark" : "magnifyingglass")
+                                                .font(.system(size: 14, weight: .semibold))
+                                            Text((selectedProfileTab == .followers ? showFollowersSearch : showFollowingSearch) ? "Cancel" : "Search")
+                                                .font(.system(size: 14, weight: .semibold))
+                                        }
+                                        .foregroundColor(.white)
+                                        .padding(.horizontal, 16)
+                                        .padding(.vertical, 8)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 20)
+                                                .fill(Color(hex: "#007AFF"))
+                                        )
+                                    }
+                                }
+                                .padding(.horizontal, 20)
+                                .padding(.bottom, 8)
                             }
 
                             // Interactive stats tab bar with numbers
@@ -212,11 +268,6 @@ struct ProfileView: View {
                                 ForEach(ProfileTab.allCases, id: \.self) { tab in
                                     Button(action: { 
                                         selectedProfileTab = tab
-                                        if tab == .followers {
-                                            activeSheet = .followers
-                                        } else if tab == .following {
-                                            activeSheet = .following
-                                        }
                                     }) {
                                         VStack(spacing: 4) {
                                             // Show number above label
@@ -250,6 +301,62 @@ struct ProfileView: View {
                             )
                             .padding(.horizontal, 16)
 
+                            // Search bar for followers/following
+                            if (selectedProfileTab == .followers && showFollowersSearch) || (selectedProfileTab == .following && showFollowingSearch) {
+                                VStack(spacing: 0) {
+                                    // Search bar
+                                    HStack {
+                                        HStack(spacing: 12) {
+                                            Image(systemName: "magnifyingglass")
+                                                .font(.system(size: 16, weight: .medium))
+                                                .foregroundColor(.secondary)
+                                            
+                                            TextField(
+                                                selectedProfileTab == .followers ? "Search followers..." : "Search following...",
+                                                text: selectedProfileTab == .followers ? $followersSearchText : $followingSearchText
+                                            )
+                                            .font(.system(size: 16, weight: .medium))
+                                            .textFieldStyle(PlainTextFieldStyle())
+                                            
+                                            if (selectedProfileTab == .followers && !followersSearchText.isEmpty) || (selectedProfileTab == .following && !followingSearchText.isEmpty) {
+                                                Button(action: {
+                                                    if selectedProfileTab == .followers {
+                                                        followersSearchText = ""
+                                                    } else {
+                                                        followingSearchText = ""
+                                                    }
+                                                }) {
+                                                    Image(systemName: "xmark.circle.fill")
+                                                        .font(.system(size: 16, weight: .medium))
+                                                        .foregroundColor(.secondary)
+                                                }
+                                            }
+                                        }
+                                        .padding(.horizontal, 16)
+                                        .padding(.vertical, 12)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 12)
+                                                .fill(Color(.systemGray6))
+                                        )
+                                    }
+                                    .padding(.horizontal, 20)
+                                    
+                                    // Search results overlay
+                                    if (selectedProfileTab == .followers && !followersSearchText.isEmpty) || (selectedProfileTab == .following && !followingSearchText.isEmpty) {
+                                        let searchText = selectedProfileTab == .followers ? followersSearchText : followingSearchText
+                                        let searchType: FollowersFollowingView.FollowType = selectedProfileTab == .followers ? .followers : .following
+                                        
+                                        SearchResultsView(
+                                            viewModel: viewModel,
+                                            type: searchType,
+                                            searchText: searchText
+                                        )
+                                        .padding(.top, 12)
+                                        .zIndex(1) // Ensure search results appear on top
+                                    }
+                                }
+                            }
+
                             // Main content for selected tab
                             Group {
                                 if selectedProfileTab == .listens {
@@ -261,11 +368,19 @@ struct ProfileView: View {
                                         showReviewCreation: $showReviewCreation
                                     )
                                 } else if selectedProfileTab == .followers {
-                                    // This will be handled by the sheet
-                                    EmptyView()
+                                    FollowersFollowingView(
+                                        viewModel: viewModel,
+                                        type: .followers,
+                                        searchText: followersSearchText
+                                    )
+                                    .padding(.top, 16)
                                 } else if selectedProfileTab == .following {
-                                    // This will be handled by the sheet
-                                    EmptyView()
+                                    FollowersFollowingView(
+                                        viewModel: viewModel,
+                                        type: .following,
+                                        searchText: followingSearchText
+                                    )
+                                    .padding(.top, 16)
                                 }
                             }
                         }
@@ -283,6 +398,7 @@ struct ProfileView: View {
                 }
             }
             .navigationBarHidden(true)
+            .padding(.top, -16) // Move content up more significantly
         }
         .navigationViewStyle(StackNavigationViewStyle())
         .onAppear {
@@ -299,6 +415,17 @@ struct ProfileView: View {
                 if SyncManager.shared.needsSync {
                     await SyncManager.shared.quickSync()
                 }
+            }
+        }
+        .onChange(of: selectedProfileTab) { newTab in
+            // Reset search state when switching tabs
+            if newTab != .followers {
+                showFollowersSearch = false
+                followersSearchText = ""
+            }
+            if newTab != .following {
+                showFollowingSearch = false
+                followingSearchText = ""
             }
         }
         .sheet(item: $activeSheet) { sheet in
@@ -479,7 +606,17 @@ private func extractArtworkUrlFromMetadata(_ metadata: String?) -> String {
           let metadata = try? JSONSerialization.jsonObject(with: metadataData) as? [String: Any] else {
         return ""
     }
-    return metadata["artworkUrl"] as? String ?? metadata["albumArtUrl"] as? String ?? ""
+    
+    // Try multiple possible keys for artwork URL
+    let possibleKeys = ["artworkUrl", "albumArtUrl", "artwork_url", "album_art_url", "imageUrl", "image_url"]
+    
+    for key in possibleKeys {
+        if let url = metadata[key] as? String, !url.isEmpty {
+            return url
+        }
+    }
+    
+    return ""
 }
 
 private func extractAlbumArtUrlFromMetadata(_ metadata: String?, itemType: String) -> String? {
@@ -511,6 +648,8 @@ struct UnifiedReviewsView: View {
     @State private var searchResults: [ReviewCreationModal.SearchResult] = []
     @State private var selectedItem: ReviewCreationModal.SearchResult?
     @State private var showReviewModal = false
+    @State private var reviewToDelete: UserFavorite? = nil
+    @State private var showDeleteAlert = false
     
     private var combinedReviews: [UserFavorite] {
         return viewModel.userFavorites
@@ -585,12 +724,33 @@ struct UnifiedReviewsView: View {
                             .onTapGesture {
                                 handleReviewTap(review)
                             }
+                            .onLongPressGesture {
+                                reviewToDelete = review
+                                showDeleteAlert = true
+                            }
                     }
                 }
             }
         }
         .onChange(of: searchText) { newValue in
             performSearch(query: newValue)
+        }
+        .alert("Delete Review", isPresented: $showDeleteAlert) {
+            Button("Cancel", role: .cancel) {
+                reviewToDelete = nil
+            }
+            Button("Delete", role: .destructive) {
+                if let review = reviewToDelete {
+                    Task {
+                        await deleteReview(review)
+                    }
+                }
+                reviewToDelete = nil
+            }
+        } message: {
+            if let review = reviewToDelete {
+                Text("Are you sure you want to delete your review of '\(review.title ?? "Unknown")'? This action cannot be undone.")
+            }
         }
         .sheet(isPresented: $showReviewModal) {
             if let item = selectedItem {
@@ -735,6 +895,32 @@ struct UnifiedReviewsView: View {
             }
         }
     }
+    
+    private func deleteReview(_ review: UserFavorite) async {
+        do {
+            switch review.itemType {
+            case "song":
+                if let song = review.toSong() {
+                    await viewModel.removeFavoriteSong(song)
+                }
+            case "album":
+                if let album = review.toAlbum() {
+                    await viewModel.removeFavoriteAlbum(album)
+                }
+            case "artist":
+                if let artistName = review.title {
+                    await viewModel.removeFavoriteArtist(artistName)
+                }
+            default:
+                break
+            }
+            
+            // Refresh the user favorites after deletion
+            await viewModel.fetchUserFavorites()
+        } catch {
+            print("Error deleting review: \(error)")
+        }
+    }
 }
 
 struct ReviewGridCard: View {
@@ -751,33 +937,27 @@ struct ReviewGridCard: View {
         let artworkUrl = extractArtworkUrlFromMetadata(review.itemMetadata)
         
         return ZStack(alignment: .topTrailing) {
-            // Main artwork
+            // Main artwork with improved handling
             Group {
                 if !artworkUrl.isEmpty {
-                    AsyncImage(url: URL(string: artworkUrl)) { image in
-                        image
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                    } placeholder: {
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(Color(.systemGray5))
-                            .overlay(
-                                Image(systemName: "music.note")
-                                    .font(.system(size: 16))
-                                    .foregroundColor(.secondary)
-                            )
+                    AsyncImage(url: URL(string: artworkUrl)) { phase in
+                        switch phase {
+                        case .empty:
+                            placeholderView
+                        case .success(let image):
+                            image
+                                .resizable()
+                                .aspectRatio(contentMode: .fill)
+                        case .failure:
+                            placeholderView
+                        @unknown default:
+                            placeholderView
+                        }
                     }
                     .aspectRatio(1, contentMode: .fill)
                     .clipped()
                 } else {
-                    Rectangle()
-                        .fill(Color(.systemGray5))
-                        .aspectRatio(1, contentMode: .fill)
-                        .overlay(
-                            Image(systemName: "music.note")
-                                .font(.system(size: 16))
-                                .foregroundColor(.secondary)
-                        )
+                    placeholderView
                 }
             }
             
@@ -801,6 +981,30 @@ struct ReviewGridCard: View {
                 .padding(.top, 8)
                 .padding(.trailing, 8)
             }
+        }
+    }
+    
+    private var placeholderView: some View {
+        Rectangle()
+            .fill(Color(.systemGray5))
+            .aspectRatio(1, contentMode: .fill)
+            .overlay(
+                Image(systemName: getPlaceholderIcon())
+                    .font(.system(size: 16))
+                    .foregroundColor(.secondary)
+            )
+    }
+    
+    private func getPlaceholderIcon() -> String {
+        switch review.itemType {
+        case "song":
+            return "music.note"
+        case "album":
+            return "rectangle.stack"
+        case "artist":
+            return "person.circle"
+        default:
+            return "music.note"
         }
     }
     
@@ -1148,4 +1352,460 @@ private extension ProfileView {
     ProfileView(homeViewModel: HomeViewModel())
         .environmentObject(AuthViewModel())
         .environmentObject(MusicPlatformAuthViewModel())
+} 
+
+// MARK: - Followers Following View
+struct FollowersFollowingView: View {
+    @ObservedObject var viewModel: ProfileViewModel
+    let type: FollowType
+    let searchText: String
+    
+    enum FollowType {
+        case followers
+        case following
+        
+        var title: String {
+            switch self {
+            case .followers: return "Followers"
+            case .following: return "Following"
+            }
+        }
+    }
+    
+    private var data: [Profile] {
+        let baseData: [Profile]
+        switch type {
+        case .followers: baseData = viewModel.followers
+        case .following: baseData = viewModel.following
+        }
+        
+        // Filter by search text if provided
+        if searchText.isEmpty {
+            return baseData
+        } else {
+            return baseData.filter { profile in
+                let displayName = profile.display_name ?? ""
+                let username = profile.username ?? ""
+                let bio = profile.bio ?? ""
+                
+                return displayName.localizedCaseInsensitiveContains(searchText) ||
+                       username.localizedCaseInsensitiveContains(searchText) ||
+                       bio.localizedCaseInsensitiveContains(searchText)
+            }
+        }
+    }
+    
+    var body: some View {
+        VStack(spacing: 20) {
+            // Items List
+            if data.isEmpty {
+                EmptyFollowersFollowingView(type: type, isSearching: !searchText.isEmpty)
+                    .padding(.horizontal, 20)
+            } else {
+                LazyVStack(spacing: 8) {
+                    ForEach(Array(data.prefix(5).enumerated()), id: \.element.id) { index, item in
+                        TopFollowersRow(profile: item)
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+        }
+        .onAppear {
+            Task {
+                await viewModel.fetchFollowerInfo()
+            }
+        }
+    }
+}
+
+
+
+struct TopFollowersRow: View {
+    let profile: Profile
+    @State private var relationshipStatus: RelationshipStatus = .notFollowing
+    @State private var isLoadingRelationship = false
+    
+    var body: some View {
+        NavigationLink(destination: UserProfileView(userID: UUID(uuidString: profile.id) ?? UUID())) {
+            HStack(spacing: 12) {
+                // Profile Avatar
+                ProfileAvatar(avatarUrl: profile.avatar_url, size: 50)
+                    .cornerRadius(25)
+                
+                // Profile Info
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(profile.display_name ?? profile.username ?? "Unknown")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.primary)
+                        .lineLimit(1)
+                    
+                    if let bio = profile.bio, !bio.isEmpty {
+                        Text(bio)
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                    } else if let username = profile.username {
+                        Text(username)
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                
+                Spacer()
+                
+                // Follow/Unfollow Button
+                relationshipButton
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+        }
+        .buttonStyle(PlainButtonStyle())
+        .onAppear {
+            Task {
+                await loadRelationshipStatus()
+            }
+        }
+    }
+    
+    @ViewBuilder
+    private var relationshipButton: some View {
+        if isLoadingRelationship {
+            ProgressView()
+                .scaleEffect(0.8)
+                .frame(width: 88, height: 32)
+        } else {
+            switch relationshipStatus {
+            case .following:
+                Button(action: { 
+                    Task { await unfollowUser() }
+                }) {
+                    Text("Following")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(.primary)
+                        .frame(width: 88, height: 32)
+                        .background(Color(.systemGray6))
+                        .cornerRadius(8)
+                }
+                
+            case .notFollowing:
+                Button(action: { 
+                    Task { await followUser() }
+                }) {
+                    Text("Follow")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(.white)
+                        .frame(width: 88, height: 32)
+                        .background(Color.blue)
+                        .cornerRadius(8)
+                }
+                
+            case .pending:
+                Button(action: {}) {
+                    Text("Requested")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(.primary)
+                        .frame(width: 88, height: 32)
+                        .background(Color(.systemGray6))
+                        .cornerRadius(8)
+                }
+                .disabled(true)
+                
+            case .isSelf:
+                EmptyView()
+            }
+        }
+    }
+    
+    private func loadRelationshipStatus() async {
+        guard let userId = UUID(uuidString: profile.id) else { return }
+        
+        do {
+            let status = try await RelationshipService.shared.getRelationshipStatus(for: userId)
+            await MainActor.run {
+                self.relationshipStatus = status
+            }
+        } catch {
+            // Handle error silently
+        }
+    }
+    
+    private func followUser() async {
+        guard let userId = UUID(uuidString: profile.id) else { return }
+        
+        isLoadingRelationship = true
+        
+        do {
+            let isPrivate = profile.privacy_settings?.is_private_account ?? false
+            try await RelationshipService.shared.follow(userId: userId, isPrivate: isPrivate)
+            await MainActor.run {
+                self.relationshipStatus = isPrivate ? .pending : .following
+                self.isLoadingRelationship = false
+            }
+        } catch {
+            await MainActor.run {
+                self.isLoadingRelationship = false
+            }
+        }
+    }
+    
+    private func unfollowUser() async {
+        guard let userId = UUID(uuidString: profile.id) else { return }
+        
+        isLoadingRelationship = true
+        
+        do {
+            try await RelationshipService.shared.unfollow(userId: userId)
+            await MainActor.run {
+                self.relationshipStatus = .notFollowing
+                self.isLoadingRelationship = false
+            }
+        } catch {
+            await MainActor.run {
+                self.isLoadingRelationship = false
+            }
+        }
+    }
+}
+
+struct SearchResultsView: View {
+    @ObservedObject var viewModel: ProfileViewModel
+    let type: FollowersFollowingView.FollowType
+    let searchText: String
+    
+    private var filteredData: [Profile] {
+        let baseData: [Profile]
+        switch type {
+        case .followers: baseData = viewModel.followers
+        case .following: baseData = viewModel.following
+        }
+        
+        return baseData.filter { profile in
+            let displayName = profile.display_name ?? ""
+            let username = profile.username ?? ""
+            let bio = profile.bio ?? ""
+            
+            return displayName.localizedCaseInsensitiveContains(searchText) ||
+                   username.localizedCaseInsensitiveContains(searchText) ||
+                   bio.localizedCaseInsensitiveContains(searchText)
+        }
+    }
+    
+    var body: some View {
+        VStack(spacing: 0) {
+            if filteredData.isEmpty {
+                // No results found
+                VStack(spacing: 12) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 24, weight: .light))
+                        .foregroundColor(.secondary)
+                    
+                    Text("No results found")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 24)
+                .padding(.horizontal, 20)
+            } else {
+                // Search results list
+                LazyVStack(spacing: 8) {
+                    ForEach(filteredData, id: \.id) { profile in
+                        TopFollowersRow(profile: profile)
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+        }
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color(.systemBackground))
+                .shadow(color: .black.opacity(0.05), radius: 4, x: 0, y: 2)
+        )
+        .padding(.horizontal, 20)
+    }
+}
+
+struct RecentlyPlayedView: View {
+    @ObservedObject var viewModel: ProfileViewModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var selectedSongForDetail: Song? = nil
+    
+    var body: some View {
+        NavigationView {
+            ZStack {
+                Color.white.ignoresSafeArea()
+                
+                VStack(spacing: 0) {
+                    // Header
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Recently Listened")
+                                .font(.system(size: 28, weight: .bold, design: .rounded))
+                                .foregroundColor(.primary)
+                            
+                            Text("Your latest music activity")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundColor(.secondary)
+                        }
+                        Spacer()
+                        
+                        Button(action: { dismiss() }) {
+                            ZStack {
+                                Circle()
+                                    .fill(Color(.systemGray6))
+                                    .frame(width: 36, height: 36)
+                                
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundColor(.primary)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 24)
+                    .padding(.top, 16)
+                    .padding(.bottom, 20)
+                    
+                    // Content
+                    if viewModel.listeningHistory.isEmpty {
+                        emptyStateView
+                    } else {
+                        recentlyPlayedList
+                    }
+                }
+            }
+            .navigationBarHidden(true)
+        }
+        .background(
+            NavigationLink(
+                destination: Group {
+                    if let song = selectedSongForDetail {
+                        NewSongDetailView(song: song)
+                    } else {
+                        EmptyView()
+                    }
+                },
+                isActive: Binding(
+                    get: { selectedSongForDetail != nil },
+                    set: { if !$0 { selectedSongForDetail = nil } }
+                )
+            ) {
+                EmptyView()
+            }
+            .hidden()
+        )
+    }
+    
+    private var emptyStateView: some View {
+        VStack(spacing: 24) {
+            Image(systemName: "music.note.list")
+                .font(.system(size: 48, weight: .light))
+                .foregroundColor(.secondary)
+            
+            VStack(spacing: 8) {
+                Text("No recent activity")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundColor(.primary)
+                
+                Text("Start listening to music to see your recent activity here")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding()
+    }
+    
+    private var recentlyPlayedList: some View {
+        ScrollView {
+            LazyVStack(spacing: 12) {
+                ForEach(Array(viewModel.listeningHistory.prefix(50).enumerated()), id: \.element.id) { index, entry in
+                    if let song = entry.song {
+                        recentlyPlayedRow(song: song, timestamp: entry.timestamp, index: index)
+                            .padding(.horizontal, 20)
+                    }
+                }
+            }
+            .padding(.vertical, 20)
+        }
+        .refreshable {
+            await viewModel.fetchListeningHistory()
+        }
+    }
+    
+    private func recentlyPlayedRow(song: Song, timestamp: Date, index: Int) -> some View {
+        HStack(spacing: 16) {
+            // Song artwork
+            MusicArtworkView(song: song)
+                .frame(width: 56, height: 56)
+                .cornerRadius(12)
+                .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+                .onTapGesture {
+                    selectedSongForDetail = song
+                }
+            
+            // Song info
+            VStack(alignment: .leading, spacing: 4) {
+                Text(song.title)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.primary)
+                    .lineLimit(1)
+                
+                Text(song.artist)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                
+                HStack(spacing: 8) {
+                    Text(formatTimestamp(timestamp))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.secondary)
+                    
+                    Spacer()
+                }
+            }
+            
+            Spacer()
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 16)
+                .fill(Color(.systemBackground))
+                .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
+        )
+    }
+    
+    private func formatTimestamp(_ date: Date) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .abbreviated
+        return formatter.localizedString(for: date, relativeTo: Date())
+    }
+    
+    private func sourceDisplayName(_ source: String) -> String {
+        switch source.lowercased() {
+        case "apple_music": return "Apple Music"
+        case "spotify": return "Spotify"
+        default: return source.capitalized
+        }
+    }
+}
+
+struct EmptyFollowersFollowingView: View {
+    let type: FollowersFollowingView.FollowType
+    let isSearching: Bool
+    
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: isSearching ? "magnifyingglass" : (type == .followers ? "person.2" : "person.2.fill"))
+                .font(.system(size: 24, weight: .light))
+                .foregroundColor(.secondary)
+            
+            Text(isSearching ? "No results found" : "No \(type.title.lowercased()) yet")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 24)
+    }
 } 

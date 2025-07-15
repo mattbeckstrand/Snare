@@ -16,6 +16,8 @@ struct ProfileSheetManager: View {
         switch sheet {
         case .musicHistory:
             ModernListeningHistoryView(viewModel: viewModel)
+        case .recentlyPlayed:
+            RecentlyPlayedView(viewModel: viewModel)
         case .editProfile:
             SettingsView()
                 .environmentObject(viewModel)

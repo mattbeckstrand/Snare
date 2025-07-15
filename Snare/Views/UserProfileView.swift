@@ -52,14 +52,13 @@ struct UserProfileView: View {
     }
     
     var body: some View {
-        NavigationView {
-            ZStack {
-                Color.white.ignoresSafeArea()
-                
-                if viewModel.isLoading {
-                    ProgressView("Loading...")
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if let user = viewModel.user {
+        ZStack {
+            Color.white.ignoresSafeArea()
+            
+            if viewModel.isLoading {
+                ProgressView("Loading...")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let user = viewModel.user {
                     // Check if the profile is private and we should block content
                     let isPrivate = user.privacy_settings?.is_private_account ?? false
                     let canViewProfile = !isPrivate || viewModel.relationshipStatus == .following || viewModel.relationshipStatus == .isSelf
@@ -188,8 +187,6 @@ struct UserProfileView: View {
                     .foregroundColor(.blue)
                 }
             )
-        }
-        .navigationViewStyle(StackNavigationViewStyle())
         .sheet(item: $activeSheet) { sheet in
             UserProfileSheetManager(
                 sheet: sheet,
