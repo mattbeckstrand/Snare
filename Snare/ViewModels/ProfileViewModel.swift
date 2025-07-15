@@ -12,6 +12,7 @@ class ProfileViewModel: ObservableObject {
     @Published var favoriteSongs: [Song] = []
     @Published var favoriteAlbums: [Album] = []
     @Published var favoriteArtists: [String] = []
+    @Published var userFavorites: [UserFavorite] = []
     @Published var listeningHistory: [ListeningHistory] = []
     @Published var listeningHistoryDisplay: [ListeningHistoryDisplayItem] = []
     @Published var showingActivitySheet = false
@@ -246,6 +247,32 @@ class ProfileViewModel: ObservableObject {
                 self.favoriteAlbums = albums
                 self.favoriteArtists = artists
                 self.hasLoadedFavorites = true
+            }
+        } catch {
+            await MainActor.run {
+                self.error = error
+            }
+        }
+    }
+    
+    func fetchUserFavorites() async {
+        guard let session = AuthService.shared.session else {
+            self.error = NSError(domain: "ProfileViewModel", code: 401, userInfo: [NSLocalizedDescriptionKey: "No active session"])
+            return
+        }
+        
+        let userId = session.user.id
+        
+        do {
+            // Fetch user reviews (items with reviews or ratings) using UnifiedReviewService
+            let userReviews = try await UnifiedReviewService.shared.fetchUserReviewsExcludingDiscoveries(
+                userId: userId.uuidString,
+                limit: 100
+            )
+            
+            await MainActor.run {
+                // Sort by creation date (newest first)
+                self.userFavorites = userReviews.sorted { $0.createdAt > $1.createdAt }
             }
         } catch {
             await MainActor.run {
@@ -822,6 +849,7 @@ class ProfileViewModel: ObservableObject {
         hasLoadedFavorites = false
         hasLoadedFollowerInfo = false
         await fetchData()
+        await fetchUserFavorites()
         await fetchFollowerInfo()
     }
     

@@ -85,7 +85,7 @@ extension ProfileAvatar {
     }
     
     static func large(avatarUrl: String?) -> ProfileAvatar {
-        ProfileAvatar(avatarUrl: avatarUrl, size: 90, borderWidth: 2, borderColor: .black)
+        ProfileAvatar(avatarUrl: avatarUrl, size: 110, borderWidth: 2, borderColor: .black)
     }
     
     static func extraLarge(avatarUrl: String?) -> ProfileAvatar {

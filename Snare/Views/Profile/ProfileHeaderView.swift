@@ -13,7 +13,7 @@ struct ProfileHeaderView: View {
             // Top row: Profile image, name, username (with alignment)
             HStack(alignment: .top, spacing: 16) {
                 profileImage
-                    .frame(width: 72, height: 72)
+                    .frame(width: 90, height: 90)
                     .clipShape(Circle())
                 ZStack(alignment: .leading) {
                     // Username aligned to bottom of profile pic
@@ -28,22 +28,22 @@ struct ProfileHeaderView: View {
                             Spacer().frame(height: 22)
                         }
                     }
-                    .frame(height: 72, alignment: .bottom)
+                    .frame(height: 90, alignment: .bottom)
                     // Display name centered with profile pic
                     VStack(alignment: .leading, spacing: 0) {
                         Spacer()
                         Text(viewModel.user?.displayName ?? (viewModel.isLoading ? "Loading..." : "No name"))
-                            .font(.system(size: 22, weight: .bold, design: .rounded))
+                            .font(.system(size: 28, weight: .bold, design: .rounded))
                             .foregroundColor(Color(hex: "#134074"))
                             .redacted(reason: viewModel.isLoading ? .placeholder : [])
                         Spacer()
                     }
-                    .frame(height: 72, alignment: .center)
+                    .frame(height: 90, alignment: .center)
                 }
                 Spacer()
             }
             .padding(.horizontal, 20)
-            .padding(.top, 16)
+            .padding(.top, 8)
 
             // Bio and website(s)
             if let bio = viewModel.user?.bio, !bio.isEmpty {

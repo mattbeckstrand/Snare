@@ -131,6 +131,57 @@ class UnifiedReviewService: ObservableObject {
         }
     }
     
+    // MARK: - Helper Functions
+    
+    /// Ensures a song exists in the songs table and returns its canonical ID
+    private func ensureSongExists(_ song: Song) async throws -> UUID {
+        // First try to get the canonical song ID (this will find existing songs)
+        let canonicalSongId = try await MusicService.shared.getCanonicalSongId(for: song)
+        
+        // Check if the song actually exists in the songs table
+        let existingSongs: [Song] = try await client.database
+            .from("songs")
+            .select()
+            .eq("id", value: canonicalSongId.uuidString)
+            .limit(1)
+            .execute()
+            .value
+        
+        if let existingSong = existingSongs.first {
+            print("🎵 [UnifiedReviewService] Song already exists in songs table: \(existingSong.title)")
+            return existingSong.id
+        }
+        
+        // Song doesn't exist, so we need to create it
+        print("🆕 [UnifiedReviewService] Creating new song in songs table: \(song.title)")
+        
+        let songInsert = Song(
+            id: canonicalSongId,
+            title: song.title,
+            artist: song.artist,
+            album: song.album,
+            albumArtUrl: song.albumArtUrl,
+            duration: song.duration,
+            genre: song.genre,
+            releaseDate: song.releaseDate,
+            createdAt: Date(),
+            spotifyId: song.spotifyId,
+            appleMusicId: song.appleMusicId,
+            previewUrl: song.previewUrl,
+            externalUrls: song.externalUrls,
+            playedAt: song.playedAt,
+            isrc: song.isrc
+        )
+        
+        try await client.database
+            .from("songs")
+            .upsert(songInsert, onConflict: "id")
+            .execute()
+        
+        print("✅ [UnifiedReviewService] Successfully created song in songs table")
+        return canonicalSongId
+    }
+    
     // MARK: - Fetch Community Reviews
     
     func fetchReviewsForSong(_ song: Song, limit: Int = 20) async throws -> [UserFavorite] {
@@ -246,8 +297,8 @@ class UnifiedReviewService: ObservableObject {
         let userId = try await client.auth.session.user.id
         print("👤 [UnifiedReviewService] User ID: \(userId)")
         
-        // Get the canonical song ID to ensure consistency with other parts of the system
-        let canonicalSongId = try await MusicService.shared.getCanonicalSongId(for: song)
+        // Ensure the song exists in the songs table first
+        let canonicalSongId = try await ensureSongExists(song)
         print("🎵 [UnifiedReviewService] Canonical song ID: \(canonicalSongId)")
         
         let metadata: [String: Any] = [
