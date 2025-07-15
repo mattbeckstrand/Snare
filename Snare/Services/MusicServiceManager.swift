@@ -230,6 +230,91 @@ class MusicServiceManager: ObservableObject {
         }
     }
     
+    // MARK: - Playlists
+    
+    /// Get user's playlists from all connected platforms
+    /// - Returns: Array of playlists from all connected platforms
+    func getUserPlaylists() async throws -> [Playlist] {
+        loadingStateManager.startLoading("playlists", message: "Loading playlists...")
+        defer { loadingStateManager.stopLoading("playlists") }
+        
+        let results = await withTaskGroup(of: [Playlist].self) { group in
+            var allPlaylists: [Playlist] = []
+            
+            if isPlatformConnected(.spotify) {
+                group.addTask {
+                    do {
+                        return try await self.spotifyService.getUserPlaylists()
+                    } catch {
+                        return []
+                    }
+                }
+            }
+            
+            if isPlatformConnected(.appleMusic) {
+                group.addTask {
+                    do {
+                        return try await self.appleMusicService.getUserPlaylists()
+                    } catch {
+                        return []
+                    }
+                }
+            }
+            
+            for await playlists in group {
+                allPlaylists.append(contentsOf: playlists)
+            }
+            
+            return allPlaylists
+        }
+        
+        return results
+    }
+    
+    /// Get playlists from a specific platform
+    /// - Parameter platform: The platform to get playlists from
+    /// - Returns: Array of playlists from the specified platform
+    func getUserPlaylists(from platform: MusicPlatform) async throws -> [Playlist] {
+        guard self.isPlatformConnected(platform) else {
+            throw NSError(domain: "MusicServiceManager", code: 1, userInfo: [NSLocalizedDescriptionKey: "\(platform.rawValue) is not connected"])
+        }
+        
+        switch platform {
+        case .spotify:
+            return try await spotifyService.getUserPlaylists()
+        case .appleMusic:
+            return try await appleMusicService.getUserPlaylists()
+        }
+    }
+    
+    /// Get tracks from a specific playlist
+    /// - Parameter playlist: The playlist to get tracks from
+    /// - Returns: Array of songs in the playlist
+    func getPlaylistTracks(_ playlist: Playlist) async throws -> [Song] {
+        do {
+            switch playlist.platform {
+            case "spotify":
+                return try await spotifyService.getPlaylistTracks(playlistId: playlist.platformId)
+            case "apple_music":
+                return try await appleMusicService.getPlaylistTracks(playlistId: playlist.platformId)
+            default:
+                throw NSError(domain: "MusicServiceManager", code: 3, userInfo: [NSLocalizedDescriptionKey: "Unsupported platform: \(playlist.platform)"])
+            }
+        } catch {
+            // Provide more specific error messages
+            let errorMessage: String
+            switch playlist.platform {
+            case "apple_music":
+                errorMessage = "Unable to load Apple Music playlist. It may be private or no longer available."
+            case "spotify":
+                errorMessage = "Unable to load Spotify playlist. It may be private or no longer available."
+            default:
+                errorMessage = "Unable to load playlist from \(playlist.platform)."
+            }
+            throw NSError(domain: "MusicServiceManager", code: 4, userInfo: [NSLocalizedDescriptionKey: errorMessage])
+        }
+    }
+    
     // Helper to check connection status on the MainActor
     private func isPlatformConnected(_ platform: MusicPlatform) -> Bool {
         switch platform {

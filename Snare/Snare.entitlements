@@ -8,5 +8,28 @@
 	<true/>
 	<key>com.apple.developer.applemusickit</key>
 	<true/>
+	<key>com.apple.security.exception.mach-lookup.global-name</key>
+	<array>
+		<string>com.apple.itunescloud.music-subscription-status-service</string>
+		<string>com.apple.accounts.AccountManager</string>
+		<string>com.apple.itunescloud.daemon</string>
+	</array>
+	<key>com.apple.security.exception.files.absolute-path.read-only</key>
+	<array>
+		<string>/System/Library/PrivateFrameworks/MediaPlayer.framework/</string>
+		<string>/System/Library/PrivateFrameworks/MusicKit.framework/</string>
+		<string>/System/Library/PrivateFrameworks/iTunesCloud.framework/</string>
+	</array>
+	<key>com.apple.security.exception.files.absolute-path.read-write</key>
+	<array>
+		<string>/System/Library/PrivateFrameworks/MediaPlayer.framework/</string>
+		<string>/System/Library/PrivateFrameworks/MusicKit.framework/</string>
+		<string>/System/Library/PrivateFrameworks/iTunesCloud.framework/</string>
+	</array>
+	<key>com.apple.security.temporary-exception.mach-lookup.global-name</key>
+	<array>
+		<string>com.apple.itunescloud.daemon</string>
+		<string>com.apple.accounts.AccountManager</string>
+	</array>
 </dict>
 </plist>

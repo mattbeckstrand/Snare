@@ -1,0 +1,695 @@
+import SwiftUI
+
+struct PlaylistsView: View {
+    @ObservedObject var viewModel: ProfileViewModel
+    @State private var selectedPlaylist: Playlist?
+    @State private var showPlaylistDetail = false
+    @State private var playlistSongs: [Song] = []
+    @State private var isLoadingPlaylistSongs = false
+    @State private var selectedPlaylistIds: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "selectedPlaylistIds") ?? [])
+    @State private var showDeleteConfirmation = false
+    
+    var body: some View {
+        // Make filteredPlaylists available everywhere in the body
+        let filteredPlaylists = viewModel.playlists.filter { selectedPlaylistIds.contains($0.id) }
+        
+        VStack(spacing: 0) {
+            if viewModel.isLoadingPlaylists {
+                VStack(spacing: 16) {
+                    ProgressView()
+                        .scaleEffect(1.2)
+                    Text("Loading playlists...")
+                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .foregroundColor(.gray)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.vertical, 40)
+            } else if let error = viewModel.playlistError {
+                VStack(spacing: 16) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.system(size: 32))
+                        .foregroundColor(.orange)
+                    Text("Error loading playlists")
+                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .foregroundColor(.gray)
+                    Text(error)
+                        .font(.system(size: 14, design: .rounded))
+                        .foregroundColor(.gray.opacity(0.7))
+                        .multilineTextAlignment(.center)
+                    
+                    Button("Try Again") {
+                        Task {
+                            await viewModel.refreshPlaylists()
+                        }
+                    }
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(.blue)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 8)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(Color.blue.opacity(0.1))
+                    )
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.vertical, 40)
+            } else if viewModel.playlists.isEmpty {
+                VStack(spacing: 16) {
+                    Image(systemName: "music.note.list")
+                        .font(.system(size: 32))
+                        .foregroundColor(.gray.opacity(0.5))
+                    Text("No playlists found")
+                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .foregroundColor(.gray)
+                    Text("Connect your music platforms to see your playlists. Apple Music includes both personal and curated playlists.")
+                        .font(.system(size: 14, design: .rounded))
+                        .foregroundColor(.gray.opacity(0.7))
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.vertical, 40)
+            } else if filteredPlaylists.isEmpty {
+                VStack(spacing: 16) {
+                    Image(systemName: "music.note.list")
+                        .font(.system(size: 32))
+                        .foregroundColor(.gray.opacity(0.5))
+                    Text("No playlists selected")
+                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .foregroundColor(.gray)
+                    Text("Tap 'Add Playlists' to choose which playlists to show on your profile.")
+                        .font(.system(size: 14, design: .rounded))
+                        .foregroundColor(.gray.opacity(0.7))
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.vertical, 40)
+            } else {
+                // Display selected playlists in a 2-column grid
+                VStack(alignment: .leading, spacing: 16) {
+                    // Section Header
+                    HStack {
+                        Text("My Playlists")
+                            .font(.system(size: 20, weight: .bold, design: .rounded))
+                            .foregroundColor(.black)
+                        
+                        Spacer()
+                    }
+                    .padding(.horizontal, 20)
+                    
+                    // Playlists Grid - 2 columns
+                    LazyVGrid(columns: [
+                        GridItem(.flexible(), spacing: 12),
+                        GridItem(.flexible(), spacing: 12)
+                    ], spacing: 16) {
+                        ForEach(filteredPlaylists, id: \.id) { playlist in
+                            PlaylistGridCard(
+                                playlist: playlist,
+                                onTap: {
+                                    selectedPlaylist = playlist
+                                    showPlaylistDetail = true
+                                },
+                                onDelete: {
+                                    // Remove from selected playlists
+                                    selectedPlaylistIds.remove(playlist.id)
+                                    UserDefaults.standard.set(Array(selectedPlaylistIds), forKey: "selectedPlaylistIds")
+                                }
+                            )
+                            .onLongPressGesture {
+                                // Show delete confirmation
+                                selectedPlaylist = playlist
+                                showDeleteConfirmation = true
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                }
+            }
+        }
+        .sheet(isPresented: $showPlaylistDetail) {
+            if let playlist = selectedPlaylist {
+                PlaylistDetailModalView(
+                    playlist: playlist,
+                    songs: playlistSongs,
+                    isLoading: isLoadingPlaylistSongs
+                )
+            }
+        }
+        .onChange(of: selectedPlaylist) { _, playlist in
+            if let playlist = playlist {
+                loadPlaylistSongs(playlist: playlist)
+            }
+        }
+        .onChange(of: selectedPlaylistIds) { _, _ in
+            // Refresh the view when playlist selection changes
+        }
+        .confirmationDialog("Remove Playlist", isPresented: $showDeleteConfirmation, titleVisibility: .visible) {
+            Button("Remove from Profile", role: .destructive) {
+                if let playlist = selectedPlaylist {
+                    selectedPlaylistIds.remove(playlist.id)
+                    UserDefaults.standard.set(Array(selectedPlaylistIds), forKey: "selectedPlaylistIds")
+                }
+            }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            if let playlist = selectedPlaylist {
+                Text("This will remove \"\(playlist.name)\" from your profile. The playlist itself will not be deleted.")
+            }
+        }
+    }
+    
+    private func loadPlaylistSongs(playlist: Playlist) {
+        isLoadingPlaylistSongs = true
+        playlistSongs = []
+        
+        Task {
+            do {
+                let musicServiceManager = MusicServiceManager.shared
+                let songs = try await musicServiceManager.getPlaylistTracks(playlist)
+                
+                await MainActor.run {
+                    self.playlistSongs = songs
+                    self.isLoadingPlaylistSongs = false
+                }
+            } catch {
+                await MainActor.run {
+                    self.isLoadingPlaylistSongs = false
+                    // Show error message to user
+                    print("❌ Failed to load playlist songs for \(playlist.name): \(error.localizedDescription)")
+                    print("   Platform: \(playlist.platform), ID: \(playlist.platformId)")
+                }
+            }
+        }
+    }
+}
+
+struct PlaylistGridCard: View {
+    let playlist: Playlist
+    let onTap: () -> Void
+    let onDelete: () -> Void
+    
+    var body: some View {
+        Button(action: onTap) {
+            VStack(spacing: 8) {
+                // Playlist artwork - smaller size
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(Color.gray.opacity(0.1))
+                        .frame(width: 80, height: 80)
+                    
+                    if let artworkUrl = playlist.artworkUrl, let url = URL(string: artworkUrl) {
+                        AsyncImage(url: url) { phase in
+                            if let image = phase.image {
+                                image
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fill)
+                            } else {
+                                Image(systemName: "music.note.list")
+                                    .font(.system(size: 24))
+                                    .foregroundColor(.gray)
+                            }
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    } else {
+                        Image(systemName: "music.note.list")
+                            .font(.system(size: 24))
+                            .foregroundColor(.gray)
+                    }
+                }
+
+                // Playlist details
+                VStack(spacing: 2) {
+                    Text(playlist.name)
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .foregroundColor(.primary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+
+                    HStack(spacing: 4) {
+                        if let owner = playlist.owner {
+                            Text("by \(owner)")
+                                .font(.system(size: 12, design: .rounded))
+                                .foregroundColor(.secondary)
+                                .lineLimit(1)
+                        }
+                        
+                        if playlist.owner == "You" {
+                            Image(systemName: "person.circle.fill")
+                                .font(.system(size: 8))
+                                .foregroundColor(.blue)
+                        } else if !playlist.isPublic {
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 8))
+                                .foregroundColor(.orange)
+                        }
+                    }
+                    
+                    Text("\(playlist.trackCount) tracks")
+                        .font(.system(size: 12, design: .rounded))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.vertical, 8)
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+}
+
+struct PlaylistDetailModalView: View {
+    let playlist: Playlist
+    let songs: [Song]
+    let isLoading: Bool
+    @Environment(\.dismiss) private var dismiss
+    @State private var scrollOffset: CGFloat = 0
+    
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 0) {
+                // Scrollable content with header that hides on scroll
+                ScrollView {
+                    VStack(spacing: 0) {
+                        // Playlist header with centered artwork that scrolls out of view
+                        VStack(spacing: 16) {
+                            // Centered playlist artwork - smaller size
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 8)
+                                    .fill(Color.gray.opacity(0.1))
+                                    .frame(width: 80, height: 80)
+                                
+                                if let artworkUrl = playlist.artworkUrl, let url = URL(string: artworkUrl) {
+                                    AsyncImage(url: url) { phase in
+                                        if let image = phase.image {
+                                            image
+                                                .resizable()
+                                                .aspectRatio(contentMode: .fill)
+                                        } else {
+                                            Image(systemName: "music.note.list")
+                                                .font(.system(size: 24))
+                                                .foregroundColor(.gray)
+                                        }
+                                    }
+                                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                                } else {
+                                    Image(systemName: "music.note.list")
+                                        .font(.system(size: 24))
+                                        .foregroundColor(.gray)
+                                }
+                            }
+                            
+                            // Playlist info
+                            VStack(spacing: 4) {
+                                Text(playlist.name)
+                                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                                    .foregroundColor(.black)
+                                    .multilineTextAlignment(.center)
+                                
+                                HStack(spacing: 4) {
+                                    if let owner = playlist.owner {
+                                        Text("by \(owner)")
+                                            .font(.system(size: 14, design: .rounded))
+                                            .foregroundColor(.secondary)
+                                    }
+                                    
+                                    if playlist.owner == "You" {
+                                        Image(systemName: "person.circle.fill")
+                                            .font(.system(size: 10))
+                                            .foregroundColor(.blue)
+                                    } else if !playlist.isPublic {
+                                        Image(systemName: "lock.fill")
+                                            .font(.system(size: 10))
+                                            .foregroundColor(.orange)
+                                    }
+                                    
+                                    Text("• \(songs.count) tracks")
+                                        .font(.system(size: 14, design: .rounded))
+                                        .foregroundColor(.secondary)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.top, 20)
+                        .padding(.bottom, 24)
+                        .background(
+                            GeometryReader { geometry in
+                                Color.clear
+                                    .preference(key: ScrollOffsetPreferenceKey.self, value: geometry.frame(in: .named("scroll")).minY)
+                            }
+                        )
+                        
+                        // Songs list
+                        if isLoading {
+                            VStack(spacing: 16) {
+                                ProgressView()
+                                    .scaleEffect(1.2)
+                                Text("Loading songs...")
+                                    .font(.system(size: 16, weight: .medium, design: .rounded))
+                                    .foregroundColor(.gray)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 40)
+                        } else if songs.isEmpty {
+                            VStack(spacing: 16) {
+                                Image(systemName: "exclamationmark.triangle")
+                                    .font(.system(size: 32))
+                                    .foregroundColor(.orange)
+                                Text("Unable to load songs")
+                                    .font(.system(size: 16, weight: .medium, design: .rounded))
+                                    .foregroundColor(.gray)
+                                Text("This playlist may be private, no longer available, or there was an error loading the tracks.")
+                                    .font(.system(size: 14, design: .rounded))
+                                    .foregroundColor(.gray.opacity(0.7))
+                                    .multilineTextAlignment(.center)
+                                    .padding(.horizontal, 20)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 40)
+                        } else {
+                            VStack(spacing: 8) {
+                                ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
+                                    PlaylistSongRow(song: song, rank: index + 1)
+                                }
+                            }
+                            .padding(.horizontal, 20)
+                            .padding(.bottom, 20)
+                        }
+                    }
+                }
+                .coordinateSpace(name: "scroll")
+                .onPreferenceChange(ScrollOffsetPreferenceKey.self) { value in
+                    scrollOffset = value
+                }
+            }
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                    .foregroundColor(.blue)
+                }
+            }
+        }
+    }
+}
+
+
+
+
+
+// Playlist song row styled like ListensWrappedView but without rank numbers and listen counts
+struct PlaylistSongRow: View {
+    let song: Song
+    let rank: Int
+    @State private var showActionDialog = false
+    @State private var showSongDetail = false
+    @State private var showReviewModal = false
+    @State private var showDiscoverySheet = false
+    
+    var body: some View {
+        // Same design as TopMusicRow from ListensWrappedView but without purple numbers and listen counts
+        HStack(spacing: 8) {
+            // Album artwork - clickable to go to song detail
+            Button(action: {
+                showSongDetail = true
+            }) {
+                MusicArtworkView(song: song)
+                    .frame(width: 44, height: 44)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+            }
+            .buttonStyle(PlainButtonStyle())
+
+            // Song details - clickable for action options
+            Button(action: {
+                showActionDialog = true
+            }) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(song.title)
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundColor(.primary)
+                        .lineLimit(1)
+
+                    Text(song.artist)
+                        .font(.system(size: 13, design: .rounded))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .buttonStyle(PlainButtonStyle())
+
+            Spacer()
+        }
+        .padding(.vertical, 4)
+        .confirmationDialog("What would you like to do?", isPresented: $showActionDialog, titleVisibility: .visible) {
+            Button("Review Song") {
+                showReviewModal = true
+            }
+            Button("Add to Discovery") {
+                showDiscoverySheet = true
+            }
+            Button("Cancel", role: .cancel) { }
+        }
+        .fullScreenCover(isPresented: $showSongDetail) {
+            NewSongDetailView(song: song)
+        }
+        .sheet(isPresented: $showReviewModal) {
+            UnifiedReviewView.create(
+                for: song,
+                isPresented: $showReviewModal,
+                onSuccess: {
+                    // Review was added successfully
+                }
+            )
+        }
+        .sheet(isPresented: $showDiscoverySheet) {
+            ShareDiscoverySheet(song: song) {
+                showDiscoverySheet = false
+            }
+        }
+    }
+} 
+
+// Playlist selection sheet
+struct PlaylistSelectorSheet: View {
+    let allPlaylists: [Playlist]
+    @State var selectedIds: Set<String>
+    let onDone: (Set<String>) -> Void
+    let onCancel: () -> Void
+    @State private var selectedPlaylistForDetail: Playlist?
+    @State private var showPlaylistDetail = false
+    @State private var playlistSongs: [Song] = []
+    @State private var isLoadingPlaylistSongs = false
+    
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 0) {
+                // Section Header - exact same as ListensWrappedView
+                HStack {
+                    Text("Select Playlists")
+                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .foregroundColor(.black)
+                    
+                    Spacer()
+                    
+                    Button(action: { onDone(selectedIds) }) {
+                        Text("Done")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(.blue)
+                    }
+                    .disabled(selectedIds.isEmpty)
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                
+                // Playlists List - exact same design as ListensWrappedView
+                if allPlaylists.isEmpty {
+                    EmptyStateView(title: "Playlists")
+                        .padding(.horizontal, 20)
+                        .padding(.top, 40)
+                } else {
+                    ScrollView {
+                        VStack(spacing: 8) {
+                            // Add info message about Apple Music playlists
+                            if allPlaylists.contains(where: { $0.platform == "apple_music" }) {
+                                VStack(spacing: 4) {
+                                    HStack {
+                                        Image(systemName: "info.circle")
+                                            .font(.system(size: 12))
+                                            .foregroundColor(.blue)
+                                        Text("Includes your personal playlists and curated Apple Music playlists")
+                                            .font(.system(size: 12, design: .rounded))
+                                            .foregroundColor(.blue)
+                                        Spacer()
+                                    }
+                                }
+                                .padding(.horizontal, 20)
+                                .padding(.bottom, 8)
+                            }
+                            
+                            ForEach(allPlaylists, id: \.id) { playlist in
+                                PlaylistSelectorRow(
+                                    playlist: playlist,
+                                    isSelected: selectedIds.contains(playlist.id),
+                                    onToggle: {
+                                        if selectedIds.contains(playlist.id) {
+                                            selectedIds.remove(playlist.id)
+                                        } else {
+                                            selectedIds.insert(playlist.id)
+                                        }
+                                    },
+                                    onViewSongs: {
+                                        selectedPlaylistForDetail = playlist
+                                        loadPlaylistSongs(playlist: playlist)
+                                        showPlaylistDetail = true
+                                    }
+                                )
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.top, 16)
+                    }
+                }
+                
+                Spacer()
+            }
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(content: {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("Cancel") { onCancel() }
+                        .foregroundColor(.blue)
+                }
+            })
+        }
+        .sheet(isPresented: $showPlaylistDetail) {
+            if let playlist = selectedPlaylistForDetail {
+                PlaylistDetailModalView(
+                    playlist: playlist,
+                    songs: playlistSongs,
+                    isLoading: isLoadingPlaylistSongs
+                )
+            }
+        }
+    }
+    
+    private func loadPlaylistSongs(playlist: Playlist) {
+        isLoadingPlaylistSongs = true
+        playlistSongs = []
+        
+        Task {
+            do {
+                let musicServiceManager = MusicServiceManager.shared
+                let songs = try await musicServiceManager.getPlaylistTracks(playlist)
+                
+                await MainActor.run {
+                    self.playlistSongs = songs
+                    self.isLoadingPlaylistSongs = false
+                }
+            } catch {
+                await MainActor.run {
+                    self.isLoadingPlaylistSongs = false
+                    // Show error message to user
+                    print("❌ Failed to load playlist songs in selector for \(playlist.name): \(error.localizedDescription)")
+                    print("   Platform: \(playlist.platform), ID: \(playlist.platformId)")
+                }
+            }
+        }
+    }
+}
+
+struct PlaylistSelectorRow: View {
+    let playlist: Playlist
+    let isSelected: Bool
+    let onToggle: () -> Void
+    let onViewSongs: () -> Void
+    
+    var body: some View {
+        // Exact same design as TopMusicRow from ListensWrappedView
+        HStack(spacing: 8) {
+            // Selection indicator (instead of rank)
+            Button(action: onToggle) {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 20))
+                    .foregroundColor(isSelected ? .blue : .gray)
+            }
+            .buttonStyle(PlainButtonStyle())
+            .frame(width: 22, alignment: .leading)
+
+            // Playlist artwork
+            ZStack {
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Color.gray.opacity(0.1))
+                    .frame(width: 44, height: 44)
+                
+                if let artworkUrl = playlist.artworkUrl, let url = URL(string: artworkUrl) {
+                    AsyncImage(url: url) { phase in
+                        if let image = phase.image {
+                            image
+                                .resizable()
+                                .aspectRatio(contentMode: .fill)
+                        } else {
+                            Image(systemName: "music.note.list")
+                                .font(.system(size: 16))
+                                .foregroundColor(.gray)
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                } else {
+                    Image(systemName: "music.note.list")
+                        .font(.system(size: 16))
+                        .foregroundColor(.gray)
+                }
+            }
+
+            // Playlist details
+            VStack(alignment: .leading, spacing: 1) {
+                Text(playlist.name)
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundColor(.primary)
+                    .lineLimit(1)
+
+                HStack(spacing: 4) {
+                    if let owner = playlist.owner {
+                        Text("by \(owner)")
+                            .font(.system(size: 13, design: .rounded))
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                    }
+                    
+                    if playlist.owner == "You" {
+                        Image(systemName: "person.circle.fill")
+                            .font(.system(size: 10))
+                            .foregroundColor(.blue)
+                    } else if !playlist.isPublic {
+                        Image(systemName: "lock.fill")
+                            .font(.system(size: 10))
+                            .foregroundColor(.orange)
+                    }
+                    
+                    Spacer()
+                    
+                    Text("\(playlist.trackCount) tracks")
+                        .font(.system(size: 13, design: .rounded))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer()
+
+            // View songs button
+            Button(action: onViewSongs) {
+                HStack(spacing: 3) {
+                    Image(systemName: "music.note.list")
+                        .font(.system(size: 12))
+                        .foregroundColor(.blue)
+                    Text("\(playlist.trackCount)")
+                        .font(.system(size: 12, design: .rounded))
+                        .foregroundColor(.blue)
+                }
+            }
+            .buttonStyle(PlainButtonStyle())
+        }
+        .padding(.vertical, 4)
+    }
+} 
