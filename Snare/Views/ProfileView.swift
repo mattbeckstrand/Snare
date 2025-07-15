@@ -110,6 +110,63 @@ struct ProfileView: View {
         }
     }
     
+    // Helper: get connected platforms
+    private func getConnectedPlatforms() -> [String] {
+        var platforms: [String] = []
+        
+        // Check platform connections from the view model
+        for connection in viewModel.platformConnections {
+            if connection.isActive {
+                if let platform = connection.platform {
+                    platforms.append(platform.name)
+                } else {
+                    // Fallback based on platform ID if platform object is not loaded
+                    if connection.platformId.uuidString == "b715612c-4085-45a6-9894-83c77448d6e5" {
+                        platforms.append("Spotify")
+                    } else if connection.platformId.uuidString == "245d86e8-4d9a-4e6b-8c6c-551b3830f4af" {
+                        platforms.append("Apple Music")
+                    }
+                }
+            }
+        }
+        
+        return platforms
+    }
+    
+    // Helper: get platform logo view
+    @ViewBuilder
+    private func platformLogo(for platform: String) -> some View {
+        switch platform.lowercased() {
+        case "apple music":
+            HStack(spacing: 4) {
+                Image(systemName: "applelogo")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(.black)
+                Text("Apple Music")
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundColor(.gray)
+            }
+        case "spotify":
+            HStack(spacing: 4) {
+                Image(systemName: "music.note")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(.green)
+                Text("Spotify")
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundColor(.gray)
+            }
+        default:
+            HStack(spacing: 4) {
+                Image(systemName: "music.note")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(.gray)
+                Text(platform)
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundColor(.gray)
+            }
+        }
+    }
+    
     enum FavoritesTab: String, CaseIterable {
         case songs, albums, artists
         var icon: String {
@@ -204,7 +261,17 @@ struct ProfileView: View {
                                 .padding(.bottom, 6)
                             } else if selectedProfileTab == .listens {
                                 HStack {
+                                    // Connected platforms logos
+                                    if !getConnectedPlatforms().isEmpty {
+                                        HStack(spacing: 8) {
+                                            ForEach(getConnectedPlatforms(), id: \.self) { platform in
+                                                platformLogo(for: platform)
+                                            }
+                                        }
+                                    }
+                                    
                                     Spacer()
+                                    
                                     Button(action: { activeSheet = .recentlyPlayed }) {
                                         HStack(spacing: 6) {
                                             Text("Recently Listened")
