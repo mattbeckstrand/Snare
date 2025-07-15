@@ -32,6 +32,9 @@ class DiscoverViewModel: ObservableObject {
     @Published var mostListenedToday: [PopularSongDaily] = []
     @Published var mostReviewedToday: [PopularSongDaily] = []
     @Published var mostLikedReviewToday: MostLikedReview? = nil
+
+    // New releases albums
+    @Published var newReleases: [Album] = []
     
     private var currentUserID: UUID?
     private let appleMusicService = AppleMusicService.shared
@@ -86,6 +89,7 @@ class DiscoverViewModel: ObservableObject {
         await fetchRecentlyPlayed()
         await fetchFollowingActivity()
         await fetchPopularContent()
+        await fetchNewReleases()
         
         // Mock trending albums for demo
         trendingAlbums = []
@@ -122,6 +126,21 @@ class DiscoverViewModel: ObservableObject {
             self.popularAlbums = popularAlbumsData
         } catch {
             // On error, keep existing data rather than clearing it
+        }
+    }
+    
+    // MARK: - New Releases
+    private func fetchNewReleases() async {
+        do {
+            let albums = try await DiscoveryService.shared.fetchNewReleases(limit: 12)
+            
+            await MainActor.run {
+                self.newReleases = Array(albums.prefix(6))
+                print("✅ New releases updated: \(self.newReleases.count) albums")
+            }
+        } catch {
+            // Silent failure keeps previous data
+            print("❌ Failed to fetch new releases: \(error)")
         }
     }
     
@@ -248,9 +267,19 @@ class DiscoverViewModel: ObservableObject {
 
     
     private func fetchPopularAlbums() async throws -> [PopularAlbum] {
-        // Similar logic for albums - aggregate by album
-        // For now, return empty array as a placeholder
-        return []
+        // Fetch popular albums from DiscoveryService
+        let albums = try await DiscoveryService.shared.fetchPopularAlbums(limit: 20)
+        
+        // Convert Album to PopularAlbum
+        return albums.map { album in
+            PopularAlbum(
+                album: album,
+                listenCount: 0, // We don't have this data yet
+                uniqueListeners: 0, // We don't have this data yet
+                averageRating: 0.0, // We don't have this data yet
+                reviewCount: 0 // We don't have this data yet
+            )
+        }
     }
     
     @MainActor
@@ -355,6 +384,28 @@ class DiscoverViewModel: ObservableObject {
                 self.error = "Search failed: \(error.localizedDescription)"
             }
         }
+    }
+}
+
+// MARK: - Array Extension for Deduplication
+
+extension Array {
+    func removingDuplicates<T: Hashable>(by keyPath: KeyPath<Element, T>) -> [Element] {
+        var seen = Set<T>()
+        return filter { element in
+            let key = element[keyPath: keyPath]
+            return seen.insert(key).inserted
+        }
+    }
+    
+    func removingDuplicates(where condition: (Element, Element) -> Bool) -> [Element] {
+        var result: [Element] = []
+        for element in self {
+            if !result.contains(where: { condition(element, $0) }) {
+                result.append(element)
+            }
+        }
+        return result
     }
 }
 

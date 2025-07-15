@@ -47,7 +47,7 @@ struct DiscoverView: View {
     
     private var searchBarSection: some View {
         VStack(spacing: 16) {
-            // Search bar
+            // Search bar with settings button
             HStack(spacing: 12) {
                 HStack(spacing: 12) {
                     Image(systemName: "magnifyingglass")
@@ -83,6 +83,20 @@ struct DiscoverView: View {
                     RoundedRectangle(cornerRadius: 12)
                         .fill(Color.gray.opacity(0.1))
                 )
+                
+                // Settings button
+                NavigationLink(destination: SettingsView()
+                    .environmentObject(ProfileViewModel.shared)) {
+                    Image(systemName: "gearshape.fill")
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundColor(.primary)
+                        .frame(width: 44, height: 44)
+                        .background(
+                            Circle()
+                                .fill(Color.gray.opacity(0.1))
+                        )
+                }
+                .buttonStyle(PlainButtonStyle())
             }
             .padding(.horizontal, 20)
             .padding(.top, 10)
@@ -166,7 +180,7 @@ struct DiscoverView: View {
             
             Text("No results found")
                 .font(.system(size: 18, weight: .semibold, design: .rounded))
-                .foregroundColor(.black)
+                .foregroundColor(Color.primary)
             
             Text(message)
                 .font(.system(size: 14, weight: .medium, design: .rounded))
@@ -185,35 +199,15 @@ struct DiscoverView: View {
             if !viewModel.mostListenedToday.isEmpty {
                 topSongsSection
             }
-        }
-    }
-    
-    private var tastemakersSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("Tastemakers")
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
-                    .foregroundColor(.black)
-                
-                Spacer()
-                
-                Button(action: {
-                    // See all action
-                }) {
-                    Text("See All")
-                        .font(.system(size: 16, weight: .semibold, design: .rounded))
-                        .foregroundColor(.blue)
-                }
+
+            // Popular Albums section
+            if !viewModel.popularAlbums.isEmpty {
+                popularAlbumsSection
             }
-            .padding(.horizontal, 20)
-            
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 16) {
-                    ForEach(viewModel.tastemakers) { tastemaker in
-                        TastemakerCardView(tastemaker: tastemaker)
-                    }
-                }
-                .padding(.horizontal, 20)
+
+            // New Releases
+            if !viewModel.newReleases.isEmpty {
+                newReleasesSection
             }
         }
     }
@@ -223,10 +217,9 @@ struct DiscoverView: View {
     @State private var showAllTopSongs = false
     private var topSongsSection: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Top Songs This Week")
-                .font(.system(size: 20, weight: .bold, design: .rounded))
-                .foregroundColor(.black)
-                .padding(.horizontal, 20)
+            SectionHeaderView(title: "Top Songs This Week", onSeeAll: {
+                showAllTopSongs = true
+            })
 
             VStack(spacing: 8) {
                 ForEach(Array(viewModel.mostListenedToday.prefix(5).enumerated()), id: \.offset) { index, item in
@@ -238,20 +231,71 @@ struct DiscoverView: View {
             }
             .padding(.horizontal, 20)
 
-            // Show All button
-            Button(action: {
-                showAllTopSongs = true
-            }) {
-                Text("Show All")
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
-                    .foregroundColor(.blue)
-            }
-            .padding(.top, 4)
-            .padding(.horizontal, 20)
             .sheet(isPresented: $showAllTopSongs) {
                 TopSongsFullListView(songs: viewModel.mostListenedToday)
             }
-            .padding(.horizontal, 20)
+        }
+    }
+
+    // MARK: - New Releases Section
+
+    private var newReleasesSection: some View {
+        NewReleasesSection(albums: viewModel.newReleases) {
+            showAllNewReleases = true
+        }
+        .sheet(isPresented: $showAllNewReleases) {
+            NewReleaseGridView(releases: viewModel.newReleases.map { NewRelease(album: $0, source: .appleMusic, releaseDate: Date()) })
+        }
+    }
+
+    @State private var showAllNewReleases = false
+
+    // MARK: - Popular Albums Section
+
+    @State private var showAllPopularAlbums = false
+    private var popularAlbumsSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            SectionHeaderView(title: "Popular Albums", onSeeAll: {
+                showAllPopularAlbums = true
+            })
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHGrid(rows: [
+                    GridItem(.flexible(), spacing: 8),
+                    GridItem(.flexible(), spacing: 8)
+                ], spacing: 12) {
+                    ForEach(Array(viewModel.popularAlbums.prefix(6))) { popularAlbum in
+                        NavigationLink(destination: AlbumDetailView(album: popularAlbum.album)) {
+                            AlbumCoverCard(album: popularAlbum.album)
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+            .frame(height: 200)
+        }
+        .sheet(isPresented: $showAllPopularAlbums) {
+            PopularAlbumsGridView(albums: viewModel.popularAlbums)
+        }
+    }
+
+    // MARK: - Tastemakers Section
+
+    private var tastemakersSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            SectionHeaderView(title: "Tastemakers", onSeeAll: {
+                // See all action
+            })
+            
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 16) {
+                    ForEach(viewModel.tastemakers) { tastemaker in
+                        TastemakerCardView(tastemaker: tastemaker)
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
         }
     }
 }
