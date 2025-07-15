@@ -1,6 +1,7 @@
 import Foundation
 import MusicKit
 import SwiftUI
+import OSLog
 
 enum AppleMusicError: Error {
     case notAuthorized
@@ -12,8 +13,33 @@ enum AppleMusicError: Error {
 final class AppleMusicService {
     static let shared = AppleMusicService()
     let authService = AppleMusicAuthService.shared
+    private let logger = Logger(subsystem: "com.snare.app", category: "AppleMusicService")
     
-    private init() {}
+    private init() {
+        // Apple Music service initialized
+        logger.info("Apple Music service initialized")
+    }
+    
+    // MARK: - Authorization & Subscription
+    
+    /// Check if user has an active Apple Music subscription
+    /// - Returns: Boolean indicating subscription status
+    func hasActiveSubscription() async -> Bool {
+        do {
+            let status = await MusicAuthorization.currentStatus
+            guard status == .authorized else {
+                return false
+            }
+            
+            // Try to get subscription status
+            let subscription = try await MusicSubscription.current
+            return subscription.canPlayCatalogContent
+        } catch {
+            // If we can't check subscription status, assume false
+            logger.warning("Could not check Apple Music subscription status: \(error.localizedDescription)")
+            return false
+        }
+    }
     
     // MARK: - Search
     
@@ -191,20 +217,237 @@ final class AppleMusicService {
         }
     }
     
-    /// Get the user's library playlists
-    /// - Returns: Array of user's playlists
-    func getLibraryPlaylists() async throws -> [MusicKit.Playlist] {
+    /// Get the user's playlists converted to our app's Playlist model
+    /// This includes both personal library playlists and some curated Apple Music playlists
+    /// - Returns: Array of user's accessible playlists
+    func getUserPlaylists() async throws -> [Playlist] {
         guard await authService.isAuthorized() else {
             throw AppleMusicError.notAuthorized
         }
         
-        let request = MusicLibraryRequest<MusicKit.Playlist>()
+        var allPlaylists: [Playlist] = []
         
+        // First, try to get user's personal library playlists
         do {
-            let response = try await request.response()
-            return Array(response.items)
+            let libraryPlaylists = try await getUserLibraryPlaylists()
+            allPlaylists.append(contentsOf: libraryPlaylists)
+            logger.info("Apple Music: Found \(libraryPlaylists.count) library playlists")
         } catch {
-            throw AppleMusicError.apiError(error.localizedDescription)
+            logger.warning("Apple Music: Could not fetch library playlists: \(error.localizedDescription)")
+        }
+        
+        // Then add some curated Apple Music playlists as well
+        do {
+            let curatedPlaylists = try await getFallbackPublicPlaylists()
+            allPlaylists.append(contentsOf: curatedPlaylists)
+            logger.info("Apple Music: Found \(curatedPlaylists.count) curated playlists")
+        } catch {
+            logger.warning("Apple Music: Could not fetch curated playlists: \(error.localizedDescription)")
+        }
+        
+        logger.info("Apple Music: Total playlists available: \(allPlaylists.count)")
+        return allPlaylists
+    }
+    
+    /// Get user's personal library playlists using MusicKit library access
+    /// - Returns: Array of user's personal playlists
+    private func getUserLibraryPlaylists() async throws -> [Playlist] {
+        // Use MusicLibraryRequest to get user's personal playlists
+        let libraryRequest = MusicLibraryRequest<MusicKit.Playlist>()
+        let libraryResponse = try await libraryRequest.response()
+        
+        var playlists: [Playlist] = []
+        
+        for playlist in libraryResponse.items {
+            let convertedPlaylist = await convertAppleMusicPlaylistToApp(playlist, isLibraryPlaylist: true)
+            playlists.append(convertedPlaylist)
+        }
+        
+        return playlists
+    }
+    
+    /// Get fallback public playlists when the main request fails
+    /// - Returns: Array of fallback public playlists
+    private func getFallbackPublicPlaylists() async throws -> [Playlist] {
+        // Well-known public Apple Music playlist IDs
+        let publicPlaylistIds = [
+            "pl.d25f5d1181894928af76c85c967f8f31", // Today's Hits
+            "pl.f4d106fed2bd41149aaacabb233eb5eb", // Today's Country
+            "pl.5ee8333dbe944d9f9151e97d92d1ead9", // RapLife
+            "pl.06274a9a1d0a4ca0ab0e5d9e42a5b4b4", // Pop Rising
+            "pl.2b0e6e332fdf4b7a91164da3162127b5"  // Chill Hits
+        ]
+        
+        var playlists: [Playlist] = []
+        
+        for playlistId in publicPlaylistIds {
+            do {
+                let musicId = MusicItemID(playlistId)
+                let request = MusicCatalogResourceRequest<MusicKit.Playlist>(matching: \.id, equalTo: musicId)
+                let response = try await request.response()
+                
+                if let playlist = response.items.first {
+                    let convertedPlaylist = await convertAppleMusicPlaylistToApp(playlist, isLibraryPlaylist: false)
+                    playlists.append(convertedPlaylist)
+                }
+            } catch {
+                // Continue with other playlists if one fails
+                continue
+            }
+        }
+        
+        return playlists
+    }
+    
+    /// Convert Apple Music MusicKit.Playlist to our app's Playlist model
+    /// - Parameters:
+    ///   - playlist: The MusicKit playlist
+    ///   - isLibraryPlaylist: Whether this is a user's library playlist or catalog playlist
+    /// - Returns: Our app's Playlist model
+    private func convertAppleMusicPlaylistToApp(_ playlist: MusicKit.Playlist, isLibraryPlaylist: Bool = false) async -> Playlist {
+        let artworkUrl = await getAppleMusicPlaylistArtworkUrl(playlist)
+        
+        // Try to get track count by loading tracks if not already loaded
+        let trackCount: Int
+        do {
+            let detailedPlaylist = try await playlist.with([.tracks])
+            trackCount = detailedPlaylist.tracks?.count ?? 0
+        } catch {
+            // If we can't load tracks, default to 0
+            trackCount = 0
+        }
+        
+        // Determine owner and public status based on playlist type
+        let owner: String
+        let isPublic: Bool
+        
+        if isLibraryPlaylist {
+            owner = "You" // User's own playlist
+            isPublic = false // Library playlists are typically private
+        } else {
+            owner = playlist.curatorName ?? "Apple Music"
+            isPublic = true // Catalog playlists are public
+        }
+        
+        return Playlist(
+            id: playlist.id.rawValue,
+            name: playlist.name,
+            description: playlist.description,
+            artworkUrl: artworkUrl,
+            owner: owner,
+            platform: "apple_music",
+            platformId: playlist.id.rawValue,
+            trackCount: trackCount,
+            isPublic: isPublic,
+            createdAt: nil,
+            updatedAt: nil
+        )
+    }
+    
+    /// Get artwork URL for Apple Music playlist
+    /// - Parameter playlist: The MusicKit playlist
+    /// - Returns: Artwork URL string
+    private func getAppleMusicPlaylistArtworkUrl(_ playlist: MusicKit.Playlist) async -> String? {
+        if let artwork = playlist.artwork {
+            if let url = artwork.url(width: 300, height: 300) {
+                return url.absoluteString
+            }
+        }
+        return nil
+    }
+    
+    // MARK: - Playlist Validation
+    
+    /// Validate if a playlist ID is likely to be valid
+    /// - Parameter playlistId: The playlist ID to validate
+    /// - Returns: True if the ID appears valid
+    private func isValidPlaylistId(_ playlistId: String) -> Bool {
+        // Apple Music playlist IDs are typically alphanumeric and not empty
+        guard !playlistId.isEmpty,
+              playlistId.count >= 10, // Most Apple Music IDs are longer
+              playlistId.range(of: "^[a-zA-Z0-9._-]+$", options: .regularExpression) != nil else {
+            return false
+        }
+        return true
+    }
+    
+    /// Get tracks from a specific playlist with validation
+    /// - Parameter playlistId: The Apple Music playlist ID
+    /// - Returns: Array of songs in the playlist
+    func getPlaylistTracks(playlistId: String) async throws -> [Song] {
+        guard await authService.isAuthorized() else {
+            throw AppleMusicError.notAuthorized
+        }
+        
+        // Validate playlist ID before attempting to fetch
+        guard isValidPlaylistId(playlistId) else {
+            throw AppleMusicError.apiError("Invalid playlist ID format")
+        }
+        
+        let musicId = MusicItemID(playlistId)
+        
+        // First try library access (for user's personal playlists)
+        do {
+            let libraryRequest = MusicLibraryRequest<MusicKit.Playlist>()
+            let libraryResponse = try await libraryRequest.response()
+            
+            if let libraryPlaylist = libraryResponse.items.first(where: { $0.id == musicId }) {
+                // Found in library - load tracks
+                let detailedPlaylist = try await libraryPlaylist.with([.tracks])
+                var songs: [Song] = []
+                
+                if let tracks = detailedPlaylist.tracks {
+                    for track in tracks {
+                        let song = await convertTrackToAppSong(track)
+                        songs.append(song)
+                    }
+                }
+                
+                logger.info("Apple Music: Loaded \(songs.count) tracks from library playlist")
+                return songs
+            }
+        } catch {
+            logger.warning("Apple Music: Could not access library playlist: \(error.localizedDescription)")
+        }
+        
+        // If not found in library, try catalog access (for curated playlists)
+        do {
+            let catalogRequest = MusicCatalogResourceRequest<MusicKit.Playlist>(matching: \.id, equalTo: musicId)
+            let catalogResponse = try await catalogRequest.response()
+            
+            guard let playlist = catalogResponse.items.first else {
+                throw AppleMusicError.apiError("Playlist not found in Apple Music catalog or library.")
+            }
+            
+            // Load tracks for catalog playlist
+            let detailedPlaylist = try await playlist.with([.tracks])
+            var songs: [Song] = []
+            
+            if let tracks = detailedPlaylist.tracks {
+                for track in tracks {
+                    let song = await convertTrackToAppSong(track)
+                    songs.append(song)
+                }
+            }
+            
+            logger.info("Apple Music: Loaded \(songs.count) tracks from catalog playlist")
+            return songs
+            
+        } catch let musicError as MusicDataRequest.Error {
+            // Handle specific Apple Music API errors
+            switch musicError.status {
+            case 404:
+                throw AppleMusicError.apiError("This playlist is not available in Apple Music catalog or library.")
+            case 403:
+                throw AppleMusicError.apiError("Access to this playlist is restricted.")
+            case 401:
+                throw AppleMusicError.notAuthorized
+            default:
+                throw AppleMusicError.apiError("Failed to load playlist: \(musicError.localizedDescription)")
+            }
+        } catch {
+            // Handle any other errors
+            throw AppleMusicError.apiError("Failed to load playlist: \(error.localizedDescription)")
         }
     }
     

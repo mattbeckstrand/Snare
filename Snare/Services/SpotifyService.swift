@@ -736,4 +736,170 @@ final class SpotifyService {
         print("✅ Spotify: Got access token (expires in \(tokenResponse.expires_in) seconds)")
         return tokenResponse.access_token
     }
-} 
+    
+    // MARK: - Playlists
+    
+    /// Get the user's playlists
+    /// - Returns: Array of user's playlists
+    func getUserPlaylists() async throws -> [Playlist] {
+        guard let accessToken = await authService.getAccessToken() else {
+            throw SpotifyError.notAuthorized
+        }
+        
+        var components = URLComponents(string: "https://api.spotify.com/v1/me/playlists")!
+        components.queryItems = [
+            URLQueryItem(name: "limit", value: "50")
+        ]
+        
+        guard let url = components.url else {
+            throw SpotifyError.apiError("Invalid URL")
+        }
+        
+        var request = URLRequest(url: url)
+        request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        
+        let (data, _) = try await URLSession.shared.data(for: request)
+        let response = try JSONDecoder().decode(SpotifyPlaylistResponse.self, from: data)
+        
+        return response.items.map { playlist in
+            Playlist(
+                id: playlist.id,
+                name: playlist.name,
+                description: playlist.description,
+                artworkUrl: playlist.images.first?.url,
+                owner: playlist.owner.display_name,
+                platform: "spotify",
+                platformId: playlist.id,
+                trackCount: playlist.tracks.total,
+                isPublic: playlist.isPublic,
+                createdAt: nil,
+                updatedAt: nil
+            )
+        }
+    }
+    
+    /// Get tracks from a specific playlist
+    /// - Parameter playlistId: The Spotify playlist ID
+    /// - Returns: Array of songs in the playlist
+    func getPlaylistTracks(playlistId: String) async throws -> [Song] {
+        guard let accessToken = await authService.getAccessToken() else {
+            throw SpotifyError.notAuthorized
+        }
+        
+        var components = URLComponents(string: "https://api.spotify.com/v1/playlists/\(playlistId)/tracks")!
+        components.queryItems = [
+            URLQueryItem(name: "limit", value: "100")
+        ]
+        
+        guard let url = components.url else {
+            throw SpotifyError.apiError("Invalid URL")
+        }
+        
+        var request = URLRequest(url: url)
+        request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        
+        let (data, _) = try await URLSession.shared.data(for: request)
+        
+        struct PlaylistTracksResponse: Codable {
+            let items: [PlaylistTrackItem]
+        }
+        
+        struct PlaylistTrackItem: Codable {
+            let track: SpotifyTrackObject?
+        }
+        
+        let response = try JSONDecoder().decode(PlaylistTracksResponse.self, from: data)
+        
+        var songs: [Song] = []
+        for item in response.items {
+            if let track = item.track {
+                let song = await convertToAppSong(track)
+                songs.append(song)
+            }
+        }
+        
+        return songs
+    }
+}
+
+// MARK: - Spotify API Response Types
+
+struct SpotifyRecentlyPlayedResponse: Codable {
+    let items: [SpotifyPlayHistoryObject]
+}
+
+struct SpotifyPlayHistoryObject: Codable {
+    let track: SpotifyTrackObject
+    let playedAt: String
+    
+    enum CodingKeys: String, CodingKey {
+        case track
+        case playedAt = "played_at"
+    }
+}
+
+struct SpotifyTrackObject: Codable {
+    let id: String
+    let name: String
+    let durationMs: Int
+    let artists: [SpotifyArtistObject]
+    let album: SpotifyAlbumObject
+    let previewUrl: String?
+    let externalUrls: [String: String]?
+    let external_ids: [String: String]?
+    
+    enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case durationMs = "duration_ms"
+        case artists
+        case album
+        case previewUrl = "preview_url"
+        case externalUrls = "external_urls"
+        case external_ids
+    }
+}
+
+struct SpotifyArtistObject: Codable {
+    let id: String
+    let name: String
+}
+
+struct SpotifyAlbumObject: Codable {
+    let id: String
+    let name: String
+    let artists: [SpotifyArtistObject]?
+    let images: [SpotifyImageObject]
+    let genres: [String]?
+    let releaseDate: String?
+    
+    enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case artists
+        case images
+        case genres
+        case releaseDate = "release_date"
+    }
+}
+
+struct SpotifyImageObject: Codable {
+    let url: String
+    let width: Int?
+    let height: Int?
+}
+
+struct SpotifySearchResponse: Codable {
+    let tracks: SpotifyPagingObject<SpotifyTrackObject>
+}
+
+struct SpotifyPagingObject<T: Codable>: Codable {
+    let items: [T]
+    let total: Int
+    let limit: Int
+    let offset: Int
+}
+
+struct SpotifyRecommendationsResponse: Codable {
+    let tracks: [SpotifyTrackObject]
+}

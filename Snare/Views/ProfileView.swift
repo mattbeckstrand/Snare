@@ -59,6 +59,7 @@ struct ProfileView: View {
     @State private var showFollowingSearch = false
     @State private var followersSearchText = ""
     @State private var followingSearchText = ""
+    @State private var showPlaylistSelector = false
     
     // Ratings state for the favorite views
     @State private var songRatings: [UUID: Double] = [:]
@@ -69,6 +70,7 @@ struct ProfileView: View {
     enum ProfileTab: String, CaseIterable {
         case listens = "Listens"
         case reviews = "Reviews"
+        case playlists = "Playlists"
         case followers = "Followers"
         case following = "Following"
     }
@@ -104,6 +106,8 @@ struct ProfileView: View {
             return "\(rollingListensCount)"
         case .reviews:
             return "\(reviewsCount)"
+        case .playlists:
+            return "\(viewModel.playlists.count)"
         case .followers:
             return "\(followersCount)"
         case .following:
@@ -299,6 +303,27 @@ struct ProfileView: View {
                                 }
                                 .padding(.horizontal, 20)
                                 .padding(.bottom, 6)
+                            } else if selectedProfileTab == .playlists {
+                                HStack {
+                                    Spacer()
+                                    Button(action: { showPlaylistSelector = true }) {
+                                        HStack(spacing: 6) {
+                                            Image(systemName: "plus")
+                                                .font(.system(size: 14, weight: .semibold))
+                                            Text("Add Playlists")
+                                                .font(.system(size: 14, weight: .semibold))
+                                        }
+                                        .foregroundColor(.white)
+                                        .padding(.horizontal, 16)
+                                        .padding(.vertical, 8)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 20)
+                                                .fill(Color(hex: "#007AFF"))
+                                        )
+                                    }
+                                }
+                                .padding(.horizontal, 20)
+                                .padding(.bottom, 6)
                             } else if selectedProfileTab == .followers || selectedProfileTab == .following {
                                 HStack {
                                     Spacer()
@@ -431,6 +456,9 @@ struct ProfileView: View {
                                         viewModel: viewModel,
                                         showReviewCreation: $showReviewCreation
                                     )
+                                } else if selectedProfileTab == .playlists {
+                                    PlaylistsView(viewModel: viewModel)
+                                        .padding(.top, 8)
                                 } else if selectedProfileTab == .followers {
                                     FollowersFollowingView(
                                         viewModel: viewModel,
@@ -472,6 +500,7 @@ struct ProfileView: View {
                 await viewModel.fetchUserFavorites()
                 await viewModel.fetchFollowerInfo()
                 await viewModel.fetchListeningHistory()
+                await viewModel.fetchPlaylists()
                 await loadAllRatings()
                 // Fetch notifications for badge count
                 await notificationService.fetchNotifications()
@@ -483,7 +512,7 @@ struct ProfileView: View {
                 }
             }
         }
-        .onChange(of: selectedProfileTab) { newTab in
+        .onChange(of: selectedProfileTab) { _, newTab in
             // Reset search state when switching tabs
             if newTab != .followers {
                 showFollowersSearch = false
@@ -504,6 +533,17 @@ struct ProfileView: View {
                                 selectedAlbum: $selectedAlbum,
                                 selectedArtist: $selectedArtist)
                 .environmentObject(authViewModel)
+        }
+        .sheet(isPresented: $showPlaylistSelector) {
+            PlaylistSelectorSheet(
+                allPlaylists: viewModel.playlists,
+                selectedIds: Set(UserDefaults.standard.stringArray(forKey: "selectedPlaylistIds") ?? []),
+                onDone: { newSelection in
+                    UserDefaults.standard.set(Array(newSelection), forKey: "selectedPlaylistIds")
+                    showPlaylistSelector = false
+                },
+                onCancel: { showPlaylistSelector = false }
+            )
         }
         .fullScreenCover(isPresented: $showSongReviews, onDismiss: {
             if let song = pendingSongForDetail {

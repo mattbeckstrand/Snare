@@ -52,6 +52,11 @@ class ProfileViewModel: ObservableObject {
     @Published var followerCount: Int = 0
     @Published var followingCount: Int = 0
     
+    // Playlist functionality
+    @Published var playlists: [Playlist] = []
+    @Published var isLoadingPlaylists = false
+    @Published var playlistError: String?
+    
     @AppStorage("colorSchemePreference") var colorSchemePreference: String = "system" // "light", "dark", or "system"
     
     private let supabaseService: SupabaseService
@@ -895,6 +900,32 @@ class ProfileViewModel: ObservableObject {
                 self.error = error
             }
         }
+    }
+    
+    // MARK: - Playlist Operations
+    
+    func fetchPlaylists() async {
+        isLoadingPlaylists = true
+        playlistError = nil
+        
+        do {
+            let musicServiceManager = MusicServiceManager.shared
+            let fetchedPlaylists = try await musicServiceManager.getUserPlaylists()
+            
+            await MainActor.run {
+                self.playlists = fetchedPlaylists
+                self.isLoadingPlaylists = false
+            }
+        } catch {
+            await MainActor.run {
+                self.playlistError = error.localizedDescription
+                self.isLoadingPlaylists = false
+            }
+        }
+    }
+    
+    func refreshPlaylists() async {
+        await fetchPlaylists()
     }
 } 
 

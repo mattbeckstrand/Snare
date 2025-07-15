@@ -62,7 +62,7 @@
         <string>UIInterfaceOrientationLandscapeRight</string>
     </array>
     <key>NSAppleMusicUsageDescription</key>
-    <string>Snare needs access to your Apple Music library to display your listening history.</string>
+    <string>Snare needs access to your Apple Music library to display your listening history and playlists.</string>
     <key>CFBundleURLTypes</key>
     <array>
         <dict>
