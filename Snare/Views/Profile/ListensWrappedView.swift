@@ -5,50 +5,78 @@ struct ListensWrappedView: View {
     @State private var showSongsHistory = false
     @State private var showAlbumsHistory = false
     @State private var showArtistsHistory = false
+    @State private var currentPage = 0
     
     var body: some View {
-        VStack(spacing: 24) {
-            // Header
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Your Top Music")
-                    .font(.system(size: 24, weight: .bold, design: .rounded))
-                    .foregroundColor(.primary)
-                
-                Text("Past 30 days")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundColor(.secondary)
+        VStack(spacing: 0) {
+            // Horizontal scrolling sections
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: true) {
+                    HStack(spacing: 0) {
+                        // Top Artists Section
+                        TopMusicSection(
+                            title: "Top Artists",
+                            icon: "person.circle", 
+                            items: Array(viewModel.artistDisplayItems.prefix(5)),
+                            onSeeMore: { showArtistsHistory = true }
+                        )
+                        .id("artists")
+                        .background(
+                            GeometryReader { geometry in
+                                Color.clear
+                                    .preference(key: ScrollOffsetPreferenceKey.self, value: geometry.frame(in: .named("scroll")).minX)
+                                    .onPreferenceChange(ScrollOffsetPreferenceKey.self) { value in
+                                        let screenWidth = UIScreen.main.bounds.width
+                                        let page = Int(round(-value / screenWidth))
+                                        currentPage = max(0, min(2, page))
+                                    }
+                            }
+                        )
+                        
+                        // Top Songs Section
+                        TopMusicSection(
+                            title: "Top Songs",
+                            icon: "music.note",
+                            items: Array(viewModel.songDisplayItems.prefix(5)),
+                            onSeeMore: { showSongsHistory = true }
+                        )
+                        .id("songs")
+                        
+                        // Top Albums Section
+                        TopMusicSection(
+                            title: "Top Albums", 
+                            icon: "rectangle.stack",
+                            items: Array(viewModel.albumDisplayItems.prefix(5)),
+                            onSeeMore: { showAlbumsHistory = true }
+                        )
+                        .id("albums")
+                    }
+                }
+                .coordinateSpace(name: "scroll")
+                .scrollIndicators(.visible, axes: .horizontal)
+                .scrollTargetBehavior(.paging)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 20)
             
-            // Set time period to this month for top 5 data
-            .onAppear {
+            // Page indicators - centered
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(currentPage == 0 ? Color(hex: "#007AFF") : Color.secondary.opacity(0.3))
+                    .frame(width: 8, height: 8)
+                Circle()
+                    .fill(currentPage == 1 ? Color(hex: "#007AFF") : Color.secondary.opacity(0.3))
+                    .frame(width: 8, height: 8)
+                Circle()
+                    .fill(currentPage == 2 ? Color(hex: "#007AFF") : Color.secondary.opacity(0.3))
+                    .frame(width: 8, height: 8)
+            }
+            .padding(.top, 16)
+            .padding(.bottom, 8)
+        }
+        .onAppear {
+            Task {
+                await viewModel.fetchListeningHistory()
                 viewModel.updateSelectedFilters(timePeriod: .thisMonth)
             }
-            
-            // Top Songs Section
-            TopMusicSection(
-                title: "Top Songs",
-                icon: "music.note",
-                items: Array(viewModel.songDisplayItems.prefix(5)),
-                onSeeMore: { showSongsHistory = true }
-            )
-            
-            // Top Albums Section
-            TopMusicSection(
-                title: "Top Albums", 
-                icon: "opticaldisc",
-                items: Array(viewModel.albumDisplayItems.prefix(5)),
-                onSeeMore: { showAlbumsHistory = true }
-            )
-            
-            // Top Artists Section
-            TopMusicSection(
-                title: "Top Artists",
-                icon: "person.circle", 
-                items: Array(viewModel.artistDisplayItems.prefix(5)),
-                onSeeMore: { showArtistsHistory = true }
-            )
         }
         .sheet(isPresented: $showSongsHistory) {
             ModernListeningHistoryView(viewModel: viewModel)
@@ -78,7 +106,7 @@ struct TopMusicSection<T: Identifiable>: View {
     let onSeeMore: () -> Void
     
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 20) {
             // Section Header
             HStack {
                 HStack(spacing: 8) {
@@ -87,14 +115,14 @@ struct TopMusicSection<T: Identifiable>: View {
                         .foregroundColor(Color(hex: "#007AFF"))
                     
                     Text(title)
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.system(size: 20, weight: .bold))
                         .foregroundColor(.primary)
                 }
                 
                 Spacer()
                 
                 Button(action: onSeeMore) {
-                    Text("See More")
+                    Text("Show All")
                         .font(.system(size: 14, weight: .medium))
                         .foregroundColor(Color(hex: "#007AFF"))
                 }
@@ -104,8 +132,9 @@ struct TopMusicSection<T: Identifiable>: View {
             // Items List
             if items.isEmpty {
                 EmptyStateView(title: title)
+                    .padding(.horizontal, 20)
             } else {
-                LazyVStack(spacing: 12) {
+                LazyVStack(spacing: 8) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         TopMusicRow(item: item, rank: index + 1)
                     }
@@ -113,6 +142,7 @@ struct TopMusicSection<T: Identifiable>: View {
                 .padding(.horizontal, 20)
             }
         }
+        .frame(width: UIScreen.main.bounds.width) // Full width for proper paging
     }
 }
 
@@ -121,22 +151,17 @@ struct TopMusicRow<T: Identifiable>: View {
     let rank: Int
     
     var body: some View {
-        HStack(spacing: 16) {
-            // Rank Badge
-            ZStack {
-                Circle()
-                    .fill(rankColor(for: rank).opacity(0.1))
-                    .frame(width: 32, height: 32)
-                
-                Text("\(rank)")
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                    .foregroundColor(rankColor(for: rank))
-            }
+        HStack(spacing: 12) {
+            // Rank number - simple text
+            Text("\(rank)")
+                .font(.system(size: 16, weight: .bold, design: .rounded))
+                .foregroundColor(Color(hex: "#007AFF"))
+                .frame(width: 24, alignment: .leading)
             
             // Artwork
             if let songItem = item as? SongDisplayItem {
                 MusicArtworkView(song: songItem.song)
-                    .frame(width: 48, height: 48)
+                    .frame(width: 50, height: 50)
                     .cornerRadius(8)
             } else if let albumItem = item as? AlbumDisplayItem {
                 let albumSong = Song(
@@ -157,78 +182,75 @@ struct TopMusicRow<T: Identifiable>: View {
                     isrc: nil
                 )
                 MusicArtworkView(song: albumSong)
-                    .frame(width: 48, height: 48)
+                    .frame(width: 50, height: 50)
                     .cornerRadius(8)
             } else if let artistItem = item as? ArtistDisplayItem {
                 ArtistArtworkView(artistName: artistItem.artistName)
-                    .frame(width: 48, height: 48)
-                    .cornerRadius(24)
+                    .frame(width: 50, height: 50)
+                    .cornerRadius(25)
             }
             
             // Content
             VStack(alignment: .leading, spacing: 2) {
                 if let songItem = item as? SongDisplayItem {
                     Text(songItem.song.title)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 16, weight: .semibold))
                         .foregroundColor(.primary)
                         .lineLimit(1)
                     
                     Text(songItem.song.artist)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: 14, weight: .medium))
                         .foregroundColor(.secondary)
                         .lineLimit(1)
-                    
-                    Text("\(songItem.playCount) plays")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(.secondary)
                 } else if let albumItem = item as? AlbumDisplayItem {
                     Text(albumItem.albumName)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 16, weight: .semibold))
                         .foregroundColor(.primary)
                         .lineLimit(1)
                     
                     Text(albumItem.artistName)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: 14, weight: .medium))
                         .foregroundColor(.secondary)
                         .lineLimit(1)
-                    
-                    Text("\(albumItem.playCount) plays")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(.secondary)
                 } else if let artistItem = item as? ArtistDisplayItem {
                     Text(artistItem.artistName)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 16, weight: .semibold))
                         .foregroundColor(.primary)
                         .lineLimit(1)
                     
                     Text("Top: \(artistItem.topSong)")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: 14, weight: .medium))
                         .foregroundColor(.secondary)
                         .lineLimit(1)
-                    
-                    Text("\(artistItem.playCount) plays")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(.secondary)
                 }
             }
             
             Spacer()
+            
+            // Listen count with headphone icon
+            HStack(spacing: 4) {
+                Image(systemName: "headphones")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(.secondary)
+                
+                Text("\(playCount)")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(.secondary)
+            }
         }
-        .padding(12)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color(.systemBackground))
-                .shadow(color: .black.opacity(0.04), radius: 4, x: 0, y: 2)
-        )
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
     }
     
-    private func rankColor(for rank: Int) -> Color {
-        switch rank {
-        case 1: return Color(hex: "#FFD700") // Gold
-        case 2: return Color(hex: "#C0C0C0") // Silver
-        case 3: return Color(hex: "#CD7F32") // Bronze
-        default: return Color(hex: "#007AFF")
+    private var playCount: Int {
+        if let songItem = item as? SongDisplayItem {
+            return songItem.playCount
+        } else if let albumItem = item as? AlbumDisplayItem {
+            return albumItem.playCount
+        } else if let artistItem = item as? ArtistDisplayItem {
+            return artistItem.playCount
         }
+        return 0
     }
 }
 
@@ -247,11 +269,6 @@ struct EmptyStateView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 24)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color(.systemGray6))
-        )
-        .padding(.horizontal, 20)
     }
 }
 

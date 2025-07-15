@@ -69,12 +69,12 @@ struct ProfileView: View {
     }
     @State private var selectedProfileTab: ProfileTab = .listens
 
-    // Helper: rolling 14-day listens count
+    // Helper: rolling 30-day listens count
     private var rollingListensCount: Int {
         let calendar = Calendar.current
         let now = Date()
-        guard let twoWeeksAgo = calendar.date(byAdding: .day, value: -14, to: now) else { return 0 }
-        return viewModel.listeningHistory.filter { $0.timestamp >= twoWeeksAgo }.count
+        guard let thirtyDaysAgo = calendar.date(byAdding: .day, value: -30, to: now) else { return 0 }
+        return viewModel.listeningHistory.filter { $0.timestamp >= thirtyDaysAgo }.count
     }
     // Helper: reviews count
     private var reviewsCount: Int {
@@ -246,6 +246,7 @@ struct ProfileView: View {
                             Group {
                                 if selectedProfileTab == .listens {
                                     ListensWrappedView(viewModel: viewModel)
+                                        .padding(.top, 16)
                                 } else if selectedProfileTab == .reviews {
                                     UnifiedReviewsView(
                                         viewModel: viewModel,
@@ -282,6 +283,7 @@ struct ProfileView: View {
                 await viewModel.fetchFavorites()
                 await viewModel.fetchUserFavorites()
                 await viewModel.fetchFollowerInfo()
+                await viewModel.fetchListeningHistory()
                 await loadAllRatings()
                 // Perform a lightweight sync when the Profile tab appears so
                 // the user always sees up-to-date data. The SyncManager's
