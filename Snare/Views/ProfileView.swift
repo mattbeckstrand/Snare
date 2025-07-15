@@ -110,6 +110,63 @@ struct ProfileView: View {
         }
     }
     
+    // Helper: get connected platforms
+    private func getConnectedPlatforms() -> [String] {
+        var platforms: [String] = []
+        
+        // Check platform connections from the view model
+        for connection in viewModel.platformConnections {
+            if connection.isActive {
+                if let platform = connection.platform {
+                    platforms.append(platform.name)
+                } else {
+                    // Fallback based on platform ID if platform object is not loaded
+                    if connection.platformId.uuidString == "b715612c-4085-45a6-9894-83c77448d6e5" {
+                        platforms.append("Spotify")
+                    } else if connection.platformId.uuidString == "245d86e8-4d9a-4e6b-8c6c-551b3830f4af" {
+                        platforms.append("Apple Music")
+                    }
+                }
+            }
+        }
+        
+        return platforms
+    }
+    
+    // Helper: get platform logo view
+    @ViewBuilder
+    private func platformLogo(for platform: String) -> some View {
+        switch platform.lowercased() {
+        case "apple music":
+            HStack(spacing: 4) {
+                Image(systemName: "applelogo")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(.black)
+                Text("Apple Music")
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundColor(.gray)
+            }
+        case "spotify":
+            HStack(spacing: 4) {
+                Image(systemName: "music.note")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(.green)
+                Text("Spotify")
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundColor(.gray)
+            }
+        default:
+            HStack(spacing: 4) {
+                Image(systemName: "music.note")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(.gray)
+                Text(platform)
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundColor(.gray)
+            }
+        }
+    }
+    
     enum FavoritesTab: String, CaseIterable {
         case songs, albums, artists
         var icon: String {
@@ -131,50 +188,43 @@ struct ProfileView: View {
     var body: some View {
         NavigationView {
             ZStack {
-                // Vibrant blue gradient background
-                LinearGradient(
-                    gradient: Gradient(colors: [
-                        Color(hex: "#007AFF").opacity(0.05),
-                        Color(hex: "#FFFFFF")
-                    ]),
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .ignoresSafeArea()
+                // Completely white background
+                Color.white
+                    .ignoresSafeArea()
                 
                 VStack(spacing: 0) {
-                    // Header with notification and settings buttons
+                    // Header with notification and settings buttons - aligned with profile pic
                     HStack {
                         Spacer()
-                        HStack(spacing: 16) {
+                        HStack(spacing: 12) {
                             Button(action: {
-                                // TODO: Implement notifications
+                                activeSheet = .followRequests
                             }) {
-                                Image(systemName: "bell.fill")
-                                    .font(.system(size: 20, weight: .medium))
-                                    .foregroundColor(Color(hex: "#007AFF"))
-                                    .frame(width: 44, height: 44)
+                                Image(systemName: "bell")
+                                    .font(.system(size: 18, weight: .medium))
+                                    .foregroundColor(.black)
+                                    .frame(width: 32, height: 32)
                                     .background(
                                         Circle()
-                                            .fill(Color(hex: "#007AFF").opacity(0.1))
+                                            .fill(Color(.systemGray6))
                                     )
                             }
                             
                             Button(action: {
                                 activeSheet = .editProfile
                             }) {
-                                Image(systemName: "gearshape.fill")
-                                    .font(.system(size: 20, weight: .medium))
-                                    .foregroundColor(Color(hex: "#007AFF"))
-                                    .frame(width: 44, height: 44)
+                                Image(systemName: "gearshape")
+                                    .font(.system(size: 18, weight: .medium))
+                                    .foregroundColor(.black)
+                                    .frame(width: 32, height: 32)
                                     .background(
                                         Circle()
-                                            .fill(Color(hex: "#007AFF").opacity(0.1))
+                                            .fill(Color(.systemGray6))
                                     )
                             }
                         }
-                        .padding(.horizontal, 20)
-                        .padding(.top, 4)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 12)
                     }
                     
                     ScrollView {
@@ -185,7 +235,7 @@ struct ProfileView: View {
                                 activeSheet: $activeSheet
                             )
 
-                            Spacer().frame(height: 4)
+                            Spacer().frame(height: 8)
 
                             // Add Review/Search/Stats button (positioned above stats banner)
                             if selectedProfileTab == .reviews {
@@ -208,10 +258,20 @@ struct ProfileView: View {
                                     }
                                 }
                                 .padding(.horizontal, 20)
-                                .padding(.bottom, 8)
+                                .padding(.bottom, 6)
                             } else if selectedProfileTab == .listens {
                                 HStack {
+                                    // Connected platforms logos
+                                    if !getConnectedPlatforms().isEmpty {
+                                        HStack(spacing: 8) {
+                                            ForEach(getConnectedPlatforms(), id: \.self) { platform in
+                                                platformLogo(for: platform)
+                                            }
+                                        }
+                                    }
+                                    
                                     Spacer()
+                                    
                                     Button(action: { activeSheet = .recentlyPlayed }) {
                                         HStack(spacing: 6) {
                                             Text("Recently Listened")
@@ -227,7 +287,7 @@ struct ProfileView: View {
                                     }
                                 }
                                 .padding(.horizontal, 20)
-                                .padding(.bottom, 8)
+                                .padding(.bottom, 6)
                             } else if selectedProfileTab == .followers || selectedProfileTab == .following {
                                 HStack {
                                     Spacer()
@@ -260,32 +320,31 @@ struct ProfileView: View {
                                     }
                                 }
                                 .padding(.horizontal, 20)
-                                .padding(.bottom, 8)
+                                .padding(.bottom, 6)
                             }
 
-                            // Interactive stats tab bar with numbers
+                            // Interactive stats tab bar with numbers - Twitter style
                             HStack(spacing: 0) {
                                 ForEach(ProfileTab.allCases, id: \.self) { tab in
                                     Button(action: { 
                                         selectedProfileTab = tab
                                     }) {
-                                        VStack(spacing: 4) {
+                                        VStack(spacing: 2) {
                                             // Show number above label
                                             Text(tabNumber(for: tab))
-                                                .font(.system(size: 20, weight: .bold))
-                                                .foregroundColor(selectedProfileTab == tab ? Color(hex: "#007AFF") : Color(hex: "#8E8E93"))
+                                                .font(.system(size: 18, weight: .bold))
+                                                .foregroundColor(selectedProfileTab == tab ? .black : .gray)
                                             Text(tab.rawValue)
-                                                .font(.system(size: 14, weight: selectedProfileTab == tab ? .semibold : .medium))
-                                                .foregroundColor(selectedProfileTab == tab ? Color(hex: "#007AFF") : Color(hex: "#8E8E93"))
+                                                .font(.system(size: 13, weight: selectedProfileTab == tab ? .semibold : .medium))
+                                                .foregroundColor(selectedProfileTab == tab ? .black : .gray)
                                             if selectedProfileTab == tab {
                                                 Rectangle()
-                                                    .fill(Color(hex: "#007AFF"))
-                                                    .frame(height: 3)
-                                                    .cornerRadius(2)
+                                                    .fill(Color.blue)
+                                                    .frame(height: 2)
                                             } else {
                                                 Rectangle()
                                                     .fill(Color.clear)
-                                                    .frame(height: 3)
+                                                    .frame(height: 2)
                                             }
                                         }
                                         .frame(maxWidth: .infinity)
@@ -293,13 +352,7 @@ struct ProfileView: View {
                                 }
                             }
                             .padding(.top, 8)
-                            .padding(.horizontal, 8)
-                            .background(
-                                RoundedRectangle(cornerRadius: 16)
-                                    .fill(Color.white)
-                                    .shadow(color: Color.black.opacity(0.05), radius: 8, x: 0, y: 2)
-                            )
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, 20)
 
                             // Search bar for followers/following
                             if (selectedProfileTab == .followers && showFollowersSearch) || (selectedProfileTab == .following && showFollowingSearch) {
@@ -351,7 +404,7 @@ struct ProfileView: View {
                                             type: searchType,
                                             searchText: searchText
                                         )
-                                        .padding(.top, 12)
+                                        .padding(.top, 8)
                                         .zIndex(1) // Ensure search results appear on top
                                     }
                                 }
@@ -361,7 +414,7 @@ struct ProfileView: View {
                             Group {
                                 if selectedProfileTab == .listens {
                                     ListensWrappedView(viewModel: viewModel)
-                                        .padding(.top, 16)
+                                        .padding(.top, 8)
                                 } else if selectedProfileTab == .reviews {
                                     UnifiedReviewsView(
                                         viewModel: viewModel,
@@ -373,14 +426,14 @@ struct ProfileView: View {
                                         type: .followers,
                                         searchText: followersSearchText
                                     )
-                                    .padding(.top, 16)
+                                    .padding(.top, 8)
                                 } else if selectedProfileTab == .following {
                                     FollowersFollowingView(
                                         viewModel: viewModel,
                                         type: .following,
                                         searchText: followingSearchText
                                     )
-                                    .padding(.top, 16)
+                                    .padding(.top, 8)
                                 }
                             }
                         }
@@ -394,7 +447,7 @@ struct ProfileView: View {
                             await loadAllRatings()
                         }
                     }
-                    .padding(.vertical)
+                    .padding(.bottom, 20)
                 }
             }
             .navigationBarHidden(true)

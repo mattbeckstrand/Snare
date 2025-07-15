@@ -11,12 +11,11 @@ struct ListensWrappedView: View {
         VStack(spacing: 0) {
             // Horizontal scrolling sections
             ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: true) {
+                ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 0) {
                         // Top Artists Section
                         TopMusicSection(
                             title: "Top Artists",
-                            icon: "person.circle", 
                             items: Array(viewModel.artistDisplayItems.prefix(5)),
                             onSeeMore: { showArtistsHistory = true }
                         )
@@ -36,7 +35,6 @@ struct ListensWrappedView: View {
                         // Top Songs Section
                         TopMusicSection(
                             title: "Top Songs",
-                            icon: "music.note",
                             items: Array(viewModel.songDisplayItems.prefix(5)),
                             onSeeMore: { showSongsHistory = true }
                         )
@@ -44,8 +42,7 @@ struct ListensWrappedView: View {
                         
                         // Top Albums Section
                         TopMusicSection(
-                            title: "Top Albums", 
-                            icon: "rectangle.stack",
+                            title: "Top Albums",
                             items: Array(viewModel.albumDisplayItems.prefix(5)),
                             onSeeMore: { showAlbumsHistory = true }
                         )
@@ -53,24 +50,23 @@ struct ListensWrappedView: View {
                     }
                 }
                 .coordinateSpace(name: "scroll")
-                .scrollIndicators(.visible, axes: .horizontal)
                 .scrollTargetBehavior(.paging)
             }
             
             // Page indicators - centered
             HStack(spacing: 8) {
                 Circle()
-                    .fill(currentPage == 0 ? Color(hex: "#007AFF") : Color.secondary.opacity(0.3))
+                    .fill(currentPage == 0 ? Color.purple : Color.secondary.opacity(0.3))
                     .frame(width: 8, height: 8)
                 Circle()
-                    .fill(currentPage == 1 ? Color(hex: "#007AFF") : Color.secondary.opacity(0.3))
+                    .fill(currentPage == 1 ? Color.purple : Color.secondary.opacity(0.3))
                     .frame(width: 8, height: 8)
                 Circle()
-                    .fill(currentPage == 2 ? Color(hex: "#007AFF") : Color.secondary.opacity(0.3))
+                    .fill(currentPage == 2 ? Color.purple : Color.secondary.opacity(0.3))
                     .frame(width: 8, height: 8)
             }
-            .padding(.top, 16)
-            .padding(.bottom, 8)
+            .padding(.top, 12)
+            .padding(.bottom, 4)
         }
         .onAppear {
             Task {
@@ -101,40 +97,33 @@ struct ListensWrappedView: View {
 
 struct TopMusicSection<T: Identifiable>: View {
     let title: String
-    let icon: String
     let items: [T]
     let onSeeMore: () -> Void
     
     var body: some View {
-        VStack(spacing: 20) {
-            // Section Header
+        VStack(alignment: .leading, spacing: 16) {
+            // Section Header - exact same as discovery page
             HStack {
-                HStack(spacing: 8) {
-                    Image(systemName: icon)
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundColor(Color(hex: "#007AFF"))
-                    
-                    Text(title)
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundColor(.primary)
-                }
+                Text(title)
+                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .foregroundColor(.black)
                 
                 Spacer()
                 
                 Button(action: onSeeMore) {
-                    Text("Show All")
+                    Text("See All")
                         .font(.system(size: 14, weight: .medium))
-                        .foregroundColor(Color(hex: "#007AFF"))
+                        .foregroundColor(.blue)
                 }
             }
             .padding(.horizontal, 20)
             
-            // Items List
+            // Items List - exact same as discovery page
             if items.isEmpty {
                 EmptyStateView(title: title)
                     .padding(.horizontal, 20)
             } else {
-                LazyVStack(spacing: 8) {
+                VStack(spacing: 8) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         TopMusicRow(item: item, rank: index + 1)
                     }
@@ -151,18 +140,19 @@ struct TopMusicRow<T: Identifiable>: View {
     let rank: Int
     
     var body: some View {
-        HStack(spacing: 12) {
-            // Rank number - simple text
+        // Exact same code as TopSongRowView from discovery page
+        HStack(spacing: 8) {
+            // Rank indicator
             Text("\(rank)")
-                .font(.system(size: 16, weight: .bold, design: .rounded))
-                .foregroundColor(Color(hex: "#007AFF"))
-                .frame(width: 24, alignment: .leading)
-            
-            // Artwork
+                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .foregroundColor(.purple)
+                .frame(width: 22, alignment: .leading)
+
+            // Album artwork
             if let songItem = item as? SongDisplayItem {
                 MusicArtworkView(song: songItem.song)
-                    .frame(width: 50, height: 50)
-                    .cornerRadius(8)
+                    .frame(width: 44, height: 44)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
             } else if let albumItem = item as? AlbumDisplayItem {
                 let albumSong = Song(
                     id: UUID(),
@@ -182,64 +172,62 @@ struct TopMusicRow<T: Identifiable>: View {
                     isrc: nil
                 )
                 MusicArtworkView(song: albumSong)
-                    .frame(width: 50, height: 50)
-                    .cornerRadius(8)
+                    .frame(width: 44, height: 44)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
             } else if let artistItem = item as? ArtistDisplayItem {
                 ArtistArtworkView(artistName: artistItem.artistName)
-                    .frame(width: 50, height: 50)
-                    .cornerRadius(25)
+                    .frame(width: 44, height: 44)
+                    .clipShape(RoundedRectangle(cornerRadius: 22))
             }
-            
-            // Content
-            VStack(alignment: .leading, spacing: 2) {
+
+            // Song details
+            VStack(alignment: .leading, spacing: 1) {
                 if let songItem = item as? SongDisplayItem {
                     Text(songItem.song.title)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
                         .foregroundColor(.primary)
                         .lineLimit(1)
-                    
+
                     Text(songItem.song.artist)
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.system(size: 13, design: .rounded))
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                 } else if let albumItem = item as? AlbumDisplayItem {
                     Text(albumItem.albumName)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
                         .foregroundColor(.primary)
                         .lineLimit(1)
-                    
+
                     Text(albumItem.artistName)
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.system(size: 13, design: .rounded))
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                 } else if let artistItem = item as? ArtistDisplayItem {
                     Text(artistItem.artistName)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
                         .foregroundColor(.primary)
                         .lineLimit(1)
-                    
+
                     Text("Top: \(artistItem.topSong)")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.system(size: 13, design: .rounded))
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                 }
             }
-            
+
             Spacer()
-            
-            // Listen count with headphone icon
-            HStack(spacing: 4) {
+
+            // Listen count
+            HStack(spacing: 3) {
                 Image(systemName: "headphones")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(.secondary)
-                
+                    .font(.system(size: 12))
+                    .foregroundColor(.gray)
                 Text("\(playCount)")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(.secondary)
+                    .font(.system(size: 12, design: .rounded))
+                    .foregroundColor(.gray)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.vertical, 4)
     }
     
     private var playCount: Int {

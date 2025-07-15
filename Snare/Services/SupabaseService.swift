@@ -1449,13 +1449,14 @@ class SupabaseService: ObservableObject {
                     followerId: nil,
                     followerName: nil
                 )
-                try await NotificationService.shared.createNotification(
+                let notificationId = try await NotificationService.shared.createNotification(
                     userId: reviewOwnerUUID,
                     type: .like,
                     title: "New Like",
                     message: "\(data.likerName ?? "Someone") liked your review.",
                     data: data
                 )
+                print("[DEBUG] Review like notification ID: \(notificationId)")
             } else {
                 print("[DEBUG] Could not convert review.userId to UUID: \(review.userId)")
             }

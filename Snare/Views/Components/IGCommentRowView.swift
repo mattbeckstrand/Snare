@@ -5,6 +5,7 @@ struct IGCommentRowView: View {
     let comment: ReviewComment
     var onReply: (() -> Void)? = nil
     let onDelete: () -> Void
+    var isHighlighted: Bool = false // NEW: for highlighting liked comments
     
     @State private var showActionDialog = false
     @State private var isPressed = false
@@ -21,6 +22,7 @@ struct IGCommentRowView: View {
             likeCount: likeCount,
             isCurrentUserComment: isCurrentUserComment,
             isLoadingLike: isLoadingLike,
+            isHighlighted: isHighlighted,
             onReply: onReply,
             onDelete: { showActionDialog = true },
             onLike: toggleLike
@@ -158,6 +160,7 @@ private struct IGCommentRowContent: View {
     let likeCount: Int
     let isCurrentUserComment: Bool
     let isLoadingLike: Bool
+    let isHighlighted: Bool
     var onReply: (() -> Void)?
     var onDelete: () -> Void
     var onLike: () -> Void
@@ -231,9 +234,15 @@ private struct IGCommentRowContent: View {
         .padding(14)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(.systemGray6))
+                .fill(isHighlighted ? Color.blue.opacity(0.1) : Color(.systemGray6))
                 .shadow(color: Color(.systemGray3).opacity(0.18), radius: 6, x: 0, y: 2)
         )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(isHighlighted ? Color.blue.opacity(0.3) : Color.clear, lineWidth: 2)
+        )
+        .scaleEffect(isHighlighted ? 1.02 : 1.0)
+        .animation(.easeInOut(duration: 0.3), value: isHighlighted)
         .padding(.vertical, 4)
         .contentShape(Rectangle()) // Ensures the long-press covers the whole row
         // Remove any default tap effect by not using Button for the row itself

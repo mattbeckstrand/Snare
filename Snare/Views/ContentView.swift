@@ -25,6 +25,7 @@ struct ContentView: View {
     @State private var selectedArtist: String?
     @State private var selectedReviewId: String?
     @State private var selectedUserId: String?
+    @State private var targetCommentId: UUID?
     
     var body: some View {
         NavigationStack {
@@ -92,7 +93,8 @@ struct ContentView: View {
                 ReviewCommentsSheet(
                     review: review,
                     commentCount: .constant(0),
-                    onDismiss: { showComments = false }
+                    onDismiss: { showComments = false },
+                    targetCommentId: targetCommentId
                 )
             }
         }
@@ -152,8 +154,8 @@ struct ContentView: View {
             navigateToReviewDetail(reviewId: reviewId)
         case .userProfile(let userId):
             navigateToUserProfile(userId: userId)
-        case .comments(let reviewId):
-            navigateToComments(reviewId: reviewId)
+        case .comments(let reviewId, let targetCommentId):
+            navigateToComments(reviewId: reviewId, targetCommentId: targetCommentId)
         case .songDetail(let songId):
             navigateToSongDetail(songId: songId)
         case .albumDetail(let albumId):
@@ -179,7 +181,7 @@ struct ContentView: View {
                 await prepareReviewDetail(reviewId: reviewId)
             case .userProfile(let userId):
                 await prepareUserProfile(userId: userId)
-            case .comments(let reviewId):
+            case .comments(let reviewId, _):
                 await prepareComments(reviewId: reviewId)
             case .songDetail(let songId):
                 await prepareSongDetail(songId: songId)
@@ -257,8 +259,9 @@ struct ContentView: View {
         showUserProfile = true
     }
     
-    private func navigateToComments(reviewId: String) {
+    private func navigateToComments(reviewId: String, targetCommentId: UUID?) {
         selectedReviewId = reviewId
+        self.targetCommentId = targetCommentId
         showComments = true
     }
     

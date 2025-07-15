@@ -101,21 +101,26 @@ struct ReviewCommentsSheet: View {
                             } else {
                                 LazyVStack(spacing: 20) {
                                     ForEach(topLevel) { comment in
-                                        IGCommentRowView(comment: comment, onReply: {
-                                            replyingTo = comment
-                                            replyParent = comment
-                                            if newComment.isEmpty {
-                                                newComment = ""
-                                            }
-                                            DispatchQueue.main.async {
-                                                scrollProxy.scrollTo(comment.id, anchor: .center)
-                                            }
-                                        }) {
-                                            if let index = comments.firstIndex(where: { $0.id == comment.id }) {
-                                                comments.remove(at: index)
-                                                commentCount = max(0, commentCount - 1)
-                                            }
-                                        }
+                                        IGCommentRowView(
+                                            comment: comment, 
+                                            onReply: {
+                                                replyingTo = comment
+                                                replyParent = comment
+                                                if newComment.isEmpty {
+                                                    newComment = ""
+                                                }
+                                                DispatchQueue.main.async {
+                                                    scrollProxy.scrollTo(comment.id, anchor: .center)
+                                                }
+                                            },
+                                            onDelete: {
+                                                if let index = comments.firstIndex(where: { $0.id == comment.id }) {
+                                                    comments.remove(at: index)
+                                                    commentCount = max(0, commentCount - 1)
+                                                }
+                                            },
+                                            isHighlighted: highlightedCommentId == comment.id
+                                        )
                                         .id(comment.id)
                                         if let replies = grouped[comment.id], !replies.isEmpty {
                                             let totalReplies = replies.count
@@ -125,21 +130,26 @@ struct ReviewCommentsSheet: View {
                                             let visibleReplies = Array(replies.prefix(toShow))
                                             // Replies (single-level only)
                                             ForEach(visibleReplies) { reply in
-                                                IGCommentRowView(comment: reply, onReply: {
-                                                    replyingTo = reply
-                                                    replyParent = comment
-                                                    if newComment.isEmpty || !newComment.hasPrefix("@\(reply.author?.username ?? reply.author?.display_name ?? "user") ") {
-                                                        newComment = "@\(reply.author?.username ?? reply.author?.display_name ?? "user") "
-                                                    }
-                                                    DispatchQueue.main.async {
-                                                        scrollProxy.scrollTo(reply.id, anchor: .center)
-                                                    }
-                                                }) {
-                                                    if let index = comments.firstIndex(where: { $0.id == reply.id }) {
-                                                        comments.remove(at: index)
-                                                        commentCount = max(0, commentCount - 1)
-                                                    }
-                                                }
+                                                IGCommentRowView(
+                                                    comment: reply, 
+                                                    onReply: {
+                                                        replyingTo = reply
+                                                        replyParent = comment
+                                                        if newComment.isEmpty || !newComment.hasPrefix("@\(reply.author?.username ?? reply.author?.display_name ?? "user") ") {
+                                                            newComment = "@\(reply.author?.username ?? reply.author?.display_name ?? "user") "
+                                                        }
+                                                        DispatchQueue.main.async {
+                                                            scrollProxy.scrollTo(reply.id, anchor: .center)
+                                                        }
+                                                    },
+                                                    onDelete: {
+                                                        if let index = comments.firstIndex(where: { $0.id == reply.id }) {
+                                                            comments.remove(at: index)
+                                                            commentCount = max(0, commentCount - 1)
+                                                        }
+                                                    },
+                                                    isHighlighted: highlightedCommentId == reply.id
+                                                )
                                                 .padding(.leading, 32)
                                                 .id(reply.id)
                                             }
