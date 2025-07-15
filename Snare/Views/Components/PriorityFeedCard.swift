@@ -196,18 +196,9 @@ struct PriorityFeedCard: View {
                     .frame(width: 90, height: 90)
                     .cornerRadius(10)
                 } else if userFavorite.itemType == "album" {
-                    // Album review: show album artwork from metadata if available
-                    let albumArtUrl: String? = {
-                        if let metadata = userFavorite.itemMetadata,
-                           let data = metadata.data(using: .utf8),
-                           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                           let artUrl = json["albumArtUrl"] as? String, !artUrl.isEmpty {
-                            return artUrl
-                        }
-                        return nil
-                    }()
-                    if let url = albumArtUrl {
-                        CachedAsyncImage(urlString: url) { image in
+                    // Album review: use toAlbum() method for consistent loading
+                    if let album = userFavorite.toAlbum() {
+                        CachedAsyncImage(urlString: album.artworkUrl) { image in
                             image.resizable().aspectRatio(contentMode: .fill)
                         } placeholder: {
                             Rectangle().fill(Color.gray.opacity(0.1))
@@ -230,29 +221,11 @@ struct PriorityFeedCard: View {
                             .cornerRadius(10)
                     }
                 } else if userFavorite.itemType == "song" {
-                    // Song review: show song artwork from metadata if available
-                    let songArtUrl: String? = {
-                        if let metadata = userFavorite.itemMetadata,
-                           let data = metadata.data(using: .utf8),
-                           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                           let artUrl = json["albumArtUrl"] as? String, !artUrl.isEmpty {
-                            return artUrl
-                        }
-                        return nil
-                    }()
-                    if let url = songArtUrl {
-                        CachedAsyncImage(urlString: url) { image in
-                            image.resizable().aspectRatio(contentMode: .fill)
-                        } placeholder: {
-                            Rectangle().fill(Color.gray.opacity(0.1))
-                                .overlay(
-                                    Image(systemName: "music.note")
-                                        .font(.system(size: 24))
-                                        .foregroundColor(.gray)
-                                )
-                        }
-                        .frame(width: 90, height: 90)
-                        .cornerRadius(10)
+                    // Song review: use MusicArtworkView for consistent loading
+                    if let song = userFavorite.toSong() {
+                        MusicArtworkView(song: song)
+                            .frame(width: 90, height: 90)
+                            .cornerRadius(10)
                     } else {
                         Rectangle().fill(Color.gray.opacity(0.1))
                             .overlay(

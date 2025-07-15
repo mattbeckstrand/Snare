@@ -8,31 +8,12 @@ struct FeedReviewCard: View {
     var onUserTapped: (() -> Void)? = nil
     var onCardTapped: (() -> Void)? = nil
 
-    // Extract title/artist and artwork
+    // Extract title/artist
     private var title: String {
         favorite.title ?? "Unknown"
     }
     private var subtitle: String {
         favorite.artist ?? ""
-    }
-    private var artworkURL: String {
-        if favorite.itemType == "song", let song = favorite.toSong() {
-            return song.albumArtUrl
-        }
-        if favorite.itemType == "album", let album = favorite.toAlbum() {
-            return album.artworkUrl
-        }
-        if favorite.itemType == "artist" {
-            // Try metadata
-            if let meta = favorite.itemMetadata,
-               let data = meta.data(using: .utf8),
-               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let art = json["artistArtUrl"] as? String {
-                return art
-            }
-        }
-        // fallback empty
-        return ""
     }
 
     var body: some View {
@@ -40,22 +21,28 @@ struct FeedReviewCard: View {
             HStack(spacing: 12) {
                 // Artwork
                 ZStack(alignment: .bottomTrailing) {
-                    if !artworkURL.isEmpty {
-                        CachedAsyncImage(urlString: artworkURL) { img in
+                    if favorite.itemType == "song", let song = favorite.toSong() {
+                        MusicArtworkView(song: song)
+                            .aspectRatio(contentMode: .fill)
+                    } else if favorite.itemType == "album", let album = favorite.toAlbum() {
+                        CachedAsyncImage(urlString: album.artworkUrl) { img in
                             img.resizable().aspectRatio(contentMode: .fill)
                         } placeholder: {
                             Color(.secondarySystemBackground)
                                 .onAppear {
                                     #if DEBUG
-                                    print("🖼️ Placeholder image shown for title: \(title), URL: \(artworkURL)")
+                                    print("🖼️ Placeholder image shown for album: \(title), URL: \(album.artworkUrl)")
                                     #endif
                                 }
                         }
+                    } else if favorite.itemType == "artist" {
+                        ArtistArtworkView(artistName: favorite.title ?? favorite.artist ?? "Unknown Artist")
+                            .aspectRatio(contentMode: .fill)
                     } else {
                         Color(.secondarySystemBackground)
                             .onAppear {
                                 #if DEBUG
-                                print("🖼️ No artwork URL for title: \(title)")
+                                print("🖼️ No artwork available for: \(title)")
                                 #endif
                             }
                     }

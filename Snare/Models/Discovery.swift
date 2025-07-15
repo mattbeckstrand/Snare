@@ -30,12 +30,21 @@ extension Discovery {
 
         let songId = UUID(uuidString: itemId) ?? UUID()
         
+        // Extract album art URL from metadata if available
+        var albumArtUrl = ""
+        if let metadata = metadata,
+           let data = metadata.data(using: .utf8),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let artUrl = json["albumArtUrl"] as? String {
+            albumArtUrl = artUrl
+        }
+        
         return Song(
             id: songId,
             title: title,
             artist: artist,
             album: album ?? "",
-            albumArtUrl: metadata ?? "",
+            albumArtUrl: albumArtUrl,
             duration: 0.0,
             genre: nil,
             releaseDate: nil,
