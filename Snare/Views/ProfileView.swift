@@ -542,10 +542,20 @@ struct ProfileView: View {
                 selectedIds: Set(UserDefaults.standard.stringArray(forKey: "selectedPlaylistIds") ?? []),
                 onDone: { newSelection in
                     UserDefaults.standard.set(Array(newSelection), forKey: "selectedPlaylistIds")
+                    // Post notification to refresh playlists view
+                    NotificationCenter.default.post(name: NSNotification.Name("PlaylistsUpdated"), object: nil)
                     showPlaylistSelector = false
                 },
                 onCancel: { showPlaylistSelector = false }
             )
+        }
+        .onChange(of: showPlaylistSelector) { _, isPresented in
+            // When playlist selector is dismissed, refresh the view model to update playlists
+            if !isPresented {
+                Task {
+                    await viewModel.fetchPlaylists()
+                }
+            }
         }
         .fullScreenCover(isPresented: $showSongReviews, onDismiss: {
             if let song = pendingSongForDetail {

@@ -142,6 +142,14 @@ struct PlaylistsView: View {
         .onChange(of: selectedPlaylistIds) { _, _ in
             // Refresh the view when playlist selection changes
         }
+        .onAppear {
+            // Refresh selectedPlaylistIds when view appears
+            selectedPlaylistIds = Set(UserDefaults.standard.stringArray(forKey: "selectedPlaylistIds") ?? [])
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("PlaylistsUpdated"))) { _ in
+            // Refresh selectedPlaylistIds when notification is received
+            selectedPlaylistIds = Set(UserDefaults.standard.stringArray(forKey: "selectedPlaylistIds") ?? [])
+        }
         .confirmationDialog("Remove Playlist", isPresented: $showDeleteConfirmation, titleVisibility: .visible) {
             Button("Remove from Profile", role: .destructive) {
                 if let playlist = selectedPlaylist {
