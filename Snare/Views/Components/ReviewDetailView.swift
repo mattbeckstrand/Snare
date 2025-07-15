@@ -18,18 +18,6 @@ struct ReviewDetailView: View {
     @StateObject private var reviewCommentService = ReviewCommentService.shared
     @StateObject private var reviewService = UnifiedReviewService.shared
 
-    private var artworkURL: String {
-        if favorite.itemType == "song", let song = favorite.toSong() { return song.albumArtUrl }
-        if favorite.itemType == "album", let album = favorite.toAlbum() { return album.artworkUrl }
-        if let meta = favorite.itemMetadata,
-           let data = meta.data(using: .utf8),
-           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let art = json["albumArtUrl"] as? String {
-            return art
-        }
-        return ""
-    }
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 6) {
@@ -45,8 +33,14 @@ struct ReviewDetailView: View {
                 ratingRow
 
                 // Artwork after stars
-                if !artworkURL.isEmpty {
-                    CachedAsyncImage(urlString: artworkURL) { img in
+                if favorite.itemType == "song", let song = favorite.toSong() {
+                    MusicArtworkView(song: song)
+                        .frame(maxWidth: .infinity)
+                        .aspectRatio(1, contentMode: .fit)
+                        .clipped()
+                        .cornerRadius(12)
+                } else if favorite.itemType == "album", let album = favorite.toAlbum() {
+                    CachedAsyncImage(urlString: album.artworkUrl) { img in
                         img.resizable().aspectRatio(contentMode: .fill)
                     } placeholder: {
                         Color(.secondarySystemBackground)
@@ -55,6 +49,12 @@ struct ReviewDetailView: View {
                     .aspectRatio(1, contentMode: .fit)
                     .clipped()
                     .cornerRadius(12)
+                } else if favorite.itemType == "artist" {
+                    ArtistArtworkView(artistName: favorite.title ?? favorite.artist ?? "Unknown Artist")
+                        .frame(maxWidth: .infinity)
+                        .aspectRatio(1, contentMode: .fit)
+                        .clipped()
+                        .cornerRadius(12)
                 }
                 // Timestamp & stats placeholder
                 Text(favorite.createdAt.formatted(date: .abbreviated, time: .shortened))

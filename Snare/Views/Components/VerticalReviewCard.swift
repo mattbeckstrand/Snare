@@ -118,52 +118,39 @@ struct VerticalReviewCard: View {
                             endPoint: .bottomTrailing)
                     )
             }
+            
             if review.itemType == "song", let song = review.toSong() {
                 MusicArtworkView(song: song)
-            } else {
-                let artUrl: String? = {
+                    .onAppear { imageLoaded = true }
+            } else if review.itemType == "album", let album = review.toAlbum() {
+                CachedAsyncImage(urlString: album.artworkUrl) { img in
+                    img.resizable().aspectRatio(contentMode: .fill).onAppear { imageLoaded = true }
+                } placeholder: { 
+                    if isBackground {
+                        Rectangle().fill(Color.gray)
+                    } else {
+                        placeholderView
+                    }
+                }
+            } else if review.itemType == "artist" {
+                // Extract artist artwork URL from metadata
+                let artistArtworkUrl: String? = {
                     if let metadata = review.itemMetadata,
                        let data = metadata.data(using: .utf8),
-                       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-                        switch review.itemType {
-                        case "album":
-                            if let albumArtUrl = json["albumArtUrl"] as? String, !albumArtUrl.isEmpty { return albumArtUrl }
-                            return json["artworkUrl"] as? String
-                        case "artist":
-                            return json["artistArtUrl"] as? String
-                        case "song":
-                            return json["albumArtUrl"] as? String
-                        default: return nil
-                        }
+                       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                       let artUrl = json["artistArtUrl"] as? String, !artUrl.isEmpty {
+                        return artUrl
                     }
                     return nil
                 }()
-                if let url = artUrl, !url.isEmpty {
-                    if review.itemType == "artist" {
-                        ArtistArtworkView(artistName: review.title ?? review.artist ?? "Unknown Artist", artworkUrl: url)
-                            .onAppear { imageLoaded = true }
-                    } else {
-                        CachedAsyncImage(urlString: url) { img in
-                            img.resizable().aspectRatio(contentMode: .fill).onAppear { imageLoaded = true }
-                        } placeholder: { 
-                            if isBackground {
-                                Rectangle().fill(Color.gray)
-                            } else {
-                                placeholderView
-                            }
-                        }
-                    }
+                
+                ArtistArtworkView(artistName: review.title ?? review.artist ?? "Unknown Artist", artworkUrl: artistArtworkUrl)
+                    .onAppear { imageLoaded = true }
+            } else {
+                if isBackground {
+                    Rectangle().fill(Color.gray)
                 } else {
-                    if review.itemType == "artist" {
-                        ArtistArtworkView(artistName: review.title ?? review.artist ?? "Unknown Artist")
-                            .onAppear { imageLoaded = true }
-                    } else {
-                        if isBackground {
-                            Rectangle().fill(Color.gray)
-                        } else {
-                            placeholderView
-                        }
-                    }
+                    placeholderView
                 }
             }
         }
