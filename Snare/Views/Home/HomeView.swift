@@ -381,47 +381,12 @@ struct HomeView: View {
             )
             .buttonStyle(PlainButtonStyle())
         case .discovery(let discovery, let profile):
-            Button {
-                selectedFeedItem = activity
-            } label: {
-                ZStack(alignment: .topTrailing) {
-                    HStack(alignment: .top, spacing: 12) {
-                        Image(systemName: "sparkles")
-                            .foregroundColor(.blue)
-                            .font(.system(size: 24, weight: .bold))
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(discovery.title ?? "Discovery")
-                                .font(.headline)
-                            if let message = discovery.message, !message.isEmpty {
-                                Text(message)
-                                    .font(.subheadline)
-                                    .foregroundColor(.secondary)
-                            }
-                            Text("by \(profile.displayName ?? profile.username ?? "Unknown")")
-                                .font(.caption)
-                                .foregroundColor(.gray)
-                        }
-                        Spacer()
-                    }
-                    .padding(12)
-                    .background(Color.blue.opacity(0.05))
-                    .cornerRadius(10)
-                    // Discovery pill in top right
-                    HStack {
-                        Spacer()
-                        Text("DISCOVERY")
-                            .font(.caption2)
-                            .fontWeight(.bold)
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .background(Color.blue)
-                            .clipShape(Capsule())
-                            .padding([.top, .trailing], 8)
-                    }
-                }
-            }
-            .buttonStyle(PlainButtonStyle())
+            FeedDiscoveryCard(
+                discovery: discovery,
+                profile: profile,
+                onUserTapped: { selectedProfileId = profile.id },
+                onCardTapped: { selectedFeedItem = activity }
+            )
         }
     }
     
