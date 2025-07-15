@@ -136,11 +136,11 @@ class DiscoverViewModel: ObservableObject {
             
             await MainActor.run {
                 self.newReleases = Array(albums.prefix(6))
-                print("✅ New releases updated: \(self.newReleases.count) albums")
+                // print("✅ New releases updated: \(self.newReleases.count) albums")
             }
         } catch {
             // Silent failure keeps previous data
-            print("❌ Failed to fetch new releases: \(error)")
+            // print("❌ Failed to fetch new releases: \(error)")
         }
     }
     

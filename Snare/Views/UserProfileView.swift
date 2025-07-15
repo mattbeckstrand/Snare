@@ -2,6 +2,10 @@ import SwiftUI
 
 struct UserProfileView: View {
     let userID: UUID
+    /// Determines whether to show the custom navigation bar (with "Back" button) that this view normally embeds.
+    /// When the view is pushed inside an existing NavigationStack (e.g. via NavigationLink) this should be set to `false`
+    /// to prevent a second navigation bar appearing. Default is `true` so existing call-sites remain unchanged.
+    var showCustomNavBar: Bool = true
     @StateObject private var viewModel = UserProfileViewModel()
     @EnvironmentObject var authViewModel: AuthViewModel
     @Environment(\.dismiss) private var dismiss
@@ -171,20 +175,24 @@ struct UserProfileView: View {
                     .padding()
                 }
             }
-            .navigationBarHidden(false)
+            .navigationBarHidden(!showCustomNavBar)
             .navigationBarTitleDisplayMode(.inline)
-            .navigationBarBackButtonHidden(true)
+            .navigationBarBackButtonHidden(showCustomNavBar)
             .navigationBarItems(
-                leading: Button(action: {
-                    dismiss()
-                }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 16, weight: .medium))
-                        Text("Back")
-                            .font(.system(size: 16, weight: .medium))
+                leading: Group {
+                    if showCustomNavBar {
+                        Button(action: {
+                            dismiss()
+                        }) {
+                            HStack(spacing: 4) {
+                                Image(systemName: "chevron.left")
+                                    .font(.system(size: 16, weight: .medium))
+                                Text("Back")
+                                    .font(.system(size: 16, weight: .medium))
+                            }
+                            .foregroundColor(.blue)
+                        }
                     }
-                    .foregroundColor(.blue)
                 }
             )
         .sheet(item: $activeSheet) { sheet in

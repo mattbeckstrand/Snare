@@ -127,8 +127,9 @@ class SyncManager: ObservableObject {
         }
         
         do {
-            // Get recent plays from Apple Music
-            let recentPlays = try await appleMusicService.getRecentlyPlayed(limit: 50)
+            // Get recent plays from Apple Music (Apple API allows max 30)
+            let recentPlays = try await appleMusicService.getRecentlyPlayed(limit: 30)
+            print("🎧 SyncManager: Fetched \(recentPlays.count) recent Apple Music plays")
             
             // Simple deduplication using Apple Music ID
             let lastAppleMusicSync = UserDefaults.standard.object(forKey: "last_apple_music_sync") as? Date

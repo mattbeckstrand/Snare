@@ -62,11 +62,13 @@ final class ListeningHistoryService: ObservableObject {
         // Check if sync is already in progress
         syncLock.lock()
         if isSyncInProgress {
+            print("🔄 ListeningHistoryService: syncAllPlatforms called but a sync is already in progress. Skipping.")
             syncLock.unlock()
             return
         }
         isSyncInProgress = true
         syncLock.unlock()
+        print("🔄 ListeningHistoryService: Starting syncAllPlatforms")
         
         defer {
             syncLock.lock()
@@ -74,17 +76,30 @@ final class ListeningHistoryService: ObservableObject {
             syncLock.unlock()
         }
         
-        let enableHistory = UserDefaults.standard.bool(forKey: "enableListeningHistory")
+        let enableHistory: Bool = {
+            if UserDefaults.standard.object(forKey: "enableListeningHistory") == nil {
+                // Default to true if the key has never been set
+                return true
+            }
+            return UserDefaults.standard.bool(forKey: "enableListeningHistory")
+        }()
         let includePrivate = UserDefaults.standard.bool(forKey: "includePrivateListening")
+
+        print("🔄 ListeningHistoryService: Settings -> enableHistory=\(enableHistory) includePrivateListening=\(includePrivate)")
         if !enableHistory && !includePrivate {
+            print("🔄 ListeningHistoryService: Listening history disabled, aborting sync.")
             return
         }
         
         var totalNewPlays = 0
-        
 
-        totalNewPlays += await performAppleMusicSync()
-        totalNewPlays += await performSpotifySync()
+        let appleCount = await performAppleMusicSync()
+        print("🎧 ListeningHistoryService: Apple Music sync finished with \(appleCount) new plays")
+        totalNewPlays += appleCount
+
+        let spotifyCount = await performSpotifySync()
+        print("🎧 ListeningHistoryService: Spotify sync finished with \(spotifyCount) new plays")
+        totalNewPlays += spotifyCount
         
         
         // Post notification if any new plays were synced
@@ -94,6 +109,8 @@ final class ListeningHistoryService: ObservableObject {
         
         // Persist stats
         updateSyncStats(newPlaysCount: totalNewPlays)
+
+        print("🔄 ListeningHistoryService: Sync completed. Total new plays: \(totalNewPlays)")
     }
     
     func fetchCombinedActivityFeed() async throws -> [ListeningHistory] {
@@ -142,15 +159,21 @@ final class ListeningHistoryService: ObservableObject {
             syncLock.unlock()
         }
         
-        let enableHistory = UserDefaults.standard.bool(forKey: "enableListeningHistory")
+        let enableHistory: Bool = {
+            if UserDefaults.standard.object(forKey: "enableListeningHistory") == nil {
+                // Default to true if the key has never been set
+                return true
+            }
+            return UserDefaults.standard.bool(forKey: "enableListeningHistory")
+        }()
         let includePrivate = UserDefaults.standard.bool(forKey: "includePrivateListening")
         if !enableHistory && !includePrivate {
             return 0
         }
         
-        print("syncing right now!!! \n")
+        print("⚡️ ListeningHistoryService: Manual Apple Music sync triggered")
         let result = await performAppleMusicSync()
-        print("back! \n")
+        print("⚡️ ListeningHistoryService: Manual Apple Music sync completed with \(result) new plays")
         // Post notification if any new plays were synced
         if result > 0 {
             NotificationCenter.default.post(name: .listeningHistorySynced, object: nil)
@@ -179,7 +202,13 @@ final class ListeningHistoryService: ObservableObject {
             syncLock.unlock()
         }
         
-        let enableHistory = UserDefaults.standard.bool(forKey: "enableListeningHistory")
+        let enableHistory: Bool = {
+            if UserDefaults.standard.object(forKey: "enableListeningHistory") == nil {
+                // Default to true if the key has never been set
+                return true
+            }
+            return UserDefaults.standard.bool(forKey: "enableListeningHistory")
+        }()
         let includePrivate = UserDefaults.standard.bool(forKey: "includePrivateListening")
         if !enableHistory && !includePrivate {
             return 0
@@ -213,18 +242,16 @@ final class ListeningHistoryService: ObservableObject {
     // MARK: - Internal Sync Methods (no concurrency protection)
     
     private func performAppleMusicSync() async -> Int {
-        print("Starting Apple Music sync")
+        print("🎧 AppleMusic: Starting sync")
         // First, check if we're authorized.
         var isAuthorized = await AppleMusicAuthService.shared.isAuthorized()
-        // If not authorized, request permission. This will trigger the iOS popup
-        // if the user hasn't made a choice before.
-        print("got here")
+        print("🎧 AppleMusic: initial authorization status = \(isAuthorized)")
         if !isAuthorized {
             print("Apple Music not authorized, requesting permission...")
             _ = await AppleMusicAuthService.shared.requestAuthorization()
             isAuthorized = await AppleMusicAuthService.shared.isAuthorized()
         }
-        print("got here 2")
+        print("🎧 AppleMusic: authorization status after request = \(isAuthorized)")
    // If we're still not authorized after the check and potential request, skip the sync.
         guard isAuthorized else {
             print("Apple Music permission was not granted, skipping sync.")
@@ -244,12 +271,16 @@ final class ListeningHistoryService: ObservableObject {
     private func performSpotifySync() async -> Int {
         do {
             if let _ = try await SpotifyAuthService.shared.getTokens() {
+                print("🎧 Spotify: tokens found, starting sync")
                 let spotifyPlays = try await syncSpotify()
+                print("🎧 Spotify: sync completed with \(spotifyPlays) new plays")
                 return spotifyPlays
             } else {
+                print("🎧 Spotify: No active tokens, skipping sync")
                 return 0
             }
         } catch {
+            print("🎧 Spotify: Error during sync - \(error.localizedDescription)")
             return 0
         }
     }
@@ -259,6 +290,8 @@ final class ListeningHistoryService: ObservableObject {
 
         // Get recently played songs from Apple Music
         let recentlyPlayed = try await AppleMusicService.shared.getRecentlyPlayed(limit: 30)
+
+        print("[DEBUG] Apple Music: fetched \(recentlyPlayed.count) recently played tracks")
 
         if recentlyPlayed.isEmpty {
             print("[DEBUG] Apple Music: No new tracks to sync.")
@@ -314,6 +347,8 @@ final class ListeningHistoryService: ObservableObject {
 
         // Get recently played songs from Spotify
         let recentlyPlayed = try await SpotifyService.shared.getRecentlyPlayed(limit: 50)
+
+        print("[DEBUG] Spotify: fetched \(recentlyPlayed.count) recently played tracks")
 
         // Process all recently played songs. The storeRecentlyPlayed function now handles
         // robust deduplication, allowing for ISRC enrichment.

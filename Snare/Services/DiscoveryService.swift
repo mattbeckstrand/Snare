@@ -109,7 +109,7 @@ class DiscoveryService: ObservableObject {
     }
     
     func fetchNewReleases(limit: Int = 20) async throws -> [Album] {
-        print("🔄 Starting to fetch new releases...")
+        // Debug logs removed
         
         // Fetch from both services
         async let spotifyAlbums = try await SpotifyService.shared.fetchNewReleases(limit: limit)
@@ -120,20 +120,18 @@ class DiscoveryService: ObservableObject {
         do {
             let spotify = try await spotifyAlbums
             allAlbums.append(contentsOf: spotify)
-            print("🎵 Spotify returned \(spotify.count) new releases")
         } catch {
-            print("❌ Spotify new releases failed: \(error)")
+            // silently ignore
         }
         
         do {
             let appleMusic = try await appleMusicAlbums
             allAlbums.append(contentsOf: appleMusic)
-            print("📱 Apple Music returned \(appleMusic.count) new releases")
         } catch {
-            print("❌ Apple Music new releases failed: \(error)")
+            // silently ignore
         }
         
-        print("🔗 Combined new releases: \(allAlbums.count)")
+        // Logs removed
         
         // Remove duplicates and sort by release date
         let uniqueAlbums = allAlbums.removingDuplicates { $0.title.lowercased() == $1.title.lowercased() && $0.artist.lowercased() == $1.artist.lowercased() }
@@ -142,8 +140,8 @@ class DiscoveryService: ObservableObject {
         }
         let finalAlbums = Array(sortedAlbums.prefix(limit))
         
-        print("📋 Final new releases to show: \(finalAlbums.count)")
-        print("✅ New releases updated: \(finalAlbums.count) albums")
+        // Logs removed
+        // print("✅ New releases updated: \(finalAlbums.count) albums")
         
         return finalAlbums
     }

@@ -67,7 +67,7 @@ struct PopularThisWeekSection: View {
                 .font(.system(size: 14, weight: .medium))
                 .foregroundColor(.blue)
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 16)
             
             if viewModel.isLoading {
                 ProgressView()
@@ -100,7 +100,7 @@ struct PopularThisWeekSection: View {
                 .font(.system(size: 14, weight: .medium))
                 .foregroundColor(.blue)
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 16)
             
             if viewModel.isLoading {
                 ProgressView()
@@ -133,7 +133,7 @@ struct PopularThisWeekSection: View {
                 .font(.system(size: 14, weight: .medium))
                 .foregroundColor(.blue)
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 16)
             
             if viewModel.isLoading {
                 ProgressView()
@@ -153,7 +153,8 @@ struct PopularThisWeekSection: View {
                         }
                     }
                 )
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 2)
             } else {
                 Text("No review spotlights this week yet")
                     .font(.system(size: 14, weight: .medium))
@@ -234,7 +235,7 @@ struct MostLikedReviewCard: View {
     var onCardTapped: () -> Void
     
     var body: some View {
-        UnifiedReviewView.card(
+        FeedReviewCard(
             favorite: mostLikedReview.review,
             profile: mostLikedReview.review.user,
             onUserTapped: onUserTapped,

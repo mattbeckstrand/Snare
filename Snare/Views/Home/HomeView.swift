@@ -387,7 +387,7 @@ struct HomeView: View {
                         .foregroundColor(.gray)
                         .padding(.horizontal, 20)
                 } else {
-                    LazyVStack(spacing: 16) {
+                    LazyVStack(spacing: 4) {
                         ForEach(viewModel.displayedFollowingActivity) { activity in
                             followingActivityRow(for: activity)
                                 .onAppear {
@@ -400,7 +400,7 @@ struct HomeView: View {
                                 .padding()
                         }
                     }
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, 12)
                 }
             }
         }
@@ -413,34 +413,14 @@ struct HomeView: View {
             // No direct UnifiedReviewView for listening activity, fallback or custom view
             EmptyView()
         case .review(let review, let profile):
-            UnifiedReviewView.card(
+            FeedReviewCard(
                 favorite: review,
                 profile: profile,
                 onUserTapped: {
                     selectedProfileId = profile.id
                 },
                 onCardTapped: {
-                    if case .review(let review, _) = activity {
-                }
-                selectedReviewItem = activity
-                },
-                onAlbumArtTapped: { favorite in
-                    switch favorite.itemType {
-                    case "song":
-                        if let song = favorite.toSong() {
-                            self.selectedSongForDetail = song
-                        }
-                    case "album":
-                        if let album = favorite.toAlbum() {
-                            self.selectedAlbumForDetail = album
-                        }
-                    case "artist":
-                        if let artistName = favorite.title {
-                            self.selectedArtistForDetail = artistName
-                        }
-                    default:
-                        break
-                    }
+                    selectedReviewItem = activity
                 }
             )
             .buttonStyle(PlainButtonStyle())
