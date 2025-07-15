@@ -119,6 +119,14 @@ class ReviewCommentService: ObservableObject {
         NotificationCenter.default.post(name: NSNotification.Name("CommentAdded"), object: nil)
     }
     
+    private func notifyCommentDeleted() {
+        NotificationCenter.default.post(name: NSNotification.Name("CommentDeleted"), object: nil)
+    }
+    
+    private func notifyCommentUpdated() {
+        NotificationCenter.default.post(name: NSNotification.Name("CommentUpdated"), object: nil)
+    }
+    
     func fetchComments(for reviewId: String) async throws -> [ReviewComment] {
         let response: [ReviewComment] = try await client.database
             .from("review_comments")
@@ -134,39 +142,25 @@ class ReviewCommentService: ObservableObject {
         print("[DEBUG] Getting comment count for user: \(userId)")
         print("[DEBUG] User ID as string: \(userId.uuidString)")
         
-        // First, let's check if there are any comments at all in the table
-        let allComments: [ReviewComment] = try await client.database
+        // Count review comments for this specific user using count query
+        let reviewCommentResponse = try await client.database
             .from("review_comments")
-            .select("id, author_id, content")
-            .execute()
-            .value
-        
-        print("[DEBUG] Total comments in table: \(allComments.count)")
-        for comment in allComments.prefix(5) {
-            print("[DEBUG] Comment: id=\(comment.id), author_id=\(comment.authorId), content=\(comment.content.prefix(50))")
-        }
-        
-        // Count review comments for this specific user
-        let reviewComments: [ReviewComment] = try await client.database
-            .from("review_comments")
-            .select("id")
+            .select("id", head: true, count: .exact)
             .eq("author_id", value: userId.uuidString)
             .execute()
-            .value
         
-        let reviewCommentCount = reviewComments.count
+        let reviewCommentCount = reviewCommentResponse.count ?? 0
         print("[DEBUG] Found \(reviewCommentCount) review comments for user \(userId.uuidString)")
         
         // Count profile comments (if the table exists and is used)
         var profileCommentCount = 0
         do {
-            let profileComments: [ProfileComment] = try await client.database
+            let profileCommentResponse = try await client.database
                 .from("profile_comments")
-                .select("id")
+                .select("id", head: true, count: .exact)
                 .eq("author_id", value: userId.uuidString)
                 .execute()
-                .value
-            profileCommentCount = profileComments.count
+            profileCommentCount = profileCommentResponse.count ?? 0
             print("[DEBUG] Found \(profileCommentCount) profile comments")
         } catch {
             // Profile comments table might not exist or be used, so we ignore this error
@@ -199,6 +193,9 @@ class ReviewCommentService: ObservableObject {
             .eq("id", value: commentId.uuidString)
             .eq("author_id", value: userId.uuidString) // Ensure user can only update their own comments
             .execute()
+        
+        // Notify UI to update comment count (in case the update affects the count)
+        notifyCommentUpdated()
     }
     
     func deleteComment(commentId: UUID) async throws {
@@ -210,6 +207,9 @@ class ReviewCommentService: ObservableObject {
             .eq("id", value: commentId.uuidString)
             .eq("author_id", value: userId.uuidString) // Ensure user can only delete their own comments
             .execute()
+        
+        // Notify UI to update comment count
+        notifyCommentDeleted()
     }
     
     func getCommentCount(for reviewId: String) async throws -> Int {

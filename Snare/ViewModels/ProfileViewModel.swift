@@ -77,6 +77,7 @@ class ProfileViewModel: ObservableObject {
     private let profileCacheKey = "profile_cache"
     private let favoritesCacheKey = "favorites_cache"
     private let followerInfoCacheKey = "follower_info_cache"
+    private let replyCountCacheKey = "reply_count_cache"
     
     private init() {
         self.supabaseService = SupabaseService.shared
@@ -84,9 +85,29 @@ class ProfileViewModel: ObservableObject {
         self.musicService = MusicService.shared
         self.cacheService = CacheService.shared
         
-        // Listen for comment added notifications to refresh reply count
+        // Listen for comment added/deleted notifications to refresh reply count
         NotificationCenter.default.addObserver(
             forName: NSNotification.Name("CommentAdded"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task {
+                await self?.forceRefreshReplyCount()
+            }
+        }
+        
+        NotificationCenter.default.addObserver(
+            forName: NSNotification.Name("CommentDeleted"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task {
+                await self?.forceRefreshReplyCount()
+            }
+        }
+        
+        NotificationCenter.default.addObserver(
+            forName: NSNotification.Name("CommentUpdated"),
             object: nil,
             queue: .main
         ) { [weak self] _ in
@@ -585,6 +606,13 @@ class ProfileViewModel: ObservableObject {
     
     func fetchReplyCount() async {
         print("[DEBUG] ProfileViewModel: Starting fetchReplyCount")
+        
+        // Try to load from cache first
+        if let cachedCount: Int = cacheService.load(type: Int.self, for: replyCountCacheKey) {
+            self.replyCount = cachedCount
+            print("[DEBUG] ProfileViewModel: Loaded reply count from cache: \(cachedCount)")
+        }
+        
         do {
             guard let session = AuthService.shared.session else {
                 print("[DEBUG] ProfileViewModel: No active session")
@@ -598,6 +626,7 @@ class ProfileViewModel: ObservableObject {
             
             await MainActor.run {
                 self.replyCount = replyCount
+                self.cacheService.save(object: replyCount, for: self.replyCountCacheKey)
                 print("[DEBUG] ProfileViewModel: Set replyCount to: \(self.replyCount)")
             }
         } catch {
@@ -607,6 +636,7 @@ class ProfileViewModel: ObservableObject {
     
     func forceRefreshReplyCount() async {
         print("[DEBUG] ProfileViewModel: Force refreshing reply count")
+        cacheService.remove(for: replyCountCacheKey)
         await fetchReplyCount()
     }
     
@@ -884,20 +914,24 @@ class ProfileViewModel: ObservableObject {
     
     func forceRefreshFollowerInfo() async {
         cacheService.remove(for: followerInfoCacheKey)
+        cacheService.remove(for: replyCountCacheKey)
         hasLoadedFollowerInfo = false
         await fetchFollowerInfo()
+        await fetchReplyCount()
     }
     
     func forceRefreshAll() async {
         cacheService.remove(for: profileCacheKey)
         cacheService.remove(for: favoritesCacheKey)
         cacheService.remove(for: followerInfoCacheKey)
+        cacheService.remove(for: replyCountCacheKey)
         hasLoadedProfile = false
         hasLoadedFavorites = false
         hasLoadedFollowerInfo = false
         await fetchData()
         await fetchUserFavorites()
         await fetchFollowerInfo()
+        await fetchReplyCount()
     }
     
     // Debug function to clear all cache if something goes wrong
@@ -906,6 +940,8 @@ class ProfileViewModel: ObservableObject {
         hasLoadedProfile = false
         hasLoadedFavorites = false
         hasLoadedFollowerInfo = false
+        // Reset reply count to force refresh
+        replyCount = 0
     }
     
     // MARK: - Privacy & Notification Settings
