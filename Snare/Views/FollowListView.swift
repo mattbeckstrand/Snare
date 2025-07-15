@@ -3,27 +3,116 @@ import SwiftUI
 struct FollowListView: View {
     let profiles: [Profile]
     let listType: ListType
+    @State private var searchText = ""
+    @State private var showSearch = false
     
     enum ListType {
         case followers
         case following
     }
     
+    private var filteredProfiles: [Profile] {
+        if searchText.isEmpty {
+            return profiles
+        } else {
+            return profiles.filter { profile in
+                let displayName = profile.display_name ?? ""
+                let username = profile.username ?? ""
+                let bio = profile.bio ?? ""
+                
+                return displayName.localizedCaseInsensitiveContains(searchText) ||
+                       username.localizedCaseInsensitiveContains(searchText) ||
+                       bio.localizedCaseInsensitiveContains(searchText)
+            }
+        }
+    }
+    
     var body: some View {
         NavigationView {
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(profiles) { profile in
-                        NavigationLink(destination: UserProfileView(userID: UUID(uuidString: profile.id) ?? UUID())) {
-                            ModernUserRowView(user: profile)
+            VStack(spacing: 0) {
+                // Search bar (shown when search is active)
+                if showSearch {
+                    HStack {
+                        HStack(spacing: 12) {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundColor(.secondary)
+                            
+                            TextField("Search \(listType == .followers ? "followers" : "following")...", text: $searchText)
+                                .font(.system(size: 16, weight: .medium))
+                                .textFieldStyle(PlainTextFieldStyle())
+                            
+                            if !searchText.isEmpty {
+                                Button(action: { searchText = "" }) {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .font(.system(size: 16, weight: .medium))
+                                        .foregroundColor(.secondary)
+                                }
+                            }
                         }
-                        .buttonStyle(PlainButtonStyle())
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(Color(.systemGray6))
+                        )
+                        
+                        Button(action: {
+                            showSearch = false
+                            searchText = ""
+                        }) {
+                            Text("Cancel")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundColor(.blue)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                }
+                
+                // Profiles list
+                if filteredProfiles.isEmpty {
+                    VStack(spacing: 12) {
+                        Image(systemName: showSearch ? "magnifyingglass" : (listType == .followers ? "person.2" : "person.2.fill"))
+                            .font(.system(size: 24, weight: .light))
+                            .foregroundColor(.secondary)
+                        
+                        Text(showSearch ? "No results found" : "No \(listType == .followers ? "followers" : "following") yet")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(.systemBackground))
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(filteredProfiles) { profile in
+                                NavigationLink(destination: UserProfileView(userID: UUID(uuidString: profile.id) ?? UUID())) {
+                                    ModernUserRowView(user: profile)
+                                }
+                                .buttonStyle(PlainButtonStyle())
+                            }
+                        }
+                        .padding(.vertical, 8)
                     }
                 }
-                .padding(.vertical, 8)
             }
             .navigationTitle(listType == .followers ? "Followers" : "Following")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button(action: {
+                        showSearch.toggle()
+                        if !showSearch {
+                            searchText = ""
+                        }
+                    }) {
+                        Image(systemName: showSearch ? "xmark" : "magnifyingglass")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(.blue)
+                    }
+                }
+            }
         }
     }
 }

@@ -106,7 +106,17 @@ class ReviewCommentService: ObservableObject {
                 print("[DEBUG] New Comment notification ID: \(notificationId)")
             }
         }
+        
+        // Notify UI to update comment count
+        notifyCommentAdded()
+        
         return newComment
+    }
+    
+    // MARK: - Notification for UI Updates
+    
+    private func notifyCommentAdded() {
+        NotificationCenter.default.post(name: NSNotification.Name("CommentAdded"), object: nil)
     }
     
     func fetchComments(for reviewId: String) async throws -> [ReviewComment] {
@@ -115,6 +125,53 @@ class ReviewCommentService: ObservableObject {
             .select("*, author:profiles(*)")
             .eq("review_id", value: reviewId)
             .order("created_at", ascending: true)
+            .execute()
+            .value
+        return response
+    }
+    
+    func getUserCommentCount(userId: UUID) async throws -> Int {
+        print("[DEBUG] Getting comment count for user: \(userId)")
+        
+        // Count review comments
+        let reviewComments: [ReviewComment] = try await client.database
+            .from("review_comments")
+            .select("id")
+            .eq("author_id", value: userId.uuidString)
+            .execute()
+            .value
+        
+        let reviewCommentCount = reviewComments.count
+        print("[DEBUG] Found \(reviewCommentCount) review comments")
+        
+        // Count profile comments (if the table exists and is used)
+        var profileCommentCount = 0
+        do {
+            let profileComments: [ProfileComment] = try await client.database
+                .from("profile_comments")
+                .select("id")
+                .eq("author_id", value: userId.uuidString)
+                .execute()
+                .value
+            profileCommentCount = profileComments.count
+            print("[DEBUG] Found \(profileCommentCount) profile comments")
+        } catch {
+            // Profile comments table might not exist or be used, so we ignore this error
+            print("[DEBUG] Profile comments table not available or not used: \(error)")
+        }
+        
+        let totalCount = reviewCommentCount + profileCommentCount
+        print("[DEBUG] Total comment count: \(totalCount)")
+        return totalCount
+    }
+    
+    func getUserComments(userId: UUID, limit: Int = 50, offset: Int = 0) async throws -> [ReviewComment] {
+        let response: [ReviewComment] = try await client.database
+            .from("review_comments")
+            .select("*, author:profiles(*), review:reviews(*)")
+            .eq("author_id", value: userId.uuidString)
+            .order("created_at", ascending: false)
+            .range(from: offset, to: offset + limit - 1)
             .execute()
             .value
         return response

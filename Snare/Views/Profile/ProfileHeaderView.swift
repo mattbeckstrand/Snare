@@ -106,7 +106,33 @@ struct ProfileHeaderView: View {
                     }
                 }
                 
-
+                // Followers and Following counts - below website link
+                HStack(spacing: 24) {
+                    Button(action: { activeSheet = .followers }) {
+                        VStack(spacing: 2) {
+                            Text("\(viewModel.followerCount)")
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundColor(.black)
+                            Text("followers")
+                                .font(.system(size: 12, weight: .regular))
+                                .foregroundColor(.gray)
+                        }
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    
+                    Button(action: { activeSheet = .following }) {
+                        VStack(spacing: 2) {
+                            Text("\(viewModel.followingCount)")
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundColor(.black)
+                            Text("following")
+                                .font(.system(size: 12, weight: .regular))
+                                .foregroundColor(.gray)
+                        }
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+                .padding(.top, 4)
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)

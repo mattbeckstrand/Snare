@@ -51,6 +51,7 @@ class ProfileViewModel: ObservableObject {
     @Published var following: [Profile] = []
     @Published var followerCount: Int = 0
     @Published var followingCount: Int = 0
+    @Published var replyCount: Int = 0
     
     // Playlist functionality
     @Published var playlists: [Playlist] = []
@@ -82,6 +83,18 @@ class ProfileViewModel: ObservableObject {
         self.profileService = ProfileService.shared
         self.musicService = MusicService.shared
         self.cacheService = CacheService.shared
+        
+        // Listen for comment added notifications to refresh reply count
+        NotificationCenter.default.addObserver(
+            forName: NSNotification.Name("CommentAdded"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task {
+                await self?.forceRefreshReplyCount()
+            }
+        }
+        
         $songSearchText
             .debounce(for: .milliseconds(350), scheduler: RunLoop.main)
             .removeDuplicates()
@@ -568,6 +581,33 @@ class ProfileViewModel: ObservableObject {
                 self.error = error
             }
         }
+    }
+    
+    func fetchReplyCount() async {
+        print("[DEBUG] ProfileViewModel: Starting fetchReplyCount")
+        do {
+            guard let session = AuthService.shared.session else {
+                print("[DEBUG] ProfileViewModel: No active session")
+                throw NSError(domain: "ProfileViewModel", code: 401, userInfo: [NSLocalizedDescriptionKey: "No active session"])
+            }
+            let userId = session.user.id
+            print("[DEBUG] ProfileViewModel: User ID: \(userId)")
+            
+            let replyCount = try await ReviewCommentService.shared.getUserCommentCount(userId: userId)
+            print("[DEBUG] ProfileViewModel: Received reply count: \(replyCount)")
+            
+            await MainActor.run {
+                self.replyCount = replyCount
+                print("[DEBUG] ProfileViewModel: Set replyCount to: \(self.replyCount)")
+            }
+        } catch {
+            print("[DEBUG] ProfileViewModel: Error fetching reply count: \(error)")
+        }
+    }
+    
+    func forceRefreshReplyCount() async {
+        print("[DEBUG] ProfileViewModel: Force refreshing reply count")
+        await fetchReplyCount()
     }
     
     func addFavoriteSong(_ song: Song) async {
