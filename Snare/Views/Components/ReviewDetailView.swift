@@ -20,15 +20,22 @@ struct ReviewDetailView: View {
     @State private var isEditing = false
 
     // Inline comments & composer
+    // Comments arrays for reviews and discoveries
     @State private var comments: [ReviewComment] = []
+    @State private var discoveryComments: [DiscoveryComment] = []
     @State private var newComment: String = ""
     @State private var replyTarget: ReviewComment? = nil
     @State private var commentToReplyInSheet: ReviewComment?
     @FocusState private var isInputFocused: Bool
     @State private var isLoadingLike = false
 
+    // State for navigating to comment detail to reply
+    @State private var selectedReviewComment: ReviewComment? = nil
+    @State private var selectedDiscoveryComment: DiscoveryComment? = nil
+
     @StateObject private var supabaseService = SupabaseService.shared
     @StateObject private var reviewCommentService = ReviewCommentService.shared
+    @StateObject private var discoveryCommentService = DiscoveryCommentService.shared
     @StateObject private var reviewService = UnifiedReviewService.shared
     @GestureState private var dragOffset = CGSize.zero
 
@@ -155,6 +162,15 @@ struct ReviewDetailView: View {
                     })
                 }
             }
+        }
+        // Sheets for comment detail
+        .fullScreenCover(item: $selectedReviewComment) { com in
+            CommentDetailView(comment: com, parent: .review(id: favorite.id), autoFocus: true)
+                .environmentObject(authViewModel)
+        }
+        .fullScreenCover(item: $selectedDiscoveryComment) { com in
+            CommentDetailView(comment: com, parent: .discovery(id: favorite.id), autoFocus: true)
+                .environmentObject(authViewModel)
         }
     }
 
@@ -307,20 +323,38 @@ struct ReviewDetailView: View {
     // MARK: - Replies Section
     private var repliesSection: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
-            ForEach(comments) { comment in
-                TwitterCommentRow(
-                    parent: .review(id: favorite.id),
-                    comment: comment,
-                    onReply: {
-                        commentToReplyInSheet = comment
-                    },
-                    onDelete: {
-                        Task {
-                            await loadComments()
+            if isDiscovery {
+                ForEach(discoveryComments) { comment in
+                    TwitterCommentRow(
+                        parent: .discovery(id: favorite.id),
+                        comment: comment,
+                        onReply: {
+                            selectedDiscoveryComment = comment
+                        },
+                        onDelete: {
+                            Task {
+                                await loadComments()
+                            }
                         }
-                    }
-                )
-                Divider()
+                    )
+                    Divider()
+                }
+            } else {
+                ForEach(comments) { comment in
+                    TwitterCommentRow(
+                        parent: .review(id: favorite.id),
+                        comment: comment,
+                        onReply: {
+                            selectedReviewComment = comment
+                        },
+                        onDelete: {
+                            Task {
+                                await loadComments()
+                            }
+                        }
+                    )
+                    Divider()
+                }
             }
         }
     }
@@ -498,9 +532,16 @@ struct ReviewDetailView: View {
 
     private func loadComments() async {
         do {
-            let fetched = try await reviewCommentService.fetchComments(for: favorite.id)
-            await MainActor.run { comments = fetched }
-        } catch {}
+            if isDiscovery {
+                let fetched = try await discoveryCommentService.fetchComments(for: favorite.id)
+                await MainActor.run { discoveryComments = fetched }
+            } else {
+                let fetched = try await reviewCommentService.fetchComments(for: favorite.id)
+                await MainActor.run { comments = fetched }
+            }
+        } catch {
+            print("Error loading comments: \(error)")
+        }
     }
     private func loadLikeStatus() async {
         do { let liked = try await supabaseService.hasLikedReview(favorite.id); await MainActor.run { isLiked = liked } } catch {}
@@ -509,7 +550,17 @@ struct ReviewDetailView: View {
         do { let count = try await supabaseService.getLikeCount(for: favorite.id); await MainActor.run { likeCount = count } } catch {}
     }
     private func loadCommentCount() async {
-        do { let count = try await reviewCommentService.getCommentCount(for: favorite.id); await MainActor.run { commentCount = count } } catch {}
+        do {
+            if isDiscovery {
+                let count = try await discoveryCommentService.getCommentCount(for: favorite.id)
+                await MainActor.run { commentCount = count }
+            } else {
+                let count = try await reviewCommentService.getCommentCount(for: favorite.id)
+                await MainActor.run { commentCount = count }
+            }
+        } catch {
+            print("Error loading comment count: \(error)")
+        }
     }
     
     private func loadRepostStatus() async {
@@ -597,14 +648,24 @@ struct ReviewDetailView: View {
         let content = newComment.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !content.isEmpty else { return }
         let parentId = replyTarget?.id
-        newComment = ""
-        replyTarget = nil
+        // Optimistically clear input and dismiss keyboard
+        await MainActor.run {
+            newComment = ""
+            isInputFocused = false
+            replyTarget = nil
+        }
         Task {
             do {
-                let comment = try await reviewCommentService.addComment(reviewId: favorite.id, content: content, parentId: parentId)
+                if isDiscovery {
+                    _ = try await discoveryCommentService.addComment(discoveryId: favorite.id, content: content, parentId: parentId)
+                } else {
+                    _ = try await reviewCommentService.addComment(reviewId: favorite.id, content: content, parentId: parentId)
+                }
                 await loadComments()
                 await loadCommentCount()
-            } catch {}
+            } catch {
+                print("Error posting comment: \(error)")
+            }
         }
     }
 

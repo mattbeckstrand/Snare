@@ -3,6 +3,7 @@ import SwiftUI
 struct CommentDetailView: View {
     let comment: Codable
     let parent: TwitterCommentRow.ParentType
+    var autoFocus: Bool = false
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var authViewModel: AuthViewModel
 
@@ -16,12 +17,18 @@ struct CommentDetailView: View {
     @State private var showActionSheet = false
 
     // Inline comments & composer
-    @State private var replies: [ReviewComment] = []
+    // Separate arrays to accommodate both comment types
+    @State private var reviewReplies: [ReviewComment] = []
+    @State private var discoveryReplies: [DiscoveryComment] = []
     @State private var newReply: String = ""
     @State private var replyTarget: ReviewComment? = nil
     @State private var commentToReplyInSheet: ReviewComment?
     @FocusState private var isInputFocused: Bool
     @State private var isLoadingLike = false
+
+    // Nested reply navigation
+    @State private var selectedReviewReply: ReviewComment? = nil
+    @State private var selectedDiscoveryReply: DiscoveryComment? = nil
 
     @StateObject private var supabaseService = SupabaseService.shared
     @StateObject private var reviewCommentService = ReviewCommentService.shared
@@ -98,6 +105,12 @@ struct CommentDetailView: View {
             Task {
                 await loadReplies()
                 await loadSocialData()
+                if autoFocus {
+                    // Delay to ensure view hierarchy ready
+                    DispatchQueue.main.async {
+                        self.isInputFocused = true
+                    }
+                }
             }
         }
         .sheet(isPresented: $showShareSheet) {
@@ -156,6 +169,14 @@ struct CommentDetailView: View {
                 Button("Report", action: reportComment)
             }
             Button("Cancel", role: .cancel) {}
+        }
+        .fullScreenCover(item: $selectedReviewReply) { com in
+            CommentDetailView(comment: com, parent: parent, autoFocus: true)
+                .environmentObject(authViewModel)
+        }
+        .fullScreenCover(item: $selectedDiscoveryReply) { com in
+            CommentDetailView(comment: com, parent: parent, autoFocus: true)
+                .environmentObject(authViewModel)
         }
     }
     
@@ -242,20 +263,35 @@ struct CommentDetailView: View {
     // MARK: - Replies Section
     private var repliesSection: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
-            ForEach(replies) { reply in
-                TwitterCommentRow(
-                    parent: parent,
-                    comment: reply,
-                    onReply: {
-                        commentToReplyInSheet = reply
-                    },
-                    onDelete: {
-                        Task {
-                            await loadReplies()
+            switch parent {
+            case .review:
+                ForEach(reviewReplies) { reply in
+                    TwitterCommentRow(
+                        parent: parent,
+                        comment: reply,
+                        onReply: {
+                            selectedReviewReply = reply
+                        },
+                        onDelete: {
+                            Task { await loadReplies() }
                         }
-                    }
-                )
-                Divider()
+                    )
+                    Divider()
+                }
+            case .discovery:
+                ForEach(discoveryReplies) { reply in
+                    TwitterCommentRow(
+                        parent: parent,
+                        comment: reply,
+                        onReply: {
+                            selectedDiscoveryReply = reply
+                        },
+                        onDelete: {
+                            Task { await loadReplies() }
+                        }
+                    )
+                    Divider()
+                }
             }
         }
     }
@@ -273,19 +309,11 @@ struct CommentDetailView: View {
                     .textFieldStyle(.plain)
                     .focused($isInputFocused)
                     .lineLimit(1...5)
-                    .toolbar {
-                        ToolbarItemGroup(placement: .keyboard) {
-                            Spacer()
-                            Button("Done") {
-                                isInputFocused = false
-                            }
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundColor(.blue)
-                        }
-                    }
                 
                 if !newReply.isEmpty {
                     Button("Post") {
+                        // Dismiss keyboard immediately
+                        isInputFocused = false
                         Task {
                             await postReply()
                         }
@@ -382,22 +410,27 @@ struct CommentDetailView: View {
     private func loadReplies() async {
         guard let commentId = commentId else { return }
         do {
-            let fetched: [ReviewComment]
+            // Temporary locals to hold replies before assignment
+            var fetchedReview: [ReviewComment] = []
+            var fetchedDiscovery: [DiscoveryComment] = []
             switch parent {
             case .review:
-                // Get the review ID from the comment and fetch all comments, then filter for replies
                 if let reviewComment = comment as? ReviewComment {
                     let allComments = try await reviewCommentService.fetchComments(for: reviewComment.reviewId)
-                    fetched = allComments.filter { $0.parentId == commentId }
-                } else {
-                    fetched = []
+                    fetchedReview = allComments.filter { $0.parentId == commentId }
                 }
             case .discovery:
-                // For discovery comments, we'll create empty array since we can't mix types
-                // In a real implementation, you'd need a unified comment type or separate handling
-                fetched = []
+                if let discoveryComment = comment as? DiscoveryComment {
+                    let allComments = try await discoveryCommentService.fetchComments(for: discoveryComment.discoveryId)
+                    fetchedDiscovery = allComments.filter { $0.parentId == commentId }
+                }
             }
-            await MainActor.run { replies = fetched }
+            await MainActor.run {
+                switch parent {
+                case .review: reviewReplies = fetchedReview
+                case .discovery: discoveryReplies = fetchedDiscovery
+                }
+            }
         } catch {}
     }
     
@@ -523,8 +556,11 @@ struct CommentDetailView: View {
         let content = newReply.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !content.isEmpty, let commentId = commentId else { return }
         let parentId = replyTarget?.id
-        newReply = ""
-        replyTarget = nil
+        await MainActor.run {
+            newReply = ""
+            replyTarget = nil
+            isInputFocused = false
+        }
         Task {
             do {
                 switch parent {
