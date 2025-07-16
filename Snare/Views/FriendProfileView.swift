@@ -4,6 +4,6 @@ struct FriendProfileView: View {
     let userID: UUID
 
     var body: some View {
-        UnifiedProfileView(userID: userID, isCurrentUser: false)
+        UserProfileView(userID: userID, showCustomNavBar: false)
     }
 } 

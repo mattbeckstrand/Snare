@@ -318,6 +318,20 @@ struct UserProfileView: View {
             }
             
             Spacer()
+            
+            Button(action: { activeSheet = .recentlyPlayed }) {
+                HStack(spacing: 6) {
+                    Text("Recently Listened")
+                        .font(.system(size: 14, weight: .semibold))
+                }
+                .foregroundColor(.white)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(
+                    RoundedRectangle(cornerRadius: 20)
+                        .fill(Color(hex: "#007AFF"))
+                )
+            }
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 6)
@@ -1362,26 +1376,9 @@ struct UserUnifiedReviewsView: View {
     }
     
     var body: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 0) {
             if combinedReviews.isEmpty {
-                VStack(spacing: 16) {
-                    Image(systemName: "star.circle")
-                        .font(.system(size: 48, weight: .light))
-                        .foregroundColor(.secondary)
-                    
-                    VStack(spacing: 8) {
-                        Text("No Reviews Yet")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundColor(.primary)
-                        
-                        Text("This user hasn't reviewed any music yet")
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundColor(.secondary)
-                            .multilineTextAlignment(.center)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 40)
+                UserEmptyReviewsView()
             } else {
                 // Grid Layout for Reviews (3 columns Instagram style)
                 LazyVGrid(columns: [
@@ -1446,14 +1443,44 @@ struct UserUnifiedReviewsView: View {
     }
 }
 
+struct UserEmptyReviewsView: View {
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "star.circle")
+                .font(.system(size: 48, weight: .light))
+                .foregroundColor(.secondary)
+            
+            VStack(spacing: 8) {
+                Text("No Reviews Yet")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(.primary)
+                
+                Text("This user hasn't reviewed any music yet")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 40)
+    }
+}
+
 struct UserReviewGridCard: View {
     let review: UserFavorite
     
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            // Artwork
-            let artworkUrl = extractArtworkUrlFromMetadata(review.itemMetadata)
-            
+            artworkSection
+            contentSection
+        }
+    }
+    
+    private var artworkSection: some View {
+        let artworkUrl = extractArtworkUrlFromMetadata(review.itemMetadata)
+        
+        return ZStack(alignment: .topTrailing) {
+            // Main artwork with improved handling
             Group {
                 if !artworkUrl.isEmpty {
                     AsyncImage(url: URL(string: artworkUrl)) { phase in
@@ -1477,52 +1504,25 @@ struct UserReviewGridCard: View {
                 }
             }
             
-            // Star rating in top-right corner
+            // Star rating in top-right corner - pill-shaped badge
             if let rating = review.rating, rating > 0 {
-                VStack {
-                    HStack {
-                        Spacer()
-                        HStack(spacing: 3) {
-                            Text("\(Int(round(rating)))")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundColor(.white)
-                            Image(systemName: "star.fill")
-                                .font(.system(size: 11))
-                                .foregroundColor(Color(hex: "#FFD700"))
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background(
-                            Capsule()
-                                .fill(Color.black.opacity(0.5))
-                                .shadow(color: .black.opacity(0.2), radius: 2, x: 0, y: 1)
-                        )
-                        .padding(.top, 8)
-                        .padding(.trailing, 8)
-                    }
-                    Spacer()
-                }
-            }
-            
-            // Title and Artist at bottom
-            VStack(alignment: .leading, spacing: 0) {
-                Spacer()
-                
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(review.title ?? "Unknown")
-                        .font(.system(size: 12, weight: .bold))
+                HStack(spacing: 3) {
+                    Text("\(Int(round(rating)))")
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundColor(.white)
-                        .lineLimit(1)
-                        .shadow(color: .black.opacity(0.8), radius: 4, x: 0, y: 2)
-                    
-                    Text(review.artist ?? "Unknown Artist")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.9))
-                        .lineLimit(1)
-                        .shadow(color: .black.opacity(0.8), radius: 4, x: 0, y: 2)
+                    Image(systemName: "star.fill")
+                        .font(.system(size: 11))
+                        .foregroundColor(Color(hex: "#FFD700"))
                 }
-                .padding(.horizontal, 10)
-                .padding(.bottom, 10)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(
+                    Capsule()
+                        .fill(Color.black.opacity(0.5))
+                        .shadow(color: .black.opacity(0.2), radius: 2, x: 0, y: 1)
+                )
+                .padding(.top, 8)
+                .padding(.trailing, 8)
             }
         }
     }
@@ -1548,6 +1548,31 @@ struct UserReviewGridCard: View {
             return "person.circle"
         default:
             return "music.note"
+        }
+    }
+    
+    private var contentSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Spacer()
+            
+            // Title and Artist at bottom - enhanced text visibility
+            VStack(alignment: .leading, spacing: 2) {
+                Text(review.title ?? "Unknown")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                    .shadow(color: .black.opacity(0.8), radius: 4, x: 0, y: 2)
+                    .shadow(color: .black.opacity(0.6), radius: 2, x: 0, y: 1)
+                
+                Text(review.artist ?? "Unknown Artist")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.9))
+                    .lineLimit(1)
+                    .shadow(color: .black.opacity(0.8), radius: 4, x: 0, y: 2)
+                    .shadow(color: .black.opacity(0.6), radius: 2, x: 0, y: 1)
+            }
+            .padding(.horizontal, 10)
+            .padding(.bottom, 10)
         }
     }
 }
