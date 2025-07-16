@@ -214,18 +214,22 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
             let connections = try await supabaseService.fetchPlatformConnections(userId: userID)
             print("[DEBUG] UserProfileViewModel: Fetched \(connections.count) active platform connections for user \(userID)")
             
-            self.platformConnections = connections
+            await MainActor.run {
+                self.platformConnections = connections
+            }
             
             if connections.isEmpty {
                 print("[DEBUG] UserProfileViewModel: No active platform connections found for user \(userID)")
             } else {
-                for connection in self.platformConnections {
+                for connection in connections {
                     print("[DEBUG] Active Platform connection: \(connection.platformId) - Platform: \(connection.platform?.name ?? "nil") - IsActive: \(connection.isActive)")
                 }
             }
         } catch {
             print("[DEBUG] UserProfileViewModel: Failed to fetch platform connections: \(error)")
-            self.platformConnections = []
+            await MainActor.run {
+                self.platformConnections = []
+            }
         }
     }
     

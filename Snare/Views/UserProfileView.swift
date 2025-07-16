@@ -136,7 +136,7 @@ struct UserProfileView: View {
                 .font(.system(size: 16, weight: .medium))
                 .foregroundColor(.black)
         case "spotify":
-            Image(systemName: "music.note")
+            Image(systemName: "dot.radiowaves.left.and.right")
                 .font(.system(size: 16, weight: .medium))
                 .foregroundColor(.spotifyGreen)
         default:

@@ -106,14 +106,14 @@ struct TopMusicSection<T: Identifiable>: View {
             HStack {
                 Text(title)
                     .font(.system(size: 20, weight: .bold))
-                    .foregroundColor(Color(hex: "#007AFF"))
+                    .foregroundColor(.black)
                 
                 Spacer()
                 
                 Button(action: onSeeMore) {
                     Text("See All")
                         .font(.system(size: 14, weight: .medium))
-                        .foregroundColor(Color(hex: "#007AFF"))
+                        .foregroundColor(.black)
                 }
             }
             .padding(.horizontal, 20)
@@ -146,7 +146,7 @@ struct TopMusicRow<T: Identifiable>: View {
             // Rank indicator
             Text("\(rank)")
                 .font(.system(size: 15, weight: .bold))
-                .foregroundColor(Color(hex: "#007AFF"))
+                .foregroundColor(.black)
                 .frame(width: 22, alignment: .leading)
 
             // Album artwork
