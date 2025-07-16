@@ -130,13 +130,6 @@ class ArtistArtworkLoader: ObservableObject {
         }
     }
     
-    private func generateLocalPlaceholder(text: String) async {
-        await MainActor.run {
-            self.image = createPlaceholderImage(text: text)
-            self.isLoading = false
-        }
-    }
-    
     private func generateLocalPlaceholder(text: String) {
         self.image = createPlaceholderImage(text: text)
         self.isLoading = false

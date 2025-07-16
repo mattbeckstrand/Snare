@@ -16,7 +16,9 @@ final class ListeningHistoryService: ObservableObject {
     private var isSyncInProgress = false
     private let syncLock = NSLock()
     
-    private let client: SupabaseClient
+    private let client: SupabaseClient?
+    @Published var initializationError: String?
+    
     private let supabaseService = SupabaseService.shared
     private let profileService = ProfileService.shared
     private let musicService = MusicService.shared
@@ -42,10 +44,21 @@ final class ListeningHistoryService: ObservableObject {
     @Published private(set) var lastSyncDate: Date? = nil
     
     private init() {
-        guard let supabaseUrl = URL(string: AppConfig.shared.supabaseUrl) else {
-            fatalError("Supabase URL is invalid")
+        // Check if configuration is valid
+        guard AppConfig.shared.isConfigurationValid else {
+            self.client = nil
+            self.initializationError = AppConfig.shared.configurationError
+            return
         }
+        
+        guard let supabaseUrl = URL(string: AppConfig.shared.supabaseUrl) else {
+            self.client = nil
+            self.initializationError = "Invalid Supabase URL in configuration"
+            return
+        }
+        
         self.client = SupabaseClient(supabaseURL: supabaseUrl, supabaseKey: AppConfig.shared.supabaseAnonKey)
+        self.initializationError = nil
         
         dateFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         
@@ -59,6 +72,11 @@ final class ListeningHistoryService: ObservableObject {
     
     // Sync both Spotify and Apple Music history with concurrency protection
     func syncAllPlatforms() async {
+        guard let client = client else {
+            print("❌ ListeningHistoryService: Cannot sync - service not initialized: \(initializationError ?? "Unknown error")")
+            return
+        }
+        
         // Check if sync is already in progress
         syncLock.lock()
         if isSyncInProgress {
@@ -87,33 +105,51 @@ final class ListeningHistoryService: ObservableObject {
 
         print("🔄 ListeningHistoryService: Settings -> enableHistory=\(enableHistory) includePrivateListening=\(includePrivate)")
         if !enableHistory && !includePrivate {
-            print("🔄 ListeningHistoryService: Listening history disabled, aborting sync.")
+            print("🔄 ListeningHistoryService: Both listening history and private listening are disabled. Skipping sync.")
             return
         }
-        
-        var totalNewPlays = 0
 
-        let appleCount = await performAppleMusicSync()
-        print("🎧 ListeningHistoryService: Apple Music sync finished with \(appleCount) new plays")
-        totalNewPlays += appleCount
-
-        let spotifyCount = await performSpotifySync()
-        print("🎧 ListeningHistoryService: Spotify sync finished with \(spotifyCount) new plays")
-        totalNewPlays += spotifyCount
+        // Sync both platforms concurrently
+        let (appleMusicCount, spotifyCount) = await withTaskGroup(of: Int.self) { group in
+            var appleMusicCount = 0
+            var spotifyCount = 0
+            
+            group.addTask {
+                await self.performAppleMusicSync()
+            }
+            
+            group.addTask {
+                await self.performSpotifySync()
+            }
+            
+            for await result in group {
+                if appleMusicCount == 0 {
+                    appleMusicCount = result
+                } else {
+                    spotifyCount = result
+                }
+            }
+            
+            return (appleMusicCount, spotifyCount)
+        }
         
+        let totalNewSongs = appleMusicCount + spotifyCount
+        print("🔄 ListeningHistoryService: Sync completed - Apple Music: \(appleMusicCount), Spotify: \(spotifyCount), Total: \(totalNewSongs)")
         
         // Post notification if any new plays were synced
-        if totalNewPlays > 0 {
+        if totalNewSongs > 0 {
             NotificationCenter.default.post(name: .listeningHistorySynced, object: nil)
         }
         
         // Persist stats
-        updateSyncStats(newPlaysCount: totalNewPlays)
-
-        print("🔄 ListeningHistoryService: Sync completed. Total new plays: \(totalNewPlays)")
+        updateSyncStats(newPlaysCount: totalNewSongs)
     }
     
     func fetchCombinedActivityFeed() async throws -> [ListeningHistory] {
+        guard let client = client else {
+            throw NSError(domain: "ListeningHistoryService", code: 1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
+        
         // Fetch friends' activity
         let friendsHistory = try await supabaseService.fetchFriendsListeningActivityAsync()
         
@@ -144,6 +180,11 @@ final class ListeningHistoryService: ObservableObject {
     
     /// Syncs only Apple Music history if the user is authorized.
     func syncAppleMusicHistory() async -> Int {
+        guard let client = client else {
+            print("❌ ListeningHistoryService: Cannot sync Apple Music - service not initialized: \(initializationError ?? "Unknown error")")
+            return 0
+        }
+        
         // Check if any sync is already in progress
         syncLock.lock()
         if isSyncInProgress {
@@ -187,6 +228,11 @@ final class ListeningHistoryService: ObservableObject {
     
     /// Syncs only Spotify history if the user is authorized.
     func syncSpotifyHistory() async -> Int {
+        guard let client = client else {
+            print("❌ ListeningHistoryService: Cannot sync Spotify - service not initialized: \(initializationError ?? "Unknown error")")
+            return 0
+        }
+        
         // Check if any sync is already in progress
         syncLock.lock()
         if isSyncInProgress {
@@ -230,6 +276,11 @@ final class ListeningHistoryService: ObservableObject {
     // MARK: - Song Playback
     
     func fetchLastListenedSong(for userId: String) async -> Song? {
+        guard let client = client else {
+            print("❌ ListeningHistoryService: Cannot fetch last listened song - service not initialized: \(initializationError ?? "Unknown error")")
+            return nil
+        }
+        
         do {
             let history: [ListeningHistory] = try await supabaseService.fetchListeningHistory(userId: UUID(uuidString: userId)!, limit: 1)
             guard let lastListen = history.first, var song = lastListen.song else {
@@ -293,6 +344,11 @@ final class ListeningHistoryService: ObservableObject {
     }
     
     private func performSpotifySync() async -> Int {
+        guard let client = client else {
+            print("❌ ListeningHistoryService: Cannot sync Spotify - service not initialized: \(initializationError ?? "Unknown error")")
+            return 0
+        }
+        
         do {
             if let _ = try await SpotifyAuthService.shared.getTokens() {
                 print("🎧 Spotify: tokens found, starting sync")
@@ -422,6 +478,9 @@ final class ListeningHistoryService: ObservableObject {
     
     /// Checks if a listening history entry exists for a given user, song, and timestamp
     func listeningHistoryExists(userId: String, songId: UUID, timestamp: Date) async throws -> Bool {
+        guard let client = client else {
+            throw NSError(domain: "ListeningHistoryService", code: 1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
         let isoFormatter = ISO8601DateFormatter()
         let timestampString = isoFormatter.string(from: timestamp)
         let response = try await client.database
@@ -436,6 +495,9 @@ final class ListeningHistoryService: ObservableObject {
     
     /// Checks if a listening history entry exists for a given external_reference
     func listeningHistoryExternalReferenceExists(externalReference: String) async throws -> Bool {
+        guard let client = client else {
+            throw NSError(domain: "ListeningHistoryService", code: 1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
         let response = try await client.database
             .from("listening_history")
             .select()
@@ -451,6 +513,9 @@ final class ListeningHistoryService: ObservableObject {
     ///   - withinSeconds: The time window in seconds to check for recent plays
     /// - Returns: Array of listening history entries
     func getRecentPlaysForSong(songId: String, userId: String, withinSeconds: Int) async throws -> [ListeningHistory] {
+        guard let client = client else {
+            throw NSError(domain: "ListeningHistoryService", code: 1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
         let now = Date()
         let cutoffTime = now.addingTimeInterval(-Double(withinSeconds))
         
@@ -480,6 +545,9 @@ final class ListeningHistoryService: ObservableObject {
     /// - Parameter limit: Maximum number of items to return
     /// - Returns: Array of recently played songs
     func getRecentHistory(limit: Int = 50) async throws -> [Song] {
+        guard let client = client else {
+            throw NSError(domain: "ListeningHistoryService", code: 1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
         return try await musicService.getRecentSongs(limit: limit)
     }
     
@@ -489,6 +557,9 @@ final class ListeningHistoryService: ObservableObject {
     ///   - endDate: End date of the range
     /// - Returns: Array of songs played in the date range
     func getHistoryForDateRange(startDate: Date, endDate: Date) async throws -> [Song] {
+        guard let client = client else {
+            throw NSError(domain: "ListeningHistoryService", code: 1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
         return try await musicService.getSongsInDateRange(startDate: startDate, endDate: endDate)
     }
     
@@ -496,6 +567,9 @@ final class ListeningHistoryService: ObservableObject {
     /// - Parameter artist: Name of the artist
     /// - Returns: Array of songs by the artist
     func getHistoryForArtist(_ artist: String) async throws -> [Song] {
+        guard let client = client else {
+            throw NSError(domain: "ListeningHistoryService", code: 1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
         return try await musicService.getSongsByArtist(artist)
     }
     
@@ -503,10 +577,17 @@ final class ListeningHistoryService: ObservableObject {
     /// - Parameter album: Name of the album
     /// - Returns: Array of songs from the album
     func getHistoryForAlbum(_ album: String) async throws -> [Song] {
+        guard let client = client else {
+            throw NSError(domain: "ListeningHistoryService", code: 1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
         return try await musicService.getSongsByAlbum(album)
     }
     
     func getRecentActivityForUsers(userIds: [UUID]) async throws -> [ListeningHistory] {
+        guard let client = client else {
+            throw NSError(domain: "ListeningHistoryService", code: 1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
+        
         if userIds.isEmpty {
             return []
         }
@@ -634,6 +715,11 @@ final class ListeningHistoryService: ObservableObject {
     
     // Store a song as recently played
     func storeRecentlyPlayed(_ song: Song, source: String, positionInList: Int? = nil, fetchTimestamp: Date? = nil) async -> Bool {
+        
+        guard let client = client else {
+            print("❌ ListeningHistoryService: Cannot store recently played song - service not initialized: \(initializationError ?? "Unknown error")")
+            return false
+        }
         
         // Only count plays longer than 15 seconds
         if song.duration < 15 {
@@ -787,6 +873,9 @@ final class ListeningHistoryService: ObservableObject {
     // The unified sync logic now calls storeRecentlyPlayed directly.
     
     private func getCurrentUserId() async -> String {
+        guard let client = client else {
+            return ""
+        }
         do {
             let userId = try await profileService.getCurrentUserId()
             return userId.uuidString
@@ -803,6 +892,10 @@ final class ListeningHistoryService: ObservableObject {
         // Return a cached value if we have looked it up before.
         if let cached = platformIdCache[apiIdentifier] {
             return cached
+        }
+
+        guard let client = client else {
+            return nil
         }
 
         do {
@@ -828,6 +921,9 @@ final class ListeningHistoryService: ObservableObject {
 
     /// Determine the platform_id that matches the passed‐in `Song`.
     private func resolvePlatformId(for song: Song) async -> String? {
+        guard let client = client else {
+            return nil
+        }
         if song.spotifyId != nil {
             return await resolvePlatformId(apiIdentifier: "spotify")
         } else if song.appleMusicId != nil {

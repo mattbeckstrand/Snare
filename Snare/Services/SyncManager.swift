@@ -165,9 +165,6 @@ class SyncManager: ObservableObject {
     // Quick sync for initial load (lighter weight)
     func quickSync() async {
         guard !isSyncing else { return }
-
-        // TODO: REMOVE THIS AFTER TESTING - This is to ensure the new ISRC logic runs
-        ListeningHistoryService.shared.resetLastSyncTimestamp()
         
         isSyncing = true
         loadingStateManager.startLoading("quick_sync", message: "Updating...")
