@@ -8,6 +8,9 @@ struct FeedReviewCard: View {
     var onUserTapped: (() -> Void)? = nil
     var onCardTapped: (() -> Void)? = nil
     var onAlbumArtTapped: (() -> Void)? = nil
+    var onDelete: (() -> Void)? = nil
+    var onReport: (() -> Void)? = nil
+    @State private var showOptionsSheet = false
 
     // Extract title/artist
     private var title: String {
@@ -16,10 +19,18 @@ struct FeedReviewCard: View {
     private var subtitle: String {
         favorite.artist ?? ""
     }
+    
+    // Check if current user is the creator
+    private var isCurrentUserCreator: Bool {
+        guard let currentUserId = AuthService.shared.session?.user.id else { return false }
+        let reviewUserIdLower = favorite.userId.lowercased()
+        let currentIdLower = currentUserId.uuidString.lowercased()
+        let altCurrentIdLower = String(describing: currentUserId).lowercased()
+        return reviewUserIdLower == currentIdLower || reviewUserIdLower == altCurrentIdLower
+    }
 
     var body: some View {
-        Button(action: { onCardTapped?() }) {
-            HStack(spacing: 12) {
+        HStack(spacing: 12) {
                 // Artwork with rating overlay
                 ZStack(alignment: .topLeading) {
                     if favorite.itemType == "song", let song = favorite.toSong() {
@@ -82,6 +93,23 @@ struct FeedReviewCard: View {
                                 .font(.system(size: 14, weight: .semibold))
                                 .lineLimit(1)
                         }
+                        
+                        Spacer()
+
+                        // Ellipsis menu with Report / Delete options
+                        Button {
+                            showOptionsSheet = true
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .rotationEffect(.degrees(90))
+                                .font(.system(size: 16))
+                                .foregroundColor(.primary)
+                        }
+                        .onTapGesture {
+                            // This tap gesture overrides the parent tap gesture
+                            showOptionsSheet = true
+                        }
+                        .buttonStyle(PlainButtonStyle())
                     }
 
                     // Title & Artist
@@ -122,9 +150,20 @@ struct FeedReviewCard: View {
             .background(Color(.systemBackground))
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .shadow(color: Color.black.opacity(0.08), radius: 6, x: 0, y: 4)
-        }
-        .buttonStyle(PlainButtonStyle())
-        .onAppear(perform: loadSocialData)
+            .contentShape(Rectangle())
+            .onTapGesture { onCardTapped?() }
+            .onAppear(perform: loadSocialData)
+            .sheet(isPresented: $showOptionsSheet) {
+                ReviewOptionsSheet(
+                    isCurrentUserCreator: isCurrentUserCreator,
+                    onDelete: {
+                        onDelete?()
+                    },
+                    onReport: {
+                        onReport?()
+                    }
+                )
+            }
     }
 
     // MARK: Social state & buttons

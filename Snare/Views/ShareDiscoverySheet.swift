@@ -280,7 +280,7 @@ struct ShareDiscoverySheet: View {
                     title: title,
                     artist: artist,
                     album: album,
-                    message: shareMessage.isEmpty ? nil : shareMessage,
+                    message: shareMessage,
                     metadata: metadata
                 )
                 await MainActor.run {

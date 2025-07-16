@@ -15,6 +15,7 @@ struct TastemakerCardView: View {
     // Relationship state for follow button
     @State private var relationshipStatus: RelationshipStatus = .notFollowing
     @State private var isProcessingFollow = false
+    @State private var reviewCount: Int? = nil
 
     // Navigation helpers
     @State private var showProfile = false
@@ -23,25 +24,29 @@ struct TastemakerCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            // Hidden NavigationLink for programmatic navigation (moved out of HStack to avoid extra spacing)
+            NavigationLink(destination: destinationProfileView, isActive: $showProfile) { EmptyView() }.hidden()
+
             // Header
             HStack(alignment: .top, spacing: 12) {
                 // Avatar + name navigate to profile
-                NavigationLink(destination: destinationProfileView, isActive: $showProfile) { EmptyView() }.hidden()
-
                 Button(action: { showProfile = true }) {
-                    ProfileAvatar.medium(avatarUrl: tastemaker.profile.avatar_url)
+                    ProfileAvatar(avatarUrl: tastemaker.profile.avatar_url, size: 54)
                 }
                 .buttonStyle(PlainButtonStyle())
 
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
                     // Name with badges
                     HStack(alignment: .center, spacing: 4) {
                         Button(action: { showProfile = true }) {
                             Text(tastemaker.profile.displayName ?? tastemaker.profile.username ?? "Tastemaker")
-                                .font(.system(size: 18, weight: .bold, design: .rounded))
+                                .font(.system(size: 17, weight: .bold, design: .rounded))
                                 .foregroundColor(Color.primary)
-                                .lineLimit(2)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                                .layoutPriority(1)
                                 .fixedSize(horizontal: false, vertical: true)
+                                .minimumScaleFactor(0.8)
                         }
                         .buttonStyle(PlainButtonStyle())
 
@@ -52,13 +57,32 @@ struct TastemakerCardView: View {
                         // Crown badge removed per new design
                     }
 
-                    // Followers
-                    Text("\(formattedFollowerCount) followers")
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundColor(Color.secondary)
+                    // Metrics: Followers and Reviews
+                    HStack(spacing: 12) {
+                        VStack(alignment: .center, spacing: 0) {
+                            Text(formattedFollowerCount)
+                                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                .foregroundColor(Color.secondary)
+                            Text("followers")
+                                .font(.system(size: 11, weight: .medium, design: .rounded))
+                                .foregroundColor(Color.secondary)
+                                .lineLimit(1)
+                                .fixedSize()
+                        }
+                        VStack(alignment: .center, spacing: 0) {
+                            Text(reviewCount != nil ? String(reviewCount!) : "—")
+                                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                .foregroundColor(Color.secondary)
+                            Text("reviews")
+                                .font(.system(size: 11, weight: .medium, design: .rounded))
+                                .foregroundColor(Color.secondary)
+                                .lineLimit(1)
+                                .fixedSize()
+                        }
+                    }
                 }
 
-                Spacer(minLength: 0)
+                Spacer()
 
                 // Follow button (hidden for self or already following)
                 if shouldShowFollowButton {
@@ -133,7 +157,7 @@ struct TastemakerCardView: View {
                         Text("Latest Pick")
                             .font(.system(size: 13, weight: .semibold, design: .rounded))
                             .foregroundColor(.purple)
-                        Text(discovery.createdAt.timeAgoDisplay())
+                        Text(discovery.createdAt.smartTimeAgoDisplay())
                             .font(.system(size: 12, weight: .medium, design: .rounded))
                             .foregroundColor(.gray)
 
@@ -142,7 +166,7 @@ struct TastemakerCardView: View {
                     HStack(spacing: 12) {
                         if let discoverySong = discovery.toSong() {
                             MusicArtworkView(song: discoverySong)
-                                .frame(width: 40, height: 40)
+                                .frame(width: 48, height: 48)
                                 .cornerRadius(6)
                         }
                         VStack(alignment: .leading, spacing: 2) {
@@ -166,7 +190,7 @@ struct TastemakerCardView: View {
         .padding(16)
         .background(Color(colorScheme == .light ? UIColor.secondarySystemBackground : UIColor(red: 0.1, green: 0.1, blue: 0.16, alpha: 1)))
         .cornerRadius(20)
-        .frame(width: 280)
+        .frame(width: 330)
         .overlay(
             RoundedRectangle(cornerRadius: 20)
                 .stroke(Color.primary.opacity(0.05), lineWidth: 0.5)
@@ -179,7 +203,10 @@ struct TastemakerCardView: View {
                 NewSongDetailView(song: song)
             }
         }
-        .onAppear(perform: loadRelationshipStatus)
+        .onAppear {
+            loadRelationshipStatus()
+            loadReviewCount()
+        }
     }
 
     // MARK: - Helpers
@@ -254,6 +281,21 @@ struct TastemakerCardView: View {
             } catch {
                 // Default to not following on error
                 relationshipStatus = .notFollowing
+            }
+        }
+    }
+
+    private func loadReviewCount() {
+        Task {
+            do {
+                let reviews = try await UnifiedReviewService.shared.fetchUserReviewsExcludingDiscoveries(userId: tastemaker.profile.id, limit: 1000, offset: 0)
+                await MainActor.run {
+                    reviewCount = reviews.count
+                }
+            } catch {
+                await MainActor.run {
+                    reviewCount = nil
+                }
             }
         }
     }

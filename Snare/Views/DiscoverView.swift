@@ -40,7 +40,17 @@ struct DiscoverView: View {
         .navigationViewStyle(StackNavigationViewStyle())
         .onAppear {
             Task {
+                // Load initial data once (includes a refresh)
                 await viewModel.loadInitialDataIfNeeded()
+
+                // Always perform a quick refresh when the Discover tab becomes visible
+                await viewModel.refreshContent()
+            }
+        }
+        // Listen for listening-history sync events (e.g. triggered from Home tab or background sync)
+        .onReceive(NotificationCenter.default.publisher(for: .listeningHistorySynced)) { _ in
+            Task {
+                await viewModel.refreshContent()
             }
         }
     }

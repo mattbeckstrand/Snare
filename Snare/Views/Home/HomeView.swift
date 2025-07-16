@@ -393,6 +393,9 @@ struct HomeView: View {
                 },
                 onAlbumArtTapped: {
                     handleAlbumArtTap(for: review)
+                },
+                onDelete: {
+                    deleteReview(review)
                 }
             )
             .buttonStyle(PlainButtonStyle())
@@ -424,6 +427,37 @@ struct HomeView: View {
                 }
             } catch {
                 print("Error deleting discovery: \(error)")
+            }
+        }
+    }
+    
+    private func deleteReview(_ review: UserFavorite) {
+        Task {
+            do {
+                switch review.itemType {
+                case "song":
+                    if let song = review.toSong() {
+                        try await UnifiedReviewService.shared.deleteReview(for: song)
+                    }
+                case "album":
+                    if let album = review.toAlbum() {
+                        try await UnifiedReviewService.shared.deleteReview(for: album)
+                    }
+                case "artist":
+                    if let title = review.title {
+                        try await UnifiedReviewService.shared.deleteReview(for: title)
+                    }
+                default:
+                    break
+                }
+                await MainActor.run {
+                    // Refresh the feed after deletion
+                    Task {
+                        await viewModel.refresh(force: true)
+                    }
+                }
+            } catch {
+                print("Error deleting review: \(error)")
             }
         }
     }
