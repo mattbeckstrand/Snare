@@ -45,10 +45,13 @@ class DiscoveryCommentService: ObservableObject {
     }
     
     func deleteComment(commentId: UUID) async throws {
+        let userId = try await client.auth.session.user.id
+        
         try await client.database
             .from("discovery_comments")
             .delete()
             .eq("id", value: commentId.uuidString)
+            .eq("author_id", value: userId.uuidString) // Ensure user can only delete their own comments
             .execute()
         notifyCommentDeleted()
     }

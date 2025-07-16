@@ -2,8 +2,9 @@ import SwiftUI
 
 /// Twitter-style detailed view of a single review.
 struct ReviewDetailView: View {
-    let favorite: UserFavorite
+    @State private var favorite: UserFavorite
     let profile: Profile?
+    var autoFocus: Bool = false
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var authViewModel: AuthViewModel
 
@@ -11,22 +12,64 @@ struct ReviewDetailView: View {
     @State private var isLiked = false
     @State private var likeCount = 0
     @State private var commentCount = 0
+    @State private var isReposted = false
+    @State private var repostCount = 0
     @State private var showComments = false
     @State private var showShareSheet = false
     @State private var showActionSheet = false
+    @State private var isEditing = false
 
     // Inline comments & composer
+    // Comments arrays for reviews and discoveries
     @State private var comments: [ReviewComment] = []
+    @State private var discoveryComments: [DiscoveryComment] = []
     @State private var newComment: String = ""
     @State private var replyTarget: ReviewComment? = nil
     @State private var commentToReplyInSheet: ReviewComment?
     @FocusState private var isInputFocused: Bool
     @State private var isLoadingLike = false
 
+    // State for navigating to comment detail to reply
+    @State private var selectedReviewComment: ReviewComment? = nil
+    @State private var selectedDiscoveryComment: DiscoveryComment? = nil
+
     @StateObject private var supabaseService = SupabaseService.shared
     @StateObject private var reviewCommentService = ReviewCommentService.shared
+    @StateObject private var discoveryCommentService = DiscoveryCommentService.shared
     @StateObject private var reviewService = UnifiedReviewService.shared
     @GestureState private var dragOffset = CGSize.zero
+
+    private let isDiscovery: Bool
+
+    init(favorite: UserFavorite, profile: Profile?, autoFocus: Bool = false) {
+        self._favorite = State(initialValue: favorite)
+        self.profile = profile
+        self.autoFocus = autoFocus
+        self.isDiscovery = false
+    }
+
+    init(discovery: Discovery, profile: Profile?, autoFocus: Bool = false) {
+        let fakeFavorite = UserFavorite(
+            id: discovery.id,
+            userId: discovery.userId,
+            itemType: discovery.itemType,
+            itemId: discovery.itemId,
+            displayOrder: 0,
+            createdAt: discovery.createdAt,
+            itemMetadata: discovery.metadata,
+            title: discovery.title,
+            artist: discovery.artist,
+            album: discovery.album,
+            review: discovery.message,
+            rating: nil,
+            user: profile,
+            song: nil
+        )
+        self._favorite = State(initialValue: fakeFavorite)
+        self.profile = profile
+        self.autoFocus = autoFocus
+        self.isDiscovery = true
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -40,16 +83,34 @@ struct ReviewDetailView: View {
                     repliesSection
                 }
                 .padding(.horizontal, 16)
+                .padding(.top, 16)
             }
             .safeAreaInset(edge: .bottom, content: {
                 replyComposerView
             })
         }
         .navigationBarHidden(true)
+        .navigationBarBackButtonHidden(true)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarLeading) {
+                Button(action: { dismiss() }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 16, weight: .medium))
+                        Text("Back")
+                            .font(.system(size: 16, weight: .medium))
+                    }
+                    .foregroundColor(.blue)
+                }
+            }
+        }
         .onAppear {
             Task {
                 await loadComments()
                 await loadSocialData()
+                if autoFocus {
+                    await MainActor.run { isInputFocused = true }
+                }
             }
         }
         .sheet(item: $commentToReplyInSheet) { comment in
@@ -78,9 +139,66 @@ struct ReviewDetailView: View {
         )
         .confirmationDialog("Options", isPresented: $showActionSheet, titleVisibility: .hidden) {
             if isCurrentUserPost {
+                if !isDiscovery {
+                    Button("Edit") { isEditing = true }
+                }
                 Button("Delete", role: .destructive, action: deletePost)
             } else {
                 Button("Report", action: reportPost)
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .sheet(isPresented: $isEditing) {
+            Group {
+                if favorite.itemType == "song", let song = favorite.toSong() {
+                    UnifiedReviewView.create(for: song, isPresented: $isEditing, onSuccess: {
+                        refreshFavorite()
+                    })
+                } else if favorite.itemType == "album", let album = favorite.toAlbum() {
+                    UnifiedReviewView.create(for: album, isPresented: $isEditing, onSuccess: {
+                        refreshFavorite()
+                    })
+                } else if favorite.itemType == "artist", let artistName = favorite.title {
+                    UnifiedReviewView.create(for: artistName, isPresented: $isEditing, onSuccess: {
+                        refreshFavorite()
+                    })
+                }
+            }
+        }
+        // Sheets for comment detail
+        .fullScreenCover(item: $selectedReviewComment) { com in
+            CommentDetailView(comment: com, parent: .review(id: favorite.id), autoFocus: true)
+                .environmentObject(authViewModel)
+        }
+        .fullScreenCover(item: $selectedDiscoveryComment) { com in
+            CommentDetailView(comment: com, parent: .discovery(id: favorite.id), autoFocus: true)
+                .environmentObject(authViewModel)
+        }
+    }
+
+    private func refreshFavorite() {
+        Task {
+            do {
+                if let updated = try await reviewService.fetchReviewById(favorite.id) {
+                    await MainActor.run { self.favorite = updated }
+                } else {
+                    // Fallback: fetch by item identity
+                    if favorite.itemType == "song", let song = favorite.toSong() {
+                        if let latest = try await reviewService.fetchReviewsForSong(song, limit: 1).first(where: { $0.userId == authViewModel.user?.id }) {
+                            await MainActor.run { self.favorite = latest }
+                        }
+                    } else if favorite.itemType == "album", let album = favorite.toAlbum() {
+                        if let latest = try await reviewService.fetchReviewsForAlbum(album, limit: 1).first(where: { $0.userId == authViewModel.user?.id }) {
+                            await MainActor.run { self.favorite = latest }
+                        }
+                    } else if favorite.itemType == "artist", let artistName = favorite.title {
+                        if let latest = try await reviewService.fetchReviewsForArtist(artistName, limit: 1).first(where: { $0.userId == authViewModel.user?.id }) {
+                            await MainActor.run { self.favorite = latest }
+                        }
+                    }
+                }
+            } catch {
+                print("Error refreshing favorite: \(error)")
             }
         }
     }
@@ -101,6 +219,7 @@ struct ReviewDetailView: View {
                 Image(systemName: "ellipsis")
                     .foregroundColor(.secondary)
             }
+            .padding(.trailing, 4)
         }
     }
 
@@ -111,11 +230,13 @@ struct ReviewDetailView: View {
                 .font(.system(size: 15))
                 .lineSpacing(4)
         }
-        if let rating = favorite.rating, rating > 0 {
-            ratingRow.padding(.top, 4)
+        // Show discovery pill or rating stars
+        if isDiscovery {
+            ratingRow
+        } else if let rating = favorite.rating, rating > 0 {
+            ratingRow
         }
         artworkView
-            .padding(.vertical, 8)
     }
 
     private var songInfo: some View {
@@ -147,35 +268,51 @@ struct ReviewDetailView: View {
     }
 
     private var socialActionsBar: some View {
-        HStack(spacing: 24) {
+        HStack(spacing: 0) {
             actionButton(systemName: "message", count: commentCount) {
                 isInputFocused = true
             }
+            Spacer()
+            actionButton(systemName: "arrow.2.squarepath", count: repostCount, isLiked: isReposted, action: toggleRepost, toggledColor: .green)
+            Spacer()
             actionButton(systemName: "heart", count: likeCount, isLiked: isLiked, action: toggleLike)
+            Spacer()
             actionButton(systemName: "square.and.arrow.up", count: 0) {
                 showShareSheet = true
             }
-            Spacer()
         }
-        .font(.system(size: 18, weight: .medium))
-        .foregroundColor(.primary)
-        .padding(.vertical, 8)
+        .font(.system(size: 14))
+        .foregroundColor(.secondary)
+        .padding(.top, 8)
     }
 
-    private func actionButton(systemName: String, count: Int, isLiked: Bool = false, action: @escaping () -> Void) -> some View {
+    private func actionButton(systemName: String, count: Int, isLiked: Bool = false, action: @escaping () -> Void, toggledColor: Color = .red) -> some View {
         Button(action: action) {
             HStack(spacing: 4) {
-                Image(systemName: systemName + (isLiked ? ".fill" : ""))
+                Image(systemName: getIconName(systemName: systemName, isLiked: isLiked))
                     .font(.system(size: 14))
-                    .foregroundColor(isLiked ? .red : .secondary)
+                    .foregroundColor(isLiked ? toggledColor : .secondary)
                 if count > 0 {
                     Text("\(count)")
                         .font(.system(size: 14))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(isLiked ? toggledColor : .secondary)
                 }
             }
+            .contentShape(Rectangle())
+            .fixedSize(horizontal: true, vertical: false)
         }
         .buttonStyle(PlainButtonStyle())
+    }
+    
+    private func getIconName(systemName: String, isLiked: Bool) -> String {
+        switch systemName {
+        case "heart":
+            return isLiked ? "heart.fill" : "heart"
+        case "arrow.2.squarepath":
+            return isLiked ? "arrow.2.squarepath.fill" : "arrow.2.squarepath"
+        default:
+            return systemName + (isLiked ? ".fill" : "")
+        }
     }
 
     private var repliesHeader: some View {
@@ -188,20 +325,38 @@ struct ReviewDetailView: View {
     // MARK: - Replies Section
     private var repliesSection: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
-            ForEach(comments) { comment in
-                TwitterCommentRow(
-                    parent: .review(id: favorite.id),
-                    comment: comment,
-                    onReply: {
-                        commentToReplyInSheet = comment
-                    },
-                    onDelete: {
-                        Task {
-                            await loadComments()
+            if isDiscovery {
+                ForEach(discoveryComments) { comment in
+                    TwitterCommentRow(
+                        parent: .discovery(id: favorite.id),
+                        comment: comment,
+                        onReply: {
+                            selectedDiscoveryComment = comment
+                        },
+                        onDelete: {
+                            Task {
+                                await loadComments()
+                            }
                         }
-                    }
-                )
-                Divider()
+                    )
+                    Divider()
+                }
+            } else {
+                ForEach(comments) { comment in
+                    TwitterCommentRow(
+                        parent: .review(id: favorite.id),
+                        comment: comment,
+                        onReply: {
+                            selectedReviewComment = comment
+                        },
+                        onDelete: {
+                            Task {
+                                await loadComments()
+                            }
+                        }
+                    )
+                    Divider()
+                }
             }
         }
     }
@@ -314,7 +469,18 @@ struct ReviewDetailView: View {
 
     // Moved rating stars display here for immediate context
     @ViewBuilder private var ratingRow: some View {
-        if let rating = favorite.rating, rating > 0 {
+        if isDiscovery {
+            Text("DISCOVERY")
+                .font(.caption2.bold())
+                .foregroundColor(.white)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(
+                    LinearGradient(colors: [Color.purple, Color.indigo], startPoint: .top, endPoint: .bottom)
+                )
+                .clipShape(Capsule())
+                .padding(.vertical, 4)
+        } else if let rating = favorite.rating, rating > 0 {
             HStack(spacing: 2) {
                 ForEach(0..<5) { idx in
                     let filled = rating >= Double(idx)+1
@@ -323,10 +489,6 @@ struct ReviewDetailView: View {
                         .foregroundColor(filled || half ? .yellow : .secondary)
                         .font(.system(size: 14))
                 }
-                Text(String(format: "%.1f", rating))
-                    .foregroundColor(.secondary)
-                    .font(.caption)
-                    .padding(.leading, 4)
             }
             .padding(.vertical, 4)
         }
@@ -362,14 +524,26 @@ struct ReviewDetailView: View {
 
     // MARK: - Social helpers
     private func loadSocialData() {
-        Task { await loadLikeStatus(); await loadLikeCount(); await loadCommentCount() }
+        Task { 
+            await loadLikeStatus()
+            await loadLikeCount() 
+            await loadCommentCount()
+            await loadRepostStatus()
+        }
     }
 
     private func loadComments() async {
         do {
-            let fetched = try await reviewCommentService.fetchComments(for: favorite.id)
-            await MainActor.run { comments = fetched }
-        } catch {}
+            if isDiscovery {
+                let fetched = try await discoveryCommentService.fetchComments(for: favorite.id)
+                await MainActor.run { discoveryComments = fetched }
+            } else {
+                let fetched = try await reviewCommentService.fetchComments(for: favorite.id)
+                await MainActor.run { comments = fetched }
+            }
+        } catch {
+            print("Error loading comments: \(error)")
+        }
     }
     private func loadLikeStatus() async {
         do { let liked = try await supabaseService.hasLikedReview(favorite.id); await MainActor.run { isLiked = liked } } catch {}
@@ -378,7 +552,33 @@ struct ReviewDetailView: View {
         do { let count = try await supabaseService.getLikeCount(for: favorite.id); await MainActor.run { likeCount = count } } catch {}
     }
     private func loadCommentCount() async {
-        do { let count = try await reviewCommentService.getCommentCount(for: favorite.id); await MainActor.run { commentCount = count } } catch {}
+        do {
+            if isDiscovery {
+                let count = try await discoveryCommentService.getCommentCount(for: favorite.id)
+                await MainActor.run { commentCount = count }
+            } else {
+                let count = try await reviewCommentService.getCommentCount(for: favorite.id)
+                await MainActor.run { commentCount = count }
+            }
+        } catch {
+            print("Error loading comment count: \(error)")
+        }
+    }
+    
+    private func loadRepostStatus() async {
+        // For now, we'll implement a simple repost system
+        // In a real app, you'd want to check a reposts table
+        await MainActor.run {
+            self.isReposted = false
+            self.repostCount = 0
+        }
+    }
+    
+    private func toggleRepost() {
+        isReposted.toggle()
+        repostCount += isReposted ? 1 : -1
+        // TODO: Add backend logic for reposting
+        print("Repost toggled: \(isReposted)")
     }
 
     private func toggleLike() {
@@ -413,15 +613,32 @@ struct ReviewDetailView: View {
     }
     
     private func deletePost() {
-        Task {
-            do {
-                try await reviewService.deleteReview(for: favorite.id)
-                await MainActor.run { dismiss() }
-            } catch {
-                print("Error deleting post: \(error)")
-            }
-        }
-    }
+         Task {
+             do {
+                 switch favorite.itemType {
+                 case "song":
+                     if let song = favorite.toSong() {
+                         try await reviewService.deleteReview(for: song)
+                     }
+                 case "album":
+                     if let album = favorite.toAlbum() {
+                         try await reviewService.deleteReview(for: album)
+                     }
+                 case "artist":
+                     if let artistName = favorite.title {
+                         try await reviewService.deleteReview(for: artistName)
+                     }
+                 default:
+                     // Fallback to ID-based delete (if supported by backend)
+                     try await reviewService.deleteReview(for: favorite.id)
+                 }
+                 NotificationCenter.default.post(name: .reviewDeleted, object: favorite.id)
+                 await MainActor.run { dismiss() }
+             } catch {
+                 print("Error deleting post: \(error)")
+             }
+         }
+     }
     
     private func reportPost() {
         // TODO: Implement report functionality
@@ -433,14 +650,30 @@ struct ReviewDetailView: View {
         let content = newComment.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !content.isEmpty else { return }
         let parentId = replyTarget?.id
-        newComment = ""
-        replyTarget = nil
+        // Optimistically clear input and dismiss keyboard
+        await MainActor.run {
+            newComment = ""
+            isInputFocused = false
+            replyTarget = nil
+        }
         Task {
             do {
-                let comment = try await reviewCommentService.addComment(reviewId: favorite.id, content: content, parentId: parentId)
+                if isDiscovery {
+                    _ = try await discoveryCommentService.addComment(discoveryId: favorite.id, content: content, parentId: parentId)
+                } else {
+                    _ = try await reviewCommentService.addComment(reviewId: favorite.id, content: content, parentId: parentId)
+                }
                 await loadComments()
                 await loadCommentCount()
-            } catch {}
+            } catch {
+                print("Error posting comment: \(error)")
+            }
         }
+    }
+
+    // Add stub for editing posts
+    private func editPost() {
+        // TODO: Implement edit post functionality
+        print("[DEBUG] editPost called for review id: \(favorite.id)")
     }
 } 

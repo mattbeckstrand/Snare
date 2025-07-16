@@ -8,9 +8,10 @@ struct FeedReviewCard: View {
     var onUserTapped: (() -> Void)? = nil
     var onCardTapped: (() -> Void)? = nil
     var onAlbumArtTapped: (() -> Void)? = nil
+    var onCommentTapped: (() -> Void)? = nil
     var onDelete: (() -> Void)? = nil
     var onReport: (() -> Void)? = nil
-    @State private var showOptionsSheet = false
+    // Removed options sheet button per design request
 
     // Extract title/artist
     private var title: String {
@@ -95,21 +96,6 @@ struct FeedReviewCard: View {
                         }
                         
                         Spacer()
-
-                        // Ellipsis menu with Report / Delete options
-                        Button {
-                            showOptionsSheet = true
-                        } label: {
-                            Image(systemName: "ellipsis")
-                                .rotationEffect(.degrees(90))
-                                .font(.system(size: 16))
-                                .foregroundColor(.primary)
-                        }
-                        .onTapGesture {
-                            // This tap gesture overrides the parent tap gesture
-                            showOptionsSheet = true
-                        }
-                        .buttonStyle(PlainButtonStyle())
                     }
 
                     // Title & Artist
@@ -137,10 +123,7 @@ struct FeedReviewCard: View {
                     HStack(spacing: 20) {
                         likeButton
                         commentButton
-                        Button(action: { onCardTapped?() }) {
-                            Image(systemName: "square.and.arrow.up")
-                                .font(.system(size: 14))
-                        }
+                        shareButton
                     }
                     .foregroundColor(.secondary)
                 }
@@ -153,17 +136,7 @@ struct FeedReviewCard: View {
             .contentShape(Rectangle())
             .onTapGesture { onCardTapped?() }
             .onAppear(perform: loadSocialData)
-            .sheet(isPresented: $showOptionsSheet) {
-                ReviewOptionsSheet(
-                    isCurrentUserCreator: isCurrentUserCreator,
-                    onDelete: {
-                        onDelete?()
-                    },
-                    onReport: {
-                        onReport?()
-                    }
-                )
-            }
+            // Removed options sheet button per design request
     }
 
     // MARK: Social state & buttons
@@ -173,6 +146,7 @@ struct FeedReviewCard: View {
     @State private var isLoadingLike = false
     @StateObject private var supabaseService = SupabaseService.shared
     @StateObject private var reviewCommentService = ReviewCommentService.shared
+    @State private var showShareSheet = false
 
     private var likeButton: some View {
         Button(action: toggleLike) {
@@ -193,7 +167,7 @@ struct FeedReviewCard: View {
     }
 
     private var commentButton: some View {
-        Button(action: { onCardTapped?() }) {
+        Button(action: { onCommentTapped?() ?? onCardTapped?() }) {
             HStack(spacing: 3) {
                 Image(systemName: "message")
                     .font(.system(size: 14))
@@ -203,6 +177,21 @@ struct FeedReviewCard: View {
             }
         }
         .buttonStyle(PlainButtonStyle())
+    }
+
+    private var shareButton: some View {
+        Button(action: { showShareSheet = true }) {
+            Image(systemName: "square.and.arrow.up")
+                .font(.system(size: 14))
+        }
+        .buttonStyle(PlainButtonStyle())
+        .sheet(isPresented: $showShareSheet) {
+            let url = URL(string: "https://trysnare.com/review/\(favorite.id)")!
+            ShareLink(item: url) {
+                Text("Share")
+            }
+            .padding()
+        }
     }
 
     private func loadSocialData() {

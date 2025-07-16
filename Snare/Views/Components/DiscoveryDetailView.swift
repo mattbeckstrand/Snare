@@ -118,12 +118,8 @@ struct DiscoveryDetailView: View {
         .sheet(isPresented: $showOptionsSheet) {
             DiscoveryOptionsSheet(
                 isCurrentUserCreator: isCurrentUserCreator,
-                onDelete: {
-                    deleteDiscovery()
-                },
-                onReport: {
-                    // TODO: Implement reporting
-                }
+                onDelete: { deleteDiscovery() },
+                onReport: { /* TODO report */ }
             )
         }
         .onAppear {

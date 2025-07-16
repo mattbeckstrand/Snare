@@ -40,7 +40,23 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     
     init() {
         self.currentUserID = authService.session?.user.id
-        
+
+        // Observe review deletions to update feed immediately
+        NotificationCenter.default.publisher(for: .reviewDeleted)
+            .sink { [weak self] notif in
+                guard let self = self, let deletedId = notif.object as? String else { return }
+                Task { @MainActor in
+                    self.followingActivity.removeAll { item in
+                        if case .review(let fav, _) = item {
+                            return fav.id == deletedId
+                        }
+                        return false
+                    }
+                    // Recompute displayed list
+                    self.displayedFollowingActivity = Array(self.followingActivity.prefix(self.currentPage * self.pageSize))
+                }
+            }
+            .store(in: &cancellables)
         // Defer loading to a specific function call
     }
     
