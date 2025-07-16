@@ -128,7 +128,7 @@ struct UserProfileView: View {
         case "spotify":
             Image(systemName: "music.note")
                 .font(.system(size: 16, weight: .medium))
-                .foregroundColor(.green)
+                .foregroundColor(.spotifyGreen)
         default:
             HStack(spacing: 4) {
                 Image(systemName: "music.note")
@@ -251,6 +251,12 @@ struct UserProfileView: View {
                         userID: userID,
                         activeSheet: $activeSheet
                     )
+                    .onAppear {
+                        // Ensure platform connections are fetched when header appears
+                        Task {
+                            await viewModel.fetchPlatformConnections(for: userID)
+                        }
+                    }
 
                     Spacer().frame(height: 8)
 
@@ -281,11 +287,12 @@ struct UserProfileView: View {
                 }
                 .foregroundColor(.blue)
             }
-            .padding(.leading, 16)
+            .padding(.leading, 20)
             
             Spacer()
         }
-        .padding(.top, 12)
+        .padding(.top, 16)
+        .padding(.bottom, 8)
     }
     
     @ViewBuilder
@@ -551,7 +558,6 @@ struct UserProfileView: View {
                     .padding(.top, 8)
             } else if selectedProfileTab == .reviews {
                 UserUnifiedReviewsView(viewModel: viewModel)
-                    .padding(.top, 8)
             } else if selectedProfileTab == .playlists {
                 UserPlaylistsView(viewModel: viewModel)
                     .padding(.top, 8)
@@ -2124,7 +2130,7 @@ struct UserRecentlyPlayedRow: View {
 }
 
 private extension Color {
-    static let spotifyGreen = Color(red: 30 / 255, green: 215 / 255, blue: 96 / 255)
+    static let spotifyGreen = Color(red: 29 / 255, green: 185 / 255, blue: 84 / 255)
 }
 
 // MARK: - Wrapper for RecentlyPlayedView to support UserProfileViewModel

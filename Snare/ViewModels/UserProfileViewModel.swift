@@ -89,6 +89,11 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
                 // Await all parallel tasks
                 _ = await (favoritesTask, historyTask, connectionsTask, playlistsTask, replyCountTask)
                 
+                // Force UI update after platform connections are loaded
+                await MainActor.run {
+                    self.objectWillChange.send()
+                }
+                
             } else {
                 // Ensure sensitive collections are empty
                 self.userFavorites = []
@@ -190,7 +195,7 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
         do {
             self.platformConnections = try await supabaseService.fetchPlatformConnections(userId: userID)
         } catch {
-            // Silently fail
+            self.platformConnections = []
         }
     }
     
