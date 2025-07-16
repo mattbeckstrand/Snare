@@ -1,4 +1,5 @@
 import SwiftUI
+import Foundation
 
 struct TwitterCommentRow: View {
     enum ParentType {
@@ -20,9 +21,21 @@ struct TwitterCommentRow: View {
     @State private var isReposted = false
     @State private var repostCount = 0
     @State private var showShareSheet = false
-    
-    @EnvironmentObject private var authViewModel: AuthViewModel
+    @State private var navigateToDetail = false
+    @State private var commentCount = 0
 
+    @EnvironmentObject private var authViewModel: AuthViewModel
+    private var reviewCommentService = ReviewCommentService.shared
+    private var discoveryCommentService = DiscoveryCommentService.shared
+    
+    init(parent: ParentType, comment: Codable, onReply: @escaping () -> Void, onDelete: @escaping () -> Void, isHighlighted: Bool = false) {
+        self.parent = parent
+        self.comment = comment
+        self.onReply = onReply
+        self.onDelete = onDelete
+        self.isHighlighted = isHighlighted
+    }
+    
     private var commentId: UUID? {
         if let reviewComment = comment as? ReviewComment { return reviewComment.id }
         if let discoveryComment = comment as? DiscoveryComment { return discoveryComment.id }
@@ -52,36 +65,68 @@ struct TwitterCommentRow: View {
         if let discoveryComment = comment as? DiscoveryComment { return discoveryComment.authorId }
         return nil
     }
-
+    
     var body: some View {
-        NavigationLink(destination: CommentDetailView(comment: comment, parent: parent)) {
+        VStack(alignment: .leading, spacing: 0) {
+            // Programmatic navigation link
+            NavigationLink(destination: CommentDetailView(comment: comment, parent: parent), isActive: $navigateToDetail) {
+                EmptyView()
+            }
+            
             HStack(alignment: .top, spacing: 12) {
-                ProfileAvatar.small(avatarUrl: author?.avatar_url)
+                // Profile Avatar
+                NavigationLink(destination: UserProfileView(userID: authorId ?? UUID())) {
+                    ProfileAvatar.small(avatarUrl: author?.avatar_url)
+                }
+                .buttonStyle(PlainButtonStyle())
                 
-                VStack(alignment: .leading, spacing: 3) {
-                    commentHeader
-                    Text(content)
-                        .font(.system(size: 15))
+                // Main content
+                VStack(alignment: .leading, spacing: 4) {
+                    // Header with ... menu
+                    HStack(alignment: .top) {
+                        // Tappable header/content area
+                        VStack(alignment: .leading, spacing: 3) {
+                            commentHeader
+                            Text(content)
+                                .font(.system(size: 15))
+                                .foregroundColor(.primary)
+                                .padding(.bottom, 4)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            navigateToDetail = true
+                        }
+                        
+                        // Three-dot menu button
+                        Button(action: { showActionSheet = true }) {
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 14))
+                                .foregroundColor(.secondary)
+                                .padding(.horizontal, 4)
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    }
+                    
+                    // Action buttons
                     actionButtons
                 }
             }
+            .padding(.vertical, 12)
         }
-        .buttonStyle(PlainButtonStyle())
-        .padding(.vertical, 12)
         .background(isHighlighted ? Color.blue.opacity(0.1) : Color.clear)
-        .onAppear(perform: loadLikeState)
-        .onLongPressGesture {
-            showActionSheet = true
-        }
+        .onAppear(perform: loadSocialCounts)
         .confirmationDialog("Options", isPresented: $showActionSheet, titleVisibility: .hidden) {
             if isCurrentUserComment {
                 Button("Delete", role: .destructive, action: deleteComment)
             } else {
                 Button("Report", action: { showReportSheet = true })
             }
+            Button("Cancel", role: .cancel) {}
         }
         .sheet(isPresented: $showReportSheet) {
-            Text("Report Sheet")
+            // You can replace this with your actual Report Sheet
+            Text("Report Sheet for comment \(commentId?.uuidString ?? "")")
         }
         .sheet(isPresented: $showShareSheet) {
             shareSheetView
@@ -134,55 +179,44 @@ struct TwitterCommentRow: View {
             Text(timeAgoString(from: createdAt))
                 .font(.system(size: 15))
                 .foregroundColor(.secondary)
-            Spacer()
         }
     }
     
     private var actionButtons: some View {
-        HStack {
-            Button(action: onReply) {
-                Image(systemName: "message")
-            }
-            .buttonStyle(PlainButtonStyle())
-
+        HStack(spacing: 0) {
+            actionButton(imageName: "message", count: commentCount, action: onReply)
             Spacer()
-
-            Button(action: toggleRepost) {
-                HStack(spacing: 4) {
-                    Image(systemName: "arrow.2.squarepath")
-                        .foregroundColor(isReposted ? .green : .secondary)
-                    if repostCount > 0 {
-                        Text("\(repostCount)")
-                            .foregroundColor(isReposted ? .green : .secondary)
-                    }
-                }
-            }
-            .buttonStyle(PlainButtonStyle())
-            
+            actionButton(imageName: "arrow.2.squarepath", count: repostCount, isToggled: isReposted, action: toggleRepost, toggledColor: .green)
             Spacer()
-
-            Button(action: toggleLike) {
-                HStack(spacing: 4) {
-                    Image(systemName: isLiked ? "heart.fill" : "heart")
-                        .foregroundColor(isLiked ? .red : .secondary)
-                    if likeCount > 0 {
-                        Text("\(likeCount)")
-                            .foregroundColor(isLiked ? .red : .secondary)
-                    }
-                }
-            }
-            .buttonStyle(PlainButtonStyle())
-
+            actionButton(imageName: isLiked ? "heart.fill" : "heart", count: likeCount, isToggled: isLiked, action: toggleLike, toggledColor: .red)
             Spacer()
-
-            Button(action: { showShareSheet = true }) {
-                Image(systemName: "square.and.arrow.up")
+            actionButton(imageName: "square.and.arrow.up", count: nil) {
+                showShareSheet = true
             }
-            .buttonStyle(PlainButtonStyle())
         }
         .font(.system(size: 14))
         .foregroundColor(.secondary)
         .padding(.top, 8)
+    }
+
+    private func actionButton(
+        imageName: String,
+        count: Int?,
+        isToggled: Bool = false,
+        action: (() -> Void)? = nil,
+        toggledColor: Color = .accentColor
+    ) -> some View {
+        Button(action: { action?() }) {
+            HStack(spacing: 4) {
+                Image(systemName: imageName)
+                    .foregroundColor(isToggled ? toggledColor : .secondary)
+                if let count = count, count > 0 {
+                    Text("\(count)")
+                        .foregroundColor(isToggled ? toggledColor : .secondary)
+                }
+            }
+        }
+        .buttonStyle(PlainButtonStyle())
     }
 
     private var isCurrentUserComment: Bool {
@@ -196,9 +230,9 @@ struct TwitterCommentRow: View {
                 guard let commentId = commentId else { return }
                 switch parent {
                 case .review:
-                    try await ReviewCommentService.shared.deleteComment(commentId: commentId)
+                    try await reviewCommentService.deleteComment(commentId: commentId)
                 case .discovery:
-                    try await DiscoveryCommentService.shared.deleteComment(commentId: commentId)
+                    try await discoveryCommentService.deleteComment(commentId: commentId)
                 }
                 await MainActor.run { onDelete() }
             } catch {
@@ -223,18 +257,18 @@ struct TwitterCommentRow: View {
                 switch parent {
                 case .review:
                     if isLiked {
-                        try await ReviewCommentService.shared.unlikeComment(commentId)
+                        try await reviewCommentService.unlikeComment(commentId)
                     } else {
-                        try await ReviewCommentService.shared.likeComment(commentId)
+                        try await reviewCommentService.likeComment(commentId)
                     }
-                    liked = try await ReviewCommentService.shared.hasLikedComment(commentId) ?? false
+                    liked = try await reviewCommentService.hasLikedComment(commentId) ?? false
                 case .discovery:
                     if isLiked {
-                        try await DiscoveryCommentService.shared.unlikeComment(commentId)
+                        try await discoveryCommentService.unlikeComment(commentId)
                     } else {
-                        try await DiscoveryCommentService.shared.likeComment(commentId)
+                        try await discoveryCommentService.likeComment(commentId)
                     }
-                    liked = try await DiscoveryCommentService.shared.hasLikedComment(commentId) ?? false
+                    liked = try await discoveryCommentService.hasLikedComment(commentId) ?? false
                 }
                 
                 let count = try await getLikeCount()
@@ -254,9 +288,9 @@ struct TwitterCommentRow: View {
         guard let commentId = commentId else { return 0 }
         switch parent {
         case .review:
-            return try await ReviewCommentService.shared.getLikeCount(for: commentId) ?? 0
+            return try await reviewCommentService.getLikeCount(for: commentId) ?? 0
         case .discovery:
-            return try await DiscoveryCommentService.shared.getLikeCount(for: commentId) ?? 0
+            return try await discoveryCommentService.getLikeCount(for: commentId) ?? 0
         }
     }
     
@@ -266,6 +300,13 @@ struct TwitterCommentRow: View {
         return formatter.localizedString(for: date, relativeTo: Date())
     }
     
+    private func loadSocialCounts() {
+        Task {
+            await loadLikeState()
+            await loadCommentCount()
+        }
+    }
+
     private func loadLikeState() {
         Task {
             do {
@@ -275,14 +316,14 @@ struct TwitterCommentRow: View {
                 
                 switch parent {
                 case .review:
-                    async let likedResult = ReviewCommentService.shared.hasLikedComment(commentId)
-                    async let countResult = ReviewCommentService.shared.getLikeCount(for: commentId)
+                    async let likedResult = reviewCommentService.hasLikedComment(commentId)
+                    async let countResult = reviewCommentService.getLikeCount(for: commentId)
                     let (isLikedResult, likeCountResult) = await (try likedResult, try countResult)
                     liked = isLikedResult
                     count = likeCountResult
                 case .discovery:
-                    async let likedResult = DiscoveryCommentService.shared.hasLikedComment(commentId)
-                    async let countResult = DiscoveryCommentService.shared.getLikeCount(for: commentId)
+                    async let likedResult = discoveryCommentService.hasLikedComment(commentId)
+                    async let countResult = discoveryCommentService.getLikeCount(for: commentId)
                     let (isLikedResult, likeCountResult) = await (try likedResult, try countResult)
                     liked = isLikedResult
                     count = likeCountResult
@@ -294,6 +335,27 @@ struct TwitterCommentRow: View {
                 }
             } catch {
                 print("Error loading like state: \(error)")
+            }
+        }
+    }
+
+    private func loadCommentCount() async {
+        guard let commentId = commentId else { return }
+        do {
+            let count: Int
+            switch parent {
+            case .review:
+                count = try await reviewCommentService.getReplyCount(for: commentId)
+            case .discovery:
+                count = try await discoveryCommentService.getReplyCount(for: commentId)
+            }
+            await MainActor.run {
+                self.commentCount = count
+            }
+        } catch {
+            print("Error loading comment count: \(error.localizedDescription)")
+            await MainActor.run {
+                self.commentCount = 0
             }
         }
     }

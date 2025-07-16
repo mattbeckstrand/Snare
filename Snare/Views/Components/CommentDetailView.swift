@@ -74,6 +74,10 @@ struct CommentDetailView: View {
             })
         }
         .navigationBarHidden(true)
+        .onTapGesture {
+            // Dismiss keyboard when tapping outside the text field
+            isInputFocused = false
+        }
         .onAppear {
             Task {
                 await loadReplies()
@@ -231,6 +235,16 @@ struct CommentDetailView: View {
                     .textFieldStyle(.plain)
                     .focused($isInputFocused)
                     .lineLimit(1...5)
+                    .toolbar {
+                        ToolbarItemGroup(placement: .keyboard) {
+                            Spacer()
+                            Button("Done") {
+                                isInputFocused = false
+                            }
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(.blue)
+                        }
+                    }
                 
                 if !newReply.isEmpty {
                     Button("Post") {
