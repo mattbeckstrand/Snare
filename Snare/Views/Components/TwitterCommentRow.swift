@@ -215,28 +215,45 @@ struct TwitterCommentRow: View {
                         .foregroundColor(isToggled ? toggledColor : .secondary)
                 }
             }
+            .contentShape(Rectangle())
+            .fixedSize(horizontal: true, vertical: false)
         }
         .buttonStyle(PlainButtonStyle())
     }
 
     private var isCurrentUserComment: Bool {
-        guard let currentUserId = authViewModel.user?.id, let authorId = authorId else { return false }
-        return authorId.uuidString == currentUserId
+        guard let currentUserId = authViewModel.user?.id, let authorId = authorId else {
+            print("[DEBUG] isCurrentUserComment: currentUserId=\(authViewModel.user?.id ?? "nil"), authorId=\(authorId?.uuidString ?? "nil")")
+            return false
+        }
+        let isOwner = currentUserId.lowercased() == authorId.uuidString.lowercased()
+        print("[DEBUG] isCurrentUserComment: currentUserId=\(currentUserId), authorId=\(authorId.uuidString), isOwner=\(isOwner)")
+        return isOwner
     }
 
     private func deleteComment() {
+        print("[DEBUG] deleteComment called for commentId: \(commentId?.uuidString ?? "nil")")
         Task {
             do {
-                guard let commentId = commentId else { return }
+                guard let commentId = commentId else { 
+                    print("[DEBUG] deleteComment: commentId is nil")
+                    return 
+                }
+                print("[DEBUG] deleteComment: Deleting comment \(commentId.uuidString)")
                 switch parent {
                 case .review:
                     try await reviewCommentService.deleteComment(commentId: commentId)
+                    print("[DEBUG] deleteComment: Successfully deleted review comment")
                 case .discovery:
                     try await discoveryCommentService.deleteComment(commentId: commentId)
+                    print("[DEBUG] deleteComment: Successfully deleted discovery comment")
                 }
-                await MainActor.run { onDelete() }
+                await MainActor.run { 
+                    print("[DEBUG] deleteComment: Calling onDelete callback")
+                    onDelete() 
+                }
             } catch {
-                print("Error deleting comment: \(error)")
+                print("[DEBUG] Error deleting comment: \(error)")
             }
         }
     }

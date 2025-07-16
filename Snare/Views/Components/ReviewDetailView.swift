@@ -11,6 +11,8 @@ struct ReviewDetailView: View {
     @State private var isLiked = false
     @State private var likeCount = 0
     @State private var commentCount = 0
+    @State private var isReposted = false
+    @State private var repostCount = 0
     @State private var showComments = false
     @State private var showShareSheet = false
     @State private var showActionSheet = false
@@ -40,12 +42,27 @@ struct ReviewDetailView: View {
                     repliesSection
                 }
                 .padding(.horizontal, 16)
+                .padding(.top, 16)
             }
             .safeAreaInset(edge: .bottom, content: {
                 replyComposerView
             })
         }
         .navigationBarHidden(true)
+        .navigationBarBackButtonHidden(true)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarLeading) {
+                Button(action: { dismiss() }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 16, weight: .medium))
+                        Text("Back")
+                            .font(.system(size: 16, weight: .medium))
+                    }
+                    .foregroundColor(.blue)
+                }
+            }
+        }
         .onAppear {
             Task {
                 await loadComments()
@@ -82,6 +99,7 @@ struct ReviewDetailView: View {
             } else {
                 Button("Report", action: reportPost)
             }
+            Button("Cancel", role: .cancel) {}
         }
     }
     
@@ -101,6 +119,7 @@ struct ReviewDetailView: View {
                 Image(systemName: "ellipsis")
                     .foregroundColor(.secondary)
             }
+            .padding(.trailing, 4)
         }
     }
 
@@ -112,10 +131,9 @@ struct ReviewDetailView: View {
                 .lineSpacing(4)
         }
         if let rating = favorite.rating, rating > 0 {
-            ratingRow.padding(.top, 4)
+            ratingRow
         }
         artworkView
-            .padding(.vertical, 8)
     }
 
     private var songInfo: some View {
@@ -147,35 +165,51 @@ struct ReviewDetailView: View {
     }
 
     private var socialActionsBar: some View {
-        HStack(spacing: 24) {
+        HStack(spacing: 0) {
             actionButton(systemName: "message", count: commentCount) {
                 isInputFocused = true
             }
+            Spacer()
+            actionButton(systemName: "arrow.2.squarepath", count: repostCount, isLiked: isReposted, action: toggleRepost, toggledColor: .green)
+            Spacer()
             actionButton(systemName: "heart", count: likeCount, isLiked: isLiked, action: toggleLike)
+            Spacer()
             actionButton(systemName: "square.and.arrow.up", count: 0) {
                 showShareSheet = true
             }
-            Spacer()
         }
-        .font(.system(size: 18, weight: .medium))
-        .foregroundColor(.primary)
-        .padding(.vertical, 8)
+        .font(.system(size: 14))
+        .foregroundColor(.secondary)
+        .padding(.top, 8)
     }
 
-    private func actionButton(systemName: String, count: Int, isLiked: Bool = false, action: @escaping () -> Void) -> some View {
+    private func actionButton(systemName: String, count: Int, isLiked: Bool = false, action: @escaping () -> Void, toggledColor: Color = .red) -> some View {
         Button(action: action) {
             HStack(spacing: 4) {
-                Image(systemName: systemName + (isLiked ? ".fill" : ""))
+                Image(systemName: getIconName(systemName: systemName, isLiked: isLiked))
                     .font(.system(size: 14))
-                    .foregroundColor(isLiked ? .red : .secondary)
+                    .foregroundColor(isLiked ? toggledColor : .secondary)
                 if count > 0 {
                     Text("\(count)")
                         .font(.system(size: 14))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(isLiked ? toggledColor : .secondary)
                 }
             }
+            .contentShape(Rectangle())
+            .fixedSize(horizontal: true, vertical: false)
         }
         .buttonStyle(PlainButtonStyle())
+    }
+    
+    private func getIconName(systemName: String, isLiked: Bool) -> String {
+        switch systemName {
+        case "heart":
+            return isLiked ? "heart.fill" : "heart"
+        case "arrow.2.squarepath":
+            return isLiked ? "arrow.2.squarepath.fill" : "arrow.2.squarepath"
+        default:
+            return systemName + (isLiked ? ".fill" : "")
+        }
     }
 
     private var repliesHeader: some View {
@@ -323,10 +357,6 @@ struct ReviewDetailView: View {
                         .foregroundColor(filled || half ? .yellow : .secondary)
                         .font(.system(size: 14))
                 }
-                Text(String(format: "%.1f", rating))
-                    .foregroundColor(.secondary)
-                    .font(.caption)
-                    .padding(.leading, 4)
             }
             .padding(.vertical, 4)
         }
@@ -362,7 +392,12 @@ struct ReviewDetailView: View {
 
     // MARK: - Social helpers
     private func loadSocialData() {
-        Task { await loadLikeStatus(); await loadLikeCount(); await loadCommentCount() }
+        Task { 
+            await loadLikeStatus()
+            await loadLikeCount() 
+            await loadCommentCount()
+            await loadRepostStatus()
+        }
     }
 
     private func loadComments() async {
@@ -379,6 +414,22 @@ struct ReviewDetailView: View {
     }
     private func loadCommentCount() async {
         do { let count = try await reviewCommentService.getCommentCount(for: favorite.id); await MainActor.run { commentCount = count } } catch {}
+    }
+    
+    private func loadRepostStatus() async {
+        // For now, we'll implement a simple repost system
+        // In a real app, you'd want to check a reposts table
+        await MainActor.run {
+            self.isReposted = false
+            self.repostCount = 0
+        }
+    }
+    
+    private func toggleRepost() {
+        isReposted.toggle()
+        repostCount += isReposted ? 1 : -1
+        // TODO: Add backend logic for reposting
+        print("Repost toggled: \(isReposted)")
     }
 
     private func toggleLike() {

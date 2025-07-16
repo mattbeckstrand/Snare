@@ -10,6 +10,8 @@ struct CommentDetailView: View {
     @State private var isLiked = false
     @State private var likeCount = 0
     @State private var commentCount = 0
+    @State private var isReposted = false
+    @State private var repostCount = 0
     @State private var showShareSheet = false
     @State private var showActionSheet = false
 
@@ -74,6 +76,20 @@ struct CommentDetailView: View {
             })
         }
         .navigationBarHidden(true)
+        .navigationBarBackButtonHidden(true)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarLeading) {
+                Button(action: { dismiss() }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 16, weight: .medium))
+                        Text("Back")
+                            .font(.system(size: 16, weight: .medium))
+                    }
+                    .foregroundColor(.blue)
+                }
+            }
+        }
         .onTapGesture {
             // Dismiss keyboard when tapping outside the text field
             isInputFocused = false
@@ -83,6 +99,9 @@ struct CommentDetailView: View {
                 await loadReplies()
                 await loadSocialData()
             }
+        }
+        .sheet(isPresented: $showShareSheet) {
+            shareSheetView
         }
         .sheet(item: $commentToReplyInSheet) { replyComment in
             let reviewId: String = {
@@ -135,6 +154,7 @@ struct CommentDetailView: View {
             } else {
                 Button("Report", action: reportComment)
             }
+            Button("Cancel", role: .cancel) {}
         }
     }
     
@@ -154,6 +174,7 @@ struct CommentDetailView: View {
                 Image(systemName: "ellipsis")
                     .foregroundColor(.secondary)
             }
+            .padding(.trailing, 4)
         }
     }
 
@@ -170,35 +191,51 @@ struct CommentDetailView: View {
     }
 
     private var socialActionsBar: some View {
-        HStack(spacing: 24) {
+        HStack(spacing: 0) {
             actionButton(systemName: "message", count: commentCount) {
                 isInputFocused = true
             }
+            Spacer()
+            actionButton(systemName: "arrow.2.squarepath", count: repostCount, isLiked: isReposted, action: toggleRepost, toggledColor: .green)
+            Spacer()
             actionButton(systemName: "heart", count: likeCount, isLiked: isLiked, action: toggleLike)
+            Spacer()
             actionButton(systemName: "square.and.arrow.up", count: 0) {
                 showShareSheet = true
             }
-            Spacer()
         }
-        .font(.system(size: 18, weight: .medium))
-        .foregroundColor(.primary)
-        .padding(.vertical, 8)
+        .font(.system(size: 14))
+        .foregroundColor(.secondary)
+        .padding(.top, 8)
     }
 
-    private func actionButton(systemName: String, count: Int, isLiked: Bool = false, action: @escaping () -> Void) -> some View {
+    private func actionButton(systemName: String, count: Int, isLiked: Bool = false, action: @escaping () -> Void, toggledColor: Color = .red) -> some View {
         Button(action: action) {
             HStack(spacing: 4) {
-                Image(systemName: systemName + (isLiked ? ".fill" : ""))
+                Image(systemName: getIconName(systemName: systemName, isLiked: isLiked))
                     .font(.system(size: 14))
-                    .foregroundColor(isLiked ? .red : .secondary)
+                    .foregroundColor(isLiked ? toggledColor : .secondary)
                 if count > 0 {
                     Text("\(count)")
                         .font(.system(size: 14))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(isLiked ? toggledColor : .secondary)
                 }
             }
+            .contentShape(Rectangle())
+            .fixedSize(horizontal: true, vertical: false)
         }
         .buttonStyle(PlainButtonStyle())
+    }
+    
+    private func getIconName(systemName: String, isLiked: Bool) -> String {
+        switch systemName {
+        case "heart":
+            return isLiked ? "heart.fill" : "heart"
+        case "arrow.2.squarepath":
+            return isLiked ? "arrow.2.squarepath.fill" : "arrow.2.squarepath"
+        default:
+            return systemName + (isLiked ? ".fill" : "")
+        }
     }
 
     // MARK: - Replies Section
@@ -263,10 +300,50 @@ struct CommentDetailView: View {
         }
     }
 
+    // MARK: - Share Sheet
+    private var shareSheetView: some View {
+        NavigationView {
+            VStack {
+                Text("Share Comment")
+                    .font(.headline)
+                    .padding()
+                
+                shareButton
+                
+                Spacer()
+            }
+            .navigationTitle("Share")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+    
+    private var shareButton: some View {
+        Group {
+            if let commentId = commentId {
+                let url = URL(string: "https://trysnare.com/comment/\(commentId.uuidString)")!
+                let shareText = "\"\(content)\" by \(author?.displayName ?? "a user") on Snare"
+                
+                ShareLink(item: shareText, subject: Text("Comment from Snare"), message: Text("Check out this comment!")) {
+                    HStack {
+                        Image(systemName: "square.and.arrow.up")
+                        Text("Share")
+                    }
+                    .padding()
+                    .background(Color.blue)
+                    .foregroundColor(.white)
+                    .cornerRadius(8)
+                }
+            } else {
+                Text("Unable to share")
+                    .foregroundColor(.secondary)
+            }
+        }
+    }
+    
     // MARK: - Action Helpers
     private var isCurrentUserComment: Bool {
         guard let currentUserId = authViewModel.user?.id, let authorId = authorId else { return false }
-        return authorId.uuidString == currentUserId
+        return currentUserId.lowercased() == authorId.uuidString.lowercased()
     }
     
     private func deleteComment() {
@@ -293,7 +370,12 @@ struct CommentDetailView: View {
 
     // MARK: - Social helpers
     private func loadSocialData() {
-        Task { await loadLikeStatus(); await loadLikeCount(); await loadCommentCount() }
+        Task { 
+            await loadLikeStatus()
+            await loadLikeCount() 
+            await loadCommentCount()
+            await loadRepostStatus()
+        }
     }
 
     private func loadReplies() async {
@@ -417,6 +499,22 @@ struct CommentDetailView: View {
         case .discovery:
             return try await discoveryCommentService.getLikeCount(for: commentId) ?? 0
         }
+    }
+    
+    private func loadRepostStatus() async {
+        // For now, we'll implement a simple repost system
+        // In a real app, you'd want to check a reposts table
+        await MainActor.run {
+            self.isReposted = false
+            self.repostCount = 0
+        }
+    }
+    
+    private func toggleRepost() {
+        isReposted.toggle()
+        repostCount += isReposted ? 1 : -1
+        // TODO: Add backend logic for reposting
+        print("Repost toggled: \(isReposted)")
     }
 
     // MARK: - Composer
