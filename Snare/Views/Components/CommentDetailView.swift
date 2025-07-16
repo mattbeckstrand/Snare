@@ -163,7 +163,6 @@ struct CommentDetailView: View {
         )
         .confirmationDialog("Options", isPresented: $showActionSheet, titleVisibility: .hidden) {
             if isCurrentUserComment {
-                Button("Edit") { editComment() }
                 Button("Delete", role: .destructive, action: deleteComment)
             } else {
                 Button("Report", action: reportComment)

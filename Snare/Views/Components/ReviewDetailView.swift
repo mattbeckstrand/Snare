@@ -139,7 +139,9 @@ struct ReviewDetailView: View {
         )
         .confirmationDialog("Options", isPresented: $showActionSheet, titleVisibility: .hidden) {
             if isCurrentUserPost {
-                Button("Edit") { isEditing = true }
+                if !isDiscovery {
+                    Button("Edit") { isEditing = true }
+                }
                 Button("Delete", role: .destructive, action: deletePost)
             } else {
                 Button("Report", action: reportPost)
