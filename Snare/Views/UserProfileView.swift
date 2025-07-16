@@ -386,6 +386,20 @@ struct UserProfileView: View {
             }
             
             Spacer()
+            
+            Button(action: { activeSheet = .recentlyPlayed }) {
+                HStack(spacing: 6) {
+                    Text("Recently Listened")
+                        .font(.system(size: 14, weight: .semibold))
+                }
+                .foregroundColor(.white)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(
+                    RoundedRectangle(cornerRadius: 20)
+                        .fill(Color(hex: "#007AFF"))
+                )
+            }
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 6)
