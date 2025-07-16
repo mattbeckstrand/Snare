@@ -8,7 +8,6 @@ struct IGDiscoveryCommentRowView: View {
     var isHighlighted: Bool = false
     
     @State private var showActionDialog = false
-    @State private var isPressed = false
     @EnvironmentObject private var authViewModel: AuthViewModel
     
     var body: some View {
@@ -17,24 +16,9 @@ struct IGDiscoveryCommentRowView: View {
             isCurrentUserComment: isCurrentUserComment,
             isHighlighted: isHighlighted,
             onReply: onReply,
-            onDelete: { showActionDialog = true }
+            onMoreOptions: { showActionDialog = true }
         )
         .contentShape(Rectangle())
-        .scaleEffect(isPressed ? 0.97 : 1.0)
-        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: isPressed)
-        .gesture(
-            LongPressGesture(minimumDuration: 0.5)
-                .onChanged { _ in
-                    if !isPressed {
-                        isPressed = true
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    }
-                }
-                .onEnded { _ in
-                    isPressed = false
-                    showActionDialog = true
-                }
-        )
         .transition(.scale.combined(with: .opacity))
         .confirmationDialog(
             isCurrentUserComment ? "Comment Options" : "Report Comment",
@@ -91,7 +75,7 @@ private struct IGDiscoveryCommentRowContent: View {
     let isCurrentUserComment: Bool
     let isHighlighted: Bool
     var onReply: (() -> Void)?
-    var onDelete: () -> Void
+    var onMoreOptions: () -> Void
     
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
@@ -119,9 +103,9 @@ private struct IGDiscoveryCommentRowContent: View {
             }
             Spacer()
             if isCurrentUserComment {
-                Button(action: onDelete) {
-                    Image(systemName: "trash")
-                        .foregroundColor(.red)
+                Button(action: onMoreOptions) {
+                    Image(systemName: "ellipsis")
+                        .foregroundColor(.primary)
                 }
             }
         }

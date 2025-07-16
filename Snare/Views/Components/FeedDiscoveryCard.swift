@@ -8,6 +8,8 @@ struct FeedDiscoveryCard: View {
     var onCardTapped: (() -> Void)? = nil
     var onAlbumArtTapped: (() -> Void)? = nil
     var onDelete: (() -> Void)? = nil
+    var onReport: (() -> Void)? = nil
+    @State private var showOptionsSheet = false
 
     // MARK: - Helpers
     private var song: Song? { discovery.toSong() }
@@ -19,124 +21,140 @@ struct FeedDiscoveryCard: View {
     // Check if current user is the creator
     private var isCurrentUserCreator: Bool {
         guard let currentUserId = AuthService.shared.session?.user.id else { return false }
-        return discovery.userId == currentUserId.uuidString
+        let discoveryUserIdLower = discovery.userId.lowercased()
+        let currentIdLower = currentUserId.uuidString.lowercased()
+        let altCurrentIdLower = String(describing: currentUserId).lowercased()
+        return discoveryUserIdLower == currentIdLower || discoveryUserIdLower == altCurrentIdLower
     }
 
     // MARK: - Body
     var body: some View {
-        Button(action: { onCardTapped?() }) {
-            VStack(alignment: .leading, spacing: 8) {
-                // User info row (moved above artwork)
-                HStack(spacing: 6) {
-                    // Smaller avatar (24x24) for compact header
-                    ProfileAvatar(avatarUrl: avatarUrl, size: 24)
+        VStack(alignment: .leading, spacing: 8) {
+            // User info row (moved above artwork)
+            HStack(spacing: 6) {
+                // Smaller avatar (24x24) for compact header
+                ProfileAvatar(avatarUrl: avatarUrl, size: 24)
 
-                    Text(username)
-                        .font(.system(size: 14, weight: .semibold))
+                Text(username)
+                    .font(.system(size: 14, weight: .semibold))
+                    .lineLimit(1)
+                
+                Spacer()
+
+                // Ellipsis menu with Report / Delete options
+                Button {
+                    showOptionsSheet = true
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .rotationEffect(.degrees(90)) // vertical orientation
+                        .font(.system(size: 16))
+                        .foregroundColor(.primary)
+                }
+                .onTapGesture {
+                    // This tap gesture overrides the parent tap gesture
+                    showOptionsSheet = true
+                }
+                .buttonStyle(PlainButtonStyle())
+            }
+            .padding(.horizontal, 4)
+            
+            // Artwork (uses shared MusicArtworkView for consistent loading)
+            ZStack(alignment: .topLeading) {
+                if let song = song {
+                    MusicArtworkView(song: song)
+                        .aspectRatio(1, contentMode: .fill)
+                } else {
+                    Color(.secondarySystemBackground)
+                        .aspectRatio(1, contentMode: .fill)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(discoveryPill, alignment: .topLeading)
+            .onTapGesture {
+                onAlbumArtTapped?()
+            }
+
+            // Album title and artist details
+            VStack(alignment: .leading, spacing: 6) {
+                // Album title and artist (clearly distinguished from comments)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundColor(.primary)
                         .lineLimit(1)
                     
-                    Spacer()
-                    
-                    // Delete button for creator
-                    if isCurrentUserCreator {
-                        Button(action: {
-                            onDelete?()
-                        }) {
-                            Image(systemName: "trash")
-                                .font(.system(size: 12))
-                                .foregroundColor(.red)
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                    }
-                }
-                .padding(.horizontal, 4)
-                
-                // Artwork (uses shared MusicArtworkView for consistent loading)
-                ZStack(alignment: .topLeading) {
-                    if let song = song {
-                        MusicArtworkView(song: song)
-                            .aspectRatio(1, contentMode: .fill)
-                    } else {
-                        Color(.secondarySystemBackground)
-                            .aspectRatio(1, contentMode: .fill)
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(discoveryPill, alignment: .topLeading)
-                .onTapGesture {
-                    onAlbumArtTapped?()
-                }
-
-                // Album title and artist details
-                VStack(alignment: .leading, spacing: 6) {
-                    // Album title and artist (clearly distinguished from comments)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(title)
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundColor(.primary)
+                    if !artist.isEmpty {
+                        Text(artist)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(.secondary)
                             .lineLimit(1)
-                        
-                        if !artist.isEmpty {
-                            Text(artist)
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundColor(.secondary)
-                                .lineLimit(1)
-                        }
-                    }
-                    
-                    // User's message/comment (if any)
-                    if let message = discovery.message, !message.isEmpty {
-                        Text(message)
-                            .font(.system(size: 13, weight: .regular))
-                            .foregroundColor(.primary)
-                            .lineLimit(3)
-                            .padding(.top, 2)
                     }
                 }
-                .padding(.horizontal, 4)
-
-                // Social bar (likes / comments / share) – simplified for discoveries
-                HStack(spacing: 20) {
-                    Button(action: toggleLike) {
-                        HStack(spacing: 3) {
-                            Image(systemName: isLiked ? "heart.fill" : "heart")
-                                .foregroundColor(isLiked ? .red : .secondary)
-                                .font(.system(size: 16))
-                            if likeCount > 0 {
-                                Text("\(likeCount)").font(.system(size: 12))
-                            }
-                        }
-                    }
-                    .buttonStyle(PlainButtonStyle())
-
-                    Button(action: { onCardTapped?() }) {
-                        HStack(spacing: 3) {
-                            Image(systemName: "message")
-                                .font(.system(size: 16))
-                            if commentCount > 0 {
-                                Text("\(commentCount)").font(.system(size: 12))
-                            }
-                        }
-                    }
-                    .buttonStyle(PlainButtonStyle())
-
-                    Button(action: { onCardTapped?() }) {
-                        Image(systemName: "square.and.arrow.up")
-                            .font(.system(size: 16))
-                    }
-                    .buttonStyle(PlainButtonStyle())
+                
+                // User's message/comment (if any)
+                if let message = discovery.message, !message.isEmpty {
+                    Text(message)
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundColor(.primary)
+                        .lineLimit(3)
+                        .padding(.top, 2)
                 }
-                .foregroundColor(.secondary)
-                .padding(.horizontal, 4)
             }
-            .padding(12)
-            .background(Color(.systemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .shadow(color: Color.black.opacity(0.08), radius: 6, x: 0, y: 4)
+            .padding(.horizontal, 4)
+
+            // Social bar (likes / comments / share) – simplified for discoveries
+            HStack(spacing: 20) {
+                Button(action: toggleLike) {
+                    HStack(spacing: 3) {
+                        Image(systemName: isLiked ? "heart.fill" : "heart")
+                            .foregroundColor(isLiked ? .red : .secondary)
+                            .font(.system(size: 16))
+                        if likeCount > 0 {
+                            Text("\(likeCount)").font(.system(size: 12))
+                        }
+                    }
+                }
+                .buttonStyle(PlainButtonStyle())
+
+                Button(action: { onCardTapped?() }) {
+                    HStack(spacing: 3) {
+                        Image(systemName: "message")
+                            .font(.system(size: 16))
+                        if commentCount > 0 {
+                            Text("\(commentCount)").font(.system(size: 12))
+                        }
+                    }
+                }
+                .buttonStyle(PlainButtonStyle())
+
+                Button(action: { onCardTapped?() }) {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 16))
+                }
+                .buttonStyle(PlainButtonStyle())
+            }
+            .foregroundColor(.secondary)
+            .padding(.horizontal, 4)
         }
-        .buttonStyle(PlainButtonStyle())
+        .padding(12)
+        .background(Color(.systemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .shadow(color: Color.black.opacity(0.08), radius: 6, x: 0, y: 4)
+        .contentShape(Rectangle())
+        .onTapGesture { onCardTapped?() }
         .onAppear {
             loadSocialData()
+        }
+        .sheet(isPresented: $showOptionsSheet) {
+            DiscoveryOptionsSheet(
+                isCurrentUserCreator: isCurrentUserCreator,
+                onDelete: {
+                    onDelete?()
+                },
+                onReport: {
+                    onReport?()
+                }
+            )
         }
     }
 

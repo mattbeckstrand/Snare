@@ -233,7 +233,7 @@ class ProfileService {
     func fetchTastemakers() async throws -> [Profile] {
         return try await client.database
             .from("profiles")
-            .select("*, follower_count:user_relationships!follower_id(count)")
+            .select("*, follower_count:user_relationships!following_id(count)")
             .eq("tastemaker", value: true)
             .execute()
             .value

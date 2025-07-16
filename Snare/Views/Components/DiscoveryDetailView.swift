@@ -13,7 +13,7 @@ struct DiscoveryDetailView: View {
     @State private var commentCount = 0
     @State private var showComments = false
     @State private var showShareSheet = false
-    @State private var showDeleteAlert = false
+    @State private var showOptionsSheet = false
     
     // Comments
     @State private var comments: [DiscoveryComment] = []
@@ -28,7 +28,10 @@ struct DiscoveryDetailView: View {
     // Check if current user is the creator
     private var isCurrentUserCreator: Bool {
         guard let currentUserId = AuthService.shared.session?.user.id else { return false }
-        return discovery.userId == currentUserId.uuidString
+        let discoveryUserIdLower = discovery.userId.lowercased()
+        let currentIdLower = currentUserId.uuidString.lowercased()
+        let altCurrentIdLower = String(describing: currentUserId).lowercased()
+        return discoveryUserIdLower == currentIdLower || discoveryUserIdLower == altCurrentIdLower
     }
     
     var body: some View {
@@ -111,24 +114,17 @@ struct DiscoveryDetailView: View {
                         .font(.system(size: 16, weight: .medium))
                 }
             }
-            
-            // Delete button for creator
-            if isCurrentUserCreator {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button(action: { showDeleteAlert = true }) {
-                        Image(systemName: "trash")
-                            .foregroundColor(.red)
-                    }
-                }
-            }
         }
-        .alert("Delete Discovery", isPresented: $showDeleteAlert) {
-            Button("Delete", role: .destructive) {
-                deleteDiscovery()
-            }
-            Button("Cancel", role: .cancel) { }
-        } message: {
-            Text("Are you sure you want to delete this discovery? This action cannot be undone.")
+        .sheet(isPresented: $showOptionsSheet) {
+            DiscoveryOptionsSheet(
+                isCurrentUserCreator: isCurrentUserCreator,
+                onDelete: {
+                    deleteDiscovery()
+                },
+                onReport: {
+                    // TODO: Implement reporting
+                }
+            )
         }
         .onAppear {
             Task {
@@ -151,6 +147,14 @@ struct DiscoveryDetailView: View {
                     .foregroundColor(.secondary)
             }
             Spacer()
+            // Ellipsis menu for post options
+            Button {
+                showOptionsSheet = true
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 20))
+                    .foregroundColor(.primary)
+            }
         }
     }
     
