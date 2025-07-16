@@ -299,7 +299,7 @@ struct ProfileView: View {
                                         )
                                     }
                                 }
-                                .padding(.horizontal, 20)
+                                .padding(.horizontal, 16)
                                 .padding(.bottom, 6)
                             } else if selectedProfileTab == .listens {
                                 HStack {
@@ -356,7 +356,7 @@ struct ProfileView: View {
                                         )
                                     }
                                 }
-                                .padding(.horizontal, 20)
+                                .padding(.horizontal, 16)
                                 .padding(.bottom, 6)
                             } else if selectedProfileTab == .playlists {
                                 HStack {
@@ -415,7 +415,7 @@ struct ProfileView: View {
                                         )
                                     }
                                 }
-                                .padding(.horizontal, 20)
+                                .padding(.horizontal, 16)
                                 .padding(.bottom, 6)
                             } else if selectedProfileTab == .replies {
                                 HStack {
@@ -474,7 +474,7 @@ struct ProfileView: View {
                                         )
                                     }
                                 }
-                                .padding(.horizontal, 20)
+                                .padding(.horizontal, 16)
                                 .padding(.bottom, 6)
                             }
 
