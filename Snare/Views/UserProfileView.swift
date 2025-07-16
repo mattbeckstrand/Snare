@@ -165,17 +165,8 @@ struct UserProfileView: View {
             )
             .environmentObject(authViewModel)
         }
-        .sheet(isPresented: $showMediaDetail) {
-            if let mediaType = selectedMediaDetail {
-                MediaDetailView(
-                    mediaType: mediaType,
-                    isOwner: false,
-                    userFavorite: nil,
-                    onDelete: {
-                        // Not applicable for other users' profiles
-                    }
-                )
-            }
+        .sheet(isPresented: Binding(get: { activeSheet == .recentlyPlayed }, set: { if !$0 { activeSheet = nil } })) {
+            RecentlyPlayedViewWrapper(viewModel: viewModel)
         }
         .sheet(item: $selectedSongForDetail) { song in
             NewSongDetailView(song: song)
@@ -1963,6 +1954,138 @@ struct UserRecentlyPlayedRow: View {
 
 private extension Color {
     static let spotifyGreen = Color(red: 30 / 255, green: 215 / 255, blue: 96 / 255)
+}
+
+// MARK: - Wrapper for RecentlyPlayedView to support UserProfileViewModel
+struct RecentlyPlayedViewWrapper: View {
+    @ObservedObject var viewModel: UserProfileViewModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var selectedSongForDetail: Song? = nil
+
+    var body: some View {
+        NavigationView {
+            ZStack {
+                Color.white.ignoresSafeArea()
+                VStack(spacing: 0) {
+                    // Header
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Recently Listened")
+                                .font(.system(size: 28, weight: .bold, design: .rounded))
+                                .foregroundColor(.primary)
+                            Text("Latest music activity")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundColor(.secondary)
+                        }
+                        Spacer()
+                        Button(action: { dismiss() }) {
+                            ZStack {
+                                Circle()
+                                    .fill(Color(.systemGray6))
+                                    .frame(width: 36, height: 36)
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundColor(.primary)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 24)
+                    .padding(.top, 16)
+                    .padding(.bottom, 20)
+
+                    // Content
+                    if viewModel.listeningHistory.isEmpty {
+                        VStack(spacing: 24) {
+                            Image(systemName: "music.note.list")
+                                .font(.system(size: 48, weight: .light))
+                                .foregroundColor(.secondary)
+                            VStack(spacing: 8) {
+                                Text("No recent activity")
+                                    .font(.system(size: 20, weight: .semibold))
+                                    .foregroundColor(.primary)
+                                Text("This user's listening activity will appear here")
+                                    .font(.system(size: 16, weight: .medium))
+                                    .foregroundColor(.secondary)
+                                    .multilineTextAlignment(.center)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding()
+                    } else {
+                        ScrollView {
+                            LazyVStack(spacing: 12) {
+                                ForEach(Array(viewModel.listeningHistory.prefix(50).enumerated()), id: \.element.id) { index, entry in
+                                    if let song = entry.song {
+                                        HStack(spacing: 16) {
+                                            MusicArtworkView(song: song)
+                                                .frame(width: 56, height: 56)
+                                                .cornerRadius(12)
+                                                .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+                                                .onTapGesture { selectedSongForDetail = song }
+                                            VStack(alignment: .leading, spacing: 4) {
+                                                Text(song.title)
+                                                    .font(.system(size: 16, weight: .semibold))
+                                                    .foregroundColor(.primary)
+                                                    .lineLimit(1)
+                                                Text(song.artist)
+                                                    .font(.system(size: 14, weight: .medium))
+                                                    .foregroundColor(.secondary)
+                                                    .lineLimit(1)
+                                                HStack(spacing: 8) {
+                                                    Text(formatTimestamp(entry.timestamp))
+                                                        .font(.system(size: 12, weight: .medium))
+                                                        .foregroundColor(.secondary)
+                                                    Spacer()
+                                                }
+                                            }
+                                            Spacer()
+                                        }
+                                        .padding(16)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 16)
+                                                .fill(Color(.systemBackground))
+                                                .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
+                                        )
+                                        .padding(.horizontal, 20)
+                                    }
+                                }
+                            }
+                            .padding(.vertical, 20)
+                        }
+                        .refreshable {
+                            let userIdString = viewModel.user?.id ?? ""
+                            let userUUID = UUID(uuidString: userIdString) ?? UUID()
+                            await viewModel.fetchListeningHistory(for: userUUID)
+                        }
+                    }
+                }
+            }
+            .navigationBarHidden(true)
+        }
+        .background(
+            NavigationLink(
+                destination: Group {
+                    if let song = selectedSongForDetail {
+                        NewSongDetailView(song: song)
+                    } else {
+                        EmptyView()
+                    }
+                },
+                isActive: Binding(
+                    get: { selectedSongForDetail != nil },
+                    set: { if !$0 { selectedSongForDetail = nil } }
+                )
+            ) {
+                EmptyView()
+            }
+            .hidden()
+        )
+    }
+    private func formatTimestamp(_ date: Date) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .abbreviated
+        return formatter.localizedString(for: date, relativeTo: Date())
+    }
 }
 
 #Preview {

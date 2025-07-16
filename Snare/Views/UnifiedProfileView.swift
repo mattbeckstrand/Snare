@@ -205,19 +205,28 @@ struct UnifiedProfileView: View {
             }
         }
         .sheet(item: $activeSheet) { sheet in
-            UnifiedProfileSheetManager(
-                sheet: sheet,
-                isCurrentUser: isCurrentUser,
-                viewModel: viewModel,
-                userProfileViewModel: userProfileViewModel,
-                songRatings: $songRatings,
-                albumRatings: $albumRatings,
-                artistRatings: $artistRatings,
-                selectedSong: $selectedSong,
-                selectedAlbum: $selectedAlbum,
-                selectedArtist: $selectedArtist
-            )
-            .environmentObject(authViewModel)
+            switch sheet {
+            case .recentlyPlayed:
+                if isCurrentUser {
+                    RecentlyPlayedView(viewModel: viewModel)
+                } else {
+                    RecentlyPlayedViewWrapper(viewModel: userProfileViewModel)
+                }
+            default:
+                UnifiedProfileSheetManager(
+                    sheet: sheet,
+                    isCurrentUser: isCurrentUser,
+                    viewModel: viewModel,
+                    userProfileViewModel: userProfileViewModel,
+                    songRatings: $songRatings,
+                    albumRatings: $albumRatings,
+                    artistRatings: $artistRatings,
+                    selectedSong: $selectedSong,
+                    selectedAlbum: $selectedAlbum,
+                    selectedArtist: $selectedArtist
+                )
+                .environmentObject(authViewModel)
+            }
         }
         // Review feeds
         .fullScreenCover(isPresented: $showSongReviews) {
