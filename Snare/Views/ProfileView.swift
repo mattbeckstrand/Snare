@@ -31,13 +31,6 @@ struct ProfileView: View {
     @ObservedObject var homeViewModel: HomeViewModel
     @StateObject private var notificationService = NotificationService.shared
     
-    enum ActiveSheet: Identifiable {
-        case musicHistory, editProfile, followRequests, followers, following
-        case favoriteSongs, favoriteAlbums, favoriteArtists, recentlyPlayed
-        
-        var id: Self { self }
-    }
-    
     // State for showing various sheets
     @State private var activeSheet: ActiveSheet?
     @State private var selectedFavoritesTab: FavoritesTab = .songs
@@ -75,6 +68,14 @@ struct ProfileView: View {
     }
     @State private var selectedProfileTab: ProfileTab = .listens
 
+    // MARK: - ActiveSheet Enum
+    enum ActiveSheet: Identifiable {
+        case musicHistory, editProfile, followRequests, followers, following
+        case favoriteSongs, favoriteAlbums, favoriteArtists, recentlyPlayed
+        
+        var id: Self { self }
+    }
+    
     // Helper: rolling 30-day listens count - use the same logic as ModernListeningHistoryView
     private var rollingListensCount: Int {
         // Use the total listening history count from the database for accuracy

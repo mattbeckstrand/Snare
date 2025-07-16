@@ -18,43 +18,39 @@ struct ProfileHeaderView: View {
                     .clipShape(Circle())
                 
                 VStack(alignment: .leading, spacing: 2) {
-                    // Display name and username with share button
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(viewModel.user?.displayName ?? (viewModel.isLoading ? "Loading..." : "No name"))
-                                .font(.system(size: 20, weight: .bold))
-                                .foregroundColor(.black)
-                                .redacted(reason: viewModel.isLoading ? .placeholder : [])
-                            
-                            if let username = viewModel.user?.username {
-                                Text("@\(username)")
-                                    .font(.system(size: 15, weight: .regular))
-                                    .foregroundColor(.gray)
-                            }
-                        }
+                    // Display name and username
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(viewModel.user?.displayName ?? (viewModel.isLoading ? "Loading..." : "No name"))
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundColor(.black)
+                            .redacted(reason: viewModel.isLoading ? .placeholder : [])
                         
-                        Spacer()
-                        
-                        // Share profile button
-                        Button(action: {
-                            shareProfile()
-                        }) {
-                            Text("Share Profile")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundColor(.black)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 16)
-                                        .fill(Color(.systemGray6))
-                                )
+                        if let username = viewModel.user?.username {
+                            Text("@\(username)")
+                                .font(.system(size: 15, weight: .regular))
+                                .foregroundColor(.gray)
                         }
                     }
                 }
                 
                 Spacer()
+                
+                // Share profile button - positioned to align with settings button
+                Button(action: {
+                    shareProfile()
+                }) {
+                    Text("Share Profile")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(.black)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(
+                            RoundedRectangle(cornerRadius: 16)
+                                .fill(Color(.systemGray6))
+                        )
+                }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 16)
             .padding(.top, 12)
             
             // Bio and website links - below profile pic, left aligned
