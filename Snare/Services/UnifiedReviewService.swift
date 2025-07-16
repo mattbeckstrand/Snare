@@ -375,8 +375,22 @@ class UnifiedReviewService: ObservableObject {
         let metadataData = try JSONSerialization.data(withJSONObject: metadata)
         let metadataJson = String(data: metadataData, encoding: .utf8)
         
+        // Reuse existing review ID if it exists to avoid breaking FK relations (likes, comments)
+        struct ReviewIdRow: Decodable { let id: String }
+        let existingReviews: [ReviewIdRow] = try await client.database
+            .from("reviews")
+            .select("id,user_id")
+            .eq("user_id", value: userId.uuidString)
+            .eq("item_type", value: "song")
+            .eq("item_id", value: canonicalSongId.uuidString)
+            .limit(1)
+            .execute()
+            .value
+
+        let reviewIdToUse = existingReviews.first?.id ?? UUID().uuidString
+
         let favorite = UserFavoriteInsert(
-            id: UUID().uuidString,
+            id: reviewIdToUse,
             user_id: userId.uuidString,
             item_type: "song",
             item_id: canonicalSongId.uuidString,

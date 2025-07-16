@@ -17,6 +17,7 @@ struct HomeView: View {
     @StateObject private var followingMusicVM = FollowingMusicViewModel()
     
     @State private var selectedReviewItem: FeedItem? = nil
+    @State private var autoFocusComposer = false
     @State private var selectedSongForReview: Song? = nil
     @State private var showReviewModal = false
     @State private var selectedSongForDetail: Song? = nil
@@ -141,12 +142,12 @@ struct HomeView: View {
             }
         }
         // Full review detail view in Reels style
-        .fullScreenCover(item: $selectedReviewItem) { item in
+        .fullScreenCover(item: $selectedReviewItem, onDismiss: { autoFocusComposer = false }) { item in
             Group {
                 switch item {
                 case .review(let review, let profile):
                     NavigationView {
-                        ReviewDetailView(favorite: review, profile: profile)
+                        ReviewDetailView(favorite: review, profile: profile, autoFocus: autoFocusComposer)
                             .environmentObject(authViewModel)
                     }
                 case .discovery(let discovery, let profile):
@@ -389,10 +390,15 @@ struct HomeView: View {
                     selectedProfileId = profile.id
                 },
                 onCardTapped: {
+                    autoFocusComposer = false
                     selectedReviewItem = activity
                 },
                 onAlbumArtTapped: {
                     handleAlbumArtTap(for: review)
+                },
+                onCommentTapped: {
+                    autoFocusComposer = true
+                    selectedReviewItem = activity
                 },
                 onDelete: {
                     deleteReview(review)
@@ -404,7 +410,10 @@ struct HomeView: View {
                 discovery: discovery,
                 profile: profile,
                 onUserTapped: { selectedProfileId = profile.id },
-                onCardTapped: { selectedReviewItem = activity },
+                onCardTapped: {
+                    autoFocusComposer = false
+                    selectedReviewItem = activity
+                },
                 onAlbumArtTapped: {
                     handleAlbumArtTap(for: discovery)
                 },

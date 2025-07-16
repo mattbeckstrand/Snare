@@ -2,8 +2,9 @@ import SwiftUI
 
 /// Twitter-style detailed view of a single review.
 struct ReviewDetailView: View {
-    let favorite: UserFavorite
+    @State private var favorite: UserFavorite
     let profile: Profile?
+    var autoFocus: Bool = false
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var authViewModel: AuthViewModel
 
@@ -30,6 +31,12 @@ struct ReviewDetailView: View {
     @StateObject private var reviewCommentService = ReviewCommentService.shared
     @StateObject private var reviewService = UnifiedReviewService.shared
     @GestureState private var dragOffset = CGSize.zero
+
+    init(favorite: UserFavorite, profile: Profile?, autoFocus: Bool = false) {
+        self._favorite = State(initialValue: favorite)
+        self.profile = profile
+        self.autoFocus = autoFocus
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -68,6 +75,9 @@ struct ReviewDetailView: View {
             Task {
                 await loadComments()
                 await loadSocialData()
+                if autoFocus {
+                    await MainActor.run { isInputFocused = true }
+                }
             }
         }
         .sheet(item: $commentToReplyInSheet) { comment in
@@ -106,12 +116,45 @@ struct ReviewDetailView: View {
         .sheet(isPresented: $isEditing) {
             Group {
                 if favorite.itemType == "song", let song = favorite.toSong() {
-                    UnifiedReviewView.create(for: song, isPresented: $isEditing)
+                    UnifiedReviewView.create(for: song, isPresented: $isEditing, onSuccess: {
+                        refreshFavorite()
+                    })
                 } else if favorite.itemType == "album", let album = favorite.toAlbum() {
-                    UnifiedReviewView.create(for: album, isPresented: $isEditing)
+                    UnifiedReviewView.create(for: album, isPresented: $isEditing, onSuccess: {
+                        refreshFavorite()
+                    })
                 } else if favorite.itemType == "artist", let artistName = favorite.title {
-                    UnifiedReviewView.create(for: artistName, isPresented: $isEditing)
+                    UnifiedReviewView.create(for: artistName, isPresented: $isEditing, onSuccess: {
+                        refreshFavorite()
+                    })
                 }
+            }
+        }
+    }
+
+    private func refreshFavorite() {
+        Task {
+            do {
+                if let updated = try await reviewService.fetchReviewById(favorite.id) {
+                    await MainActor.run { self.favorite = updated }
+                } else {
+                    // Fallback: fetch by item identity
+                    if favorite.itemType == "song", let song = favorite.toSong() {
+                        if let latest = try await reviewService.fetchReviewsForSong(song, limit: 1).first(where: { $0.userId == authViewModel.user?.id }) {
+                            await MainActor.run { self.favorite = latest }
+                        }
+                    } else if favorite.itemType == "album", let album = favorite.toAlbum() {
+                        if let latest = try await reviewService.fetchReviewsForAlbum(album, limit: 1).first(where: { $0.userId == authViewModel.user?.id }) {
+                            await MainActor.run { self.favorite = latest }
+                        }
+                    } else if favorite.itemType == "artist", let artistName = favorite.title {
+                        if let latest = try await reviewService.fetchReviewsForArtist(artistName, limit: 1).first(where: { $0.userId == authViewModel.user?.id }) {
+                            await MainActor.run { self.favorite = latest }
+                        }
+                    }
+                }
+            } catch {
+                print("Error refreshing favorite: \(error)")
             }
         }
     }
@@ -496,6 +539,7 @@ struct ReviewDetailView: View {
                      // Fallback to ID-based delete (if supported by backend)
                      try await reviewService.deleteReview(for: favorite.id)
                  }
+                 NotificationCenter.default.post(name: .reviewDeleted, object: favorite.id)
                  await MainActor.run { dismiss() }
              } catch {
                  print("Error deleting post: \(error)")
