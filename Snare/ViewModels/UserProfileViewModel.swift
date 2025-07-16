@@ -171,14 +171,21 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
     
     func fetchListeningHistory(for userID: UUID) async {
         do {
+            // Get the actual total count from the database
+            let totalCount = try await supabaseService.getListeningHistoryCount(userId: userID)
+            self.totalListeningHistoryCount = totalCount
+            
+            // Get recent history for display
             let history = try await supabaseService.fetchListeningHistory(userId: userID, limit: 1000)
             self.listeningHistory = history
-            self.totalListeningHistoryCount = history.count // Set the total count
+            
+            print("[DEBUG] UserProfileViewModel: Total listening history count: \(totalCount), Recent history items: \(history.count)")
             
             // Create enhanced display items
             updateDisplayItems()
         } catch {
             self.error = "Failed to load listening history: \(error.localizedDescription)"
+            print("[DEBUG] UserProfileViewModel: Error fetching listening history: \(error)")
         }
     }
     
@@ -193,10 +200,28 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
 
     func fetchPlatformConnections(for userID: UUID) async {
         do {
-            self.platformConnections = try await supabaseService.fetchPlatformConnections(userId: userID)
-            print("[DEBUG] UserProfileViewModel: Fetched \(self.platformConnections.count) platform connections for user \(userID)")
-            for connection in self.platformConnections {
-                print("[DEBUG] Platform connection: \(connection.platformId) - Active: \(connection.isActive) - Platform: \(connection.platform?.name ?? "nil")")
+            print("[DEBUG] UserProfileViewModel: Fetching platform connections for user \(userID)")
+            
+            // First check if there are any connections at all (active or inactive)
+            let allConnections = try await supabaseService.fetchAllPlatformConnections(userId: userID)
+            print("[DEBUG] UserProfileViewModel: Found \(allConnections.count) total platform connections (active and inactive)")
+            
+            for connection in allConnections {
+                print("[DEBUG] All Platform connection: \(connection.platformId) - Platform: \(connection.platform?.name ?? "nil") - IsActive: \(connection.isActive)")
+            }
+            
+            // Then fetch only active connections
+            let connections = try await supabaseService.fetchPlatformConnections(userId: userID)
+            print("[DEBUG] UserProfileViewModel: Fetched \(connections.count) active platform connections for user \(userID)")
+            
+            self.platformConnections = connections
+            
+            if connections.isEmpty {
+                print("[DEBUG] UserProfileViewModel: No active platform connections found for user \(userID)")
+            } else {
+                for connection in self.platformConnections {
+                    print("[DEBUG] Active Platform connection: \(connection.platformId) - Platform: \(connection.platform?.name ?? "nil") - IsActive: \(connection.isActive)")
+                }
             }
         } catch {
             print("[DEBUG] UserProfileViewModel: Failed to fetch platform connections: \(error)")

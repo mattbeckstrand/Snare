@@ -65,8 +65,8 @@ struct UserProfileView: View {
         }
     }
     
-    // Helper: rolling 30-day listens count
-    private var rollingListensCount: Int {
+    // Helper: total listens count from database
+    private var totalListensCount: Int {
         return viewModel.totalListeningHistoryCount
     }
     
@@ -83,10 +83,14 @@ struct UserProfileView: View {
         
         switch tab {
         case .listens:
-            if viewModel.listeningHistory.isEmpty && viewModel.totalListeningHistoryCount == 0 {
+            if viewModel.isLoading {
                 return "—"
             }
-            return "\(rollingListensCount)"
+            let count = totalListensCount
+            if count == 0 {
+                return "—"
+            }
+            return "\(count)"
         case .reviews:
             return "\(reviewsCount)"
         case .playlists:
@@ -103,18 +107,18 @@ struct UserProfileView: View {
         print("[DEBUG] UserProfileView: Processing \(viewModel.platformConnections.count) platform connections")
         
         for connection in viewModel.platformConnections {
-            if connection.isActive {
-                if let platform = connection.platform {
-                    platforms.append(platform.name)
-                    print("[DEBUG] UserProfileView: Added platform from platform object: \(platform.name)")
-                } else {
-                    if connection.platformId.uuidString == "b715612c-4085-45a6-9894-83c77448d6e5" {
-                        platforms.append("Spotify")
-                        print("[DEBUG] UserProfileView: Added Spotify from platform ID")
-                    } else if connection.platformId.uuidString == "245d86e8-4d9a-4e6b-8c6c-551b3830f4af" {
-                        platforms.append("Apple Music")
-                        print("[DEBUG] UserProfileView: Added Apple Music from platform ID")
-                    }
+            // Platform connections are already filtered for active in ViewModel
+            if let platform = connection.platform {
+                platforms.append(platform.name)
+                print("[DEBUG] UserProfileView: Added platform from platform object: \(platform.name)")
+            } else {
+                // Fallback to platform ID matching
+                if connection.platformId.uuidString == "b715612c-4085-45a6-9894-83c77448d6e5" {
+                    platforms.append("Spotify")
+                    print("[DEBUG] UserProfileView: Added Spotify from platform ID")
+                } else if connection.platformId.uuidString == "245d86e8-4d9a-4e6b-8c6c-551b3830f4af" {
+                    platforms.append("Apple Music")
+                    print("[DEBUG] UserProfileView: Added Apple Music from platform ID")
                 }
             }
         }
@@ -257,12 +261,6 @@ struct UserProfileView: View {
                         userID: userID,
                         activeSheet: $activeSheet
                     )
-                    .onAppear {
-                        // Ensure platform connections are fetched when header appears
-                        Task {
-                            await viewModel.fetchPlatformConnections(for: userID)
-                        }
-                    }
 
                     Spacer().frame(height: 8)
 
