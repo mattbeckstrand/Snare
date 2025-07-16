@@ -1623,7 +1623,7 @@ struct TopFollowersRow: View {
     @State private var isLoadingRelationship = false
     
     var body: some View {
-        NavigationLink(destination: UserProfileView(userID: UUID(uuidString: profile.id) ?? UUID())) {
+                            NavigationLink(destination: ProfileNavigationHelper.profileView(for: UUID(uuidString: profile.id) ?? UUID())) {
             HStack(spacing: 12) {
                 // Profile Avatar
                 ProfileAvatar(avatarUrl: profile.avatar_url, size: 50)

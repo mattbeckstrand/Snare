@@ -46,7 +46,7 @@ struct PopularThisWeekSection: View {
         }
         .sheet(item: $selectedProfileId) { userId in
             if let uuid = UUID(uuidString: userId) {
-                UserProfileView(userID: uuid)
+                                            ProfileNavigationHelper.profileView(for: uuid)
             }
         }
     }

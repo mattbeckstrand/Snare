@@ -298,7 +298,7 @@ struct EditProfileView: View {
                 isSaving = false
                 
                 if let error = profileViewModel.error {
-                    self.error = error.localizedDescription
+                    self.error = error
                 } else {
                     dismiss()
                 }

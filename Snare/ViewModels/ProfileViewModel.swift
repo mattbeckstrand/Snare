@@ -3,7 +3,7 @@ import SwiftUI
 import Combine
 
 @MainActor
-class ProfileViewModel: ObservableObject {
+class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     static let shared = ProfileViewModel()
     
     @Published var user: Profile?
@@ -17,21 +17,22 @@ class ProfileViewModel: ObservableObject {
     @Published var listeningHistoryDisplay: [ListeningHistoryDisplayItem] = []
     @Published var showingActivitySheet = false
     @Published var isLoading = false
-    @Published var error: Error?
+    @Published var _error: Error?
     @Published var songSearchText: String = ""
     
     // Enhanced listening history display
     @Published var songDisplayItems: [SongDisplayItem] = []
     @Published var albumDisplayItems: [AlbumDisplayItem] = []
     @Published var artistDisplayItems: [ArtistDisplayItem] = []
-    @Published var selectedTimePeriod: TimePeriod = .allTime
-    @Published var selectedContentType: ContentType = .songs
+    @Published var selectedTimePeriod: ListeningHistoryTimePeriod = .allTime
+    @Published var selectedContentType: ListeningHistoryContentType = .songs
     @Published var totalListeningHistoryCount: Int = 0
     
     // Computed property to get error message string
-    var errorMessage: String? {
-        return error?.localizedDescription
+    var error: String? {
+        return _error?.localizedDescription
     }
+    
     @Published var albumSearchText: String = ""
     @Published var artistSearchText: String = ""
     @Published var debouncedSongResults: [Song] = []
@@ -156,7 +157,7 @@ class ProfileViewModel: ObservableObject {
             }
         } catch {
             await MainActor.run {
-                self.error = error
+                self._error = error
             }
         }
     }
@@ -165,13 +166,13 @@ class ProfileViewModel: ObservableObject {
         do {
             platformConnections = try await supabaseService.getPlatformConnections()
         } catch {
-            self.error = error
+            self._error = error
         }
     }
 
     func disconnectPlatform(apiIdentifier: String) async {
         guard let userId = user?.id, let userUUID = UUID(uuidString: userId) else {
-            error = NSError(domain: "ProfileViewModel", code: 401, userInfo: [NSLocalizedDescriptionKey: "User not logged in or invalid ID"])
+            _error = NSError(domain: "ProfileViewModel", code: 401, userInfo: [NSLocalizedDescriptionKey: "User not logged in or invalid ID"])
             return
         }
         
@@ -189,7 +190,7 @@ class ProfileViewModel: ObservableObject {
             // Refresh the connections list from the server
             await fetchPlatformConnections()
         } catch {
-            self.error = error
+            self._error = error
         }
     }
     
@@ -226,7 +227,7 @@ class ProfileViewModel: ObservableObject {
             try await profileService.updateProfile(updatedProfile)
             await fetchUserProfile()
         } catch {
-            self.error = error
+            self._error = error
         }
     }
     
@@ -247,7 +248,7 @@ class ProfileViewModel: ObservableObject {
             // Then load favorites in the background
             await fetchFavorites()
         } catch {
-            self.error = error
+            self._error = error
         }
         
         isLoading = false
@@ -289,14 +290,14 @@ class ProfileViewModel: ObservableObject {
             }
         } catch {
             await MainActor.run {
-                self.error = error
+                self._error = error
             }
         }
     }
     
     func fetchUserFavorites() async {
         guard let session = AuthService.shared.session else {
-            self.error = NSError(domain: "ProfileViewModel", code: 401, userInfo: [NSLocalizedDescriptionKey: "No active session"])
+            self._error = NSError(domain: "ProfileViewModel", code: 401, userInfo: [NSLocalizedDescriptionKey: "No active session"])
             return
         }
         
@@ -315,7 +316,7 @@ class ProfileViewModel: ObservableObject {
             }
         } catch {
             await MainActor.run {
-                self.error = error
+                self._error = error
             }
         }
     }
@@ -341,7 +342,7 @@ class ProfileViewModel: ObservableObject {
             // Create enhanced display items
             updateDisplayItems()
         } catch {
-            self.error = error
+            self._error = error
             // Don't clear the array on error - keep showing existing data if any
         }
     }
@@ -392,10 +393,19 @@ class ProfileViewModel: ObservableObject {
         songDisplayItems = createSongDisplayItems(from: filteredHistory)
         albumDisplayItems = createAlbumDisplayItems(from: filteredHistory)
         artistDisplayItems = createArtistDisplayItems(from: filteredHistory)
-        
+    }
+
+    func updateSelectedFilters(timePeriod: ListeningHistoryTimePeriod?, contentType: ListeningHistoryContentType?) {
+        if let timePeriod = timePeriod {
+            self.selectedTimePeriod = timePeriod
+        }
+        if let contentType = contentType {
+            self.selectedContentType = contentType
+        }
+        self.updateDisplayItems()
     }
     
-    private func filterHistoryByTimePeriod(_ history: [ListeningHistory], period: TimePeriod) -> [ListeningHistory] {
+    private func filterHistoryByTimePeriod(_ history: [ListeningHistory], period: ListeningHistoryTimePeriod) -> [ListeningHistory] {
         let now = Date()
         let calendar = Calendar.current
         
@@ -403,10 +413,14 @@ class ProfileViewModel: ObservableObject {
         switch period {
         case .allTime:
             return history // No filtering needed
-        case .thisYear:
-            startDate = calendar.dateInterval(of: .year, for: now)?.start ?? now
-        case .thisMonth:
-            startDate = calendar.dateInterval(of: .month, for: now)?.start ?? now
+        case .sevenDays:
+            startDate = calendar.date(byAdding: .day, value: -7, to: now) ?? now
+        case .thirtyDays:
+            startDate = calendar.date(byAdding: .day, value: -30, to: now) ?? now
+        case .ninetyDays:
+            startDate = calendar.date(byAdding: .day, value: -90, to: now) ?? now
+        case .lastYear:
+            startDate = calendar.date(byAdding: .year, value: -1, to: now) ?? now
         }
         
         return history.filter { $0.timestamp >= startDate }
@@ -544,24 +558,6 @@ class ProfileViewModel: ObservableObject {
             }
     }
     
-    func updateSelectedFilters(timePeriod: TimePeriod? = nil, contentType: ContentType? = nil) {
-        var shouldUpdate = false
-        
-        if let timePeriod = timePeriod, timePeriod != selectedTimePeriod {
-            selectedTimePeriod = timePeriod
-            shouldUpdate = true
-        }
-        
-        if let contentType = contentType, contentType != selectedContentType {
-            selectedContentType = contentType
-            shouldUpdate = true
-        }
-        
-        if shouldUpdate {
-            updateDisplayItems()
-        }
-    }
-    
     func fetchFollowerInfo() async {
         
         if let cachedFollowers: [Profile] = cacheService.load(type: [Profile].self, for: followerInfoCacheKey) {
@@ -599,7 +595,7 @@ class ProfileViewModel: ObservableObject {
             }
         } catch {
             await MainActor.run {
-                self.error = error
+                self._error = error
             }
         }
     }
@@ -653,7 +649,7 @@ class ProfileViewModel: ObservableObject {
                 await fetchFavorites()
             }
         } catch {
-            self.error = error
+            self._error = error
         }
     }
     
@@ -672,7 +668,7 @@ class ProfileViewModel: ObservableObject {
         } catch {
             // Revert optimistic update on failure
             favoriteAlbums.removeAll { $0.id == album.id }
-            self.error = error
+            self._error = error
         }
     }
     
@@ -692,7 +688,7 @@ class ProfileViewModel: ObservableObject {
         } catch {
             // Revert optimistic update on failure
             favoriteArtists.removeAll { $0 == artist }
-            self.error = error
+            self._error = error
         }
     }
     
@@ -710,7 +706,7 @@ class ProfileViewModel: ObservableObject {
         } catch {
             // Revert optimistic update on failure
             favoriteSongs = originalSongs
-            self.error = error
+            self._error = error
         }
     }
     
@@ -728,7 +724,7 @@ class ProfileViewModel: ObservableObject {
         } catch {
             // Revert optimistic update on failure
             favoriteAlbums = originalAlbums
-            self.error = error
+            self._error = error
         }
     }
     
@@ -746,7 +742,7 @@ class ProfileViewModel: ObservableObject {
         } catch {
             // Revert optimistic update on failure
             favoriteArtists = originalArtists
-            self.error = error
+            self._error = error
         }
     }
     
@@ -786,7 +782,7 @@ class ProfileViewModel: ObservableObject {
             await fetchUserProfile()
             await authViewModel.refreshUser()
         } catch {
-            self.error = error
+            self._error = error
         }
     }
     
@@ -890,7 +886,7 @@ class ProfileViewModel: ObservableObject {
                 try await profileService.updateProfile(profile)
                 await fetchUserProfile()
             } catch {
-                self.error = error
+                self._error = error
             }
         }
     }
@@ -958,7 +954,7 @@ class ProfileViewModel: ObservableObject {
             }
         } catch {
             await MainActor.run {
-                self.error = error
+                self._error = error
             }
         }
     }
@@ -975,7 +971,7 @@ class ProfileViewModel: ObservableObject {
             }
         } catch {
             await MainActor.run {
-                self.error = error
+                self._error = error
             }
         }
     }

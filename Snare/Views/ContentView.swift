@@ -37,12 +37,13 @@ struct ContentView: View {
                 DiscoverView()
                     .tabItem { Label("Discover", systemImage: "magnifyingglass") }
                     .tag(1)
-                ProfileView(homeViewModel: HomeViewModel())
-                    .tabItem { 
-                        Label("Profile", systemImage: "person")
-                    }
-                    .badge(notificationService.unreadCount > 0 ? notificationService.unreadCount : 0)
-                    .tag(2)
+                // Use original ProfileView for current user
+                ProfileView(homeViewModel: HomeViewModelFactory.create())
+                .tabItem { 
+                    Label("Profile", systemImage: "person")
+                }
+                .badge(notificationService.unreadCount > 0 ? notificationService.unreadCount : 0)
+                .tag(2)
             }
         }
         .environmentObject(platformAuthViewModel)
@@ -95,7 +96,7 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showUserProfile) {
             if let userId = selectedUserId, let uuid = UUID(uuidString: userId) {
-                UserProfileView(userID: uuid)
+                                    ProfileNavigationHelper.profileView(for: uuid)
                     .environmentObject(authViewModel)
             }
         }

@@ -90,7 +90,7 @@ struct RecentPlaysSheet: View {
         }
         .fullScreenCover(isPresented: $showUserProfile) {
             if let uuid = UUID(uuidString: profile.id) {
-                UserProfileView(userID: uuid)
+                ProfileNavigationHelper.profileView(for: uuid)
                     .environmentObject(authViewModel)
             }
         }

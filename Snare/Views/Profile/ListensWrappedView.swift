@@ -71,25 +71,25 @@ struct ListensWrappedView: View {
         .onAppear {
             Task {
                 await viewModel.fetchListeningHistory()
-                viewModel.updateSelectedFilters(timePeriod: .thisMonth)
+                viewModel.updateSelectedFilters(timePeriod: .thirtyDays, contentType: nil)
             }
         }
         .sheet(isPresented: $showSongsHistory) {
             ModernListeningHistoryView(viewModel: viewModel)
                 .onAppear {
-                    viewModel.updateSelectedFilters(contentType: .songs)
+                    viewModel.updateSelectedFilters(timePeriod: nil, contentType: ListeningHistoryContentType.songs)
                 }
         }
         .sheet(isPresented: $showAlbumsHistory) {
             ModernListeningHistoryView(viewModel: viewModel)
                 .onAppear {
-                    viewModel.updateSelectedFilters(contentType: .albums)
+                    viewModel.updateSelectedFilters(timePeriod: nil, contentType: ListeningHistoryContentType.albums)
                 }
         }
         .sheet(isPresented: $showArtistsHistory) {
             ModernListeningHistoryView(viewModel: viewModel)
                 .onAppear {
-                    viewModel.updateSelectedFilters(contentType: .artists)
+                    viewModel.updateSelectedFilters(timePeriod: nil, contentType: ListeningHistoryContentType.artists)
                 }
         }
     }

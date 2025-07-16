@@ -23,7 +23,7 @@ struct SongListenersSheet: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 } else {
                     List(listeners) { profile in
-                        NavigationLink(destination: UserProfileView(userID: UUID(uuidString: profile.id) ?? UUID())) {
+                        NavigationLink(destination: ProfileNavigationHelper.profileView(for: UUID(uuidString: profile.id) ?? UUID())) {
                             HStack {
                                 ProfileAvatar.small(avatarUrl: profile.avatar_url)
                                 Text(profile.display_name ?? profile.username ?? "Unknown")
