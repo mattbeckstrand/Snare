@@ -150,6 +150,7 @@ struct CommentDetailView: View {
         )
         .confirmationDialog("Options", isPresented: $showActionSheet, titleVisibility: .hidden) {
             if isCurrentUserComment {
+                Button("Edit") { editComment() }
                 Button("Delete", role: .destructive, action: deleteComment)
             } else {
                 Button("Report", action: reportComment)
@@ -552,5 +553,11 @@ struct CommentDetailView: View {
                 }
             } catch {}
         }
+    }
+
+    // Add stub for editing comments
+    private func editComment() {
+        // TODO: Implement edit comment functionality
+        print("[DEBUG] editComment called for comment id: \(commentId?.uuidString ?? "")")
     }
 } 

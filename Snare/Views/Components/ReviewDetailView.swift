@@ -16,6 +16,7 @@ struct ReviewDetailView: View {
     @State private var showComments = false
     @State private var showShareSheet = false
     @State private var showActionSheet = false
+    @State private var isEditing = false
 
     // Inline comments & composer
     @State private var comments: [ReviewComment] = []
@@ -95,11 +96,23 @@ struct ReviewDetailView: View {
         )
         .confirmationDialog("Options", isPresented: $showActionSheet, titleVisibility: .hidden) {
             if isCurrentUserPost {
+                Button("Edit") { isEditing = true }
                 Button("Delete", role: .destructive, action: deletePost)
             } else {
                 Button("Report", action: reportPost)
             }
             Button("Cancel", role: .cancel) {}
+        }
+        .sheet(isPresented: $isEditing) {
+            Group {
+                if favorite.itemType == "song", let song = favorite.toSong() {
+                    UnifiedReviewView.create(for: song, isPresented: $isEditing)
+                } else if favorite.itemType == "album", let album = favorite.toAlbum() {
+                    UnifiedReviewView.create(for: album, isPresented: $isEditing)
+                } else if favorite.itemType == "artist", let artistName = favorite.title {
+                    UnifiedReviewView.create(for: artistName, isPresented: $isEditing)
+                }
+            }
         }
     }
     
@@ -464,15 +477,31 @@ struct ReviewDetailView: View {
     }
     
     private func deletePost() {
-        Task {
-            do {
-                try await reviewService.deleteReview(for: favorite.id)
-                await MainActor.run { dismiss() }
-            } catch {
-                print("Error deleting post: \(error)")
-            }
-        }
-    }
+         Task {
+             do {
+                 switch favorite.itemType {
+                 case "song":
+                     if let song = favorite.toSong() {
+                         try await reviewService.deleteReview(for: song)
+                     }
+                 case "album":
+                     if let album = favorite.toAlbum() {
+                         try await reviewService.deleteReview(for: album)
+                     }
+                 case "artist":
+                     if let artistName = favorite.title {
+                         try await reviewService.deleteReview(for: artistName)
+                     }
+                 default:
+                     // Fallback to ID-based delete (if supported by backend)
+                     try await reviewService.deleteReview(for: favorite.id)
+                 }
+                 await MainActor.run { dismiss() }
+             } catch {
+                 print("Error deleting post: \(error)")
+             }
+         }
+     }
     
     private func reportPost() {
         // TODO: Implement report functionality
@@ -493,5 +522,11 @@ struct ReviewDetailView: View {
                 await loadCommentCount()
             } catch {}
         }
+    }
+
+    // Add stub for editing posts
+    private func editPost() {
+        // TODO: Implement edit post functionality
+        print("[DEBUG] editPost called for review id: \(favorite.id)")
     }
 } 
