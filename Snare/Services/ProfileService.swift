@@ -21,7 +21,11 @@ class ProfileService {
         let userId = try await client.auth.session.user.id
         let url = URL(string: "\(AppConfig.shared.supabaseUrl)/rest/v1/profiles?id=eq.\(userId)")!
         var request = URLRequest(url: url)
-        let accessToken = AuthService.shared.session as? String ?? ""
+        
+        // Get access token from session properly
+        let session = try await client.auth.session
+        let accessToken = session.accessToken
+        
         request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         request.addValue(AppConfig.shared.supabaseAnonKey, forHTTPHeaderField: "apikey")
         let (data, _) = try await URLSession.shared.data(for: request)

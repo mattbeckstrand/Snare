@@ -80,7 +80,9 @@ class AppleMusicAuthService {
     /// Generate a new developer token using the app's configuration
     /// - Returns: A new developer token
     func generateDeveloperToken() -> String {
-        fatalError("Developer token generation is not required for iOS MusicKit integration. MusicKit handles authentication automatically.")
+        // Developer token generation is not required for iOS MusicKit integration
+        // MusicKit handles authentication automatically
+        return ""
     }
     
     /// Request a developer token for Apple Music API

@@ -5,19 +5,35 @@ import Supabase
 class MusicService {
     static let shared = MusicService()
 
-    private let client: SupabaseClient
+    private let client: SupabaseClient?
+    @Published var initializationError: String?
 
     private init() {
-        guard let supabaseUrl = URL(string: AppConfig.shared.supabaseUrl) else {
-            fatalError("Supabase URL is invalid")
+        // Check if configuration is valid
+        guard AppConfig.shared.isConfigurationValid else {
+            self.client = nil
+            self.initializationError = AppConfig.shared.configurationError
+            return
         }
+        
+        guard let supabaseUrl = URL(string: AppConfig.shared.supabaseUrl) else {
+            self.client = nil
+            self.initializationError = "Invalid Supabase URL in configuration"
+            return
+        }
+        
         self.client = SupabaseClient(supabaseURL: supabaseUrl, supabaseKey: AppConfig.shared.supabaseAnonKey)
+        self.initializationError = nil
     }
 
     // MARK: - Song Operations
     
     /// Verifies if a song exists in the database by its unique identifier or title/artist
     func verifySongExists(song: Song) async throws -> Bool {
+        guard let client = client else {
+            throw NSError(domain: "MusicService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
+        
         // First check by ISRC if available
         if let isrc = song.isrc, !isrc.isEmpty {
             let response: [Song] = try await client.database
@@ -105,6 +121,10 @@ class MusicService {
 
     /// Upserts a song using the correct unique identifier and improved duplicate detection
     func storeSong(_ song: Song) async throws {
+        
+        guard let client = client else {
+            throw NSError(domain: "MusicService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
         
         // First priority: Check if we already have this song by ISRC
         if let isrc = song.isrc, !isrc.isEmpty {
@@ -209,6 +229,9 @@ class MusicService {
     
     /// Find existing songs by exact title/artist match (case-insensitive)
     func findExactMatchingSongs(title: String, artist: String) async throws -> [Song] {
+        guard let client = client else {
+            throw NSError(domain: "MusicService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
         let similarSongs: [Song] = try await client.database
             .from("songs")
             .select()
@@ -229,6 +252,9 @@ class MusicService {
     
     /// Find existing songs by ISRC
     func findSongByISRC(_ isrc: String) async throws -> Song? {
+        guard let client = client else {
+            throw NSError(domain: "MusicService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
         let songs: [Song] = try await client.database
             .from("songs")
             .select()
@@ -254,7 +280,10 @@ class MusicService {
     }
     
     func getRecentSongs(limit: Int = 50) async throws -> [Song] {
-        guard let userId = (try? await client.auth.session.user.id.uuidString) else { return [] }
+        guard let userId = (try? await client?.auth.session.user.id.uuidString) else { return [] }
+        guard let client = client else {
+            throw NSError(domain: "MusicService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
         let response: [ListeningHistory] = try await client.database
             .from("listening_history")
             .select("*, song:songs(*)")
@@ -272,14 +301,23 @@ class MusicService {
     }
     
     func getSongsByArtist(_ artist: String) async throws -> [Song] {
+        guard let client = client else {
+            throw NSError(domain: "MusicService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
         return try await client.database.from("songs").select().ilike("artist", value: "%\(artist)%").execute().value
     }
     
     func getSongsByAlbum(_ album: String) async throws -> [Song] {
+        guard let client = client else {
+            throw NSError(domain: "MusicService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
         return try await client.database.from("songs").select().ilike("album", value: "%\(album)%").execute().value
     }
 
     func fetchSong(id: UUID) async throws -> Song {
+        guard let client = client else {
+            throw NSError(domain: "MusicService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
         return try await client.database.from("songs").select().eq("id", value: id.uuidString).single().execute().value
     }
 
@@ -287,6 +325,9 @@ class MusicService {
 
     /// Enhanced favorite songs retrieval with better song reconstruction
     func getFavoriteSongs() async throws -> [Song] {
+        guard let client = client else {
+            throw NSError(domain: "MusicService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
         let userId = try await client.auth.session.user.id
         let favorites: [UserFavorite] = try await fetchFavorites(userId: userId, itemType: "song")
 
@@ -342,6 +383,9 @@ class MusicService {
     }
     
     func getFavoriteAlbums() async throws -> [Album] {
+        guard let client = client else {
+            throw NSError(domain: "MusicService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
         let userId = try await client.auth.session.user.id
         let favorites: [UserFavorite] = try await fetchFavorites(userId: userId, itemType: "album")
 
@@ -382,11 +426,17 @@ class MusicService {
     }
     
     func getFavoriteArtists(for userId: UUID) async throws -> [String] {
+        guard let client = client else {
+            throw NSError(domain: "MusicService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
         let favorites: [UserFavorite] = try await fetchFavorites(userId: userId, itemType: "artist")
         return favorites.map { $0.itemId }
     }
 
     func addFavoriteSong(_ song: Song) async throws {
+        guard let client = client else {
+            throw NSError(domain: "MusicService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
         let userId = try await client.auth.session.user.id
         
         // Store the song in the songs table using the proper storeSong method
@@ -431,6 +481,9 @@ class MusicService {
     }
     
     func addFavoriteAlbum(_ album: Album) async throws {
+        guard let client = client else {
+            throw NSError(domain: "MusicService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
         let userId = try await client.auth.session.user.id
         // Prepare metadata
         let metadata: [String: Any] = [
@@ -464,6 +517,9 @@ class MusicService {
     }
 
     func addFavoriteArtist(_ artist: String, artistArtUrl: String? = nil) async throws {
+        guard let client = client else {
+            throw NSError(domain: "MusicService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
         let userId = try await client.auth.session.user.id
         // Prepare metadata if image is available
         var metadataJson: String? = nil
@@ -495,12 +551,18 @@ class MusicService {
     }
     
     func removeFavoriteSong(_ song: Song) async throws {
+        guard let client = client else {
+            throw NSError(domain: "MusicService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
         let userId = try await client.auth.session.user.id
         let canonicalSongId = try await getCanonicalSongId(for: song)
         try await client.database.from("reviews").delete().eq("user_id", value: userId.uuidString).eq("item_type", value: "song").eq("item_id", value: canonicalSongId.uuidString).execute()
     }
     
     func removeFavoriteAlbum(_ album: Album) async throws {
+        guard let client = client else {
+            throw NSError(domain: "MusicService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
         let userId = try await client.auth.session.user.id
         try await client.database
             .from("reviews")
@@ -512,20 +574,32 @@ class MusicService {
     }
     
     func removeFavoriteArtist(_ artist: String) async throws {
+        guard let client = client else {
+            throw NSError(domain: "MusicService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
         let userId = try await client.auth.session.user.id
         try await client.database.from("reviews").delete().eq("user_id", value: userId.uuidString).eq("item_type", value: "artist").eq("item_id", value: artist).execute()
     }
     
     func addFavorite(userId: UUID, itemType: String, itemId: UUID) async throws {
+        guard let client = client else {
+            throw NSError(domain: "MusicService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
         let favorite = UserFavorite(id: UUID().uuidString, userId: userId.uuidString, itemType: itemType, itemId: itemId.uuidString, displayOrder: 0, createdAt: Date(), itemMetadata: nil as String?, title: nil as String?, artist: nil as String?, album: nil as String?, review: nil as String?, rating: nil)
         try await client.database.from("reviews").insert(favorite).execute()
     }
     
     func removeFavorite(userId: UUID, itemType: String, itemId: UUID) async throws {
+        guard let client = client else {
+            throw NSError(domain: "MusicService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
         try await client.database.from("reviews").delete().eq("user_id", value: userId.uuidString).eq("item_type", value: itemType).eq("item_id", value: itemId.uuidString).execute()
     }
     
     func fetchFavorites(userId: UUID, itemType: String) async throws -> [UserFavorite] {
+        guard let client = client else {
+            throw NSError(domain: "MusicService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
         return try await client.database.from("reviews").select().eq("user_id", value: userId.uuidString).eq("item_type", value: itemType).order("display_order", ascending: true).execute().value
     }
     
@@ -533,6 +607,9 @@ class MusicService {
     
     /// Fetch another user's favorites for public viewing (no authentication required)
     func fetchUserFavorites(for userID: String) async throws -> [UserFavorite] {
+        guard let client = client else {
+            throw NSError(domain: "MusicService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
         return try await client.database
             .from("reviews")
             .select("*, user:profiles(*)")
@@ -544,6 +621,9 @@ class MusicService {
 
     /// Get the canonical song ID from the database (finds existing song by title/artist or platform ID)
     func getCanonicalSongId(for song: Song) async throws -> UUID {
+        guard let client = client else {
+            throw NSError(domain: "MusicService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
         // First check by platform IDs
         if let appleMusicId = song.appleMusicId, !appleMusicId.isEmpty {
             let response: [Song] = try await client.database

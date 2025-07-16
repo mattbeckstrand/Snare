@@ -16,11 +16,25 @@ final class AppConfig: ObservableObject {
     let appleTeamId: String
     let appleMusicDeveloperToken: String
     
+    // Add error state
+    @Published var configurationError: String?
+    let isConfigurationValid: Bool
+    
     private init() {
         // Load configuration from Info.plist
         guard let path = Bundle.main.path(forResource: "Info", ofType: "plist"),
               let plist = NSDictionary(contentsOfFile: path) else {
-            fatalError("Could not load Info.plist")
+            // Don't crash - provide defaults and set error state
+            supabaseUrl = ""
+            supabaseAnonKey = ""
+            spotifyClientId = ""
+            spotifyClientSecret = ""
+            spotifyRedirectUri = ""
+            appleTeamId = ""
+            appleMusicDeveloperToken = ""
+            isConfigurationValid = false
+            configurationError = "Could not load Info.plist configuration file"
+            return
         }
         
         // Load Supabase configuration
@@ -37,8 +51,12 @@ final class AppConfig: ObservableObject {
         appleMusicDeveloperToken = plist["APPLE_MUSIC_DEVELOPER_TOKEN"] as? String ?? ""
         
         // Validate required configuration
-        guard !supabaseUrl.isEmpty && !supabaseAnonKey.isEmpty else {
-            fatalError("Supabase configuration is missing")
+        if supabaseUrl.isEmpty || supabaseAnonKey.isEmpty {
+            isConfigurationValid = false
+            configurationError = "Supabase configuration is missing from Info.plist"
+        } else {
+            isConfigurationValid = true
+            configurationError = nil
         }
     }
 } 
