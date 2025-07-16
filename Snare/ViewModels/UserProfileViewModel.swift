@@ -196,13 +196,12 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
     
     func fetchPlaylists(for userID: UUID) async {
         do {
-            // Note: MusicServiceManager.getUserPlaylists might need adjustment
-            // if it doesn't already accept a userID.
-            // For now, assuming it can work for another user, or returning empty.
-            // This part might need to be implemented in the service layer.
-            // self.playlists = try await musicServiceManager.getUserPlaylists(userID: userID)
+            // For now, just set to empty array
+            // TODO: Implement fetching user's selected playlists when the backend supports it
+            self.playlists = []
         } catch {
-            // Silently fail
+            // Silently fail or set empty playlists
+            self.playlists = []
         }
     }
 

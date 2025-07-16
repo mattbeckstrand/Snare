@@ -90,8 +90,7 @@ struct UserProfileView: View {
         case .reviews:
             return "\(reviewsCount)"
         case .playlists:
-            let selectedPlaylistIds = Set(UserDefaults.standard.stringArray(forKey: "selectedPlaylistIds") ?? [])
-            return "\(selectedPlaylistIds.count)"
+            return "\(viewModel.playlists.count)"
         case .replies:
             return "\(viewModel.replyCount)"
         }
@@ -214,6 +213,7 @@ struct UserProfileView: View {
                 userID: userID,
                 activeSheet: $activeSheet
             )
+            .padding(.bottom, 16)
             
             Spacer()
             
@@ -592,7 +592,7 @@ struct UserProfileView: View {
     }
 }
 
-// MARK: - User Profile Header (simplified version without settings)
+// MARK: - User Profile Header (matches ProfileHeaderView exactly)
 struct UserProfileHeaderView: View {
     let user: Profile
     @ObservedObject var viewModel: UserProfileViewModel
@@ -601,41 +601,93 @@ struct UserProfileHeaderView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     
     var body: some View {
-        VStack(spacing: 0) {
-            // Main profile section
-            VStack(spacing: 16) {
-                // Profile image and name
-                VStack(spacing: 12) {
-                    ProfileAvatar.large(avatarUrl: user.avatarURL)
-                    
-                    Text(user.displayName ?? user.username ?? "Unknown")
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
-                        .foregroundColor(.black)
-                        .multilineTextAlignment(.center)
+        VStack(alignment: .leading, spacing: 0) {
+            // Profile image and name/username - Twitter style layout
+            HStack(alignment: .top, spacing: 16) {
+                // Profile image
+                profileImage
+                    .frame(width: 72, height: 72)
+                    .clipShape(Circle())
+                
+                VStack(alignment: .leading, spacing: 2) {
+                    // Display name and username
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(user.displayName ?? user.username ?? "Unknown")
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundColor(.black)
+                            .redacted(reason: viewModel.isLoading ? .placeholder : [])
+                        
+                        if let username = user.username {
+                            Text("@\(username)")
+                                .font(.system(size: 15, weight: .regular))
+                                .foregroundColor(.gray)
+                        }
+                    }
                 }
                 
-                // Follow/Unfollow button
+                Spacer()
+                
+                // Follow/Unfollow button or Share Profile button
                 if viewModel.relationshipStatus != .isSelf {
                     relationshipButton
-                        .padding(.horizontal, 20)
+                } else {
+                    shareProfileButton
                 }
             }
+            .padding(.horizontal, 16)
             .padding(.top, 12)
-            .padding(.bottom, 16)
             
-            // Bio section
-            if let bio = user.bio, !bio.isEmpty {
-                HStack {
+            // Bio and website links - below profile pic, left aligned
+            VStack(alignment: .leading, spacing: 8) {
+                // Bio
+                if let bio = user.bio, !bio.isEmpty {
                     Text(bio)
                         .font(.system(size: 15, weight: .regular))
                         .foregroundColor(.black)
                         .lineLimit(nil)
                         .multilineTextAlignment(.leading)
-                    Spacer()
+                        .redacted(reason: viewModel.isLoading ? .placeholder : [])
+                } else if viewModel.isLoading {
+                    Text("Loading bio information...")
+                        .font(.system(size: 15, weight: .regular))
+                        .foregroundColor(.black)
+                        .redacted(reason: .placeholder)
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 8)
+                
+                // Website links
+                if let websiteLinks = user.website_links, !websiteLinks.isEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(websiteLinks.prefix(1), id: \.self) { website in
+                            let displayText = website.hasPrefix("http") ? 
+                                String(website.dropFirst(website.hasPrefix("https://") ? 8 : 7)) : website
+                            let urlString = website.hasPrefix("http") ? website : "https://\(website)"
+                            if let url = URL(string: urlString) {
+                                Link(destination: url) {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "link")
+                                            .font(.system(size: 12, weight: .medium))
+                                            .foregroundColor(.blue)
+                                        Text(displayText)
+                                            .font(.system(size: 15, weight: .regular))
+                                            .foregroundColor(.blue)
+                                    }
+                                }
+                            } else {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "link")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundColor(.blue)
+                                    Text(displayText)
+                                        .font(.system(size: 15, weight: .regular))
+                                        .foregroundColor(.blue)
+                                }
+                            }
+                        }
+                    }
+                }
             }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
         }
     }
     
@@ -646,24 +698,87 @@ struct UserProfileHeaderView: View {
         if status == .notFollowing, !(viewModel.user?.privacy_settings?.allow_follow_requests ?? true) {
             // User does not allow follow requests
             Text("Not Accepting Requests")
-                .font(.system(size: 14, weight: .semibold))
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity)
-                .background(Color(.systemGray5))
-                .foregroundColor(.gray)
-                .cornerRadius(8)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(.black)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: 16)
+                        .fill(Color(.systemGray6))
+                )
         } else {
             // Regular follow/unfollow/pending button
             Button(action: {
                 handleRelationshipAction(for: status)
             }) {
                 Text(relationshipButtonText(for: status))
-                    .font(.system(size: 14, weight: .semibold))
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity)
-                    .background(relationshipButtonBackgroundColor(for: status))
+                    .font(.system(size: 14, weight: .medium))
                     .foregroundColor(relationshipButtonForegroundColor(for: status))
-                    .cornerRadius(8)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(
+                        RoundedRectangle(cornerRadius: 16)
+                            .fill(relationshipButtonBackgroundColor(for: status))
+                    )
+            }
+        }
+    }
+    
+    @ViewBuilder
+    private var shareProfileButton: some View {
+        Button(action: {
+            shareProfile()
+        }) {
+            Text("Share Profile")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(.black)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: 16)
+                        .fill(Color(.systemGray6))
+                )
+        }
+    }
+    
+    // MARK: - Profile Image
+    private var profileImage: some View {
+        Group {
+            if let avatarURLString = user.avatarURL,
+               let avatarURL = URL(string: avatarURLString) {
+                AsyncImage(url: avatarURL) { phase in
+                    switch phase {
+                    case .empty:
+                        ProgressView()
+                            .frame(width: 72, height: 72)
+                            .background(Color(.systemGray6))
+                            .clipShape(Circle())
+                    case .success(let image):
+                        image
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                            .frame(width: 72, height: 72)
+                            .clipShape(Circle())
+                    case .failure:
+                        Image(systemName: "person.circle.fill")
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .foregroundColor(.gray)
+                            .frame(width: 72, height: 72)
+                    @unknown default:
+                        Image(systemName: "person.circle.fill")
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .foregroundColor(.gray)
+                            .frame(width: 72, height: 72)
+                    }
+                }
+            } else {
+                Image(systemName: "person.circle.fill")
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .foregroundColor(.gray)
+                    .frame(width: 72, height: 72)
             }
         }
     }
@@ -693,7 +808,7 @@ struct UserProfileHeaderView: View {
     private func relationshipButtonBackgroundColor(for status: RelationshipStatus) -> Color {
         switch status {
         case .notFollowing: return .blue
-        case .following, .pending: return Color(.systemGray5)
+        case .following, .pending: return Color(.systemGray6)
         case .isSelf: return .clear
         }
     }
@@ -703,6 +818,23 @@ struct UserProfileHeaderView: View {
         case .notFollowing: return .white
         case .following, .pending: return .black
         case .isSelf: return .clear
+        }
+    }
+    
+    private func shareProfile() {
+        guard let username = user.username else { return }
+        
+        let profileUrl = "https://snare.app/profile/\(username)"
+        let shareText = "Check out @\(username)'s music profile on Snare!"
+        
+        let activityVC = UIActivityViewController(
+            activityItems: [shareText, profileUrl],
+            applicationActivities: nil
+        )
+        
+        if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+           let window = windowScene.windows.first {
+            window.rootViewController?.present(activityVC, animated: true)
         }
     }
 }
