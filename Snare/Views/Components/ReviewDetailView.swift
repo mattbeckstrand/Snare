@@ -13,6 +13,7 @@ struct ReviewDetailView: View {
     @State private var commentCount = 0
     @State private var showComments = false
     @State private var showShareSheet = false
+    @State private var showActionSheet = false
 
     // Inline comments & composer
     @State private var comments: [ReviewComment] = []
@@ -25,28 +26,26 @@ struct ReviewDetailView: View {
     @StateObject private var supabaseService = SupabaseService.shared
     @StateObject private var reviewCommentService = ReviewCommentService.shared
     @StateObject private var reviewService = UnifiedReviewService.shared
+    @GestureState private var dragOffset = CGSize.zero
 
     var body: some View {
-        ScrollViewReader { proxy in
+        VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 6) {
-                    postContentView
-                    Divider().padding(.vertical, 4)
+                VStack(alignment: .leading, spacing: 12) {
+                    postHeader
+                    postBody
+                    postMetadata
+                    socialActionsBar
+                    Divider()
                     repliesSection
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 8)
             }
-            .safeAreaInset(edge: .bottom) {
+            .safeAreaInset(edge: .bottom, content: {
                 replyComposerView
-            }
+            })
         }
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Button("Done") { dismiss() }
-            }
-        }
+        .navigationBarHidden(true)
         .onAppear {
             Task {
                 await loadComments()
@@ -65,20 +64,144 @@ struct ReviewDetailView: View {
                 }
             )
         }
+        .gesture(
+            DragGesture().updating($dragOffset) { (value, state, transaction) in
+                if value.startLocation.x < 20 && value.translation.width > 20 {
+                    state = value.translation
+                }
+            }
+            .onEnded { value in
+                if value.translation.width > 100 {
+                    dismiss()
+                }
+            }
+        )
+        .confirmationDialog("Options", isPresented: $showActionSheet, titleVisibility: .hidden) {
+            if isCurrentUserPost {
+                Button("Delete", role: .destructive, action: deletePost)
+            } else {
+                Button("Report", action: reportPost)
+            }
+        }
+    }
+    
+    // MARK: - Post Components
+    private var postHeader: some View {
+        HStack(alignment: .top, spacing: 12) {
+            ProfileAvatar(avatarUrl: profile?.avatar_url, size: 48)
+            VStack(alignment: .leading) {
+                Text(profile?.displayName ?? "User")
+                    .font(.system(size: 17, weight: .semibold))
+                Text("@\(profile?.username ?? "username")")
+                    .font(.system(size: 15))
+                    .foregroundColor(.secondary)
+            }
+            Spacer()
+            Button(action: { showActionSheet = true }) {
+                Image(systemName: "ellipsis")
+                    .foregroundColor(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var postBody: some View {
+        if let reviewText = favorite.review, !reviewText.isEmpty {
+            Text(reviewText)
+                .font(.system(size: 15))
+                .lineSpacing(4)
+        }
+        if let rating = favorite.rating, rating > 0 {
+            ratingRow.padding(.top, 4)
+        }
+        artworkView
+            .padding(.vertical, 8)
+    }
+
+    private var songInfo: some View {
+        HStack(spacing: 12) {
+            artworkView
+                .frame(width: 80, height: 80)
+            
+            VStack(alignment: .leading, spacing: 4) {
+                Text(favorite.title ?? "Song Title")
+                    .font(.headline)
+                Text(favorite.artist ?? "Artist Name")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                if let rating = favorite.rating, rating > 0 {
+                    ratingRow
+                }
+            }
+            Spacer()
+        }
+        .padding()
+        .background(Color(.systemGray6))
+        .cornerRadius(12)
+    }
+
+    private var postMetadata: some View {
+        Text(favorite.createdAt.formatted(date: .omitted, time: .shortened) + " · " + favorite.createdAt.formatted(date: .long, time: .omitted))
+            .font(.system(size: 15))
+            .foregroundColor(.secondary)
+    }
+
+    private var socialActionsBar: some View {
+        HStack(spacing: 24) {
+            actionButton(systemName: "message", count: commentCount) {
+                isInputFocused = true
+            }
+            actionButton(systemName: "heart", count: likeCount, isLiked: isLiked, action: toggleLike)
+            actionButton(systemName: "square.and.arrow.up", count: 0) {
+                showShareSheet = true
+            }
+            Spacer()
+        }
+        .font(.system(size: 18, weight: .medium))
+        .foregroundColor(.primary)
+        .padding(.vertical, 8)
+    }
+
+    private func actionButton(systemName: String, count: Int, isLiked: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: systemName + (isLiked ? ".fill" : ""))
+                    .font(.system(size: 14))
+                    .foregroundColor(isLiked ? .red : .secondary)
+                if count > 0 {
+                    Text("\(count)")
+                        .font(.system(size: 14))
+                        .foregroundColor(.secondary)
+                }
+            }
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+
+    private var repliesHeader: some View {
+        Text("Most relevant replies")
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundColor(.primary)
+            .padding(.vertical, 8)
     }
 
     // MARK: - Replies Section
     private var repliesSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(comments) { comment in
-                IGCommentRowView(
+                TwitterCommentRow(
+                    parent: .review(id: favorite.id),
                     comment: comment,
                     onReply: {
                         commentToReplyInSheet = comment
                     },
-                    onDelete: { }
+                    onDelete: {
+                        Task {
+                            await loadComments()
+                        }
+                    }
                 )
-                .padding(.vertical, 4)
+                Divider()
             }
         }
     }
@@ -92,22 +215,24 @@ struct ReviewDetailView: View {
                     ProfileAvatar(avatarUrl: currentUser.avatar_url, size: 32)
                 }
                 
-                TextField("Post your reply...", text: $newComment, axis: .vertical)
-                    .textFieldStyle(PlainTextFieldStyle())
+                TextField("Post your reply", text: $newComment, axis: .vertical)
+                    .textFieldStyle(.plain)
                     .focused($isInputFocused)
-                    .lineLimit(1...4)
+                    .lineLimit(1...5)
                 
-                Button("Post") {
-                    Task {
-                        await postComment()
+                if !newComment.isEmpty {
+                    Button("Post") {
+                        Task {
+                            await postComment()
+                        }
                     }
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(.blue)
+                    .transition(.opacity.combined(with: .scale))
                 }
-                .disabled(newComment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .foregroundColor(.blue)
-                .font(.system(size: 16, weight: .medium))
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.vertical, 10)
             .background(Color(.systemBackground))
         }
     }
@@ -130,7 +255,6 @@ struct ReviewDetailView: View {
             .font(.footnote)
             .foregroundColor(.secondary)
 
-        socialBar
     }
 
     @ViewBuilder
@@ -140,7 +264,7 @@ struct ReviewDetailView: View {
                 .frame(maxWidth: .infinity)
                 .aspectRatio(1, contentMode: .fit)
                 .clipped()
-                .cornerRadius(12)
+                .cornerRadius(8)
         } else if favorite.itemType == "album", let album = favorite.toAlbum() {
             CachedAsyncImage(urlString: album.artworkUrl) { img in
                 img.resizable().aspectRatio(contentMode: .fill)
@@ -150,13 +274,13 @@ struct ReviewDetailView: View {
             .frame(maxWidth: .infinity)
             .aspectRatio(1, contentMode: .fit)
             .clipped()
-            .cornerRadius(12)
+            .cornerRadius(8)
         } else if favorite.itemType == "artist" {
             ArtistArtworkView(artistName: favorite.title ?? favorite.artist ?? "Unknown Artist")
                 .frame(maxWidth: .infinity)
                 .aspectRatio(1, contentMode: .fit)
                 .clipped()
-                .cornerRadius(12)
+                .cornerRadius(8)
         }
     }
     
@@ -164,8 +288,8 @@ struct ReviewDetailView: View {
         HStack(spacing: 24) {
             likeButton
             commentButton
-            Button(action: { showShareSheet = true }) {
-                Image(systemName: "square.and.arrow.up")
+            actionButton(systemName: "square.and.arrow.up", count: 0) {
+                showShareSheet = true
             }
         }
         .font(.system(size: 18, weight: .medium))
@@ -202,7 +326,9 @@ struct ReviewDetailView: View {
                 Text(String(format: "%.1f", rating))
                     .foregroundColor(.secondary)
                     .font(.caption)
+                    .padding(.leading, 4)
             }
+            .padding(.vertical, 4)
         }
     }
 
@@ -280,6 +406,28 @@ struct ReviewDetailView: View {
         }
     }
 
+    // MARK: - Action Helpers
+    private var isCurrentUserPost: Bool {
+        guard let currentUserId = authViewModel.user?.id else { return false }
+        return favorite.userId == currentUserId
+    }
+    
+    private func deletePost() {
+        Task {
+            do {
+                try await reviewService.deleteReview(for: favorite.id)
+                await MainActor.run { dismiss() }
+            } catch {
+                print("Error deleting post: \(error)")
+            }
+        }
+    }
+    
+    private func reportPost() {
+        // TODO: Implement report functionality
+        print("Report post: \(favorite.id)")
+    }
+    
     // MARK: - Composer
     private func postComment() async {
         let content = newComment.trimmingCharacters(in: .whitespacesAndNewlines)

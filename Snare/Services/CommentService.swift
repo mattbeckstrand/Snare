@@ -224,6 +224,15 @@ class ReviewCommentService: ObservableObject {
         return response.count ?? 0
     }
     
+    func getReplyCount(for commentId: UUID) async throws -> Int {
+        let response = try await client.database
+            .from("review_comments")
+            .select("id", head: true, count: .exact)
+            .eq("parent_id", value: commentId.uuidString)
+            .execute()
+        return response.count ?? 0
+    }
+    
     // MARK: - Comment Like Operations
     
     struct CommentLikeInsert: Encodable {

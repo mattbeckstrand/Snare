@@ -1,0 +1,362 @@
+import SwiftUI
+import Foundation
+
+struct TwitterCommentRow: View {
+    enum ParentType {
+        case review(id: String)
+        case discovery(id: String)
+    }
+    
+    let parent: ParentType
+    let comment: Codable
+    let onReply: () -> Void
+    let onDelete: () -> Void
+    var isHighlighted: Bool = false
+
+    @State private var showActionSheet = false
+    @State private var showReportSheet = false
+    @State private var isLiked = false
+    @State private var likeCount = 0
+    @State private var isLoadingLike = false
+    @State private var isReposted = false
+    @State private var repostCount = 0
+    @State private var showShareSheet = false
+    @State private var navigateToDetail = false
+    @State private var commentCount = 0
+
+    @EnvironmentObject private var authViewModel: AuthViewModel
+    private var reviewCommentService = ReviewCommentService.shared
+    private var discoveryCommentService = DiscoveryCommentService.shared
+    
+    init(parent: ParentType, comment: Codable, onReply: @escaping () -> Void, onDelete: @escaping () -> Void, isHighlighted: Bool = false) {
+        self.parent = parent
+        self.comment = comment
+        self.onReply = onReply
+        self.onDelete = onDelete
+        self.isHighlighted = isHighlighted
+    }
+    
+    private var commentId: UUID? {
+        if let reviewComment = comment as? ReviewComment { return reviewComment.id }
+        if let discoveryComment = comment as? DiscoveryComment { return discoveryComment.id }
+        return nil
+    }
+    
+    private var author: Profile? {
+        if let reviewComment = comment as? ReviewComment { return reviewComment.author }
+        if let discoveryComment = comment as? DiscoveryComment { return discoveryComment.author }
+        return nil
+    }
+
+    private var content: String {
+        if let reviewComment = comment as? ReviewComment { return reviewComment.content }
+        if let discoveryComment = comment as? DiscoveryComment { return discoveryComment.content }
+        return ""
+    }
+    
+    private var createdAt: Date {
+        if let reviewComment = comment as? ReviewComment { return reviewComment.createdAt }
+        if let discoveryComment = comment as? DiscoveryComment { return discoveryComment.createdAt }
+        return Date()
+    }
+
+    private var authorId: UUID? {
+        if let reviewComment = comment as? ReviewComment { return reviewComment.authorId }
+        if let discoveryComment = comment as? DiscoveryComment { return discoveryComment.authorId }
+        return nil
+    }
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // Programmatic navigation link
+            NavigationLink(destination: CommentDetailView(comment: comment, parent: parent), isActive: $navigateToDetail) {
+                EmptyView()
+            }
+            
+            HStack(alignment: .top, spacing: 12) {
+                // Profile Avatar
+                NavigationLink(destination: UserProfileView(userID: authorId ?? UUID())) {
+                    ProfileAvatar.small(avatarUrl: author?.avatar_url)
+                }
+                .buttonStyle(PlainButtonStyle())
+                
+                // Main content
+                VStack(alignment: .leading, spacing: 4) {
+                    // Header with ... menu
+                    HStack(alignment: .top) {
+                        // Tappable header/content area
+                        VStack(alignment: .leading, spacing: 3) {
+                            commentHeader
+                            Text(content)
+                                .font(.system(size: 15))
+                                .foregroundColor(.primary)
+                                .padding(.bottom, 4)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            navigateToDetail = true
+                        }
+                        
+                        // Three-dot menu button
+                        Button(action: { showActionSheet = true }) {
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 14))
+                                .foregroundColor(.secondary)
+                                .padding(.horizontal, 4)
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    }
+                    
+                    // Action buttons
+                    actionButtons
+                }
+            }
+            .padding(.vertical, 12)
+        }
+        .background(isHighlighted ? Color.blue.opacity(0.1) : Color.clear)
+        .onAppear(perform: loadSocialCounts)
+        .confirmationDialog("Options", isPresented: $showActionSheet, titleVisibility: .hidden) {
+            if isCurrentUserComment {
+                Button("Delete", role: .destructive, action: deleteComment)
+            } else {
+                Button("Report", action: { showReportSheet = true })
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .sheet(isPresented: $showReportSheet) {
+            // You can replace this with your actual Report Sheet
+            Text("Report Sheet for comment \(commentId?.uuidString ?? "")")
+        }
+        .sheet(isPresented: $showShareSheet) {
+            shareSheetView
+        }
+    }
+    
+    private var shareSheetView: some View {
+        NavigationView {
+            VStack {
+                Text("Share Comment")
+                    .font(.headline)
+                    .padding()
+                
+                shareButton
+                
+                Spacer()
+            }
+            .navigationTitle("Share")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+    
+    private var shareButton: some View {
+        Group {
+            if let commentId = commentId {
+                let url = URL(string: "https://trysnare.com/comment/\(commentId.uuidString)")!
+                let shareText = "\"\(content)\" by \(author?.displayName ?? "a user") on Snare"
+                
+                ShareLink(item: shareText, subject: Text("Comment from Snare"), message: Text("Check out this comment!")) {
+                    HStack {
+                        Image(systemName: "square.and.arrow.up")
+                        Text("Share")
+                    }
+                    .padding()
+                    .background(Color.blue)
+                    .foregroundColor(.white)
+                    .cornerRadius(8)
+                }
+            } else {
+                Text("Unable to share")
+                    .foregroundColor(.secondary)
+            }
+        }
+    }
+    
+    private var commentHeader: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(author?.displayName ?? author?.username ?? "Unknown")
+                .font(.system(size: 15, weight: .semibold))
+            Text(timeAgoString(from: createdAt))
+                .font(.system(size: 15))
+                .foregroundColor(.secondary)
+        }
+    }
+    
+    private var actionButtons: some View {
+        HStack(spacing: 0) {
+            actionButton(imageName: "message", count: commentCount, action: onReply)
+            Spacer()
+            actionButton(imageName: "arrow.2.squarepath", count: repostCount, isToggled: isReposted, action: toggleRepost, toggledColor: .green)
+            Spacer()
+            actionButton(imageName: isLiked ? "heart.fill" : "heart", count: likeCount, isToggled: isLiked, action: toggleLike, toggledColor: .red)
+            Spacer()
+            actionButton(imageName: "square.and.arrow.up", count: nil) {
+                showShareSheet = true
+            }
+        }
+        .font(.system(size: 14))
+        .foregroundColor(.secondary)
+        .padding(.top, 8)
+    }
+
+    private func actionButton(
+        imageName: String,
+        count: Int?,
+        isToggled: Bool = false,
+        action: (() -> Void)? = nil,
+        toggledColor: Color = .accentColor
+    ) -> some View {
+        Button(action: { action?() }) {
+            HStack(spacing: 4) {
+                Image(systemName: imageName)
+                    .foregroundColor(isToggled ? toggledColor : .secondary)
+                if let count = count, count > 0 {
+                    Text("\(count)")
+                        .foregroundColor(isToggled ? toggledColor : .secondary)
+                }
+            }
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+
+    private var isCurrentUserComment: Bool {
+        guard let currentUserId = authViewModel.user?.id, let authorId = authorId else { return false }
+        return authorId.uuidString == currentUserId
+    }
+
+    private func deleteComment() {
+        Task {
+            do {
+                guard let commentId = commentId else { return }
+                switch parent {
+                case .review:
+                    try await reviewCommentService.deleteComment(commentId: commentId)
+                case .discovery:
+                    try await discoveryCommentService.deleteComment(commentId: commentId)
+                }
+                await MainActor.run { onDelete() }
+            } catch {
+                print("Error deleting comment: \(error)")
+            }
+        }
+    }
+
+    private func toggleRepost() {
+        isReposted.toggle()
+        repostCount += isReposted ? 1 : -1
+        // TODO: Add backend logic for reposting
+    }
+
+    private func toggleLike() {
+        guard let commentId = commentId, !isLoadingLike else { return }
+        isLoadingLike = true
+        
+        Task {
+            do {
+                let liked: Bool
+                switch parent {
+                case .review:
+                    if isLiked {
+                        try await reviewCommentService.unlikeComment(commentId)
+                    } else {
+                        try await reviewCommentService.likeComment(commentId)
+                    }
+                    liked = try await reviewCommentService.hasLikedComment(commentId) ?? false
+                case .discovery:
+                    if isLiked {
+                        try await discoveryCommentService.unlikeComment(commentId)
+                    } else {
+                        try await discoveryCommentService.likeComment(commentId)
+                    }
+                    liked = try await discoveryCommentService.hasLikedComment(commentId) ?? false
+                }
+                
+                let count = try await getLikeCount()
+                
+                await MainActor.run {
+                    self.isLiked = liked
+                    self.likeCount = count
+                    self.isLoadingLike = false
+                }
+            } catch {
+                await MainActor.run { isLoadingLike = false }
+            }
+        }
+    }
+    
+    private func getLikeCount() async throws -> Int {
+        guard let commentId = commentId else { return 0 }
+        switch parent {
+        case .review:
+            return try await reviewCommentService.getLikeCount(for: commentId) ?? 0
+        case .discovery:
+            return try await discoveryCommentService.getLikeCount(for: commentId) ?? 0
+        }
+    }
+    
+    private func timeAgoString(from date: Date) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .abbreviated
+        return formatter.localizedString(for: date, relativeTo: Date())
+    }
+    
+    private func loadSocialCounts() {
+        Task {
+            await loadLikeState()
+            await loadCommentCount()
+        }
+    }
+
+    private func loadLikeState() {
+        Task {
+            do {
+                guard let commentId = commentId else { return }
+                let liked: Bool?
+                let count: Int?
+                
+                switch parent {
+                case .review:
+                    async let likedResult = reviewCommentService.hasLikedComment(commentId)
+                    async let countResult = reviewCommentService.getLikeCount(for: commentId)
+                    let (isLikedResult, likeCountResult) = await (try likedResult, try countResult)
+                    liked = isLikedResult
+                    count = likeCountResult
+                case .discovery:
+                    async let likedResult = discoveryCommentService.hasLikedComment(commentId)
+                    async let countResult = discoveryCommentService.getLikeCount(for: commentId)
+                    let (isLikedResult, likeCountResult) = await (try likedResult, try countResult)
+                    liked = isLikedResult
+                    count = likeCountResult
+                }
+                
+                await MainActor.run {
+                    self.isLiked = liked ?? false
+                    self.likeCount = count ?? 0
+                }
+            } catch {
+                print("Error loading like state: \(error)")
+            }
+        }
+    }
+
+    private func loadCommentCount() async {
+        guard let commentId = commentId else { return }
+        do {
+            let count: Int
+            switch parent {
+            case .review:
+                count = try await reviewCommentService.getReplyCount(for: commentId)
+            case .discovery:
+                count = try await discoveryCommentService.getReplyCount(for: commentId)
+            }
+            await MainActor.run {
+                self.commentCount = count
+            }
+        } catch {
+            print("Error loading comment count: \(error.localizedDescription)")
+            await MainActor.run {
+                self.commentCount = 0
+            }
+        }
+    }
+} 

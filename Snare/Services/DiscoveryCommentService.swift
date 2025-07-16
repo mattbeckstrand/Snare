@@ -90,6 +90,15 @@ class DiscoveryCommentService: ObservableObject {
         return response.count ?? 0
     }
     
+    func getReplyCount(for commentId: UUID) async throws -> Int {
+        let response = try await client.database
+            .from("discovery_comments")
+            .select("id", head: true, count: .exact)
+            .eq("parent_id", value: commentId.uuidString)
+            .execute()
+        return response.count ?? 0
+    }
+    
     // MARK: - Notification helpers
     private func notifyCommentAdded() {
         NotificationCenter.default.post(name: NSNotification.Name("DiscoveryCommentAdded"), object: nil)

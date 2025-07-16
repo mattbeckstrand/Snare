@@ -16,50 +16,12 @@ struct ThreadedReplySheet: View {
     var body: some View {
         NavigationView {
             VStack(alignment: .leading, spacing: 0) {
-                // Parent comment context
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .center, spacing: 0) {
-                        ProfileAvatar(avatarUrl: parentComment.author?.avatar_url, size: 40)
-                        
-                        Rectangle()
-                            .fill(Color.gray.opacity(0.4))
-                            .frame(width: 2)
-                            .padding(.vertical, 4)
-                            .frame(maxHeight: .infinity)
-                    }
-                    .frame(maxHeight: 60) // Limit height of parent display
-                    
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 4) {
-                            Text(parentComment.author?.displayName ?? "User")
-                                .fontWeight(.bold)
-                            Text("@\(parentComment.author?.username ?? "user")")
-                                .font(.subheadline)
-                                .foregroundColor(.secondary)
-                        }
-                        Text(parentComment.content)
-                            .fixedSize(horizontal: false, vertical: true)
-                        
-                        Text("Replying to @\(parentComment.author?.username ?? "user")")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                            .padding(.top, 2)
-                    }
-                }
-                .padding([.top, .horizontal])
-                
-                // Composer
-                HStack(alignment: .top, spacing: 12) {
-                    ProfileAvatar(avatarUrl: currentUserProfile?.avatar_url, size: 40)
-                    
-                    TextField("Post your reply", text: $replyContent, axis: .vertical)
-                        .focused($isComposerFocused)
-                        .lineLimit(1...5)
-                }
-                .padding()
-
+                parentCommentView
+                replyingToView
+                composerView
                 Spacer()
             }
+            .padding(.horizontal, 16)
             .navigationBarTitle("", displayMode: .inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
@@ -78,6 +40,47 @@ struct ThreadedReplySheet: View {
             .onAppear {
                 isComposerFocused = true
             }
+        }
+    }
+    
+    private var parentCommentView: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack {
+                ProfileAvatar(avatarUrl: parentComment.author?.avatar_url, size: 40)
+                Rectangle()
+                    .fill(Color(.systemGray4))
+                    .frame(width: 2, height: 30) // Line connecting to the reply
+            }
+            
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text(parentComment.author?.displayName ?? "User")
+                        .fontWeight(.semibold)
+                    Text("@\(parentComment.author?.username ?? "user")")
+                        .foregroundColor(.secondary)
+                }
+                Text(parentComment.content)
+            }
+        }
+    }
+    
+    private var replyingToView: some View {
+        HStack {
+            Spacer().frame(width: 40 + 12 + 2) // Avatar width + spacing + line width
+            Text("Replying to @\(parentComment.author?.username ?? "user")")
+                .foregroundColor(.secondary)
+                .font(.footnote)
+        }
+        .padding(.bottom, 8)
+    }
+    
+    private var composerView: some View {
+        HStack(alignment: .top, spacing: 12) {
+            ProfileAvatar(avatarUrl: currentUserProfile?.avatar_url, size: 40)
+            
+            TextField("Post your reply", text: $replyContent, axis: .vertical)
+                .focused($isComposerFocused)
+                .lineLimit(2...10)
         }
     }
     
