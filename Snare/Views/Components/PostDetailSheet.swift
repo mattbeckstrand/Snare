@@ -84,44 +84,9 @@ struct PostDetailSheet: View {
             CompactFeedRow(listeningHistory: history)
         case .review(let favorite, let profile):
             UnifiedReviewView.display(favorite: favorite, profile: profile)
-        case .discovery(let discovery, let profile):
-            VStack(alignment: .leading, spacing: 12) {
-                // Header with avatar and display name
-                HStack(spacing: 12) {
-                    ProfileAvatar.small(avatarUrl: profile.avatar_url)
-                    
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(profile.displayName ?? profile.username ?? "Unknown")
-                            .font(.system(size: 16, weight: .semibold, design: .rounded))
-                        Text(discovery.createdAt, style: .time)
-                            .font(.system(size: 13, weight: .medium, design: .rounded))
-                            .foregroundColor(.secondary)
-                    }
-                    
-                    Spacer()
-                }
-                
-                // Song details
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(discovery.title ?? "Unknown Song")
-                        .font(.system(size: 18, weight: .bold, design: .rounded))
-                        .foregroundColor(.primary)
-                    
-                    if let artist = discovery.artist {
-                        Text(artist)
-                            .font(.system(size: 16, weight: .medium, design: .rounded))
-                            .foregroundColor(.secondary)
-                    }
-                    
-                    if let message = discovery.message, !message.isEmpty {
-                        Text(message)
-                            .font(.system(size: 14, weight: .regular, design: .rounded))
-                            .foregroundColor(.primary)
-                            .padding(.top, 4)
-                    }
-                }
-            }
-            .padding()
+        case .discovery:
+            // Discoveries are handled separately in HomeView
+            EmptyView()
         }
     }
     

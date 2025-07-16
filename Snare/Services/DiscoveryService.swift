@@ -145,4 +145,12 @@ class DiscoveryService: ObservableObject {
         
         return finalAlbums
     }
+    
+    func deleteDiscovery(discoveryId: String) async throws {
+        try await client
+            .from("discoveries")
+            .delete()
+            .eq("id", value: discoveryId)
+            .execute()
+    }
 } 

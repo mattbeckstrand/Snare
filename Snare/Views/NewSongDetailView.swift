@@ -12,45 +12,23 @@ struct NewSongDetailView: View {
     @State private var showListenersSheet = false
     @State private var showReviewsSheet = false
     @State private var showShareSheet = false
+    @State private var reviews: [UserFavorite] = []
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                // 1. Hero Header
+                // 1. Hero Header with Artist Background
                 HeroHeaderView(song: song)
-
+                
                 // 2. Metadata + album art row (slightly overlaps header)
                 InfoRow(song: song)
                 .padding(.bottom, 0)
+                .offset(y: -20)
 
-                // 3. Action Buttons (remove share button from here)
-                HStack(spacing: 0) {
-                    Button(action: {
-                        Task {
-                            do {
-                                try await AppleMusicService.shared.playSong(song)
-                            } catch {
-                            }
-                        }
-                    }) {
-                        Label("Play Song", systemImage: "play.fill")
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
-                .padding(.horizontal)
-                .padding(.bottom, 25)
-
-                // 4. Description (optional)
-                // VStack(alignment: .leading, spacing: 8) {
-                //     Text("About This Song")
-                //         .font(.title2)
-                //         .fontWeight(.bold)
-                //     Text("This is a placeholder for the song description. More details about the song's background, production, and meaning would go here.")
-                //         .font(.body)
-                // }
-                // .padding(.horizontal)
-
-                // 5. Ratings Section
+                // 3. Action Buttons (play button removed)
+                // Action buttons section removed since play button is now on album art
+                
+                // 4. Ratings Section
                 VStack(alignment: .leading, spacing: 16) {
                     Text("Ratings")
                         .font(.title2)
@@ -83,34 +61,35 @@ struct NewSongDetailView: View {
 
                 }
                 .padding(.horizontal)
+                .padding(.top, 5)
                 
-                // 6. Stats Boxes
-                HStack(spacing: 16) {
-                    Button(action: { showListenersSheet = true }) {
-                        StatBox(value: stats != nil ? formatCount(stats!.listenCount) : "—", label: "Listens")
+                // 5. Stats Bar
+                if let stats = stats {
+                    StatsBar(stats: stats, onListenersTapped: { showListenersSheet = true }, onReviewsTapped: { showReviewsSheet = true })
+                        .padding(.horizontal)
+                }
+
+                // 6. Community Reviews Section
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Community Reviews")
+                        .font(.title2)
+                        .fontWeight(.bold)
+                    
+                    if reviews.isEmpty {
+                        Text("No reviews yet. Be the first!")
+                            .font(.body)
+                            .foregroundColor(.secondary)
+                            .padding()
+                            .frame(maxWidth: .infinity, alignment: .center)
+                    } else {
+                        ForEach(reviews.prefix(3)) { review in
+                            SongReviewRow(review: review)
+                            Divider()
+                        }
                     }
-                    .buttonStyle(PlainButtonStyle())
-                    Button(action: { showReviewsSheet = true }) {
-                    StatBox(value: stats != nil ? formatCount(stats!.reviewCount) : "—", label: "Reviews")
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                    StatBox(value: stats != nil ? formatCount(stats!.shareCount) : "—", label: "Shares")
                 }
                 .padding(.horizontal)
-
-
-                // 7. Related News
-                // VStack(alignment: .leading, spacing: 8) {
-                //     Text("Related News")
-                //         .font(.title2)
-                //         .fontWeight(.bold)
-                    
-                //     Text("Placeholder for related news articles.")
-                //         .font(.body)
-                //         .foregroundColor(.secondary)
-
-                // }
-                // .padding(.horizontal)
+                .padding(.bottom, 20)
             }
         }
         .navigationTitle(song.title)
@@ -128,6 +107,7 @@ struct NewSongDetailView: View {
         .onAppear {
             loadStats()
             loadUserReviewAndRating()
+            loadReviews()
         }
         .sheet(isPresented: $showListenersSheet) {
             SongListenersSheet(song: song)
@@ -142,6 +122,19 @@ struct NewSongDetailView: View {
         }
         .sheet(isPresented: $showShareSheet) {
             ShareDiscoverySheet(song: song)
+        }
+    }
+    
+    private func loadReviews() {
+        Task {
+            do {
+                let fetchedReviews = try await UnifiedReviewService.shared.fetchReviewsForSong(song)
+                await MainActor.run {
+                    self.reviews = fetchedReviews
+                }
+            } catch {
+                print("Error loading reviews: \(error)")
+            }
         }
     }
     
@@ -214,6 +207,103 @@ struct NewSongDetailView: View {
     }
 }
 
+// MARK: - Stats Bar
+struct StatsBar: View {
+    let stats: SongStats
+    var onListenersTapped: () -> Void
+    var onReviewsTapped: () -> Void
+
+    var body: some View {
+        HStack {
+            Button(action: onListenersTapped) {
+                HStack(spacing: 4) {
+                    Image(systemName: "headphones")
+                    Text(formatStat(stats.listenCount))
+                }
+            }
+            .buttonStyle(PlainButtonStyle())
+            
+            Spacer()
+
+            Button(action: onReviewsTapped) {
+                HStack(spacing: 4) {
+                    Image(systemName: "star.fill")
+                    Text(formatStat(stats.reviewCount))
+                }
+            }
+            .buttonStyle(PlainButtonStyle())
+            
+            Spacer()
+
+            HStack(spacing: 4) {
+                Image(systemName: "arrowshape.turn.up.right.fill")
+                Text(formatStat(stats.shareCount))
+            }
+        }
+        .font(.subheadline)
+        .foregroundColor(.secondary)
+        .padding(.vertical, 12)
+        .padding(.horizontal, 20)
+        .background(Color(.systemGray6))
+        .cornerRadius(12)
+    }
+
+    private func formatStat(_ count: Int) -> String {
+        if count >= 1_000_000 {
+            return String(format: "%.1fM", Double(count) / 1_000_000)
+        } else if count >= 1_000 {
+            return String(format: "%.1fK", Double(count) / 1_000)
+        } else {
+            return "\(count)"
+        }
+    }
+}
+
+// MARK: - Song Review Row
+struct SongReviewRow: View {
+    let review: UserFavorite
+    @State private var profile: Profile?
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                ProfileAvatar(avatarUrl: profile?.avatar_url, size: 40)
+                VStack(alignment: .leading) {
+                    Text(profile?.displayName ?? "Anonymous")
+                        .font(.headline)
+                    if let rating = review.rating {
+                        HStack(spacing: 2) {
+                            ForEach(0..<5) { idx in
+                                Image(systemName: Double(idx) < rating ? "star.fill" : "star")
+                                    .foregroundColor(.yellow)
+                                    .font(.caption)
+                            }
+                        }
+                    }
+                }
+            }
+            if let reviewText = review.review, !reviewText.isEmpty {
+                Text(reviewText)
+                    .font(.body)
+                    .lineLimit(3)
+            }
+        }
+        .onAppear(perform: loadProfile)
+    }
+    
+    private func loadProfile() {
+        Task {
+            do {
+                if let userId = UUID(uuidString: review.userId) {
+                    self.profile = try await ProfileService.shared.fetchUserProfile(userId: userId.uuidString)
+                }
+            } catch {
+                print("Failed to load profile for review: \(error)")
+            }
+        }
+    }
+}
+
 struct RatingsView: View {
     let stats: SongStats?
     
@@ -275,6 +365,7 @@ private let itemFormatter: DateFormatter = {
     return formatter
 }()
 
+// MARK: - StatBox (restored for compatibility with other views)
 struct StatBox: View {
     let value: String
     let label: String
@@ -377,11 +468,30 @@ private struct InfoRow: View {
                 }
             }
             Spacer()
-            MusicArtworkView(song: song)
-                .frame(width: 170, height: 170)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .shadow(radius: 6)
-                .offset(y: -20)
+            ZStack(alignment: .bottomTrailing) {
+                MusicArtworkView(song: song)
+                    .frame(width: 170, height: 170)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .shadow(radius: 6)
+                
+                Button(action: {
+                    Task {
+                        do {
+                            try await AppleMusicService.shared.playSong(song)
+                        } catch {
+                        }
+                    }
+                }) {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundColor(.white)
+                        .padding(8)
+                        .background(Color.black.opacity(0.7))
+                        .clipShape(Circle())
+                }
+                .padding(.trailing, 8)
+                .padding(.bottom, 8)
+            }
         }
         .padding(.horizontal)
     }
