@@ -99,10 +99,11 @@ struct ReviewCommentsSheet: View {
                                     Spacer()
                                 }
                             } else {
-                                LazyVStack(spacing: 20) {
+                                LazyVStack(spacing: 0) {
                                     ForEach(topLevel) { comment in
-                                        IGCommentRowView(
-                                            comment: comment, 
+                                        TwitterCommentRow(
+                                            parent: .review(id: review.id),
+                                            comment: comment,
                                             onReply: {
                                                 replyingTo = comment
                                                 replyParent = comment
@@ -122,16 +123,21 @@ struct ReviewCommentsSheet: View {
                                             isHighlighted: highlightedCommentId == comment.id
                                         )
                                         .id(comment.id)
+                                        .padding(.vertical, 4)
+                                        
+                                        Divider()
+
                                         if let replies = grouped[comment.id], !replies.isEmpty {
                                             let totalReplies = replies.count
                                             let shown = repliesShown[comment.id] ?? 0
                                             let isExpanded = expandedComments.contains(comment.id)
                                             let toShow = isExpanded ? min(shown, totalReplies) : 0
                                             let visibleReplies = Array(replies.prefix(toShow))
-                                            // Replies (single-level only)
+                                            
                                             ForEach(visibleReplies) { reply in
-                                                IGCommentRowView(
-                                                    comment: reply, 
+                                                TwitterCommentRow(
+                                                    parent: .review(id: review.id),
+                                                    comment: reply,
                                                     onReply: {
                                                         replyingTo = reply
                                                         replyParent = comment
@@ -150,38 +156,33 @@ struct ReviewCommentsSheet: View {
                                                     },
                                                     isHighlighted: highlightedCommentId == reply.id
                                                 )
-                                                .padding(.leading, 32)
                                                 .id(reply.id)
+                                                .padding(.leading, 32)
+                                                .padding(.vertical, 4)
+                                                
+                                                Divider().padding(.leading, 32)
                                             }
                                             // Replies button logic
                                             if !isExpanded {
                                                 Button(action: {
                                                     expandedComments.insert(comment.id)
-                                                    repliesShown[comment.id] = min(9, totalReplies)
+                                                    repliesShown[comment.id] = min(3, totalReplies)
                                                 }) {
-                                                    Text("View \(totalReplies) repl\(totalReplies == 1 ? "y" : "ies")")
+                                                    Text("View \(totalReplies) more repl\(totalReplies == 1 ? "y" : "ies")")
                                                         .font(.system(size: 14, weight: .medium))
                                                         .foregroundColor(.blue)
-                                                        .padding(.leading, 32)
+                                                        .padding(.leading, 44)
+                                                        .padding(.top, 8)
                                                 }
                                             } else if toShow < totalReplies {
                                                 Button(action: {
-                                                    repliesShown[comment.id] = min(toShow + 9, totalReplies)
+                                                    repliesShown[comment.id] = min(toShow + 3, totalReplies)
                                                 }) {
                                                     Text("Show more replies")
                                                         .font(.system(size: 14, weight: .medium))
                                                         .foregroundColor(.blue)
-                                                        .padding(.leading, 32)
-                                                }
-                                            } else if totalReplies > 0 {
-                                                Button(action: {
-                                                    expandedComments.remove(comment.id)
-                                                    repliesShown[comment.id] = 0
-                                                }) {
-                                                    Text("Hide replies")
-                                                        .font(.system(size: 14, weight: .medium))
-                                                        .foregroundColor(.blue)
-                                                        .padding(.leading, 32)
+                                                        .padding(.leading, 44)
+                                                        .padding(.top, 8)
                                                 }
                                             }
                                         }
