@@ -86,12 +86,12 @@ struct FollowListView: View {
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 0) {
-                            ForEach(filteredProfiles) { profile in
-                                NavigationLink(destination: UserProfileView(userID: UUID(uuidString: profile.id) ?? UUID())) {
-                                    ModernUserRowView(user: profile)
-                                }
-                                .buttonStyle(PlainButtonStyle())
+                                                    ForEach(filteredProfiles) { profile in
+                            NavigationLink(destination: ProfileNavigationHelper.profileView(for: UUID(uuidString: profile.id) ?? UUID())) {
+                                ModernUserRowView(user: profile)
                             }
+                            .buttonStyle(PlainButtonStyle())
+                        }
                         }
                         .padding(.vertical, 8)
                     }

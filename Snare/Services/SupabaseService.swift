@@ -468,6 +468,15 @@ class SupabaseService: ObservableObject {
             .value
     }
     
+    func fetchAllPlatformConnections(userId: UUID) async throws -> [PlatformConnection] {
+        return try await client
+            .from("platform_connections")
+            .select("*, music_platforms(*)")
+            .eq("user_id", value: userId.uuidString)
+            .execute()
+            .value
+    }
+    
     func updatePlatformConnection(_ connection: PlatformConnection) async throws {
         try await client
             .from("platform_connections")

@@ -64,6 +64,8 @@ class PlatformConnectionService {
     func createOrUpdateAppleMusicConnection(userId: UUID) async throws {
         let platformId = UUID(uuidString: appleMusicPlatformId)!
         
+        print("[DEBUG] PlatformConnectionService: Creating/updating Apple Music connection for user \(userId)")
+        
         let connection = PlatformConnectionUpsert(
             user_id: userId,
             platform_id: platformId,
@@ -73,11 +75,15 @@ class PlatformConnectionService {
             is_active: true
         )
         
+        print("[DEBUG] PlatformConnectionService: Platform connection data - platformId: \(platformId), isActive: true")
+        
         // Use upsert to either create a new record or update an existing one
         try await client.database
             .from("platform_connections")
             .upsert(connection, onConflict: "user_id, platform_id")
             .execute()
+        
+        print("[DEBUG] PlatformConnectionService: Successfully created/updated Apple Music connection")
     }
 
     /// Fetch a user's platform connection

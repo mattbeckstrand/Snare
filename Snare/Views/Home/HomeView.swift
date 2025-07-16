@@ -71,7 +71,7 @@ struct HomeView: View {
                     destination: Group {
                         if let profileId = selectedProfileId,
                            let uuid = UUID(uuidString: profileId) {
-                            UserProfileView(userID: uuid)
+                            ProfileNavigationHelper.profileView(for: uuid)
                                 .environmentObject(authViewModel)
                         } else {
                             EmptyView()

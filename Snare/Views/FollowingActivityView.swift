@@ -34,7 +34,7 @@ struct FollowingActivityView: View {
         List(viewModel.listeningHistory) { entry in
             if let userProfile = entry.user, let song = entry.song {
                 let user = User(from: userProfile)
-                NavigationLink(destination: UserProfileView(userID: UUID(uuidString: user.id) ?? UUID())) {
+                NavigationLink(destination: ProfileNavigationHelper.profileView(for: UUID(uuidString: user.id) ?? UUID())) {
                     ActivityRow(user: user, song: song, timestamp: entry.timestamp)
                 }
             }

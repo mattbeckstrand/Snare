@@ -150,7 +150,7 @@ struct DiscoverView: View {
     private var peopleResultsList: some View {
         VStack {
             ForEach(viewModel.userSearchResults) { user in
-                NavigationLink(destination: UserProfileView(userID: UUID(uuidString: user.id) ?? UUID())) {
+                                            NavigationLink(destination: ProfileNavigationHelper.profileView(for: UUID(uuidString: user.id) ?? UUID())) {
                     UserRowView(user: user)
                         .padding(.vertical, 4)
                 }

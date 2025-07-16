@@ -187,7 +187,7 @@ struct TastemakerCardView: View {
     private var destinationProfileView: some View {
         // Safely unwrap UUID – fallback blank view if invalid
         if let uuid = UUID(uuidString: tastemaker.profile.id) {
-            return AnyView(UserProfileView(userID: uuid, showCustomNavBar: false))
+            return AnyView(ProfileNavigationHelper.profileView(for: uuid))
         } else {
             return AnyView(EmptyView())
         }

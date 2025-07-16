@@ -146,7 +146,7 @@ struct ProfileView: View {
                 .font(.system(size: 16, weight: .medium))
                 .foregroundColor(.black)
         case "spotify":
-            Image(systemName: "music.note")
+            Image(systemName: "dot.radiowaves.left.and.right")
                 .font(.system(size: 16, weight: .medium))
                 .foregroundColor(.green)
         default:
@@ -1623,7 +1623,7 @@ struct TopFollowersRow: View {
     @State private var isLoadingRelationship = false
     
     var body: some View {
-        NavigationLink(destination: UserProfileView(userID: UUID(uuidString: profile.id) ?? UUID())) {
+                            NavigationLink(destination: ProfileNavigationHelper.profileView(for: UUID(uuidString: profile.id) ?? UUID())) {
             HStack(spacing: 12) {
                 // Profile Avatar
                 ProfileAvatar(avatarUrl: profile.avatar_url, size: 50)

@@ -8,9 +8,9 @@
 import SwiftUI
 
 // MARK: - Modern Listening History View
-struct ModernListeningHistoryView: View {
+struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>: View {
     @Environment(\.dismiss) private var dismiss
-    @ObservedObject var viewModel: ProfileViewModel
+    @ObservedObject var viewModel: ViewModel
     @StateObject private var loadingStateManager = LoadingStateManager.shared
     @StateObject private var musicServiceManager = MusicServiceManager.shared
     @State private var showDebugView = false
@@ -21,7 +21,7 @@ struct ModernListeningHistoryView: View {
     @State private var selectedArtistForSharing: String? = nil
     @State private var selectedSongForDetail: Song? = nil
     
-    init(viewModel: ProfileViewModel) {
+    init(viewModel: ViewModel) {
         self.viewModel = viewModel
     }
     
@@ -71,10 +71,10 @@ struct ModernListeningHistoryView: View {
             }
         }
         .onChange(of: viewModel.selectedTimePeriod) { newValue in
-            viewModel.updateSelectedFilters(timePeriod: newValue)
+            viewModel.updateSelectedFilters(timePeriod: newValue, contentType: nil)
         }
         .onChange(of: viewModel.selectedContentType) { newValue in
-            viewModel.updateSelectedFilters(contentType: newValue)
+            viewModel.updateSelectedFilters(timePeriod: nil, contentType: newValue)
         }
         .sheet(isPresented: $showDebugView) {
             MusicHistoryDebugView()
@@ -774,7 +774,7 @@ struct ModernListeningHistoryView: View {
     }
     
     // MARK: - Helper Methods
-    private func getContentTypeIcon(_ type: ContentType) -> String {
+    private func getContentTypeIcon(_ type: ListeningHistoryContentType) -> String {
         switch type {
         case .songs:
             return "music.note"
@@ -901,8 +901,8 @@ struct ModernListeningHistoryView: View {
 
 // MARK: - Filter Sheet View
 struct FilterSheetView: View {
-    @Binding var selectedTimePeriod: TimePeriod
-    @Binding var selectedContentType: ContentType
+    @Binding var selectedTimePeriod: ListeningHistoryTimePeriod
+    @Binding var selectedContentType: ListeningHistoryContentType
     @Environment(\.dismiss) private var dismiss
     
     var body: some View {
@@ -929,14 +929,14 @@ struct FilterSheetView: View {
 }
 
 private struct TimePeriodSection: View {
-    @Binding var selectedTimePeriod: TimePeriod
+    @Binding var selectedTimePeriod: ListeningHistoryTimePeriod
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Time Period")
                 .font(.system(size: 20, weight: .bold))
                 .foregroundColor(.primary)
             LazyVGrid(columns: [GridItem(.flexible())], spacing: 12) {
-                ForEach(TimePeriod.allCases, id: \.self) { period in
+                ForEach(ListeningHistoryTimePeriod.allCases, id: \.self) { period in
                     TimePeriodButton(period: period, selectedTimePeriod: $selectedTimePeriod)
                 }
             }
@@ -945,8 +945,8 @@ private struct TimePeriodSection: View {
 }
 
 private struct TimePeriodButton: View {
-    let period: TimePeriod
-    @Binding var selectedTimePeriod: TimePeriod
+    let period: ListeningHistoryTimePeriod
+    @Binding var selectedTimePeriod: ListeningHistoryTimePeriod
     var body: some View {
         Button(action: { selectedTimePeriod = period }) {
             HStack {
@@ -980,14 +980,14 @@ private struct TimePeriodButton: View {
 }
 
 private struct ContentTypeSection: View {
-    @Binding var selectedContentType: ContentType
+    @Binding var selectedContentType: ListeningHistoryContentType
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Content Type")
                 .font(.system(size: 20, weight: .bold))
                 .foregroundColor(.primary)
             LazyVGrid(columns: [GridItem(.flexible())], spacing: 12) {
-                ForEach(ContentType.allCases, id: \.self) { type in
+                ForEach(ListeningHistoryContentType.allCases, id: \.self) { type in
                     ContentTypeButton(type: type, selectedContentType: $selectedContentType)
                 }
             }
@@ -996,8 +996,8 @@ private struct ContentTypeSection: View {
 }
 
 private struct ContentTypeButton: View {
-    let type: ContentType
-    @Binding var selectedContentType: ContentType
+    let type: ListeningHistoryContentType
+    @Binding var selectedContentType: ListeningHistoryContentType
     var body: some View {
         Button(action: { selectedContentType = type }) {
             HStack {
@@ -1031,7 +1031,7 @@ private struct ContentTypeButton: View {
         }
         .buttonStyle(PlainButtonStyle())
     }
-    private func getContentTypeIcon(_ type: ContentType) -> String {
+    private func getContentTypeIcon(_ type: ListeningHistoryContentType) -> String {
         switch type {
         case .songs:
             return "music.note"

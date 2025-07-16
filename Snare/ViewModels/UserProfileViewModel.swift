@@ -1,7 +1,7 @@
 import SwiftUI
 
 @MainActor
-class UserProfileViewModel: ObservableObject {
+class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     @Published var user: Profile?
     @Published var relationshipStatus: RelationshipStatus = .notFollowing
     @Published var followers: [Profile] = []
@@ -10,24 +10,43 @@ class UserProfileViewModel: ObservableObject {
     @Published var error: String?
     
     // User's favorites/reviews
+    @Published var userFavorites: [UserFavorite] = []
     @Published var favoriteSongs: [UserFavorite] = []
     @Published var favoriteAlbums: [UserFavorite] = []
     @Published var favoriteArtists: [UserFavorite] = []
     
     // Listening history (for friend's stats)
     @Published var listeningHistory: [ListeningHistory] = []
+    @Published var totalListeningHistoryCount: Int = 0
     @Published var songDisplayItems: [SongDisplayItem] = []
     @Published var albumDisplayItems: [AlbumDisplayItem] = []
     @Published var artistDisplayItems: [ArtistDisplayItem] = []
-    @Published var selectedTimePeriod: TimePeriod = .allTime
-    @Published var selectedContentType: ContentType = .songs
+    @Published var selectedTimePeriod: ListeningHistoryTimePeriod = .allTime
+    @Published var selectedContentType: ListeningHistoryContentType = .songs
+
+    // Playlists, replies, and connections
+    @Published var playlists: [Playlist] = []
+    @Published var replyCount: Int = 0
+    @Published var platformConnections: [PlatformConnection] = []
+
+    private var userID: UUID?
+    
+    // Public getter for userID
+    var currentUserID: UUID? {
+        return userID
+    }
 
     private let profileService = ProfileService.shared
     private let relationshipService = RelationshipService.shared
     private let musicService = MusicService.shared
     private let supabaseService = SupabaseService.shared
+    private let unifiedReviewService = UnifiedReviewService.shared
+    private let reviewCommentService = ReviewCommentService.shared
+    private let platformConnectionService = PlatformConnectionService.shared
+    private let musicServiceManager = MusicServiceManager.shared
 
     func loadData(for userID: UUID, currentUserID: String) async {
+        self.userID = userID
         self.isLoading = true
         self.error = nil
 
@@ -61,30 +80,34 @@ class UserProfileViewModel: ObservableObject {
 
             // Phase 3 – heavy / private data fetched only if viewer is allowed
             if canViewProfile {
-                async let favoritesTask = musicService.fetchUserFavorites(for: userID.uuidString)
-                let userFavorites = try await favoritesTask
+                async let favoritesTask: Void = self.fetchUserFavorites(for: userID)
+                async let historyTask: Void = self.fetchListeningHistory(for: userID)
+                async let connectionsTask: Void = self.fetchPlatformConnections(for: userID)
+                async let playlistsTask: Void = self.fetchPlaylists(for: userID)
+                async let replyCountTask: Void = self.fetchReplyCount(for: userID)
 
-                // Only show favorites if allowed by privacy settings
-                if profile.privacy_settings?.show_favorites ?? true {
-                    self.favoriteSongs = userFavorites.filter { $0.itemType == "song" }
-                    self.favoriteAlbums = userFavorites.filter { $0.itemType == "album" }
-                    self.favoriteArtists = userFavorites.filter { $0.itemType == "artist" }
+                // Await all parallel tasks
+                _ = await (favoritesTask, historyTask, connectionsTask, playlistsTask, replyCountTask)
+                
+                // Force UI update after platform connections are loaded
+                await MainActor.run {
+                    self.objectWillChange.send()
                 }
-
-                // Respect privacy settings for listening history
-                if let privacy = profile.privacy_settings,
-                   (privacy.share_listening_stats ?? true) && (privacy.show_listening_activity ?? true) {
-                    await fetchListeningHistory(for: userID)
-                }
+                
             } else {
                 // Ensure sensitive collections are empty
+                self.userFavorites = []
                 self.favoriteSongs = []
                 self.favoriteAlbums = []
                 self.favoriteArtists = []
                 self.listeningHistory = []
+                self.totalListeningHistoryCount = 0
                 self.songDisplayItems = []
                 self.albumDisplayItems = []
                 self.artistDisplayItems = []
+                self.playlists = []
+                self.replyCount = 0
+                self.platformConnections = []
             }
         } catch let fetchError {
             self.error = "Failed to load profile: \(fetchError.localizedDescription)"
@@ -124,16 +147,108 @@ class UserProfileViewModel: ObservableObject {
         }
     }
     
-    // MARK: - Listening History Methods
+    // MARK: - Data Fetching Methods
+    
+    func fetchUserFavorites(for userID: UUID) async {
+        do {
+            let favorites = try await unifiedReviewService.fetchUserReviewsExcludingDiscoveries(
+                userId: userID.uuidString,
+                limit: 500 // A reasonable limit
+            )
+            
+            // This now includes all item types with a review or rating
+            self.userFavorites = favorites.sorted { $0.createdAt > $1.createdAt }
+            
+            // Also update the specific favorite types if needed elsewhere
+            self.favoriteSongs = self.userFavorites.filter { $0.itemType == "song" }
+            self.favoriteAlbums = self.userFavorites.filter { $0.itemType == "album" }
+            self.favoriteArtists = self.userFavorites.filter { $0.itemType == "artist" }
+            
+        } catch {
+            // Silently fail for now, or set a specific error property
+        }
+    }
     
     func fetchListeningHistory(for userID: UUID) async {
         do {
-            listeningHistory = try await supabaseService.fetchListeningHistory(userId: userID, limit: 500)
+            // Get the actual total count from the database
+            let totalCount = try await supabaseService.getListeningHistoryCount(userId: userID)
+            self.totalListeningHistoryCount = totalCount
+            
+            // Get recent history for display
+            let history = try await supabaseService.fetchListeningHistory(userId: userID, limit: 1000)
+            self.listeningHistory = history
+            
+            print("[DEBUG] UserProfileViewModel: Total listening history count: \(totalCount), Recent history items: \(history.count)")
             
             // Create enhanced display items
             updateDisplayItems()
         } catch {
             self.error = "Failed to load listening history: \(error.localizedDescription)"
+            print("[DEBUG] UserProfileViewModel: Error fetching listening history: \(error)")
+        }
+    }
+    
+    // Conformance to ListeningHistoryViewModelProtocol
+    func fetchListeningHistory() async {
+        guard let userID = self.userID else {
+            self.error = "User ID not set for fetching listening history."
+            return
+        }
+        await fetchListeningHistory(for: userID)
+    }
+
+    func fetchPlatformConnections(for userID: UUID) async {
+        do {
+            print("[DEBUG] UserProfileViewModel: Fetching platform connections for user \(userID)")
+            
+            // First check if there are any connections at all (active or inactive)
+            let allConnections = try await supabaseService.fetchAllPlatformConnections(userId: userID)
+            print("[DEBUG] UserProfileViewModel: Found \(allConnections.count) total platform connections (active and inactive)")
+            
+            for connection in allConnections {
+                print("[DEBUG] All Platform connection: \(connection.platformId) - Platform: \(connection.platform?.name ?? "nil") - IsActive: \(connection.isActive)")
+            }
+            
+            // Then fetch only active connections
+            let connections = try await supabaseService.fetchPlatformConnections(userId: userID)
+            print("[DEBUG] UserProfileViewModel: Fetched \(connections.count) active platform connections for user \(userID)")
+            
+            await MainActor.run {
+                self.platformConnections = connections
+            }
+            
+            if connections.isEmpty {
+                print("[DEBUG] UserProfileViewModel: No active platform connections found for user \(userID)")
+            } else {
+                for connection in connections {
+                    print("[DEBUG] Active Platform connection: \(connection.platformId) - Platform: \(connection.platform?.name ?? "nil") - IsActive: \(connection.isActive)")
+                }
+            }
+        } catch {
+            print("[DEBUG] UserProfileViewModel: Failed to fetch platform connections: \(error)")
+            await MainActor.run {
+                self.platformConnections = []
+            }
+        }
+    }
+    
+    func fetchPlaylists(for userID: UUID) async {
+        do {
+            // For now, just set to empty array
+            // TODO: Implement fetching user's selected playlists when the backend supports it
+            self.playlists = []
+        } catch {
+            // Silently fail or set empty playlists
+            self.playlists = []
+        }
+    }
+
+    func fetchReplyCount(for userID: UUID) async {
+        do {
+            self.replyCount = try await reviewCommentService.getUserCommentCount(userId: userID)
+        } catch {
+            // Silently fail
         }
     }
     
@@ -144,8 +259,18 @@ class UserProfileViewModel: ObservableObject {
         albumDisplayItems = createAlbumDisplayItems(from: filteredHistory)
         artistDisplayItems = createArtistDisplayItems(from: filteredHistory)
     }
+
+    func updateSelectedFilters(timePeriod: ListeningHistoryTimePeriod?, contentType: ListeningHistoryContentType?) {
+        if let timePeriod = timePeriod {
+            self.selectedTimePeriod = timePeriod
+        }
+        if let contentType = contentType {
+            self.selectedContentType = contentType
+        }
+        self.updateDisplayItems()
+    }
     
-    private func filterHistoryByTimePeriod(_ history: [ListeningHistory], period: TimePeriod) -> [ListeningHistory] {
+    private func filterHistoryByTimePeriod(_ history: [ListeningHistory], period: ListeningHistoryTimePeriod) -> [ListeningHistory] {
         let now = Date()
         let calendar = Calendar.current
         
@@ -153,162 +278,100 @@ class UserProfileViewModel: ObservableObject {
         switch period {
         case .allTime:
             return history // No filtering needed
-        case .thisYear:
-            startDate = calendar.dateInterval(of: .year, for: now)?.start ?? now
-        case .thisMonth:
-            startDate = calendar.dateInterval(of: .month, for: now)?.start ?? now
+        case .sevenDays:
+            startDate = calendar.date(byAdding: .day, value: -7, to: now) ?? now
+        case .thirtyDays:
+            startDate = calendar.date(byAdding: .day, value: -30, to: now) ?? now
+        case .ninetyDays:
+            startDate = calendar.date(byAdding: .day, value: -90, to: now) ?? now
+        case .lastYear:
+            startDate = calendar.date(byAdding: .year, value: -1, to: now) ?? now
         }
         
         return history.filter { $0.timestamp >= startDate }
     }
     
     private func createSongDisplayItems(from history: [ListeningHistory]) -> [SongDisplayItem] {
-        var songData: [UUID: (song: Song, playCount: Int, lastPlayed: Date, sources: Set<String>)] = [:]
-        
-        // Process each listening history entry
-        for entry in history {
-            guard let song = entry.song else { continue }
-            let songId = song.id
-            
-            if let existing = songData[songId] {
-                // Update play count, last played date if more recent, and add source
-                let newPlayCount = existing.playCount + 1
-                let newLastPlayed = entry.timestamp > existing.lastPlayed ? entry.timestamp : existing.lastPlayed
-                var sources = existing.sources
-                sources.insert(entry.source)
-                songData[songId] = (song: song, playCount: newPlayCount, lastPlayed: newLastPlayed, sources: sources)
-            } else {
-                // First time seeing this song
-                songData[songId] = (song: song, playCount: 1, lastPlayed: entry.timestamp, sources: Set([entry.source]))
-            }
+        // Filter out entries with nil songs and group by song ID
+        let validHistory = history.compactMap { entry -> (Song, ListeningHistory)? in
+            guard let song = entry.song else { return nil }
+            return (song, entry)
         }
         
-        // Convert to display items and sort by play count (most played first), then by last played
-        return songData.values
-            .map { data in
-                SongDisplayItem(
-                    id: data.song.id,
-                    song: data.song,
-                    playCount: data.playCount,
-                    lastPlayed: data.lastPlayed,
-                    sources: data.sources
-                )
-            }
-            .sorted { first, second in
-                if first.playCount != second.playCount {
-                    return first.playCount > second.playCount
-                }
-                return first.lastPlayed > second.lastPlayed
-            }
+        let groupedBySong = Dictionary(grouping: validHistory, by: { $0.0.id })
+        return groupedBySong.map { (songID, songHistories) -> SongDisplayItem in
+            let firstHistory = songHistories.first!
+            let song = firstHistory.0
+            let totalPlays = songHistories.count
+            let lastPlayed = songHistories.max(by: { $0.1.timestamp < $1.1.timestamp })?.1.timestamp ?? Date()
+            let sources = Set(songHistories.map { $0.1.source })
+            
+            return SongDisplayItem(
+                id: songID,
+                song: song,
+                playCount: totalPlays,
+                lastPlayed: lastPlayed,
+                sources: sources
+            )
+        }.sorted(by: { $0.playCount > $1.playCount })
     }
     
     private func createAlbumDisplayItems(from history: [ListeningHistory]) -> [AlbumDisplayItem] {
-        var albumData: [String: (albumName: String, artistName: String, playCount: Int, lastPlayed: Date, albumArtUrl: String, sources: Set<String>)] = [:]
-        
-        // Process each listening history entry
-        for entry in history {
-            guard let song = entry.song else { continue }
-            
-            // Use album name + artist as key to avoid duplicates across artists
-            let albumKey = "\(song.album)-\(song.artist)".lowercased()
-            
-            if let existing = albumData[albumKey] {
-                // Update play count, last played date if more recent, and add source
-                let newPlayCount = existing.playCount + 1
-                let newLastPlayed = entry.timestamp > existing.lastPlayed ? entry.timestamp : existing.lastPlayed
-                var sources = existing.sources
-                sources.insert(entry.source)
-                albumData[albumKey] = (albumName: existing.albumName, artistName: existing.artistName, playCount: newPlayCount, lastPlayed: newLastPlayed, albumArtUrl: existing.albumArtUrl, sources: sources)
-            } else {
-                // First time seeing this album
-                albumData[albumKey] = (albumName: song.album, artistName: song.artist, playCount: 1, lastPlayed: entry.timestamp, albumArtUrl: song.albumArtUrl, sources: Set([entry.source]))
-            }
+        // Filter out entries with nil songs and group by album name and artist
+        let validHistory = history.compactMap { entry -> (Song, ListeningHistory)? in
+            guard let song = entry.song else { return nil }
+            return (song, entry)
         }
         
-        // Convert to display items and sort by play count (most played first), then by last played
-        return albumData.values
-            .map { data in
-                AlbumDisplayItem(
-                    id: Foundation.UUID(),
-                    albumName: data.albumName,
-                    artistName: data.artistName,
-                    playCount: data.playCount,
-                    lastPlayed: data.lastPlayed,
-                    albumArtUrl: data.albumArtUrl,
-                    sources: data.sources
-                )
-            }
-            .sorted { first, second in
-                if first.playCount != second.playCount {
-                    return first.playCount > second.playCount
-                }
-                return first.lastPlayed > second.lastPlayed
-            }
+        let groupedByAlbum = Dictionary(grouping: validHistory, by: { "\($0.0.album)-\($0.0.artist)" })
+        
+        return groupedByAlbum.map { (albumKey, songHistories) -> AlbumDisplayItem in
+            let firstHistory = songHistories.first!
+            let song = firstHistory.0
+            let totalPlays = songHistories.count
+            let lastPlayed = songHistories.max(by: { $0.1.timestamp < $1.1.timestamp })?.1.timestamp ?? Date()
+            let sources = Set(songHistories.map { $0.1.source })
+            
+            return AlbumDisplayItem(
+                id: UUID(),
+                albumName: song.album,
+                artistName: song.artist,
+                playCount: totalPlays,
+                lastPlayed: lastPlayed,
+                albumArtUrl: song.albumArtUrl,
+                sources: sources
+            )
+        }.sorted(by: { $0.playCount > $1.playCount })
     }
     
     private func createArtistDisplayItems(from history: [ListeningHistory]) -> [ArtistDisplayItem] {
-        var artistData: [String: (artistName: String, playCount: Int, lastPlayed: Date, songCounts: [String: Int], sources: Set<String>)] = [:]
+        // Filter out entries with nil songs and group by artist name
+        let validHistory = history.compactMap { entry -> (Song, ListeningHistory)? in
+            guard let song = entry.song else { return nil }
+            return (song, entry)
+        }
         
-        // Process each listening history entry
-        for entry in history {
-            guard let song = entry.song else { continue }
-            let artistKey = song.artist.lowercased()
+        let groupedByArtist = Dictionary(grouping: validHistory, by: { $0.0.artist })
+        
+        return groupedByArtist.map { (artistName, songHistories) -> ArtistDisplayItem in
+            let totalPlays = songHistories.count
+            let lastPlayed = songHistories.max(by: { $0.1.timestamp < $1.1.timestamp })?.1.timestamp ?? Date()
+            let sources = Set(songHistories.map { $0.1.source })
             
-            if let existing = artistData[artistKey] {
-                // Update play count, last played date if more recent, song counts, and add source
-                let newPlayCount = existing.playCount + 1
-                let newLastPlayed = entry.timestamp > existing.lastPlayed ? entry.timestamp : existing.lastPlayed
-                var songCounts = existing.songCounts
-                songCounts[song.title] = (songCounts[song.title] ?? 0) + 1
-                var sources = existing.sources
-                sources.insert(entry.source)
-                artistData[artistKey] = (artistName: existing.artistName, playCount: newPlayCount, lastPlayed: newLastPlayed, songCounts: songCounts, sources: sources)
-            } else {
-                // First time seeing this artist
-                var songCounts: [String: Int] = [:]
-                songCounts[song.title] = 1
-                artistData[artistKey] = (artistName: song.artist, playCount: 1, lastPlayed: entry.timestamp, songCounts: songCounts, sources: Set([entry.source]))
-            }
-        }
-        
-        // Convert to display items and sort by play count (most played first), then by last played
-        return artistData.values
-            .map { data in
-                // Find the most played song for this artist
-                let topSong = data.songCounts.max(by: { $0.value < $1.value })?.key ?? "Unknown"
-                
-                return ArtistDisplayItem(
-                    id: Foundation.UUID(),
-                    artistName: data.artistName,
-                    playCount: data.playCount,
-                    lastPlayed: data.lastPlayed,
-                    topSong: topSong,
-                    sources: data.sources
-                )
-            }
-            .sorted { first, second in
-                if first.playCount != second.playCount {
-                    return first.playCount > second.playCount
-                }
-                return first.lastPlayed > second.lastPlayed
-            }
-    }
-    
-    func updateSelectedFilters(timePeriod: TimePeriod? = nil, contentType: ContentType? = nil) {
-        var shouldUpdate = false
-        
-        if let timePeriod = timePeriod, timePeriod != selectedTimePeriod {
-            selectedTimePeriod = timePeriod
-            shouldUpdate = true
-        }
-        
-        if let contentType = contentType, contentType != selectedContentType {
-            selectedContentType = contentType
-            shouldUpdate = true
-        }
-        
-        if shouldUpdate {
-            updateDisplayItems()
-        }
+            // Find the most played song for this artist
+            let songCounts = Dictionary(grouping: songHistories, by: { $0.0.id })
+                .mapValues { $0.count }
+            let mostPlayedSongID = songCounts.max(by: { $0.value < $1.value })?.key
+            let topSong = songHistories.first(where: { $0.0.id == mostPlayedSongID })?.0
+            
+            return ArtistDisplayItem(
+                id: UUID(),
+                artistName: artistName,
+                playCount: totalPlays,
+                lastPlayed: lastPlayed,
+                topSong: topSong?.title ?? "",
+                sources: sources
+            )
+        }.sorted(by: { $0.playCount > $1.playCount })
     }
 } 

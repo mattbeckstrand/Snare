@@ -71,25 +71,25 @@ struct ListensWrappedView: View {
         .onAppear {
             Task {
                 await viewModel.fetchListeningHistory()
-                viewModel.updateSelectedFilters(timePeriod: .thisMonth)
+                viewModel.updateSelectedFilters(timePeriod: .thirtyDays, contentType: nil)
             }
         }
         .sheet(isPresented: $showSongsHistory) {
             ModernListeningHistoryView(viewModel: viewModel)
                 .onAppear {
-                    viewModel.updateSelectedFilters(contentType: .songs)
+                    viewModel.updateSelectedFilters(timePeriod: nil, contentType: ListeningHistoryContentType.songs)
                 }
         }
         .sheet(isPresented: $showAlbumsHistory) {
             ModernListeningHistoryView(viewModel: viewModel)
                 .onAppear {
-                    viewModel.updateSelectedFilters(contentType: .albums)
+                    viewModel.updateSelectedFilters(timePeriod: nil, contentType: ListeningHistoryContentType.albums)
                 }
         }
         .sheet(isPresented: $showArtistsHistory) {
             ModernListeningHistoryView(viewModel: viewModel)
                 .onAppear {
-                    viewModel.updateSelectedFilters(contentType: .artists)
+                    viewModel.updateSelectedFilters(timePeriod: nil, contentType: ListeningHistoryContentType.artists)
                 }
         }
     }
@@ -102,10 +102,10 @@ struct TopMusicSection<T: Identifiable>: View {
     
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            // Section Header - exact same as discovery page
+            // Section Header - matching display name font style
             HStack {
                 Text(title)
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .font(.system(size: 20, weight: .bold))
                     .foregroundColor(.black)
                 
                 Spacer()
@@ -113,12 +113,12 @@ struct TopMusicSection<T: Identifiable>: View {
                 Button(action: onSeeMore) {
                     Text("See All")
                         .font(.system(size: 14, weight: .medium))
-                        .foregroundColor(.blue)
+                        .foregroundColor(.black)
                 }
             }
             .padding(.horizontal, 20)
             
-            // Items List - exact same as discovery page
+            // Items List
             if items.isEmpty {
                 EmptyStateView(title: title)
                     .padding(.horizontal, 20)
@@ -131,6 +131,7 @@ struct TopMusicSection<T: Identifiable>: View {
                 .padding(.horizontal, 20)
             }
         }
+        .padding(.top, 20) // Added padding between stats banner and top sections
         .frame(width: UIScreen.main.bounds.width) // Full width for proper paging
     }
 }
@@ -144,8 +145,8 @@ struct TopMusicRow<T: Identifiable>: View {
         HStack(spacing: 8) {
             // Rank indicator
             Text("\(rank)")
-                .font(.system(size: 15, weight: .bold, design: .rounded))
-                .foregroundColor(.blue)
+                .font(.system(size: 15, weight: .bold))
+                .foregroundColor(.black)
                 .frame(width: 22, alignment: .leading)
 
             // Album artwork
@@ -184,32 +185,32 @@ struct TopMusicRow<T: Identifiable>: View {
             VStack(alignment: .leading, spacing: 1) {
                 if let songItem = item as? SongDisplayItem {
                     Text(songItem.song.title)
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(.primary)
                         .lineLimit(1)
 
                     Text(songItem.song.artist)
-                        .font(.system(size: 13, design: .rounded))
+                        .font(.system(size: 13))
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                 } else if let albumItem = item as? AlbumDisplayItem {
                     Text(albumItem.albumName)
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(.primary)
                         .lineLimit(1)
 
                     Text(albumItem.artistName)
-                        .font(.system(size: 13, design: .rounded))
+                        .font(.system(size: 13))
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                 } else if let artistItem = item as? ArtistDisplayItem {
                     Text(artistItem.artistName)
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(.primary)
                         .lineLimit(1)
 
                     Text("Top: \(artistItem.topSong)")
-                        .font(.system(size: 13, design: .rounded))
+                        .font(.system(size: 13))
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                 }
@@ -223,7 +224,7 @@ struct TopMusicRow<T: Identifiable>: View {
                     .font(.system(size: 12))
                     .foregroundColor(.gray)
                 Text("\(playCount)")
-                    .font(.system(size: 12, design: .rounded))
+                    .font(.system(size: 12))
                     .foregroundColor(.gray)
             }
         }
