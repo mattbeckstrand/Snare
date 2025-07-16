@@ -11,7 +11,7 @@ struct FeedReviewCard: View {
     var onCommentTapped: (() -> Void)? = nil
     var onDelete: (() -> Void)? = nil
     var onReport: (() -> Void)? = nil
-    @State private var showOptionsSheet = false
+    // Removed options sheet button per design request
 
     // Extract title/artist
     private var title: String {
@@ -96,21 +96,6 @@ struct FeedReviewCard: View {
                         }
                         
                         Spacer()
-
-                        // Ellipsis menu with Report / Delete options
-                        Button {
-                            showOptionsSheet = true
-                        } label: {
-                            Image(systemName: "ellipsis")
-                                .rotationEffect(.degrees(90))
-                                .font(.system(size: 16))
-                                .foregroundColor(.primary)
-                        }
-                        .onTapGesture {
-                            // This tap gesture overrides the parent tap gesture
-                            showOptionsSheet = true
-                        }
-                        .buttonStyle(PlainButtonStyle())
                     }
 
                     // Title & Artist
@@ -151,17 +136,7 @@ struct FeedReviewCard: View {
             .contentShape(Rectangle())
             .onTapGesture { onCardTapped?() }
             .onAppear(perform: loadSocialData)
-            .sheet(isPresented: $showOptionsSheet) {
-                ReviewOptionsSheet(
-                    isCurrentUserCreator: isCurrentUserCreator,
-                    onDelete: {
-                        onDelete?()
-                    },
-                    onReport: {
-                        onReport?()
-                    }
-                )
-            }
+            // Removed options sheet button per design request
     }
 
     // MARK: Social state & buttons

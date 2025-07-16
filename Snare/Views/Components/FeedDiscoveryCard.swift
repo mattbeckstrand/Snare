@@ -9,7 +9,7 @@ struct FeedDiscoveryCard: View {
     var onAlbumArtTapped: (() -> Void)? = nil
     var onDelete: (() -> Void)? = nil
     var onReport: (() -> Void)? = nil
-    @State private var showOptionsSheet = false
+    // Removed showOptionsSheet state
 
     // MARK: - Helpers
     private var song: Song? { discovery.toSong() }
@@ -40,21 +40,6 @@ struct FeedDiscoveryCard: View {
                     .lineLimit(1)
                 
                 Spacer()
-
-                // Ellipsis menu with Report / Delete options
-                Button {
-                    showOptionsSheet = true
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .rotationEffect(.degrees(90)) // vertical orientation
-                        .font(.system(size: 16))
-                        .foregroundColor(.primary)
-                }
-                .onTapGesture {
-                    // This tap gesture overrides the parent tap gesture
-                    showOptionsSheet = true
-                }
-                .buttonStyle(PlainButtonStyle())
             }
             .padding(.horizontal, 4)
             
@@ -145,17 +130,7 @@ struct FeedDiscoveryCard: View {
         .onAppear {
             loadSocialData()
         }
-        .sheet(isPresented: $showOptionsSheet) {
-            DiscoveryOptionsSheet(
-                isCurrentUserCreator: isCurrentUserCreator,
-                onDelete: {
-                    onDelete?()
-                },
-                onReport: {
-                    onReport?()
-                }
-            )
-        }
+        // Removed options sheet button per design request
     }
 
     // MARK: - Subviews

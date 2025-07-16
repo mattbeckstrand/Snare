@@ -32,10 +32,36 @@ struct ReviewDetailView: View {
     @StateObject private var reviewService = UnifiedReviewService.shared
     @GestureState private var dragOffset = CGSize.zero
 
+    private let isDiscovery: Bool
+
     init(favorite: UserFavorite, profile: Profile?, autoFocus: Bool = false) {
         self._favorite = State(initialValue: favorite)
         self.profile = profile
         self.autoFocus = autoFocus
+        self.isDiscovery = false
+    }
+
+    init(discovery: Discovery, profile: Profile?, autoFocus: Bool = false) {
+        let fakeFavorite = UserFavorite(
+            id: discovery.id,
+            userId: discovery.userId,
+            itemType: discovery.itemType,
+            itemId: discovery.itemId,
+            displayOrder: 0,
+            createdAt: discovery.createdAt,
+            itemMetadata: discovery.metadata,
+            title: discovery.title,
+            artist: discovery.artist,
+            album: discovery.album,
+            review: discovery.message,
+            rating: nil,
+            user: profile,
+            song: nil
+        )
+        self._favorite = State(initialValue: fakeFavorite)
+        self.profile = profile
+        self.autoFocus = autoFocus
+        self.isDiscovery = true
     }
 
     var body: some View {
@@ -186,7 +212,10 @@ struct ReviewDetailView: View {
                 .font(.system(size: 15))
                 .lineSpacing(4)
         }
-        if let rating = favorite.rating, rating > 0 {
+        // Show discovery pill or rating stars
+        if isDiscovery {
+            ratingRow
+        } else if let rating = favorite.rating, rating > 0 {
             ratingRow
         }
         artworkView
@@ -404,7 +433,18 @@ struct ReviewDetailView: View {
 
     // Moved rating stars display here for immediate context
     @ViewBuilder private var ratingRow: some View {
-        if let rating = favorite.rating, rating > 0 {
+        if isDiscovery {
+            Text("DISCOVERY")
+                .font(.caption2.bold())
+                .foregroundColor(.white)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(
+                    LinearGradient(colors: [Color.purple, Color.indigo], startPoint: .top, endPoint: .bottom)
+                )
+                .clipShape(Capsule())
+                .padding(.vertical, 4)
+        } else if let rating = favorite.rating, rating > 0 {
             HStack(spacing: 2) {
                 ForEach(0..<5) { idx in
                     let filled = rating >= Double(idx)+1
