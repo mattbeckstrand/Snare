@@ -100,20 +100,26 @@ struct UserProfileView: View {
     private func getConnectedPlatforms() -> [String] {
         var platforms: [String] = []
         
+        print("[DEBUG] UserProfileView: Processing \(viewModel.platformConnections.count) platform connections")
+        
         for connection in viewModel.platformConnections {
             if connection.isActive {
                 if let platform = connection.platform {
                     platforms.append(platform.name)
+                    print("[DEBUG] UserProfileView: Added platform from platform object: \(platform.name)")
                 } else {
                     if connection.platformId.uuidString == "b715612c-4085-45a6-9894-83c77448d6e5" {
                         platforms.append("Spotify")
+                        print("[DEBUG] UserProfileView: Added Spotify from platform ID")
                     } else if connection.platformId.uuidString == "245d86e8-4d9a-4e6b-8c6c-551b3830f4af" {
                         platforms.append("Apple Music")
+                        print("[DEBUG] UserProfileView: Added Apple Music from platform ID")
                     }
                 }
             }
         }
         
+        print("[DEBUG] UserProfileView: Final platforms array: \(platforms)")
         return platforms
     }
     
@@ -291,8 +297,8 @@ struct UserProfileView: View {
             
             Spacer()
         }
-        .padding(.top, 16)
-        .padding(.bottom, 8)
+        .padding(.top, 8)
+        .padding(.bottom, 12)
     }
     
     @ViewBuilder

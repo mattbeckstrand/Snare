@@ -194,7 +194,12 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
     func fetchPlatformConnections(for userID: UUID) async {
         do {
             self.platformConnections = try await supabaseService.fetchPlatformConnections(userId: userID)
+            print("[DEBUG] UserProfileViewModel: Fetched \(self.platformConnections.count) platform connections for user \(userID)")
+            for connection in self.platformConnections {
+                print("[DEBUG] Platform connection: \(connection.platformId) - Active: \(connection.isActive) - Platform: \(connection.platform?.name ?? "nil")")
+            }
         } catch {
+            print("[DEBUG] UserProfileViewModel: Failed to fetch platform connections: \(error)")
             self.platformConnections = []
         }
     }
