@@ -5,6 +5,7 @@ struct DiscoveryDetailView: View {
     let discovery: Discovery
     let profile: Profile?
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var authViewModel: AuthViewModel
     
     // Social state (placeholder, backend integration TBD)
     @State private var isLiked = false
@@ -12,10 +13,23 @@ struct DiscoveryDetailView: View {
     @State private var commentCount = 0
     @State private var showComments = false
     @State private var showShareSheet = false
+    @State private var showDeleteAlert = false
     
-    @StateObject private var reviewCommentService = ReviewCommentService.shared
+    // Comments
+    @State private var comments: [DiscoveryComment] = []
+    @State private var newComment: String = ""
+    @State private var replyTarget: DiscoveryComment? = nil
+    @FocusState private var isInputFocused: Bool
+
+    @StateObject private var reviewCommentService = ReviewCommentService.shared // unchanged for likes placeholder
     
     private var song: Song? { discovery.toSong() }
+    
+    // Check if current user is the creator
+    private var isCurrentUserCreator: Bool {
+        guard let currentUserId = AuthService.shared.session?.user.id else { return false }
+        return discovery.userId == currentUserId.uuidString
+    }
     
     var body: some View {
         ScrollView {
@@ -25,12 +39,6 @@ struct DiscoveryDetailView: View {
                 discoveryPill
                     .padding(.vertical, 2)
                 
-                if let message = discovery.message, !message.isEmpty {
-                    Text(message)
-                        .font(.body)
-                        .foregroundColor(.primary)
-                }
-                
                 // Artwork
                 if let song = song {
                     MusicArtworkView(song: song)
@@ -38,6 +46,28 @@ struct DiscoveryDetailView: View {
                         .aspectRatio(1, contentMode: .fit)
                         .clipped()
                         .cornerRadius(12)
+                }
+                
+                // Album title and artist (clearly distinguished from comments)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(discovery.title ?? "Unknown")
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundColor(.primary)
+                    
+                    if let artist = discovery.artist, !artist.isEmpty {
+                        Text(artist)
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(.secondary)
+                    }
+                }
+                .padding(.vertical, 4)
+                
+                // User's message/comment (if any)
+                if let message = discovery.message, !message.isEmpty {
+                    Text(message)
+                        .font(.body)
+                        .foregroundColor(.primary)
+                        .padding(.vertical, 4)
                 }
                 
                 // Timestamp
@@ -53,15 +83,24 @@ struct DiscoveryDetailView: View {
                         Image(systemName: "square.and.arrow.up")
                     }
                 }
-                .font(.system(size: 18, weight: .medium))
+                .font(.system(size: 20, weight: .medium))
                 .foregroundColor(.primary)
                 
                 Divider().padding(.vertical, 4)
-                Text("Replies")
-                    .font(.headline)
-                    .foregroundColor(.primary)
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(comments) { comment in
+                        IGDiscoveryCommentRowView(comment: comment, onReply: {
+                            replyTarget = comment
+                        }, onDelete: {
+                            Task { await loadComments() }
+                        })
+                    }
+                }
             }
             .padding()
+        }
+        .safeAreaInset(edge: .bottom) {
+            replyComposerView
         }
         .navigationTitle("Post")
         .navigationBarTitleDisplayMode(.inline)
@@ -72,9 +111,30 @@ struct DiscoveryDetailView: View {
                         .font(.system(size: 16, weight: .medium))
                 }
             }
+            
+            // Delete button for creator
+            if isCurrentUserCreator {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button(action: { showDeleteAlert = true }) {
+                        Image(systemName: "trash")
+                            .foregroundColor(.red)
+                    }
+                }
+            }
+        }
+        .alert("Delete Discovery", isPresented: $showDeleteAlert) {
+            Button("Delete", role: .destructive) {
+                deleteDiscovery()
+            }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("Are you sure you want to delete this discovery? This action cannot be undone.")
         }
         .onAppear {
-            loadSocialData()
+            Task {
+                await loadComments()
+                loadSocialData()
+            }
         }
     }
     
@@ -120,6 +180,19 @@ struct DiscoveryDetailView: View {
         isLiked.toggle()
         likeCount += isLiked ? 1 : -1
     }
+    
+    private func deleteDiscovery() {
+        Task {
+            do {
+                try await DiscoveryService.shared.deleteDiscovery(discoveryId: discovery.id)
+                await MainActor.run {
+                    dismiss()
+                }
+            } catch {
+                print("Error deleting discovery: \(error)")
+            }
+        }
+    }
 
     private func loadSocialData() {
         Task {
@@ -145,6 +218,59 @@ struct DiscoveryDetailView: View {
                 LinearGradient(colors: [Color.purple, Color.indigo], startPoint: .top, endPoint: .bottom)
             )
             .clipShape(Capsule())
+    }
+    
+    // MARK: - Reply Composer
+    private var replyComposerView: some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack(spacing: 12) {
+                if let currentUser = authViewModel.profile {
+                    ProfileAvatar(avatarUrl: currentUser.avatar_url, size: 32)
+                }
+                TextField("Post your reply...", text: $newComment, axis: .vertical)
+                    .textFieldStyle(PlainTextFieldStyle())
+                    .focused($isInputFocused)
+                    .lineLimit(1...4)
+                Button("Post") {
+                    Task { await postComment() }
+                }
+                .disabled(newComment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .foregroundColor(.blue)
+                .font(.system(size: 16, weight: .medium))
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(Color(.systemBackground))
+        }
+    }
+    
+    // MARK: - Load & Post Comments
+    private func loadComments() async {
+        do {
+            let loaded = try await DiscoveryCommentService.shared.fetchComments(for: discovery.id)
+            await MainActor.run {
+                comments = loaded
+                commentCount = loaded.count
+            }
+        } catch {
+            print("Error loading comments: \(error)")
+        }
+    }
+    private func postComment() async {
+        let content = newComment.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !content.isEmpty else { return }
+        do {
+            let _ = try await DiscoveryCommentService.shared.addComment(discoveryId: discovery.id, content: content, parentId: replyTarget?.id)
+            await MainActor.run {
+                newComment = ""
+                replyTarget = nil
+                isInputFocused = false
+            }
+            await loadComments()
+        } catch {
+            print("Error posting comment: \(error)")
+        }
     }
 }
 

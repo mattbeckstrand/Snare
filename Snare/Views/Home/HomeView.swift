@@ -131,8 +131,14 @@ struct HomeView: View {
         }
 
         .sheet(item: $selectedFeedItem) { item in
-            PostDetailSheet(feedItem: item)
-                .environmentObject(authViewModel)
+            switch item {
+            case .discovery(let discovery, let profile):
+                DiscoveryDetailView(discovery: discovery, profile: profile)
+                    .environmentObject(authViewModel)
+            default:
+                PostDetailSheet(feedItem: item)
+                    .environmentObject(authViewModel)
+            }
         }
         // Full review detail view in Reels style
         .fullScreenCover(item: $selectedReviewItem) { item in
@@ -144,7 +150,10 @@ struct HomeView: View {
                             .environmentObject(authViewModel)
                     }
                 case .discovery(let discovery, let profile):
-                    NavigationView { DiscoveryDetailView(discovery: discovery, profile: profile) }
+                    NavigationView {
+                        DiscoveryDetailView(discovery: discovery, profile: profile)
+                            .environmentObject(authViewModel)
+                    }
                 default:
                     EmptyView()
                 }
@@ -395,8 +404,27 @@ struct HomeView: View {
                 onCardTapped: { selectedReviewItem = activity },
                 onAlbumArtTapped: {
                     handleAlbumArtTap(for: discovery)
+                },
+                onDelete: {
+                    deleteDiscovery(discovery)
                 }
             )
+        }
+    }
+    
+    private func deleteDiscovery(_ discovery: Discovery) {
+        Task {
+            do {
+                try await DiscoveryService.shared.deleteDiscovery(discoveryId: discovery.id)
+                await MainActor.run {
+                    // Refresh the feed after deletion
+                    Task {
+                        await viewModel.refresh(force: true)
+                    }
+                }
+            } catch {
+                print("Error deleting discovery: \(error)")
+            }
         }
     }
     

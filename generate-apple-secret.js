@@ -3,7 +3,7 @@ const jwt = require('jsonwebtoken');
 
 // ==== FILL THESE IN ====
 const KEY_ID = 'UM7WZGDX94'; // Your Apple Key ID
-const TEAM_ID = 'ACT2996D3M'; // Your Apple Developer Team ID
+const TEAM_ID = 'RCGWX9FZ7P'; // Your Apple Developer Team ID
 const CLIENT_ID = 'com.jackqcook.snare'; // Your app's Bundle ID (Service ID)
 const PATH_TO_P8 = 'AuthKey_UM7WZGDX94.p8'; // Path to your .p8 private key file
 // =======================

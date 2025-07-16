@@ -7,6 +7,7 @@ struct FeedDiscoveryCard: View {
     var onUserTapped: (() -> Void)? = nil
     var onCardTapped: (() -> Void)? = nil
     var onAlbumArtTapped: (() -> Void)? = nil
+    var onDelete: (() -> Void)? = nil
 
     // MARK: - Helpers
     private var song: Song? { discovery.toSong() }
@@ -14,11 +15,42 @@ struct FeedDiscoveryCard: View {
     private var avatarUrl: String? { profile?.avatar_url }
     private var title: String { song?.title ?? discovery.title ?? "Unknown" }
     private var artist: String { song?.artist ?? discovery.artist ?? "" }
+    
+    // Check if current user is the creator
+    private var isCurrentUserCreator: Bool {
+        guard let currentUserId = AuthService.shared.session?.user.id else { return false }
+        return discovery.userId == currentUserId.uuidString
+    }
 
     // MARK: - Body
     var body: some View {
         Button(action: { onCardTapped?() }) {
             VStack(alignment: .leading, spacing: 8) {
+                // User info row (moved above artwork)
+                HStack(spacing: 6) {
+                    // Smaller avatar (24x24) for compact header
+                    ProfileAvatar(avatarUrl: avatarUrl, size: 24)
+
+                    Text(username)
+                        .font(.system(size: 14, weight: .semibold))
+                        .lineLimit(1)
+                    
+                    Spacer()
+                    
+                    // Delete button for creator
+                    if isCurrentUserCreator {
+                        Button(action: {
+                            onDelete?()
+                        }) {
+                            Image(systemName: "trash")
+                                .font(.system(size: 12))
+                                .foregroundColor(.red)
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    }
+                }
+                .padding(.horizontal, 4)
+                
                 // Artwork (uses shared MusicArtworkView for consistent loading)
                 ZStack(alignment: .topLeading) {
                     if let song = song {
@@ -35,27 +67,30 @@ struct FeedDiscoveryCard: View {
                     onAlbumArtTapped?()
                 }
 
-                // Username, song title, and artist
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        // Smaller avatar (24x24) for compact header
-                        ProfileAvatar(avatarUrl: avatarUrl, size: 24)
-
-                        Text(username)
-                            .font(.system(size: 14, weight: .semibold))
+                // Album title and artist details
+                VStack(alignment: .leading, spacing: 6) {
+                    // Album title and artist (clearly distinguished from comments)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title)
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(.primary)
                             .lineLimit(1)
+                        
+                        if !artist.isEmpty {
+                            Text(artist)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(.secondary)
+                                .lineLimit(1)
+                        }
                     }
-
-                    Text(title)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(.primary)
-                        .lineLimit(1)
-
-                    if !artist.isEmpty {
-                        Text(artist)
-                            .font(.system(size: 12))
-                            .foregroundColor(.secondary)
-                            .lineLimit(1)
+                    
+                    // User's message/comment (if any)
+                    if let message = discovery.message, !message.isEmpty {
+                        Text(message)
+                            .font(.system(size: 13, weight: .regular))
+                            .foregroundColor(.primary)
+                            .lineLimit(3)
+                            .padding(.top, 2)
                     }
                 }
                 .padding(.horizontal, 4)
@@ -66,7 +101,7 @@ struct FeedDiscoveryCard: View {
                         HStack(spacing: 3) {
                             Image(systemName: isLiked ? "heart.fill" : "heart")
                                 .foregroundColor(isLiked ? .red : .secondary)
-                                .font(.system(size: 14))
+                                .font(.system(size: 16))
                             if likeCount > 0 {
                                 Text("\(likeCount)").font(.system(size: 12))
                             }
@@ -77,7 +112,7 @@ struct FeedDiscoveryCard: View {
                     Button(action: { onCardTapped?() }) {
                         HStack(spacing: 3) {
                             Image(systemName: "message")
-                                .font(.system(size: 14))
+                                .font(.system(size: 16))
                             if commentCount > 0 {
                                 Text("\(commentCount)").font(.system(size: 12))
                             }
@@ -87,7 +122,7 @@ struct FeedDiscoveryCard: View {
 
                     Button(action: { onCardTapped?() }) {
                         Image(systemName: "square.and.arrow.up")
-                            .font(.system(size: 14))
+                            .font(.system(size: 16))
                     }
                     .buttonStyle(PlainButtonStyle())
                 }
@@ -130,6 +165,7 @@ struct FeedDiscoveryCard: View {
 
     @StateObject private var supabaseService = SupabaseService.shared
     @StateObject private var reviewCommentService = ReviewCommentService.shared
+    @StateObject private var discoveryCommentService = DiscoveryCommentService.shared
 
     private func toggleLike() {
         // Simple optimistic toggle – backend integration TBD
@@ -145,8 +181,16 @@ struct FeedDiscoveryCard: View {
     }
 
     private func loadCommentCount() async {
-        // For now, discoveries don't have comments in the backend
-        // This is a placeholder for future implementation
-        await MainActor.run { commentCount = 0 }
+        do {
+            let count = try await discoveryCommentService.getCommentCount(for: discovery.id)
+            await MainActor.run {
+                commentCount = count
+            }
+        } catch {
+            print("Error loading comment count: \(error)")
+            await MainActor.run {
+                commentCount = 0
+            }
+        }
     }
 } 
