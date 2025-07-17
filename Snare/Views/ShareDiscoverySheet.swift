@@ -99,7 +99,7 @@ struct ShareDiscoverySheet: View {
                     HStack(spacing: 12) {
                         Image(systemName: "sparkles")
                             .appTextStyle(.title)
-                            .appForeground(AppColors.accent)
+                            .foregroundColor(.purple)
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Share Discovery")
                                 .appTextStyle(.headline)
@@ -152,7 +152,7 @@ struct ShareDiscoverySheet: View {
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)
-                    .background(Color.blue)
+                    .background(Color.purple)
                     .cornerRadius(14)
                 }
                 .disabled(isSharing)

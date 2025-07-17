@@ -357,6 +357,7 @@ struct UnifiedReviewView: View {
                 Text(ratingDescription)
                     .appTextStyle(.body)
                     .foregroundColor(.secondary)
+                    .padding(.top, 12)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
             

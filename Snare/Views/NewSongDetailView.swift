@@ -3,6 +3,7 @@ import Supabase
 
 struct NewSongDetailView: View {
     let song: Song
+    @Environment(\.dismiss) private var dismiss
     @State private var userRating: Double = 0
     @State private var userReview: String = ""
     @State private var showCreateReviewSheet = false
@@ -31,8 +32,7 @@ struct NewSongDetailView: View {
                 // 4. Ratings Section
                 VStack(alignment: .leading, spacing: 16) {
                     Text("Ratings")
-                        .font(.title2)
-                        .fontWeight(.bold)
+                        .appTextStyle(.sectionTitle)
                     
                     RatingsView(stats: stats)
                     
@@ -50,64 +50,96 @@ struct NewSongDetailView: View {
 
                 }
                 .padding(.horizontal)
-                .padding(.top, 0) // tighter to album art
-                .padding(.bottom, 20) // larger gap before stat boxes
+                .padding(.top, 8)
+                .padding(.bottom, 20)
                 
                 // 5. Stat Boxes (Letterboxd-style)
                 if let stats = stats {
                     HStack(spacing: 12) {
-                        Button(action: { showListenersSheet = true }) {
-                            StatBox(value: formatCount(stats.listenCount), label: "Listens")
+                        StatCard(iconName: "headphones", label: "Listens", value: formatCount(stats.listenCount), color: .blue) {
+                            showListenersSheet = true
                         }
-                        .buttonStyle(PlainButtonStyle())
-
-                        Button(action: { showReviewsSheet = true }) {
-                            StatBox(value: formatCount(stats.reviewCount), label: "Reviews")
+                        StatCard(iconName: "star.fill", label: "Reviews", value: formatCount(stats.reviewCount), color: .green) {
+                            showReviewsSheet = true
                         }
-                        .buttonStyle(PlainButtonStyle())
-
-                        StatBox(value: formatCount(stats.shareCount), label: "Discovers")
+                        StatCard(iconName: "sparkles", label: "Discovers", value: formatCount(stats.shareCount), color: .purple)
                     }
                     .padding(.horizontal)
+                    .padding(.bottom, 20) // larger gap before community reviews
                 }
 
                 // 6. Community Reviews Section
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("Community Reviews")
-                        .font(.title2)
-                        .fontWeight(.bold)
+                    Text("Commentary")
+                        .appTextStyle(.sectionTitle)
                     
-                    if reviews.isEmpty {
-                        Text("No reviews yet. Be the first!")
+                    if reviews.filter { ($0.review ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false }.isEmpty {
+                        Text("No commentary yet. Be the first!")
                             .font(.body)
                             .foregroundColor(.secondary)
                             .padding()
                             .frame(maxWidth: .infinity, alignment: .center)
                     } else {
-                        ForEach(reviews.prefix(3)) { review in
+                        let textReviews = reviews.filter { ($0.review ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false }
+                        let subset = Array(textReviews.prefix(3))
+                        ForEach(subset.indices, id: \.self) { idx in
+                            let review = subset[idx]
                             NavigationLink(destination: ReviewDetailView(favorite: review, profile: review.user)) {
                                 SongReviewRow(review: review)
+                                    .padding(.vertical, 8)
                             }
                             .buttonStyle(PlainButtonStyle())
-                            Divider()
+                            .padding(.vertical, 4)
+
+                            // Add divider except after the last item
+                            if idx < subset.count - 1 {
+                                Divider()
+                            }
                         }
                     }
                 }
                 .padding(.horizontal)
-                .padding(.bottom, 20) // larger gap before community reviews
+                .padding(.top, 24)
+                .padding(.bottom, 20)
             }
         }
-        .navigationTitle(song.title)
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
         .toolbar {
+            ToolbarItem(placement: .navigationBarLeading) {
+                Button(action: { dismiss() }) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 17, weight: .semibold))
+                        .frame(width: 34, height: 34)
+                        .background(
+                            .ultraThinMaterial,
+                            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.15), lineWidth: 0.5)
+                        )
+                }
+            }
+
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button(action: { showShareSheet = true }) {
                     Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.system(size: 17, weight: .semibold))
+                        .frame(width: 34, height: 34)
+                        .background(
+                            .ultraThinMaterial,
+                            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.15), lineWidth: 0.5)
+                        )
                 }
                 .accessibilityLabel("Share Song")
             }
         }
+        .toolbarBackground(.hidden, for: .navigationBar)
         .ignoresSafeArea(edges: .top)
         .onAppear {
             loadStats()
@@ -268,32 +300,45 @@ struct StatsBar: View {
 struct SongReviewRow: View {
     let review: UserFavorite
     @State private var profile: Profile?
+    @State private var commentCount: Int = 0
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                ProfileAvatar(avatarUrl: profile?.avatar_url, size: 40)
-                VStack(alignment: .leading) {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 10) {
+                ProfileAvatar(avatarUrl: profile?.avatar_url, size: 36)
+                VStack(alignment: .leading, spacing: 2) {
                     Text(profile?.displayName ?? "Anonymous")
-                        .font(.headline)
+                        .font(.subheadline.bold())
                     if let rating = review.rating {
                         HStack(spacing: 2) {
                             ForEach(0..<5) { idx in
                                 Image(systemName: Double(idx) < rating ? "star.fill" : "star")
                                     .foregroundColor(.yellow)
-                                    .font(.caption)
+                                    .font(.system(size: 10))
                             }
                         }
                     }
                 }
+                Spacer()
+                // comment badge
+                if commentCount > 0 {
+                    HStack(spacing: 4) {
+                        Image(systemName: "bubble.right")
+                            .font(.system(size: 11))
+                        Text("\(commentCount)")
+                            .appTextStyle(.caption)
+                    }
+                    .foregroundColor(.secondary)
+                }
             }
             if let reviewText = review.review, !reviewText.isEmpty {
                 Text(reviewText)
-                    .font(.body)
+                    .font(.callout)
                     .lineLimit(3)
             }
         }
         .onAppear(perform: loadProfile)
+        .task { await loadCommentCount() }
     }
     
     private func loadProfile() {
@@ -305,6 +350,15 @@ struct SongReviewRow: View {
             } catch {
                 print("Failed to load profile for review: \(error)")
             }
+        }
+    }
+
+    private func loadCommentCount() async {
+        do {
+            let count = try await ReviewCommentService.shared.getCommentCount(for: review.id)
+            await MainActor.run { commentCount = count }
+        } catch {
+            // ignore
         }
     }
 }
@@ -328,37 +382,51 @@ struct RatingsView: View {
     }
     
     var body: some View {
-        HStack(spacing: 20) {
-            VStack(alignment: .leading) {
-                Text(String(format: "%.1f", averageRating))
-                    .font(.system(size: 44, weight: .bold, design: .rounded))
-                Text("out of 5")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
+        let barMaxHeight: CGFloat = 50
+        HStack(alignment: .bottom, spacing: 8) {
+            // 1-star marker
+            Image(systemName: "star.fill")
+                .foregroundColor(.accentColor)
+                .font(.system(size: 12))
             
-            VStack(spacing: 4) {
-                HStack(alignment: .bottom, spacing: 3) {
-                    ForEach(0..<10) { index in
-                        let isFullStar = (index + 1) % 2 == 0
-                        VStack(spacing: 4) {
-                            if isFullStar {
-                                Image(systemName: "\((index + 1) / 2).star.fill")
-                                    .font(.caption2)
-                                    .foregroundColor(.secondary)
-                            }
-                            Rectangle()
-                                .fill(Color.accentColor)
-                                .frame(height: ratingsPercentages[index] * 60)
-                                .cornerRadius(3)
-                        }
+            // Histogram
+            GeometryReader { geo in
+                let totalSpacing: CGFloat = 2 * 9 // 10 bars → 9 gaps
+                let barWidth: CGFloat = max(12, (geo.size.width - totalSpacing) / 10)
+
+                HStack(alignment: .bottom, spacing: 2) {
+                    ForEach(0..<10) { idx in
+                        let height = ratingsPercentages[idx] * barMaxHeight
+                        Rectangle()
+                            .fill(Color.accentColor)
+                            .frame(width: barWidth, height: height)
+                            .cornerRadius(2)
                     }
                 }
-                Rectangle()
-                    .frame(height: 1)
-                    .foregroundColor(Color(.systemGray4))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                .overlay(
+                    Rectangle()
+                        .foregroundColor(Color(.systemGray4))
+                        .frame(height: 1),
+                    alignment: .bottomLeading
+                )
+            }
+            .frame(height: barMaxHeight)
+            
+            // Average rating + 5-star marker
+            VStack(alignment: .center, spacing: 4) {
+                Text(String(format: "%.1f", averageRating))
+                    .font(.title3.bold())
+                HStack(spacing: 2) {
+                    ForEach(0..<5) { _ in
+                        Image(systemName: "star.fill")
+                            .foregroundColor(.accentColor)
+                            .font(.system(size: 9))
+                    }
+                }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -369,18 +437,57 @@ private let itemFormatter: DateFormatter = {
     return formatter
 }()
 
-// MARK: - StatBox (restored for compatibility with other views)
+// MARK: - StatCard (icon + label + value)
+struct StatCard: View {
+    let iconName: String
+    let label: String
+    let value: String
+    let color: Color
+    var action: (() -> Void)? = nil
+
+    var body: some View {
+        Group {
+            if let action = action {
+                Button(action: action) { content }
+                    .buttonStyle(PlainButtonStyle())
+            } else {
+                content
+            }
+        }
+    }
+
+    private var content: some View {
+        VStack(spacing: 6) {
+            Image(systemName: iconName)
+                .font(.system(size: 20, weight: .semibold))
+            Text(label)
+                .appTextStyle(.secondary)
+            Text(value)
+                .appTextStyle(.headline)
+        }
+        .foregroundColor(color)
+        .frame(maxWidth: .infinity)
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(color.opacity(0.12))
+        )
+    }
+}
+
+// Legacy StatBox (value + label) kept for screens that haven’t migrated to StatCard yet.
+// TODO: Replace remaining usages with StatCard and remove this struct.
 struct StatBox: View {
     let value: String
     let label: String
-    
+
     var body: some View {
         VStack {
             Text(value)
-                .font(.title)
+                .appTextStyle(.title)
                 .fontWeight(.bold)
             Text(label)
-                .font(.footnote)
+                .appTextStyle(.secondary)
                 .foregroundColor(.secondary)
         }
         .frame(maxWidth: .infinity)
@@ -455,19 +562,19 @@ struct HeroHeaderView: View {
 private struct InfoRow: View {
     let song: Song
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(song.title)
-                    .font(.title).bold()
+                    .appTextStyle(.title)
                 Text(song.artist)
-                    .font(.title3)
+                    .appTextStyle(.sectionTitle)
                     .foregroundColor(.secondary)
                 Text(song.album)
-                    .font(.headline)
+                    .appTextStyle(.headline)
                     .foregroundColor(.secondary)
                 if let date = song.releaseDate {
                     Text(date, formatter: itemFormatter)
-                        .font(.subheadline)
+                        .appTextStyle(.secondary)
                         .foregroundColor(.secondary)
                 }
             }
