@@ -295,12 +295,18 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
     
     func fetchPlaylists(for userID: UUID) async {
         do {
-            // For now, just set to empty array
-            // TODO: Implement fetching user's selected playlists when the backend supports it
-            self.playlists = []
+            // Fetch user's selected playlists from the database
+            let userPlaylistService = UserPlaylistService.shared
+            let fetchedPlaylists = try await userPlaylistService.fetchUserPlaylists(for: userID.uuidString)
+            
+            await MainActor.run {
+                self.playlists = fetchedPlaylists
+            }
         } catch {
-            // Silently fail or set empty playlists
-            self.playlists = []
+            print("[UserProfileViewModel] Error fetching playlists: \(error.localizedDescription)")
+            await MainActor.run {
+                self.playlists = []
+            }
         }
     }
 

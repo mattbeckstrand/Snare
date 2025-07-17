@@ -286,6 +286,9 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
                 // Load additional data in parallel (in background)
                 await loadAdditionalDataParallel()
                 
+                // Sync existing playlists to database for friends to see
+                await syncPlaylistsToDatabase()
+                
                 let loadTime = Date().timeIntervalSince(startTime)
                 performanceMetrics["profile_load"] = loadTime
                 print("🚀 [ProfileViewModel] Profile data loaded in \(loadTime)s")
@@ -1501,6 +1504,17 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     
     func refreshPlaylists() async {
         await fetchPlaylists()
+    }
+    
+    /// Sync existing UserDefaults playlists to database for friends to see
+    func syncPlaylistsToDatabase() async {
+        guard let session = AuthService.shared.session else { return }
+        
+        do {
+            try await UserPlaylistService.shared.syncUserPlaylistsFromUserDefaults(for: session.user.id.uuidString)
+        } catch {
+            print("Failed to sync playlists to database: \(error)")
+        }
     }
     
     // Public wrapper for fetching favorites
