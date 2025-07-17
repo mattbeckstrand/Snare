@@ -16,7 +16,7 @@ struct NewSongDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 6) {
                 // 1. Hero Header with Artist Background
                 HeroHeaderView(song: song)
                 
@@ -36,37 +36,39 @@ struct NewSongDetailView: View {
                     
                     RatingsView(stats: stats)
                     
-                    Divider()
-                    
-                    VStack(spacing: 12) {
-                        Text("Your Rating")
-                            .font(.headline)
-                        StarRatingSliderView(
-                            rating: $userRating,
-                            size: 32,
-                            onRatingChanged: { newRating in
-                                self.userRating = newRating
-                                saveReview()
-                            }
-                        )
-
-                        // Button to open full review modal
-                        Button(action: { showCreateReviewSheet = true }) {
-                            Text(userReview.isEmpty ? "Leave a Full Review" : "Edit Full Review")
+                    // Button to open the full review sheet (rating slider removed)
+                    Button(action: { showCreateReviewSheet = true }) {
+                        HStack(spacing: 6) {
+                            Image(systemName: userReview.isEmpty ? "plus.circle" : "pencil.circle")
+                            Text(userReview.isEmpty ? "Review this Song" : "Edit Your Review")
                                 .font(.subheadline)
                                 .fontWeight(.semibold)
                         }
+                        .frame(maxWidth: .infinity)
                     }
-                    .frame(maxWidth: .infinity)
+                    .buttonStyle(PlainButtonStyle())
 
                 }
                 .padding(.horizontal)
-                .padding(.top, 5)
+                .padding(.top, 0) // tighter to album art
+                .padding(.bottom, 20) // larger gap before stat boxes
                 
-                // 5. Stats Bar
+                // 5. Stat Boxes (Letterboxd-style)
                 if let stats = stats {
-                    StatsBar(stats: stats, onListenersTapped: { showListenersSheet = true }, onReviewsTapped: { showReviewsSheet = true })
-                        .padding(.horizontal)
+                    HStack(spacing: 12) {
+                        Button(action: { showListenersSheet = true }) {
+                            StatBox(value: formatCount(stats.listenCount), label: "Listens")
+                        }
+                        .buttonStyle(PlainButtonStyle())
+
+                        Button(action: { showReviewsSheet = true }) {
+                            StatBox(value: formatCount(stats.reviewCount), label: "Reviews")
+                        }
+                        .buttonStyle(PlainButtonStyle())
+
+                        StatBox(value: formatCount(stats.shareCount), label: "Discovers")
+                    }
+                    .padding(.horizontal)
                 }
 
                 // 6. Community Reviews Section
@@ -83,13 +85,16 @@ struct NewSongDetailView: View {
                             .frame(maxWidth: .infinity, alignment: .center)
                     } else {
                         ForEach(reviews.prefix(3)) { review in
-                            SongReviewRow(review: review)
+                            NavigationLink(destination: ReviewDetailView(favorite: review, profile: review.user)) {
+                                SongReviewRow(review: review)
+                            }
+                            .buttonStyle(PlainButtonStyle())
                             Divider()
                         }
                     }
                 }
                 .padding(.horizontal)
-                .padding(.bottom, 20)
+                .padding(.bottom, 20) // larger gap before community reviews
             }
         }
         .navigationTitle(song.title)
@@ -332,24 +337,23 @@ struct RatingsView: View {
                     .foregroundColor(.secondary)
             }
             
-            VStack(spacing: 0) {
+            VStack(spacing: 4) {
                 HStack(alignment: .bottom, spacing: 3) {
                     ForEach(0..<10) { index in
                         let isFullStar = (index + 1) % 2 == 0
                         VStack(spacing: 4) {
-                            Rectangle()
-                                .fill(Color.accentColor.opacity(isFullStar ? 0.6 : 0.3))
-                                .frame(height: ratingsPercentages[index] * 60)
-                                .cornerRadius(3)
                             if isFullStar {
                                 Image(systemName: "\((index + 1) / 2).star.fill")
                                     .font(.caption2)
                                     .foregroundColor(.secondary)
                             }
+                            Rectangle()
+                                .fill(Color.accentColor)
+                                .frame(height: ratingsPercentages[index] * 60)
+                                .cornerRadius(3)
                         }
                     }
                 }
-                
                 Rectangle()
                     .frame(height: 1)
                     .foregroundColor(Color(.systemGray4))

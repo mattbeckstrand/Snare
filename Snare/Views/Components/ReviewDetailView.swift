@@ -416,11 +416,14 @@ struct ReviewDetailView: View {
     @ViewBuilder
     private var artworkView: some View {
         if favorite.itemType == "song", let song = favorite.toSong() {
-            MusicArtworkView(song: song)
-                .frame(maxWidth: .infinity)
-                .aspectRatio(1, contentMode: .fit)
-                .clipped()
-                .cornerRadius(8)
+            NavigationLink(destination: NewSongDetailView(song: song)) {
+                MusicArtworkView(song: song)
+                    .frame(maxWidth: .infinity)
+                    .aspectRatio(1, contentMode: .fit)
+                    .clipped()
+                    .cornerRadius(8)
+            }
+            .buttonStyle(PlainButtonStyle())
         } else if favorite.itemType == "album", let album = favorite.toAlbum() {
             CachedAsyncImage(urlString: album.artworkUrl) { img in
                 img.resizable().aspectRatio(contentMode: .fill)

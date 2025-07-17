@@ -113,13 +113,19 @@ class DiscoverViewModel: ObservableObject {
     }
     
     /// Optimized parallel content loading
-    func refreshContent() async {
-        await refreshContentParallel()
+    /// - Parameter force: When `true`, bypasses local cache and forces fresh data fetch.
+    func refreshContent(force: Bool = false) async {
+        await refreshContentParallel(force: force)
     }
     
-    private func refreshContentParallel() async {
+    private func refreshContentParallel(force: Bool = false) async {
         // Prevent multiple simultaneous refreshes
         guard !isLoading else { return }
+
+        // If a forced refresh is requested, clear cache timestamps so all data will be refetched
+        if force {
+            lastDataFetch.removeAll()
+        }
         
         isLoading = true
         error = nil
