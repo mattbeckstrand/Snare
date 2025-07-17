@@ -355,7 +355,7 @@ struct SongReviewRow: View {
 
     private func loadCommentCount() async {
         do {
-            let count = try await ReviewCommentService.shared.getCommentCount(for: review.id)
+            let count = try await ReviewCommentService.shared.getCommentCount(for: String(describing: review.id))
             await MainActor.run { commentCount = count }
         } catch {
             // ignore
