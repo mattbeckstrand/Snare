@@ -78,7 +78,7 @@ struct ReviewCommentsSheet: View {
                                     Spacer()
                                     ProgressView()
                                     Text("Loading comments...")
-                                        .font(.system(size: 14))
+                                        .appTextStyle(.secondary)
                                         .foregroundColor(.secondary)
                                         .padding(.top, 8)
                                     Spacer()
@@ -87,14 +87,14 @@ struct ReviewCommentsSheet: View {
                                 VStack {
                                     Spacer()
                                     Image(systemName: "message")
-                                        .font(.system(size: 48))
+                                        .appTextStyle(.display)
                                         .foregroundColor(.gray.opacity(0.5))
                                     Text("No comments yet")
-                                        .font(.system(size: 16, weight: .medium))
+                                        .appTextStyle(.body)
                                         .foregroundColor(.secondary)
                                         .padding(.top, 12)
                                     Text("Be the first to comment!")
-                                        .font(.system(size: 14))
+                                        .appTextStyle(.secondary)
                                         .foregroundColor(.secondary)
                                     Spacer()
                                 }
@@ -169,7 +169,7 @@ struct ReviewCommentsSheet: View {
                                                     repliesShown[comment.id] = min(3, totalReplies)
                                                 }) {
                                                     Text("View \(totalReplies) more repl\(totalReplies == 1 ? "y" : "ies")")
-                                                        .font(.system(size: 14, weight: .medium))
+                                                        .appTextStyle(.secondary)
                                                         .foregroundColor(.blue)
                                                         .padding(.leading, 44)
                                                         .padding(.top, 8)
@@ -179,7 +179,7 @@ struct ReviewCommentsSheet: View {
                                                     repliesShown[comment.id] = min(toShow + 3, totalReplies)
                                                 }) {
                                                     Text("Show more replies")
-                                                        .font(.system(size: 14, weight: .medium))
+                                                        .appTextStyle(.secondary)
                                                         .foregroundColor(.blue)
                                                         .padding(.leading, 44)
                                                         .padding(.top, 8)
@@ -216,7 +216,7 @@ struct ReviewCommentsSheet: View {
             if let replyingTo = replyingTo {
                 HStack(spacing: 8) {
                     Text("Replying to \(replyingTo.author?.username ?? replyingTo.author?.display_name ?? "user")")
-                        .font(.system(size: 14, weight: .semibold))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.secondary)
                     Spacer()
                     Button(action: {
@@ -226,7 +226,7 @@ struct ReviewCommentsSheet: View {
                         self.newComment = ""
                     }) {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 16, weight: .medium))
+                            .appTextStyle(.body)
                             .foregroundColor(.secondary)
                     }
                 }
@@ -250,12 +250,12 @@ struct ReviewCommentsSheet: View {
                         Text(replyingTo == nil ? "Add a comment for \(review.title ?? "...")" : replyPrefix)
                             .foregroundColor(.secondary)
                             .opacity(0.5)
-                            .font(.system(size: 16))
+                            .appTextStyle(.body)
                             .frame(height: 40, alignment: .center)
                             .padding(.horizontal, 14)
                     }
                     TextField("", text: $newComment, axis: .vertical)
-                        .font(.system(size: 16))
+                        .appTextStyle(.body)
                         .multilineTextAlignment(.leading)
                         .frame(height: 40, alignment: .center)
                         .padding(.horizontal, 14)
@@ -265,7 +265,7 @@ struct ReviewCommentsSheet: View {
                 .frame(maxWidth: .infinity)
                 Button(action: postComment) {
                     Image(systemName: "paperplane.fill")
-                        .font(.system(size: 20, weight: .semibold))
+                        .appTextStyle(.headline)
                         .foregroundColor(newComment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isPostingComment ? .gray : .blue)
                 }
                 .disabled(newComment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isPostingComment)

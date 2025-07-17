@@ -425,12 +425,28 @@ class MusicService {
         return albums
     }
     
-    func getFavoriteArtists(for userId: UUID) async throws -> [String] {
+    func getFavoriteArtists(for userId: UUID) async throws -> [Artist] {
         guard let client = client else {
             throw NSError(domain: "MusicService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
         }
         let favorites: [UserFavorite] = try await fetchFavorites(userId: userId, itemType: "artist")
-        return favorites.map { $0.itemId }
+        
+        // Map UserFavorite to your Artist model
+        return favorites.compactMap { favorite in
+            // Assuming 'item_id' is the artist name and you might have artwork in metadata
+            let artistName = favorite.itemId
+            var artworkUrl: String? = nil
+            if let metadata = favorite.itemMetadata,
+               let data = metadata.data(using: .utf8),
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let url = json["artistArtUrl"] as? String {
+                artworkUrl = url
+            }
+            
+            // Note: The 'id' for the Artist model should be stable. Using the name is okay
+            // if names are unique, but a dedicated artist ID from your backend is better.
+            return Artist(id: artistName, name: artistName, artworkURL: artworkUrl, genres: nil)
+        }
     }
 
     func addFavoriteSong(_ song: Song) async throws {
@@ -516,32 +532,35 @@ class MusicService {
             .execute()
     }
 
-    func addFavoriteArtist(_ artist: String, artistArtUrl: String? = nil) async throws {
+    func addFavoriteArtist(_ artistName: String) async throws {
         guard let client = client else {
             throw NSError(domain: "MusicService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
         }
         let userId = try await client.auth.session.user.id
+        
+        // Fetch artist image URL from Spotify
+        let imageUrl = await SpotifyService.shared.fetchArtistImageUrl(artistName: artistName)
+
         // Prepare metadata if image is available
         var metadataJson: String? = nil
-        if let url = artistArtUrl, !url.isEmpty {
-            let metadata: [String: Any] = [
-                "artistArtUrl": url
-            ]
+        if let url = imageUrl, !url.isEmpty {
+            let metadata: [String: Any] = ["artistArtUrl": url]
             let metadataData = try JSONSerialization.data(withJSONObject: metadata)
             metadataJson = String(data: metadataData, encoding: .utf8)
         }
+        
         let favorite = UserFavoriteInsert(
-            id: UUID().uuidString, 
-            user_id: userId.uuidString, 
-            item_type: "artist", 
-            item_id: artist, 
-            display_order: 0, 
-            created_at: Date().iso8601String, 
-            item_metadata: metadataJson, 
-            title: artist,
-            artist: artist,
+            id: UUID().uuidString,
+            user_id: userId.uuidString,
+            item_type: "artist",
+            item_id: artistName,
+            display_order: 0,
+            created_at: Date().iso8601String,
+            item_metadata: metadataJson,
+            title: artistName,
+            artist: artistName,
             album: nil,
-            review: nil as String?, 
+            review: nil as String?,
             rating: nil
         )
         try await client.database
@@ -573,12 +592,12 @@ class MusicService {
             .execute()
     }
     
-    func removeFavoriteArtist(_ artist: String) async throws {
+    func removeFavoriteArtist(_ artistName: String) async throws {
         guard let client = client else {
             throw NSError(domain: "MusicService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
         }
         let userId = try await client.auth.session.user.id
-        try await client.database.from("reviews").delete().eq("user_id", value: userId.uuidString).eq("item_type", value: "artist").eq("item_id", value: artist).execute()
+        try await client.database.from("reviews").delete().eq("user_id", value: userId.uuidString).eq("item_type", value: "artist").eq("item_id", value: artistName).execute()
     }
     
     func addFavorite(userId: UUID, itemType: String, itemId: UUID) async throws {

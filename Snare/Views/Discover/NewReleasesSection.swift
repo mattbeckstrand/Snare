@@ -18,7 +18,7 @@ struct AlbumCoverCard: View {
                 .foregroundColor(.primary)
 
             Text(album.artist)
-                .font(.system(size: 11, design: .rounded))
+                .appTextStyle(.footnote)
                 .foregroundColor(.secondary)
                 .lineLimit(1)
         }

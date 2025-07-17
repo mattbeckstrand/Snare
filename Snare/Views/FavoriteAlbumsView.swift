@@ -36,13 +36,13 @@ struct FavoriteAlbumsView: View {
                             
                             VStack(spacing: 4) {
                                 Text(album.title)
-                                    .font(.system(size: 14, weight: .semibold))
+                                    .appTextStyle(.secondary)
                                     .foregroundColor(.black)
                                     .lineLimit(2)
                                     .multilineTextAlignment(.center)
                                 
                                 Text(album.artist)
-                                    .font(.system(size: 12))
+                                    .appTextStyle(.caption)
                                     .foregroundColor(.gray)
                                     .lineLimit(1)
                                 
@@ -62,7 +62,7 @@ struct FavoriteAlbumsView: View {
                                                 }
                                             }()
                                             Image(systemName: symbol)
-                                                .font(.system(size: 12))
+                                                .appTextStyle(.caption)
                                                 .foregroundColor(symbol == "star" ? .gray.opacity(0.3) : .yellow)
                                         }
                                     }

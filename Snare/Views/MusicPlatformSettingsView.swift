@@ -17,7 +17,7 @@ struct MusicPlatformSettingsView: View {
                         Text("No music platforms connected")
                             .foregroundColor(.secondary)
                         Text("Connect your Spotify or Apple Music account to sync your listening history and get personalized recommendations.")
-                            .font(.caption)
+                            .appTextStyle(.caption)
                             .foregroundColor(.secondary)
                     }
                     .padding(.vertical, 4)
@@ -82,20 +82,20 @@ struct MusicPlatformSettingsView: View {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Spotify Permissions")
-                        .font(.subheadline)
+                        .appTextStyle(.headline)
                         .fontWeight(.medium)
                     Text("• Read your recently played tracks\n• Read your top artists and tracks\n• Read your saved tracks and albums")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                        .appTextStyle(.caption)
+                        .appForeground(AppColors.secondary)
                 }
                 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Apple Music Permissions")
-                        .font(.subheadline)
+                        .appTextStyle(.headline)
                         .fontWeight(.medium)
                     Text("• Access your music library\n• Read your listening history\n• View your playlists")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                        .appTextStyle(.caption)
+                        .appForeground(AppColors.secondary)
                 }
             } header: {
                 Text("Platform Permissions")
@@ -145,17 +145,17 @@ struct PlatformConnectionRow: View {
         HStack(spacing: 12) {
             // Platform icon
             Image(systemName: platformIcon)
-                .font(.system(size: 24))
-                .foregroundColor(platformColor)
+                .appTextStyle(.title)
+                .appForeground(platformColor)
                 .frame(width: 32, height: 32)
             
             VStack(alignment: .leading, spacing: 2) {
                 Text(platformName)
-                    .font(.system(size: 16, weight: .medium))
+                    .appTextStyle(.body)
                 
                 Text(connection.isActive ? "Connected" : "Disconnected")
-                    .font(.system(size: 14))
-                    .foregroundColor(connection.isActive ? .green : .red)
+                    .appTextStyle(.secondary)
+                    .appForeground(connection.isActive ? .green : .red)
             }
             
             Spacer()
@@ -163,8 +163,8 @@ struct PlatformConnectionRow: View {
             Button("Disconnect") {
                 showingDisconnectAlert = true
             }
-            .font(.system(size: 14))
-            .foregroundColor(.red)
+            .appTextStyle(.secondary)
+            .appForeground(.red)
         }
         .padding(.vertical, 4)
         .alert("Disconnect \(platformName)?", isPresented: $showingDisconnectAlert) {

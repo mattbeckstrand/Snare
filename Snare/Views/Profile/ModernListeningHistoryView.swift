@@ -114,7 +114,7 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
                             .foregroundColor(.primary)
                         
                         Text(getEnhancedStatsText())
-                            .font(.system(size: 16, weight: .medium))
+                            .appTextStyle(.body)
                             .foregroundColor(.secondary)
                     }
                     Spacer()
@@ -123,9 +123,9 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
                     Button(action: { showFilterSheet = true }) {
                         HStack(spacing: 6) {
                             Image(systemName: "slider.horizontal.3")
-                                .font(.system(size: 14, weight: .medium))
+                                .appTextStyle(.secondary)
                             Text("Filter")
-                                .font(.system(size: 14, weight: .medium))
+                                .appTextStyle(.secondary)
                         }
                         .foregroundColor(.primary)
                         .padding(.horizontal, 16)
@@ -144,7 +144,7 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
                                 .frame(width: 36, height: 36)
                             
                             Image(systemName: "xmark")
-                                .font(.system(size: 14, weight: .semibold))
+                                .appTextStyle(.secondary)
                                 .foregroundColor(.primary)
                         }
                     }
@@ -179,9 +179,9 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
             // Time Period Badge
             HStack(spacing: 4) {
                 Image(systemName: "clock")
-                    .font(.system(size: 12, weight: .medium))
+                    .appTextStyle(.caption)
                 Text(viewModel.selectedTimePeriod.rawValue)
-                    .font(.system(size: 12, weight: .medium))
+                    .appTextStyle(.caption)
             }
             .foregroundColor(.white)
             .padding(.horizontal, 12)
@@ -200,9 +200,9 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
             // Content Type Badge
             HStack(spacing: 4) {
                 Image(systemName: getContentTypeIcon(viewModel.selectedContentType))
-                    .font(.system(size: 12, weight: .medium))
+                    .appTextStyle(.caption)
                 Text(viewModel.selectedContentType.rawValue)
-                    .font(.system(size: 12, weight: .medium))
+                    .appTextStyle(.caption)
             }
             .foregroundColor(.white)
             .padding(.horizontal, 12)
@@ -231,7 +231,7 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
                     .font(.system(size: 24, weight: .bold, design: .rounded))
                     .foregroundColor(.primary)
                 Text(getCurrentItemLabel())
-                    .font(.system(size: 12, weight: .medium))
+                    .appTextStyle(.caption)
                     .foregroundColor(.secondary)
             }
             .frame(maxWidth: .infinity)
@@ -248,7 +248,7 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
                     .font(.system(size: 24, weight: .bold, design: .rounded))
                     .foregroundColor(.primary)
                 Text("Plays")
-                    .font(.system(size: 12, weight: .medium))
+                    .appTextStyle(.caption)
                     .foregroundColor(.secondary)
             }
             .frame(maxWidth: .infinity)
@@ -296,12 +296,12 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
             
             VStack(spacing: 12) {
                 Text(loadingStateManager.loadingMessage.isEmpty ? "Analyzing Your Music" : loadingStateManager.loadingMessage)
-                    .font(.system(size: 20, weight: .semibold))
+                    .appTextStyle(.headline)
                     .foregroundColor(.primary)
                 
                 if loadingStateManager.loadingMessage.isEmpty {
                     Text("Discovering your listening patterns and favorite tracks...")
-                        .font(.system(size: 16, weight: .medium))
+                        .appTextStyle(.body)
                         .foregroundColor(.secondary)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 40)
@@ -331,7 +331,7 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
                     .foregroundColor(.primary)
                 
                 Text(errorMessage)
-                    .font(.system(size: 16, weight: .medium))
+                    .appTextStyle(.body)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 40)
@@ -344,9 +344,9 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
             }) {
                 HStack(spacing: 8) {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 16, weight: .medium))
+                        .appTextStyle(.body)
                     Text("Try Again")
-                        .font(.system(size: 16, weight: .semibold))
+                        .appTextStyle(.body)
                 }
                 .foregroundColor(.white)
                 .padding(.horizontal, 32)
@@ -387,7 +387,7 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
                     .foregroundColor(.primary)
                 
                 Text("Connect your music platforms and start listening to see your personalized music statistics here.")
-                    .font(.system(size: 16, weight: .medium))
+                    .appTextStyle(.body)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 40)
@@ -399,9 +399,9 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
             }) {
                 HStack(spacing: 8) {
                     Image(systemName: "music.note.list")
-                        .font(.system(size: 16, weight: .medium))
+                        .appTextStyle(.body)
                     Text("Connect Music Platforms")
-                        .font(.system(size: 16, weight: .semibold))
+                        .appTextStyle(.body)
                 }
                 .foregroundColor(.white)
                 .padding(.horizontal, 32)
@@ -470,7 +470,7 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
                     .frame(width: 40, height: 40)
                 
                 Text("\(rank)")
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .appTextStyle(.secondary)
                     .foregroundColor(rankColor(for: rank))
             }
             MusicArtworkView(song: item.song)
@@ -484,26 +484,26 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
             // Content
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.song.title)
-                    .font(.system(size: 16, weight: .semibold))
+                    .appTextStyle(.body)
                     .foregroundColor(.primary)
                     .lineLimit(1)
                 
                 Text(item.song.artist)
-                    .font(.system(size: 14, weight: .medium))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
                     .lineLimit(1)
                 
                 HStack(spacing: 8) {
                     Text("\(item.playCount) plays")
-                        .font(.system(size: 12, weight: .medium))
+                        .appTextStyle(.caption)
                         .foregroundColor(.secondary)
                     
                     Text("•")
-                        .font(.system(size: 12, weight: .medium))
+                        .appTextStyle(.caption)
                         .foregroundColor(.secondary)
                     
                     Text(formatDate(item.lastPlayed))
-                        .font(.system(size: 12, weight: .medium))
+                        .appTextStyle(.caption)
                         .foregroundColor(.secondary)
                     
                     Spacer()
@@ -518,7 +518,7 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
                 showShareSheet = true
             }) {
                 Image(systemName: "square.and.arrow.up")
-                    .font(.system(size: 16, weight: .medium))
+                    .appTextStyle(.body)
                     .foregroundColor(.secondary)
                     .padding(8)
                     .background(
@@ -545,7 +545,7 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
                     .frame(width: 40, height: 40)
                 
                 Text("\(rank)")
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .appTextStyle(.secondary)
                     .foregroundColor(rankColor(for: rank))
             }
             
@@ -596,26 +596,26 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
             // Content
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.albumName)
-                    .font(.system(size: 16, weight: .semibold))
+                    .appTextStyle(.body)
                     .foregroundColor(.primary)
                     .lineLimit(1)
                 
                 Text(item.artistName)
-                    .font(.system(size: 14, weight: .medium))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
                     .lineLimit(1)
                 
                 HStack(spacing: 8) {
                     Text("\(item.playCount) plays")
-                        .font(.system(size: 12, weight: .medium))
+                        .appTextStyle(.caption)
                         .foregroundColor(.secondary)
                     
                     Text("•")
-                        .font(.system(size: 12, weight: .medium))
+                        .appTextStyle(.caption)
                         .foregroundColor(.secondary)
                     
                     Text(formatDate(item.lastPlayed))
-                        .font(.system(size: 12, weight: .medium))
+                        .appTextStyle(.caption)
                         .foregroundColor(.secondary)
                     
                     Spacer()
@@ -644,7 +644,7 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
                 showShareSheet = true
             }) {
                 Image(systemName: "square.and.arrow.up")
-                    .font(.system(size: 16, weight: .medium))
+                    .appTextStyle(.body)
                     .foregroundColor(.secondary)
                     .padding(8)
                     .background(
@@ -671,7 +671,7 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
                     .frame(width: 40, height: 40)
                 
                 Text("\(rank)")
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .appTextStyle(.secondary)
                     .foregroundColor(rankColor(for: rank))
             }
             
@@ -705,26 +705,26 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
             // Content
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.artistName)
-                    .font(.system(size: 16, weight: .semibold))
+                    .appTextStyle(.body)
                     .foregroundColor(.primary)
                     .lineLimit(1)
                 
                 Text("Top song: \(item.topSong)")
-                    .font(.system(size: 14, weight: .medium))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
                     .lineLimit(1)
                 
                 HStack(spacing: 8) {
                     Text("\(item.playCount) plays")
-                        .font(.system(size: 12, weight: .medium))
+                        .appTextStyle(.caption)
                         .foregroundColor(.secondary)
                     
                     Text("•")
-                        .font(.system(size: 12, weight: .medium))
+                        .appTextStyle(.caption)
                         .foregroundColor(.secondary)
                     
                     Text(formatDate(item.lastPlayed))
-                        .font(.system(size: 12, weight: .medium))
+                        .appTextStyle(.caption)
                         .foregroundColor(.secondary)
                     
                     Spacer()
@@ -739,7 +739,7 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
                 showShareSheet = true
             }) {
                 Image(systemName: "square.and.arrow.up")
-                    .font(.system(size: 16, weight: .medium))
+                    .appTextStyle(.body)
                     .foregroundColor(.secondary)
                     .padding(8)
                     .background(
@@ -920,7 +920,7 @@ struct FilterSheetView: View {
                     Button("Done") {
                         dismiss()
                     }
-                    .font(.system(size: 16, weight: .semibold))
+                    .appTextStyle(.body)
                     .foregroundColor(.black)
                 }
             }
@@ -951,12 +951,12 @@ private struct TimePeriodButton: View {
         Button(action: { selectedTimePeriod = period }) {
             HStack {
                 Text(period.rawValue)
-                    .font(.system(size: 16, weight: .medium))
+                    .appTextStyle(.body)
                     .foregroundColor(selectedTimePeriod == period ? .white : .primary)
                 Spacer()
                 if selectedTimePeriod == period {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 14, weight: .medium))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.white)
                 }
             }
@@ -1002,15 +1002,15 @@ private struct ContentTypeButton: View {
         Button(action: { selectedContentType = type }) {
             HStack {
                 Image(systemName: getContentTypeIcon(type))
-                    .font(.system(size: 16, weight: .medium))
+                    .appTextStyle(.body)
                     .foregroundColor(selectedContentType == type ? .white : .primary)
                 Text(type.rawValue)
-                    .font(.system(size: 16, weight: .medium))
+                    .appTextStyle(.body)
                     .foregroundColor(selectedContentType == type ? .white : .primary)
                 Spacer()
                 if selectedContentType == type {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 14, weight: .medium))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.white)
                 }
             }

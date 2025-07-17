@@ -74,16 +74,16 @@ struct ShareDiscoverySheet: View {
                     
                     VStack(alignment: .leading, spacing: 4) {
                         Text(mediaType.title)
-                            .font(.system(size: 18, weight: .semibold, design: .rounded))
+                            .appTextStyle(.headline)
                             .lineLimit(2)
                         Text(mediaType.artist)
-                            .font(.system(size: 15, weight: .medium, design: .rounded))
+                            .appTextStyle(.secondary)
                             .foregroundColor(.secondary)
                             .lineLimit(1)
                         if let subtitle = mediaType.subtitle {
                             Text(subtitle)
-                                .font(.system(size: 13, weight: .regular, design: .rounded))
-                                .foregroundColor(.secondary)
+                                .appTextStyle(.secondary)
+                                .appForeground(AppColors.secondary)
                                 .lineLimit(1)
                         }
                     }
@@ -98,13 +98,13 @@ struct ShareDiscoverySheet: View {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack(spacing: 12) {
                         Image(systemName: "sparkles")
-                            .font(.system(size: 24, weight: .medium))
-                            .foregroundColor(.blue)
+                            .appTextStyle(.title)
+                            .appForeground(AppColors.accent)
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Share Discovery")
-                                .font(.headline)
+                                .appTextStyle(.headline)
                             Text("Share this gem with your friends!")
-                                .font(.system(size: 14, weight: .regular))
+                                .appTextStyle(.secondary)
                                 .foregroundColor(.secondary)
                         }
                         Spacer()
@@ -115,7 +115,7 @@ struct ShareDiscoverySheet: View {
                 // Optional message
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Add a message (optional)")
-                        .font(.headline)
+                        .appTextStyle(.headline)
                         .padding(.horizontal)
                     
                     ZStack(alignment: .topLeading) {
@@ -144,10 +144,10 @@ struct ShareDiscoverySheet: View {
                                 .scaleEffect(0.8)
                         } else {
                             Image(systemName: "paperplane.fill")
-                                .font(.system(size: 16))
+                                .appTextStyle(.body)
                         }
                         Text(isSharing ? "Sharing…" : "Share Discovery")
-                            .font(.system(size: 16, weight: .semibold, design: .rounded))
+                            .appTextStyle(.body)
                     }
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
@@ -165,7 +165,7 @@ struct ShareDiscoverySheet: View {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button(action: { dismiss() }) {
                         Text("Cancel")
-                            .font(.system(size: 16, weight: .semibold, design: .rounded))
+                            .appTextStyle(.body)
                             .foregroundColor(.black)
                     }
                 }

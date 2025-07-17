@@ -2,6 +2,27 @@ import Foundation
 import SwiftUI
 import Combine
 
+// MARK: - Helper extension for splitting using NSRegularExpression
+private extension NSRegularExpression {
+    func split(_ string: String) -> [String] {
+        let ns = string as NSString
+        let fullRange = NSRange(location: 0, length: ns.length)
+        var lastIndex = 0
+        var parts: [String] = []
+        for match in matches(in: string, options: [], range: fullRange) {
+            let range = NSRange(location: lastIndex, length: match.range.location - lastIndex)
+            if range.length > 0 {
+                parts.append(ns.substring(with: range))
+            }
+            lastIndex = match.range.location + match.range.length
+        }
+        if lastIndex < ns.length {
+            parts.append(ns.substring(from: lastIndex))
+        }
+        return parts
+    }
+}
+
 @MainActor
 class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     static let shared = ProfileViewModel()
@@ -59,6 +80,8 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     @Published var isLoadingPlaylists = false
     @Published var playlistError: String?
     
+    @Published var isLoadingTopArtists: Bool = true
+    
     @AppStorage("colorSchemePreference") var colorSchemePreference: String = "system" // "light", "dark", or "system"
     
     private let supabaseService: SupabaseService
@@ -79,6 +102,10 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     private let favoritesCacheKey = "favorites_cache"
     private let followerInfoCacheKey = "follower_info_cache"
     private let replyCountCacheKey = "reply_count_cache"
+    private let topArtistsCacheKey = "top_artists_cache"
+    // Freshness tracking for top artists
+    private var lastTopArtistsFetch: Date? = nil
+    private let topArtistsTTL: TimeInterval = 300 // 5 minutes
     
     private init() {
         self.supabaseService = SupabaseService.shared
@@ -285,7 +312,7 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
                 }
 
                 self.favoriteAlbums = albums
-                self.favoriteArtists = artists
+                self.favoriteArtists = artists.map { $0.name }
                 self.hasLoadedFavorites = true
             }
         } catch {
@@ -328,7 +355,14 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             totalListeningHistoryCount = 0
             return
         }
-        
+        // Begin loading state for top artists
+        // Decide if the top-artists list actually needs a refresh
+        let needsTopArtistRefresh = (lastTopArtistsFetch == nil) ||
+            (Date().timeIntervalSince(lastTopArtistsFetch!) >= topArtistsTTL) ||
+            artistDisplayItems.isEmpty
+        if needsTopArtistRefresh {
+            isLoadingTopArtists = true
+        }
         do {
             // Fetch total count first
             totalListeningHistoryCount = try await supabaseService.getListeningHistoryCount(userId: Foundation.UUID(uuidString: userId) ?? Foundation.UUID())
@@ -336,14 +370,72 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             // Use much higher limit and proper service
             listeningHistory = try await supabaseService.fetchListeningHistory(userId: Foundation.UUID(uuidString: userId) ?? Foundation.UUID(), limit: 500)
             
-            // Create display items with play counts
+            // Create display items with play counts for songs/albums only
             listeningHistoryDisplay = createDisplayItemsWithPlayCounts(listeningHistory)
-            
-            // Create enhanced display items
             updateDisplayItems()
+            
+            // Refresh top artists only when needed
+            if needsTopArtistRefresh {
+                await loadTopArtistsFromDB()
+            }
         } catch {
             self._error = error
+            isLoadingTopArtists = false // Stop loading on error
             // Don't clear the array on error - keep showing existing data if any
+        }
+    }
+
+    // MARK: - Load Top Artists Using Database RPC
+    private func loadTopArtistsFromDB() async {
+        guard let userId = user?.id else { return }
+
+        // Check cache freshness
+        if let lastFetch = lastTopArtistsFetch, Date().timeIntervalSince(lastFetch) < topArtistsTTL {
+            await MainActor.run {
+                self.artistDisplayItems = cacheService.load(type: [ArtistDisplayItem].self, for: topArtistsCacheKey) ?? []
+                self.isLoadingTopArtists = false
+            }
+            return
+        }
+
+        // Load from cache first
+        if let cachedArtists: [ArtistDisplayItem] = cacheService.load(type: [ArtistDisplayItem].self, for: topArtistsCacheKey) {
+            await MainActor.run {
+                self.artistDisplayItems = cachedArtists
+                self.isLoadingTopArtists = false
+            }
+        }
+
+        do {
+            let rows = try await ListeningStatsService.shared.getTopArtists(userId: userId, limit: 50)
+
+            let items: [ArtistDisplayItem] = rows.map { row in
+                ArtistDisplayItem(
+                    id: UUID(),
+                    artistName: row.artist ?? "Unknown",
+                    playCount: row.playCount,
+                    lastPlayed: Date(),
+                    topSong: "",
+                    sources: []
+                )
+            }
+
+            // Compare with existing data to avoid unnecessary UI updates
+            if self.artistDisplayItems != items {
+                await MainActor.run {
+                    self.artistDisplayItems = items
+                    self.isLoadingTopArtists = false
+                    // Save to cache
+                    self.cacheService.save(object: items, for: self.topArtistsCacheKey)
+                }
+            }
+            // Update fetch timestamp regardless
+            self.lastTopArtistsFetch = Date()
+        } catch {
+            await MainActor.run {
+                self._error = error
+                self.isLoadingTopArtists = false
+            }
         }
     }
     
@@ -392,7 +484,6 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         
         songDisplayItems = createSongDisplayItems(from: filteredHistory)
         albumDisplayItems = createAlbumDisplayItems(from: filteredHistory)
-        artistDisplayItems = createArtistDisplayItems(from: filteredHistory)
     }
 
     func updateSelectedFilters(timePeriod: ListeningHistoryTimePeriod?, contentType: ListeningHistoryContentType?) {
@@ -511,38 +602,40 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     }
     
     private func createArtistDisplayItems(from history: [ListeningHistory]) -> [ArtistDisplayItem] {
+        // Group plays by the full artist string (no splitting on features/collaborations)
         var artistData: [String: (artistName: String, playCount: Int, lastPlayed: Date, songCounts: [String: Int], sources: Set<String>)] = [:]
-        
-        // Process each listening history entry
+
         for entry in history {
             guard let song = entry.song else { continue }
             let artistKey = song.artist.lowercased()
-            
+            let artistName = song.artist
+
             if let existing = artistData[artistKey] {
-                // Update play count, last played date if more recent, song counts, and add source
                 let newPlayCount = existing.playCount + 1
                 let newLastPlayed = entry.timestamp > existing.lastPlayed ? entry.timestamp : existing.lastPlayed
                 var songCounts = existing.songCounts
                 songCounts[song.title] = (songCounts[song.title] ?? 0) + 1
                 var sources = existing.sources
                 sources.insert(entry.source)
-                artistData[artistKey] = (artistName: existing.artistName, playCount: newPlayCount, lastPlayed: newLastPlayed, songCounts: songCounts, sources: sources)
+                artistData[artistKey] = (artistName: artistName, playCount: newPlayCount, lastPlayed: newLastPlayed, songCounts: songCounts, sources: sources)
             } else {
-                // First time seeing this artist
-                var songCounts: [String: Int] = [:]
-                songCounts[song.title] = 1
-                artistData[artistKey] = (artistName: song.artist, playCount: 1, lastPlayed: entry.timestamp, songCounts: songCounts, sources: Set([entry.source]))
+                // First occurrence of this artist
+                artistData[artistKey] = (
+                    artistName: artistName,
+                    playCount: 1,
+                    lastPlayed: entry.timestamp,
+                    songCounts: [song.title: 1],
+                    sources: Set([entry.source])
+                )
             }
         }
-        
-        // Convert to display items and sort by play count (most played first), then by last played
+
+        // Convert aggregated data into display items
         return artistData.values
             .map { data in
-                // Find the most played song for this artist
-                let topSong = data.songCounts.max(by: { $0.value < $1.value })?.key ?? "Unknown"
-                
+                let topSong = data.songCounts.max { $0.value < $1.value }?.key ?? "Unknown"
                 return ArtistDisplayItem(
-                    id: Foundation.UUID(),
+                    id: UUID(),
                     artistName: data.artistName,
                     playCount: data.playCount,
                     lastPlayed: data.lastPlayed,
@@ -672,22 +765,21 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         }
     }
     
-    func addFavoriteArtist(_ artist: String) async {
+    func addFavoriteArtist(_ artistName: String) async {
         // Optimistic update: Add to UI immediately
-        if !favoriteArtists.contains(artist) {
-            favoriteArtists.insert(artist, at: 0) // Insert at start so newest favorite appears first
+        if !favoriteArtists.contains(artistName) {
+            favoriteArtists.insert(artistName, at: 0) // Insert at start so newest favorite appears first
         }
         // Background database operation
         do {
-            // Fetch artist image URL from Spotify
-            let imageUrl = await SpotifyService.shared.fetchArtistImageUrl(artistName: artist)
-            try await musicService.addFavoriteArtist(artist, artistArtUrl: imageUrl)
+            try await musicService.addFavoriteArtist(artistName)
+            
             // Invalidate cache to ensure fresh data on next load
             cacheService.remove(for: favoritesCacheKey)
             // Success - no need to revert
         } catch {
             // Revert optimistic update on failure
-            favoriteArtists.removeAll { $0 == artist }
+            favoriteArtists.removeAll { $0 == artistName }
             self._error = error
         }
     }
@@ -728,21 +820,23 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         }
     }
     
-    func removeFavoriteArtist(_ artist: String) async {
+    func removeFavoriteArtist(_ artistName: String) async {
         // Optimistic update: Remove from UI immediately
         let originalArtists = favoriteArtists
-        favoriteArtists.removeAll { $0 == artist }
+        favoriteArtists.removeAll { $0 == artistName }
         
         // Background database operation
         do {
-            try await musicService.removeFavoriteArtist(artist)
-            // Invalidate cache to ensure fresh data on next load
+            try await musicService.removeFavoriteArtist(artistName)
+            // Invalidate cache
             cacheService.remove(for: favoritesCacheKey)
-            // Success - no need to revert
+            // Success
         } catch {
-            // Revert optimistic update on failure
-            favoriteArtists = originalArtists
-            self._error = error
+            // Revert on failure
+            await MainActor.run {
+                self.favoriteArtists = originalArtists
+                self._error = error
+            }
         }
     }
     
@@ -917,6 +1011,8 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     }
     
     func forceRefreshAll() async {
+        // Reset freshness so next appearance fetches new data
+        lastTopArtistsFetch = nil
         cacheService.remove(for: profileCacheKey)
         cacheService.remove(for: favoritesCacheKey)
         cacheService.remove(for: followerInfoCacheKey)

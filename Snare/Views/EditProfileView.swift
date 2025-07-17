@@ -103,7 +103,7 @@ struct EditProfileView: View {
                                 .frame(width: 36, height: 36)
                                 .overlay(
                                     Image(systemName: "camera.fill")
-                                        .font(.system(size: 16))
+                                        .appTextStyle(.body)
                                         .foregroundColor(.white)
                                 )
                                 .offset(x: -8, y: -8)
@@ -114,7 +114,7 @@ struct EditProfileView: View {
             }
             
             Text("Tap to change photo")
-                .font(.system(size: 14, weight: .medium, design: .rounded))
+                .appTextStyle(.secondary)
                 .foregroundColor(.gray)
         }
     }
@@ -124,11 +124,11 @@ struct EditProfileView: View {
             // Name Field
             VStack(alignment: .leading, spacing: 8) {
                 Text("Display Name")
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .appTextStyle(.body)
                     .foregroundColor(.black)
                 
                 TextField("Enter your display name", text: $displayName)
-                    .font(.system(size: 16, weight: .medium, design: .rounded))
+                    .appTextStyle(.body)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 14)
                     .background(
@@ -145,7 +145,7 @@ struct EditProfileView: View {
             // Bio Field
             VStack(alignment: .leading, spacing: 8) {
                 Text("Bio")
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .appTextStyle(.body)
                     .foregroundColor(.black)
                 
                 ZStack(alignment: .topLeading) {
@@ -158,7 +158,7 @@ struct EditProfileView: View {
                         .frame(minHeight: 100)
                     
                     TextEditor(text: $bio)
-                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .appTextStyle(.body)
                         .foregroundColor(.black)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
@@ -172,13 +172,13 @@ struct EditProfileView: View {
     private var websiteLinksSection: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Website Links")
-                .font(.system(size: 16, weight: .semibold, design: .rounded))
+                .appTextStyle(.body)
                 .foregroundColor(.black)
             
             ForEach(websiteLinks.indices, id: \.self) { index in
                 HStack(spacing: 12) {
                     TextField("https://yourwebsite.com", text: $websiteLinks[index])
-                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .appTextStyle(.body)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 14)
                         .background(
@@ -212,7 +212,7 @@ struct EditProfileView: View {
                             .foregroundColor(.black)
                         
                         Text("Add Website Link")
-                            .font(.system(size: 16, weight: .medium, design: .rounded))
+                            .appTextStyle(.body)
                             .foregroundColor(.black)
                     }
                     .padding(.horizontal, 16)
@@ -235,7 +235,7 @@ struct EditProfileView: View {
                         .scaleEffect(0.8)
                 } else {
                     Text("Save Changes")
-                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        .appTextStyle(.body)
                 }
             }
             .foregroundColor(.white)

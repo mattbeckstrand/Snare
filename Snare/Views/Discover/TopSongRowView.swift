@@ -9,7 +9,7 @@ struct TopSongRowView: View {
         HStack(spacing: 8) {
             // Rank indicator
             Text("\(rank)")
-                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .appTextStyle(.secondary)
                 .foregroundColor(.blue)
                 .frame(width: 22, alignment: .leading)
 
@@ -21,7 +21,7 @@ struct TopSongRowView: View {
             // Song details
             VStack(alignment: .leading, spacing: 1) {
                 Text(song.title)
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.primary)
                     .lineLimit(1)
 
@@ -36,10 +36,10 @@ struct TopSongRowView: View {
             // Listen count
             HStack(spacing: 3) {
                 Image(systemName: "headphones")
-                    .font(.system(size: 12))
+                    .appTextStyle(.caption)
                     .foregroundColor(.gray)
                 Text("\(listenCount)")
-                    .font(.system(size: 12, design: .rounded))
+                    .appTextStyle(.caption)
                     .foregroundColor(.gray)
             }
         }

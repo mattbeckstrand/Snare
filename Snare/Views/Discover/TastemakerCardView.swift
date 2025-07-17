@@ -40,8 +40,8 @@ struct TastemakerCardView: View {
                     HStack(alignment: .center, spacing: 4) {
                         Button(action: { showProfile = true }) {
                             Text(tastemaker.profile.displayName ?? tastemaker.profile.username ?? "Tastemaker")
-                                .font(.system(size: 17, weight: .bold, design: .rounded))
-                                .foregroundColor(Color.primary)
+                                .appTextStyle(.secondary)
+                                .appForeground(AppColors.primary)
                                 .lineLimit(1)
                                 .truncationMode(.tail)
                                 .layoutPriority(1)
@@ -51,7 +51,7 @@ struct TastemakerCardView: View {
                         .buttonStyle(PlainButtonStyle())
 
                         Image(systemName: "checkmark.seal.fill")
-                            .font(.system(size: 12))
+                            .appTextStyle(.caption)
                             .foregroundColor(.blue)
 
                         // Crown badge removed per new design
@@ -61,20 +61,20 @@ struct TastemakerCardView: View {
                     HStack(spacing: 12) {
                         VStack(alignment: .center, spacing: 0) {
                             Text(formattedFollowerCount)
-                                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                .appTextStyle(.caption)
                                 .foregroundColor(Color.secondary)
                             Text("followers")
-                                .font(.system(size: 11, weight: .medium, design: .rounded))
+                                .appTextStyle(.footnote)
                                 .foregroundColor(Color.secondary)
                                 .lineLimit(1)
                                 .fixedSize()
                         }
                         VStack(alignment: .center, spacing: 0) {
                             Text(reviewCount != nil ? String(reviewCount!) : "—")
-                                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                .appTextStyle(.caption)
                                 .foregroundColor(Color.secondary)
                             Text("reviews")
-                                .font(.system(size: 11, weight: .medium, design: .rounded))
+                                .appTextStyle(.footnote)
                                 .foregroundColor(Color.secondary)
                                 .lineLimit(1)
                                 .fixedSize()
@@ -88,7 +88,7 @@ struct TastemakerCardView: View {
                 if shouldShowFollowButton {
                     Button(action: handleFollowAction) {
                         Text(followButtonTitle)
-                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .appTextStyle(.caption)
                             .foregroundColor(.white)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
@@ -109,7 +109,7 @@ struct TastemakerCardView: View {
                             .fill(status.color)
                             .frame(width: 8, height: 8)
                         Text(status.text)
-                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .appTextStyle(.caption)
                             .foregroundColor(status.color)
                     }
                     
@@ -120,10 +120,10 @@ struct TastemakerCardView: View {
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text(song.title.prefix(25))
-                                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                .appTextStyle(.secondary)
                                 .foregroundColor(Color.primary)
                             Text(song.artist)
-                                .font(.system(size: 12, design: .rounded))
+                                .appTextStyle(.caption)
                                 .foregroundColor(Color.secondary)
                         }
                         Spacer()
@@ -133,7 +133,7 @@ struct TastemakerCardView: View {
                             }
                         }) {
                             Image(systemName: "play.circle.fill")
-                                .font(.system(size: 28))
+                                .appTextStyle(.title)
                                 .foregroundColor(.purple)
                         }
                     }
@@ -155,10 +155,10 @@ struct TastemakerCardView: View {
                         Image(systemName: "bolt.fill")
                             .foregroundColor(.purple)
                         Text("Latest Pick")
-                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .appTextStyle(.caption)
                             .foregroundColor(.purple)
                         Text(discovery.createdAt.smartTimeAgoDisplay())
-                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                            .appTextStyle(.caption)
                             .foregroundColor(.gray)
 
                     }
@@ -171,10 +171,10 @@ struct TastemakerCardView: View {
                         }
                         VStack(alignment: .leading, spacing: 2) {
                             Text(discovery.title?.prefix(25) ?? "Unknown")
-                                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                .appTextStyle(.secondary)
                                 .foregroundColor(Color.primary)
                             Text(discovery.artist ?? "Unknown")
-                                .font(.system(size: 12, design: .rounded))
+                                .appTextStyle(.caption)
                                 .foregroundColor(Color.secondary)
                         }
                         Spacer()

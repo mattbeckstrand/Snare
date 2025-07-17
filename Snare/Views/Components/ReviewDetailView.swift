@@ -211,7 +211,7 @@ struct ReviewDetailView: View {
                 Text(profile?.displayName ?? "User")
                     .font(.system(size: 17, weight: .semibold))
                 Text("@\(profile?.username ?? "username")")
-                    .font(.system(size: 15))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
             }
             Spacer()
@@ -227,7 +227,7 @@ struct ReviewDetailView: View {
     private var postBody: some View {
         if let reviewText = favorite.review, !reviewText.isEmpty {
             Text(reviewText)
-                .font(.system(size: 15))
+                .appTextStyle(.secondary)
                 .lineSpacing(4)
         }
         // Show discovery pill or rating stars
@@ -263,7 +263,7 @@ struct ReviewDetailView: View {
 
     private var postMetadata: some View {
         Text(favorite.createdAt.formatted(date: .omitted, time: .shortened) + " · " + favorite.createdAt.formatted(date: .long, time: .omitted))
-            .font(.system(size: 15))
+            .appTextStyle(.secondary)
             .foregroundColor(.secondary)
     }
 
@@ -289,13 +289,14 @@ struct ReviewDetailView: View {
     private func actionButton(systemName: String, count: Int, isLiked: Bool = false, action: @escaping () -> Void, toggledColor: Color = .red) -> some View {
         Button(action: action) {
             HStack(spacing: 4) {
+
                 Image(systemName: getIconName(systemName: systemName, isLiked: isLiked))
-                    .font(.system(size: 14))
-                    .foregroundColor(isLiked ? toggledColor : .secondary)
+                    .appTextStyle(.secondary)
+                    .foregroundColor(isLiked ? .red : .secondary)
                 if count > 0 {
                     Text("\(count)")
-                        .font(.system(size: 14))
-                        .foregroundColor(isLiked ? toggledColor : .secondary)
+                        .appTextStyle(.secondary)
+                        .foregroundColor(.secondary)
                 }
             }
             .contentShape(Rectangle())
@@ -317,7 +318,7 @@ struct ReviewDetailView: View {
 
     private var repliesHeader: some View {
         Text("Most relevant replies")
-            .font(.system(size: 15, weight: .semibold))
+            .appTextStyle(.secondary)
             .foregroundColor(.primary)
             .padding(.vertical, 8)
     }
@@ -381,7 +382,7 @@ struct ReviewDetailView: View {
                             await postComment()
                         }
                     }
-                    .font(.system(size: 15, weight: .semibold))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.blue)
                     .transition(.opacity.combined(with: .scale))
                 }
@@ -487,7 +488,7 @@ struct ReviewDetailView: View {
                     let half = !filled && rating >= Double(idx)+0.5
                     Image(systemName: filled ? "star.fill" : (half ? "star.leadinghalf.filled" : "star"))
                         .foregroundColor(filled || half ? .yellow : .secondary)
-                        .font(.system(size: 14))
+                        .appTextStyle(.secondary)
                 }
             }
             .padding(.vertical, 4)

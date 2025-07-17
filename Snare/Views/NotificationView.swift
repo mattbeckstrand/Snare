@@ -19,8 +19,8 @@ struct NotificationView: View {
                         // Header row with title and menu
                         HStack {
                             Text("Notifications")
-                                .font(.system(size: 34, weight: .bold))
-                                .foregroundColor(.primary)
+                                .appTextStyle(.largeTitle)
+                                .appForeground(AppColors.primary)
                             Spacer()
                         }
                         .padding(.horizontal)
@@ -30,7 +30,7 @@ struct NotificationView: View {
                         HStack {
                             Toggle(isOn: $showOnlyFollowRequests) {
                                 Text("Show only follow requests")
-                                    .font(.subheadline)
+                                    .appTextStyle(.secondary)
                             }
                             .toggleStyle(SwitchToggleStyle())
                             .padding(.horizontal)
@@ -123,7 +123,7 @@ struct NotificationView: View {
                 .scaleEffect(1.5)
             
             Text("Loading notifications...")
-                .font(.system(size: 16, weight: .medium))
+                .appTextStyle(.body)
                 .foregroundColor(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -133,16 +133,16 @@ struct NotificationView: View {
     private var emptyView: some View {
         VStack(spacing: 24) {
             Image(systemName: "bell.slash")
-                .font(.system(size: 64, weight: .light))
-                .foregroundColor(.gray.opacity(0.6))
+                .appTextStyle(.display)
+                .appForeground(AppColors.secondary.opacity(0.6))
             
             VStack(spacing: 12) {
                 Text("No Notifications")
-                    .font(.system(size: 24, weight: .bold))
-                    .foregroundColor(.primary)
+                    .appTextStyle(.title)
+                    .appForeground(AppColors.primary)
                 
                 Text("You're all caught up! New notifications will appear here.")
-                    .font(.system(size: 16))
+                    .appTextStyle(.body)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 32)
@@ -237,6 +237,7 @@ struct GroupedNotificationRowView: View {
                     .padding(.leading, 2)
             }
             NotificationContentView(groupedNotification: groupedNotification)
+
             .padding(18)
             .background(
                 RoundedRectangle(cornerRadius: 16)
@@ -497,7 +498,7 @@ struct NotificationRowView: View {
                     .frame(width: 40, height: 40)
                 
                 Image(systemName: notification.type.icon)
-                    .font(.system(size: 16, weight: .medium))
+                    .appTextStyle(.body)
                     .foregroundColor(.white)
             }
             
@@ -505,18 +506,18 @@ struct NotificationRowView: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text(notification.title)
-                        .font(.system(size: 16, weight: .semibold))
+                        .appTextStyle(.body)
                         .foregroundColor(.primary)
                     
                     Spacer()
                     
                     Text(timeAgoString(from: notification.createdAt))
-                        .font(.system(size: 12))
+                        .appTextStyle(.caption)
                         .foregroundColor(.secondary)
                 }
                 
                 Text(displayMessage)
-                    .font(.system(size: 14))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)

@@ -19,7 +19,7 @@ struct PlaylistsView: View {
                     ProgressView()
                         .scaleEffect(1.2)
                     Text("Loading playlists...")
-                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .appTextStyle(.body)
                         .foregroundColor(.gray)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -30,10 +30,10 @@ struct PlaylistsView: View {
                         .font(.system(size: 32))
                         .foregroundColor(.orange)
                     Text("Error loading playlists")
-                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .appTextStyle(.body)
                         .foregroundColor(.gray)
                     Text(error)
-                        .font(.system(size: 14, design: .rounded))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.gray.opacity(0.7))
                         .multilineTextAlignment(.center)
                     
@@ -42,7 +42,7 @@ struct PlaylistsView: View {
                             await viewModel.refreshPlaylists()
                         }
                     }
-                    .font(.system(size: 14, weight: .medium))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.blue)
                     .padding(.horizontal, 20)
                     .padding(.vertical, 8)
@@ -59,10 +59,10 @@ struct PlaylistsView: View {
                         .font(.system(size: 32))
                         .foregroundColor(.gray.opacity(0.5))
                     Text("No playlists found")
-                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .appTextStyle(.body)
                         .foregroundColor(.gray)
                     Text("Connect your music platforms to see your playlists. Apple Music includes both personal and curated playlists.")
-                        .font(.system(size: 14, design: .rounded))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.gray.opacity(0.7))
                         .multilineTextAlignment(.center)
                 }
@@ -74,10 +74,10 @@ struct PlaylistsView: View {
                         .font(.system(size: 32))
                         .foregroundColor(.gray.opacity(0.5))
                     Text("No playlists selected")
-                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .appTextStyle(.body)
                         .foregroundColor(.gray)
                     Text("Tap 'Add Playlists' to choose which playlists to show on your profile.")
-                        .font(.system(size: 14, design: .rounded))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.gray.opacity(0.7))
                         .multilineTextAlignment(.center)
                 }
@@ -227,7 +227,7 @@ struct PlaylistGridCard: View {
             // Playlist details
             VStack(spacing: 2) {
                 Text(playlist.name)
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.primary)
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
@@ -235,7 +235,7 @@ struct PlaylistGridCard: View {
                 HStack(spacing: 4) {
                     if let owner = playlist.owner {
                         Text("by \(owner)")
-                            .font(.system(size: 12, design: .rounded))
+                            .appTextStyle(.caption)
                             .foregroundColor(.secondary)
                             .lineLimit(1)
                     }
@@ -252,7 +252,7 @@ struct PlaylistGridCard: View {
                 }
                 
                 Text("\(playlist.trackCount) tracks")
-                    .font(.system(size: 12, design: .rounded))
+                    .appTextStyle(.caption)
                     .foregroundColor(.secondary)
                     .lineLimit(1)
             }
@@ -319,7 +319,7 @@ struct PlaylistDetailModalView: View {
                                 HStack(spacing: 4) {
                                     if let owner = playlist.owner {
                                         Text("by \(owner)")
-                                            .font(.system(size: 14, design: .rounded))
+                                            .appTextStyle(.secondary)
                                             .foregroundColor(.secondary)
                                     }
                                     
@@ -334,7 +334,7 @@ struct PlaylistDetailModalView: View {
                                     }
                                     
                                     Text("• \(songs.count) tracks")
-                                        .font(.system(size: 14, design: .rounded))
+                                        .appTextStyle(.secondary)
                                         .foregroundColor(.secondary)
                                 }
                             }
@@ -355,7 +355,7 @@ struct PlaylistDetailModalView: View {
                                 ProgressView()
                                     .scaleEffect(1.2)
                                 Text("Loading songs...")
-                                    .font(.system(size: 16, weight: .medium, design: .rounded))
+                                    .appTextStyle(.body)
                                     .foregroundColor(.gray)
                             }
                             .frame(maxWidth: .infinity)
@@ -366,10 +366,10 @@ struct PlaylistDetailModalView: View {
                                     .font(.system(size: 32))
                                     .foregroundColor(.orange)
                                 Text("Unable to load songs")
-                                    .font(.system(size: 16, weight: .medium, design: .rounded))
+                                    .appTextStyle(.body)
                                     .foregroundColor(.gray)
                                 Text("This playlist may be private, no longer available, or there was an error loading the tracks.")
-                                    .font(.system(size: 14, design: .rounded))
+                                    .appTextStyle(.secondary)
                                     .foregroundColor(.gray.opacity(0.7))
                                     .multilineTextAlignment(.center)
                                     .padding(.horizontal, 20)
@@ -438,7 +438,7 @@ struct PlaylistSongRow: View {
             }) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(song.title)
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.primary)
                         .lineLimit(1)
 
@@ -506,7 +506,7 @@ struct PlaylistSelectorSheet: View {
                     
                     Button(action: { onDone(selectedIds) }) {
                         Text("Done")
-                            .font(.system(size: 14, weight: .medium))
+                            .appTextStyle(.secondary)
                             .foregroundColor(.blue)
                     }
                     .disabled(selectedIds.isEmpty)
@@ -527,10 +527,10 @@ struct PlaylistSelectorSheet: View {
                                 VStack(spacing: 4) {
                                     HStack {
                                         Image(systemName: "info.circle")
-                                            .font(.system(size: 12))
+                                            .appTextStyle(.caption)
                                             .foregroundColor(.blue)
                                         Text("Includes your personal playlists and curated Apple Music playlists")
-                                            .font(.system(size: 12, design: .rounded))
+                                            .appTextStyle(.caption)
                                             .foregroundColor(.blue)
                                         Spacer()
                                     }
@@ -642,14 +642,14 @@ struct PlaylistSelectorRow: View {
                                 .aspectRatio(contentMode: .fill)
                         } else {
                             Image(systemName: "music.note.list")
-                                .font(.system(size: 16))
+                                .appTextStyle(.body)
                                 .foregroundColor(.gray)
                         }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 6))
                 } else {
                     Image(systemName: "music.note.list")
-                        .font(.system(size: 16))
+                        .appTextStyle(.body)
                         .foregroundColor(.gray)
                 }
             }
@@ -657,7 +657,7 @@ struct PlaylistSelectorRow: View {
             // Playlist details
             VStack(alignment: .leading, spacing: 1) {
                 Text(playlist.name)
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.primary)
                     .lineLimit(1)
 
@@ -694,10 +694,10 @@ struct PlaylistSelectorRow: View {
             Button(action: onViewSongs) {
                 HStack(spacing: 3) {
                     Image(systemName: "music.note.list")
-                        .font(.system(size: 12))
+                        .appTextStyle(.caption)
                         .foregroundColor(.blue)
                     Text("\(playlist.trackCount)")
-                        .font(.system(size: 12, design: .rounded))
+                        .appTextStyle(.caption)
                         .foregroundColor(.blue)
                 }
             }

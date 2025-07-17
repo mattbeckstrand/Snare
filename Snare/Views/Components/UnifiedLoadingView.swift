@@ -12,8 +12,8 @@ struct UnifiedLoadingView: View {
                 
                 if !loadingStateManager.loadingMessage.isEmpty {
                     Text(loadingStateManager.loadingMessage)
-                        .font(.system(size: 16, weight: .medium, design: .rounded))
-                        .foregroundColor(.primary)
+                        .appTextStyle(.body)
+                        .appForeground(AppColors.primary)
                         .multilineTextAlignment(.center)
                 }
             }
@@ -43,12 +43,12 @@ struct UnifiedErrorView: View {
                     .foregroundColor(.orange)
                 
                 Text("Something went wrong")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(.primary)
+                    .appTextStyle(.sectionTitle)
+                    .appForeground(AppColors.primary)
                 
                 Text(error)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(.secondary)
+                    .appTextStyle(.secondary)
+                    .appForeground(AppColors.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal)
                 
@@ -57,7 +57,7 @@ struct UnifiedErrorView: View {
                         loadingStateManager.clearError()
                         onRetry()
                     }
-                    .font(.system(size: 16, weight: .semibold))
+                    .appTextStyle(.body)
                     .foregroundColor(.white)
                     .padding(.horizontal, 24)
                     .padding(.vertical, 12)
@@ -69,7 +69,7 @@ struct UnifiedErrorView: View {
                     Button("Dismiss") {
                         loadingStateManager.clearError()
                     }
-                    .font(.system(size: 16, weight: .medium))
+                    .appTextStyle(.body)
                     .foregroundColor(.blue)
                 }
             }

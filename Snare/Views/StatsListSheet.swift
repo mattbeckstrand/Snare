@@ -45,8 +45,8 @@ struct StatsListSheet: View {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button(action: { dismiss() }) {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 20, weight: .medium))
-                            .foregroundColor(.secondary)
+                            .appTextStyle(.body)
+                            .appForeground(AppColors.secondary)
                     }
                 }
             }
@@ -56,17 +56,17 @@ struct StatsListSheet: View {
     private var emptyStateView: some View {
         VStack(spacing: 20) {
             Image(systemName: "music.note.list")
-                .font(.system(size: 64))
+                .appTextStyle(.title)
                 .foregroundColor(.secondary.opacity(0.5))
             
             VStack(spacing: 8) {
                 Text("No Data Available")
-                    .font(.system(size: 24, weight: .semibold))
-                    .foregroundColor(.primary)
+                    .appTextStyle(.sectionTitle)
+                    .appForeground(AppColors.primary)
                 
                 Text("Your listening history will appear here once you start listening to music.")
-                    .font(.system(size: 16, weight: .regular))
-                    .foregroundColor(.secondary)
+                    .appTextStyle(.body)
+                    .appForeground(AppColors.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 40)
             }
@@ -89,7 +89,7 @@ struct StatsListItemView: View {
                     .frame(width: 40, height: 40)
                 
                 Text("\(rank)")
-                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .appTextStyle(.body)
                     .foregroundColor(rankColor)
             }
             
@@ -101,12 +101,12 @@ struct StatsListItemView: View {
                 // Text Content
                 VStack(alignment: .leading, spacing: 4) {
                     Text(itemTitle)
-                        .font(.system(size: 16, weight: .semibold))
+                        .appTextStyle(.body)
                         .foregroundColor(.primary)
                         .lineLimit(2)
                     
                     Text(itemSubtitle)
-                        .font(.system(size: 14, weight: .regular))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                 }
@@ -116,11 +116,11 @@ struct StatsListItemView: View {
                 // Play Count
                 VStack(alignment: .trailing, spacing: 2) {
                     Text("\(playCount)")
-                        .font(.system(size: 18, weight: .bold, design: .rounded))
+                        .appTextStyle(.sectionTitle)
                         .foregroundColor(rankColor)
                     
                     Text(playCount == 1 ? "play" : "plays")
-                        .font(.system(size: 12, weight: .medium))
+                        .appTextStyle(.caption)
                         .foregroundColor(.secondary)
                 }
             }
@@ -181,7 +181,7 @@ struct StatsListItemView: View {
                     ZStack {
                         Color(.systemGray5)
                         Image(systemName: "music.note")
-                            .font(.system(size: 16, weight: .medium))
+                            .appTextStyle(.body)
                             .foregroundColor(.secondary)
                     }
                 }
@@ -201,7 +201,7 @@ struct StatsListItemView: View {
                     ZStack {
                         Color(.systemGray5)
                         Image(systemName: "opticaldisc")
-                            .font(.system(size: 16, weight: .medium))
+                            .appTextStyle(.body)
                             .foregroundColor(.secondary)
                     }
                 }

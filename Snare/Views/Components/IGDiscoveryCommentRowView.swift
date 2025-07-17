@@ -86,13 +86,13 @@ private struct IGDiscoveryCommentRowContent: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
                     Text(comment.author?.display_name ?? comment.author?.username ?? "Unknown")
-                        .font(.system(size: 16, weight: .semibold))
+                        .appTextStyle(.body)
                     Text(timeAgoString(from: comment.createdAt))
                         .font(.system(size: 13))
                         .foregroundColor(.secondary)
                 }
                 Text(comment.content)
-                    .font(.system(size: 15))
+                    .appTextStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button(action: { onReply?() }) {
                     Text("Reply")
