@@ -1,7 +1,7 @@
 import Foundation
 
 struct UserFavorite: Identifiable, Codable, Equatable, Hashable {
-    let id: String
+    let id: UUID
     let userId: String
     let itemType: String
     let itemId: String

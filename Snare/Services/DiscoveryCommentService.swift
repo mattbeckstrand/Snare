@@ -82,22 +82,70 @@ class DiscoveryCommentService: ObservableObject {
     // MARK: - Like functionality
     func likeComment(_ commentId: UUID) async throws {
         let userId = try await client.auth.session.user.id
-        let like = CommentLike(user_id: userId, comment_id: commentId)
         
-        try await client.database.from("comment_likes").insert(like).execute()
+        // Create a simple dictionary for the database insert
+        let likeData = [
+            "user_id": userId.uuidString,
+            "comment_id": commentId.uuidString
+        ]
         
-        let comment: DiscoveryComment = try await client.database.from("discovery_comments").select("*, author:profiles(*)").eq("id", value: commentId).single().execute().value
+        do {
+            let result = try await client.database
+                .from("comment_likes")
+                .insert(likeData)
+                .execute()
+            
+            print("[DEBUG] Discovery comment like inserted successfully: \(result)")
+        } catch let error as PostgrestError {
+            if error.code == "23505" {
+                // Duplicate like, ignore
+                print("[DEBUG] Duplicate discovery comment like ignored")
+                return
+            } else {
+                print("[DEBUG] Error inserting discovery comment like: \(error)")
+                throw error
+            }
+        }
+        
+        let comment: DiscoveryComment = try await client.database
+            .from("discovery_comments")
+            .select("*, author:profiles(*)")
+            .eq("id", value: commentId)
+            .single()
+            .execute()
+            .value
         
         guard comment.authorId != userId else { return }
 
-        let likerProfile: Profile = try await client.database.from("profiles").select("*").eq("id", value: userId).single().execute().value
+        let likerProfile: Profile = try await client.database
+            .from("profiles")
+            .select("*")
+            .eq("id", value: userId)
+            .single()
+            .execute()
+            .value
+        
         let likerName = likerProfile.displayName ?? likerProfile.username ?? "Someone"
         let likerAvatarUrl = likerProfile.avatar_url
         
-        print("[DEBUG] Creating discovery like notification - likerName: \(likerName), likerAvatarUrl: \(String(describing: likerAvatarUrl))")
+        print("[DEBUG] Creating discovery comment like notification - likerName: \(likerName), likerAvatarUrl: \(String(describing: likerAvatarUrl))")
         
-        let data = NotificationData(reviewId: comment.discoveryId, commentId: commentId, likerId: userId, likerName: likerName, likerAvatarUrl: likerAvatarUrl, reviewType: "discovery", commentContent: comment.content)
-        _ = try await NotificationService.shared.createNotification(userId: comment.authorId, type: .like, title: "New Like", message: "\(likerName) liked your comment.", data: data)
+        let data = NotificationData(
+            reviewId: comment.discoveryId,
+            commentId: commentId,
+            likerId: userId,
+            likerName: likerName,
+            likerAvatarUrl: likerAvatarUrl,
+            reviewType: "discovery",
+            commentContent: comment.content
+        )
+        _ = try await NotificationService.shared.createNotification(
+            userId: comment.authorId,
+            type: .like,
+            title: "New Like",
+            message: "\(likerName) liked your comment.",
+            data: data
+        )
     }
     
     func unlikeComment(_ commentId: UUID) async throws {

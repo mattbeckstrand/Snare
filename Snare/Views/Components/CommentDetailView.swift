@@ -35,6 +35,8 @@ struct CommentDetailView: View {
     @StateObject private var discoveryCommentService = DiscoveryCommentService.shared
     @GestureState private var dragOffset = CGSize.zero
 
+    private let commentLikeService = CommentLikeService.shared
+
     private var commentId: UUID? {
         if let reviewComment = comment as? ReviewComment { return reviewComment.id }
         if let discoveryComment = comment as? DiscoveryComment { return discoveryComment.id }
@@ -67,6 +69,23 @@ struct CommentDetailView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // Custom back button with padding
+            HStack {
+                Button(action: { dismiss() }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 16, weight: .medium))
+                        Text("Back")
+                            .font(.system(size: 16, weight: .medium))
+                    }
+                    .foregroundColor(.blue)
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 8)
+            
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     commentHeader
@@ -77,6 +96,7 @@ struct CommentDetailView: View {
                     repliesSection
                 }
                 .padding(.horizontal, 16)
+                .padding(.top, 8)
             }
             .safeAreaInset(edge: .bottom, content: {
                 replyComposerView
@@ -84,19 +104,6 @@ struct CommentDetailView: View {
         }
         .navigationBarHidden(true)
         .navigationBarBackButtonHidden(true)
-        .toolbar {
-            ToolbarItem(placement: .navigationBarLeading) {
-                Button(action: { dismiss() }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 16, weight: .medium))
-                        Text("Back")
-                            .font(.system(size: 16, weight: .medium))
-                    }
-                    .foregroundColor(.blue)
-                }
-            }
-        }
         .onTapGesture {
             // Dismiss keyboard when tapping outside the text field
             isInputFocused = false
@@ -124,7 +131,7 @@ struct CommentDetailView: View {
                 }
             }()
             let dummyReview = UserFavorite(
-                id: reviewId,
+                id: UUID(uuidString: reviewId) ?? UUID(),
                 userId: "",
                 itemType: "",
                 itemId: "",
@@ -232,21 +239,34 @@ struct CommentDetailView: View {
 
     private func actionButton(systemName: String, count: Int, isLiked: Bool = false, action: @escaping () -> Void, toggledColor: Color = .red) -> some View {
         Button(action: action) {
-            HStack(spacing: 4) {
-
+            HStack(spacing: 6) {
                 Image(systemName: getIconName(systemName: systemName, isLiked: isLiked))
-                    .appTextStyle(.secondary)
-                    .foregroundColor(isLiked ? .red : .secondary)
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundColor(isLiked ? toggledColor : .secondary)
                 if count > 0 {
                     Text("\(count)")
-                        .appTextStyle(.secondary)
-                        .foregroundColor(.secondary)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(isLiked ? toggledColor : .secondary)
                 }
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color.clear)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(Color.clear, lineWidth: 1)
+                    )
+            )
             .contentShape(Rectangle())
-            .fixedSize(horizontal: true, vertical: false)
+            .scaleEffect(1.0)
+            .animation(.easeInOut(duration: 0.1), value: isLiked)
         }
         .buttonStyle(PlainButtonStyle())
+        .onHover { isHovered in
+            // Optional: Add hover effect for macOS
+        }
     }
     
     private func getIconName(systemName: String, isLiked: Bool) -> String {
@@ -437,14 +457,13 @@ struct CommentDetailView: View {
     private func loadLikeStatus() async {
         guard let commentId = commentId else { return }
         do {
-            let liked: Bool
-            switch parent {
-            case .review:
-                liked = try await reviewCommentService.hasLikedComment(commentId) ?? false
-            case .discovery:
-                liked = try await discoveryCommentService.hasLikedComment(commentId) ?? false
+            async let likedResult = commentLikeService.hasLikedComment(commentId)
+            async let countResult = commentLikeService.getLikeCount(for: commentId)
+            let (liked, count) = await (try likedResult, try countResult)
+            await MainActor.run {
+                self.isLiked = liked
+                self.likeCount = count
             }
-            await MainActor.run { isLiked = liked }
         } catch {}
     }
     
@@ -491,29 +510,15 @@ struct CommentDetailView: View {
     private func toggleLike() {
         guard let commentId = commentId, !isLoadingLike else { return }
         isLoadingLike = true
-        
         Task {
             do {
-                let liked: Bool
-                switch parent {
-                case .review:
-                    if isLiked {
-                        try await reviewCommentService.unlikeComment(commentId)
-                    } else {
-                        try await reviewCommentService.likeComment(commentId)
-                    }
-                    liked = try await reviewCommentService.hasLikedComment(commentId) ?? false
-                case .discovery:
-                    if isLiked {
-                        try await discoveryCommentService.unlikeComment(commentId)
-                    } else {
-                        try await discoveryCommentService.likeComment(commentId)
-                    }
-                    liked = try await discoveryCommentService.hasLikedComment(commentId) ?? false
+                if isLiked {
+                    try await commentLikeService.unlikeComment(commentId)
+                } else {
+                    try await commentLikeService.likeComment(commentId)
                 }
-                
-                let count = try await getLikeCount()
-                
+                let liked = try await commentLikeService.hasLikedComment(commentId)
+                let count = try await commentLikeService.getLikeCount(for: commentId)
                 await MainActor.run {
                     self.isLiked = liked
                     self.likeCount = count
@@ -524,15 +529,9 @@ struct CommentDetailView: View {
             }
         }
     }
-    
     private func getLikeCount() async throws -> Int {
         guard let commentId = commentId else { return 0 }
-        switch parent {
-        case .review:
-            return try await reviewCommentService.getLikeCount(for: commentId) ?? 0
-        case .discovery:
-            return try await discoveryCommentService.getLikeCount(for: commentId) ?? 0
-        }
+        return try await commentLikeService.getLikeCount(for: commentId)
     }
     
     private func loadRepostStatus() async {

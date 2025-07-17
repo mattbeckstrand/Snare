@@ -1,5 +1,6 @@
 import SwiftUI
 import Foundation
+import Supabase
 
 struct TwitterCommentRow: View {
     enum ParentType {
@@ -29,6 +30,7 @@ struct TwitterCommentRow: View {
     @EnvironmentObject private var authViewModel: AuthViewModel
     private var reviewCommentService = ReviewCommentService.shared
     private var discoveryCommentService = DiscoveryCommentService.shared
+    private let commentLikeService = CommentLikeService.shared
     
     init(parent: ParentType, comment: Codable, onReply: @escaping () -> Void, onDelete: @escaping () -> Void, isHighlighted: Bool = false, navigateToParent: Bool = false) {
         self.parent = parent
@@ -229,16 +231,29 @@ struct TwitterCommentRow: View {
         toggledColor: Color = .accentColor
     ) -> some View {
         Button(action: { action?() }) {
-            HStack(spacing: 4) {
+            HStack(spacing: 6) {
                 Image(systemName: imageName)
+                    .font(.system(size: 16, weight: .medium))
                     .foregroundColor(isToggled ? toggledColor : .secondary)
                 if let count = count, count > 0 {
                     Text("\(count)")
+                        .font(.system(size: 14, weight: .medium))
                         .foregroundColor(isToggled ? toggledColor : .secondary)
                 }
             }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Color.clear)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .stroke(Color.clear, lineWidth: 1)
+                    )
+            )
             .contentShape(Rectangle())
-            .fixedSize(horizontal: true, vertical: false)
+            .scaleEffect(1.0)
+            .animation(.easeInOut(duration: 0.1), value: isToggled)
         }
         .buttonStyle(PlainButtonStyle())
     }
@@ -289,29 +304,15 @@ struct TwitterCommentRow: View {
     private func toggleLike() {
         guard let commentId = commentId, !isLoadingLike else { return }
         isLoadingLike = true
-        
         Task {
             do {
-                let liked: Bool
-                switch parent {
-                case .review:
-                    if isLiked {
-                        try await reviewCommentService.unlikeComment(commentId)
-                    } else {
-                        try await reviewCommentService.likeComment(commentId)
-                    }
-                    liked = try await reviewCommentService.hasLikedComment(commentId) ?? false
-                case .discovery:
-                    if isLiked {
-                        try await discoveryCommentService.unlikeComment(commentId)
-                    } else {
-                        try await discoveryCommentService.likeComment(commentId)
-                    }
-                    liked = try await discoveryCommentService.hasLikedComment(commentId) ?? false
+                if isLiked {
+                    try await commentLikeService.unlikeComment(commentId)
+                } else {
+                    try await commentLikeService.likeComment(commentId)
                 }
-                
-                let count = try await getLikeCount()
-                
+                let liked = try await commentLikeService.hasLikedComment(commentId)
+                let count = try await commentLikeService.getLikeCount(for: commentId)
                 await MainActor.run {
                     self.isLiked = liked
                     self.likeCount = count
@@ -325,12 +326,7 @@ struct TwitterCommentRow: View {
     
     private func getLikeCount() async throws -> Int {
         guard let commentId = commentId else { return 0 }
-        switch parent {
-        case .review:
-            return try await reviewCommentService.getLikeCount(for: commentId) ?? 0
-        case .discovery:
-            return try await discoveryCommentService.getLikeCount(for: commentId) ?? 0
-        }
+        return try await commentLikeService.getLikeCount(for: commentId)
     }
     
     private func timeAgoString(from date: Date) -> String {
@@ -350,27 +346,12 @@ struct TwitterCommentRow: View {
         Task {
             do {
                 guard let commentId = commentId else { return }
-                let liked: Bool?
-                let count: Int?
-                
-                switch parent {
-                case .review:
-                    async let likedResult = reviewCommentService.hasLikedComment(commentId)
-                    async let countResult = reviewCommentService.getLikeCount(for: commentId)
-                    let (isLikedResult, likeCountResult) = await (try likedResult, try countResult)
-                    liked = isLikedResult
-                    count = likeCountResult
-                case .discovery:
-                    async let likedResult = discoveryCommentService.hasLikedComment(commentId)
-                    async let countResult = discoveryCommentService.getLikeCount(for: commentId)
-                    let (isLikedResult, likeCountResult) = await (try likedResult, try countResult)
-                    liked = isLikedResult
-                    count = likeCountResult
-                }
-                
+                async let likedResult = commentLikeService.hasLikedComment(commentId)
+                async let countResult = commentLikeService.getLikeCount(for: commentId)
+                let (liked, count) = await (try likedResult, try countResult)
                 await MainActor.run {
-                    self.isLiked = liked ?? false
-                    self.likeCount = count ?? 0
+                    self.isLiked = liked
+                    self.likeCount = count
                 }
             } catch {
                 print("Error loading like state: \(error)")
@@ -434,7 +415,14 @@ struct ParentReviewView: View {
     private func loadReview() {
         Task {
             do {
-                let fetchedReview = try await UnifiedReviewService.shared.fetchReviewById(reviewId)
+                guard let reviewUUID = UUID(uuidString: reviewId) else {
+                    print("Error: Invalid review ID format: \(reviewId)")
+                    await MainActor.run {
+                        self.isLoading = false
+                    }
+                    return
+                }
+                let fetchedReview = try await UnifiedReviewService.shared.fetchReviewById(reviewUUID)
                 await MainActor.run {
                     self.review = fetchedReview
                     self.isLoading = false
@@ -481,7 +469,14 @@ struct ParentDiscoveryView: View {
     private func loadDiscovery() {
         Task {
             do {
-                let discovery = try await DiscoveryService.shared.fetchDiscoveryById(discoveryId)
+                guard let discoveryUUID = UUID(uuidString: discoveryId) else {
+                    print("Error: Invalid discovery ID format: \(discoveryId)")
+                    await MainActor.run {
+                        self.isLoading = false
+                    }
+                    return
+                }
+                let discovery = try await DiscoveryService.shared.fetchDiscoveryById(discoveryUUID)
                 
                 await MainActor.run {
                     self.discovery = discovery

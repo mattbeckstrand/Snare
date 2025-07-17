@@ -73,6 +73,23 @@ struct ReviewDetailView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // Custom back button with padding
+            HStack {
+                Button(action: { dismiss() }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 16, weight: .medium))
+                        Text("Back")
+                            .font(.system(size: 16, weight: .medium))
+                    }
+                    .foregroundColor(.blue)
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 8)
+            
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     postHeader
@@ -83,7 +100,7 @@ struct ReviewDetailView: View {
                     repliesSection
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 16)
+                .padding(.top, 8)
             }
             .safeAreaInset(edge: .bottom, content: {
                 replyComposerView
@@ -91,19 +108,6 @@ struct ReviewDetailView: View {
         }
         .navigationBarHidden(true)
         .navigationBarBackButtonHidden(true)
-        .toolbar {
-            ToolbarItem(placement: .navigationBarLeading) {
-                Button(action: { dismiss() }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 16, weight: .medium))
-                        Text("Back")
-                            .font(.system(size: 16, weight: .medium))
-                    }
-                    .foregroundColor(.blue)
-                }
-            }
-        }
         .onAppear {
             Task {
                 await loadComments()
@@ -167,11 +171,11 @@ struct ReviewDetailView: View {
         }
         // Sheets for comment detail
         .fullScreenCover(item: $selectedReviewComment) { com in
-            CommentDetailView(comment: com, parent: .review(id: favorite.id), autoFocus: true)
+            CommentDetailView(comment: com, parent: .review(id: favorite.id.uuidString), autoFocus: true)
                 .environmentObject(authViewModel)
         }
         .fullScreenCover(item: $selectedDiscoveryComment) { com in
-            CommentDetailView(comment: com, parent: .discovery(id: favorite.id), autoFocus: true)
+            CommentDetailView(comment: com, parent: .discovery(id: favorite.id.uuidString), autoFocus: true)
                 .environmentObject(authViewModel)
         }
     }
@@ -288,21 +292,34 @@ struct ReviewDetailView: View {
 
     private func actionButton(systemName: String, count: Int, isLiked: Bool = false, action: @escaping () -> Void, toggledColor: Color = .red) -> some View {
         Button(action: action) {
-            HStack(spacing: 4) {
-
+            HStack(spacing: 6) {
                 Image(systemName: getIconName(systemName: systemName, isLiked: isLiked))
-                    .appTextStyle(.secondary)
-                    .foregroundColor(isLiked ? .red : .secondary)
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundColor(isLiked ? toggledColor : .secondary)
                 if count > 0 {
                     Text("\(count)")
-                        .appTextStyle(.secondary)
-                        .foregroundColor(.secondary)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(isLiked ? toggledColor : .secondary)
                 }
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color.clear)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(Color.clear, lineWidth: 1)
+                    )
+            )
             .contentShape(Rectangle())
-            .fixedSize(horizontal: true, vertical: false)
+            .scaleEffect(1.0)
+            .animation(.easeInOut(duration: 0.1), value: isLiked)
         }
         .buttonStyle(PlainButtonStyle())
+        .onHover { isHovered in
+            // Optional: Add hover effect for macOS
+        }
     }
     
     private func getIconName(systemName: String, isLiked: Bool) -> String {
@@ -329,7 +346,7 @@ struct ReviewDetailView: View {
             if isDiscovery {
                 ForEach(discoveryComments) { comment in
                     TwitterCommentRow(
-                        parent: .discovery(id: favorite.id),
+                        parent: .discovery(id: favorite.id.uuidString),
                         comment: comment,
                         onReply: {
                             selectedDiscoveryComment = comment
@@ -345,7 +362,7 @@ struct ReviewDetailView: View {
             } else {
                 ForEach(comments) { comment in
                     TwitterCommentRow(
-                        parent: .review(id: favorite.id),
+                        parent: .review(id: favorite.id.uuidString),
                         comment: comment,
                         onReply: {
                             selectedReviewComment = comment
@@ -539,10 +556,10 @@ struct ReviewDetailView: View {
     private func loadComments() async {
         do {
             if isDiscovery {
-                let fetched = try await discoveryCommentService.fetchComments(for: favorite.id)
+                let fetched = try await discoveryCommentService.fetchComments(for: favorite.id.uuidString)
                 await MainActor.run { discoveryComments = fetched }
             } else {
-                let fetched = try await reviewCommentService.fetchComments(for: favorite.id)
+                let fetched = try await reviewCommentService.fetchComments(for: favorite.id.uuidString)
                 await MainActor.run { comments = fetched }
             }
         } catch {
@@ -550,18 +567,28 @@ struct ReviewDetailView: View {
         }
     }
     private func loadLikeStatus() async {
-        do { let liked = try await supabaseService.hasLikedReview(favorite.id); await MainActor.run { isLiked = liked } } catch {}
+        do {
+            let liked = try await (isDiscovery ? DiscoveryService.shared.hasLikedDiscovery(favorite.id.uuidString) : supabaseService.hasLikedReview(favorite.id.uuidString))
+            await MainActor.run { isLiked = liked }
+        } catch {
+            print("Error loading like status: \(error)")
+        }
     }
     private func loadLikeCount() async {
-        do { let count = try await supabaseService.getLikeCount(for: favorite.id); await MainActor.run { likeCount = count } } catch {}
+        do {
+            let count = try await (isDiscovery ? DiscoveryService.shared.getLikeCount(for: favorite.id.uuidString) : supabaseService.getLikeCount(for: favorite.id.uuidString))
+            await MainActor.run { likeCount = count }
+        } catch {
+            print("Error loading like count: \(error)")
+        }
     }
     private func loadCommentCount() async {
         do {
             if isDiscovery {
-                let count = try await discoveryCommentService.getCommentCount(for: favorite.id)
+                let count = try await discoveryCommentService.getCommentCount(for: favorite.id.uuidString)
                 await MainActor.run { commentCount = count }
             } else {
-                let count = try await reviewCommentService.getCommentCount(for: favorite.id)
+                let count = try await reviewCommentService.getCommentCount(for: favorite.id.uuidString)
                 await MainActor.run { commentCount = count }
             }
         } catch {
@@ -588,22 +615,36 @@ struct ReviewDetailView: View {
     private func toggleLike() {
         guard !isLoadingLike else { return }
         isLoadingLike = true
-        let prev = isLiked
+        let wasLiked = isLiked
+
+        // Optimistic UI update
         isLiked.toggle()
         likeCount += isLiked ? 1 : -1
+
         Task {
             do {
-                if prev {
-                    try await supabaseService.unlikeReview(favorite.id)
+                if wasLiked {
+                    if isDiscovery {
+                        try await DiscoveryService.shared.unlikeDiscovery(favorite.id.uuidString)
+                    } else {
+                        try await supabaseService.unlikeReview(favorite.id.uuidString)
+                    }
                 } else {
-                    try await supabaseService.likeReview(favorite.id)
+                    if isDiscovery {
+                        try await DiscoveryService.shared.likeDiscovery(favorite.id.uuidString)
+                    } else {
+                        try await supabaseService.likeReview(favorite.id.uuidString)
+                    }
                 }
+                await loadLikeStatus()
                 await loadLikeCount()
                 await MainActor.run { isLoadingLike = false }
             } catch {
+                print("Error toggling like: \(error.localizedDescription)")
+                // Revert on error
                 await MainActor.run {
-                    isLiked = prev
-                    likeCount += prev ? 1 : -1
+                    isLiked = wasLiked
+                    likeCount += wasLiked ? 1 : -1
                     isLoadingLike = false
                 }
             }
@@ -672,9 +713,9 @@ struct ReviewDetailView: View {
         Task {
             do {
                 if isDiscovery {
-                    _ = try await discoveryCommentService.addComment(discoveryId: favorite.id, content: content, parentId: parentId)
+                    _ = try await discoveryCommentService.addComment(discoveryId: favorite.id.uuidString, content: content, parentId: parentId)
                 } else {
-                    _ = try await reviewCommentService.addComment(reviewId: favorite.id, content: content, parentId: parentId)
+                    _ = try await reviewCommentService.addComment(reviewId: favorite.id.uuidString, content: content, parentId: parentId)
                 }
                 await loadComments()
                 await loadCommentCount()

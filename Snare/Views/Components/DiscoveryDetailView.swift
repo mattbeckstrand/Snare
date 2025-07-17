@@ -7,13 +7,17 @@ struct DiscoveryDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var authViewModel: AuthViewModel
     
-    // Social state (placeholder, backend integration TBD)
+    // Social state
     @State private var isLiked = false
     @State private var likeCount = 0
     @State private var commentCount = 0
-    @State private var showComments = false
+    @State private var isLoadingLike = false
     @State private var showShareSheet = false
     @State private var showOptionsSheet = false
+    
+    // Repost state (placeholder for future implementation)
+    @State private var isReposted = false
+    @State private var repostCount = 0
     
     // Comments
     @State private var comments: [DiscoveryComment] = []
@@ -21,7 +25,8 @@ struct DiscoveryDetailView: View {
     @State private var replyTarget: DiscoveryComment? = nil
     @FocusState private var isInputFocused: Bool
 
-    @StateObject private var reviewCommentService = ReviewCommentService.shared // unchanged for likes placeholder
+    @StateObject private var discoveryService = DiscoveryService.shared
+    @StateObject private var discoveryCommentService = DiscoveryCommentService.shared
     
     private var song: Song? { discovery.toSong() }
     
@@ -88,25 +93,23 @@ struct DiscoveryDetailView: View {
                     .font(.footnote)
                     .foregroundColor(.secondary)
                 
-                // Social bar
-                HStack(spacing: 24) {
-                    likeButton
-                    commentButton
-                    Button(action: { showShareSheet = true }) {
-                        Image(systemName: "square.and.arrow.up")
-                    }
-                }
-                .font(.system(size: 20, weight: .medium))
-                .foregroundColor(.primary)
+                // Social bar - consistent order: Comment, Repost, Like, Share
+                socialActionsBar
                 
                 Divider().padding(.vertical, 4)
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(comments) { comment in
-                        IGDiscoveryCommentRowView(comment: comment, onReply: {
-                            replyTarget = comment
-                        }, onDelete: {
-                            Task { await loadComments() }
-                        })
+                        TwitterCommentRow(
+                            parent: .discovery(id: discovery.id.uuidString),
+                            comment: comment,
+                            onReply: {
+                                replyTarget = comment
+                            },
+                            onDelete: {
+                                Task { await loadComments() }
+                            }
+                        )
+                        Divider()
                     }
                 }
             }
@@ -133,9 +136,10 @@ struct DiscoveryDetailView: View {
             )
         }
         .onAppear {
+            print("🐛 [DiscoveryDetailView] View appeared for discovery: \(discovery.id)")
             Task {
                 await loadComments()
-                loadSocialData()
+                await loadSocialData()
             }
         }
     }
@@ -166,31 +170,169 @@ struct DiscoveryDetailView: View {
         }
     }
     
-    private var likeButton: some View {
-        Button(action: toggleLike) {
-            HStack(spacing: 4) {
-                Image(systemName: isLiked ? "heart.fill" : "heart")
-                    .foregroundColor(isLiked ? .red : .primary)
-                if likeCount > 0 {
-                    Text("\(likeCount)")
-                }
+    // MARK: - Social Actions Bar (consistent with ReviewDetailView)
+    private var socialActionsBar: some View {
+        HStack(spacing: 0) {
+            actionButton(systemName: "message", count: commentCount) {
+                isInputFocused = true
+            }
+            Spacer()
+            actionButton(systemName: "arrow.2.squarepath", count: repostCount, isLiked: isReposted, action: toggleRepost, toggledColor: .green)
+            Spacer()
+            actionButton(systemName: "heart", count: likeCount, isLiked: isLiked, action: toggleLike, isLoading: isLoadingLike)
+                .id("likeButton-\(isLiked)-\(likeCount)")  // Force refresh on state change
+            Spacer()
+            actionButton(systemName: "square.and.arrow.up", count: 0) {
+                showShareSheet = true
             }
         }
+        .font(.system(size: 14))
+        .foregroundColor(.secondary)
+        .padding(.top, 8)
+        .onAppear {
+            print("🐛 [DiscoveryDetailView] Social actions bar rendered - likeCount: \(likeCount), isLiked: \(isLiked)")
+        }
+        .onChange(of: isLiked) { _, newValue in
+            print("🐛 [DiscoveryDetailView] Social actions bar detected isLiked change: \(newValue)")
+        }
+        .onChange(of: likeCount) { _, newValue in
+            print("🐛 [DiscoveryDetailView] Social actions bar detected likeCount change: \(newValue)")
+        }
     }
-    private var commentButton: some View {
-        Button(action: { showComments = true }) {
-            HStack(spacing: 4) {
-                Image(systemName: "message")
-                if commentCount > 0 {
-                    Text("\(commentCount)")
+    
+    private func actionButton(systemName: String, count: Int, isLiked: Bool = false, action: @escaping () -> Void, toggledColor: Color = .red, isLoading: Bool = false) -> some View {
+        HStack(spacing: 6) {
+            if isLoading && systemName == "heart" {
+                ProgressView()
+                    .scaleEffect(0.6)
+                    .transition(.opacity)
+            } else {
+                Image(systemName: getIconName(systemName: systemName, isLiked: isLiked))
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundColor(isLiked ? toggledColor : .secondary)
+                    .scaleEffect(isLiked ? 1.1 : 1.0)
+                    .animation(.easeInOut(duration: 0.15), value: isLiked)
+            }
+            if count > 0 {
+                Text("\(count)")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(isLiked ? toggledColor : .secondary)
+                    .animation(.easeInOut(duration: 0.15), value: isLiked)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Color.clear)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(Color.clear, lineWidth: 1)
+                )
+        )
+        .contentShape(Rectangle())
+        .scaleEffect(isLoading ? 0.95 : 1.0)
+        .animation(.easeInOut(duration: 0.1), value: isLoading)
+        .onTapGesture {
+            print("🐛 [DiscoveryDetailView] \(systemName) button tap gesture detected!")
+            if !isLoading {
+                print("🐛 [DiscoveryDetailView] \(systemName) button action executing...")
+                
+                // Add haptic feedback for like button
+                if systemName == "heart" {
+                    let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+                    impactFeedback.impactOccurred()
                 }
+                
+                action()
+            } else {
+                print("🐛 [DiscoveryDetailView] \(systemName) button blocked - loading")
             }
         }
     }
     
+    private func getIconName(systemName: String, isLiked: Bool) -> String {
+        switch systemName {
+        case "heart":
+            return isLiked ? "heart.fill" : "heart"
+        case "arrow.2.squarepath":
+            return isLiked ? "arrow.2.squarepath.fill" : "arrow.2.squarepath"
+        default:
+            return systemName + (isLiked ? ".fill" : "")
+        }
+    }
+    
+    private func toggleRepost() {
+        isReposted.toggle()
+        repostCount += isReposted ? 1 : -1
+        // TODO: Add backend logic for reposting
+        print("Repost toggled: \(isReposted)")
+    }
+    
     private func toggleLike() {
-        isLiked.toggle()
-        likeCount += isLiked ? 1 : -1
+        guard !isLoadingLike else { 
+            print("🐛 [DiscoveryDetailView] toggleLike blocked - already loading")
+            return 
+        }
+        print("🐛 [DiscoveryDetailView] toggleLike called for discovery: \(discovery.id)")
+        print("🐛 [DiscoveryDetailView] Current like state: \(isLiked)")
+        print("🐛 [DiscoveryDetailView] Current like count: \(likeCount)")
+        
+        isLoadingLike = true
+        let wasLiked = isLiked
+        
+        // Optimistic update with immediate animation
+        withAnimation(.easeInOut(duration: 0.2)) {
+            isLiked.toggle()
+            likeCount += isLiked ? 1 : -1
+        }
+        
+        print("🐛 [DiscoveryDetailView] Optimistic update - isLiked: \(isLiked), likeCount: \(likeCount)")
+        
+        Task {
+            do {
+                print("🐛 [DiscoveryDetailView] Starting backend operation...")
+                if wasLiked {
+                    print("🐛 [DiscoveryDetailView] Unliking discovery...")
+                    try await discoveryService.unlikeDiscovery(discovery.id.uuidString)
+                    print("🐛 [DiscoveryDetailView] Discovery unliked successfully")
+                } else {
+                    print("🐛 [DiscoveryDetailView] Liking discovery...")
+                    try await discoveryService.likeDiscovery(discovery.id.uuidString)
+                    print("🐛 [DiscoveryDetailView] Discovery liked successfully")
+                }
+                
+                // Refresh the actual state from the database
+                await loadLikeStatus()
+                await loadLikeCount()
+                
+                await MainActor.run { 
+                    isLoadingLike = false
+                    print("🐛 [DiscoveryDetailView] Loading completed, isLoadingLike: false")
+                }
+            } catch {
+                print("🐛 [DiscoveryDetailView] ❌ Error toggling like: \(error)")
+                print("🐛 [DiscoveryDetailView] ❌ Error type: \(type(of: error))")
+                print("🐛 [DiscoveryDetailView] ❌ Error description: \(String(describing: error))")
+                
+                // If it's a database error, show a helpful message
+                if let error = error as? NSError {
+                    if error.localizedDescription.contains("relation") || error.localizedDescription.contains("does not exist") {
+                        print("🐛 [DiscoveryDetailView] ❌ Database table issue detected - discovery_likes table may not exist")
+                    }
+                }
+                
+                await MainActor.run {
+                    // Revert optimistic update with animation
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        isLiked = wasLiked
+                        likeCount += wasLiked ? 1 : -1
+                    }
+                    isLoadingLike = false
+                    print("🐛 [DiscoveryDetailView] Reverted optimistic update due to error")
+                }
+            }
+        }
     }
     
     private func deleteDiscovery() {
@@ -220,17 +362,58 @@ struct DiscoveryDetailView: View {
         }
     }
 
-    private func loadSocialData() {
-        Task {
-            await loadCommentCount()
-            // TODO: Add like count loading for discoveries when backend supports it
+    private func loadSocialData() async {
+        print("🐛 [DiscoveryDetailView] Loading social data for discovery: \(discovery.id)")
+        await loadLikeStatus()
+        await loadLikeCount()
+        await loadCommentCount()
+        await loadRepostStatus()
+        print("🐛 [DiscoveryDetailView] Social data loading completed")
+    }
+
+    private func loadLikeStatus() async {
+        do {
+            print("🐛 [DiscoveryDetailView] Loading like status...")
+            let liked = try await discoveryService.hasLikedDiscovery(discovery.id.uuidString)
+            await MainActor.run { 
+                isLiked = liked
+                print("🐛 [DiscoveryDetailView] Like status loaded: \(liked)")
+            }
+        } catch {
+            print("🐛 [DiscoveryDetailView] Error loading like status: \(error)")
+        }
+    }
+    
+    private func loadLikeCount() async {
+        do {
+            print("🐛 [DiscoveryDetailView] Loading like count...")
+            let count = try await discoveryService.getLikeCount(for: discovery.id.uuidString)
+            await MainActor.run { 
+                likeCount = count
+                print("🐛 [DiscoveryDetailView] Like count loaded: \(count)")
+            }
+        } catch {
+            print("🐛 [DiscoveryDetailView] Error loading like count: \(error)")
         }
     }
 
     private func loadCommentCount() async {
-        // For now, discoveries don't have comments in the backend
-        // This is a placeholder for future implementation
-        await MainActor.run { commentCount = 0 }
+        do {
+            let count = try await discoveryCommentService.getCommentCount(for: discovery.id.uuidString)
+            await MainActor.run { commentCount = count }
+        } catch {
+            print("Error loading comment count: \(error)")
+            await MainActor.run { commentCount = 0 }
+        }
+    }
+    
+    private func loadRepostStatus() async {
+        // For now, we'll implement a simple repost system
+        // In a real app, you'd want to check a reposts table
+        await MainActor.run {
+            self.isReposted = false
+            self.repostCount = 0
+        }
     }
 
     // MARK: - Discovery Pill (re-used style)
@@ -274,7 +457,7 @@ struct DiscoveryDetailView: View {
     // MARK: - Load & Post Comments
     private func loadComments() async {
         do {
-            let loaded = try await DiscoveryCommentService.shared.fetchComments(for: discovery.id)
+            let loaded = try await discoveryCommentService.fetchComments(for: discovery.id.uuidString)
             await MainActor.run {
                 comments = loaded
                 commentCount = loaded.count
@@ -287,7 +470,7 @@ struct DiscoveryDetailView: View {
         let content = newComment.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !content.isEmpty else { return }
         do {
-            let _ = try await DiscoveryCommentService.shared.addComment(discoveryId: discovery.id, content: content, parentId: replyTarget?.id)
+            let _ = try await discoveryCommentService.addComment(discoveryId: discovery.id.uuidString, content: content, parentId: replyTarget?.id)
             await MainActor.run {
                 newComment = ""
                 replyTarget = nil
@@ -304,7 +487,7 @@ struct DiscoveryDetailView: View {
 struct DiscoveryDetailView_Previews: PreviewProvider {
     static var previews: some View {
         let dummy = Discovery(
-            id: UUID().uuidString,
+            id: UUID(),
             userId: UUID().uuidString,
             itemType: "song",
             itemId: UUID().uuidString,

@@ -212,7 +212,7 @@ struct SimpleReviewFeed: View {
                                 enableShowMore: true
                             )
                             .frame(height: geometry.size.height)
-                            .id(review.id)
+                            .id(review.id.uuidString)
                             .onAppear { 
                                 if review.id == reviews.last?.id { 
                                     Task {
@@ -296,9 +296,9 @@ struct SimpleReviewFeed: View {
                         
                         // Handle deep linking with priority for targetReviewId
                         if let targetId = deepLinkReviewId {
-                            if let index = newReviews.firstIndex(where: { $0.id == targetId }) {
+                            if let index = newReviews.firstIndex(where: { $0.id.uuidString == targetId }) {
                                 print("🎯 [SimpleReviewFeed] Found target review at index \(index)")
-                                targetReviewId = newReviews[index].id
+                                targetReviewId = newReviews[index].id.uuidString
                                 shouldScrollToTarget = true
                                 scrollRetryCount = 0 // Reset retry count when found
                             } else {
@@ -308,7 +308,7 @@ struct SimpleReviewFeed: View {
                         } else if let item = startingItem {
                             // Fallback to starting item matching
                             if let index = findIndexFor(item, in: newReviews) {
-                                targetReviewId = newReviews[index].id
+                                targetReviewId = newReviews[index].id.uuidString
                                 shouldScrollToTarget = true
                                 scrollRetryCount = 0 // Reset retry count when found
                             }
@@ -318,9 +318,9 @@ struct SimpleReviewFeed: View {
                         
                         // Continue searching for deep link target in subsequent pages
                         if let targetId = deepLinkReviewId, targetReviewId == nil, !hasSearchedForDeepLink {
-                            if let index = reviews.firstIndex(where: { $0.id == targetId }) {
+                            if let index = reviews.firstIndex(where: { $0.id.uuidString == targetId }) {
                                 print("🎯 [SimpleReviewFeed] Found target review in page \(pageToLoad) at index \(index)")
-                                targetReviewId = reviews[index].id
+                                targetReviewId = reviews[index].id.uuidString
                                 shouldScrollToTarget = true
                                 hasSearchedForDeepLink = true
                                 scrollRetryCount = 0 // Reset retry count when found
@@ -406,9 +406,13 @@ struct SimpleReviewFeed: View {
     private func fetchSpecificReview(targetId: String) async {
         print("🔍 [SimpleReviewFeed] Attempting to fetch specific review with ID: \(targetId) after max search pages reached.")
         do {
-            if let specificReview = try await reviewService.fetchReviewById(targetId) {
+            guard let targetUUID = UUID(uuidString: targetId) else {
+                print("❌ [SimpleReviewFeed] Invalid UUID format for targetId: \(targetId)")
+                return
+            }
+            if let specificReview = try await reviewService.fetchReviewById(targetUUID) {
                 await MainActor.run {
-                    if let index = reviews.firstIndex(where: { $0.id == targetId }) {
+                    if let index = reviews.firstIndex(where: { $0.id.uuidString == targetId }) {
                         reviews[index] = specificReview
                         print("✅ [SimpleReviewFeed] Found specific review at index \(index) and updated feed.")
                     } else {

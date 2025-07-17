@@ -44,6 +44,7 @@ struct UserProfileView: View {
         case playlists = "Playlists"
         case replies = "Replies"
     }
+    // Default to showing the Listens tab so the listening history is visible when the profile loads
     @State private var selectedProfileTab: ProfileTab = .listens
 
     // MARK: - ActiveSheet Enum

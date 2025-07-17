@@ -126,10 +126,9 @@ struct FeedReviewCard: View {
 
                     // Social bar
                     HStack(spacing: 20) {
-                        likeButton
                         commentButton
-
-
+                        repostButton
+                        likeButton
                         shareButton
                     }
                     .foregroundColor(.secondary)
@@ -151,45 +150,119 @@ struct FeedReviewCard: View {
     @State private var likeCount = 0
     @State private var commentCount = 0
     @State private var isLoadingLike = false
+    @State private var isReposted = false
+    @State private var repostCount = 0
     @StateObject private var supabaseService = SupabaseService.shared
     @StateObject private var reviewCommentService = ReviewCommentService.shared
     @State private var showShareSheet = false
 
     private var likeButton: some View {
         Button(action: toggleLike) {
-            HStack(spacing: 3) {
+            HStack(spacing: 4) {
                 if isLoadingLike {
                     ProgressView().scaleEffect(0.4)
                 } else {
                     Image(systemName: isLiked ? "heart.fill" : "heart")
+                        .font(.system(size: 16, weight: .medium))
                         .foregroundColor(isLiked ? .red : .secondary)
-                        .appTextStyle(.secondary)
                 }
                 if likeCount > 0 {
-                    Text("\(likeCount)").appTextStyle(.caption)
+                    Text("\(likeCount)")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(isLiked ? .red : .secondary)
                 }
             }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Color.clear)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .stroke(Color.clear, lineWidth: 1)
+                    )
+            )
+            .contentShape(Rectangle())
+            .scaleEffect(1.0)
+            .animation(.easeInOut(duration: 0.1), value: isLiked)
         }
         .buttonStyle(PlainButtonStyle())
     }
 
     private var commentButton: some View {
         Button(action: { onCommentTapped?() ?? onCardTapped?() }) {
-            HStack(spacing: 3) {
+            HStack(spacing: 4) {
                 Image(systemName: "message")
-                    .appTextStyle(.secondary)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(.secondary)
                 if commentCount > 0 {
-                    Text("\(commentCount)").appTextStyle(.caption)
+                    Text("\(commentCount)")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(.secondary)
                 }
             }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Color.clear)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .stroke(Color.clear, lineWidth: 1)
+                    )
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+
+    private var repostButton: some View {
+        Button(action: { toggleRepost() }) {
+            HStack(spacing: 4) {
+                Image(systemName: isReposted ? "arrow.2.squarepath.fill" : "arrow.2.squarepath")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(isReposted ? .green : .secondary)
+                if repostCount > 0 {
+                    Text("\(repostCount)")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(isReposted ? .green : .secondary)
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Color.clear)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .stroke(Color.clear, lineWidth: 1)
+                    )
+            )
+            .contentShape(Rectangle())
+            .scaleEffect(1.0)
+            .animation(.easeInOut(duration: 0.1), value: isReposted)
         }
         .buttonStyle(PlainButtonStyle())
     }
 
     private var shareButton: some View {
         Button(action: { showShareSheet = true }) {
-            Image(systemName: "square.and.arrow.up")
-                .font(.system(size: 14))
+            HStack(spacing: 4) {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(.secondary)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Color.clear)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .stroke(Color.clear, lineWidth: 1)
+                    )
+            )
+            .contentShape(Rectangle())
         }
         .buttonStyle(PlainButtonStyle())
         .sheet(isPresented: $showShareSheet) {
@@ -204,9 +277,9 @@ struct FeedReviewCard: View {
     private func loadSocialData() {
         Task {
             do {
-                let liked = try await supabaseService.hasLikedReview(favorite.id)
-                let likes = try await supabaseService.getLikeCount(for: favorite.id)
-                let comments = try await reviewCommentService.getCommentCount(for: favorite.id)
+                let liked = try await supabaseService.hasLikedReview(favorite.id.uuidString)
+                let likes = try await supabaseService.getLikeCount(for: favorite.id.uuidString)
+                let comments = try await reviewCommentService.getCommentCount(for: favorite.id.uuidString)
                 await MainActor.run {
                     isLiked = liked
                     likeCount = likes
@@ -225,9 +298,9 @@ struct FeedReviewCard: View {
         Task {
             do {
                 if prev {
-                    try await supabaseService.unlikeReview(favorite.id)
+                    try await supabaseService.unlikeReview(favorite.id.uuidString)
                 } else {
-                    try await supabaseService.likeReview(favorite.id)
+                    try await supabaseService.likeReview(favorite.id.uuidString)
                 }
                 await MainActor.run { isLoadingLike = false }
             } catch {
@@ -238,6 +311,13 @@ struct FeedReviewCard: View {
                 }
             }
         }
+    }
+    
+    private func toggleRepost() {
+        isReposted.toggle()
+        repostCount += isReposted ? 1 : -1
+        // TODO: Add backend logic for reposting
+        print("Repost toggled: \(isReposted)")
     }
 
     private var reviewSnippet: String? {
@@ -264,7 +344,7 @@ struct FeedReviewCard_Previews: PreviewProvider {
     static var previews: some View {
         let mockSong = Song(id: UUID(), title: "Song Title", artist: "Artist", album: "Album", albumArtUrl: "", duration: 0, genre: nil, releaseDate: nil, createdAt: Date(), spotifyId: nil, appleMusicId: nil, previewUrl: nil, externalUrls: nil, playedAt: nil, isrc: nil)
         let mockFav = UserFavorite(
-            id: UUID().uuidString,
+            id: UUID(),
             userId: UUID().uuidString,
             itemType: "song",
             itemId: mockSong.id.uuidString,

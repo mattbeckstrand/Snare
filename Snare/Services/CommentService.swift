@@ -16,103 +16,27 @@ class ReviewCommentService: ObservableObject {
     
     // MARK: - Review Comment Operations
     
-    func addComment(reviewId: String, content: String, parentId: UUID? = nil) async throws -> ReviewComment {
+    /// Add a comment to a review
+    func addComment(reviewId: String, content: String, parentId: UUID?) async throws -> ReviewComment {
         let userId = try await client.auth.session.user.id
         
-        let commentInsert = ReviewCommentInsert(
+        // Create a proper insert struct for the database
+        let commentData = ReviewCommentInsert(
             review_id: reviewId,
             author_id: userId.uuidString,
             content: content,
-            parent_id: parentId?.uuidString // Pass parent_id for threading
+            parent_id: parentId?.uuidString
         )
         
-        let response: [ReviewComment] = try await client.database
+        let newComment: ReviewComment = try await client.database
             .from("review_comments")
-            .insert(commentInsert)
+            .insert(commentData)
             .select("*, author:profiles(*)")
+            .single()
             .execute()
             .value
         
-        guard let newComment = response.first else {
-            throw NSError(domain: "ReviewCommentService", code: 500, userInfo: [NSLocalizedDescriptionKey: "Failed to add comment"])
-        }
-        // Notification logic
-        // Fetch the current user's profile for display name/username
-        let profiles: [Profile] = try await client.database
-            .from("profiles")
-            .select("*")
-            .eq("id", value: userId.uuidString)
-            .execute().value
-        let currentProfile = profiles.first
-        let commenterName = currentProfile?.displayName ?? currentProfile?.username ?? "Someone"
-        let commenterAvatarUrl = currentProfile?.avatar_url
-        if let parentId = parentId {
-            // This is a reply to a comment
-            let parentComments: [ReviewComment] = try await client.database
-                .from("review_comments")
-                .select("*")
-                .eq("id", value: parentId.uuidString)
-                .execute().value
-            if let parentComment = parentComments.first, parentComment.authorId != userId {
-                let data = NotificationData(
-                    reviewId: nil,
-                    commentId: newComment.id, // FIX: use reply's ID, not parent
-                    likerId: nil,
-                    likerName: nil,
-                    commenterId: userId,
-                    commenterName: commenterName,
-                    commenterAvatarUrl: commenterAvatarUrl,
-                    reviewTitle: nil,
-                    reviewType: nil,
-                    commentContent: content, // reply's content
-                    followerId: nil,
-                    followerName: nil
-                )
-                let notificationId = try await NotificationService.shared.createNotification(
-                    userId: parentComment.authorId,
-                    type: .comment,
-                    title: "New Reply",
-                    message: "\(data.commenterName ?? "Someone") replied to your comment.",
-                    data: data
-                )
-                print("[DEBUG] New Reply notification ID: \(notificationId)")
-            }
-        } else {
-            // This is a top-level comment on a review
-            let reviews: [UserFavorite] = try await client.database
-                .from("reviews")
-                .select("*")
-                .eq("id", value: reviewId)
-                .execute().value
-            if let review = reviews.first, let reviewOwnerId = UUID(uuidString: review.userId), reviewOwnerId != userId {
-                let data = NotificationData(
-                    reviewId: reviewId,
-                    commentId: newComment.id,
-                    likerId: nil,
-                    likerName: nil,
-                    commenterId: userId,
-                    commenterName: commenterName,
-                    commenterAvatarUrl: commenterAvatarUrl,
-                    reviewTitle: review.title,
-                    reviewType: review.itemType,
-                    commentContent: content,
-                    followerId: nil,
-                    followerName: nil
-                )
-                let notificationId = try await NotificationService.shared.createNotification(
-                    userId: reviewOwnerId,
-                    type: .comment,
-                    title: "New Comment",
-                    message: "\(data.commenterName ?? "Someone") commented on your review.",
-                    data: data
-                )
-                print("[DEBUG] New Comment notification ID: \(notificationId)")
-            }
-        }
-        
-        // Notify UI to update comment count
         notifyCommentAdded()
-        
         return newComment
     }
     
@@ -130,15 +54,15 @@ class ReviewCommentService: ObservableObject {
         NotificationCenter.default.post(name: NSNotification.Name("CommentUpdated"), object: nil)
     }
     
+    /// Fetch all comments for a given review
     func fetchComments(for reviewId: String) async throws -> [ReviewComment] {
-        let response: [ReviewComment] = try await client.database
+        try await client.database
             .from("review_comments")
             .select("*, author:profiles(*)")
             .eq("review_id", value: reviewId)
             .order("created_at", ascending: true)
             .execute()
             .value
-        return response
     }
     
     func getUserCommentCount(userId: UUID) async throws -> Int {
@@ -362,15 +286,19 @@ class ReviewCommentService: ObservableObject {
     func likeComment(_ commentId: UUID) async throws {
         let userId = try await client.auth.session.user.id
         
-        // Upsert the like
-        let like = CommentLike(user_id: userId, comment_id: commentId)
+        // Create a simple dictionary for the database insert
+        let likeData = [
+            "user_id": userId.uuidString,
+            "comment_id": commentId.uuidString
+        ]
         
         do {
             let result = try await client.database
                 .from("comment_likes")
-                .insert(like)
+                .insert(likeData)
                 .execute()
-            print("[DEBUG] likeComment insert result: \(result)")
+            print("[DEBUG] Review comment like inserted successfully: \(result)")
+            
             // Fetch the comment to get the owner
             let comments: [ReviewComment] = try await client.database
                 .from("review_comments")
@@ -395,7 +323,7 @@ class ReviewCommentService: ObservableObject {
             let likerName = likerProfile.displayName ?? likerProfile.username ?? "Someone"
             let likerAvatarUrl = likerProfile.avatar_url
             
-            print("[DEBUG] Creating like notification - likerName: \(likerName), likerAvatarUrl: \(String(describing: likerAvatarUrl))")
+            print("[DEBUG] Creating review comment like notification - likerName: \(likerName), likerAvatarUrl: \(String(describing: likerAvatarUrl))")
             
             let data = NotificationData(
                 reviewId: comment.reviewId,
@@ -403,13 +331,8 @@ class ReviewCommentService: ObservableObject {
                 likerId: userId,
                 likerName: likerName,
                 likerAvatarUrl: likerAvatarUrl,
-                commenterId: nil,
-                commenterName: nil,
-                reviewTitle: nil, // Can be fetched if needed, but keeping it simple for now
-                reviewType: "song", // Assuming review comments are on songs for now
-                commentContent: comment.content,
-                followerId: nil,
-                followerName: nil
+                reviewType: "review",
+                commentContent: comment.content
             )
             // Create and send notification
             let notificationId = try await NotificationService.shared.createNotification(
@@ -419,13 +342,13 @@ class ReviewCommentService: ObservableObject {
                 message: "\(data.likerName ?? "Someone") liked your comment.",
                 data: data
             )
-            print("[DEBUG] New Like notification ID: \(notificationId)")
+            print("[DEBUG] Review comment like notification ID: \(notificationId)")
         } catch let error as PostgrestError {
             if error.code == "23505" {
-                print("[DEBUG] likeComment duplicate like ignored")
+                print("[DEBUG] Review comment duplicate like ignored")
                 return
             } else {
-                print("[DEBUG] likeComment error: \(error)")
+                print("[DEBUG] Review comment like error: \(error)")
                 throw error
             }
         }

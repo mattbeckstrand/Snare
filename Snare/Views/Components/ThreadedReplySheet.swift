@@ -91,7 +91,7 @@ struct ThreadedReplySheet: View {
         isPosting = true
         do {
             let newComment = try await reviewCommentService.addComment(
-                reviewId: review.id,
+                reviewId: review.id.uuidString,
                 content: content,
                 parentId: parentComment.id
             )
