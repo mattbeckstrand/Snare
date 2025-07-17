@@ -613,32 +613,41 @@ struct ReviewDetailView: View {
     }
     
     private func deletePost() {
-         Task {
-             do {
-                 switch favorite.itemType {
-                 case "song":
-                     if let song = favorite.toSong() {
-                         try await reviewService.deleteReview(for: song)
-                     }
-                 case "album":
-                     if let album = favorite.toAlbum() {
-                         try await reviewService.deleteReview(for: album)
-                     }
-                 case "artist":
-                     if let artistName = favorite.title {
-                         try await reviewService.deleteReview(for: artistName)
-                     }
-                 default:
-                     // Fallback to ID-based delete (if supported by backend)
-                     try await reviewService.deleteReview(for: favorite.id)
-                 }
-                 NotificationCenter.default.post(name: .reviewDeleted, object: favorite.id)
-                 await MainActor.run { dismiss() }
-             } catch {
-                 print("Error deleting post: \(error)")
-             }
-         }
-     }
+        Task {
+            do {
+                if isDiscovery {
+                    // Handle discovery deletion
+                    print("🐛 [ReviewDetailView] Deleting discovery: \(favorite.id)")
+                    try await DiscoveryService.shared.deleteDiscovery(discoveryId: favorite.id)
+                    NotificationCenter.default.post(name: .discoveryDeleted, object: favorite.id)
+                    print("🐛 [ReviewDetailView] Discovery deleted and notification posted")
+                } else {
+                    // Handle review deletion
+                    switch favorite.itemType {
+                    case "song":
+                        if let song = favorite.toSong() {
+                            try await reviewService.deleteReview(for: song)
+                        }
+                    case "album":
+                        if let album = favorite.toAlbum() {
+                            try await reviewService.deleteReview(for: album)
+                        }
+                    case "artist":
+                        if let artistName = favorite.title {
+                            try await reviewService.deleteReview(for: artistName)
+                        }
+                    default:
+                        // Fallback to ID-based delete (if supported by backend)
+                        try await reviewService.deleteReview(for: favorite.id)
+                    }
+                    NotificationCenter.default.post(name: .reviewDeleted, object: favorite.id)
+                }
+                await MainActor.run { dismiss() }
+            } catch {
+                print("🐛 [ReviewDetailView] Error deleting post: \(error)")
+            }
+        }
+    }
     
     private func reportPost() {
         // TODO: Implement report functionality
