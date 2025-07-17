@@ -17,38 +17,28 @@ struct StarRatingSliderView: View {
     }
 
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(0..<maxRating, id: \.self) { index in
-                image(for: index)
-                    .font(.system(size: size))
-                    .foregroundColor(colorForStar(at: index))
-                    .onTapGesture {
-                        guard isEditable else { return }
-                        let newRating = Double(index) + 1.0
-                        rating = newRating
-                        onRatingChanged?(newRating)
-                    }
+        GeometryReader { geo in
+            let fullWidth = geo.size.width
+            HStack(spacing: 4) {
+                ForEach(0..<maxRating, id: \.self) { index in
+                    image(for: index)
+                        .font(.system(size: size))
+                        .foregroundColor(colorForStar(at: index))
+                        .frame(width: (fullWidth - CGFloat(maxRating - 1) * 4) / CGFloat(maxRating), alignment: .center)
+                }
             }
+            .contentShape(Rectangle()) // Make entire width interactive
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    guard isEditable else { return }
+                    updateRating(with: value.location.x, in: fullWidth)
+                }
+                .onEnded { value in
+                    guard isEditable else { return }
+                    updateRating(with: value.location.x, in: fullWidth)
+                }
+            )
         }
-        .background(
-            GeometryReader { geo in
-                Color.clear
-                    .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(minimumDistance: 0)
-                            .onChanged { gesture in
-                                guard isEditable else { return }
-                                let percent = max(0, min(gesture.location.x / geo.size.width, 1))
-                                let raw = Double(percent) * Double(maxRating)
-                                let stepped = max(0, (raw * 2).rounded() / 2)
-                                if stepped != rating {
-                                    rating = stepped
-                                    onRatingChanged?(stepped)
-                                }
-                            }
-                    )
-            }
-        )
     }
 
     private func image(for index: Int) -> Image {
@@ -68,6 +58,16 @@ struct StarRatingSliderView: View {
             return .yellow
         } else {
             return .gray.opacity(0.3)
+        }
+    }
+
+    private func updateRating(with locationX: CGFloat, in width: CGFloat) {
+        let clampedX = max(0, min(locationX, width))
+        let raw = Double(clampedX / width) * Double(maxRating)
+        let stepped = (raw * 2).rounded() / 2 // 0.5 increments
+        if stepped != rating {
+            rating = stepped
+            onRatingChanged?(stepped)
         }
     }
 } 

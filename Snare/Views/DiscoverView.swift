@@ -31,7 +31,8 @@ struct DiscoverView: View {
                         }
                     }
                     .refreshable {
-                        await viewModel.refreshContent()
+                        // Pull-to-refresh should always fetch the latest data
+                        await viewModel.refreshContent(force: true)
                     }
                 }
             }
@@ -44,70 +45,54 @@ struct DiscoverView: View {
                 await viewModel.loadInitialDataIfNeeded()
 
                 // Always perform a quick refresh when the Discover tab becomes visible
-                await viewModel.refreshContent()
+                await viewModel.refreshContent(force: true)
             }
         }
         // Listen for listening-history sync events (e.g. triggered from Home tab or background sync)
         .onReceive(NotificationCenter.default.publisher(for: .listeningHistorySynced)) { _ in
             Task {
-                await viewModel.refreshContent()
+                await viewModel.refreshContent(force: true)
             }
         }
     }
     
     private var searchBarSection: some View {
         VStack(spacing: 16) {
-            // Search bar with settings button
+            // Search bar
             HStack(spacing: 12) {
-                HStack(spacing: 12) {
-                    Image(systemName: "magnifyingglass")
-                        .appTextStyle(.body)
-                        .foregroundColor(.gray)
-                    
-                    TextField("Search music, albums, artists...", text: $viewModel.searchText)
-                        .appTextStyle(.body)
-                        .onChange(of: viewModel.searchText) { newValue in
-                            viewModel.showingSearch = !newValue.isEmpty
-                            if !newValue.isEmpty {
-                                viewModel.search(query: newValue)
-                            }
-                        }
-                    
-                    if !viewModel.searchText.isEmpty {
-                        Button(action: {
-                            viewModel.searchText = ""
-                            viewModel.showingSearch = false
-                            viewModel.searchResults = []
-                            viewModel.userSearchResults = []
-                        }) {
-                            Image(systemName: "xmark.circle.fill")
-                                .appTextStyle(.body)
-                                .foregroundColor(.gray)
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .background(
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(Color.gray.opacity(0.1))
-                )
+                Image(systemName: "magnifyingglass")
+                    .appTextStyle(.body)
+                    .foregroundColor(.gray)
                 
-                // Settings button
-                NavigationLink(destination: SettingsView()
-                    .environmentObject(ProfileViewModel.shared)) {
-                    Image(systemName: "gearshape.fill")
-                        .font(.system(size: 20, weight: .medium))
-                        .foregroundColor(.primary)
-                        .frame(width: 44, height: 44)
-                        .background(
-                            Circle()
-                                .fill(Color.gray.opacity(0.1))
-                        )
+                TextField("Search music, albums, artists...", text: $viewModel.searchText)
+                    .appTextStyle(.body)
+                    .onChange(of: viewModel.searchText) { newValue in
+                        viewModel.showingSearch = !newValue.isEmpty
+                        if !newValue.isEmpty {
+                            viewModel.search(query: newValue)
+                        }
+                    }
+                
+                if !viewModel.searchText.isEmpty {
+                    Button(action: {
+                        viewModel.searchText = ""
+                        viewModel.showingSearch = false
+                        viewModel.searchResults = []
+                        viewModel.userSearchResults = []
+                    }) {
+                        Image(systemName: "xmark.circle.fill")
+                            .appTextStyle(.body)
+                            .foregroundColor(.gray)
+                    }
+                    .buttonStyle(PlainButtonStyle())
                 }
-                .buttonStyle(PlainButtonStyle())
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Color.gray.opacity(0.1))
+            )
             .padding(.horizontal, 20)
             .padding(.top, 10)
 
@@ -206,7 +191,7 @@ struct DiscoverView: View {
             tastemakersSection
 
             // Top Songs This Week section
-            if !viewModel.mostListenedToday.isEmpty {
+            if !topSongsData.isEmpty {
                 topSongsSection
             }
 
@@ -225,6 +210,20 @@ struct DiscoverView: View {
     // MARK: - Top Songs Section
 
     @State private var showAllTopSongs = false
+    // Compute top songs data with a fallback to popularSongs if mostListenedToday is empty
+    private var topSongsData: [PopularSongDaily] {
+        if !viewModel.mostListenedToday.isEmpty {
+            print("🎧 [DiscoverView] Using mostListenedToday with count: \(viewModel.mostListenedToday.count)")
+            return viewModel.mostListenedToday
+        }
+        // Map PopularSong -> PopularSongDaily so we can reuse the same row view
+        let fallback = viewModel.popularSongs.map { popular in
+            PopularSongDaily(song: popular.song, friendsWhoListened: popular.friendsWhoListened, metricCount: popular.listenCount)
+        }
+        print("🎧 [DiscoverView] Fallback to popularSongs with count: \(fallback.count)")
+        return fallback
+    }
+
     private var topSongsSection: some View {
         VStack(alignment: .leading, spacing: 16) {
             SectionHeaderView(title: "Top Songs This Week", onSeeAll: {
@@ -232,7 +231,7 @@ struct DiscoverView: View {
             })
 
             VStack(spacing: 8) {
-                ForEach(Array(viewModel.mostListenedToday.prefix(5).enumerated()), id: \.offset) { index, item in
+                ForEach(Array(topSongsData.prefix(5).enumerated()), id: \.offset) { index, item in
                     NavigationLink(destination: NewSongDetailView(song: item.song)) {
                         TopSongRowView(song: item.song, listenCount: item.metricCount, rank: index + 1)
                     }
@@ -242,7 +241,7 @@ struct DiscoverView: View {
             .padding(.horizontal, 20)
 
             .sheet(isPresented: $showAllTopSongs) {
-                TopSongsFullListView(songs: viewModel.mostListenedToday)
+                TopSongsFullListView(songs: topSongsData)
             }
         }
     }
