@@ -699,7 +699,7 @@ struct ReviewDetailView: View {
                     // Handle discovery deletion
                     print("🐛 [ReviewDetailView] Deleting discovery: \(favorite.id)")
                     try await DiscoveryService.shared.deleteDiscovery(discoveryId: favorite.id)
-                    NotificationCenter.default.post(name: .discoveryDeleted, object: favorite.id)
+                    NotificationCenter.default.post(name: .discoveryDeleted, object: favorite.id.uuidString)
                     print("🐛 [ReviewDetailView] Discovery deleted and notification posted")
                 } else {
                     // Handle review deletion
@@ -720,7 +720,7 @@ struct ReviewDetailView: View {
                         // Fallback to ID-based delete (if supported by backend)
                         try await reviewService.deleteReview(for: favorite.id)
                     }
-                    NotificationCenter.default.post(name: .reviewDeleted, object: favorite.id)
+                    NotificationCenter.default.post(name: .reviewDeleted, object: favorite.id.uuidString)
                 }
                 await MainActor.run { dismiss() }
             } catch {

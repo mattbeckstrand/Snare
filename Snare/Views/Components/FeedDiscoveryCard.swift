@@ -25,9 +25,7 @@ struct FeedDiscoveryCard: View {
         }
         let discoveryUserIdLower = discovery.userId.lowercased()
         let currentIdLower = currentUserId.uuidString.lowercased()
-        let altCurrentIdLower = String(describing: currentUserId).lowercased()
-        let isCreator = discoveryUserIdLower == currentIdLower || discoveryUserIdLower == altCurrentIdLower
-        return isCreator
+        return discoveryUserIdLower == currentIdLower
     }
 
     // MARK: - Body

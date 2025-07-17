@@ -509,6 +509,8 @@ struct HomeView: View {
                 default:
                     break
                 }
+                // Post notification for deletion
+                NotificationCenter.default.post(name: .reviewDeleted, object: review.id.uuidString)
                 await MainActor.run {
                     // Refresh the feed after deletion
                     Task {
