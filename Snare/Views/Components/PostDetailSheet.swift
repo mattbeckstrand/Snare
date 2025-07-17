@@ -161,7 +161,7 @@ struct PostDetailSheet: View {
         case .review:
             pillView(text: "Review", color: .orange)
         case .discovery:
-            pillView(text: "Discovery", color: .blue)
+            pillView(text: "Discovery", color: .purple)
         }
     }
     
