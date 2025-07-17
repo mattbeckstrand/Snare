@@ -347,10 +347,14 @@ class DiscoverViewModel: ObservableObject {
             }
             
             await MainActor.run {
-                self.popularSongs = popularSongsData
-                self.popularAlbums = popularAlbumsData
-                self.cacheDiscoverData(key: "popularSongs", data: popularSongsData as [PopularSong])
-                self.cacheDiscoverData(key: "popularAlbums", data: popularAlbumsData as [PopularAlbum])
+                if !popularSongsData.isEmpty {
+                    self.popularSongs = popularSongsData
+                    self.cacheDiscoverData(key: "popularSongs", data: popularSongsData as [PopularSong])
+                }
+                if !popularAlbumsData.isEmpty {
+                    self.popularAlbums = popularAlbumsData
+                    self.cacheDiscoverData(key: "popularAlbums", data: popularAlbumsData as [PopularAlbum])
+                }
             }
         } catch {
             // Keep existing data on error
@@ -466,14 +470,16 @@ class DiscoverViewModel: ObservableObject {
                 print("🎧 [DiscoverViewModel] Updating top-songs data. mostListenedToday=")
                 print("   • listenedSongsWeekly count: \(listenedSongsWeekly.count)")
                 print("   • reviewedSongsWeekly count: \(reviewedSongsWeekly.count)")
-                self.mostListenedToday = listenedSongsWeekly
-                self.mostReviewedToday = reviewedSongsWeekly
-                self.mostLikedReviewToday = likedReview
-                
-                // Cache the results
-                self.cacheDiscoverData(key: "mostListenedToday", data: listenedSongsWeekly as [PopularSongDaily])
-                self.cacheDiscoverData(key: "mostReviewedToday", data: reviewedSongsWeekly as [PopularSongDaily])
+                if !listenedSongsWeekly.isEmpty {
+                    self.mostListenedToday = listenedSongsWeekly
+                    self.cacheDiscoverData(key: "mostListenedToday", data: listenedSongsWeekly as [PopularSongDaily])
+                }
+                if !reviewedSongsWeekly.isEmpty {
+                    self.mostReviewedToday = reviewedSongsWeekly
+                    self.cacheDiscoverData(key: "mostReviewedToday", data: reviewedSongsWeekly as [PopularSongDaily])
+                }
                 if let likedReview = likedReview {
+                    self.mostLikedReviewToday = likedReview
                     self.cacheDiscoverData(key: "mostLikedReviewToday", data: likedReview as MostLikedReview)
                 }
             }
@@ -494,8 +500,10 @@ class DiscoverViewModel: ObservableObject {
             let albums = try await DiscoveryService.shared.fetchNewReleases(limit: 12)
             
             await MainActor.run {
-                self.newReleases = Array(albums.prefix(6))
-                self.cacheDiscoverData(key: "newReleases", data: self.newReleases as [Album])
+                guard !albums.isEmpty else { return }
+                let trimmed = Array(albums.prefix(6))
+                self.newReleases = trimmed
+                self.cacheDiscoverData(key: "newReleases", data: trimmed as [Album])
                 self.lastDataFetch["newReleases"] = Date()
             }
             

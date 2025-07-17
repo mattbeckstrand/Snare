@@ -50,6 +50,16 @@ struct DiscoveryDetailView: View {
     }
     
     var body: some View {
+        VStack(spacing: 0) {
+            // Custom back button with padding
+            HStack {
+                FrostedIconButton(systemName: "chevron.left", action: { dismiss() })
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 8)
+            
         ScrollView {
             VStack(alignment: .leading, spacing: 6) {
                 headerRow
@@ -118,13 +128,9 @@ struct DiscoveryDetailView: View {
         .safeAreaInset(edge: .bottom) {
             replyComposerView
         }
-        .navigationTitle("Post")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .navigationBarLeading) {
-                FrostedIconButton(systemName: "chevron.left", action: { dismiss() })
-            }
         }
+        .navigationBarHidden(true)
+        .navigationBarBackButtonHidden(true)
         .sheet(isPresented: $showOptionsSheet) {
             DiscoveryOptionsSheet(
                 isCurrentUserCreator: isCurrentUserCreator,

@@ -10,6 +10,7 @@ class ArtworkLoader: ObservableObject {
     
     func loadArtwork(for song: Song) {
         // Reset state
+        image = nil // Clear previously shown image to avoid stale artwork
         isLoading = false
         
         // Priority 1: Check cache first

@@ -7,7 +7,7 @@ struct TopSongsFullListView: View {
     var body: some View {
         NavigationView {
             List {
-                ForEach(Array(songs.enumerated()), id: \.offset) { index, item in
+                ForEach(Array(songs.enumerated()), id: \.element.song.id) { index, item in
                     TopSongRowView(song: item.song, listenCount: item.metricCount, rank: index + 1)
                 }
             }
