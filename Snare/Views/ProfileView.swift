@@ -588,13 +588,8 @@ struct ProfileView: View {
         .navigationViewStyle(StackNavigationViewStyle())
         .onAppear {
             Task {
+                // Load data in background for faster initial display
                 await viewModel.fetchData()
-                await viewModel.fetchFavorites()
-                await viewModel.fetchUserFavorites()
-                await viewModel.fetchFollowerInfo()
-                await viewModel.fetchReplyCount()
-                await viewModel.fetchListeningHistory()
-                await viewModel.fetchPlaylists()
                 await loadAllRatings()
                 // Fetch notifications for badge count
                 await notificationService.fetchNotifications()

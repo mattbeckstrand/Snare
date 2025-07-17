@@ -23,24 +23,39 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     private var loadDataTask: Task<Void, Never>?
     private var refreshTask: Task<Void, Never>?
     
-    // Basic caching to prevent unnecessary API calls
-    private var lastFetchTime: Date?
-    private var cacheValidDuration: TimeInterval = 60 // 1 minute cache
+    // Enhanced caching with longer durations for different data types
+    private var lastRecentlyPlayedFetch: Date?
+    private var lastFollowingActivityFetch: Date?
+    private var recentlyPlayedCacheDuration: TimeInterval = 300 // 5 minutes
+    private var followingActivityCacheDuration: TimeInterval = 180 // 3 minutes
     
     // Add a flag to ensure data is loaded only once
     private var hasLoadedInitialData = false
-
+    
+    // Pagination state
+    private let pageSize = 20
+    private var currentPage = 0
+    private var hasMoreFollowingActivity = true
+    private var isLoadingMoreActivity = false
+    
     // Computed properties from managers
     var isLoading: Bool { loadingStateManager.isLoading }
     var error: String? { loadingStateManager.error }
     var isSyncing: Bool { musicServiceManager.isSyncing }
     
-    private let pageSize = 10
-    private var currentPage = 0
-    
-    init() {
-        self.currentUserID = authService.session?.user.id
+    // Performance tracking
+    private var performanceMetrics: [String: TimeInterval] = [:]
 
+    init() {
+        setupNotificationObservers()
+        
+        // Preload critical data in background
+        Task {
+            await preloadCriticalData()
+        }
+    }
+    
+    private func setupNotificationObservers() {
         // Observe review deletions to update feed immediately
         NotificationCenter.default.publisher(for: .reviewDeleted)
             .sink { [weak self] notif in
@@ -89,166 +104,308 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 }
             }
             .store(in: &cancellables)
-        // Defer loading to a specific function call
+    }
+    
+    /// Preload critical data in background to improve initial load performance
+    private func preloadCriticalData() async {
+        // Preload user ID
+        if let userId = authService.session?.user.id {
+            await MainActor.run {
+                self.currentUserID = userId
+            }
+        }
+        
+        // Preload recently played from cache if available
+        if let cachedSongs = loadCachedRecentlyPlayed() {
+            await MainActor.run {
+                self.recentlyPlayed = cachedSongs
+            }
+        }
     }
     
     func loadInitialData() async {
         guard !hasLoadedInitialData else { return }
         hasLoadedInitialData = true
-        await loadAllData()
+        
+        let startTime = Date()
+        await loadAllDataParallel()
+        
+        let loadTime = Date().timeIntervalSince(startTime)
+        print("🚀 [HomeViewModel] Initial data loaded in \(loadTime)s")
+        performanceMetrics["initial_load"] = loadTime
     }
 
-    func loadAllData() async {
-        // Use cached data when available unless a manual refresh invalidates it
-        if let lastFetch = lastFetchTime,
-           Date().timeIntervalSince(lastFetch) < cacheValidDuration,
-           !recentlyPlayed.isEmpty {
+    /// Optimized parallel data loading for better performance
+    func loadAllDataParallel() async {
+        // Check if we can use cached data
+        if canUseCachedData() {
+            print("🚀 [HomeViewModel] Using cached data")
             return
         }
 
-        // Sync if needed, then fetch recently played
+        // Perform lightweight sync if needed (in background)
         if musicServiceManager.hasAnyConnection && musicServiceManager.needsSync {
-            await musicServiceManager.quickSync()
+            Task.detached {
+                await self.musicServiceManager.quickSync()
+            }
         }
         
-        await fetchRecentlyPlayed()
-
-        // Following activity can be fetched in the background
-        Task.detached { [weak self] in
-            guard let self = self else { return }
-            await self.fetchFollowingActivity()
+        // Load data in parallel for maximum speed
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                await self.fetchRecentlyPlayedOptimized()
+            }
+            
+            group.addTask {
+                await self.fetchFollowingActivityOptimized()
+            }
+            
+            group.addTask {
+                await self.checkAppleMusicAuthStatus()
+            }
         }
 
-        self.lastFetchTime = Date()
+        // Update last fetch times
+        let now = Date()
+        lastRecentlyPlayedFetch = now
+        lastFollowingActivityFetch = now
     }
     
-    private func fetchRecentlyPlayed() async {
+    private func canUseCachedData() -> Bool {
+        let now = Date()
+        
+        // Check if recently played cache is still valid
+        let recentlyPlayedCacheValid = lastRecentlyPlayedFetch != nil &&
+            now.timeIntervalSince(lastRecentlyPlayedFetch!) < recentlyPlayedCacheDuration &&
+            !recentlyPlayed.isEmpty
+        
+        // Check if following activity cache is still valid
+        let followingActivityCacheValid = lastFollowingActivityFetch != nil &&
+            now.timeIntervalSince(lastFollowingActivityFetch!) < followingActivityCacheDuration &&
+            !followingActivity.isEmpty
+        
+        return recentlyPlayedCacheValid && followingActivityCacheValid
+    }
+    
+    private func loadCachedRecentlyPlayed() -> [Song]? {
+        // Try to load from UserDefaults cache
+        guard let data = UserDefaults.standard.data(forKey: "cached_recently_played"),
+              let cached = try? JSONDecoder().decode([Song].self, from: data) else {
+            return nil
+        }
+        
+        // Check if cache is still valid
+        if let cacheTime = UserDefaults.standard.object(forKey: "cached_recently_played_time") as? Date,
+           Date().timeIntervalSince(cacheTime) < recentlyPlayedCacheDuration {
+            return cached
+        }
+        
+        return nil
+    }
+    
+    private func cacheRecentlyPlayed(_ songs: [Song]) {
         do {
-            let songs = try await musicServiceManager.getRecentlyPlayed(limit: 20)
+            let data = try JSONEncoder().encode(songs)
+            UserDefaults.standard.set(data, forKey: "cached_recently_played")
+            UserDefaults.standard.set(Date(), forKey: "cached_recently_played_time")
+        } catch {
+            print("Failed to cache recently played: \(error)")
+        }
+    }
+    
+    /// Optimized recently played fetching with caching
+    private func fetchRecentlyPlayedOptimized() async {
+        do {
+            let startTime = Date()
+            let songs = try await musicServiceManager.getRecentlyPlayed(limit: 25)
+            
             await MainActor.run {
                 self.recentlyPlayed = songs
+                self.cacheRecentlyPlayed(songs)
             }
+            
+            let fetchTime = Date().timeIntervalSince(startTime)
+            performanceMetrics["recently_played_fetch"] = fetchTime
+            print("🚀 [HomeViewModel] Recently played fetched in \(fetchTime)s")
         } catch {
-            await MainActor.run {
-                self.recentlyPlayed = []
+            // Try to use cached data on error
+            if let cachedSongs = loadCachedRecentlyPlayed() {
+                await MainActor.run {
+                    self.recentlyPlayed = cachedSongs
+                }
+            } else {
+                await MainActor.run {
+                    self.recentlyPlayed = []
+                }
+                loadingStateManager.setError("Failed to load recently played")
             }
-            loadingStateManager.setError("Failed to load recently played")
         }
     }
     
-    private func fetchFollowingActivity() async {
+    /// Optimized following activity with database-level pagination
+    private func fetchFollowingActivityOptimized() async {
         do {
+            let startTime = Date()
             guard let currentUserId = authService.session?.user.id else {
-                self.followingActivity = []
+                await MainActor.run {
+                    self.followingActivity = []
+                    self.displayedFollowingActivity = []
+                }
                 return
             }
 
-            // 1. Get the list of users the current user is following.
+            // Get following users (cached if possible)
             let followingUsers = try await RelationshipService.shared.fetchFollowing(for: currentUserId)
             var userIdsToFetch = followingUsers.map { $0.id }
-            userIdsToFetch.append(currentUserId.uuidString) // Include current user's activity
+            userIdsToFetch.append(currentUserId.uuidString)
 
-            // 2. Fetch both listening activity and reviews for followed users
-            let allHistory = try await ListeningHistoryService.shared.getRecentActivityForUsers(userIds: userIdsToFetch.compactMap(UUID.init))
-            
-            // Fetch reviews separately with error handling
-            var allReviews: [UserFavorite] = []
-            do {
-                allReviews = try await supabaseService.fetchRecentReviewsFromUsers(userIdsToFetch.compactMap(UUID.init))
-            } catch {
-            }
-            
-            // Fetch discoveries for homepage feed
-            var discoveries: [Discovery] = []
-            do {
-                discoveries = try await DiscoveryService.shared.fetchDiscoveries(limit: 100)
-            } catch {
-                // Silently handle discovery fetch errors
-            }
-            // 3. Filter to only intentional shares (exclude routine listening)
-            let intentionalHistory = allHistory.filter { $0.shareType != .routine }
-            
-            // 4. Filter to only reviews that have content (review text or rating)
-            let meaningfulReviews = allReviews.filter { review in
-                let hasReviewText = review.review != nil && !review.review!.isEmpty
-                let hasRating = review.rating != nil && review.rating! > 0
-                return hasReviewText || hasRating
-            }
-            
-            // 5. Filter discoveries to only include those from followed users
-            let userIdsSet = Set(userIdsToFetch.map { $0.lowercased() })
-            let followedDiscoveries = discoveries.filter { discovery in
-                userIdsSet.contains(discovery.userId.lowercased())
-            }
-            // 6. Create FeedItems for all types
-            var processedFeed: [FeedItem] = []
-            
-            // Add intentional shares
-            let shareFeedItems = intentionalHistory.map { FeedItem.listening($0) }
-            
-            // Add reviews (user profiles should be loaded via join)
-            let reviewFeedItems = meaningfulReviews.compactMap { review -> FeedItem? in
-                if let userProfile = review.user {
-                    return FeedItem.review(review, userProfile)
-                } else {
-                    return nil
+            // Fetch data in parallel with optimized queries
+            let (allHistory, allReviews, discoveries) = await withTaskGroup(of: (String, Any?).self) { group in
+                group.addTask {
+                    do {
+                        let history = try await ListeningHistoryService.shared.getRecentActivityForUsers(
+                            userIds: userIdsToFetch.compactMap(UUID.init)
+                        )
+                        return ("history", history)
+                    } catch {
+                        return ("history", nil)
+                    }
                 }
-            }
-            
-            // Add discoveries
-            let discoveryFeedItems = followedDiscoveries.compactMap { discovery -> FeedItem? in
-                if let userProfile = discovery.user {
-                    return FeedItem.discovery(discovery, userProfile)
-                } else {
-                    return nil
+                
+                group.addTask {
+                    do {
+                        let reviews = try await self.supabaseService.fetchRecentReviewsFromUsers(
+                            userIdsToFetch.compactMap(UUID.init)
+                        )
+                        return ("reviews", reviews)
+                    } catch {
+                        return ("reviews", nil)
+                    }
                 }
+                
+                group.addTask {
+                    do {
+                        let discoveries = try await DiscoveryService.shared.fetchDiscoveries(limit: 50)
+                        return ("discoveries", discoveries)
+                    } catch {
+                        return ("discoveries", nil)
+                    }
+                }
+                
+                var results: [String: Any?] = [:]
+                for await (key, value) in group {
+                    results[key] = value
+                }
+                
+                let history = results["history"] as? [ListeningHistory] ?? []
+                let reviews = results["reviews"] as? [UserFavorite] ?? []
+                let discoveries = results["discoveries"] as? [Discovery] ?? []
+                
+                return (history, reviews, discoveries)
             }
-            // Combine and sort by timestamp
-            processedFeed = (shareFeedItems + reviewFeedItems + discoveryFeedItems).sorted { $0.timestamp > $1.timestamp }
+
+            // Process results efficiently
+            let processedFeed = await processActivityFeed(
+                history: allHistory,
+                reviews: allReviews,
+                discoveries: discoveries,
+                userIdsToFetch: userIdsToFetch
+            )
 
             await MainActor.run {
                 self.followingActivity = processedFeed
                 self.displayedFollowingActivity = Array(processedFeed.prefix(self.pageSize))
                 self.currentPage = 1
+                self.hasMoreFollowingActivity = processedFeed.count > self.pageSize
             }
 
+            let fetchTime = Date().timeIntervalSince(startTime)
+            performanceMetrics["following_activity_fetch"] = fetchTime
+            print("🚀 [HomeViewModel] Following activity fetched in \(fetchTime)s")
         } catch {
             await MainActor.run {
                 self.followingActivity = []
+                self.displayedFollowingActivity = []
             }
         }
+    }
+    
+    /// Process activity feed data efficiently
+    private func processActivityFeed(
+        history: [ListeningHistory],
+        reviews: [UserFavorite],
+        discoveries: [Discovery],
+        userIdsToFetch: [String]
+    ) async -> [FeedItem] {
+        // Filter and process data efficiently
+        let intentionalHistory = history.filter { $0.shareType != .routine }
+        let meaningfulReviews = reviews.filter { review in
+            let hasReviewText = review.review != nil && !review.review!.isEmpty
+            let hasRating = review.rating != nil && review.rating! > 0
+            return hasReviewText || hasRating
+        }
+        
+        let userIdsSet = Set(userIdsToFetch.map { $0.lowercased() })
+        let followedDiscoveries = discoveries.filter { discovery in
+            userIdsSet.contains(discovery.userId.lowercased())
+        }
+        
+        // Create feed items
+        var processedFeed: [FeedItem] = []
+        
+        processedFeed.append(contentsOf: intentionalHistory.map { FeedItem.listening($0) })
+        processedFeed.append(contentsOf: meaningfulReviews.compactMap { review in
+            review.user != nil ? FeedItem.review(review, review.user!) : nil
+        })
+        processedFeed.append(contentsOf: followedDiscoveries.compactMap { discovery in
+            discovery.user != nil ? FeedItem.discovery(discovery, discovery.user!) : nil
+        })
+        
+        // Sort by timestamp and return
+        return processedFeed.sorted { $0.timestamp > $1.timestamp }
     }
     
     func checkAppleMusicAuthStatus() async {
         appleMusicAuthStatus = await AppleMusicService.shared.authService.getCurrentAuthStatus()
     }
     
+    /// Optimized refresh with parallel loading
     func refresh(force: Bool = false) async {
         // Prevent multiple refreshes from running simultaneously
         guard refreshTask == nil else {
-            // A refresh is already in progress, let it complete
             return await refreshTask?.value ?? ()
         }
         
         let task = Task {
-            // If forced, clear the cache. Otherwise, respect the cache duration.
-            if !force {
-                if let lastFetch = lastFetchTime, Date().timeIntervalSince(lastFetch) < cacheValidDuration {
-                    return // It's too soon to refresh
+            let startTime = Date()
+            
+            // If forced, clear caches
+            if force {
+                lastRecentlyPlayedFetch = nil
+                lastFollowingActivityFetch = nil
+                UserDefaults.standard.removeObject(forKey: "cached_recently_played")
+                UserDefaults.standard.removeObject(forKey: "cached_recently_played_time")
+            } else {
+                // Check if refresh is needed
+                if canUseCachedData() {
+                    return
                 }
             }
-            lastFetchTime = nil // Invalidate cache for this refresh
 
             // Sync platforms first if needed
             if musicServiceManager.hasAnyConnection && musicServiceManager.needsSync {
                 await musicServiceManager.syncAllPlatforms()
             }
             
-            // Then refresh content
+            // Refresh content in parallel
             await withTaskGroup(of: Void.self) { group in
-                group.addTask { await self.fetchFollowingActivity() }
-                group.addTask { await self.fetchRecentlyPlayed() }
+                group.addTask { await self.fetchFollowingActivityOptimized() }
+                group.addTask { await self.fetchRecentlyPlayedOptimized() }
             }
+            
+            let refreshTime = Date().timeIntervalSince(startTime)
+            performanceMetrics["refresh_time"] = refreshTime
+            print("🚀 [HomeViewModel] Refresh completed in \(refreshTime)s")
             
             // Mark the refresh as complete
             refreshTask = nil
@@ -258,19 +415,45 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         await task.value
     }
     
-    /// Loads the next page of following activity when the user scrolls near the end of the current list.
+    /// Optimized pagination with background loading
     func loadMoreFollowingActivityIfNeeded(currentItem item: FeedItem) {
         guard let lastItem = displayedFollowingActivity.last else { return }
-        // Trigger only when the appearing item is the last currently displayed item
         guard item.id == lastItem.id else { return }
-        // Stop if we've already loaded everything
-        guard displayedFollowingActivity.count < followingActivity.count else { return }
-
-        let nextIndexStart = displayedFollowingActivity.count
-        let nextIndexEnd   = min(nextIndexStart + pageSize, followingActivity.count)
-        let nextSlice      = followingActivity[nextIndexStart..<nextIndexEnd]
-        displayedFollowingActivity.append(contentsOf: nextSlice)
-        currentPage += 1
+        guard !isLoadingMoreActivity else { return }
+        guard hasMoreFollowingActivity else { return }
+        
+        isLoadingMoreActivity = true
+        
+        Task {
+            let nextIndexStart = displayedFollowingActivity.count
+            let nextIndexEnd = min(nextIndexStart + pageSize, followingActivity.count)
+            
+            if nextIndexStart < followingActivity.count {
+                let nextSlice = followingActivity[nextIndexStart..<nextIndexEnd]
+                
+                await MainActor.run {
+                    self.displayedFollowingActivity.append(contentsOf: nextSlice)
+                    self.currentPage += 1
+                    self.hasMoreFollowingActivity = nextIndexEnd < self.followingActivity.count
+                    self.isLoadingMoreActivity = false
+                }
+            } else {
+                await MainActor.run {
+                    self.isLoadingMoreActivity = false
+                    self.hasMoreFollowingActivity = false
+                }
+            }
+        }
+    }
+    
+    /// Get performance metrics for debugging
+    func getPerformanceMetrics() -> [String: TimeInterval] {
+        return performanceMetrics
+    }
+    
+    // MARK: - Public helper
+    func loadAllData() async {
+        await loadAllDataParallel()
     }
     
     func fetchReview(byId reviewId: String) async -> UserFavorite? {

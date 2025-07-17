@@ -1,6 +1,6 @@
 import Foundation
 
-struct UserFavorite: Identifiable, Codable, Equatable {
+struct UserFavorite: Identifiable, Codable, Equatable, Hashable {
     let id: String
     let userId: String
     let itemType: String
@@ -36,5 +36,9 @@ struct UserFavorite: Identifiable, Codable, Equatable {
     
     static func == (lhs: UserFavorite, rhs: UserFavorite) -> Bool {
         lhs.id == rhs.id
+    }
+    
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
     }
 } 

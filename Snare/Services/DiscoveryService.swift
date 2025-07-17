@@ -110,7 +110,7 @@ class DiscoveryService: ObservableObject {
         print("🔗 Combined popular albums: \(allAlbums.count)")
         
         // Remove duplicates and limit results
-        let uniqueAlbums = allAlbums.removingDuplicates { $0.title == $1.title && $0.artist == $1.artist }
+        let uniqueAlbums = allAlbums.removingDuplicates { a, b in a.title == b.title && a.artist == b.artist }
         let finalAlbums = Array(uniqueAlbums.prefix(limit))
         
         print("📋 Final popular albums to show: \(finalAlbums.count)")
@@ -145,7 +145,7 @@ class DiscoveryService: ObservableObject {
         // Logs removed
         
         // Remove duplicates and sort by release date
-        let uniqueAlbums = allAlbums.removingDuplicates { $0.title.lowercased() == $1.title.lowercased() && $0.artist.lowercased() == $1.artist.lowercased() }
+        let uniqueAlbums = allAlbums.removingDuplicates { a, b in a.title.lowercased() == b.title.lowercased() && a.artist.lowercased() == b.artist.lowercased() }
         let sortedAlbums = uniqueAlbums.sorted { 
             ($0.releaseDate ?? Date.distantPast) > ($1.releaseDate ?? Date.distantPast) 
         }

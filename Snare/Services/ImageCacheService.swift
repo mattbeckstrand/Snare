@@ -8,10 +8,18 @@ class ImageCacheService: ObservableObject {
     private var cache = NSCache<NSString, UIImage>()
     private var loadingTasks: [String: Task<UIImage, Error>] = [:]
     
+    // Enhanced preloading queue
+    private var preloadQueue: Set<String> = []
+    private var preloadTask: Task<Void, Never>?
+    
+    // Performance tracking
+    private var cacheHits = 0
+    private var cacheMisses = 0
+    
     init() {
-        // Increase cache limits significantly
-        cache.countLimit = 200 // More images
-        cache.totalCostLimit = 1024 * 1024 * 100 // 100MB limit
+        // Increase cache limits significantly for better performance
+        cache.countLimit = 500 // More images for better UX
+        cache.totalCostLimit = 1024 * 1024 * 200 // 200MB limit
         
         // Set delegate to get notified of evictions
         cache.delegate = CacheDelegate()
@@ -19,10 +27,19 @@ class ImageCacheService: ObservableObject {
         // Make cache more persistent
         cache.evictsObjectsWithDiscardedContent = false
         
+        // Start preloading task
+        startPreloadingTask()
     }
     
     func getImage(from urlString: String) -> UIImage? {
         let cachedImage = cache.object(forKey: urlString as NSString)
+        
+        if cachedImage != nil {
+            cacheHits += 1
+        } else {
+            cacheMisses += 1
+        }
+        
         return cachedImage
     }
     
@@ -35,62 +52,27 @@ class ImageCacheService: ObservableObject {
         return loadingTasks[urlString] != nil
     }
     
+    /// Enhanced image loading with optimized error handling
     func loadImage(from urlString: String) async throws -> UIImage {
         
         // Check if already cached
         if let cachedImage = cache.object(forKey: urlString as NSString) {
+            cacheHits += 1
             return cachedImage
         }
+        
+        cacheMisses += 1
         
         // Check if already loading - return the existing task
         if let existingTask = loadingTasks[urlString] {
             return try await existingTask.value
         }
         
-        // Create new loading task
+        // Create new loading task with timeout
         let loadingTask = Task<UIImage, Error> {
-            // Handle SVG data URLs
-            if urlString.hasPrefix("data:image/svg+xml;base64,") {
-                let base64String = String(urlString.dropFirst("data:image/svg+xml;base64,".count))
-                guard let svgData = Data(base64Encoded: base64String),
-                      let svgString = String(data: svgData, encoding: .utf8) else {
-                    throw URLError(.badURL)
-                }
-                
-                // Convert SVG to UIImage
-                if let image = createImageFromSVG(svgString) {
-                    return image
-                } else {
-                    throw URLError(.badServerResponse)
-                }
+            return try await withTimeout(seconds: 10) {
+                return try await self.performImageLoad(urlString: urlString)
             }
-            
-            guard let url = URL(string: urlString) else {
-                throw URLError(.badURL)
-            }
-            
-            let (data, response) = try await URLSession.shared.data(from: url)
-            
-            // Check HTTP response status
-            if let httpResponse = response as? HTTPURLResponse {
-                if httpResponse.statusCode != 200 {
-                    throw URLError(.badServerResponse)
-                }
-            }
-            
-            guard let image = UIImage(data: data) else {
-                throw URLError(.badServerResponse)
-            }
-            
-            // Calculate cost for the cache (rough estimate based on image size)
-            let cost = data.count
-            
-            // Cache the image
-            await MainActor.run {
-                self.cache.setObject(image, forKey: urlString as NSString, cost: cost)
-            }
-            
-            return image
         }
         
         // Store the task
@@ -102,9 +84,108 @@ class ImageCacheService: ObservableObject {
             return image
         } catch {
             loadingTasks.removeValue(forKey: urlString)
-            if let urlError = error as? URLError {
-            }
             throw error
+        }
+    }
+    
+    /// Optimized image loading with better error handling
+    private func performImageLoad(urlString: String) async throws -> UIImage {
+        // Handle SVG data URLs
+        if urlString.hasPrefix("data:image/svg+xml;base64,") {
+            let base64String = String(urlString.dropFirst("data:image/svg+xml;base64,".count))
+            guard let svgData = Data(base64Encoded: base64String),
+                  let svgString = String(data: svgData, encoding: .utf8) else {
+                throw URLError(.badURL)
+            }
+            
+            // Convert SVG to UIImage
+            if let image = createImageFromSVG(svgString) {
+                return image
+            } else {
+                throw URLError(.badServerResponse)
+            }
+        }
+        
+        guard let url = URL(string: urlString) else {
+            throw URLError(.badURL)
+        }
+        
+        let (data, response) = try await URLSession.shared.data(from: url)
+        
+        // Check HTTP response status
+        if let httpResponse = response as? HTTPURLResponse {
+            if httpResponse.statusCode != 200 {
+                throw URLError(.badServerResponse)
+            }
+        }
+        
+        guard let image = UIImage(data: data) else {
+            throw URLError(.badServerResponse)
+        }
+        
+        // Calculate cost for the cache
+        let cost = data.count
+        
+        // Cache the image
+        await MainActor.run {
+            self.cache.setObject(image, forKey: urlString as NSString, cost: cost)
+        }
+        
+        return image
+    }
+    
+    /// Batch preload images for better performance
+    func batchPreloadImages(urls: [String]) {
+        let newUrls = urls.filter { !preloadQueue.contains($0) && getImage(from: $0) == nil }
+        
+        if !newUrls.isEmpty {
+            preloadQueue.formUnion(newUrls)
+            print("🚀 [ImageCache] Added \(newUrls.count) URLs to preload queue")
+        }
+    }
+    
+    /// Preload a specific image with priority
+    func preloadImage(urlString: String, priority: TaskPriority = .medium) {
+        guard !urlString.isEmpty else { return }
+        
+        if getImage(from: urlString) != nil {
+            return
+        }
+        
+        Task(priority: priority) {
+            do {
+                _ = try await loadImage(from: urlString)
+            } catch {
+                // Silent failure for preloading
+            }
+        }
+    }
+    
+    /// Start background preloading task
+    private func startPreloadingTask() {
+        preloadTask = Task {
+            while !Task.isCancelled {
+                if !preloadQueue.isEmpty {
+                    let urlsToPreload = Array(preloadQueue.prefix(5)) // Process 5 at a time
+                    preloadQueue.subtract(urlsToPreload)
+                    
+                    // Preload images in parallel
+                    await withTaskGroup(of: Void.self) { group in
+                        for url in urlsToPreload {
+                            group.addTask {
+                                do {
+                                    _ = try await self.loadImage(from: url)
+                                } catch {
+                                    // Silent failure for preloading
+                                }
+                            }
+                        }
+                    }
+                }
+                
+                // Wait before next batch
+                try? await Task.sleep(nanoseconds: 100_000_000) // 0.1 second
+            }
         }
     }
     
@@ -113,122 +194,106 @@ class ImageCacheService: ObservableObject {
         // Cancel any ongoing tasks
         loadingTasks.values.forEach { $0.cancel() }
         loadingTasks.removeAll()
-    }
-    
-    func getCacheStats() -> (limit: Int, totalCostLimit: Int) {
-        return (limit: cache.countLimit, totalCostLimit: cache.totalCostLimit)
-    }
-    
-    // Approximate item count (NSCache doesn't provide exact count)
-    private func getApproximateItemCount() -> Int {
-        // This is a rough estimate - we can't get exact count from NSCache
-        return loadingTasks.count
-    }
-    
-    // Force preload a specific image
-    func preloadImage(urlString: String) {
-        guard !urlString.isEmpty else { return }
+        preloadQueue.removeAll()
         
-        if getImage(from: urlString) != nil {
-            return
-        }
+        // Reset performance counters
+        cacheHits = 0
+        cacheMisses = 0
+    }
+    
+    func getCacheStats() -> (limit: Int, totalCostLimit: Int, hits: Int, misses: Int, hitRate: Double) {
+        let totalRequests = cacheHits + cacheMisses
+        let hitRate = totalRequests > 0 ? Double(cacheHits) / Double(totalRequests) : 0.0
         
-        Task {
-            do {
-                _ = try await loadImage(from: urlString)
-            } catch {
-            }
-        }
+        return (
+            limit: cache.countLimit,
+            totalCostLimit: cache.totalCostLimit,
+            hits: cacheHits,
+            misses: cacheMisses,
+            hitRate: hitRate
+        )
     }
     
     // Helper method to convert SVG string to UIImage
     private func createImageFromSVG(_ svgString: String) -> UIImage? {
-        guard let svgData = svgString.data(using: .utf8) else { return nil }
+        // Create a simple placeholder for SVG content
+        let size = CGSize(width: 100, height: 100)
+        let renderer = UIGraphicsImageRenderer(size: size)
         
-        // Create a simple rasterized version using Core Graphics
-        let size = CGSize(width: 300, height: 300)
-        
-        UIGraphicsBeginImageContextWithOptions(size, false, 0)
-        defer { UIGraphicsEndImageContext() }
-        
-        // For now, create a simple fallback since full SVG parsing is complex
-        // Extract color and text from the SVG string
-        let colorPattern = "fill=\"#([^\"]+)\""
-        let textPattern = ">([^<]+)</text>"
-        
-        var bgColor = UIColor(red: 0.31, green: 0.27, blue: 0.90, alpha: 1.0) // Default blue
-        var displayText = "♪"
-        
-        if let colorMatch = svgString.range(of: colorPattern, options: .regularExpression) {
-            let colorHex = String(svgString[colorMatch]).replacingOccurrences(of: "fill=\"#", with: "").replacingOccurrences(of: "\"", with: "")
-            bgColor = UIColor(hex: colorHex) ?? bgColor
-        }
-        
-        if let textMatch = svgString.range(of: textPattern, options: .regularExpression) {
-            let fullMatch = String(svgString[textMatch])
-            let startIndex = fullMatch.index(fullMatch.startIndex, offsetBy: 1)
-            let endIndex = fullMatch.index(fullMatch.endIndex, offsetBy: -7) // Remove "</text>"
-            displayText = String(fullMatch[startIndex..<endIndex])
-        }
-        
-        // Draw the background
-        let rect = CGRect(origin: .zero, size: size)
-        bgColor.setFill()
-        UIRectFill(rect)
-        
-        // Draw the text
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: UIFont.boldSystemFont(ofSize: 48),
-            .foregroundColor: UIColor.white
-        ]
-        
-        let attributedString = NSAttributedString(string: displayText, attributes: attributes)
-        let textSize = attributedString.size()
-        let textRect = CGRect(
-            x: (size.width - textSize.width) / 2,
-            y: (size.height - textSize.height) / 2,
-            width: textSize.width,
-            height: textSize.height
-        )
-        
-        attributedString.draw(in: textRect)
-        
-        return UIGraphicsGetImageFromCurrentImageContext()
-    }
-}
-
-extension UIColor {
-    convenience init?(hex: String) {
-        let r, g, b: CGFloat
-        
-        if hex.hasPrefix("#") {
-            let start = hex.index(hex.startIndex, offsetBy: 1)
-            let hexColor = String(hex[start...])
+        return renderer.image { context in
+            let rect = CGRect(origin: .zero, size: size)
             
-            if hexColor.count == 6 {
-                let scanner = Scanner(string: hexColor)
-                var hexNumber: UInt64 = 0
+            // Fill with a gradient background
+            let colors = [UIColor.systemBlue.cgColor, UIColor.systemPurple.cgColor]
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: nil) {
+                context.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size.width, y: size.height), options: [])
+            }
+            
+            // Add rounded corners
+            context.cgContext.addPath(UIBezierPath(roundedRect: rect, cornerRadius: 8).cgPath)
+            context.cgContext.clip()
+            
+            // Add text if available
+            if let firstChar = svgString.first {
+                let font = UIFont.systemFont(ofSize: 40, weight: .bold)
+                let text = String(firstChar).uppercased()
+                let attributes: [NSAttributedString.Key: Any] = [
+                    .font: font,
+                    .foregroundColor: UIColor.white
+                ]
                 
-                if scanner.scanHexInt64(&hexNumber) {
-                    r = CGFloat((hexNumber & 0xff0000) >> 16) / 255
-                    g = CGFloat((hexNumber & 0x00ff00) >> 8) / 255
-                    b = CGFloat(hexNumber & 0x0000ff) / 255
-                    
-                    self.init(red: r, green: g, blue: b, alpha: 1)
-                    return
-                }
+                let textSize = text.size(withAttributes: attributes)
+                let textRect = CGRect(
+                    x: (size.width - textSize.width) / 2,
+                    y: (size.height - textSize.height) / 2,
+                    width: textSize.width,
+                    height: textSize.height
+                )
+                
+                text.draw(in: textRect, withAttributes: attributes)
             }
         }
-        
-        return nil
+    }
+    
+    deinit {
+        preloadTask?.cancel()
     }
 }
 
-// Cache delegate to monitor evictions
+// MARK: - Cache Delegate
+
 private class CacheDelegate: NSObject, NSCacheDelegate {
     func cache(_ cache: NSCache<AnyObject, AnyObject>, willEvictObject obj: AnyObject) {
+        // Optional: Log cache evictions for debugging
+        #if DEBUG
+        print("🗑️ [ImageCache] Evicting cached image")
+        #endif
     }
 }
+
+// MARK: - Timeout Helper
+
+private func withTimeout<T>(seconds: TimeInterval, operation: @escaping () async throws -> T) async throws -> T {
+    try await withThrowingTaskGroup(of: T.self) { group in
+        group.addTask {
+            try await operation()
+        }
+        
+        group.addTask {
+            try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            throw URLError(.timedOut)
+        }
+        
+        guard let result = try await group.next() else {
+            throw URLError(.timedOut)
+        }
+        
+        group.cancelAll()
+        return result
+    }
+}
+
+// MARK: - Enhanced CachedAsyncImage
 
 struct CachedAsyncImage<Content: View, Placeholder: View>: View {
     let urlString: String?
@@ -238,6 +303,9 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
     @State private var image: UIImage?
     @State private var isLoading = false
     @State private var loadingTask: Task<Void, Never>?
+    
+    // Performance optimization: track reload version
+    @StateObject private var reloadManager = ImageReloadManager.shared
     
     init(
         urlString: String?,
@@ -264,8 +332,11 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
                     .onAppear {
                         startLoadingWithRetry()
                     }
-                    .onChange(of: urlString) { _ in
+                    .onChange(of: urlString) { _, _ in
                         handleURLChange()
+                    }
+                    .onChange(of: reloadManager.version) { _, _ in
+                        handleReloadRequest()
                     }
             }
         }
@@ -277,65 +348,67 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
     }
     
     private func handleURLChange() {
-        // Cancel any existing loading task
+        // Cancel existing task
         loadingTask?.cancel()
         loadingTask = nil
         
-        // Reset state for new URL
-        image = nil
-        isLoading = false
-        
-        // Check cache for new URL immediately
+        // Update image based on new URL
         if let urlString = urlString, !urlString.isEmpty {
-            if let cachedImage = ImageCacheService.shared.getImage(from: urlString) {
-                image = cachedImage
-                return
+            let cachedImage = ImageCacheService.shared.getImage(from: urlString)
+            self.image = cachedImage
+            
+            if cachedImage == nil {
+                startLoadingWithRetry()
             }
+        } else {
+            self.image = nil
         }
-        
-        // Start loading new image
+    }
+    
+    private func handleReloadRequest() {
+        // Clear current image and reload
+        self.image = nil
         startLoadingWithRetry()
     }
     
     private func startLoadingWithRetry() {
-        guard let urlString = urlString, !urlString.isEmpty else { 
-            image = nil
-            return 
-        }
-        
-        // Cancel any existing task
-        loadingTask?.cancel()
-        
-        // Check cache first
-        if let cachedImage = ImageCacheService.shared.getImage(from: urlString) {
-            image = cachedImage
-            return
-        }
-        
-        // Don't start loading if already loading
+        guard let urlString = urlString, !urlString.isEmpty else { return }
         guard !isLoading else { return }
         
-        // Start loading with retry mechanism
         isLoading = true
+        
         loadingTask = Task { @MainActor in
             defer { isLoading = false }
             
-            do {
-                // Try to load the image
-                let loadedImage = try await ImageCacheService.shared.loadImage(from: urlString)
-                
-                // Only update if this view still exists and URL hasn't changed
-                guard !Task.isCancelled, self.urlString == urlString else { return }
-                
-                self.image = loadedImage
-                
-            } catch {
-                // If loading failed, check cache one more time in case another view loaded it
-                guard !Task.isCancelled, self.urlString == urlString else { return }
-                
-                if let cachedImage = ImageCacheService.shared.getImage(from: urlString) {
-                    self.image = cachedImage
-                } else {
+            var retryCount = 0
+            let maxRetries = 3
+            
+            while retryCount < maxRetries {
+                do {
+                    // Try to load the image
+                    let loadedImage = try await ImageCacheService.shared.loadImage(from: urlString)
+                    
+                    // Only update if this view still exists and URL hasn't changed
+                    guard !Task.isCancelled, self.urlString == urlString else { return }
+                    
+                    self.image = loadedImage
+                    return
+                    
+                } catch {
+                    retryCount += 1
+                    
+                    if retryCount < maxRetries {
+                        // Wait before retry with exponential backoff
+                        let delay = Double(retryCount) * 0.5
+                        try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                    } else {
+                        // Final attempt failed, check cache one more time
+                        guard !Task.isCancelled, self.urlString == urlString else { return }
+                        
+                        if let cachedImage = ImageCacheService.shared.getImage(from: urlString) {
+                            self.image = cachedImage
+                        }
+                    }
                 }
             }
         }

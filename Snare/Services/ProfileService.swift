@@ -7,6 +7,15 @@ class ProfileService {
     static let shared = ProfileService()
 
     private let client: SupabaseClient
+    private let cacheService = CacheService.shared
+    
+    // Cache keys
+    private let currentUserProfileCacheKey = "current_user_profile"
+    private let userProfileCacheKey = "user_profile_"
+    
+    // Cache durations
+    private let currentUserProfileTTL: TimeInterval = 1800 // 30 minutes
+    private let userProfileTTL: TimeInterval = 900 // 15 minutes
 
     private init() {
         guard let supabaseUrl = URL(string: AppConfig.shared.supabaseUrl) else {
@@ -18,6 +27,11 @@ class ProfileService {
     // MARK: - Profile Operations
 
     func fetchCurrentUserProfileAsync() async throws -> Profile {
+        // Try cache first for instant response
+        if let cachedProfile: Profile = cacheService.load(type: Profile.self, for: currentUserProfileCacheKey) {
+            return cachedProfile
+        }
+        
         let userId = try await client.auth.session.user.id
         let url = URL(string: "\(AppConfig.shared.supabaseUrl)/rest/v1/profiles?id=eq.\(userId)")!
         var request = URLRequest(url: url)
@@ -33,10 +47,21 @@ class ProfileService {
         guard let profile = profiles.first else {
             throw NSError(domain: "ProfileService", code: 404, userInfo: [NSLocalizedDescriptionKey: "User not found"])
         }
+        
+        // Cache the profile
+        cacheService.save(object: profile, for: currentUserProfileCacheKey)
+        
         return profile
     }
 
     func fetchUserProfile(userId: String) async throws -> Profile {
+        let cacheKey = "\(userProfileCacheKey)\(userId)"
+        
+        // Try cache first for instant response
+        if let cachedProfile: Profile = cacheService.load(type: Profile.self, for: cacheKey) {
+            return cachedProfile
+        }
+        
         let response: [Profile] = try await client
             .from("profiles")
             .select()
@@ -47,6 +72,9 @@ class ProfileService {
         guard let profile = response.first else {
             throw AuthError.profileNotFound
         }
+        
+        // Cache the profile
+        cacheService.save(object: profile, for: cacheKey)
         
         return profile
     }

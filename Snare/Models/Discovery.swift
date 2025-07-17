@@ -1,6 +1,6 @@
 import Foundation
 
-struct Discovery: Identifiable, Codable {
+struct Discovery: Identifiable, Codable, Hashable {
     let id: String
     let userId: String
     let itemType: String
