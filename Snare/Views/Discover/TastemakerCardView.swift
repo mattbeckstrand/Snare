@@ -319,11 +319,21 @@ struct TastemakerCardView: View {
             return ("Played recently", .blue)
         }
         
-        let minutesAgo = Calendar.current.dateComponents([.minute], from: playedAt, to: Date()).minute ?? 0
-        if minutesAgo < 4 {
+        let now = Date()
+        let timeInterval = now.timeIntervalSince(playedAt)
+        
+        let minutes = Int(timeInterval / 60)
+        let hours = minutes / 60
+        let days = hours / 24
+        
+        if minutes < 4 {
             return ("Now Playing", .green)
+        } else if days > 0 {
+            return ("Played \(days) day\(days == 1 ? "" : "s") ago", .blue)
+        } else if hours > 0 {
+            return ("Played \(hours) hour\(hours == 1 ? "" : "s") ago", .blue)
         } else {
-            return ("Played \(minutesAgo)m ago", .blue)
+            return ("Played \(minutes) minute\(minutes == 1 ? "" : "s") ago", .blue)
         }
     }
 }
