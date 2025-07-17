@@ -134,19 +134,19 @@ struct UserProfileView: View {
         switch platform.lowercased() {
         case "apple music":
             Image(systemName: "applelogo")
-                .font(.system(size: 16, weight: .medium))
+                .appTextStyle(.body)
                 .foregroundColor(.black)
         case "spotify":
             Image(systemName: "dot.radiowaves.left.and.right")
-                .font(.system(size: 16, weight: .medium))
+                .appTextStyle(.body)
                 .foregroundColor(.spotifyGreen)
         default:
             HStack(spacing: 4) {
                 Image(systemName: "music.note")
-                    .font(.system(size: 16, weight: .medium))
+                    .appTextStyle(.body)
                     .foregroundColor(.gray)
                 Text(platform)
-                    .font(.system(size: 15, weight: .regular))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.gray)
             }
         }
@@ -292,9 +292,9 @@ struct UserProfileView: View {
             }) {
                 HStack(spacing: 4) {
                     Image(systemName: "chevron.left")
-                        .font(.system(size: 16, weight: .medium))
+                        .appTextStyle(.body)
                     Text("Back")
-                        .font(.system(size: 16, weight: .medium))
+                        .appTextStyle(.body)
                 }
                 .foregroundColor(.blue)
             }
@@ -340,7 +340,7 @@ struct UserProfileView: View {
             Button(action: { activeSheet = .recentlyPlayed }) {
                 HStack(spacing: 6) {
                     Text("Recently Listened")
-                        .font(.system(size: 14, weight: .semibold))
+                        .appTextStyle(.secondary)
                 }
                 .foregroundColor(.white)
                 .padding(.horizontal, 16)
@@ -374,7 +374,7 @@ struct UserProfileView: View {
             Button(action: { activeSheet = .recentlyPlayed }) {
                 HStack(spacing: 6) {
                     Text("Recently Listened")
-                        .font(.system(size: 14, weight: .semibold))
+                        .appTextStyle(.secondary)
                 }
                 .foregroundColor(.white)
                 .padding(.horizontal, 16)
@@ -408,7 +408,7 @@ struct UserProfileView: View {
             Button(action: { activeSheet = .recentlyPlayed }) {
                 HStack(spacing: 6) {
                     Text("Recently Listened")
-                        .font(.system(size: 14, weight: .semibold))
+                        .appTextStyle(.secondary)
                 }
                 .foregroundColor(.white)
                 .padding(.horizontal, 16)
@@ -442,9 +442,9 @@ struct UserProfileView: View {
             Button(action: { showRepliesSearch.toggle() }) {
                 HStack(spacing: 6) {
                     Image(systemName: showRepliesSearch ? "xmark" : "magnifyingglass")
-                        .font(.system(size: 14, weight: .semibold))
+                        .appTextStyle(.secondary)
                     Text(showRepliesSearch ? "Cancel" : "Search")
-                        .font(.system(size: 14, weight: .semibold))
+                        .appTextStyle(.secondary)
                 }
                 .foregroundColor(.white)
                 .padding(.horizontal, 16)
@@ -465,10 +465,10 @@ struct UserProfileView: View {
             Button(action: { activeSheet = .followers }) {
                 HStack(spacing: 4) {
                     Text("\(viewModel.followers.count)")
-                        .font(.system(size: 14, weight: .bold))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.black)
                     Text("followers")
-                        .font(.system(size: 12, weight: .regular))
+                        .appTextStyle(.caption)
                         .foregroundColor(.gray)
                 }
             }
@@ -477,10 +477,10 @@ struct UserProfileView: View {
             Button(action: { activeSheet = .following }) {
                 HStack(spacing: 4) {
                     Text("\(viewModel.following.count)")
-                        .font(.system(size: 14, weight: .bold))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.black)
                     Text("following")
-                        .font(.system(size: 12, weight: .regular))
+                        .appTextStyle(.caption)
                         .foregroundColor(.gray)
                 }
             }
@@ -506,10 +506,10 @@ struct UserProfileView: View {
                     VStack(spacing: 1) {
                         // Show number above label
                         Text(tabNumber(for: tab))
-                            .font(.system(size: 16, weight: .bold))
+                            .appTextStyle(.body)
                             .foregroundColor(selectedProfileTab == tab ? .black : .gray)
                         Text(tab.rawValue)
-                            .font(.system(size: 11, weight: selectedProfileTab == tab ? .semibold : .medium))
+                            .appTextStyle(.footnote)
                             .foregroundColor(selectedProfileTab == tab ? .black : .gray)
                         if selectedProfileTab == tab {
                             Rectangle()
@@ -534,17 +534,17 @@ struct UserProfileView: View {
             HStack {
                 HStack(spacing: 12) {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 16, weight: .medium))
+                        .appTextStyle(.body)
                         .foregroundColor(.secondary)
                     
                     TextField("Search replies...", text: $repliesSearchText)
-                        .font(.system(size: 16, weight: .medium))
+                        .appTextStyle(.body)
                         .textFieldStyle(PlainTextFieldStyle())
                     
                     if !repliesSearchText.isEmpty {
                         Button(action: { repliesSearchText = "" }) {
                             Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 16, weight: .medium))
+                                .appTextStyle(.body)
                                 .foregroundColor(.secondary)
                         }
                     }
@@ -650,7 +650,7 @@ struct UserProfileHeaderView: View {
                         
                         if let username = user.username {
                             Text("@\(username)")
-                                .font(.system(size: 15, weight: .regular))
+                                .appTextStyle(.secondary)
                                 .foregroundColor(.gray)
                         }
                     }
@@ -673,14 +673,14 @@ struct UserProfileHeaderView: View {
                 // Bio
                 if let bio = user.bio, !bio.isEmpty {
                     Text(bio)
-                        .font(.system(size: 15, weight: .regular))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.black)
                         .lineLimit(nil)
                         .multilineTextAlignment(.leading)
                         .redacted(reason: viewModel.isLoading ? .placeholder : [])
                 } else if viewModel.isLoading {
                     Text("Loading bio information...")
-                        .font(.system(size: 15, weight: .regular))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.black)
                         .redacted(reason: .placeholder)
                 }
@@ -696,20 +696,20 @@ struct UserProfileHeaderView: View {
                                 Link(destination: url) {
                                     HStack(spacing: 4) {
                                         Image(systemName: "link")
-                                            .font(.system(size: 12, weight: .medium))
+                                            .appTextStyle(.caption)
                                             .foregroundColor(.blue)
                                         Text(displayText)
-                                            .font(.system(size: 15, weight: .regular))
+                                            .appTextStyle(.secondary)
                                             .foregroundColor(.blue)
                                     }
                                 }
                             } else {
                                 HStack(spacing: 4) {
                                     Image(systemName: "link")
-                                        .font(.system(size: 12, weight: .medium))
+                                        .appTextStyle(.caption)
                                         .foregroundColor(.blue)
                                     Text(displayText)
-                                        .font(.system(size: 15, weight: .regular))
+                                        .appTextStyle(.secondary)
                                         .foregroundColor(.blue)
                                 }
                             }
@@ -729,7 +729,7 @@ struct UserProfileHeaderView: View {
         if status == .notFollowing, !(viewModel.user?.privacy_settings?.allow_follow_requests ?? true) {
             // User does not allow follow requests
             Text("Not Accepting Requests")
-                .font(.system(size: 14, weight: .medium))
+                .appTextStyle(.secondary)
                 .foregroundColor(.black)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
@@ -743,7 +743,7 @@ struct UserProfileHeaderView: View {
                 handleRelationshipAction(for: status)
             }) {
                 Text(relationshipButtonText(for: status))
-                    .font(.system(size: 14, weight: .medium))
+                    .appTextStyle(.secondary)
                     .foregroundColor(relationshipButtonForegroundColor(for: status))
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
@@ -761,7 +761,7 @@ struct UserProfileHeaderView: View {
             shareProfile()
         }) {
             Text("Share Profile")
-                .font(.system(size: 14, weight: .medium))
+                .appTextStyle(.secondary)
                 .foregroundColor(.black)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
@@ -897,20 +897,20 @@ struct TopArtistRow: View {
                     .frame(width: 32, height: 32)
                 
                 Text("\(rank)")
-                    .font(.system(size: 14, weight: .bold))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.white)
             }
             
             // Artist info
             VStack(alignment: .leading, spacing: 2) {
                 Text(artist.artistName)
-                    .font(.system(size: 16, weight: .semibold))
+                    .appTextStyle(.body)
                     .foregroundColor(.primary)
                     .lineLimit(1)
                 
                 if !artist.topSong.isEmpty {
                     Text(artist.topSong)
-                        .font(.system(size: 14, weight: .medium))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                 }
@@ -921,11 +921,11 @@ struct TopArtistRow: View {
             // Play count
             VStack(alignment: .trailing, spacing: 2) {
                 Text("\(artist.playCount)")
-                    .font(.system(size: 16, weight: .bold))
+                    .appTextStyle(.body)
                     .foregroundColor(.primary)
                 
                 Text("plays")
-                    .font(.system(size: 12, weight: .medium))
+                    .appTextStyle(.caption)
                     .foregroundColor(.secondary)
             }
         }
@@ -960,7 +960,7 @@ struct TopSongRow: View {
                     .frame(width: 32, height: 32)
                 
                 Text("\(rank)")
-                    .font(.system(size: 14, weight: .bold))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.white)
             }
             
@@ -975,7 +975,7 @@ struct TopSongRow: View {
                         .fill(Color(.systemGray5))
                         .overlay(
                             Image(systemName: "music.note")
-                                .font(.system(size: 16))
+                                .appTextStyle(.body)
                                 .foregroundColor(.secondary)
                         )
                 }
@@ -988,7 +988,7 @@ struct TopSongRow: View {
                     .cornerRadius(8)
                     .overlay(
                         Image(systemName: "music.note")
-                            .font(.system(size: 16))
+                            .appTextStyle(.body)
                             .foregroundColor(.secondary)
                     )
             }
@@ -996,12 +996,12 @@ struct TopSongRow: View {
             // Song info
             VStack(alignment: .leading, spacing: 2) {
                 Text(song.song.title)
-                    .font(.system(size: 16, weight: .semibold))
+                    .appTextStyle(.body)
                     .foregroundColor(.primary)
                     .lineLimit(1)
                 
                 Text(song.song.artist)
-                    .font(.system(size: 14, weight: .medium))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
                     .lineLimit(1)
             }
@@ -1011,11 +1011,11 @@ struct TopSongRow: View {
             // Play count
             VStack(alignment: .trailing, spacing: 2) {
                 Text("\(song.playCount)")
-                    .font(.system(size: 16, weight: .bold))
+                    .appTextStyle(.body)
                     .foregroundColor(.primary)
                 
                 Text("plays")
-                    .font(.system(size: 12, weight: .medium))
+                    .appTextStyle(.caption)
                     .foregroundColor(.secondary)
             }
         }
@@ -1050,7 +1050,7 @@ struct TopAlbumRow: View {
                     .frame(width: 32, height: 32)
                 
                 Text("\(rank)")
-                    .font(.system(size: 14, weight: .bold))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.white)
             }
             
@@ -1065,7 +1065,7 @@ struct TopAlbumRow: View {
                         .fill(Color(.systemGray5))
                         .overlay(
                             Image(systemName: "rectangle.stack")
-                                .font(.system(size: 16))
+                                .appTextStyle(.body)
                                 .foregroundColor(.secondary)
                         )
                 }
@@ -1078,7 +1078,7 @@ struct TopAlbumRow: View {
                     .cornerRadius(8)
                     .overlay(
                         Image(systemName: "rectangle.stack")
-                            .font(.system(size: 16))
+                            .appTextStyle(.body)
                             .foregroundColor(.secondary)
                     )
             }
@@ -1086,12 +1086,12 @@ struct TopAlbumRow: View {
             // Album info
             VStack(alignment: .leading, spacing: 2) {
                 Text(album.albumName)
-                    .font(.system(size: 16, weight: .semibold))
+                    .appTextStyle(.body)
                     .foregroundColor(.primary)
                     .lineLimit(1)
                 
                 Text(album.artistName)
-                    .font(.system(size: 14, weight: .medium))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
                     .lineLimit(1)
             }
@@ -1101,11 +1101,11 @@ struct TopAlbumRow: View {
             // Play count
             VStack(alignment: .trailing, spacing: 2) {
                 Text("\(album.playCount)")
-                    .font(.system(size: 16, weight: .bold))
+                    .appTextStyle(.body)
                     .foregroundColor(.primary)
                 
                 Text("plays")
-                    .font(.system(size: 12, weight: .medium))
+                    .appTextStyle(.caption)
                     .foregroundColor(.secondary)
             }
         }
@@ -1149,7 +1149,7 @@ struct UserFullStatsView: View {
                                 .foregroundColor(.primary)
                             
                             Text("Complete listening history")
-                                .font(.system(size: 16, weight: .medium))
+                                .appTextStyle(.body)
                                 .foregroundColor(.secondary)
                         }
                         Spacer()
@@ -1161,7 +1161,7 @@ struct UserFullStatsView: View {
                                     .frame(width: 36, height: 36)
                                 
                                 Image(systemName: "xmark")
-                                    .font(.system(size: 14, weight: .semibold))
+                                    .appTextStyle(.secondary)
                                     .foregroundColor(.primary)
                             }
                         }
@@ -1183,9 +1183,9 @@ struct UserFullStatsView: View {
                         } label: {
                             HStack(spacing: 8) {
                                 Text(selectedTimePeriod.rawValue)
-                                    .font(.system(size: 14, weight: .semibold))
+                                    .appTextStyle(.secondary)
                                 Image(systemName: "chevron.down")
-                                    .font(.system(size: 12, weight: .semibold))
+                                    .appTextStyle(.caption)
                             }
                             .foregroundColor(.primary)
                             .padding(.horizontal, 16)
@@ -1207,9 +1207,9 @@ struct UserFullStatsView: View {
                         } label: {
                             HStack(spacing: 8) {
                                 Text(selectedContentType.rawValue)
-                                    .font(.system(size: 14, weight: .semibold))
+                                    .appTextStyle(.secondary)
                                 Image(systemName: "chevron.down")
-                                    .font(.system(size: 12, weight: .semibold))
+                                    .appTextStyle(.caption)
                             }
                             .foregroundColor(.primary)
                             .padding(.horizontal, 16)
@@ -1229,16 +1229,16 @@ struct UserFullStatsView: View {
                     if viewModel.listeningHistory.isEmpty {
                         VStack(spacing: 24) {
                             Image(systemName: "music.note.list")
-                                .font(.system(size: 48, weight: .light))
+                                .appTextStyle(.display)
                                 .foregroundColor(.secondary)
                             
                             VStack(spacing: 8) {
                                 Text("No listening history")
-                                    .font(.system(size: 20, weight: .semibold))
+                                    .appTextStyle(.headline)
                                     .foregroundColor(.primary)
                                 
                                 Text("This user's listening activity will appear here")
-                                    .font(.system(size: 16, weight: .medium))
+                                    .appTextStyle(.body)
                                     .foregroundColor(.secondary)
                                     .multilineTextAlignment(.center)
                             }
@@ -1309,7 +1309,7 @@ struct FullStatsSongRow: View {
                         .fill(Color(.systemGray5))
                         .overlay(
                             Image(systemName: "music.note")
-                                .font(.system(size: 16))
+                                .appTextStyle(.body)
                                 .foregroundColor(.secondary)
                         )
                 }
@@ -1322,7 +1322,7 @@ struct FullStatsSongRow: View {
                     .cornerRadius(12)
                     .overlay(
                         Image(systemName: "music.note")
-                            .font(.system(size: 16))
+                            .appTextStyle(.body)
                             .foregroundColor(.secondary)
                     )
             }
@@ -1330,17 +1330,17 @@ struct FullStatsSongRow: View {
             // Song info
             VStack(alignment: .leading, spacing: 4) {
                 Text(song.song.title)
-                    .font(.system(size: 16, weight: .semibold))
+                    .appTextStyle(.body)
                     .foregroundColor(.primary)
                     .lineLimit(1)
                 
                 Text(song.song.artist)
-                    .font(.system(size: 14, weight: .medium))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
                     .lineLimit(1)
                 
                 Text("Last played \(formatLastPlayed(song.lastPlayed))")
-                    .font(.system(size: 12, weight: .medium))
+                    .appTextStyle(.caption)
                     .foregroundColor(.secondary)
             }
             
@@ -1353,7 +1353,7 @@ struct FullStatsSongRow: View {
                     .foregroundColor(.primary)
                 
                 Text("plays")
-                    .font(.system(size: 12, weight: .medium))
+                    .appTextStyle(.caption)
                     .foregroundColor(.secondary)
             }
         }
@@ -1395,7 +1395,7 @@ struct FullStatsAlbumRow: View {
                         .fill(Color(.systemGray5))
                         .overlay(
                             Image(systemName: "rectangle.stack")
-                                .font(.system(size: 16))
+                                .appTextStyle(.body)
                                 .foregroundColor(.secondary)
                         )
                 }
@@ -1408,7 +1408,7 @@ struct FullStatsAlbumRow: View {
                     .cornerRadius(12)
                     .overlay(
                         Image(systemName: "rectangle.stack")
-                            .font(.system(size: 16))
+                            .appTextStyle(.body)
                             .foregroundColor(.secondary)
                     )
             }
@@ -1416,17 +1416,17 @@ struct FullStatsAlbumRow: View {
             // Album info
             VStack(alignment: .leading, spacing: 4) {
                 Text(album.albumName)
-                    .font(.system(size: 16, weight: .semibold))
+                    .appTextStyle(.body)
                     .foregroundColor(.primary)
                     .lineLimit(1)
                 
                 Text(album.artistName)
-                    .font(.system(size: 14, weight: .medium))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
                     .lineLimit(1)
                 
                 Text("Last played \(formatLastPlayed(album.lastPlayed))")
-                    .font(.system(size: 12, weight: .medium))
+                    .appTextStyle(.caption)
                     .foregroundColor(.secondary)
             }
             
@@ -1439,7 +1439,7 @@ struct FullStatsAlbumRow: View {
                     .foregroundColor(.primary)
                 
                 Text("plays")
-                    .font(.system(size: 12, weight: .medium))
+                    .appTextStyle(.caption)
                     .foregroundColor(.secondary)
             }
         }
@@ -1484,19 +1484,19 @@ struct FullStatsArtistRow: View {
             // Artist info
             VStack(alignment: .leading, spacing: 4) {
                 Text(artist.artistName)
-                    .font(.system(size: 16, weight: .semibold))
+                    .appTextStyle(.body)
                     .foregroundColor(.primary)
                     .lineLimit(1)
                 
                 if !artist.topSong.isEmpty {
                     Text("Top: \(artist.topSong)")
-                        .font(.system(size: 14, weight: .medium))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                 }
                 
                 Text("Last played \(formatLastPlayed(artist.lastPlayed))")
-                    .font(.system(size: 12, weight: .medium))
+                    .appTextStyle(.caption)
                     .foregroundColor(.secondary)
             }
             
@@ -1509,7 +1509,7 @@ struct FullStatsArtistRow: View {
                     .foregroundColor(.primary)
                 
                 Text("plays")
-                    .font(.system(size: 12, weight: .medium))
+                    .appTextStyle(.caption)
                     .foregroundColor(.secondary)
             }
         }
@@ -1593,7 +1593,7 @@ struct UserEmptyReviewsView: View {
     var body: some View {
         VStack(spacing: 16) {
             Image(systemName: "star.circle")
-                .font(.system(size: 48, weight: .light))
+                .appTextStyle(.display)
                 .foregroundColor(.secondary)
             
             VStack(spacing: 8) {
@@ -1602,7 +1602,7 @@ struct UserEmptyReviewsView: View {
                     .foregroundColor(.primary)
                 
                 Text("This user hasn't reviewed any music yet")
-                    .font(.system(size: 14, weight: .medium))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
             }
@@ -1654,10 +1654,10 @@ struct UserReviewGridCard: View {
             if let rating = review.rating, rating > 0 {
                 HStack(spacing: 3) {
                     Text("\(Int(round(rating)))")
-                        .font(.system(size: 11, weight: .bold))
+                        .appTextStyle(.footnote)
                         .foregroundColor(.white)
                     Image(systemName: "star.fill")
-                        .font(.system(size: 11))
+                        .appTextStyle(.footnote)
                         .foregroundColor(Color(hex: "#FFD700"))
                 }
                 .padding(.horizontal, 8)
@@ -1679,7 +1679,7 @@ struct UserReviewGridCard: View {
             .aspectRatio(1, contentMode: .fill)
             .overlay(
                 Image(systemName: getPlaceholderIcon())
-                    .font(.system(size: 16))
+                    .appTextStyle(.body)
                     .foregroundColor(.secondary)
             )
     }
@@ -1704,7 +1704,7 @@ struct UserReviewGridCard: View {
             // Title and Artist at bottom - enhanced text visibility
             VStack(alignment: .leading, spacing: 2) {
                 Text(review.title ?? "Unknown")
-                    .font(.system(size: 12, weight: .bold))
+                    .appTextStyle(.caption)
                     .foregroundColor(.white)
                     .lineLimit(1)
                     .shadow(color: .black.opacity(0.8), radius: 4, x: 0, y: 2)
@@ -1731,7 +1731,7 @@ struct UserPlaylistsView: View {
             if viewModel.playlists.isEmpty {
                 VStack(spacing: 16) {
                     Image(systemName: "music.note.list")
-                        .font(.system(size: 48, weight: .light))
+                        .appTextStyle(.display)
                         .foregroundColor(.secondary)
                     
                     VStack(spacing: 8) {
@@ -1740,7 +1740,7 @@ struct UserPlaylistsView: View {
                             .foregroundColor(.primary)
                         
                         Text("This user hasn't shared any playlists yet")
-                            .font(.system(size: 14, weight: .medium))
+                            .appTextStyle(.secondary)
                             .foregroundColor(.secondary)
                             .multilineTextAlignment(.center)
                     }
@@ -1794,12 +1794,12 @@ struct UserPlaylistCard: View {
             
             VStack(alignment: .leading, spacing: 4) {
                 Text(playlist.name)
-                    .font(.system(size: 16, weight: .semibold))
+                    .appTextStyle(.body)
                     .foregroundColor(.primary)
                     .lineLimit(1)
                 
                 Text("\(playlist.trackCount) songs")
-                    .font(.system(size: 14, weight: .medium))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
             }
             
@@ -1849,7 +1849,7 @@ struct UserRepliesView: View {
             } else if filteredReplies.isEmpty {
                 VStack(spacing: 16) {
                     Image(systemName: "message")
-                        .font(.system(size: 48, weight: .light))
+                        .appTextStyle(.display)
                         .foregroundColor(.secondary)
                     
                     VStack(spacing: 8) {
@@ -1858,7 +1858,7 @@ struct UserRepliesView: View {
                             .foregroundColor(.primary)
                         
                         Text("This user hasn't commented on any reviews yet")
-                            .font(.system(size: 14, weight: .medium))
+                            .appTextStyle(.secondary)
                             .foregroundColor(.secondary)
                             .multilineTextAlignment(.center)
                     }
@@ -2032,19 +2032,31 @@ struct ImprovedCommentRow: View {
                 }
                 .buttonStyle(PlainButtonStyle())
                 
+
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text(reply.author?.display_name ?? reply.author?.username ?? "Unknown")
+                            .appTextStyle(.secondary)
+                            .foregroundColor(.primary)
+                        
+                        Text(timeAgoString(from: reply.createdAt))
+                            .appTextStyle(.caption)
+                            .foregroundColor(.secondary)
+
                 // Main content
                 VStack(alignment: .leading, spacing: 6) {
                     // Header with name, timestamp, and menu
                     HStack(alignment: .firstTextBaseline) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(author?.displayName ?? author?.username ?? "Unknown")
-                                .font(.system(size: 15, weight: .semibold))
+                                .appTextStyle(.secondary)
                                 .foregroundColor(.primary)
                             
                             Text(timeAgoString(from: createdAt))
-                                .font(.system(size: 13, weight: .medium))
+                                .appTextStyle(.caption)
                                 .foregroundColor(.secondary)
                         }
+
                         
                         Spacer()
                         
@@ -2059,7 +2071,10 @@ struct ImprovedCommentRow: View {
                         .buttonStyle(PlainButtonStyle())
                     }
                     
-                    // Comment content
+                  
+                    Text(reply.content)
+                        .appTextStyle(.secondary)
+
                     Text(content)
                         .font(.system(size: 15, weight: .regular))
                         .foregroundColor(.primary)
@@ -2328,7 +2343,7 @@ struct UserRecentlyPlayedView: View {
                                 .foregroundColor(.primary)
                             
                             Text("Latest music activity")
-                                .font(.system(size: 16, weight: .medium))
+                                .appTextStyle(.body)
                                 .foregroundColor(.secondary)
                         }
                         Spacer()
@@ -2340,7 +2355,7 @@ struct UserRecentlyPlayedView: View {
                                     .frame(width: 36, height: 36)
                                 
                                 Image(systemName: "xmark")
-                                    .font(.system(size: 14, weight: .semibold))
+                                    .appTextStyle(.secondary)
                                     .foregroundColor(.primary)
                             }
                         }
@@ -2353,16 +2368,16 @@ struct UserRecentlyPlayedView: View {
                     if viewModel.listeningHistory.isEmpty {
                         VStack(spacing: 24) {
                             Image(systemName: "music.note.list")
-                                .font(.system(size: 48, weight: .light))
+                                .appTextStyle(.display)
                                 .foregroundColor(.secondary)
                             
                             VStack(spacing: 8) {
                                 Text("No recent activity")
-                                    .font(.system(size: 20, weight: .semibold))
+                                    .appTextStyle(.headline)
                                     .foregroundColor(.primary)
                                 
                                 Text("This user's listening activity will appear here")
-                                    .font(.system(size: 16, weight: .medium))
+                                    .appTextStyle(.body)
                                     .foregroundColor(.secondary)
                                     .multilineTextAlignment(.center)
                             }
@@ -2419,17 +2434,17 @@ struct UserRecentlyPlayedRow: View {
             // Song info
             VStack(alignment: .leading, spacing: 4) {
                 Text(song.title)
-                    .font(.system(size: 16, weight: .semibold))
+                    .appTextStyle(.body)
                     .foregroundColor(.primary)
                     .lineLimit(1)
                 
                 Text(song.artist)
-                    .font(.system(size: 14, weight: .medium))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
                     .lineLimit(1)
                 
                 Text(formatTimestamp(timestamp))
-                    .font(.system(size: 12, weight: .medium))
+                    .appTextStyle(.caption)
                     .foregroundColor(.secondary)
             }
             
@@ -2472,7 +2487,7 @@ struct RecentlyPlayedViewWrapper: View {
                                 .font(.system(size: 28, weight: .bold, design: .rounded))
                                 .foregroundColor(.primary)
                             Text("Latest music activity")
-                                .font(.system(size: 16, weight: .medium))
+                                .appTextStyle(.body)
                                 .foregroundColor(.secondary)
                         }
                         Spacer()
@@ -2482,7 +2497,7 @@ struct RecentlyPlayedViewWrapper: View {
                                     .fill(Color(.systemGray6))
                                     .frame(width: 36, height: 36)
                                 Image(systemName: "xmark")
-                                    .font(.system(size: 14, weight: .semibold))
+                                    .appTextStyle(.secondary)
                                     .foregroundColor(.primary)
                             }
                         }
@@ -2495,14 +2510,14 @@ struct RecentlyPlayedViewWrapper: View {
                     if viewModel.listeningHistory.isEmpty {
                         VStack(spacing: 24) {
                             Image(systemName: "music.note.list")
-                                .font(.system(size: 48, weight: .light))
+                                .appTextStyle(.display)
                                 .foregroundColor(.secondary)
                             VStack(spacing: 8) {
                                 Text("No recent activity")
-                                    .font(.system(size: 20, weight: .semibold))
+                                    .appTextStyle(.headline)
                                     .foregroundColor(.primary)
                                 Text("This user's listening activity will appear here")
-                                    .font(.system(size: 16, weight: .medium))
+                                    .appTextStyle(.body)
                                     .foregroundColor(.secondary)
                                     .multilineTextAlignment(.center)
                             }
@@ -2522,16 +2537,16 @@ struct RecentlyPlayedViewWrapper: View {
                                                 .onTapGesture { selectedSongForDetail = song }
                                             VStack(alignment: .leading, spacing: 4) {
                                                 Text(song.title)
-                                                    .font(.system(size: 16, weight: .semibold))
+                                                    .appTextStyle(.body)
                                                     .foregroundColor(.primary)
                                                     .lineLimit(1)
                                                 Text(song.artist)
-                                                    .font(.system(size: 14, weight: .medium))
+                                                    .appTextStyle(.secondary)
                                                     .foregroundColor(.secondary)
                                                     .lineLimit(1)
                                                 HStack(spacing: 8) {
                                                     Text(formatTimestamp(entry.timestamp))
-                                                        .font(.system(size: 12, weight: .medium))
+                                                        .appTextStyle(.caption)
                                                         .foregroundColor(.secondary)
                                                     Spacer()
                                                 }

@@ -20,19 +20,19 @@ public struct ActivityRow: View {
             VStack(alignment: .leading, spacing: 8) {
                 // Username only - no action text needed since icon shows activity type
                 Text(user.username)
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .appTextStyle(.body)
                     .foregroundColor(.primary)
                 
                 // Song info
                 VStack(alignment: .leading, spacing: 4) {
                     Text(song.title)
-                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        .appTextStyle(.body)
                         .foregroundColor(.primary)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                     
                     Text(song.artist)
-                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                 }
@@ -42,17 +42,17 @@ public struct ActivityRow: View {
             // Right side - timestamp and type indicator
             VStack(alignment: .trailing, spacing: 8) {
                 Text(timestamp, style: .time)
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .appTextStyle(.caption)
                     .foregroundColor(.secondary)
                 
                 // Activity type indicator
                 HStack(spacing: 4) {
                     Image(systemName: "headphones")
-                        .font(.system(size: 12, weight: .medium))
+                        .appTextStyle(.caption)
                         .foregroundColor(.blue)
                     
                     Text("Listening")
-                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .appTextStyle(.footnote)
                         .foregroundColor(.blue)
                 }
                 .padding(.horizontal, 8)

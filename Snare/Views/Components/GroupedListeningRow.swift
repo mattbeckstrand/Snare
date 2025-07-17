@@ -25,7 +25,7 @@ struct GroupedListeningRow: View {
             Text(albumName)
                 .fontWeight(.semibold)
         }
-        .font(.system(size: 14))
+        .appTextStyle(.secondary)
         .foregroundColor(.primary)
     }
 
@@ -66,13 +66,13 @@ struct GroupedListeningRow: View {
                             .lineLimit(1)
                         Spacer()
                         Text(item.timestamp.timeAgoDisplay())
-                            .font(.system(size: 12, weight: .regular))
+                            .appTextStyle(.caption)
                             .foregroundColor(.secondary)
                     }
                 }
                 if items.count > 4 {
                     Text("+\(items.count - 4) more tracks")
-                        .font(.system(size: 12, weight: .medium))
+                        .appTextStyle(.caption)
                         .foregroundColor(.secondary)
                         .padding(.top, 4)
                 }

@@ -90,11 +90,11 @@ struct ReviewCreationModal: View {
         HStack {
             Image(systemName: "magnifyingglass")
                 .foregroundColor(.gray)
-                .font(.system(size: 16))
+                .appTextStyle(.body)
             TextField("Search for \(selectedTab.rawValue.lowercased())...", text: $searchText)
                 .autocapitalization(.none)
                 .disableAutocorrection(true)
-                .font(.system(size: 16, design: .rounded))
+                .appTextStyle(.body)
         }
         .padding(16)
         .background(Color.gray.opacity(0.06))
@@ -114,7 +114,7 @@ struct ReviewCreationModal: View {
                     searchResults = []
                 }) {
                     Text(tab.rawValue)
-                        .font(.system(size: 16, weight: selectedTab == tab ? .semibold : .regular))
+                        .appTextStyle(.body)
                         .foregroundColor(selectedTab == tab ? Color(hex: "#134074") : .gray)
                         .frame(maxWidth: .infinity)
                         .frame(height: 44)
@@ -140,7 +140,7 @@ struct ReviewCreationModal: View {
                     ProgressView()
                         .scaleEffect(1.2)
                     Text("Searching...")
-                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .appTextStyle(.body)
                         .foregroundColor(.gray)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -151,7 +151,7 @@ struct ReviewCreationModal: View {
                         .font(.system(size: 32))
                         .foregroundColor(.gray.opacity(0.5))
                     Text("Search for \(selectedTab.rawValue.lowercased()) to add reviews")
-                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .appTextStyle(.body)
                         .foregroundColor(.gray)
                         .multilineTextAlignment(.center)
                 }
@@ -163,10 +163,10 @@ struct ReviewCreationModal: View {
                         .font(.system(size: 32))
                         .foregroundColor(.gray.opacity(0.5))
                     Text("No \(selectedTab.rawValue.lowercased()) found")
-                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .appTextStyle(.body)
                         .foregroundColor(.gray)
                     Text("Try a different search term")
-                        .font(.system(size: 14, design: .rounded))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.gray.opacity(0.7))
                         .multilineTextAlignment(.center)
                 }
@@ -346,12 +346,12 @@ struct SearchResultRow: View {
                 // Content info
                 VStack(alignment: .leading, spacing: 2) {
                     Text(result.title)
-                        .font(.system(size: 16, weight: .semibold))
+                        .appTextStyle(.body)
                         .foregroundColor(.primary)
                         .lineLimit(1)
                     
                     Text(result.subtitle)
-                        .font(.system(size: 14, weight: .regular))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                 }

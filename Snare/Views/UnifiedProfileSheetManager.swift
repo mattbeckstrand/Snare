@@ -158,7 +158,7 @@ struct CurrentUserRecentlyPlayedView: View {
                                 .foregroundColor(.primary)
                             
                             Text("Your latest music activity")
-                                .font(.system(size: 16, weight: .medium))
+                                .appTextStyle(.body)
                                 .foregroundColor(.secondary)
                         }
                         Spacer()
@@ -170,7 +170,7 @@ struct CurrentUserRecentlyPlayedView: View {
                                     .frame(width: 36, height: 36)
                                 
                                 Image(systemName: "xmark")
-                                    .font(.system(size: 14, weight: .semibold))
+                                    .appTextStyle(.secondary)
                                     .foregroundColor(.primary)
                             }
                         }
@@ -212,16 +212,16 @@ struct CurrentUserRecentlyPlayedView: View {
     private var emptyStateView: some View {
         VStack(spacing: 24) {
             Image(systemName: "music.note.list")
-                .font(.system(size: 48, weight: .light))
+                .appTextStyle(.display)
                 .foregroundColor(.secondary)
             
             VStack(spacing: 8) {
                 Text("No recent activity")
-                    .font(.system(size: 20, weight: .semibold))
+                    .appTextStyle(.headline)
                     .foregroundColor(.primary)
                 
                 Text("Start listening to music to see your recent activity here")
-                    .font(.system(size: 16, weight: .medium))
+                    .appTextStyle(.body)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
             }
@@ -261,18 +261,18 @@ struct CurrentUserRecentlyPlayedView: View {
             // Song info
             VStack(alignment: .leading, spacing: 4) {
                 Text(song.title)
-                    .font(.system(size: 16, weight: .semibold))
+                    .appTextStyle(.body)
                     .foregroundColor(.primary)
                     .lineLimit(1)
                 
                 Text(song.artist)
-                    .font(.system(size: 14, weight: .medium))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
                     .lineLimit(1)
                 
                 HStack(spacing: 8) {
                     Text(formatTimestamp(timestamp))
-                        .font(.system(size: 12, weight: .medium))
+                        .appTextStyle(.caption)
                         .foregroundColor(.secondary)
                     
                     Spacer()
@@ -307,7 +307,7 @@ struct FriendRecentPlaysView: View {
                 if viewModel.listeningHistory.isEmpty {
                     VStack(spacing: 16) {
                         Image(systemName: "music.note")
-                            .font(.system(size: 48))
+                            .appTextStyle(.display)
                             .foregroundColor(.gray.opacity(0.4))
                         Text("No recent plays")
                             .font(.system(size: 18, weight: .medium))
@@ -363,13 +363,13 @@ struct FriendSongCard: View {
                     
                     VStack(alignment: .leading, spacing: 4) {
                         Text(song.title)
-                            .font(.system(size: 14, weight: .semibold))
+                            .appTextStyle(.secondary)
                             .foregroundColor(.primary)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
                         
                         Text(song.artist)
-                            .font(.system(size: 12, weight: .medium))
+                            .appTextStyle(.caption)
                             .foregroundColor(.secondary)
                             .lineLimit(1)
                     }
@@ -395,13 +395,13 @@ struct FriendAlbumCard: View {
                     
                     VStack(alignment: .leading, spacing: 4) {
                         Text(album.title)
-                            .font(.system(size: 14, weight: .semibold))
+                            .appTextStyle(.secondary)
                             .foregroundColor(.primary)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
                         
                         Text(album.artist)
-                            .font(.system(size: 12, weight: .medium))
+                            .appTextStyle(.caption)
                             .foregroundColor(.secondary)
                             .lineLimit(1)
                     }
@@ -427,7 +427,7 @@ struct FriendArtistCard: View {
                     
                     VStack(alignment: .leading, spacing: 4) {
                         Text(artistName)
-                            .font(.system(size: 14, weight: .semibold))
+                            .appTextStyle(.secondary)
                             .foregroundColor(.primary)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
@@ -452,7 +452,7 @@ struct FriendFavoriteSongsDetailView: View {
                 if favorites.isEmpty {
                     VStack(spacing: 16) {
                         Image(systemName: "music.note")
-                            .font(.system(size: 48))
+                            .appTextStyle(.display)
                             .foregroundColor(.gray.opacity(0.4))
                         Text("No favorite songs")
                             .font(.system(size: 18, weight: .medium))
@@ -502,7 +502,7 @@ struct FriendFavoriteAlbumsDetailView: View {
                 if favorites.isEmpty {
                     VStack(spacing: 16) {
                         Image(systemName: "square.stack")
-                            .font(.system(size: 48))
+                            .appTextStyle(.display)
                             .foregroundColor(.gray.opacity(0.4))
                         Text("No favorite albums")
                             .font(.system(size: 18, weight: .medium))
@@ -552,7 +552,7 @@ struct FriendFavoriteArtistsDetailView: View {
                 if favorites.isEmpty {
                     VStack(spacing: 16) {
                         Image(systemName: "person.2.fill")
-                            .font(.system(size: 48))
+                            .appTextStyle(.display)
                             .foregroundColor(.gray.opacity(0.4))
                         Text("No favorite artists")
                             .font(.system(size: 18, weight: .medium))

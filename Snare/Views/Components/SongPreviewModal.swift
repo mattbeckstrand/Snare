@@ -68,19 +68,19 @@ struct SongPreviewModal: View {
             // Song info
             VStack(spacing: 6) {
                 Text(song.title)
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .appTextStyle(.sectionTitle)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
 
                 Text(song.artist)
-                    .font(.system(size: 15, weight: .medium, design: .rounded))
-                    .foregroundColor(.secondary)
+                    .appTextStyle(.secondary)
+                    .appForeground(AppColors.secondary)
                     .multilineTextAlignment(.center)
                     .lineLimit(1)
 
                 Text(song.album)
-                    .font(.system(size: 14, weight: .medium, design: .rounded))
-                    .foregroundColor(.secondary)
+                    .appTextStyle(.secondary)
+                    .appForeground(AppColors.secondary)
                     .multilineTextAlignment(.center)
                     .lineLimit(1)
             }
@@ -94,10 +94,10 @@ struct SongPreviewModal: View {
         Button(action: onViewDetails) {
             HStack {
                 Text("Song Info")
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .appTextStyle(.body)
                 Spacer()
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 16, weight: .semibold))
+                    .appTextStyle(.body)
             }
             .padding()
             .background(Color(.systemGray6))
@@ -135,10 +135,10 @@ struct SongPreviewModal: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text("Your Review")
-                            .font(.system(size: 17, weight: .semibold))
+                            .appTextStyle(.secondary)
                         Spacer()
                         Button("Edit") { showReviewModal = true }
-                            .font(.system(size: 15, weight: .medium))
+                            .appTextStyle(.caption)
                     }
                     if rating > 0 {
                         HStack(spacing: 2) {
@@ -154,15 +154,15 @@ struct SongPreviewModal: View {
                                     }
                                 }()
                                 Image(systemName: symbol)
-                                    .font(.system(size: 16))
+                                    .appTextStyle(.body)
                                     .foregroundColor(symbol == "star" ? .gray.opacity(0.3) : .yellow)
                             }
                         }
                     }
                     if let text = myReview, !text.isEmpty {
                         Text(text)
-                            .font(.system(size: 15))
-                            .foregroundColor(.primary)
+                            .appTextStyle(.body)
+                            .appForeground(AppColors.primary)
                     }
                 }
                 .padding()
@@ -174,14 +174,14 @@ struct SongPreviewModal: View {
             if !communityReviews.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Community Reviews")
-                        .font(.system(size: 17, weight: .semibold))
+                        .appTextStyle(.secondary)
                     ForEach(communityReviews.prefix(5)) { fav in
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 6) {
                                 if let user = fav.user {
                                     ProfileAvatar.small(avatarUrl: user.avatar_url)
                                     Text(user.display_name ?? user.username ?? "Someone")
-                                        .font(.system(size: 14, weight: .semibold))
+                                        .appTextStyle(.secondary)
                                 }
                                 Spacer()
                                 if let rating = fav.rating, rating > 0 {
@@ -206,7 +206,7 @@ struct SongPreviewModal: View {
                             }
                             if let text = fav.review, !text.isEmpty {
                                 Text(text)
-                                    .font(.system(size: 14))
+                                    .appTextStyle(.secondary)
                             }
                         }
                         .padding(8)

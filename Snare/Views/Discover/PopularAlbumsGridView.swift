@@ -20,18 +20,18 @@ struct PopularAlbumsGridView: View {
                                 
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(popularAlbum.album.title)
-                                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                                        .appTextStyle(.secondary)
                                         .foregroundColor(.primary)
                                         .lineLimit(2)
                                     
                                     Text(popularAlbum.album.artist)
-                                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                                        .appTextStyle(.caption)
                                         .foregroundColor(.secondary)
                                         .lineLimit(1)
                                     
                                     if popularAlbum.listenCount > 0 {
                                         Text("\(popularAlbum.listenCount) plays")
-                                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                                            .appTextStyle(.footnote)
                                             .foregroundColor(.gray)
                                     }
                                 }

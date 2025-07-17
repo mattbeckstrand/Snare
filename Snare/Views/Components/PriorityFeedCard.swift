@@ -161,7 +161,7 @@ struct PriorityFeedCard: View {
                     ProfileAvatar.medium(avatarUrl: profile.avatar_url)
                     VStack(alignment: .leading) {
                         Text(profile.display_name ?? profile.username ?? "Unknown")
-                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            .appTextStyle(.secondary)
                             .foregroundColor(.primary)
                         Text(timestamp, style: .time)
                             .font(.system(size: 13, weight: .medium, design: .rounded))
@@ -248,31 +248,31 @@ struct PriorityFeedCard: View {
                     if userFavorite.itemType == "artist" {
                         // Artist review: only artist name
                         Text(userFavorite.title ?? userFavorite.artist ?? "Unknown Artist")
-                            .font(.system(size: 20, weight: .semibold, design: .serif))
+                            .appTextStyle(.headline)
                             .lineLimit(2)
                     } else if userFavorite.itemType == "album" {
                         // Album review: album name and artist name
                         Text(userFavorite.title ?? "Unknown Album")
-                            .font(.system(size: 20, weight: .semibold, design: .serif))
+                            .appTextStyle(.headline)
                             .lineLimit(2)
                         Text(userFavorite.artist ?? "Unknown Artist")
-                            .font(.system(size: 15, weight: .regular, design: .serif))
+                            .appTextStyle(.secondary)
                             .foregroundColor(.secondary)
                     } else if userFavorite.itemType == "song" {
                         // Song review: song name, album name, artist name
                         Text(userFavorite.title ?? "Unknown Song")
-                            .font(.system(size: 20, weight: .semibold, design: .serif))
+                            .appTextStyle(.headline)
                             .lineLimit(2)
                         if let metadata = userFavorite.itemMetadata,
                            let data = metadata.data(using: .utf8),
                            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                            let albumName = json["album"] as? String, !albumName.isEmpty {
                             Text(albumName)
-                                .font(.system(size: 15, weight: .regular, design: .serif))
+                                .appTextStyle(.secondary)
                                 .foregroundColor(.secondary)
                         }
                         Text(userFavorite.artist ?? "Unknown Artist")
-                            .font(.system(size: 15, weight: .regular, design: .serif))
+                            .appTextStyle(.secondary)
                             .foregroundColor(.secondary)
                     }
                     if let rating = rating, rating > 0 {
@@ -280,13 +280,13 @@ struct PriorityFeedCard: View {
                     }
                 } else if let song = listeningHistory?.song {
                     Text(song.title)
-                        .font(.system(size: 20, weight: .semibold, design: .serif))
+                        .appTextStyle(.headline)
                         .lineLimit(2)
                     Text(song.album)
-                        .font(.system(size: 15, weight: .regular, design: .serif))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.secondary)
                     Text(song.artist)
-                        .font(.system(size: 15, weight: .regular, design: .serif))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.secondary)
                 }
             }
@@ -317,12 +317,12 @@ struct PriorityFeedCard: View {
         HStack {
             if let shareMessage = shareMessage, !shareMessage.isEmpty {
                 Text(shareMessage)
-                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
                     .padding(20)
             } else if let text = previewReviewText, !text.isEmpty {
                 Text(text)
-                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
                     .padding(20)
             }
@@ -335,7 +335,7 @@ struct PriorityFeedCard: View {
             Image(systemName: type.icon)
             Text(type.displayName)
         }
-        .font(.system(size: 12, weight: .medium, design: .rounded))
+        .appTextStyle(.caption)
         .foregroundColor(type.color)
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
@@ -346,9 +346,9 @@ struct PriorityFeedCard: View {
     private var reviewPill: some View {
         HStack(spacing: 4) {
             Image(systemName: "star.fill")
-                .font(.system(size: 11))
+                .appTextStyle(.footnote)
             Text("Review")
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .appTextStyle(.footnote)
         }
         .foregroundColor(.white)
         .padding(.horizontal, 10)
@@ -372,7 +372,7 @@ struct PriorityFeedCard: View {
                     }
                 }()
                 Image(systemName: symbol)
-                    .font(.system(size: 16))
+                    .appTextStyle(.body)
                     .foregroundColor(symbol == "star" ? .gray.opacity(0.3) : .yellow)
             }
         }
@@ -603,7 +603,7 @@ struct FeedCardContent: View {
                         .font(.system(size: 18, weight: .bold, design: .rounded))
                         .lineLimit(2)
                     Text(artistName)
-                        .font(.system(size: 15, weight: .medium, design: .rounded))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.secondary)
                     if let rating = rating {
                         starRating(rating)
@@ -615,14 +615,14 @@ struct FeedCardContent: View {
             // Message or Review Text
             if let shareMessage = shareMessage, !shareMessage.isEmpty {
                 Text(shareMessage)
-                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
                     .padding(16)
                     .background(Color(.systemGray6))
                     .cornerRadius(12)
             } else if let reviewText = reviewText, !reviewText.isEmpty {
                 Text(reviewText)
-                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
                     .padding(16)
                     .background(Color(.systemGray6))
@@ -645,7 +645,7 @@ struct FeedCardContent: View {
                     }
                 }()
                 Image(systemName: symbol)
-                    .font(.system(size: 12))
+                    .appTextStyle(.caption)
                     .foregroundColor(symbol == "star" ? .gray.opacity(0.3) : .yellow)
             }
         }

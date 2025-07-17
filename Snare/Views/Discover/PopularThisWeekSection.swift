@@ -64,7 +64,7 @@ struct PopularThisWeekSection: View {
                 Button("See All") {
                     // TODO: Navigate to full list
                 }
-                .font(.system(size: 14, weight: .medium))
+                .appTextStyle(.secondary)
                 .foregroundColor(.blue)
             }
             .padding(.horizontal, 16)
@@ -75,7 +75,7 @@ struct PopularThisWeekSection: View {
                     .padding(.vertical, 20)
             } else if viewModel.mostListenedToday.isEmpty {
                 Text("No songs played this week yet")
-                    .font(.system(size: 14, weight: .medium))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.gray)
                     .padding(.horizontal, 20)
             } else {
@@ -97,7 +97,7 @@ struct PopularThisWeekSection: View {
                 Button("See All") {
                     // TODO: Navigate to full list
                 }
-                .font(.system(size: 14, weight: .medium))
+                .appTextStyle(.secondary)
                 .foregroundColor(.blue)
             }
             .padding(.horizontal, 16)
@@ -108,7 +108,7 @@ struct PopularThisWeekSection: View {
                     .padding(.vertical, 20)
             } else if viewModel.mostReviewedToday.isEmpty {
                 Text("No songs reviewed this week yet")
-                    .font(.system(size: 14, weight: .medium))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.gray)
                     .padding(.horizontal, 20)
             } else {
@@ -130,7 +130,7 @@ struct PopularThisWeekSection: View {
                 Button("See All") {
                     // TODO: Navigate to full list
                 }
-                .font(.system(size: 14, weight: .medium))
+                .appTextStyle(.secondary)
                 .foregroundColor(.blue)
             }
             .padding(.horizontal, 16)
@@ -157,7 +157,7 @@ struct PopularThisWeekSection: View {
                 .padding(.vertical, 2)
             } else {
                 Text("No review spotlights this week yet")
-                    .font(.system(size: 14, weight: .medium))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.gray)
                     .padding(.horizontal, 20)
             }
@@ -212,12 +212,12 @@ struct AlbumArtworkCard: View {
                 // Song info
                 VStack(alignment: .leading, spacing: 2) {
                     Text(popularSong.song.title)
-                        .font(.system(size: 12, weight: .semibold))
+                        .appTextStyle(.caption)
                         .foregroundColor(.primary)
                         .lineLimit(1)
                     
                     Text(popularSong.song.artist)
-                        .font(.system(size: 11))
+                        .appTextStyle(.footnote)
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                 }

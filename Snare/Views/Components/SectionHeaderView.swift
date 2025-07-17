@@ -7,14 +7,14 @@ struct SectionHeaderView: View {
     var body: some View {
         HStack {
             Text(title)
-                .font(.system(size: 20, weight: .bold, design: .rounded))
-                .foregroundColor(.primary)
+                .appTextStyle(.sectionTitle)
+                .appForeground(AppColors.primary)
             Spacer()
             if let onSeeAll = onSeeAll {
                 Button(action: onSeeAll) {
                     Text("See All")
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
-                        .foregroundColor(.blue)
+                        .appTextStyle(.secondary)
+                        .appForeground(AppColors.accent)
                 }
                 .buttonStyle(PlainButtonStyle())
             }

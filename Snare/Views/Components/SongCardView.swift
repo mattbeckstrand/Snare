@@ -19,13 +19,13 @@ public struct SongCardView: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(song.title)
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
-                        .foregroundColor(.primary)
+                        .appTextStyle(.secondary)
+                        .appForeground(AppColors.primary)
                         .lineLimit(1)
                     
                     Text(song.artist)
-                        .font(.system(size: 13, weight: .medium, design: .rounded))
-                        .foregroundColor(.gray)
+                        .appTextStyle(.caption)
+                        .appForeground(AppColors.secondary)
                         .lineLimit(1)
                 }
             }

@@ -340,9 +340,9 @@ struct UnifiedProfileView: View {
                         Button(action: { showReviewCreation.toggle() }) {
                             HStack(spacing: 6) {
                                 Image(systemName: showReviewCreation ? "minus" : "plus")
-                                    .font(.system(size: 14, weight: .semibold))
+                                    .appTextStyle(.secondary)
                                 Text(showReviewCreation ? "Cancel" : "Add Review")
-                                    .font(.system(size: 14, weight: .semibold))
+                                    .appTextStyle(.secondary)
                             }
                             .foregroundColor(.white)
                             .padding(.horizontal, 16)
@@ -367,7 +367,7 @@ struct UnifiedProfileView: View {
                     Button(action: { activeSheet = .recentlyPlayed }) {
                         HStack(spacing: 6) {
                             Text("Recently Listened")
-                                .font(.system(size: 14, weight: .semibold))
+                                .appTextStyle(.secondary)
                         }
                         .foregroundColor(.white)
                         .padding(.horizontal, 16)
@@ -390,9 +390,9 @@ struct UnifiedProfileView: View {
                     Button(action: { showPlaylistSelector = true }) {
                         HStack(spacing: 6) {
                             Image(systemName: "plus")
-                                .font(.system(size: 14, weight: .semibold))
+                                .appTextStyle(.secondary)
                             Text("Add Playlists")
-                                .font(.system(size: 14, weight: .semibold))
+                                .appTextStyle(.secondary)
                         }
                         .foregroundColor(.white)
                         .padding(.horizontal, 16)
@@ -415,9 +415,9 @@ struct UnifiedProfileView: View {
                     Button(action: { showRepliesSearch.toggle() }) {
                         HStack(spacing: 6) {
                             Image(systemName: showRepliesSearch ? "xmark" : "magnifyingglass")
-                                .font(.system(size: 14, weight: .semibold))
+                                .appTextStyle(.secondary)
                             Text(showRepliesSearch ? "Cancel" : "Search")
-                                .font(.system(size: 14, weight: .semibold))
+                                .appTextStyle(.secondary)
                         }
                         .foregroundColor(.white)
                         .padding(.horizontal, 16)
@@ -439,10 +439,10 @@ struct UnifiedProfileView: View {
             Button(action: { activeSheet = .followers }) {
                 HStack(spacing: 4) {
                     Text("\(followers.count)")
-                        .font(.system(size: 14, weight: .bold))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.black)
                     Text("followers")
-                        .font(.system(size: 12, weight: .regular))
+                        .appTextStyle(.caption)
                         .foregroundColor(.gray)
                 }
             }
@@ -451,10 +451,10 @@ struct UnifiedProfileView: View {
             Button(action: { activeSheet = .following }) {
                 HStack(spacing: 4) {
                     Text("\(following.count)")
-                        .font(.system(size: 14, weight: .bold))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.black)
                     Text("following")
-                        .font(.system(size: 12, weight: .regular))
+                        .appTextStyle(.caption)
                         .foregroundColor(.gray)
                 }
             }
@@ -489,10 +489,10 @@ struct UnifiedProfileView: View {
                 }) {
                     VStack(spacing: 1) {
                         Text(tabNumber(for: tab))
-                            .font(.system(size: 16, weight: .bold))
+                            .appTextStyle(.body)
                             .foregroundColor(selectedProfileTab == tab ? .black : .gray)
                         Text(tab.rawValue)
-                            .font(.system(size: 11, weight: selectedProfileTab == tab ? .semibold : .medium))
+                            .appTextStyle(.footnote)
                             .foregroundColor(selectedProfileTab == tab ? .black : .gray)
                         if selectedProfileTab == tab {
                             Rectangle()
@@ -517,17 +517,17 @@ struct UnifiedProfileView: View {
         HStack {
             HStack(spacing: 12) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 16, weight: .medium))
+                    .appTextStyle(.body)
                     .foregroundColor(.secondary)
                 
                 TextField("Search replies...", text: $repliesSearchText)
-                    .font(.system(size: 16, weight: .medium))
+                    .appTextStyle(.body)
                     .textFieldStyle(PlainTextFieldStyle())
                 
                 if !repliesSearchText.isEmpty {
                     Button(action: { repliesSearchText = "" }) {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 16, weight: .medium))
+                            .appTextStyle(.body)
                             .foregroundColor(.secondary)
                     }
                 }
@@ -652,6 +652,7 @@ struct UnifiedProfileView: View {
             PlaylistsView(viewModel: viewModel)
                 .padding(.top, 8)
         } else if selectedProfileTab == .replies && isCurrentUser {
+
             RepliesView(viewModel: viewModel, searchText: repliesSearchText)
                 .padding(.top, 8)
         }
@@ -767,19 +768,19 @@ struct UnifiedProfileView: View {
         switch platform.lowercased() {
         case "apple music":
             Image(systemName: "applelogo")
-                .font(.system(size: 16, weight: .medium))
+                .appTextStyle(.body)
                 .foregroundColor(.black)
         case "spotify":
             Image(systemName: "dot.radiowaves.left.and.right")
-                .font(.system(size: 16, weight: .medium))
+                .appTextStyle(.body)
                 .foregroundColor(.green)
         default:
             HStack(spacing: 4) {
                 Image(systemName: "music.note")
-                    .font(.system(size: 16, weight: .medium))
+                    .appTextStyle(.body)
                     .foregroundColor(.gray)
                 Text(platform)
-                    .font(.system(size: 15, weight: .regular))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.gray)
             }
         }
@@ -844,7 +845,7 @@ struct UnifiedProfileView: View {
 private func emptyStateView(message: String) -> some View {
     VStack(spacing: 16) {
         Image(systemName: "star.circle")
-            .font(.system(size: 48, weight: .light))
+            .appTextStyle(.display)
             .foregroundColor(.secondary)
         
         VStack(spacing: 8) {
@@ -853,7 +854,7 @@ private func emptyStateView(message: String) -> some View {
                 .foregroundColor(.primary)
             
             Text(message)
-                .font(.system(size: 14, weight: .medium))
+                .appTextStyle(.secondary)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
         }
@@ -897,12 +898,12 @@ struct UserFavoriteRow: View {
             // Content info
             VStack(alignment: .leading, spacing: 4) {
                 Text(favorite.title ?? "Unknown")
-                    .font(.system(size: 16, weight: .semibold))
+                    .appTextStyle(.body)
                     .foregroundColor(.primary)
                     .lineLimit(1)
                 
                 Text(favorite.artist ?? "Unknown Artist")
-                    .font(.system(size: 14, weight: .medium))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
                     .lineLimit(1)
                 
@@ -910,7 +911,7 @@ struct UserFavoriteRow: View {
                     HStack(spacing: 4) {
                         ForEach(1...5, id: \.self) { index in
                             Image(systemName: index <= Int(rating) ? "star.fill" : "star")
-                                .font(.system(size: 12))
+                                .appTextStyle(.caption)
                                 .foregroundColor(.yellow)
                         }
                     }
@@ -934,7 +935,7 @@ struct UserFavoriteRow: View {
             .cornerRadius(12)
             .overlay(
                 Image(systemName: getPlaceholderIcon())
-                    .font(.system(size: 16))
+                    .appTextStyle(.body)
                     .foregroundColor(.secondary)
             )
     }

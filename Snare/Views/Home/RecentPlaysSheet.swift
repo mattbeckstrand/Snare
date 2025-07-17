@@ -107,9 +107,9 @@ struct RecentPlaysSheet: View {
             .buttonStyle(PlainButtonStyle())
             
             Text(profile.display_name ?? profile.username ?? "User")
-                .font(.system(size: 20, weight: .semibold, design: .rounded))
+                .appTextStyle(.headline)
             Text("Recently Played")
-                .font(.system(size: 15, weight: .medium, design: .rounded))
+                .appTextStyle(.secondary)
                 .foregroundColor(.secondary)
         }
         .frame(maxWidth: .infinity)

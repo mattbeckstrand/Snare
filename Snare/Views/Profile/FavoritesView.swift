@@ -32,9 +32,9 @@ struct FavoritesView: View {
                 }) {
                     HStack(spacing: 6) {
                         Image(systemName: "magnifyingglass")
-                            .font(.system(size: 16, weight: .medium))
+                            .appTextStyle(.body)
                         Image(systemName: "plus.circle.fill")
-                            .font(.system(size: 16, weight: .medium))
+                            .appTextStyle(.body)
                     }
                     .foregroundColor(.blue)
                     .padding(.horizontal, 12)

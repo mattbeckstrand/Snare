@@ -91,12 +91,12 @@ struct StatsView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Listening Stats")
-                        .font(.system(size: 32, weight: .bold, design: .rounded))
-                        .foregroundColor(.primary)
+                        .appTextStyle(.title)
+                        .appForeground(AppColors.primary)
                     
                     Text("Your music journey in numbers")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundColor(.secondary)
+                        .appTextStyle(.body)
+                        .appForeground(AppColors.secondary)
                 }
                 Spacer()
                 
@@ -111,7 +111,7 @@ struct StatsView: View {
                         .frame(width: 60, height: 60)
                     
                     Image(systemName: "chart.line.uptrend.xyaxis")
-                        .font(.system(size: 24, weight: .medium))
+                        .appTextStyle(.title)
                         .foregroundColor(.white)
                 }
             }
@@ -122,8 +122,8 @@ struct StatsView: View {
     private var timeRangeSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Time Period")
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundColor(.primary)
+                .appTextStyle(.sectionTitle)
+                .appForeground(AppColors.primary)
             
             Picker("Range", selection: $selectedRange) {
                 ForEach(RangeType.allCases) { range in
@@ -145,11 +145,11 @@ struct StatsView: View {
             
             VStack(alignment: .leading, spacing: 2) {
                 Text("Syncing Music Data")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundColor(.primary)
-                Text("Updating your listening history...")
-                    .font(.system(size: 14, weight: .regular))
-                    .foregroundColor(.secondary)
+                    .appTextStyle(.body)
+                    .appForeground(AppColors.primary)
+                Text("Updating your listening history…")
+                    .appTextStyle(.secondary)
+                    .appForeground(AppColors.secondary)
             }
             
             Spacer()
@@ -169,9 +169,9 @@ struct StatsView: View {
                 .scaleEffect(1.2)
                 .tint(.blue)
             
-            Text("Loading your stats...")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundColor(.secondary)
+            Text("Loading your stats…")
+                .appTextStyle(.body)
+                .appForeground(AppColors.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.top, 60)
@@ -181,21 +181,21 @@ struct StatsView: View {
     private func errorView(error: String) -> some View {
         VStack(spacing: 16) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 48))
+                .appTextStyle(.display)
                 .foregroundColor(.orange)
             
             Text("Oops! Something went wrong")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundColor(.primary)
+                .appTextStyle(.sectionTitle)
+                .appForeground(AppColors.primary)
             
             Text(error)
-                .font(.system(size: 14, weight: .regular))
-                .foregroundColor(.secondary)
+                .appTextStyle(.secondary)
+                .appForeground(AppColors.secondary)
                 .multilineTextAlignment(.center)
             
             Button(action: { loadStats() }) {
                 Text("Try Again")
-                    .font(.system(size: 16, weight: .semibold))
+                    .appTextStyle(.body)
                     .foregroundColor(.white)
                     .padding(.horizontal, 24)
                     .padding(.vertical, 12)
@@ -369,18 +369,18 @@ struct SummaryCard: View {
                     .frame(width: 48, height: 48)
                 
                 Image(systemName: icon)
-                    .font(.system(size: 20, weight: .medium))
+                    .appTextStyle(.headline)
                     .foregroundColor(color)
             }
             
             VStack(spacing: 4) {
                 Text(value)
-                    .font(.system(size: 24, weight: .bold, design: .rounded))
-                    .foregroundColor(.primary)
+                    .appTextStyle(.title)
+                    .appForeground(AppColors.primary)
                 
                 Text(title)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(.secondary)
+                    .appTextStyle(.caption)
+                    .appForeground(AppColors.secondary)
                     .multilineTextAlignment(.center)
             }
         }
@@ -412,24 +412,24 @@ struct StatsCard: View {
                         .frame(width: 48, height: 48)
                     
                     Image(systemName: icon)
-                        .font(.system(size: 20, weight: .medium))
+                        .appTextStyle(.headline)
                         .foregroundColor(color)
                 }
                 
                 // Content
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title)
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundColor(.primary)
+                        .appTextStyle(.sectionTitle)
+                        .appForeground(AppColors.primary)
                     
                     Text(subtitle)
-                        .font(.system(size: 14, weight: .regular))
-                        .foregroundColor(.secondary)
+                        .appTextStyle(.secondary)
+                        .appForeground(AppColors.secondary)
                     
                     if itemCount > 0 {
                         Text("\(itemCount) items")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(color)
+                            .appTextStyle(.caption)
+                            .appForeground(color)
                     }
                 }
                 
@@ -437,7 +437,7 @@ struct StatsCard: View {
                 
                 // Chevron
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 14, weight: .medium))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
             }
             .padding(16)

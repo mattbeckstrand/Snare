@@ -21,7 +21,7 @@ struct PopularSongCard: View {
                 // Song info below image - clean and minimal
                 VStack(alignment: .leading, spacing: 2) {
                     Text(popularSong.song.title)
-                        .font(.system(size: 11, weight: .semibold))
+                        .appTextStyle(.footnote)
                         .foregroundColor(.primary)
                         .lineLimit(1)
                     

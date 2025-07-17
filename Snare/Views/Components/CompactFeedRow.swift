@@ -15,22 +15,22 @@ struct CompactFeedRow: View {
                 // Text Content
                 VStack(alignment: .leading, spacing: 2) {
                     Text(user.display_name ?? user.username ?? "Someone")
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .appTextStyle(.secondary)
                     +
                     Text(" listened to ")
-                        .font(.system(size: 14, weight: .regular, design: .rounded))
-                        .foregroundColor(.secondary)
+                        .appTextStyle(.secondary)
+                        .appForeground(AppColors.secondary)
                     +
                     Text(song.title)
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .appTextStyle(.secondary)
                 }
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 
                 // Timestamp
                 Text(listeningHistory.timestamp, style: .time)
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundColor(.secondary)
+                    .appTextStyle(.caption)
+                    .appForeground(AppColors.secondary)
             }
             .padding(.vertical, 8)
         } else {
@@ -38,9 +38,9 @@ struct CompactFeedRow: View {
             // in a production environment with good data integrity.
             HStack {
                 Circle().fill(Color.gray.opacity(0.1)).frame(width: 40, height: 40)
-                Text("Loading activity...")
-                    .font(.system(size: 14, weight: .medium, design: .rounded))
-                    .foregroundColor(.secondary)
+                Text("Loading activity…")
+                    .appTextStyle(.secondary)
+                    .appForeground(AppColors.secondary)
             }
         }
     }

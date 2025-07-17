@@ -251,16 +251,16 @@ struct DataDownloadView: View {
     var body: some View {
         VStack(spacing: 20) {
             Image(systemName: "arrow.down.doc")
-                .font(.system(size: 50))
-                .foregroundColor(.blue)
+                .appTextStyle(.display)
+                .appForeground(AppColors.accent)
             
             Text("Download Your Data")
-                .font(.title2)
+                .appTextStyle(.title)
                 .fontWeight(.bold)
             
             Text("We'll create a file with your Snare data including your profile, listening history, favorites, and more.")
                 .multilineTextAlignment(.center)
-                .foregroundColor(.secondary)
+                .appForeground(AppColors.secondary)
                 .padding(.horizontal)
             
             Button("Request Data Download") {
@@ -307,16 +307,16 @@ struct DataDeletionView: View {
     var body: some View {
         VStack(spacing: 20) {
             Image(systemName: "trash")
-                .font(.system(size: 50))
-                .foregroundColor(.red)
+                .appTextStyle(.display)
+                .appForeground(.red)
             
             Text("Delete Your Data")
-                .font(.title2)
+                .appTextStyle(.title)
                 .fontWeight(.bold)
             
             Text("This will permanently delete your account and all associated data. This action cannot be undone.")
                 .multilineTextAlignment(.center)
-                .foregroundColor(.secondary)
+                .appForeground(AppColors.secondary)
                 .padding(.horizontal)
             
             Button("Request Data Deletion") {

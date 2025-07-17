@@ -35,8 +35,8 @@ struct ReviewEditSheet: View {
                     // Text editor
                     ZStack(alignment: .topLeading) {
                         TextEditor(text: $editedReviewText)
-                            .font(.system(size: 16, weight: .regular))
-                            .foregroundColor(.primary)
+                            .appTextStyle(.body)
+                            .appForeground(AppColors.primary)
                             .padding(12)
                             .background(
                                 RoundedRectangle(cornerRadius: 16)
@@ -45,9 +45,9 @@ struct ReviewEditSheet: View {
                             )
                             .frame(minHeight: 120)
                         if editedReviewText.isEmpty {
-                            Text("Write your review...")
-                                .font(.system(size: 16, weight: .regular))
-                                .foregroundColor(.secondary)
+                            Text("Write your review…")
+                                .appTextStyle(.body)
+                                .appForeground(AppColors.secondary)
                                 .padding(.leading, 20)
                                 .padding(.top, 20)
                         }
@@ -65,7 +65,7 @@ struct ReviewEditSheet: View {
                         onDismiss()
                         presentationMode.wrappedValue.dismiss()
                     }
-                    .font(.system(size: 16, weight: .medium))
+                    .appTextStyle(.body)
                     .foregroundColor(.secondary)
                     .padding(.horizontal, 24)
                     .padding(.vertical, 12)
@@ -79,7 +79,7 @@ struct ReviewEditSheet: View {
                             ProgressView()
                         } else {
                             Text("Save")
-                                .font(.system(size: 16, weight: .bold))
+                                .appTextStyle(.body)
                                 .foregroundColor(.white)
                                 .padding(.horizontal, 32)
                                 .padding(.vertical, 12)

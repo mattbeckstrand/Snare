@@ -22,13 +22,13 @@ struct UnifiedProfileHeaderView: View {
                     // Display name and username
                     VStack(alignment: .leading, spacing: 2) {
                         Text(user.displayName ?? user.username ?? "Unknown")
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundColor(.black)
+                            .appTextStyle(.sectionTitle)
+                            .appForeground(AppColors.primary)
                         
                         if let username = user.username {
                             Text("@\(username)")
-                                .font(.system(size: 15, weight: .regular))
-                                .foregroundColor(.gray)
+                                .appTextStyle(.secondary)
+                                .appForeground(AppColors.secondary)
                         }
                     }
                 }
@@ -46,8 +46,8 @@ struct UnifiedProfileHeaderView: View {
                 // Bio
                 if let bio = user.bio, !bio.isEmpty {
                     Text(bio)
-                        .font(.system(size: 15, weight: .regular))
-                        .foregroundColor(.black)
+                        .appTextStyle(.body)
+                        .appForeground(AppColors.primary)
                         .lineLimit(nil)
                         .multilineTextAlignment(.leading)
                 }
@@ -63,11 +63,11 @@ struct UnifiedProfileHeaderView: View {
                                 Link(destination: url) {
                                     HStack(spacing: 4) {
                                         Image(systemName: "link")
-                                            .font(.system(size: 12, weight: .medium))
-                                            .foregroundColor(.blue)
+                                            .appTextStyle(.caption)
+                                            .appForeground(AppColors.accent)
                                         Text(displayText)
-                                            .font(.system(size: 15, weight: .regular))
-                                            .foregroundColor(.blue)
+                                            .appTextStyle(.body)
+                                            .appForeground(AppColors.accent)
                                     }
                                 }
                             }
@@ -131,8 +131,8 @@ struct UnifiedProfileHeaderView: View {
                     shareProfile()
                 }) {
                     Text("Share Profile")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundColor(.black)
+                        .appTextStyle(.secondary)
+                        .appForeground(AppColors.primary)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                         .background(
@@ -167,9 +167,9 @@ struct UnifiedProfileHeaderView: View {
         }) {
             HStack(spacing: 6) {
                 Image(systemName: followButtonIcon)
-                    .font(.system(size: 14, weight: .medium))
+                    .appTextStyle(.caption)
                 Text(followButtonText)
-                    .font(.system(size: 14, weight: .semibold))
+                    .appTextStyle(.secondary)
             }
             .foregroundColor(followButtonTextColor)
             .padding(.horizontal, 16)

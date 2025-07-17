@@ -187,7 +187,7 @@ struct CommentDetailView: View {
                 Text(author?.displayName ?? "User")
                     .font(.system(size: 17, weight: .semibold))
                 Text("@\(author?.username ?? "username")")
-                    .font(.system(size: 15))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
             }
             Spacer()
@@ -201,13 +201,13 @@ struct CommentDetailView: View {
 
     private var commentBody: some View {
         Text(content)
-            .font(.system(size: 15))
+            .appTextStyle(.secondary)
             .lineSpacing(4)
     }
 
     private var commentMetadata: some View {
         Text(createdAt.formatted(date: .omitted, time: .shortened) + " · " + createdAt.formatted(date: .long, time: .omitted))
-            .font(.system(size: 15))
+            .appTextStyle(.secondary)
             .foregroundColor(.secondary)
     }
 
@@ -233,13 +233,14 @@ struct CommentDetailView: View {
     private func actionButton(systemName: String, count: Int, isLiked: Bool = false, action: @escaping () -> Void, toggledColor: Color = .red) -> some View {
         Button(action: action) {
             HStack(spacing: 4) {
+
                 Image(systemName: getIconName(systemName: systemName, isLiked: isLiked))
-                    .font(.system(size: 14))
-                    .foregroundColor(isLiked ? toggledColor : .secondary)
+                    .appTextStyle(.secondary)
+                    .foregroundColor(isLiked ? .red : .secondary)
                 if count > 0 {
                     Text("\(count)")
-                        .font(.system(size: 14))
-                        .foregroundColor(isLiked ? toggledColor : .secondary)
+                        .appTextStyle(.secondary)
+                        .foregroundColor(.secondary)
                 }
             }
             .contentShape(Rectangle())
@@ -317,7 +318,7 @@ struct CommentDetailView: View {
                             await postReply()
                         }
                     }
-                    .font(.system(size: 15, weight: .semibold))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.blue)
                     .transition(.opacity.combined(with: .scale))
                 }

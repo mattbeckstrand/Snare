@@ -35,17 +35,17 @@ struct FollowListView: View {
                     HStack {
                         HStack(spacing: 12) {
                             Image(systemName: "magnifyingglass")
-                                .font(.system(size: 16, weight: .medium))
+                                .appTextStyle(.body)
                                 .foregroundColor(.secondary)
                             
                             TextField("Search \(listType == .followers ? "followers" : "following")...", text: $searchText)
-                                .font(.system(size: 16, weight: .medium))
+                                .appTextStyle(.body)
                                 .textFieldStyle(PlainTextFieldStyle())
                             
                             if !searchText.isEmpty {
                                 Button(action: { searchText = "" }) {
                                     Image(systemName: "xmark.circle.fill")
-                                        .font(.system(size: 16, weight: .medium))
+                                        .appTextStyle(.body)
                                         .foregroundColor(.secondary)
                                 }
                             }
@@ -62,7 +62,7 @@ struct FollowListView: View {
                             searchText = ""
                         }) {
                             Text("Cancel")
-                                .font(.system(size: 16, weight: .medium))
+                                .appTextStyle(.body)
                                 .foregroundColor(.blue)
                         }
                     }
@@ -78,7 +78,7 @@ struct FollowListView: View {
                             .foregroundColor(.secondary)
                         
                         Text(showSearch ? "No results found" : "No \(listType == .followers ? "followers" : "following") yet")
-                            .font(.system(size: 14, weight: .medium))
+                            .appTextStyle(.secondary)
                             .foregroundColor(.secondary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -108,7 +108,7 @@ struct FollowListView: View {
                         }
                     }) {
                         Image(systemName: showSearch ? "xmark" : "magnifyingglass")
-                            .font(.system(size: 16, weight: .medium))
+                            .appTextStyle(.body)
                             .foregroundColor(.blue)
                     }
                 }
@@ -130,13 +130,13 @@ struct ModernUserRowView: View {
             // User info
             VStack(alignment: .leading, spacing: 2) {
                 Text(user.display_name ?? user.username ?? "Unknown")
-                    .font(.system(size: 16, weight: .semibold))
+                    .appTextStyle(.body)
                     .foregroundColor(.primary)
                     .lineLimit(1)
                 
                 if let username = user.username {
                     Text(username)
-                        .font(.system(size: 14, weight: .regular))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                 }
@@ -169,7 +169,7 @@ struct ModernUserRowView: View {
                     Task { await unfollowUser() }
                 }) {
                     Text("Following")
-                        .font(.system(size: 14, weight: .semibold))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.primary)
                         .frame(width: 88, height: 32)
                         .background(Color(.systemGray6))
@@ -181,7 +181,7 @@ struct ModernUserRowView: View {
                     Task { await followUser() }
                 }) {
                     Text("Follow")
-                        .font(.system(size: 14, weight: .semibold))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.white)
                         .frame(width: 88, height: 32)
                         .background(Color.blue)
@@ -191,7 +191,7 @@ struct ModernUserRowView: View {
             case .pending:
                 Button(action: {}) {
                     Text("Requested")
-                        .font(.system(size: 14, weight: .semibold))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.primary)
                         .frame(width: 88, height: 32)
                         .background(Color(.systemGray6))
