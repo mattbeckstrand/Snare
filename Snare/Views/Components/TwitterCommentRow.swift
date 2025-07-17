@@ -12,6 +12,7 @@ struct TwitterCommentRow: View {
     let onReply: () -> Void
     let onDelete: () -> Void
     var isHighlighted: Bool = false
+    var navigateToParent: Bool = false // New parameter to control navigation behavior
 
     @State private var showActionSheet = false
     @State private var showReportSheet = false
@@ -22,18 +23,20 @@ struct TwitterCommentRow: View {
     @State private var repostCount = 0
     @State private var showShareSheet = false
     @State private var navigateToDetail = false
+    @State private var navigateToParentContent = false
     @State private var commentCount = 0
 
     @EnvironmentObject private var authViewModel: AuthViewModel
     private var reviewCommentService = ReviewCommentService.shared
     private var discoveryCommentService = DiscoveryCommentService.shared
     
-    init(parent: ParentType, comment: Codable, onReply: @escaping () -> Void, onDelete: @escaping () -> Void, isHighlighted: Bool = false) {
+    init(parent: ParentType, comment: Codable, onReply: @escaping () -> Void, onDelete: @escaping () -> Void, isHighlighted: Bool = false, navigateToParent: Bool = false) {
         self.parent = parent
         self.comment = comment
         self.onReply = onReply
         self.onDelete = onDelete
         self.isHighlighted = isHighlighted
+        self.navigateToParent = navigateToParent
     }
     
     private var commentId: UUID? {
@@ -66,10 +69,25 @@ struct TwitterCommentRow: View {
         return nil
     }
     
+    @ViewBuilder
+    private var parentContentDestination: some View {
+        switch parent {
+        case .review(let reviewId):
+            ParentReviewView(reviewId: reviewId)
+        case .discovery(let discoveryId):
+            ParentDiscoveryView(discoveryId: discoveryId)
+        }
+    }
+    
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Programmatic navigation link
+            // Programmatic navigation link for comment detail
             NavigationLink(destination: CommentDetailView(comment: comment, parent: parent), isActive: $navigateToDetail) {
+                EmptyView()
+            }
+            
+            // Programmatic navigation link for parent content
+            NavigationLink(destination: parentContentDestination, isActive: $navigateToParentContent) {
                 EmptyView()
             }
             
@@ -95,7 +113,11 @@ struct TwitterCommentRow: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                         .onTapGesture {
-                            navigateToDetail = true
+                            if navigateToParent {
+                                navigateToParentContent = true
+                            } else {
+                                navigateToDetail = true
+                            }
                         }
                         
                         // Three-dot menu button
@@ -376,4 +398,101 @@ struct TwitterCommentRow: View {
             }
         }
     }
-} 
+}
+
+// MARK: - Helper Views for Parent Content Navigation
+
+struct ParentReviewView: View {
+    let reviewId: String
+    @State private var review: UserFavorite?
+    @State private var isLoading = true
+    
+    var body: some View {
+        VStack {
+            if isLoading {
+                ProgressView("Loading review...")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let review = review {
+                ReviewDetailView(favorite: review, profile: review.user)
+            } else {
+                VStack(spacing: 16) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.system(size: 48))
+                        .foregroundColor(.orange)
+                    Text("Review not found")
+                        .font(.title2)
+                        .fontWeight(.semibold)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .onAppear {
+            loadReview()
+        }
+    }
+    
+    private func loadReview() {
+        Task {
+            do {
+                let fetchedReview = try await UnifiedReviewService.shared.fetchReviewById(reviewId)
+                await MainActor.run {
+                    self.review = fetchedReview
+                    self.isLoading = false
+                }
+            } catch {
+                await MainActor.run {
+                    self.isLoading = false
+                }
+                print("Error loading review: \(error)")
+            }
+        }
+    }
+}
+
+struct ParentDiscoveryView: View {
+    let discoveryId: String
+    @State private var discovery: Discovery?
+    @State private var isLoading = true
+    
+    var body: some View {
+        VStack {
+            if isLoading {
+                ProgressView("Loading discovery...")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let discovery = discovery {
+                DiscoveryDetailView(discovery: discovery, profile: discovery.user)
+            } else {
+                VStack(spacing: 16) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.system(size: 48))
+                        .foregroundColor(.orange)
+                    Text("Discovery not found")
+                        .font(.title2)
+                        .fontWeight(.semibold)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .onAppear {
+            loadDiscovery()
+        }
+    }
+    
+    private func loadDiscovery() {
+        Task {
+            do {
+                let discovery = try await DiscoveryService.shared.fetchDiscoveryById(discoveryId)
+                
+                await MainActor.run {
+                    self.discovery = discovery
+                    self.isLoading = false
+                }
+            } catch {
+                await MainActor.run {
+                    self.isLoading = false
+                }
+                print("Error loading discovery: \(error)")
+            }
+        }
+    }
+}

@@ -1827,15 +1827,24 @@ struct UserPlaylistCard: View {
 struct UserRepliesView: View {
     @ObservedObject var viewModel: UserProfileViewModel
     let searchText: String
-    @State private var replies: [ReviewComment] = []
+    @State private var replies: [Codable] = []
     @State private var isLoading = false
     
-    private var filteredReplies: [ReviewComment] {
+    private var filteredReplies: [Codable] {
         if searchText.isEmpty {
             return replies
         } else {
             return replies.filter { reply in
-                let content = reply.content.lowercased()
+                let content: String
+                
+                if let reviewComment = reply as? ReviewComment {
+                    content = reviewComment.content.lowercased()
+                } else if let discoveryComment = reply as? DiscoveryComment {
+                    content = discoveryComment.content.lowercased()
+                } else {
+                    return false
+                }
+                
                 let searchLower = searchText.lowercased()
                 return content.contains(searchLower)
             }
@@ -1867,12 +1876,29 @@ struct UserRepliesView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 40)
             } else {
-                LazyVStack(spacing: 12) {
-                    ForEach(filteredReplies) { reply in
-                        UserReplyRowView(reply: reply)
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(filteredReplies.enumerated()), id: \.offset) { index, reply in
+                        VStack(spacing: 0) {
+                            TwitterCommentRow(
+                                parent: getParentType(for: reply),
+                                comment: reply,
+                                onReply: { /* Handle reply if needed */ },
+                                onDelete: {
+                                    Task {
+                                        await loadReplies()
+                                    }
+                                },
+                                navigateToParent: true
+                            )
+                            
+                            if index < filteredReplies.count - 1 {
+                                Divider()
+                                    .padding(.horizontal, 16)
+                            }
+                        }
                     }
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 0)
             }
         }
         .onAppear {
@@ -1889,7 +1915,7 @@ struct UserRepliesView: View {
                 guard let userIdString = viewModel.user?.id,
                       let userId = UUID(uuidString: userIdString) else { return }
                 
-                let newReplies = try await ReviewCommentService.shared.getUserComments(
+                let newReplies = try await ReviewCommentService.shared.getAllUserComments(
                     userId: userId,
                     limit: 50,
                     offset: 0
@@ -1904,6 +1930,17 @@ struct UserRepliesView: View {
                     self.isLoading = false
                 }
             }
+        }
+    }
+    
+    private func getParentType(for comment: Codable) -> TwitterCommentRow.ParentType {
+        if let reviewComment = comment as? ReviewComment {
+            return .review(id: reviewComment.reviewId)
+        } else if let discoveryComment = comment as? DiscoveryComment {
+            return .discovery(id: discoveryComment.discoveryId)
+        } else {
+            // Fallback - should not happen
+            return .review(id: "")
         }
     }
 }

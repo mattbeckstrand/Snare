@@ -652,17 +652,8 @@ struct UnifiedProfileView: View {
             PlaylistsView(viewModel: viewModel)
                 .padding(.top, 8)
         } else if selectedProfileTab == .replies && isCurrentUser {
-            // RepliesView is defined in ProfileView.swift - for now, show a placeholder
-            VStack(spacing: 16) {
-                Image(systemName: "bubble.left.and.bubble.right")
-                    .font(.system(size: 48))
-                    .foregroundColor(.gray.opacity(0.4))
-                Text("Replies feature coming soon")
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundColor(.gray)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.top, 8)
+            RepliesView(viewModel: viewModel, searchText: repliesSearchText)
+                .padding(.top, 8)
         }
     }
     

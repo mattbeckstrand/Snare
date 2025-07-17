@@ -2011,22 +2011,32 @@ struct EmptyFollowersFollowingView: View {
 struct RepliesView: View {
     @ObservedObject var viewModel: ProfileViewModel
     let searchText: String
-    @State private var replies: [ReviewComment] = []
+    @State private var replies: [Codable] = []
     @State private var isLoading = false
     @State private var hasMoreData = true
     @State private var currentPage = 0
     
     private let pageSize = 20
     
-    private var filteredReplies: [ReviewComment] {
+    private var filteredReplies: [Codable] {
         if searchText.isEmpty {
             return replies
         } else {
             return replies.filter { reply in
-                let content = reply.content.lowercased()
-                let authorName = (reply.author?.display_name ?? reply.author?.username ?? "").lowercased()
-                let searchLower = searchText.lowercased()
+                let content: String
+                let authorName: String
                 
+                if let reviewComment = reply as? ReviewComment {
+                    content = reviewComment.content.lowercased()
+                    authorName = (reviewComment.author?.display_name ?? reviewComment.author?.username ?? "").lowercased()
+                } else if let discoveryComment = reply as? DiscoveryComment {
+                    content = discoveryComment.content.lowercased()
+                    authorName = (discoveryComment.author?.display_name ?? discoveryComment.author?.username ?? "").lowercased()
+                } else {
+                    return false
+                }
+                
+                let searchLower = searchText.lowercased()
                 return content.contains(searchLower) || authorName.contains(searchLower)
             }
         }
@@ -2041,9 +2051,26 @@ struct RepliesView: View {
                 EmptyRepliesView()
                     .padding(.horizontal, 20)
             } else {
-                LazyVStack(spacing: 12) {
-                    ForEach(filteredReplies) { reply in
-                        ReplyRowView(reply: reply)
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(filteredReplies.enumerated()), id: \.offset) { index, reply in
+                        VStack(spacing: 0) {
+                            TwitterCommentRow(
+                                parent: getParentType(for: reply),
+                                comment: reply,
+                                onReply: { /* Handle reply if needed */ },
+                                onDelete: {
+                                    Task {
+                                        await loadReplies()
+                                    }
+                                },
+                                navigateToParent: true
+                            )
+                            
+                            if index < filteredReplies.count - 1 {
+                                Divider()
+                                    .padding(.horizontal, 16)
+                            }
+                        }
                     }
                     
                     if hasMoreData && !isLoading && searchText.isEmpty {
@@ -2060,7 +2087,7 @@ struct RepliesView: View {
                             .padding(.vertical, 8)
                     }
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 0)
             }
         }
         .onAppear {
@@ -2079,7 +2106,7 @@ struct RepliesView: View {
                 guard let session = AuthService.shared.session else { return }
                 let userId = session.user.id
                 
-                let newReplies = try await ReviewCommentService.shared.getUserComments(
+                let newReplies = try await ReviewCommentService.shared.getAllUserComments(
                     userId: userId,
                     limit: pageSize,
                     offset: 0
@@ -2109,7 +2136,7 @@ struct RepliesView: View {
                 guard let session = AuthService.shared.session else { return }
                 let userId = session.user.id
                 
-                let newReplies = try await ReviewCommentService.shared.getUserComments(
+                let newReplies = try await ReviewCommentService.shared.getAllUserComments(
                     userId: userId,
                     limit: pageSize,
                     offset: currentPage * pageSize
@@ -2127,6 +2154,17 @@ struct RepliesView: View {
                 }
                 print("Error loading more replies: \(error)")
             }
+        }
+    }
+    
+    private func getParentType(for comment: Codable) -> TwitterCommentRow.ParentType {
+        if let reviewComment = comment as? ReviewComment {
+            return .review(id: reviewComment.reviewId)
+        } else if let discoveryComment = comment as? DiscoveryComment {
+            return .discovery(id: discoveryComment.discoveryId)
+        } else {
+            // Fallback - should not happen
+            return .review(id: "")
         }
     }
 }
