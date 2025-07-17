@@ -81,6 +81,8 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     @Published var playlistError: String?
     
     @Published var isLoadingTopArtists: Bool = true
+    // Loading state for top albums
+    @Published var isLoadingTopAlbums: Bool = true
     
     @AppStorage("colorSchemePreference") var colorSchemePreference: String = "system" // "light", "dark", or "system"
     
@@ -106,6 +108,11 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     // Freshness tracking for top artists
     private var lastTopArtistsFetch: Date? = nil
     private let topArtistsTTL: TimeInterval = 300 // 5 minutes
+
+    // MARK: - Top Albums caching & freshness
+    private let topAlbumsCacheKey = "top_albums_cache"
+    private var lastTopAlbumsFetch: Date? = nil
+    private let topAlbumsTTL: TimeInterval = 300 // 5 minutes
     
     private init() {
         self.supabaseService = SupabaseService.shared
@@ -356,12 +363,19 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             return
         }
         // Begin loading state for top artists
-        // Decide if the top-artists list actually needs a refresh
         let needsTopArtistRefresh = (lastTopArtistsFetch == nil) ||
             (Date().timeIntervalSince(lastTopArtistsFetch!) >= topArtistsTTL) ||
             artistDisplayItems.isEmpty
         if needsTopArtistRefresh {
             isLoadingTopArtists = true
+        }
+
+        // Begin loading state for top albums
+        let needsTopAlbumRefresh = (lastTopAlbumsFetch == nil) ||
+            (Date().timeIntervalSince(lastTopAlbumsFetch!) >= topAlbumsTTL) ||
+            albumDisplayItems.isEmpty
+        if needsTopAlbumRefresh {
+            isLoadingTopAlbums = true
         }
         do {
             // Fetch total count first
@@ -377,6 +391,9 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             // Refresh top artists only when needed
             if needsTopArtistRefresh {
                 await loadTopArtistsFromDB()
+            }
+            if needsTopAlbumRefresh {
+                await loadTopAlbumsFromDB()
             }
         } catch {
             self._error = error
@@ -438,6 +455,61 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             }
         }
     }
+
+    // MARK: - Load Top Albums Using Database RPC with caching
+    private func loadTopAlbumsFromDB() async {
+        guard let userId = user?.id else { return }
+
+        // Check cache freshness
+        if let lastFetch = lastTopAlbumsFetch, Date().timeIntervalSince(lastFetch) < topAlbumsTTL {
+            await MainActor.run {
+                self.albumDisplayItems = cacheService.load(type: [AlbumDisplayItem].self, for: topAlbumsCacheKey) ?? []
+                self.isLoadingTopAlbums = false
+            }
+            return
+        }
+
+        // Load from cache first
+        if let cachedAlbums: [AlbumDisplayItem] = cacheService.load(type: [AlbumDisplayItem].self, for: topAlbumsCacheKey) {
+            await MainActor.run {
+                self.albumDisplayItems = cachedAlbums
+                self.isLoadingTopAlbums = false
+            }
+        }
+
+        do {
+            let rows = try await ListeningStatsService.shared.getTopAlbums(userId: userId, limit: 50)
+
+            let items: [AlbumDisplayItem] = rows.map { row in
+                AlbumDisplayItem(
+                    id: UUID(),
+                    albumName: row.albumDisplay,
+                    artistName: row.artistDisplay,
+                    playCount: row.playCount,
+                    lastPlayed: Date(),
+                    albumArtUrl: row.artworkUrl,
+                    sources: Set(["aggregated"])
+                )
+            }
+
+            // Compare with existing data to avoid unnecessary UI updates
+            if self.albumDisplayItems != items {
+                await MainActor.run {
+                    self.albumDisplayItems = items
+                    self.isLoadingTopAlbums = false
+                    // Save to cache
+                    self.cacheService.save(object: items, for: self.topAlbumsCacheKey)
+                }
+            }
+            // Update fetch timestamp regardless
+            self.lastTopAlbumsFetch = Date()
+        } catch {
+            await MainActor.run {
+                self._error = error
+                self.isLoadingTopAlbums = false
+            }
+        }
+    }
     
     private func createDisplayItemsWithPlayCounts(_ history: [ListeningHistory]) -> [ListeningHistoryDisplayItem] {
         // Group listening history by song ID and count plays
@@ -483,7 +555,6 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         let filteredHistory = filterHistoryByTimePeriod(listeningHistory, period: selectedTimePeriod)
         
         songDisplayItems = createSongDisplayItems(from: filteredHistory)
-        albumDisplayItems = createAlbumDisplayItems(from: filteredHistory)
     }
 
     func updateSelectedFilters(timePeriod: ListeningHistoryTimePeriod?, contentType: ListeningHistoryContentType?) {
@@ -558,47 +629,27 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     }
     
     private func createAlbumDisplayItems(from history: [ListeningHistory]) -> [AlbumDisplayItem] {
-        var albumData: [String: (albumName: String, artistName: String, playCount: Int, lastPlayed: Date, albumArtUrl: String, sources: Set<String>)] = [:]
-        
-        // Process each listening history entry
-        for entry in history {
-            guard let song = entry.song else { continue }
-            
-            // Use album name + artist as key to avoid duplicates across artists
-            let albumKey = "\(song.album)-\(song.artist)".lowercased()
-            
-            if let existing = albumData[albumKey] {
-                // Update play count, last played date if more recent, and add source
-                let newPlayCount = existing.playCount + 1
-                let newLastPlayed = entry.timestamp > existing.lastPlayed ? entry.timestamp : existing.lastPlayed
-                var sources = existing.sources
-                sources.insert(entry.source)
-                albumData[albumKey] = (albumName: existing.albumName, artistName: existing.artistName, playCount: newPlayCount, lastPlayed: newLastPlayed, albumArtUrl: existing.albumArtUrl, sources: sources)
-            } else {
-                // First time seeing this album
-                albumData[albumKey] = (albumName: song.album, artistName: song.artist, playCount: 1, lastPlayed: entry.timestamp, albumArtUrl: song.albumArtUrl, sources: Set([entry.source]))
-            }
+        let validHistory = history.compactMap { entry -> (Song, ListeningHistory)? in
+            guard let song = entry.song else { return nil }
+            return (song, entry)
         }
         
-        // Convert to display items and sort by play count (most played first), then by last played
-        return albumData.values
-            .map { data in
-                AlbumDisplayItem(
-                    id: Foundation.UUID(),
-                    albumName: data.albumName,
-                    artistName: data.artistName,
-                    playCount: data.playCount,
-                    lastPlayed: data.lastPlayed,
-                    albumArtUrl: data.albumArtUrl,
-                    sources: data.sources
-                )
-            }
-            .sorted { first, second in
-                if first.playCount != second.playCount {
-                    return first.playCount > second.playCount
-                }
-                return first.lastPlayed > second.lastPlayed
-            }
+        let groupedByAlbum = Dictionary(grouping: validHistory, by: { "\($0.0.album)-\($0.0.artist)" })
+        
+        return groupedByAlbum.map { (albumKey, songHistories) -> AlbumDisplayItem in
+            let firstHistory = songHistories.first!
+            let song = firstHistory.0
+            
+            return AlbumDisplayItem(
+                id: UUID(),
+                albumName: song.album,
+                artistName: song.artist,
+                playCount: songHistories.count,
+                lastPlayed: songHistories.max(by: { $0.1.timestamp < $1.1.timestamp })?.1.timestamp ?? Date(),
+                albumArtUrl: song.albumArtUrl,
+                sources: Set(songHistories.map { $0.1.source })
+            )
+        }.sorted(by: { $0.playCount > $1.playCount })
     }
     
     private func createArtistDisplayItems(from history: [ListeningHistory]) -> [ArtistDisplayItem] {

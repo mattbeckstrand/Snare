@@ -183,12 +183,35 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
             
             // Create enhanced display items
             updateDisplayItems()
+            await fetchAggregatedTopAlbums(for: userID)
         } catch {
             self.error = "Failed to load listening history: \(error.localizedDescription)"
             print("[DEBUG] UserProfileViewModel: Error fetching listening history: \(error)")
         }
     }
     
+    private func fetchAggregatedTopAlbums(for userID: UUID) async {
+        do {
+            let topAlbums = try await ListeningStatsService.shared.getTopAlbums(userId: userID.uuidString, limit: 50)
+            let items = topAlbums.map { albumWithPlays in
+                AlbumDisplayItem(
+                    id: UUID(),
+                    albumName: albumWithPlays.albumDisplay,
+                    artistName: albumWithPlays.artistDisplay,
+                    playCount: albumWithPlays.playCount,
+                    lastPlayed: Date(), // Placeholder
+                    albumArtUrl: albumWithPlays.artworkUrl,
+                    sources: Set(["aggregated"]) // Placeholder
+                )
+            }
+            await MainActor.run {
+                self.albumDisplayItems = items
+            }
+        } catch {
+            print("[UserProfileViewModel] Error fetching aggregated top albums: \(error.localizedDescription)")
+        }
+    }
+
     // Conformance to ListeningHistoryViewModelProtocol
     func fetchListeningHistory() async {
         guard let userID = self.userID else {
@@ -252,11 +275,12 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
         }
     }
     
+    // MARK: - Data Processing Helpers
+    
     func updateDisplayItems() {
         let filteredHistory = filterHistoryByTimePeriod(listeningHistory, period: selectedTimePeriod)
         
         songDisplayItems = createSongDisplayItems(from: filteredHistory)
-        albumDisplayItems = createAlbumDisplayItems(from: filteredHistory)
         artistDisplayItems = createArtistDisplayItems(from: filteredHistory)
     }
 
@@ -328,18 +352,15 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
         return groupedByAlbum.map { (albumKey, songHistories) -> AlbumDisplayItem in
             let firstHistory = songHistories.first!
             let song = firstHistory.0
-            let totalPlays = songHistories.count
-            let lastPlayed = songHistories.max(by: { $0.1.timestamp < $1.1.timestamp })?.1.timestamp ?? Date()
-            let sources = Set(songHistories.map { $0.1.source })
             
             return AlbumDisplayItem(
                 id: UUID(),
                 albumName: song.album,
                 artistName: song.artist,
-                playCount: totalPlays,
-                lastPlayed: lastPlayed,
+                playCount: songHistories.count,
+                lastPlayed: songHistories.max(by: { $0.1.timestamp < $1.1.timestamp })?.1.timestamp ?? Date(),
                 albumArtUrl: song.albumArtUrl,
-                sources: sources
+                sources: Set(songHistories.map { $0.1.source })
             )
         }.sorted(by: { $0.playCount > $1.playCount })
     }
