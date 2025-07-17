@@ -71,15 +71,7 @@ struct CommentDetailView: View {
         VStack(spacing: 0) {
             // Custom back button with padding
             HStack {
-                Button(action: { dismiss() }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 16, weight: .medium))
-                        Text("Back")
-                            .font(.system(size: 16, weight: .medium))
-                    }
-                    .foregroundColor(.blue)
-                }
+                FrostedIconButton(systemName: "chevron.left", action: { dismiss() })
                 Spacer()
             }
             .padding(.horizontal, 16)

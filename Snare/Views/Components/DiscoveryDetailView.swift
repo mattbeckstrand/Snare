@@ -122,10 +122,7 @@ struct DiscoveryDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
-                Button(action: { dismiss() }) {
-                    Image(systemName: "chevron.left")
-                        .appTextStyle(.body)
-                }
+                FrostedIconButton(systemName: "chevron.left", action: { dismiss() })
             }
         }
         .sheet(isPresented: $showOptionsSheet) {

@@ -24,6 +24,11 @@ struct AppTypography {
     static let headline = Font.system(size: 20, weight: .semibold, design: .rounded)
     /// Footnote—smaller than caption for dense tables or disclaimers
     static let footnote = Font.system(size: 11, weight: .medium, design: .rounded)
+
+    // --- Branded Logo Font ---
+    /// Logo word-mark for the app header (uses a tall, condensed weight)
+    /// You can swap the font name here to instantly change the logo across the app.
+    static let logo = Font.system(size: 38, weight: .bold, design: .default)
 }
 
 struct AppColors {
@@ -51,6 +56,7 @@ enum AppTextStyle {
     case display
     case headline
     case footnote
+    case logo
 
     /// Map each style to its corresponding AppTypography font.
     /// - Returns: A SwiftUI Font representing the style.
@@ -65,6 +71,7 @@ enum AppTextStyle {
         case .display:        return AppTypography.display
         case .headline:       return AppTypography.headline
         case .footnote:       return AppTypography.footnote
+        case .logo:           return AppTypography.logo
         }
     }
 }
