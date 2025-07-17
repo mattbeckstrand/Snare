@@ -187,24 +187,27 @@ struct UserProfileView: View {
                     .environmentObject(authViewModel)
             }
         }
-        .task {
-            // If authViewModel.user is nil but we're authenticated, try refreshing user data
-            if authViewModel.user?.id == nil && authViewModel.isAuthenticated {
-                await authViewModel.refreshUser()
+        .onAppear {
+            Task {
+                // Load data in background for faster initial display
+                // If authViewModel.user is nil but we're authenticated, try refreshing user data
+                if authViewModel.user?.id == nil && authViewModel.isAuthenticated {
+                    await authViewModel.refreshUser()
+                }
+                
+                // Wait a bit longer for user to be available if needed
+                var attempts = 0
+                while authViewModel.user?.id == nil && authViewModel.isAuthenticated && attempts < 3 {
+                    try? await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
+                    attempts += 1
+                }
+                
+                guard let currentUserIDString = authViewModel.user?.id else { 
+                    return 
+                }
+                
+                await viewModel.loadData(for: userID, currentUserID: currentUserIDString)
             }
-            
-            // Wait a bit longer for user to be available if needed
-            var attempts = 0
-            while authViewModel.user?.id == nil && authViewModel.isAuthenticated && attempts < 3 {
-                try? await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
-                attempts += 1
-            }
-            
-            guard let currentUserIDString = authViewModel.user?.id else { 
-                return 
-            }
-            
-            await viewModel.loadData(for: userID, currentUserID: currentUserIDString)
         }
         .preferredColorScheme(.light)
     }

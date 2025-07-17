@@ -3,117 +3,154 @@ import SwiftUI
 @MainActor
 class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     @Published var user: Profile?
-    @Published var relationshipStatus: RelationshipStatus = .notFollowing
-    @Published var followers: [Profile] = []
-    @Published var following: [Profile] = []
-    @Published var isLoading = true
-    @Published var error: String?
-    
-    // User's favorites/reviews
     @Published var userFavorites: [UserFavorite] = []
     @Published var favoriteSongs: [UserFavorite] = []
     @Published var favoriteAlbums: [UserFavorite] = []
     @Published var favoriteArtists: [UserFavorite] = []
-    
-    // Listening history (for friend's stats)
     @Published var listeningHistory: [ListeningHistory] = []
+    @Published var listeningHistoryDisplay: [ListeningHistoryDisplayItem] = []
+    @Published var platformConnections: [PlatformConnection] = []
+    @Published var playlists: [Playlist] = []
+    @Published var followers: [Profile] = []
+    @Published var following: [Profile] = []
+    @Published var relationshipStatus: RelationshipStatus = .notFollowing
+    @Published var isLoading = false
+    @Published var error: String?
     @Published var totalListeningHistoryCount: Int = 0
+    
+    // Enhanced listening history display
     @Published var songDisplayItems: [SongDisplayItem] = []
     @Published var albumDisplayItems: [AlbumDisplayItem] = []
     @Published var artistDisplayItems: [ArtistDisplayItem] = []
     @Published var selectedTimePeriod: ListeningHistoryTimePeriod = .allTime
     @Published var selectedContentType: ListeningHistoryContentType = .songs
-
-    // Playlists, replies, and connections
-    @Published var playlists: [Playlist] = []
+    
+    // Reply count
     @Published var replyCount: Int = 0
-    @Published var platformConnections: [PlatformConnection] = []
-
+    
     private var userID: UUID?
+    private let profileService = ProfileService.shared
+    private let relationshipService = RelationshipService.shared
+    private let supabaseService = SupabaseService.shared
+    private let unifiedReviewService = UnifiedReviewService.shared
+    private let platformConnectionService = PlatformConnectionService.shared
+    private let musicServiceManager = MusicServiceManager.shared
+    
+    // Enhanced caching with different durations
+    private var lastDataFetch: [String: Date] = [:]
+    private let cacheDurations: [String: TimeInterval] = [
+        "profile": 1800,        // 30 minutes
+        "favorites": 900,       // 15 minutes
+        "followers": 600,       // 10 minutes
+        "history": 300,         // 5 minutes
+        "reviews": 600,         // 10 minutes
+        "playlists": 1800,      // 30 minutes
+        "connections": 3600     // 1 hour
+    ]
+    
+    // Performance tracking
+    private var performanceMetrics: [String: TimeInterval] = [:]
+    
+    // Task management to prevent duplicate execution
+    private var loadDataTask: Task<Void, Never>?
+    private var refreshTask: Task<Void, Never>?
+    
+    // Track if data has been loaded to avoid unnecessary re-fetching
+    private var hasLoadedProfile = false
+    private var hasLoadedFavorites = false
+    private var hasLoadedFollowerInfo = false
     
     // Public getter for userID
     var currentUserID: UUID? {
         return userID
     }
 
-    private let profileService = ProfileService.shared
-    private let relationshipService = RelationshipService.shared
-    private let musicService = MusicService.shared
-    private let supabaseService = SupabaseService.shared
-    private let unifiedReviewService = UnifiedReviewService.shared
-    private let reviewCommentService = ReviewCommentService.shared
-    private let platformConnectionService = PlatformConnectionService.shared
-    private let musicServiceManager = MusicServiceManager.shared
-
     func loadData(for userID: UUID, currentUserID: String) async {
-        self.userID = userID
-        self.isLoading = true
-        self.error = nil
+        // Prevent multiple simultaneous fetches
+        guard loadDataTask == nil else { return }
+        
+        loadDataTask = Task {
+            self.userID = userID
+            self.isLoading = true
+            self.error = nil
+            
+            let startTime = Date()
 
-        do {
-            // Convert currentUserID string to UUID for relationship status check
-            guard let currentUserUUID = UUID(uuidString: currentUserID) else {
-                throw NSError(domain: "UserProfileViewModel", code: 400, userInfo: [NSLocalizedDescriptionKey: "Invalid current user ID"])
-            }
+            do {
+                // Convert currentUserID string to UUID for relationship status check
+                guard let currentUserUUID = UUID(uuidString: currentUserID) else {
+                    throw NSError(domain: "UserProfileViewModel", code: 400, userInfo: [NSLocalizedDescriptionKey: "Invalid current user ID"])
+                }
 
-            // Phase 1 – minimal data needed to calculate privacy / relationship
-            async let userProfileTask = profileService.fetchUserProfile(userId: userID.uuidString)
-            async let relationshipStatusTask = relationshipService.getRelationshipStatus(for: userID, currentUserId: currentUserUUID)
+                // Phase 1 – minimal data needed to calculate privacy / relationship
+                async let userProfileTask = profileService.fetchUserProfile(userId: userID.uuidString)
+                async let relationshipStatusTask = relationshipService.getRelationshipStatus(for: userID, currentUserId: currentUserUUID)
 
-            let profile = try await userProfileTask
-            let status = try await relationshipStatusTask
+                let profile = try await userProfileTask
+                let status = try await relationshipStatusTask
 
-            // Update published properties from phase 1
-            self.user = profile
-            self.relationshipStatus = status
+                // Update published properties from phase 1
+                self.user = profile
+                self.relationshipStatus = status
+                self.lastDataFetch["profile"] = Date()
 
-            // Determine if viewer can see full content
-            let isPrivate = profile.privacy_settings?.is_private_account ?? false
-            let canViewProfile = !isPrivate || status == .following || status == .isSelf
+                // Determine if viewer can see full content
+                let isPrivate = profile.privacy_settings?.is_private_account ?? false
+                let canViewProfile = !isPrivate || status == .following || status == .isSelf
 
-            // Phase 2 – data that is always safe to expose (followers / following counts)
-            async let followersListTask = relationshipService.fetchFollowers(for: userID)
-            async let followingListTask = relationshipService.fetchFollowing(for: userID)
+                // Phase 2 – data that is always safe to expose (followers / following counts)
+                async let followersListTask = relationshipService.fetchFollowers(for: userID)
+                async let followingListTask = relationshipService.fetchFollowing(for: userID)
 
-            self.followers = try await followersListTask
-            self.following = try await followingListTask
+                self.followers = try await followersListTask
+                self.following = try await followingListTask
+                self.lastDataFetch["followers"] = Date()
 
-            // Phase 3 – heavy / private data fetched only if viewer is allowed
-            if canViewProfile {
-                async let favoritesTask: Void = self.fetchUserFavorites(for: userID)
-                async let historyTask: Void = self.fetchListeningHistory(for: userID)
-                async let connectionsTask: Void = self.fetchPlatformConnections(for: userID)
-                async let playlistsTask: Void = self.fetchPlaylists(for: userID)
-                async let replyCountTask: Void = self.fetchReplyCount(for: userID)
+                // Phase 3 – heavy / private data fetched only if viewer is allowed
+                if canViewProfile {
+                    async let favoritesTask: Void = self.fetchUserFavorites(for: userID)
+                    async let historyTask: Void = self.fetchListeningHistory(for: userID)
+                    async let connectionsTask: Void = self.fetchPlatformConnections(for: userID)
+                    async let playlistsTask: Void = self.fetchPlaylists(for: userID)
+                    async let replyCountTask: Void = self.fetchReplyCount(for: userID)
 
-                // Await all parallel tasks
-                _ = await (favoritesTask, historyTask, connectionsTask, playlistsTask, replyCountTask)
-                
-                // Force UI update after platform connections are loaded
-                await MainActor.run {
-                    self.objectWillChange.send()
+                    // Await all parallel tasks
+                    _ = await (favoritesTask, historyTask, connectionsTask, playlistsTask, replyCountTask)
+                    
+                    // Force UI update after platform connections are loaded
+                    await MainActor.run {
+                        self.objectWillChange.send()
+                    }
+                    
+                } else {
+                    // Ensure sensitive collections are empty
+                    self.userFavorites = []
+                    self.favoriteSongs = []
+                    self.favoriteAlbums = []
+                    self.favoriteArtists = []
+                    self.listeningHistory = []
+                    self.totalListeningHistoryCount = 0
+                    self.songDisplayItems = []
+                    self.albumDisplayItems = []
+                    self.artistDisplayItems = []
+                    self.playlists = []
+                    self.replyCount = 0
+                    self.platformConnections = []
                 }
                 
-            } else {
-                // Ensure sensitive collections are empty
-                self.userFavorites = []
-                self.favoriteSongs = []
-                self.favoriteAlbums = []
-                self.favoriteArtists = []
-                self.listeningHistory = []
-                self.totalListeningHistoryCount = 0
-                self.songDisplayItems = []
-                self.albumDisplayItems = []
-                self.artistDisplayItems = []
-                self.playlists = []
-                self.replyCount = 0
-                self.platformConnections = []
+                let loadTime = Date().timeIntervalSince(startTime)
+                performanceMetrics["user_profile_load"] = loadTime
+                print("🚀 [UserProfileViewModel] Profile data loaded in \(loadTime)s")
+                
+            } catch let fetchError {
+                self.error = "Failed to load profile: \(fetchError.localizedDescription)"
             }
-        } catch let fetchError {
-            self.error = "Failed to load profile: \(fetchError.localizedDescription)"
-        }
 
-        self.isLoading = false
+            self.isLoading = false
+            loadDataTask = nil
+        }
+        
+        await loadDataTask?.value
     }
 
     func followUser(targetUserID: UUID) async {
@@ -246,7 +283,7 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
 
     func fetchReplyCount(for userID: UUID) async {
         do {
-            self.replyCount = try await reviewCommentService.getAllUserCommentCount(userId: userID)
+            self.replyCount = try await ReviewCommentService.shared.getAllUserCommentCount(userId: userID)
         } catch {
             // Silently fail
         }

@@ -112,61 +112,55 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     private var lastTopArtistsFetch: Date? = nil
     private let topArtistsTTL: TimeInterval = 300 // 5 minutes
     
-    private init() {
+    // Enhanced caching with different durations
+    private var lastDataFetch: [String: Date] = [:]
+    private let cacheDurations: [String: TimeInterval] = [
+        "profile": 1800,        // 30 minutes
+        "favorites": 900,       // 15 minutes
+        "followers": 600,       // 10 minutes
+        "history": 300,         // 5 minutes
+        "reviews": 600,         // 10 minutes
+        "playlists": 1800,      // 30 minutes
+        "connections": 3600     // 1 hour
+    ]
+    
+    // Performance tracking
+    private var performanceMetrics: [String: TimeInterval] = [:]
+    
+    // Task management to prevent duplicate execution
+    private var loadDataTask: Task<Void, Never>?
+    private var refreshTask: Task<Void, Never>?
+    
+    init() {
         self.supabaseService = SupabaseService.shared
         self.profileService = ProfileService.shared
         self.musicService = MusicService.shared
         self.cacheService = CacheService.shared
         
-        // Listen for comment added/deleted notifications to refresh reply count
-        NotificationCenter.default.addObserver(
-            forName: NSNotification.Name("CommentAdded"),
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task {
-                await self?.forceRefreshReplyCount()
+        setupSearchDebouncing()
+        setupNotificationObservers()
+        
+        // Preload critical data in background
+        Task {
+            await preloadCriticalData()
+        }
+    }
+    
+    /// Preload critical data for faster initial display
+    private func preloadCriticalData() async {
+        // Preload user profile from cache if available
+        if let cachedProfile: Profile = cacheService.load(type: Profile.self, for: profileCacheKey) {
+            await MainActor.run {
+                self.user = cachedProfile
             }
         }
         
-        NotificationCenter.default.addObserver(
-            forName: NSNotification.Name("CommentDeleted"),
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task {
-                await self?.forceRefreshReplyCount()
+        // Preload favorites from cache if available
+        if let cachedFavorites: [Song] = cacheService.load(type: [Song].self, for: favoritesCacheKey) {
+            await MainActor.run {
+                self.favoriteSongs = cachedFavorites
             }
         }
-        
-        NotificationCenter.default.addObserver(
-            forName: NSNotification.Name("CommentUpdated"),
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task {
-                await self?.forceRefreshReplyCount()
-            }
-        }
-        
-        $songSearchText
-            .debounce(for: .milliseconds(350), scheduler: RunLoop.main)
-            .removeDuplicates()
-            .sink { [weak self] text in
-                self?.performSongSearch(query: text)
-            }.store(in: &cancellables)
-        $albumSearchText
-            .debounce(for: .milliseconds(350), scheduler: RunLoop.main)
-            .removeDuplicates()
-            .sink { [weak self] text in
-                self?.performAlbumSearch(query: text)
-            }.store(in: &cancellables)
-        $artistSearchText
-            .debounce(for: .milliseconds(350), scheduler: RunLoop.main)
-            .removeDuplicates()
-            .sink { [weak self] text in
-                self?.performArtistSearch(query: text)
-            }.store(in: &cancellables)
     }
     
     func fetchUserProfile() async {
@@ -264,29 +258,56 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     }
     
     func fetchData() async {
-        // Only fetch if we haven't loaded profile data yet
-        guard !hasLoadedProfile else {
-            return
+        // Prevent multiple simultaneous fetches
+        guard loadDataTask == nil else { return }
+        
+        loadDataTask = Task {
+            // Check if we can use cached data
+            if canUseCachedData() {
+                print("🚀 [ProfileViewModel] Using cached data")
+                return
+            }
+            
+            isLoading = true
+            let startTime = Date()
+            
+            do {
+                // Load critical profile data first (for immediate display)
+                await fetchUserProfileOptimized()
+                hasLoadedProfile = true
+                
+                // Load additional data in parallel (in background)
+                await loadAdditionalDataParallel()
+                
+                let loadTime = Date().timeIntervalSince(startTime)
+                performanceMetrics["profile_load"] = loadTime
+                print("🚀 [ProfileViewModel] Profile data loaded in \(loadTime)s")
+            } catch {
+                self._error = error
+            }
+            
+            isLoading = false
+            loadDataTask = nil
         }
         
-        isLoading = true
-        let startTime = Date()
+        await loadDataTask?.value
+    }
+    
+    /// Check if we can use cached data instead of fetching fresh data
+    private func canUseCachedData() -> Bool {
+        let now = Date()
         
-        do {
-            // Load critical profile data first (for immediate display)
-            await fetchUserProfileOptimized()
-            hasLoadedProfile = true
-            
-            // Load additional data in parallel (in background)
-            await loadAdditionalDataParallel()
-            
-            let loadTime = Date().timeIntervalSince(startTime)
-            print("🚀 [ProfileViewModel] Profile data loaded in \(loadTime)s")
-        } catch {
-            self._error = error
-        }
+        // Check if profile cache is still valid
+        let profileCacheValid = lastDataFetch["profile"] != nil &&
+            now.timeIntervalSince(lastDataFetch["profile"]!) < cacheDurations["profile"]! &&
+            user != nil
         
-        isLoading = false
+        // Check if favorites cache is still valid
+        let favoritesCacheValid = lastDataFetch["favorites"] != nil &&
+            now.timeIntervalSince(lastDataFetch["favorites"]!) < cacheDurations["favorites"]! &&
+            !favoriteSongs.isEmpty
+        
+        return profileCacheValid && favoritesCacheValid
     }
     
     func fetchListeningHistory() async {
@@ -301,7 +322,9 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     private func fetchUserProfileOptimized() async {
         // Try cache first for instant display
         if let cachedProfile: Profile = cacheService.load(type: Profile.self, for: profileCacheKey) {
-            self.user = cachedProfile
+            await MainActor.run {
+                self.user = cachedProfile
+            }
         }
 
         do {
@@ -309,9 +332,17 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             await MainActor.run {
                 self.user = profile
                 self.cacheService.save(object: profile, for: self.profileCacheKey)
+                self.lastDataFetch["profile"] = Date()
+            }
+            
+            // Preload the avatar image if available
+            if let avatarUrl = profile.avatarURL, !avatarUrl.isEmpty {
+                ImageCacheService.shared.preloadImage(urlString: avatarUrl)
             }
         } catch {
-            self._error = error
+            await MainActor.run {
+                self._error = error
+            }
         }
     }
     
@@ -656,6 +687,62 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         }
     }
 
+    // MARK: - Setup Methods
+    
+    private func setupSearchDebouncing() {
+        $songSearchText
+            .debounce(for: .milliseconds(350), scheduler: RunLoop.main)
+            .removeDuplicates()
+            .sink { [weak self] text in
+                self?.performSongSearch(query: text)
+            }.store(in: &cancellables)
+        $albumSearchText
+            .debounce(for: .milliseconds(350), scheduler: RunLoop.main)
+            .removeDuplicates()
+            .sink { [weak self] text in
+                self?.performAlbumSearch(query: text)
+            }.store(in: &cancellables)
+        $artistSearchText
+            .debounce(for: .milliseconds(350), scheduler: RunLoop.main)
+            .removeDuplicates()
+            .sink { [weak self] text in
+                self?.performArtistSearch(query: text)
+            }.store(in: &cancellables)
+    }
+    
+    private func setupNotificationObservers() {
+        // Listen for comment added/deleted notifications to refresh reply count
+        NotificationCenter.default.addObserver(
+            forName: NSNotification.Name("CommentAdded"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task {
+                await self?.forceRefreshReplyCount()
+            }
+        }
+        
+        NotificationCenter.default.addObserver(
+            forName: NSNotification.Name("CommentDeleted"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task {
+                await self?.forceRefreshReplyCount()
+            }
+        }
+        
+        NotificationCenter.default.addObserver(
+            forName: NSNotification.Name("CommentUpdated"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task {
+                await self?.forceRefreshReplyCount()
+            }
+        }
+    }
+    
     private func createDisplayItemsWithPlayCounts(_ history: [ListeningHistory]) -> [ListeningHistoryDisplayItem] {
         // Group listening history by song ID and count plays
         var songData: [UUID: (song: Song, playCount: Int, lastPlayed: Date, source: String)] = [:]

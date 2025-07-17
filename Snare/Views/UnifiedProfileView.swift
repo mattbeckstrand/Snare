@@ -201,6 +201,7 @@ struct UnifiedProfileView: View {
         .navigationViewStyle(StackNavigationViewStyle())
         .onAppear {
             Task {
+                // Load data in background for faster initial display
                 await loadData()
             }
         }
