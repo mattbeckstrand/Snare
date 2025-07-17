@@ -4,7 +4,6 @@ import SwiftUI
 import Supabase
 
 
-// Remove all @_exported imports since we're using models from Models.swift directly
 @MainActor
 class SupabaseService: ObservableObject {
     static let shared = SupabaseService()
@@ -20,6 +19,65 @@ class SupabaseService: ObservableObject {
     private let musicService = MusicService.shared
     
     public var useMockData: Bool = false
+    
+    // Simple in-memory cache so we don't repeatedly hit Supabase for song records we already fetched this session.
+    private var songCache: [String: Song] = [:]
+    private let songFetchChunkSize = 10
+    
+    /// Fetch a list of songs by ID with retry + chunking to avoid huge URL queries and reduce time-outs.
+    /// - Parameters:
+    ///   - ids: Array of song UUID strings (canonical lower-case). Order will be preserved in the returned array.
+    ///   - retries: Number of retry attempts per chunk on transient failure.
+    /// - Returns: `[Song]` in the same order as the incoming `ids` (where found).
+    private func fetchSongsByIds(ids: [String], retries: Int = 2) async throws -> [Song] {
+        // Separate already-cached IDs from ones we still need.
+        var remainingIds = ids.filter { songCache[$0] == nil }
+        var fetchedSongs: [Song] = []
+
+        // Chunk the remaining IDs to keep each request URL reasonable (and Supabase happier).
+        while !remainingIds.isEmpty {
+            let chunk = Array(remainingIds.prefix(songFetchChunkSize))
+            remainingIds.removeFirst(min(songFetchChunkSize, remainingIds.count))
+
+            var attempt = 0
+            var success = false
+            while attempt <= retries && !success {
+                do {
+                    let songs: [Song] = try await client.database
+                        .from("songs")
+                        .select()
+                        .in("id", values: chunk)
+                        .execute()
+                        .value
+
+                    // Cache and accumulate.
+                    for song in songs { songCache[song.id.uuidString] = song }
+                    fetchedSongs.append(contentsOf: songs)
+                    success = true
+                } catch {
+                    attempt += 1
+                    if attempt > retries {
+                        #if DEBUG
+                        print("⚠️ [SupabaseService] Failed to fetch songs chunk \(chunk) after \(retries) retries: \(error.localizedDescription)")
+                        #endif
+                    } else {
+                        // Exponential back-off (0.2s * 2^attempt)
+                        let delayNs = UInt64(200_000_000 * Int(pow(2.0, Double(attempt - 1))))
+                        try await Task.sleep(nanoseconds: delayNs)
+                    }
+                }
+            }
+        }
+
+        // Assemble final list preserving original order where we have songs.
+        var ordered: [Song] = []
+        for id in ids {
+            if let song = songCache[id] {
+                ordered.append(song)
+            }
+        }
+        return ordered
+    }
     
     private init() {
         let supabaseUrlString = AppConfig.shared.supabaseUrl
@@ -932,12 +990,7 @@ class SupabaseService: ObservableObject {
         }
         
         // Fetch song records for those IDs
-        let songs: [Song] = try await client.database
-            .from("songs")
-            .select()
-            .in("id", values: topSongIds)
-            .execute()
-            .value
+        let songs: [Song] = try await fetchSongsByIds(ids: topSongIds)
         
         
         // Build lookup and sort songs to preserve order by play count
@@ -1017,12 +1070,7 @@ class SupabaseService: ObservableObject {
             return []
         }
         
-        let songs: [Song] = try await client.database
-            .from("songs")
-            .select()
-            .in("id", values: topSongIds)
-            .execute()
-            .value
+        let songs: [Song] = try await fetchSongsByIds(ids: topSongIds)
         
         // Preserve the review-count ordering
         // Build a lookup of song ID -> review count (using the earlier aggregation)
@@ -1077,12 +1125,7 @@ class SupabaseService: ObservableObject {
         if let firstReview = reviewsWithContent.first {
             // Fetch the song details
             let songId = firstReview.itemId
-            let songs: [Song] = try await client.database
-                .from("songs")
-                .select()
-                .eq("id", value: songId)
-                .execute()
-                .value
+            let songs: [Song] = try await fetchSongsByIds(ids: [songId])
             
             if let song = songs.first {
                 let mostLikedReview = MostLikedReview(
@@ -1101,11 +1144,14 @@ class SupabaseService: ObservableObject {
     
     /// Fetch songs with the most plays this week
     func fetchMostListenedSongsThisWeek(limit: Int = 10) async throws -> [SongCount] {
-        
         // Calendar week start in UTC to avoid timezone skew
         var utcCalendar = Calendar(identifier: .gregorian)
         utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let startOfWeekUTC = utcCalendar.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
+
+        #if DEBUG
+        print("📊 [SupabaseService] Fetching most-listened songs since \(startOfWeekUTC.ISO8601Format())")
+        #endif
         
         let response: [ListeningHistory] = try await client.database
             .from("listening_history")
@@ -1113,6 +1159,10 @@ class SupabaseService: ObservableObject {
             .gte("timestamp", value: startOfWeekUTC)
             .execute()
             .value
+        
+        #if DEBUG
+        print("📊 [SupabaseService] Fetched \(response.count) listening_history rows for weekly top-songs calc")
+        #endif
         
         // Aggregate play counts by song_id (String)
         var songPlayCounts: [String: Int] = [:]
@@ -1127,16 +1177,18 @@ class SupabaseService: ObservableObject {
             .map { $0.key }
         
         guard !topSongIds.isEmpty else {
+            #if DEBUG
+            print("📊 [SupabaseService] No plays this week – returning empty list")
+            #endif
             return []
         }
         
         // Fetch song records for those IDs
-        let songs: [Song] = try await client.database
-            .from("songs")
-            .select()
-            .in("id", values: topSongIds)
-            .execute()
-            .value
+        let songs: [Song] = try await fetchSongsByIds(ids: topSongIds)
+        
+        #if DEBUG
+        print("📊 [SupabaseService] Loaded \(songs.count) song records for weekly top-songs")
+        #endif
         
         // Build lookup and sort songs to preserve order by play count
         var playCountLookup: [String: Int] = [:]
@@ -1210,12 +1262,7 @@ class SupabaseService: ObservableObject {
             return []
         }
         
-        let songs: [Song] = try await client.database
-            .from("songs")
-            .select()
-            .in("id", values: topSongIds)
-            .execute()
-            .value
+        let songs: [Song] = try await fetchSongsByIds(ids: topSongIds)
         
         // Preserve the review-count ordering
         // Build a lookup of song ID -> review count (using the earlier aggregation)
@@ -1269,12 +1316,7 @@ class SupabaseService: ObservableObject {
         if let firstReview = reviewsWithContent.first {
             // Fetch the song details
             let songId = firstReview.itemId
-            let songs: [Song] = try await client.database
-                .from("songs")
-                .select()
-                .eq("id", value: songId)
-                .execute()
-                .value
+            let songs: [Song] = try await fetchSongsByIds(ids: [songId])
             
             if let song = songs.first {
                 let mostLikedReview = MostLikedReview(

@@ -387,8 +387,9 @@ class DiscoverViewModel: ObservableObject {
                     results[key] = value
                 }
                 
-                let listened = results["listened"] as? [(song: Song, count: Int)] ?? []
-                let reviewed = results["reviewed"] as? [(song: Song, count: Int)] ?? []
+                // Correctly cast to the SongCount model returned by SupabaseService
+                let listened = results["listened"] as? [SongCount] ?? []
+                let reviewed = results["reviewed"] as? [SongCount] ?? []
                 let likedReview = results["likedReview"] as? MostLikedReview
                 
                 return (listened, reviewed, likedReview)
@@ -409,7 +410,14 @@ class DiscoverViewModel: ObservableObject {
                         }
                         return ("listened", songs)
                     } catch {
-                        return ("listened", [])
+                        // Fallback: still return songs but with empty friends list
+                        #if DEBUG
+                        print("⚠️ [DiscoverViewModel] fetchFriendsWhoListened failed: \(error.localizedDescription). Returning songs without friends list.")
+                        #endif
+                        let songs = listenedSongCounts.map { pair in
+                            PopularSongDaily(song: pair.song, friendsWhoListened: [], metricCount: pair.count)
+                        }
+                        return ("listened", songs)
                     }
                 }
                 
@@ -426,7 +434,13 @@ class DiscoverViewModel: ObservableObject {
                         }
                         return ("reviewed", songs)
                     } catch {
-                        return ("reviewed", [])
+                        #if DEBUG
+                        print("⚠️ [DiscoverViewModel] fetchFriendsWhoReviewed failed: \(error.localizedDescription). Returning songs without friends list.")
+                        #endif
+                        let songs = reviewedSongCounts.map { pair in
+                            PopularSongDaily(song: pair.song, friendsWhoListened: [], metricCount: pair.count)
+                        }
+                        return ("reviewed", songs)
                     }
                 }
                 
@@ -442,6 +456,10 @@ class DiscoverViewModel: ObservableObject {
             }
             
             await MainActor.run {
+                // DEBUG: Log results for most listened / reviewed content
+                print("🎧 [DiscoverViewModel] Updating top-songs data. mostListenedToday=")
+                print("   • listenedSongsWeekly count: \(listenedSongsWeekly.count)")
+                print("   • reviewedSongsWeekly count: \(reviewedSongsWeekly.count)")
                 self.mostListenedToday = listenedSongsWeekly
                 self.mostReviewedToday = reviewedSongsWeekly
                 self.mostLikedReviewToday = likedReview

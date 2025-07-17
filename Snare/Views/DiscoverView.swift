@@ -190,7 +190,7 @@ struct DiscoverView: View {
             tastemakersSection
 
             // Top Songs This Week section
-            if !viewModel.mostListenedToday.isEmpty {
+            if !topSongsData.isEmpty {
                 topSongsSection
             }
 
@@ -209,6 +209,20 @@ struct DiscoverView: View {
     // MARK: - Top Songs Section
 
     @State private var showAllTopSongs = false
+    // Compute top songs data with a fallback to popularSongs if mostListenedToday is empty
+    private var topSongsData: [PopularSongDaily] {
+        if !viewModel.mostListenedToday.isEmpty {
+            print("🎧 [DiscoverView] Using mostListenedToday with count: \(viewModel.mostListenedToday.count)")
+            return viewModel.mostListenedToday
+        }
+        // Map PopularSong -> PopularSongDaily so we can reuse the same row view
+        let fallback = viewModel.popularSongs.map { popular in
+            PopularSongDaily(song: popular.song, friendsWhoListened: popular.friendsWhoListened, metricCount: popular.listenCount)
+        }
+        print("🎧 [DiscoverView] Fallback to popularSongs with count: \(fallback.count)")
+        return fallback
+    }
+
     private var topSongsSection: some View {
         VStack(alignment: .leading, spacing: 16) {
             SectionHeaderView(title: "Top Songs This Week", onSeeAll: {
@@ -216,7 +230,7 @@ struct DiscoverView: View {
             })
 
             VStack(spacing: 8) {
-                ForEach(Array(viewModel.mostListenedToday.prefix(5).enumerated()), id: \.offset) { index, item in
+                ForEach(Array(topSongsData.prefix(5).enumerated()), id: \.offset) { index, item in
                     NavigationLink(destination: NewSongDetailView(song: item.song)) {
                         TopSongRowView(song: item.song, listenCount: item.metricCount, rank: index + 1)
                     }
@@ -226,7 +240,7 @@ struct DiscoverView: View {
             .padding(.horizontal, 20)
 
             .sheet(isPresented: $showAllTopSongs) {
-                TopSongsFullListView(songs: viewModel.mostListenedToday)
+                TopSongsFullListView(songs: topSongsData)
             }
         }
     }

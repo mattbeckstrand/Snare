@@ -20,19 +20,13 @@ struct FeedDiscoveryCard: View {
     // Check if current user is the creator
     private var isCurrentUserCreator: Bool {
         guard let currentUserId = AuthService.shared.session?.user.id else { 
-            print("🐛 [FeedDiscoveryCard] No current user ID found")
+            // Current user ID not found – cannot determine ownership
             return false 
         }
         let discoveryUserIdLower = discovery.userId.lowercased()
         let currentIdLower = currentUserId.uuidString.lowercased()
         let altCurrentIdLower = String(describing: currentUserId).lowercased()
         let isCreator = discoveryUserIdLower == currentIdLower || discoveryUserIdLower == altCurrentIdLower
-        
-        print("🐛 [FeedDiscoveryCard] Ownership check:")
-        print("🐛   Discovery user ID: \(discovery.userId)")
-        print("🐛   Current user ID: \(currentUserId.uuidString)")
-        print("🐛   Is creator: \(isCreator)")
-        
         return isCreator
     }
 
@@ -143,27 +137,20 @@ struct FeedDiscoveryCard: View {
         .simultaneousGesture(
             TapGesture()
                 .onEnded { _ in
-                    print("🐛 [FeedDiscoveryCard] Tap gesture triggered")
                     onCardTapped?()
                 }
         )
         .simultaneousGesture(
             LongPressGesture(minimumDuration: 0.5)
                 .onEnded { _ in
-                    print("🐛 [FeedDiscoveryCard] Long press detected")
-                    print("🐛   Is current user creator: \(isCurrentUserCreator)")
                     if isCurrentUserCreator {
-                        print("🐛   Showing options sheet")
                         showOptionsSheet = true
-                    } else {
-                        print("🐛   Not showing options sheet - user is not creator")
                     }
                 }
         )
         .contextMenu {
             if isCurrentUserCreator {
                 Button(role: .destructive) {
-                    print("🐛 [FeedDiscoveryCard] Context menu delete tapped")
                     onDelete?()
                 } label: {
                     Label("Delete Discovery", systemImage: "trash")
@@ -177,11 +164,9 @@ struct FeedDiscoveryCard: View {
             DiscoveryOptionsSheet(
                 isCurrentUserCreator: isCurrentUserCreator,
                 onDelete: { 
-                    print("🐛 [FeedDiscoveryCard] Options sheet delete tapped")
                     onDelete?() 
                 },
                 onReport: { 
-                    print("🐛 [FeedDiscoveryCard] Options sheet report tapped")
                     onReport?() 
                 }
             )
