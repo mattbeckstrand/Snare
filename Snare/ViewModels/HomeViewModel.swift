@@ -136,7 +136,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     }
 
     /// Optimized parallel data loading for better performance
-    private func loadAllDataParallel() async {
+    func loadAllDataParallel() async {
         // Check if we can use cached data
         if canUseCachedData() {
             print("🚀 [HomeViewModel] Using cached data")
@@ -264,8 +264,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 group.addTask {
                     do {
                         let history = try await ListeningHistoryService.shared.getRecentActivityForUsers(
-                            userIds: userIdsToFetch.compactMap(UUID.init),
-                            limit: 50  // Limit to recent items
+                            userIds: userIdsToFetch.compactMap(UUID.init)
                         )
                         return ("history", history)
                     } catch {
@@ -276,8 +275,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 group.addTask {
                     do {
                         let reviews = try await self.supabaseService.fetchRecentReviewsFromUsers(
-                            userIdsToFetch.compactMap(UUID.init),
-                            limit: 50  // Limit to recent items
+                            userIdsToFetch.compactMap(UUID.init)
                         )
                         return ("reviews", reviews)
                     } catch {
@@ -451,6 +449,11 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     /// Get performance metrics for debugging
     func getPerformanceMetrics() -> [String: TimeInterval] {
         return performanceMetrics
+    }
+    
+    // MARK: - Public helper
+    func loadAllData() async {
+        await loadAllDataParallel()
     }
 }
 

@@ -23,6 +23,11 @@ private extension NSRegularExpression {
     }
 }
 
+struct FollowerInfo: Codable {
+    let followers: [Profile]
+    let following: [Profile]
+}
+
 @MainActor
 class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     static let shared = ProfileViewModel()
@@ -284,6 +289,14 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         isLoading = false
     }
     
+    func fetchListeningHistory() async {
+        await fetchListeningHistoryOptimized()
+    }
+    
+    func fetchUserFavorites() async {
+        await fetchUserFavoritesOptimized()
+    }
+    
     /// Optimized user profile fetching with enhanced caching
     private func fetchUserProfileOptimized() async {
         // Try cache first for instant display
@@ -366,7 +379,7 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
                 
                 group.addTask {
                     do {
-                        guard let session = AuthService.shared.session else {
+                        guard let session = await AuthService.shared.session else {
                             return ("artists", [])
                         }
                         let userId = session.user.id
@@ -384,7 +397,7 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
                 
                 let songs = results["songs"] as? [Song] ?? []
                 let albums = results["albums"] as? [Album] ?? []
-                let artists = results["artists"] as? [FavoriteArtist] ?? []
+                let artists = results["artists"] as? [Artist] ?? []
                 
                 await MainActor.run {
                     if self.favoriteSongs != songs {
@@ -407,7 +420,7 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     /// Optimized follower info fetching
     private func fetchFollowerInfoOptimized() async {
         // Try cache first
-        if let cachedFollowerInfo: (followers: [Profile], following: [Profile]) = cacheService.load(type: (followers: [Profile], following: [Profile]).self, for: followerInfoCacheKey) {
+        if let cachedFollowerInfo: FollowerInfo = cacheService.load(type: FollowerInfo.self, for: followerInfoCacheKey) {
             self.followers = cachedFollowerInfo.followers
             self.following = cachedFollowerInfo.following
             self.followerCount = cachedFollowerInfo.followers.count
@@ -455,7 +468,7 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
                 self.followingCount = following.count
                 
                 // Cache the result
-                self.cacheService.save(object: (followers: followers, following: following), for: self.followerInfoCacheKey)
+                self.cacheService.save(object: FollowerInfo(followers: followers, following: following), for: self.followerInfoCacheKey)
             }
         } catch {
             await MainActor.run {
@@ -570,10 +583,8 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     private func fetchPlaylistsOptimized() async {
         guard let session = AuthService.shared.session else { return }
         
-        let userId = session.user.id
-        
         do {
-            let playlists = try await musicService.fetchUserPlaylists(userId: userId)
+            let playlists = try await MusicServiceManager.shared.getUserPlaylists()
             
             await MainActor.run {
                 self.playlists = playlists
@@ -624,10 +635,12 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             await MainActor.run {
                 self.artistDisplayItems = topArtists.map { artistWithPlays in
                     ArtistDisplayItem(
-                        name: artistWithPlays.name,
+                        id: UUID(),
+                        artistName: artistWithPlays.artistDisplay,
                         playCount: artistWithPlays.playCount,
-                        uniqueSongs: artistWithPlays.uniqueSongs,
-                        artworkUrl: nil
+                        lastPlayed: Date(), // Placeholder, as this data is not available
+                        topSong: "", // Placeholder, as this data is not available
+                        sources: [] // Placeholder, as this data is not available
                     )
                 }
                 
@@ -807,7 +820,7 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     
     private func createArtistDisplayItems(from history: [ListeningHistory]) -> [ArtistDisplayItem] {
         // Group plays by the full artist string (no splitting on features/collaborations)
-        var artistData: [String: (artistName: String, playCount: Int, lastPlayed: Date, songCounts: [String: Int], sources: Set<String>)] = [:]
+        var artistData: [String: (id: UUID, artistName: String, playCount: Int, lastPlayed: Date, songCounts: [String: Int], sources: Set<String>)] = [:]
 
         for entry in history {
             guard let song = entry.song else { continue }
@@ -821,10 +834,11 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
                 songCounts[song.title] = (songCounts[song.title] ?? 0) + 1
                 var sources = existing.sources
                 sources.insert(entry.source)
-                artistData[artistKey] = (artistName: artistName, playCount: newPlayCount, lastPlayed: newLastPlayed, songCounts: songCounts, sources: sources)
+                artistData[artistKey] = (id: existing.id, artistName: artistName, playCount: newPlayCount, lastPlayed: newLastPlayed, songCounts: songCounts, sources: sources)
             } else {
                 // First occurrence of this artist
                 artistData[artistKey] = (
+                    id: UUID(),
                     artistName: artistName,
                     playCount: 1,
                     lastPlayed: entry.timestamp,
@@ -839,7 +853,7 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             .map { data in
                 let topSong = data.songCounts.max { $0.value < $1.value }?.key ?? "Unknown"
                 return ArtistDisplayItem(
-                    id: UUID(),
+                    id: data.id,
                     artistName: data.artistName,
                     playCount: data.playCount,
                     lastPlayed: data.lastPlayed,
@@ -943,7 +957,7 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
                 // Invalidate cache to ensure fresh data on next load
                 cacheService.remove(for: favoritesCacheKey)
                 hasLoadedFavorites = false
-                await fetchFavorites()
+                await fetchFavoritesOptimized()
             }
         } catch {
             self._error = error
@@ -1203,7 +1217,7 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     func forceRefreshFavorites() async {
         cacheService.remove(for: favoritesCacheKey)
         hasLoadedFavorites = false
-        await fetchFavorites()
+        await fetchFavoritesOptimized()
     }
     
     func forceRefreshFollowerInfo() async {
@@ -1225,9 +1239,6 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         hasLoadedFavorites = false
         hasLoadedFollowerInfo = false
         await fetchData()
-        await fetchUserFavorites()
-        await fetchFollowerInfo()
-        await fetchReplyCount()
     }
     
     // Debug function to clear all cache if something goes wrong
@@ -1300,6 +1311,11 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     
     func refreshPlaylists() async {
         await fetchPlaylists()
+    }
+    
+    // Public wrapper for fetching favorites
+    func fetchFavorites() async {
+        await fetchFavoritesOptimized()
     }
 } 
 

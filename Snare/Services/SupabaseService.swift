@@ -1723,7 +1723,7 @@ struct ReviewLikeInsert: Codable {
     let review_id: String
 }
 
-struct MostLikedReview {
+struct MostLikedReview: Codable {
     let review: UserFavorite
     let song: Song
     let likeCount: Int

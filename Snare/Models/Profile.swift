@@ -49,7 +49,7 @@ public struct PrivacySettings: Codable {
     }
 }
 
-public struct Profile: Identifiable, Codable, Equatable {
+public struct Profile: Identifiable, Codable, Equatable, Hashable {
     public let id: String
     public var username: String?
     public var display_name: String?
@@ -80,6 +80,15 @@ public struct Profile: Identifiable, Codable, Equatable {
         lhs.avatar_url == rhs.avatar_url &&
         lhs.bio == rhs.bio &&
         lhs.tastemaker == rhs.tastemaker
+    }
+    
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+        hasher.combine(username)
+        hasher.combine(display_name)
+        hasher.combine(avatar_url)
+        hasher.combine(bio)
+        hasher.combine(tastemaker)
     }
 
     public enum CodingKeys: String, CodingKey {

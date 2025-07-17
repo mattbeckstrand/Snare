@@ -804,12 +804,6 @@ struct UnifiedProfileView: View {
     private func loadData() async {
         if isCurrentUser {
             await viewModel.fetchData()
-            await viewModel.fetchFavorites()
-            await viewModel.fetchUserFavorites()
-            await viewModel.fetchFollowerInfo()
-            await viewModel.fetchReplyCount()
-            await viewModel.fetchListeningHistory()
-            await viewModel.fetchPlaylists()
             await loadAllRatings()
             await notificationService.fetchNotifications()
         } else {
@@ -822,8 +816,6 @@ struct UnifiedProfileView: View {
         if isCurrentUser {
             await SyncManager.shared.quickSync()
             await viewModel.forceRefreshAll()
-            await viewModel.fetchUserFavorites()
-            await viewModel.fetchReplyCount()
             await loadAllRatings()
         } else {
             guard let currentUserID = authViewModel.user?.id else { return }

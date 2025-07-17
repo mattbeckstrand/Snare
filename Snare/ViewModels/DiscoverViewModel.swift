@@ -201,7 +201,7 @@ class DiscoverViewModel: ObservableObject {
             
             await MainActor.run {
                 self.tastemakers = tastemakers
-                self.cacheData(key: "tastemakers", data: tastemakers)
+                self.cacheDiscoverData(key: "tastemakers", data: tastemakers as [Tastemaker])
                 self.lastDataFetch["tastemakers"] = Date()
             }
             
@@ -239,7 +239,7 @@ class DiscoverViewModel: ObservableObject {
             
             await MainActor.run {
                 self.recentlyPlayed = uniqueSongs
-                self.cacheData(key: "recentlyPlayed", data: uniqueSongs)
+                self.cacheDiscoverData(key: "recentlyPlayed", data: uniqueSongs as [Song])
                 self.lastDataFetch["recentlyPlayed"] = Date()
             }
             
@@ -263,11 +263,11 @@ class DiscoverViewModel: ObservableObject {
         let startTime = Date()
         
         do {
-            let activity = try await supabaseService.fetchFollowingListeningActivity(limit: 30)
+            let activity = try await supabaseService.fetchFollowingListeningActivity()
             
             await MainActor.run {
                 self.followingActivity = activity
-                self.cacheData(key: "followingActivity", data: activity)
+                self.cacheDiscoverData(key: "followingActivity", data: activity as [ListeningHistory])
                 self.lastDataFetch["followingActivity"] = Date()
             }
             
@@ -343,8 +343,8 @@ class DiscoverViewModel: ObservableObject {
             await MainActor.run {
                 self.popularSongs = popularSongsData
                 self.popularAlbums = popularAlbumsData
-                self.cacheData(key: "popularSongs", data: popularSongsData)
-                self.cacheData(key: "popularAlbums", data: popularAlbumsData)
+                self.cacheDiscoverData(key: "popularSongs", data: popularSongsData as [PopularSong])
+                self.cacheDiscoverData(key: "popularAlbums", data: popularAlbumsData as [PopularAlbum])
             }
         } catch {
             // Keep existing data on error
@@ -447,10 +447,10 @@ class DiscoverViewModel: ObservableObject {
                 self.mostLikedReviewToday = likedReview
                 
                 // Cache the results
-                self.cacheData(key: "mostListenedToday", data: listenedSongsWeekly)
-                self.cacheData(key: "mostReviewedToday", data: reviewedSongsWeekly)
+                self.cacheDiscoverData(key: "mostListenedToday", data: listenedSongsWeekly as [PopularSongDaily])
+                self.cacheDiscoverData(key: "mostReviewedToday", data: reviewedSongsWeekly as [PopularSongDaily])
                 if let likedReview = likedReview {
-                    self.cacheData(key: "mostLikedReviewToday", data: likedReview)
+                    self.cacheDiscoverData(key: "mostLikedReviewToday", data: likedReview as MostLikedReview)
                 }
             }
         } catch {
@@ -471,7 +471,7 @@ class DiscoverViewModel: ObservableObject {
             
             await MainActor.run {
                 self.newReleases = Array(albums.prefix(6))
-                self.cacheData(key: "newReleases", data: self.newReleases)
+                self.cacheDiscoverData(key: "newReleases", data: self.newReleases as [Album])
                 self.lastDataFetch["newReleases"] = Date()
             }
             
@@ -531,7 +531,7 @@ class DiscoverViewModel: ObservableObject {
         return Date().timeIntervalSince(lastFetch) > duration
     }
     
-    private func cacheData<T: Codable>(key: String, data: T) {
+    private func cacheDiscoverData<T: Codable>(key: String, data: T) {
         do {
             let encoded = try JSONEncoder().encode(data)
             UserDefaults.standard.set(encoded, forKey: "discover_\(key)")
@@ -628,15 +628,26 @@ class DiscoverViewModel: ObservableObject {
 // MARK: - Array Extension for Deduplication
 
 extension Array {
-    func removingDuplicates<T: Equatable>(_ keyPath: KeyPath<Element, T>) -> [Element] {
+    func removingDuplicates<T: Hashable>(_ keyPath: KeyPath<Element, T>) -> [Element] {
         var seen = Set<T>()
         return filter { seen.insert($0[keyPath: keyPath]).inserted }
+    }
+
+    // Overload that accepts a closure comparator
+    func removingDuplicates(_ isEquivalent: (Element, Element) -> Bool) -> [Element] {
+        var result: [Element] = []
+        for element in self {
+            if !result.contains(where: { isEquivalent(element, $0) }) {
+                result.append(element)
+            }
+        }
+        return result
     }
 }
 
 // MARK: - Popular Content Models
 
-struct PopularSong: Identifiable {
+struct PopularSong: Identifiable, Codable, Hashable {
     let id = UUID()
     let song: Song
     let listenCount: Int
@@ -646,7 +657,7 @@ struct PopularSong: Identifiable {
     let friendsWhoListened: [Profile]
 }
 
-struct PopularAlbum: Identifiable {
+struct PopularAlbum: Identifiable, Codable, Hashable {
     let id = UUID()
     let album: Album
     let listenCount: Int
@@ -655,7 +666,7 @@ struct PopularAlbum: Identifiable {
     let reviewCount: Int
 }
 
-struct PopularSongDaily: Identifiable {
+struct PopularSongDaily: Identifiable, Codable, Hashable {
     let id = UUID()
     let song: Song
     let friendsWhoListened: [Profile] // Friends who listened to this song today

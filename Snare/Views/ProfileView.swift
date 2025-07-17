@@ -589,12 +589,6 @@ struct ProfileView: View {
         .onAppear {
             Task {
                 await viewModel.fetchData()
-                await viewModel.fetchFavorites()
-                await viewModel.fetchUserFavorites()
-                await viewModel.fetchFollowerInfo()
-                await viewModel.fetchReplyCount()
-                await viewModel.fetchListeningHistory()
-                await viewModel.fetchPlaylists()
                 await loadAllRatings()
                 // Fetch notifications for badge count
                 await notificationService.fetchNotifications()

@@ -41,7 +41,7 @@ struct ProfileSheetManager: View {
                 },
                 onUpdate: {
                     Task {
-                        await viewModel.fetchFavorites()
+                        await viewModel.fetchData()
                     }
                 }
             )
@@ -58,7 +58,7 @@ struct ProfileSheetManager: View {
                 },
                 onUpdate: {
                     Task {
-                        await viewModel.fetchFavorites()
+                        await viewModel.fetchData()
                     }
                 }
             )
@@ -75,7 +75,7 @@ struct ProfileSheetManager: View {
                 },
                 onUpdate: {
                     Task {
-                        await viewModel.fetchFavorites()
+                        await viewModel.fetchData()
                     }
                 }
             )

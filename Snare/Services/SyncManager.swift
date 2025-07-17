@@ -176,8 +176,11 @@ class SyncManager: ObservableObject {
     
     /// Optimized Spotify sync with better error handling
     private func syncSpotifyOptimized() async -> Int {
-        // Check if Spotify is authorized
-        guard await SpotifyAuthService.shared.isAuthorized() else {
+        // Check if Spotify is authorized by ensuring we have stored tokens
+        do {
+            let connection = try await SpotifyAuthService.shared.getTokens()
+            guard connection != nil else { return 0 }
+        } catch {
             return 0
         }
         
@@ -367,7 +370,7 @@ class SyncManager: ObservableObject {
         let userActiveRecently = timeSinceActivity < 600 // 10 minutes
         
         // More frequent syncs when user is active
-        let syncInterval = userActiveRecently ? 300 : 1800 // 5 minutes vs 30 minutes
+        let syncInterval: TimeInterval = userActiveRecently ? 300 : 1800 // 5 minutes vs 30 minutes
         
         return Date().timeIntervalSince(lastSync) > syncInterval
     }
