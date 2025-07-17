@@ -38,7 +38,7 @@ struct SongCard: View {
                             .frame(width: 40, height: 40)
                             .overlay(
                                 Image(systemName: "play.fill")
-                                    .font(.system(size: 16))
+                                    .appTextStyle(.body)
                                     .foregroundColor(.white)
                             )
                             .transition(.scale.combined(with: .opacity))
@@ -50,7 +50,7 @@ struct SongCard: View {
                 // Song information with better typography
                 VStack(alignment: .leading, spacing: 4) {
                     Text(song.title)
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.black)
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -125,7 +125,7 @@ struct AlbumCard: View {
             
             VStack(alignment: .leading, spacing: 4) {
                 Text(album.title)
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.black)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -138,7 +138,7 @@ struct AlbumCard: View {
                 
                 if let releaseDate = album.releaseDate {
                     Text(releaseDate.formatted(.dateTime.year()))
-                        .font(.system(size: 12, weight: .regular, design: .rounded))
+                        .appTextStyle(.caption)
                         .foregroundColor(.gray.opacity(0.8))
                 }
             }
@@ -172,7 +172,7 @@ struct ModernTextFieldStyle: TextFieldStyle {
                             .stroke(Color.gray.opacity(0.2), lineWidth: 1)
                     )
             )
-            .font(.system(size: 16, weight: .medium, design: .rounded))
+            .appTextStyle(.body)
     }
 }
 
@@ -182,7 +182,7 @@ struct PrimaryButtonStyle: ButtonStyle {
     
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 16, weight: .semibold, design: .rounded))
+            .appTextStyle(.body)
             .foregroundColor(.white)
             .padding(.horizontal, 24)
             .padding(.vertical, 14)
@@ -205,7 +205,7 @@ struct PrimaryButtonStyle: ButtonStyle {
 struct SecondaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 16, weight: .semibold, design: .rounded))
+            .appTextStyle(.body)
             .foregroundColor(.black)
             .padding(.horizontal, 24)
             .padding(.vertical, 14)
@@ -306,7 +306,7 @@ struct AlbumCardWithReview: View {
             
             VStack(alignment: .leading, spacing: 4) {
                 Text(album.title)
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.black)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -327,7 +327,7 @@ struct AlbumCardWithReview: View {
                         
                         VStack(alignment: .leading, spacing: 4) {
                             Text(review)
-                                .font(.system(size: 12, weight: .medium, design: .rounded))
+                                .appTextStyle(.caption)
                                 .foregroundColor(.black.opacity(0.8))
                                 .lineLimit(showFullReview ? nil : 2)
                                 .truncationMode(.tail)
@@ -339,7 +339,7 @@ struct AlbumCardWithReview: View {
                                     }
                                 }) {
                                     Text(showFullReview ? "Show less" : "Show more")
-                                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                        .appTextStyle(.footnote)
                                         .foregroundColor(.blue)
                                 }
                                 .buttonStyle(PlainButtonStyle())
@@ -349,7 +349,7 @@ struct AlbumCardWithReview: View {
                     .padding(.top, 4)
                 } else {
                     Text("No review yet")
-                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .appTextStyle(.footnote)
                         .foregroundColor(.gray.opacity(0.6))
                         .italic()
                         .padding(.top, 2)
@@ -357,7 +357,7 @@ struct AlbumCardWithReview: View {
                 
                 if let releaseDate = album.releaseDate {
                     Text(releaseDate.formatted(.dateTime.year()))
-                        .font(.system(size: 11, weight: .regular, design: .rounded))
+                        .appTextStyle(.footnote)
                         .foregroundColor(.gray.opacity(0.6))
                         .padding(.top, 2)
                 }
@@ -445,7 +445,7 @@ struct SongCardWithReview: View {
                         .frame(width: 40, height: 40)
                         .overlay(
                             Image(systemName: "play.fill")
-                                .font(.system(size: 16))
+                                .appTextStyle(.body)
                                 .foregroundColor(.white)
                         )
                         .transition(.scale.combined(with: .opacity))
@@ -456,7 +456,7 @@ struct SongCardWithReview: View {
             
             VStack(alignment: .leading, spacing: 4) {
                 Text(song.title)
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.black)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -477,7 +477,7 @@ struct SongCardWithReview: View {
                         
                         VStack(alignment: .leading, spacing: 4) {
                             Text(review)
-                                .font(.system(size: 12, weight: .medium, design: .rounded))
+                                .appTextStyle(.caption)
                                 .foregroundColor(.black.opacity(0.8))
                                 .lineLimit(showFullReview ? nil : 2)
                                 .truncationMode(.tail)
@@ -489,7 +489,7 @@ struct SongCardWithReview: View {
                                     }
                                 }) {
                                     Text(showFullReview ? "Show less" : "Show more")
-                                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                        .appTextStyle(.footnote)
                                         .foregroundColor(.green)
                                 }
                                 .buttonStyle(PlainButtonStyle())
@@ -499,7 +499,7 @@ struct SongCardWithReview: View {
                     .padding(.top, 4)
                 } else {
                     Text("No review yet")
-                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .appTextStyle(.footnote)
                         .foregroundColor(.gray.opacity(0.6))
                         .italic()
                         .padding(.top, 2)

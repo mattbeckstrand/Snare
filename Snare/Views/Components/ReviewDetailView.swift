@@ -93,7 +93,7 @@ struct ReviewDetailView: View {
                 Text(profile?.displayName ?? "User")
                     .font(.system(size: 17, weight: .semibold))
                 Text("@\(profile?.username ?? "username")")
-                    .font(.system(size: 15))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
             }
             Spacer()
@@ -108,7 +108,7 @@ struct ReviewDetailView: View {
     private var postBody: some View {
         if let reviewText = favorite.review, !reviewText.isEmpty {
             Text(reviewText)
-                .font(.system(size: 15))
+                .appTextStyle(.secondary)
                 .lineSpacing(4)
         }
         if let rating = favorite.rating, rating > 0 {
@@ -142,7 +142,7 @@ struct ReviewDetailView: View {
 
     private var postMetadata: some View {
         Text(favorite.createdAt.formatted(date: .omitted, time: .shortened) + " · " + favorite.createdAt.formatted(date: .long, time: .omitted))
-            .font(.system(size: 15))
+            .appTextStyle(.secondary)
             .foregroundColor(.secondary)
     }
 
@@ -166,11 +166,11 @@ struct ReviewDetailView: View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Image(systemName: systemName + (isLiked ? ".fill" : ""))
-                    .font(.system(size: 14))
+                    .appTextStyle(.secondary)
                     .foregroundColor(isLiked ? .red : .secondary)
                 if count > 0 {
                     Text("\(count)")
-                        .font(.system(size: 14))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.secondary)
                 }
             }
@@ -180,7 +180,7 @@ struct ReviewDetailView: View {
 
     private var repliesHeader: some View {
         Text("Most relevant replies")
-            .font(.system(size: 15, weight: .semibold))
+            .appTextStyle(.secondary)
             .foregroundColor(.primary)
             .padding(.vertical, 8)
     }
@@ -226,7 +226,7 @@ struct ReviewDetailView: View {
                             await postComment()
                         }
                     }
-                    .font(.system(size: 15, weight: .semibold))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.blue)
                     .transition(.opacity.combined(with: .scale))
                 }
@@ -321,7 +321,7 @@ struct ReviewDetailView: View {
                     let half = !filled && rating >= Double(idx)+0.5
                     Image(systemName: filled ? "star.fill" : (half ? "star.leadinghalf.filled" : "star"))
                         .foregroundColor(filled || half ? .yellow : .secondary)
-                        .font(.system(size: 14))
+                        .appTextStyle(.secondary)
                 }
                 Text(String(format: "%.1f", rating))
                     .foregroundColor(.secondary)

@@ -44,12 +44,12 @@ public struct SongRow: View {
             // Song Info
             VStack(alignment: .leading, spacing: 4) {
                 Text(song.title)
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
-                    .foregroundColor(.primary)
+                    .appTextStyle(.body)
+                    .appForeground(AppColors.primary)
                 
                 Text(song.artist)
-                    .font(.system(size: 14, weight: .medium, design: .rounded))
-                    .foregroundColor(.secondary)
+                    .appTextStyle(.secondary)
+                    .appForeground(AppColors.secondary)
             }
             
             Spacer()
@@ -58,12 +58,12 @@ public struct SongRow: View {
             if let timestamp = timestamp {
                 VStack(alignment: .trailing, spacing: 4) {
                     Text(timestamp, style: .time)
-                        .font(.system(size: 13, weight: .medium, design: .rounded))
-                        .foregroundColor(.secondary)
+                        .appTextStyle(.caption)
+                        .appForeground(AppColors.secondary)
                     
                     if let source = source {
                         Text(source.capitalized)
-                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .appTextStyle(.caption)
                             .foregroundColor(.white)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)

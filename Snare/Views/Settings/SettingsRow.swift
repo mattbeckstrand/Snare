@@ -24,12 +24,12 @@ struct SettingsRow: View {
             
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 16, weight: .medium))
+                    .appTextStyle(.body)
                     .foregroundColor(titleColor)
                 
                 if let subtitle = subtitle {
                     Text(subtitle)
-                        .font(.system(size: 14))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.secondary)
                 }
             }
@@ -38,7 +38,7 @@ struct SettingsRow: View {
             
             if hasDisclosure {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 14, weight: .medium))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
             }
         }

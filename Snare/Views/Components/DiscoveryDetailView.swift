@@ -59,7 +59,7 @@ struct DiscoveryDetailView: View {
                     
                     if let artist = discovery.artist, !artist.isEmpty {
                         Text(artist)
-                            .font(.system(size: 16, weight: .medium))
+                            .appTextStyle(.body)
                             .foregroundColor(.secondary)
                     }
                 }
@@ -111,7 +111,7 @@ struct DiscoveryDetailView: View {
             ToolbarItem(placement: .navigationBarLeading) {
                 Button(action: { dismiss() }) {
                     Image(systemName: "chevron.left")
-                        .font(.system(size: 16, weight: .medium))
+                        .appTextStyle(.body)
                 }
             }
         }
@@ -241,7 +241,7 @@ struct DiscoveryDetailView: View {
                 }
                 .disabled(newComment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .foregroundColor(.blue)
-                .font(.system(size: 16, weight: .medium))
+                .appTextStyle(.body)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)

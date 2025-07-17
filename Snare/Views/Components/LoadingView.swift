@@ -24,9 +24,9 @@ public struct LoadingView: View {
                     }
                 }
             
-            Text("Loading...")
-                .font(.system(size: 16, weight: .semibold, design: .rounded))
-                .foregroundColor(.gray)
+            Text("Loading…")
+                .appTextStyle(.body)
+                .appForeground(AppColors.secondary)
         }
     }
 } 

@@ -14,18 +14,18 @@ struct ReviewShareSheet: View {
                     Button("Cancel") {
                         onDismiss()
                     }
-                    .foregroundColor(.secondary)
+                    .appForeground(AppColors.secondary)
                     
                     Spacer()
                     
                     Text("Share Review")
-                        .font(.system(size: 17, weight: .semibold))
+                        .appTextStyle(.secondary)
                     
                     Spacer()
                     
                     // Placeholder for balance
                     Text("Cancel")
-                        .foregroundColor(.clear)
+                        .appForeground(Color.clear)
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
@@ -119,18 +119,18 @@ struct ShareOption: View {
                 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundColor(.primary)
+                        .appTextStyle(.body)
+                        .appForeground(AppColors.primary)
                     
                     Text(subtitle)
-                        .font(.system(size: 14))
-                        .foregroundColor(.secondary)
+                        .appTextStyle(.secondary)
+                        .appForeground(AppColors.secondary)
                 }
                 
                 Spacer()
                 
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 14, weight: .medium))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
             }
             .padding(.horizontal, 16)

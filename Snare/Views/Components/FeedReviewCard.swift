@@ -90,7 +90,7 @@ struct FeedReviewCard: View {
                         }
                         if let name = profile?.displayName ?? profile?.username {
                             Text(name)
-                                .font(.system(size: 14, weight: .semibold))
+                                .appTextStyle(.secondary)
                                 .lineLimit(1)
                         }
                         
@@ -102,7 +102,7 @@ struct FeedReviewCard: View {
                         } label: {
                             Image(systemName: "ellipsis")
                                 .rotationEffect(.degrees(90))
-                                .font(.system(size: 16))
+                                .appTextStyle(.body)
                                 .foregroundColor(.primary)
                         }
                         .onTapGesture {
@@ -115,11 +115,11 @@ struct FeedReviewCard: View {
                     // Title & Artist
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title)
-                            .font(.system(size: 16, weight: .semibold))
+                            .appTextStyle(.body)
                             .lineLimit(1)
                         if !subtitle.isEmpty {
                             Text(subtitle)
-                                .font(.system(size: 14, weight: .medium))
+                                .appTextStyle(.secondary)
                                 .foregroundColor(.secondary)
                                 .lineLimit(1)
                         }
@@ -139,7 +139,7 @@ struct FeedReviewCard: View {
                         commentButton
                         Button(action: { onCardTapped?() }) {
                             Image(systemName: "square.and.arrow.up")
-                                .font(.system(size: 14))
+                                .appTextStyle(.secondary)
                         }
                     }
                     .foregroundColor(.secondary)
@@ -182,10 +182,10 @@ struct FeedReviewCard: View {
                 } else {
                     Image(systemName: isLiked ? "heart.fill" : "heart")
                         .foregroundColor(isLiked ? .red : .secondary)
-                        .font(.system(size: 14))
+                        .appTextStyle(.secondary)
                 }
                 if likeCount > 0 {
-                    Text("\(likeCount)").font(.system(size: 12))
+                    Text("\(likeCount)").appTextStyle(.caption)
                 }
             }
         }
@@ -196,9 +196,9 @@ struct FeedReviewCard: View {
         Button(action: { onCardTapped?() }) {
             HStack(spacing: 3) {
                 Image(systemName: "message")
-                    .font(.system(size: 14))
+                    .appTextStyle(.secondary)
                 if commentCount > 0 {
-                    Text("\(commentCount)").font(.system(size: 12))
+                    Text("\(commentCount)").appTextStyle(.caption)
                 }
             }
         }

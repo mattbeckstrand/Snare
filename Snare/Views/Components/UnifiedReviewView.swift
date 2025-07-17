@@ -193,11 +193,11 @@ struct UnifiedReviewView: View {
                         
                         VStack(alignment: .leading, spacing: 2) {
                             Text(profile.display_name ?? profile.username ?? "Unknown")
-                                .font(.system(size: 16, weight: .semibold))
+                                .appTextStyle(.body)
                                 .foregroundColor(.primary)
                             
                             Text(currentUserFavorite?.createdAt ?? Date(), style: .time)
-                                .font(.system(size: 14, weight: .medium))
+                                .appTextStyle(.secondary)
                                 .foregroundColor(.secondary)
                         }
                     }
@@ -220,7 +220,7 @@ struct UnifiedReviewView: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .font(.system(size: 14))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.secondary)
                 }
             }
@@ -250,14 +250,14 @@ struct UnifiedReviewView: View {
                 
                 if let subtitle = contentSubtitle {
                     Text(subtitle)
-                        .font(.system(size: 16, weight: .medium))
+                        .appTextStyle(.body)
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                 }
                 
                 if let albumName = contentAlbumName, !albumName.isEmpty {
                     Text(albumName)
-                        .font(.system(size: 14))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.secondary.opacity(0.8))
                         .lineLimit(1)
                 }
@@ -277,7 +277,7 @@ struct UnifiedReviewView: View {
     private func reviewTextView(_ text: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(displayReviewText(text))
-                .font(.system(size: 16, weight: .medium))
+                .appTextStyle(.body)
                 .foregroundColor(.secondary)
                     .lineLimit(reviewTextLineLimit)
                     .multilineTextAlignment(.leading)
@@ -288,7 +288,7 @@ struct UnifiedReviewView: View {
                 //             showFullReview.toggle()
                 //         }
                 //     }
-                //     .font(.system(size: 12, weight: .medium))
+                //     .appTextStyle(.caption)
                 //     .foregroundColor(.blue)
                 // }
             }
@@ -314,14 +314,14 @@ struct UnifiedReviewView: View {
                 
                 if let subtitle = contentSubtitle {
                     Text(subtitle)
-                        .font(.system(size: 16, weight: .medium))
+                        .appTextStyle(.body)
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                 }
                 
                 if let albumName = contentAlbumName, !albumName.isEmpty {
                     Text(albumName)
-                        .font(.system(size: 14))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.secondary.opacity(0.8))
                         .lineLimit(1)
                 }
@@ -360,7 +360,7 @@ struct UnifiedReviewView: View {
 
             if rating > 0 {
                 Text(ratingDescription)
-                    .font(.system(size: 16, weight: .medium))
+                    .appTextStyle(.body)
                     .foregroundColor(.secondary)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
@@ -373,12 +373,12 @@ struct UnifiedReviewView: View {
         VStack(alignment: .leading, spacing: 18) {
             if let message = validationMessage {
                 Text(message)
-                    .font(.system(size:14))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.red)
                     .padding(.top, 4)
             }
             Text("Add a comment (optional)")
-                .font(.system(size: 16, weight: .medium))
+                .appTextStyle(.body)
                 .foregroundColor(.primary)
                 .padding(.top, 10)
             
@@ -389,7 +389,7 @@ struct UnifiedReviewView: View {
                 
                 if reviewText.isEmpty {
                     Text("Share your thoughts...")
-                        .font(.system(size: 16))
+                        .appTextStyle(.body)
                         .foregroundColor(.secondary)
                         .padding(.horizontal, 16)
                         .padding(.top, 12)
@@ -397,7 +397,7 @@ struct UnifiedReviewView: View {
                 
                 
                 TextEditor(text: $reviewText)
-                    .font(.system(size: 16))
+                    .appTextStyle(.body)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                     .background(Color.clear)
@@ -556,7 +556,7 @@ struct UnifiedReviewView: View {
                     }
                 }()
                 Image(systemName: symbol)
-                    .font(.system(size: 14))
+                    .appTextStyle(.secondary)
                     .foregroundColor(symbol == "star" ? .gray.opacity(0.3) : .yellow)
             }
         }

@@ -25,7 +25,7 @@ struct ProfileHeaderView: View {
                         
                         if let username = viewModel.user?.username {
                             Text("@\(username)")
-                                .font(.system(size: 15, weight: .regular))
+                                .appTextStyle(.secondary)
                                 .foregroundColor(.gray)
                         }
                     }
@@ -38,7 +38,7 @@ struct ProfileHeaderView: View {
                     shareProfile()
                 }) {
                     Text("Share Profile")
-                        .font(.system(size: 14, weight: .medium))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.black)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
@@ -56,14 +56,14 @@ struct ProfileHeaderView: View {
                 // Bio
                 if let bio = viewModel.user?.bio, !bio.isEmpty {
                     Text(bio)
-                        .font(.system(size: 15, weight: .regular))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.black)
                         .lineLimit(nil)
                         .multilineTextAlignment(.leading)
                         .redacted(reason: viewModel.isLoading ? .placeholder : [])
                 } else if viewModel.isLoading {
                     Text("Loading bio information...")
-                        .font(.system(size: 15, weight: .regular))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.black)
                         .redacted(reason: .placeholder)
                 }
@@ -79,20 +79,20 @@ struct ProfileHeaderView: View {
                                 Link(destination: url) {
                                     HStack(spacing: 4) {
                                         Image(systemName: "link")
-                                            .font(.system(size: 12, weight: .medium))
+                                            .appTextStyle(.caption)
                                             .foregroundColor(.blue)
                                         Text(displayText)
-                                            .font(.system(size: 15, weight: .regular))
+                                            .appTextStyle(.secondary)
                                             .foregroundColor(.blue)
                                     }
                                 }
                             } else {
                                 HStack(spacing: 4) {
                                     Image(systemName: "link")
-                                        .font(.system(size: 12, weight: .medium))
+                                        .appTextStyle(.caption)
                                         .foregroundColor(.blue)
                                     Text(displayText)
-                                        .font(.system(size: 15, weight: .regular))
+                                        .appTextStyle(.secondary)
                                         .foregroundColor(.blue)
                                 }
                             }
@@ -214,7 +214,7 @@ struct ProfileHeaderView: View {
             // Name section (left-aligned)
             HStack {
                 Text(viewModel.user?.displayName ?? (viewModel.isLoading ? "Loading..." : "No name"))
-                    .font(.system(size: 16, weight: .semibold))
+                    .appTextStyle(.body)
                     .foregroundColor(.black)
                     .redacted(reason: viewModel.isLoading ? .placeholder : [])
                 Spacer()
@@ -225,7 +225,7 @@ struct ProfileHeaderView: View {
             if let bio = viewModel.user?.bio, !bio.isEmpty {
                 HStack {
                     Text(bio)
-                        .font(.system(size: 15, weight: .regular))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.black)
                         .lineLimit(nil)
                         .multilineTextAlignment(.leading)
@@ -237,7 +237,7 @@ struct ProfileHeaderView: View {
                 // Show placeholder bio while loading
                 HStack {
                     Text("Loading bio information...")
-                        .font(.system(size: 15, weight: .regular))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.black)
                         .redacted(reason: .placeholder)
                     Spacer()
@@ -258,20 +258,20 @@ struct ProfileHeaderView: View {
                                 Link(destination: url) {
                                     HStack(spacing: 4) {
                                         Image(systemName: "link")
-                                            .font(.system(size: 12, weight: .medium))
+                                            .appTextStyle(.caption)
                                             .foregroundColor(.blue)
                                         Text(displayText)
-                                            .font(.system(size: 15, weight: .regular))
+                                            .appTextStyle(.secondary)
                                             .foregroundColor(.blue)
                                     }
                                 }
                             } else {
                                 HStack(spacing: 4) {
                                     Image(systemName: "link")
-                                        .font(.system(size: 12, weight: .medium))
+                                        .appTextStyle(.caption)
                                         .foregroundColor(.blue)
                                     Text(displayText)
-                                        .font(.system(size: 15, weight: .regular))
+                                        .appTextStyle(.secondary)
                                         .foregroundColor(.blue)
                                 }
                             }

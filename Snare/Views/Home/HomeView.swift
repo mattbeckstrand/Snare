@@ -314,7 +314,7 @@ struct HomeView: View {
                             .padding(.top, 8)
                     } else if followingMusicVM.following.isEmpty {
                         Text("Follow people to see their recent plays here!")
-                            .font(.system(size: 14, weight: .medium, design: .rounded))
+                            .appTextStyle(.secondary)
                             .foregroundColor(.gray)
                             .padding(.horizontal, 20)
                             .padding(.top, 8)
@@ -352,7 +352,7 @@ struct HomeView: View {
                     Text(error)
                 } else if viewModel.followingActivity.isEmpty {
                     Text("No activity yet. Follow some people to see what they're listening to!")
-                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.gray)
                         .padding(.horizontal, 20)
                 } else {
@@ -554,11 +554,11 @@ struct HomeView: View {
                 .foregroundColor(.gray.opacity(0.6))
             
             Text("No recently played music")
-                .font(.system(size: 16, weight: .semibold, design: .rounded))
+                .appTextStyle(.body)
                 .foregroundColor(.black)
             
             Text("Play some music on Apple Music or Spotify to see it here.")
-                .font(.system(size: 14, weight: .medium, design: .rounded))
+                .appTextStyle(.secondary)
                 .foregroundColor(.gray)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 40)

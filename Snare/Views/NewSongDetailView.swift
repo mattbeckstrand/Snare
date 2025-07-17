@@ -483,7 +483,7 @@ private struct InfoRow: View {
                     }
                 }) {
                     Image(systemName: "play.fill")
-                        .font(.system(size: 16, weight: .bold))
+                        .appTextStyle(.body)
                         .foregroundColor(.white)
                         .padding(8)
                         .background(Color.black.opacity(0.7))

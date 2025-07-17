@@ -157,18 +157,18 @@ struct SimpleReviewFeed: View {
         VStack(spacing: 24) {
             ProgressView().progressViewStyle(CircularProgressViewStyle(tint: .white)).scaleEffect(1.5)
             VStack(spacing: 8) {
-                Text("Loading Reviews").font(.system(size: 20, weight: .semibold)).foregroundColor(.white)
-                Text("Finding the best music recommendations").font(.system(size: 15, weight: .regular)).foregroundColor(.gray).multilineTextAlignment(.center)
+                Text("Loading Reviews").appTextStyle(.headline).foregroundColor(.white)
+                Text("Finding the best music recommendations").appTextStyle(.secondary).foregroundColor(.gray).multilineTextAlignment(.center)
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     
     private var emptyView: some View {
         VStack(spacing: 24) {
-            Image(systemName: "music.note.list").font(.system(size: 48, weight: .light)).foregroundColor(.gray)
+            Image(systemName: "music.note.list").appTextStyle(.display).foregroundColor(.gray)
             VStack(spacing: 12) {
                 Text("No Reviews Yet").font(.system(size: 24, weight: .bold)).foregroundColor(.white)
-                Text("Be the first to share your thoughts!").font(.system(size: 16, weight: .regular)).foregroundColor(.gray).multilineTextAlignment(.center).padding(.horizontal, 32)
+                Text("Be the first to share your thoughts!").appTextStyle(.body).foregroundColor(.gray).multilineTextAlignment(.center).padding(.horizontal, 32)
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity).padding()
     }

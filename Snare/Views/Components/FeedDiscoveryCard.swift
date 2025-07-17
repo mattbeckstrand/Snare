@@ -36,7 +36,7 @@ struct FeedDiscoveryCard: View {
                 ProfileAvatar(avatarUrl: avatarUrl, size: 24)
 
                 Text(username)
-                    .font(.system(size: 14, weight: .semibold))
+                    .appTextStyle(.secondary)
                     .lineLimit(1)
                 
                 Spacer()
@@ -47,7 +47,7 @@ struct FeedDiscoveryCard: View {
                 } label: {
                     Image(systemName: "ellipsis")
                         .rotationEffect(.degrees(90)) // vertical orientation
-                        .font(.system(size: 16))
+                        .appTextStyle(.body)
                         .foregroundColor(.primary)
                 }
                 .onTapGesture {
@@ -79,7 +79,7 @@ struct FeedDiscoveryCard: View {
                 // Album title and artist (clearly distinguished from comments)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.system(size: 15, weight: .bold))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.primary)
                         .lineLimit(1)
                     
@@ -108,9 +108,9 @@ struct FeedDiscoveryCard: View {
                     HStack(spacing: 3) {
                         Image(systemName: isLiked ? "heart.fill" : "heart")
                             .foregroundColor(isLiked ? .red : .secondary)
-                            .font(.system(size: 16))
+                            .appTextStyle(.body)
                         if likeCount > 0 {
-                            Text("\(likeCount)").font(.system(size: 12))
+                            Text("\(likeCount)").appTextStyle(.caption)
                         }
                     }
                 }
@@ -119,9 +119,9 @@ struct FeedDiscoveryCard: View {
                 Button(action: { onCardTapped?() }) {
                     HStack(spacing: 3) {
                         Image(systemName: "message")
-                            .font(.system(size: 16))
+                            .appTextStyle(.body)
                         if commentCount > 0 {
-                            Text("\(commentCount)").font(.system(size: 12))
+                            Text("\(commentCount)").appTextStyle(.caption)
                         }
                     }
                 }
@@ -129,7 +129,7 @@ struct FeedDiscoveryCard: View {
 
                 Button(action: { onCardTapped?() }) {
                     Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 16))
+                        .appTextStyle(.body)
                 }
                 .buttonStyle(PlainButtonStyle())
             }

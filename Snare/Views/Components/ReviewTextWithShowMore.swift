@@ -19,11 +19,11 @@ struct ReviewTextWithShowMore: View {
                 // Truncated text with off-white ... more
                 (
                     Text(truncatedText)
-                        .font(.system(size: 15, weight: .regular))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.white)
                     +
                     Text("... more")
-                        .font(.system(size: 15, weight: .semibold))
+                        .appTextStyle(.secondary)
                         .foregroundColor(Color(white: 0.8))
                 )
                 .multilineTextAlignment(.leading)
@@ -31,7 +31,7 @@ struct ReviewTextWithShowMore: View {
                 .shadow(color: .black.opacity(0.5), radius: 2)
             } else {
                 Text(text.isEmpty ? "No review text yet." : text)
-                    .font(.system(size: 15, weight: .regular))
+                    .appTextStyle(.secondary)
                     .foregroundColor(text.isEmpty ? .gray : .white)
                     .italic(text.isEmpty)
                     .multilineTextAlignment(.leading)

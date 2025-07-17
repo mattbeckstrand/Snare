@@ -88,15 +88,15 @@ struct ReportCommentSheet: View {
         Section {
             VStack(spacing: 20) {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 60))
+                    .appTextStyle(.title)
                     .foregroundColor(.green)
                 
                 Text("Report Submitted")
-                    .font(.title2).bold()
+                    .appTextStyle(.sectionTitle)
                 
                 Text("Thank you for helping keep our community safe. Our moderation team will review your report.")
-                    .font(.body)
-                    .foregroundColor(.secondary)
+                    .appTextStyle(.secondary)
+                    .appForeground(AppColors.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal)
 
