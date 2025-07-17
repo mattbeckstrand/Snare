@@ -31,7 +31,8 @@ struct DiscoverView: View {
                         }
                     }
                     .refreshable {
-                        await viewModel.refreshContent()
+                        // Pull-to-refresh should always fetch the latest data
+                        await viewModel.refreshContent(force: true)
                     }
                 }
             }
@@ -44,13 +45,13 @@ struct DiscoverView: View {
                 await viewModel.loadInitialDataIfNeeded()
 
                 // Always perform a quick refresh when the Discover tab becomes visible
-                await viewModel.refreshContent()
+                await viewModel.refreshContent(force: true)
             }
         }
         // Listen for listening-history sync events (e.g. triggered from Home tab or background sync)
         .onReceive(NotificationCenter.default.publisher(for: .listeningHistorySynced)) { _ in
             Task {
-                await viewModel.refreshContent()
+                await viewModel.refreshContent(force: true)
             }
         }
     }
