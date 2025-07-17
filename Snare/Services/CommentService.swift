@@ -45,6 +45,7 @@ class ReviewCommentService: ObservableObject {
             .execute().value
         let currentProfile = profiles.first
         let commenterName = currentProfile?.displayName ?? currentProfile?.username ?? "Someone"
+        let commenterAvatarUrl = currentProfile?.avatar_url
         if let parentId = parentId {
             // This is a reply to a comment
             let parentComments: [ReviewComment] = try await client.database
@@ -60,6 +61,7 @@ class ReviewCommentService: ObservableObject {
                     likerName: nil,
                     commenterId: userId,
                     commenterName: commenterName,
+                    commenterAvatarUrl: commenterAvatarUrl,
                     reviewTitle: nil,
                     reviewType: nil,
                     commentContent: content, // reply's content
@@ -90,6 +92,7 @@ class ReviewCommentService: ObservableObject {
                     likerName: nil,
                     commenterId: userId,
                     commenterName: commenterName,
+                    commenterAvatarUrl: commenterAvatarUrl,
                     reviewTitle: review.title,
                     reviewType: review.itemType,
                     commentContent: content,
@@ -314,11 +317,6 @@ class ReviewCommentService: ObservableObject {
     }
     
     // MARK: - Comment Like Operations
-    
-    struct CommentLikeInsert: Encodable {
-        let comment_id: String
-        let user_id: String
-    }
 
     /// Check if the current user has liked a comment
     func hasLikedComment(_ commentId: UUID) async throws -> Bool {
@@ -363,54 +361,65 @@ class ReviewCommentService: ObservableObject {
     /// Like a comment
     func likeComment(_ commentId: UUID) async throws {
         let userId = try await client.auth.session.user.id
-        print("[DEBUG] likeComment: userId=\(userId.uuidString), commentId=\(commentId.uuidString)")
-        let insertData = CommentLikeInsert(
-            comment_id: commentId.uuidString,
-            user_id: userId.uuidString
-        )
+        
+        // Upsert the like
+        let like = CommentLike(user_id: userId, comment_id: commentId)
+        
         do {
             let result = try await client.database
                 .from("comment_likes")
-                .insert(insertData)
+                .insert(like)
                 .execute()
             print("[DEBUG] likeComment insert result: \(result)")
             // Fetch the comment to get the owner
             let comments: [ReviewComment] = try await client.database
                 .from("review_comments")
-                .select("*")
+                .select("*, author:profiles(*)")
                 .eq("id", value: commentId.uuidString)
-                .execute().value
-            if let comment = comments.first, comment.authorId != userId {
-                // Fetch the current user's profile for display name/username
-                let profiles: [Profile] = try await client.database
-                    .from("profiles")
-                    .select("*")
-                    .eq("id", value: userId.uuidString)
-                    .execute().value
-                let currentProfile = profiles.first
-                let likerName = currentProfile?.displayName ?? currentProfile?.username ?? "Someone"
-                let data = NotificationData(
-                    reviewId: comment.reviewId, // FIXED: Include the reviewId for proper deep linking
-                    commentId: commentId,
-                    likerId: userId,
-                    likerName: likerName,
-                    commenterId: nil,
-                    commenterName: nil,
-                    reviewTitle: nil,
-                    reviewType: nil,
-                    commentContent: comment.content,
-                    followerId: nil,
-                    followerName: nil
-                )
-                let notificationId = try await NotificationService.shared.createNotification(
-                    userId: comment.authorId,
-                    type: .like,
-                    title: "New Like",
-                    message: "\(data.likerName ?? "Someone") liked your comment.",
-                    data: data
-                )
-                print("[DEBUG] New Like notification ID: \(notificationId)")
-            }
+                .single()
+                .execute()
+                .value
+
+            // Do not send a notification if the user is liking their own comment
+            guard let comment = comments.first else { return }
+            guard comment.authorId != userId else { return }
+
+            // Prepare notification data
+            let likerProfile: Profile = try await client.database
+                .from("profiles")
+                .select("*")
+                .eq("id", value: userId.uuidString)
+                .single()
+                .execute()
+                .value
+            let likerName = likerProfile.displayName ?? likerProfile.username ?? "Someone"
+            let likerAvatarUrl = likerProfile.avatar_url
+            
+            print("[DEBUG] Creating like notification - likerName: \(likerName), likerAvatarUrl: \(String(describing: likerAvatarUrl))")
+            
+            let data = NotificationData(
+                reviewId: comment.reviewId,
+                commentId: commentId,
+                likerId: userId,
+                likerName: likerName,
+                likerAvatarUrl: likerAvatarUrl,
+                commenterId: nil,
+                commenterName: nil,
+                reviewTitle: nil, // Can be fetched if needed, but keeping it simple for now
+                reviewType: "song", // Assuming review comments are on songs for now
+                commentContent: comment.content,
+                followerId: nil,
+                followerName: nil
+            )
+            // Create and send notification
+            let notificationId = try await NotificationService.shared.createNotification(
+                userId: comment.authorId,
+                type: .like,
+                title: "New Like",
+                message: "\(data.likerName ?? "Someone") liked your comment.",
+                data: data
+            )
+            print("[DEBUG] New Like notification ID: \(notificationId)")
         } catch let error as PostgrestError {
             if error.code == "23505" {
                 print("[DEBUG] likeComment duplicate like ignored")

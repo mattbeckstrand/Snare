@@ -183,7 +183,7 @@ struct UserProfileView: View {
         }
         .fullScreenCover(item: $selectedReviewForDetail) { review in
             NavigationView {
-                ReviewDetailView(favorite: review, profile: review.user)
+                ReviewDetailView(favorite: review, profile: viewModel.user)
                     .environmentObject(authViewModel)
             }
         }
@@ -1577,7 +1577,7 @@ struct UserUnifiedReviewsView: View {
         }
         .fullScreenCover(item: $selectedReviewForDetail) { review in
             NavigationView {
-                ReviewDetailView(favorite: review, profile: review.user)
+                ReviewDetailView(favorite: review, profile: viewModel.user)
                     .environmentObject(authViewModel)
             }
         }

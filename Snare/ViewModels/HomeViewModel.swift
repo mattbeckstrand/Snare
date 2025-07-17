@@ -272,6 +272,22 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         displayedFollowingActivity.append(contentsOf: nextSlice)
         currentPage += 1
     }
+    
+    func fetchReview(byId reviewId: String) async -> UserFavorite? {
+        return try? await SupabaseService.shared.client.database
+            .from("reviews")
+            .select(
+                """
+                *,
+                user:profiles(*),
+                song:songs(*)
+                """
+            )
+            .eq("id", value: reviewId)
+            .single()
+            .execute()
+            .value
+    }
 }
 
 fileprivate extension Array where Element == Song {

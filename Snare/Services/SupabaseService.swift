@@ -1445,11 +1445,16 @@ class SupabaseService: ObservableObject {
                     .execute().value
                 let userProfile = profiles.first
                 let likerName = userProfile?.displayName ?? userProfile?.username ?? "Someone"
+                let likerAvatarUrl = userProfile?.avatar_url
+                
+                print("[DEBUG] Creating review like notification - likerName: \(likerName), likerAvatarUrl: \(String(describing: likerAvatarUrl))")
+                
                 let data = NotificationData(
                     reviewId: reviewId,
                     commentId: nil,
                     likerId: user.id,
                     likerName: likerName,
+                    likerAvatarUrl: likerAvatarUrl,
                     commenterId: nil,
                     commenterName: nil,
                     reviewTitle: review.title,

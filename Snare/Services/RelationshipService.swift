@@ -42,6 +42,25 @@ class RelationshipService {
             .from("user_relationships")
             .insert(relationship)
             .execute()
+
+        // Send notification if not a private account (follow requests handled separately)
+        if !isPrivate {
+            let followerProfile: [Profile] = try await client.from("profiles").select().eq("id", value: currentUserId).execute().value
+            if let profile = followerProfile.first {
+                let data = NotificationData(
+                    followerId: currentUserId,
+                    followerName: profile.displayName ?? profile.username ?? "Someone",
+                    followerAvatarUrl: profile.avatar_url
+                )
+                try await NotificationService.shared.createNotification(
+                    userId: userId,
+                    type: .follow,
+                    title: "New Follower",
+                    message: "\(profile.displayName ?? profile.username ?? "Someone") started following you.",
+                    data: data
+                )
+            }
+        }
     }
     
     func unfollow(userId: UUID) async throws {
@@ -66,6 +85,23 @@ class RelationshipService {
             .select()
             .execute()
             .value
+
+        // Send notification for accepted follow request
+        let followerProfile: [Profile] = try await client.from("profiles").select().eq("id", value: currentUserId).execute().value
+        if let profile = followerProfile.first {
+            let data = NotificationData(
+                followerId: currentUserId,
+                followerName: profile.displayName ?? profile.username ?? "Someone",
+                followerAvatarUrl: profile.avatar_url
+            )
+            try await NotificationService.shared.createNotification(
+                userId: followerId,
+                type: .follow,
+                title: "Follow Request Accepted",
+                message: "\(profile.displayName ?? profile.username ?? "Someone") accepted your follow request.",
+                data: data
+            )
+        }
     }
     
     func declineFollowRequest(from followerId: UUID) async throws {
