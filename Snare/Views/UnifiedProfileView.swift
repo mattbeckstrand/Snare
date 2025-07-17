@@ -649,9 +649,14 @@ struct UnifiedProfileView: View {
                     }
                 }
             }
-        } else if selectedProfileTab == .playlists && isCurrentUser {
-            PlaylistsView(viewModel: viewModel)
-                .padding(.top, 8)
+        } else if selectedProfileTab == .playlists {
+            if isCurrentUser {
+                PlaylistsView(viewModel: viewModel)
+                    .padding(.top, 8)
+            } else {
+                UserPlaylistsView(viewModel: userProfileViewModel)
+                    .padding(.top, 8)
+            }
         } else if selectedProfileTab == .replies && isCurrentUser {
 
             RepliesView(viewModel: viewModel, searchText: repliesSearchText)
@@ -705,8 +710,8 @@ struct UnifiedProfileView: View {
         if isCurrentUser {
             return ProfileTab.allCases
         } else {
-            // For friends, only show listens and reviews
-            return [.listens, .reviews]
+            // For friends, show listens, reviews, and playlists
+            return [.listens, .reviews, .playlists]
         }
     }
     
@@ -731,8 +736,9 @@ struct UnifiedProfileView: View {
             if isCurrentUser {
                 let selectedPlaylistIds = Set(UserDefaults.standard.stringArray(forKey: "selectedPlaylistIds") ?? [])
                 return "\(selectedPlaylistIds.count)"
+            } else {
+                return "\(userProfileViewModel.playlists.count)"
             }
-            return "0"
         case .replies:
             if isCurrentUser {
                 return "\(viewModel.replyCount)"

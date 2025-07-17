@@ -149,6 +149,17 @@ struct PlaylistsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("PlaylistsUpdated"))) { _ in
             // Refresh selectedPlaylistIds when notification is received
             selectedPlaylistIds = Set(UserDefaults.standard.stringArray(forKey: "selectedPlaylistIds") ?? [])
+            
+            // Sync to database for friends to see
+            Task {
+                if let userId = AuthService.shared.session?.user.id {
+                    do {
+                        try await UserPlaylistService.shared.syncUserPlaylistsFromUserDefaults(for: userId.uuidString)
+                    } catch {
+                        print("Failed to sync playlists to database: \(error)")
+                    }
+                }
+            }
         }
         .confirmationDialog("Remove Playlist", isPresented: $showDeleteConfirmation, titleVisibility: .visible) {
             Button("Remove from Profile", role: .destructive) {
