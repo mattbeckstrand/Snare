@@ -297,18 +297,8 @@ struct UserProfileView: View {
     @ViewBuilder
     private var customNavigationBar: some View {
         HStack {
-            Button(action: {
-                dismiss()
-            }) {
-                HStack(spacing: 4) {
-                    Image(systemName: "chevron.left")
-                        .appTextStyle(.body)
-                    Text("Back")
-                        .appTextStyle(.body)
-                }
-                .foregroundColor(.blue)
-            }
-            .padding(.leading, 20)
+            FrostedIconButton(systemName: "chevron.left", action: { dismiss() })
+                .padding(.leading, 20)
             
             Spacer()
         }

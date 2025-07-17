@@ -43,7 +43,7 @@ struct HomeView: View {
                             .offset(y: -scrollOffset * 0.05)
                         
                         content
-                            .padding(.top, 5)
+                        
                     }
                 }
                 .coordinateSpace(name: "scroll")
@@ -326,12 +326,12 @@ struct HomeView: View {
             .accessibilityLabel("Toggle listening history tracking, currently \(enableListeningHistory ? "on" : "off")")
         }
         .padding(.horizontal, 20)
-        .padding(.top, 20)
+        .padding(.top, 4)
         .background(Color(.systemBackground))
     }
     
     private var content: some View {
-        VStack(spacing: 30) {
+        VStack(spacing: 16) {
             // Recently Played Section
             VStack {
                 // Header removed per design request
