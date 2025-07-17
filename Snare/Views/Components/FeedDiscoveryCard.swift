@@ -104,7 +104,8 @@ struct FeedDiscoveryCard: View {
                         .padding(.top, 2)
                 }
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 15)
+            .padding(.top, 8)
 
             // Social bar - consistent order: Comment, Repost, Like, Share
             HStack(spacing: 20) {

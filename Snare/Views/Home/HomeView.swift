@@ -304,29 +304,9 @@ struct HomeView: View {
                 .foregroundColor(.primary)
                 .accessibilityLabel("Anthology")
             Spacer()
-            Button {
-                if enableListeningHistory {
-                    showingGhostConfirmation = true
-                } else {
-                    enableListeningHistory = true
-                }
-            } label: {
-                Image(systemName: enableListeningHistory ? "eye" : "eye.slash")
-                    .foregroundColor(enableListeningHistory ? .accentColor : .gray)
-                    .font(.system(size: 24))
-            }
-            .confirmationDialog("Enable Ghost Mode?", isPresented: $showingGhostConfirmation, titleVisibility: .visible) {
-                Button("Yes, go ghost", role: .destructive) {
-                    enableListeningHistory = false
-                }
-                Button("Cancel", role: .cancel) { }
-            } message: {
-                Text("This will stop tracking your listening history. Your existing history remains visible. Turn back on anytime.")
-            }
-            .accessibilityLabel("Toggle listening history tracking, currently \(enableListeningHistory ? "on" : "off")")
         }
         .padding(.horizontal, 20)
-        .padding(.top, 4)
+        .padding(.top, 20)
         .background(Color(.systemBackground))
     }
     
