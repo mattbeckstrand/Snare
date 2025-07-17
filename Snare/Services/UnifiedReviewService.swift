@@ -323,7 +323,8 @@ class UnifiedReviewService: ObservableObject {
         return try await client.from("reviews")
             .select("*, user:profiles(*)")
             .eq("user_id", value: userId)
-            .neq("item_metadata->>share_type", value: "discovery") // Exclude discovery shares
+            // Include reviews where share_type is either NULL or not equal to "discovery"
+            .or("item_metadata->>share_type.is.null,item_metadata->>share_type.neq.discovery")
             .order("created_at", ascending: false)
             .range(from: offset, to: offset + limit - 1)
             .execute()
