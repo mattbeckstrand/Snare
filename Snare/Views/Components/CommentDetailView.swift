@@ -13,6 +13,7 @@ struct CommentDetailView: View {
     @State private var commentCount = 0
     @State private var isReposted = false
     @State private var repostCount = 0
+    @State private var isLoadingRepost = false
     @State private var showShareSheet = false
     @State private var showActionSheet = false
 
@@ -427,6 +428,7 @@ struct CommentDetailView: View {
             await loadLikeCount() 
             await loadCommentCount()
             await loadRepostStatus()
+            await loadRepostCount()
         }
     }
 
@@ -542,19 +544,60 @@ struct CommentDetailView: View {
     }
     
     private func loadRepostStatus() async {
-        // For now, we'll implement a simple repost system
-        // In a real app, you'd want to check a reposts table
-        await MainActor.run {
-            self.isReposted = false
-            self.repostCount = 0
+        do {
+            guard let commentId = commentId else { return }
+            let reposted = try await RepostService.shared.hasReposted(contentType: .comment, contentId: commentId)
+            await MainActor.run { isReposted = reposted }
+        } catch {
+            print("❌ Error loading repost status: \(error.localizedDescription)")
+        }
+    }
+    
+    private func loadRepostCount() async {
+        do {
+            guard let commentId = commentId else { return }
+            let count = try await RepostService.shared.getRepostCount(contentType: .comment, contentId: commentId)
+            await MainActor.run { repostCount = count }
+        } catch {
+            print("❌ Error loading repost count: \(error.localizedDescription)")
         }
     }
     
     private func toggleRepost() {
+        guard !isLoadingRepost else { return }
+        isLoadingRepost = true
+        
+        let wasReposted = isReposted
+        
+        // Optimistic UI update
         isReposted.toggle()
         repostCount += isReposted ? 1 : -1
-        // TODO: Add backend logic for reposting
-        print("Repost toggled: \(isReposted)")
+        
+        Task {
+            do {
+                guard let commentId = commentId else { return }
+                
+                if wasReposted {
+                    try await RepostService.shared.deleteRepost(contentType: .comment, contentId: commentId)
+                } else {
+                    try await RepostService.shared.createRepost(contentType: .comment, contentId: commentId)
+                }
+                
+                // Refresh data after operation
+                await loadRepostStatus()
+                await loadRepostCount()
+                
+                await MainActor.run { isLoadingRepost = false }
+            } catch {
+                print("❌ Error toggling repost: \(error.localizedDescription)")
+                // Revert on error
+                await MainActor.run {
+                    isReposted = wasReposted
+                    repostCount += wasReposted ? 1 : -1
+                    isLoadingRepost = false
+                }
+            }
+        }
     }
 
     // MARK: - Composer

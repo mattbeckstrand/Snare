@@ -201,6 +201,7 @@ struct FeedReviewCard: View {
     @State private var isLoadingLike = false
     @State private var isReposted = false
     @State private var repostCount = 0
+    @State private var isLoadingRepost = false
     @State private var showOptionsSheet = false
     @State private var showReportSheet = false
     @StateObject private var supabaseService = SupabaseService.shared
@@ -298,6 +299,27 @@ struct FeedReviewCard: View {
                     commentCount = comments
                 }
             } catch {}
+            
+            await loadRepostStatus()
+            await loadRepostCount()
+        }
+    }
+    
+    private func loadRepostStatus() async {
+        do {
+            let reposted = try await RepostService.shared.hasReposted(contentType: .review, contentId: favorite.id)
+            await MainActor.run { isReposted = reposted }
+        } catch {
+            print("❌ Error loading repost status: \(error.localizedDescription)")
+        }
+    }
+    
+    private func loadRepostCount() async {
+        do {
+            let count = try await RepostService.shared.getRepostCount(contentType: .review, contentId: favorite.id)
+            await MainActor.run { repostCount = count }
+        } catch {
+            print("❌ Error loading repost count: \(error.localizedDescription)")
         }
     }
 
@@ -326,10 +348,38 @@ struct FeedReviewCard: View {
     }
     
     private func toggleRepost() {
+        guard !isLoadingRepost else { return }
+        isLoadingRepost = true
+        
+        let wasReposted = isReposted
+        
+        // Optimistic UI update
         isReposted.toggle()
         repostCount += isReposted ? 1 : -1
-        // TODO: Add backend logic for reposting
-        print("Repost toggled: \(isReposted)")
+        
+        Task {
+            do {
+                if wasReposted {
+                    try await RepostService.shared.deleteRepost(contentType: .review, contentId: favorite.id)
+                } else {
+                    try await RepostService.shared.createRepost(contentType: .review, contentId: favorite.id)
+                }
+                
+                // Refresh data after operation
+                await loadRepostStatus()
+                await loadRepostCount()
+                
+                await MainActor.run { isLoadingRepost = false }
+            } catch {
+                print("❌ Error toggling repost: \(error.localizedDescription)")
+                // Revert on error
+                await MainActor.run {
+                    isReposted = wasReposted
+                    repostCount += wasReposted ? 1 : -1
+                    isLoadingRepost = false
+                }
+            }
+        }
     }
 
     private var reviewSnippet: String? {

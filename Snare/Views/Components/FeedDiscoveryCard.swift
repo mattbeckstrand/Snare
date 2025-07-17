@@ -127,14 +127,18 @@ struct FeedDiscoveryCard: View {
 
                 Spacer()
 
-                // Repost button (placeholder for future implementation)
+                // Repost button
                 Button(action: { toggleRepost() }) {
                     HStack(spacing: 4) {
-                        Image(systemName: isReposted ? "arrow.2.squarepath.fill" : "arrow.2.squarepath")
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundColor(isReposted ? .green : .secondary)
+                        if isLoadingRepost {
+                            ProgressView().scaleEffect(0.5)
+                        } else {
+                            Image(systemName: isReposted ? "arrow.2.squarepath.fill" : "arrow.2.squarepath")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundColor(isReposted ? .green : .secondary)
+                        }
                         
-                        if repostCount > 0 {
+                        if repostCount > 0 && !isLoadingRepost {
                             Text("\(repostCount)")
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundColor(isReposted ? .green : .secondary)
@@ -147,6 +151,8 @@ struct FeedDiscoveryCard: View {
                     .animation(.easeInOut(duration: 0.1), value: isReposted)
                 }
                 .buttonStyle(PlainButtonStyle())
+                .disabled(isLoadingRepost)
+                .allowsHitTesting(!isLoadingRepost)
 
                 Spacer()
 
@@ -278,9 +284,10 @@ struct FeedDiscoveryCard: View {
     @State private var showOptionsSheet = false
     @State private var showReportSheet = false
     
-    // Repost state (placeholder for future implementation)
+    // Repost state
     @State private var isReposted = false
     @State private var repostCount = 0
+    @State private var isLoadingRepost = false
 
     @StateObject private var discoveryService = DiscoveryService.shared
     @StateObject private var discoveryCommentService = DiscoveryCommentService.shared
@@ -321,16 +328,46 @@ struct FeedDiscoveryCard: View {
     }
     
     private func toggleRepost() {
+        guard !isLoadingRepost else { return }
+        isLoadingRepost = true
+        
+        let wasReposted = isReposted
+        
+        // Optimistic UI update
         isReposted.toggle()
         repostCount += isReposted ? 1 : -1
-        // TODO: Add backend logic for reposting
-        print("Repost toggled: \(isReposted)")
+        
+        Task {
+            do {
+                if wasReposted {
+                    try await RepostService.shared.deleteRepost(contentType: .discovery, contentId: discovery.id)
+                } else {
+                    try await RepostService.shared.createRepost(contentType: .discovery, contentId: discovery.id)
+                }
+                
+                // Refresh data after operation
+                await loadRepostStatus()
+                await loadRepostCount()
+                
+                await MainActor.run { isLoadingRepost = false }
+            } catch {
+                print("❌ Error toggling repost: \(error.localizedDescription)")
+                // Revert on error
+                await MainActor.run {
+                    isReposted = wasReposted
+                    repostCount += wasReposted ? 1 : -1
+                    isLoadingRepost = false
+                }
+            }
+        }
     }
 
     private func loadSocialData() async {
         await loadLikeStatus()
         await loadLikeCount()
         await loadCommentCount()
+        await loadRepostStatus()
+        await loadRepostCount()
     }
     
     private func loadLikeStatus() async {
@@ -361,11 +398,20 @@ struct FeedDiscoveryCard: View {
     }
     
     private func loadRepostStatus() async {
-        // For now, we'll implement a simple repost system
-        // In a real app, you'd want to check a reposts table
-        await MainActor.run {
-            self.isReposted = false
-            self.repostCount = 0
+        do {
+            let reposted = try await RepostService.shared.hasReposted(contentType: .discovery, contentId: discovery.id)
+            await MainActor.run { isReposted = reposted }
+        } catch {
+            print("❌ Error loading repost status: \(error.localizedDescription)")
+        }
+    }
+    
+    private func loadRepostCount() async {
+        do {
+            let count = try await RepostService.shared.getRepostCount(contentType: .discovery, contentId: discovery.id)
+            await MainActor.run { repostCount = count }
+        } catch {
+            print("❌ Error loading repost count: \(error.localizedDescription)")
         }
     }
 } 
