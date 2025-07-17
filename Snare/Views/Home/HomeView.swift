@@ -64,6 +64,9 @@ struct HomeView: View {
                     if SyncManager.shared.needsSync {
                         await SyncManager.shared.quickSync()
                     }
+                    
+                    // Preload images for better performance
+                    preloadCriticalImages()
                 }
             }
             // Hidden NavigationLink for programmatic profile navigation
@@ -599,6 +602,35 @@ struct HomeView: View {
             return "Good Afternoon!"
         default:
             return "Good Evening!"
+        }
+    }
+    
+    // MARK: - Performance Optimizations
+    
+    /// Preload critical images for better performance
+    private func preloadCriticalImages() {
+        // Preload recently played artwork
+        let recentlyPlayedUrls = viewModel.recentlyPlayed.compactMap { $0.albumArtUrl }.filter { !$0.isEmpty }
+        
+        // Preload following activity user avatars
+        let avatarUrls = viewModel.displayedFollowingActivity.compactMap { feedItem -> String? in
+            switch feedItem {
+            case .listening(let history):
+                return history.user?.avatar_url
+            case .review(_, let profile):
+                return profile.avatar_url
+            case .discovery(_, let profile):
+                return profile.avatar_url
+            }
+        }.filter { !$0.isEmpty }
+        
+        // Preload user avatars from following music
+        let followingAvatarUrls = followingMusicVM.following.compactMap { $0.avatar_url }.filter { !$0.isEmpty }
+        
+        // Batch preload all images
+        let allUrls = recentlyPlayedUrls + avatarUrls + followingAvatarUrls
+        if !allUrls.isEmpty {
+            ImageCacheService.shared.batchPreloadImages(urls: allUrls)
         }
     }
 }

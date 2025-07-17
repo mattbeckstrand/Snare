@@ -14,14 +14,98 @@ class SyncManager: ObservableObject {
     private let musicService = MusicService.shared
     private let loadingStateManager = LoadingStateManager.shared
     
-    // Track last sync to avoid too frequent syncs
+    // Enhanced sync management
     private let minSyncInterval: TimeInterval = 60 // 1 minute minimum between syncs
+    private let backgroundSyncInterval: TimeInterval = 300 // 5 minutes for background sync
+    private var backgroundSyncTask: Task<Void, Never>?
+    
+    // Performance tracking
+    private var syncPerformanceMetrics: [String: TimeInterval] = [:]
+    
+    // Intelligent sync scheduling
+    private var lastUserActivity: Date = Date()
+    private var shouldSyncOnlyWhenActive = true
     
     private init() {
         // Load last sync date from UserDefaults
         if let lastSync = UserDefaults.standard.object(forKey: "last_sync_date") as? Date {
             self.lastSyncDate = lastSync
         }
+        
+        // Start background sync task
+        startBackgroundSync()
+        
+        // Monitor user activity
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(userActivityDetected),
+            name: UIApplication.willEnterForegroundNotification,
+            object: nil
+        )
+    }
+    
+    @objc private func userActivityDetected() {
+        lastUserActivity = Date()
+    }
+    
+    /// Start background sync with intelligent scheduling
+    private func startBackgroundSync() {
+        backgroundSyncTask = Task {
+            while !Task.isCancelled {
+                // Wait for background sync interval
+                try? await Task.sleep(nanoseconds: UInt64(backgroundSyncInterval * 1_000_000_000))
+                
+                // Only sync if user has been active recently or sync is needed
+                let timeSinceActivity = Date().timeIntervalSince(lastUserActivity)
+                let shouldSync = !shouldSyncOnlyWhenActive || timeSinceActivity < 600 // 10 minutes
+                
+                if shouldSync && needsSync {
+                    await performIntelligentSync()
+                }
+            }
+        }
+    }
+    
+    /// Perform intelligent sync with reduced resource usage
+    private func performIntelligentSync() async {
+        // Prevent concurrent syncs
+        guard !isSyncing else { return }
+        
+        isSyncing = true
+        loadingStateManager.startLoading("background_sync", message: "Syncing in background...")
+        
+        defer {
+            isSyncing = false
+            loadingStateManager.stopLoading("background_sync")
+            lastSyncDate = Date()
+            UserDefaults.standard.set(lastSyncDate, forKey: "last_sync_date")
+        }
+        
+        let startTime = Date()
+        
+        // Perform lightweight sync in background
+        await withTaskGroup(of: Int.self) { group in
+            group.addTask {
+                await self.syncSpotifyOptimized()
+            }
+            
+            group.addTask {
+                await self.syncAppleMusicOptimized()
+            }
+            
+            var totalNewSongs = 0
+            for await count in group {
+                totalNewSongs += count
+            }
+            
+            await MainActor.run {
+                self.syncStatus = totalNewSongs > 0 ? "Synced \(totalNewSongs) new songs" : "Up to date"
+            }
+        }
+        
+        let syncTime = Date().timeIntervalSince(startTime)
+        syncPerformanceMetrics["background_sync"] = syncTime
+        print("🚀 [SyncManager] Background sync completed in \(syncTime)s")
     }
     
     func sync() async {
@@ -39,73 +123,81 @@ class SyncManager: ObservableObject {
         isSyncing = true
         loadingStateManager.startMusicSync()
         
-        // 🔒 Safety watchdog – prevent indefinite syncs (network stalls, etc.)
-        Task.detached { [weak self] in
+        let startTime = Date()
+        
+        // Enhanced safety watchdog with better error handling
+        let watchdogTask = Task.detached { [weak self] in
             try? await Task.sleep(nanoseconds: 60 * 1_000_000_000) // 60-second guard
             await MainActor.run {
                 if let self = self, self.isSyncing {
                     self.isSyncing = false
                     self.loadingStateManager.stopMusicSync()
+                    self.syncStatus = "Sync timed out"
                 }
             }
         }
         
         defer {
+            watchdogTask.cancel()
             isSyncing = false
             loadingStateManager.stopMusicSync()
             lastSyncDate = Date()
             UserDefaults.standard.set(lastSyncDate, forKey: "last_sync_date")
         }
         
-        var totalNewSongs = 0
-        
-        // Sync Spotify first (usually faster)
-        do {
-            syncStatus = "Syncing Spotify..."
-            let spotifyCount = await syncSpotify()
-            totalNewSongs += spotifyCount
-        } catch {
+        // Parallel sync for better performance
+        let (spotifyCount, appleMusicCount) = await withTaskGroup(of: (String, Int).self) { group in
+            group.addTask {
+                let count = await self.syncSpotifyOptimized()
+                return ("spotify", count)
+            }
+            
+            group.addTask {
+                let count = await self.syncAppleMusicOptimized()
+                return ("appleMusic", count)
+            }
+            
+            var results: [String: Int] = [:]
+            for await (platform, count) in group {
+                results[platform] = count
+            }
+            
+            return (results["spotify"] ?? 0, results["appleMusic"] ?? 0)
         }
         
-        // Then sync Apple Music
-        do {
-            syncStatus = "Syncing Apple Music..."
-            let appleMusicCount = await syncAppleMusic()
-            totalNewSongs += appleMusicCount
-        } catch {
-        }
+        let totalNewSongs = spotifyCount + appleMusicCount
+        let syncTime = Date().timeIntervalSince(startTime)
         
+        syncPerformanceMetrics["full_sync"] = syncTime
         syncStatus = totalNewSongs > 0 ? "Synced \(totalNewSongs) new songs" : "Already up to date"
+        
+        print("🚀 [SyncManager] Full sync completed in \(syncTime)s")
     }
     
-    private func syncSpotify() async -> Int {
-        // Check if Spotify is connected
-        guard let connection = try? await SpotifyAuthService.shared.getTokens(),
-              connection.isActive else {
+    /// Optimized Spotify sync with better error handling
+    private func syncSpotifyOptimized() async -> Int {
+        // Check if Spotify is authorized
+        guard await SpotifyAuthService.shared.isAuthorized() else {
             return 0
         }
         
+        let startTime = Date()
+        
         do {
-            // Get recent plays from Spotify (simplified - no complex deduplication)
+            // Get recent plays from Spotify (limit to recent items)
             let recentPlays = try await spotifyService.getRecentlyPlayed(limit: 50)
             
-            // Filter out songs we've already seen (simple timestamp check)
+            // Intelligent deduplication using last sync timestamp
             let lastSpotifySync = UserDefaults.standard.object(forKey: "last_spotify_sync") as? Date
             let newSongs = recentPlays.filter { song in
                 guard let playedAt = song.playedAt else { return false }
                 return lastSpotifySync == nil || playedAt > lastSpotifySync!
             }
             
-            // Store new songs
+            // Batch process new songs for better performance
             var storedCount = 0
-            for song in newSongs {
-                do {
-                    try await musicService.storeSong(song)
-                    storedCount += 1
-                } catch {
-                    // Continue with other songs if one fails
-                    continue
-                }
+            if !newSongs.isEmpty {
+                storedCount = await batchStoreSongs(newSongs)
             }
             
             // Update last sync timestamp
@@ -113,41 +205,41 @@ class SyncManager: ObservableObject {
                 UserDefaults.standard.set(mostRecent, forKey: "last_spotify_sync")
             }
             
+            let syncTime = Date().timeIntervalSince(startTime)
+            syncPerformanceMetrics["spotify_sync"] = syncTime
+            
             return storedCount
             
         } catch {
+            print("❌ Spotify sync failed: \(error)")
             return 0
         }
     }
     
-    private func syncAppleMusic() async -> Int {
+    /// Optimized Apple Music sync with better error handling
+    private func syncAppleMusicOptimized() async -> Int {
         // Check if Apple Music is authorized
         guard await AppleMusicAuthService.shared.isAuthorized() else {
             return 0
         }
         
+        let startTime = Date()
+        
         do {
             // Get recent plays from Apple Music (Apple API allows max 30)
             let recentPlays = try await appleMusicService.getRecentlyPlayed(limit: 30)
-            print("🎧 SyncManager: Fetched \(recentPlays.count) recent Apple Music plays")
             
-            // Simple deduplication using Apple Music ID
+            // Intelligent deduplication using last sync timestamp
             let lastAppleMusicSync = UserDefaults.standard.object(forKey: "last_apple_music_sync") as? Date
             let newSongs = recentPlays.filter { song in
                 guard let playedAt = song.playedAt else { return false }
                 return lastAppleMusicSync == nil || playedAt > lastAppleMusicSync!
             }
             
-            // Store new songs
+            // Batch process new songs for better performance
             var storedCount = 0
-            for song in newSongs {
-                do {
-                    try await musicService.storeSong(song)
-                    storedCount += 1
-                } catch {
-                    // Continue with other songs if one fails
-                    continue
-                }
+            if !newSongs.isEmpty {
+                storedCount = await batchStoreSongs(newSongs)
             }
             
             // Update last sync timestamp
@@ -155,44 +247,106 @@ class SyncManager: ObservableObject {
                 UserDefaults.standard.set(mostRecent, forKey: "last_apple_music_sync")
             }
             
+            let syncTime = Date().timeIntervalSince(startTime)
+            syncPerformanceMetrics["apple_music_sync"] = syncTime
+            
             return storedCount
             
         } catch {
+            print("❌ Apple Music sync failed: \(error)")
             return 0
         }
     }
     
-    // Quick sync for initial load (lighter weight)
+    /// Batch store songs for better performance
+    private func batchStoreSongs(_ songs: [Song]) async -> Int {
+        var storedCount = 0
+        
+        // Process songs in batches to avoid overwhelming the database
+        let batchSize = 10
+        let batches = songs.chunked(into: batchSize)
+        
+        for batch in batches {
+            await withTaskGroup(of: Bool.self) { group in
+                for song in batch {
+                    group.addTask {
+                        do {
+                            try await self.musicService.storeSong(song)
+                            return true
+                        } catch {
+                            return false
+                        }
+                    }
+                }
+                
+                for await success in group {
+                    if success {
+                        storedCount += 1
+                    }
+                }
+            }
+        }
+        
+        return storedCount
+    }
+    
+    // Enhanced quick sync for initial load
     func quickSync() async {
         guard !isSyncing else { return }
         
         isSyncing = true
         loadingStateManager.startLoading("quick_sync", message: "Updating...")
         
-        // 🔒 Safety watchdog – ensure we never leave `isSyncing` stuck to true in case
-        // any network call below hangs longer than expected (e.g. poor connectivity).
-        Task.detached { [weak self] in
+        let startTime = Date()
+        
+        // Enhanced safety watchdog with better timeout handling
+        let watchdogTask = Task.detached { [weak self] in
             try? await Task.sleep(nanoseconds: 20 * 1_000_000_000) // 20 s timeout
             await MainActor.run {
                 if let self = self, self.isSyncing {
                     self.isSyncing = false
                     self.loadingStateManager.stopLoading("quick_sync")
+                    self.syncStatus = "Quick sync timed out"
                 }
             }
         }
         
         defer {
+            watchdogTask.cancel()
             isSyncing = false
             loadingStateManager.stopLoading("quick_sync")
         }
         
-        // Run sequentially to avoid the concurrency lock in ListeningHistoryService which
-        // otherwise causes one platform to bail out if the other is already syncing.
-
-        let appleMusicCount = await ListeningHistoryService.shared.syncAppleMusicHistory()
-        let spotifyCount = await ListeningHistoryService.shared.syncSpotifyHistory()
-
+        // Use ListeningHistoryService for better performance
+        let (appleMusicCount, spotifyCount) = await withTaskGroup(of: (String, Int).self) { group in
+            group.addTask {
+                let count = await ListeningHistoryService.shared.syncAppleMusicHistory()
+                return ("appleMusic", count)
+            }
+            
+            group.addTask {
+                let count = await ListeningHistoryService.shared.syncSpotifyHistory()
+                return ("spotify", count)
+            }
+            
+            var results: [String: Int] = [:]
+            for await (platform, count) in group {
+                results[platform] = count
+            }
+            
+            return (results["appleMusic"] ?? 0, results["spotify"] ?? 0)
+        }
         
+        let totalNewSongs = appleMusicCount + spotifyCount
+        let syncTime = Date().timeIntervalSince(startTime)
+        
+        syncPerformanceMetrics["quick_sync"] = syncTime
+        
+        if totalNewSongs > 0 {
+            syncStatus = "Updated with \(totalNewSongs) new songs"
+        }
+        
+        print("🚀 [SyncManager] Quick sync completed in \(syncTime)s")
     }
     
     // Reset sync state (useful for debugging)
@@ -201,11 +355,45 @@ class SyncManager: ObservableObject {
         UserDefaults.standard.removeObject(forKey: "last_apple_music_sync")
         UserDefaults.standard.removeObject(forKey: "last_sync_date")
         lastSyncDate = nil
+        syncPerformanceMetrics.removeAll()
     }
     
-    // Check if sync is needed
+    // Enhanced sync check with intelligent timing
     var needsSync: Bool {
         guard let lastSync = lastSyncDate else { return true }
-        return Date().timeIntervalSince(lastSync) > 300 // 5 minutes
+        
+        // Check if user has been active recently
+        let timeSinceActivity = Date().timeIntervalSince(lastUserActivity)
+        let userActiveRecently = timeSinceActivity < 600 // 10 minutes
+        
+        // More frequent syncs when user is active
+        let syncInterval = userActiveRecently ? 300 : 1800 // 5 minutes vs 30 minutes
+        
+        return Date().timeIntervalSince(lastSync) > syncInterval
+    }
+    
+    /// Get performance metrics for debugging
+    func getPerformanceMetrics() -> [String: TimeInterval] {
+        return syncPerformanceMetrics
+    }
+    
+    /// Enable/disable sync-only-when-active mode
+    func setSyncOnlyWhenActive(_ enabled: Bool) {
+        shouldSyncOnlyWhenActive = enabled
+    }
+    
+    deinit {
+        backgroundSyncTask?.cancel()
+        NotificationCenter.default.removeObserver(self)
+    }
+}
+
+// MARK: - Array Extension for Chunking
+
+extension Array {
+    func chunked(into size: Int) -> [[Element]] {
+        return stride(from: 0, to: count, by: size).map {
+            Array(self[$0..<Swift.min($0 + size, count)])
+        }
     }
 }

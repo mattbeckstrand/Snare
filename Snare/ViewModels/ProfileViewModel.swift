@@ -259,21 +259,24 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     }
     
     func fetchData() async {
-        
         // Only fetch if we haven't loaded profile data yet
         guard !hasLoadedProfile else {
             return
         }
         
         isLoading = true
+        let startTime = Date()
         
         do {
-            // Load user profile first to get avatar URL immediately
-            await fetchUserProfile()
+            // Load critical profile data first (for immediate display)
+            await fetchUserProfileOptimized()
             hasLoadedProfile = true
             
-            // Then load favorites in the background
-            await fetchFavorites()
+            // Load additional data in parallel (in background)
+            await loadAdditionalDataParallel()
+            
+            let loadTime = Date().timeIntervalSince(startTime)
+            print("🚀 [ProfileViewModel] Profile data loaded in \(loadTime)s")
         } catch {
             self._error = error
         }
@@ -281,8 +284,56 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         isLoading = false
     }
     
-    func fetchFavorites() async {
-        
+    /// Optimized user profile fetching with enhanced caching
+    private func fetchUserProfileOptimized() async {
+        // Try cache first for instant display
+        if let cachedProfile: Profile = cacheService.load(type: Profile.self, for: profileCacheKey) {
+            self.user = cachedProfile
+        }
+
+        do {
+            let profile = try await profileService.fetchCurrentUserProfileAsync()
+            await MainActor.run {
+                self.user = profile
+                self.cacheService.save(object: profile, for: self.profileCacheKey)
+            }
+        } catch {
+            self._error = error
+        }
+    }
+    
+    /// Load additional data in parallel for better performance
+    private func loadAdditionalDataParallel() async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                await self.fetchFavoritesOptimized()
+            }
+            
+            group.addTask {
+                await self.fetchFollowerInfoOptimized()
+            }
+            
+            group.addTask {
+                await self.fetchListeningHistoryOptimized()
+            }
+            
+            group.addTask {
+                await self.fetchUserFavoritesOptimized()
+            }
+            
+            group.addTask {
+                await self.fetchPlaylistsOptimized()
+            }
+            
+            group.addTask {
+                await self.fetchReplyCountOptimized()
+            }
+        }
+    }
+    
+    /// Optimized favorites fetching with parallel loading
+    private func fetchFavoritesOptimized() async {
+        // Try cache first
         if let cachedFavorites: [Song] = cacheService.load(type: [Song].self, for: favoritesCacheKey) {
             self.favoriteSongs = cachedFavorites
         }
@@ -293,27 +344,58 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         }
         
         do {
-            async let songsTask = musicService.getFavoriteSongs()
-            async let albumsTask = musicService.getFavoriteAlbums()
-            
-            // Get current user ID for artists
-            guard let session = AuthService.shared.session else {
-                throw NSError(domain: "ProfileViewModel", code: 401, userInfo: [NSLocalizedDescriptionKey: "No active session"])
-            }
-            let userId = session.user.id
-            async let artistsTask = musicService.getFavoriteArtists(for: userId)
-            
-            let (songs, albums, artists) = try await (songsTask, albumsTask, artistsTask)
-            
-            await MainActor.run {
-                if self.favoriteSongs != songs {
-                    self.favoriteSongs = songs
-                    self.cacheService.save(object: songs, for: self.favoritesCacheKey)
+            // Load favorites in parallel
+            await withTaskGroup(of: (String, Any).self) { group in
+                group.addTask {
+                    do {
+                        let songs = try await self.musicService.getFavoriteSongs()
+                        return ("songs", songs)
+                    } catch {
+                        return ("songs", [])
+                    }
                 }
-
-                self.favoriteAlbums = albums
-                self.favoriteArtists = artists.map { $0.name }
-                self.hasLoadedFavorites = true
+                
+                group.addTask {
+                    do {
+                        let albums = try await self.musicService.getFavoriteAlbums()
+                        return ("albums", albums)
+                    } catch {
+                        return ("albums", [])
+                    }
+                }
+                
+                group.addTask {
+                    do {
+                        guard let session = AuthService.shared.session else {
+                            return ("artists", [])
+                        }
+                        let userId = session.user.id
+                        let artists = try await self.musicService.getFavoriteArtists(for: userId)
+                        return ("artists", artists)
+                    } catch {
+                        return ("artists", [])
+                    }
+                }
+                
+                var results: [String: Any] = [:]
+                for await (key, value) in group {
+                    results[key] = value
+                }
+                
+                let songs = results["songs"] as? [Song] ?? []
+                let albums = results["albums"] as? [Album] ?? []
+                let artists = results["artists"] as? [FavoriteArtist] ?? []
+                
+                await MainActor.run {
+                    if self.favoriteSongs != songs {
+                        self.favoriteSongs = songs
+                        self.cacheService.save(object: songs, for: self.favoritesCacheKey)
+                    }
+                    
+                    self.favoriteAlbums = albums
+                    self.favoriteArtists = artists.map { $0.name }
+                    self.hasLoadedFavorites = true
+                }
             }
         } catch {
             await MainActor.run {
@@ -322,16 +404,152 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         }
     }
     
-    func fetchUserFavorites() async {
+    /// Optimized follower info fetching
+    private func fetchFollowerInfoOptimized() async {
+        // Try cache first
+        if let cachedFollowerInfo: (followers: [Profile], following: [Profile]) = cacheService.load(type: (followers: [Profile], following: [Profile]).self, for: followerInfoCacheKey) {
+            self.followers = cachedFollowerInfo.followers
+            self.following = cachedFollowerInfo.following
+            self.followerCount = cachedFollowerInfo.followers.count
+            self.followingCount = cachedFollowerInfo.following.count
+        }
+        
+        guard let userId = user?.id else { return }
+        
+        do {
+            // Fetch followers and following in parallel
+            let (followers, following) = await withTaskGroup(of: (String, [Profile]).self) { group in
+                group.addTask {
+                    do {
+                        let followers = try await RelationshipService.shared.fetchFollowers(for: Foundation.UUID(uuidString: userId) ?? Foundation.UUID())
+                        return ("followers", followers)
+                    } catch {
+                        return ("followers", [])
+                    }
+                }
+                
+                group.addTask {
+                    do {
+                        let following = try await RelationshipService.shared.fetchFollowing(for: Foundation.UUID(uuidString: userId) ?? Foundation.UUID())
+                        return ("following", following)
+                    } catch {
+                        return ("following", [])
+                    }
+                }
+                
+                var results: [String: [Profile]] = [:]
+                for await (key, value) in group {
+                    results[key] = value
+                }
+                
+                let followers = results["followers"] ?? []
+                let following = results["following"] ?? []
+                
+                return (followers, following)
+            }
+            
+            await MainActor.run {
+                self.followers = followers
+                self.following = following
+                self.followerCount = followers.count
+                self.followingCount = following.count
+                
+                // Cache the result
+                self.cacheService.save(object: (followers: followers, following: following), for: self.followerInfoCacheKey)
+            }
+        } catch {
+            await MainActor.run {
+                self._error = error
+            }
+        }
+    }
+    
+    /// Optimized listening history fetching with pagination
+    private func fetchListeningHistoryOptimized() async {
+        guard let userId = user?.id else {
+            await MainActor.run {
+                self.listeningHistory = []
+                self.listeningHistoryDisplay = []
+                self.totalListeningHistoryCount = 0
+            }
+            return
+        }
+        
+        // Begin loading state for top artists
+        let needsTopArtistRefresh = (lastTopArtistsFetch == nil) ||
+            (Date().timeIntervalSince(lastTopArtistsFetch!) >= topArtistsTTL) ||
+            artistDisplayItems.isEmpty
+        
+        if needsTopArtistRefresh {
+            await MainActor.run {
+                self.isLoadingTopArtists = true
+            }
+        }
+        
+        do {
+            // Fetch count and history in parallel
+            let (count, history) = await withTaskGroup(of: (String, Any).self) { group in
+                group.addTask {
+                    do {
+                        let count = try await self.supabaseService.getListeningHistoryCount(userId: Foundation.UUID(uuidString: userId) ?? Foundation.UUID())
+                        return ("count", count)
+                    } catch {
+                        return ("count", 0)
+                    }
+                }
+                
+                group.addTask {
+                    do {
+                        let history = try await self.supabaseService.fetchListeningHistory(userId: Foundation.UUID(uuidString: userId) ?? Foundation.UUID(), limit: 500)
+                        return ("history", history)
+                    } catch {
+                        return ("history", [])
+                    }
+                }
+                
+                var results: [String: Any] = [:]
+                for await (key, value) in group {
+                    results[key] = value
+                }
+                
+                let count = results["count"] as? Int ?? 0
+                let history = results["history"] as? [ListeningHistory] ?? []
+                
+                return (count, history)
+            }
+            
+            await MainActor.run {
+                self.totalListeningHistoryCount = count
+                self.listeningHistory = history
+                self.listeningHistoryDisplay = self.createDisplayItemsWithPlayCounts(history)
+                self.updateDisplayItems()
+            }
+            
+            // Load top artists in parallel if needed
+            if needsTopArtistRefresh {
+                await loadTopArtistsFromDBOptimized()
+            }
+        } catch {
+            await MainActor.run {
+                self._error = error
+                self.isLoadingTopArtists = false
+            }
+        }
+    }
+    
+    /// Optimized user favorites fetching
+    private func fetchUserFavoritesOptimized() async {
         guard let session = AuthService.shared.session else {
-            self._error = NSError(domain: "ProfileViewModel", code: 401, userInfo: [NSLocalizedDescriptionKey: "No active session"])
+            await MainActor.run {
+                self._error = NSError(domain: "ProfileViewModel", code: 401, userInfo: [NSLocalizedDescriptionKey: "No active session"])
+            }
             return
         }
         
         let userId = session.user.id
         
         do {
-            // Fetch user reviews (items with reviews or ratings) using UnifiedReviewService
+            // Fetch user reviews with optimized limit
             let userReviews = try await UnifiedReviewService.shared.fetchUserReviewsExcludingDiscoveries(
                 userId: userId.uuidString,
                 limit: 100
@@ -348,97 +566,83 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         }
     }
     
-    func fetchListeningHistory() async {
-        guard let userId = user?.id else {
-            listeningHistory = []
-            listeningHistoryDisplay = []
-            totalListeningHistoryCount = 0
-            return
-        }
-        // Begin loading state for top artists
-        // Decide if the top-artists list actually needs a refresh
-        let needsTopArtistRefresh = (lastTopArtistsFetch == nil) ||
-            (Date().timeIntervalSince(lastTopArtistsFetch!) >= topArtistsTTL) ||
-            artistDisplayItems.isEmpty
-        if needsTopArtistRefresh {
-            isLoadingTopArtists = true
-        }
+    /// Optimized playlists fetching
+    private func fetchPlaylistsOptimized() async {
+        guard let session = AuthService.shared.session else { return }
+        
+        let userId = session.user.id
+        
         do {
-            // Fetch total count first
-            totalListeningHistoryCount = try await supabaseService.getListeningHistoryCount(userId: Foundation.UUID(uuidString: userId) ?? Foundation.UUID())
+            let playlists = try await musicService.fetchUserPlaylists(userId: userId)
             
-            // Use much higher limit and proper service
-            listeningHistory = try await supabaseService.fetchListeningHistory(userId: Foundation.UUID(uuidString: userId) ?? Foundation.UUID(), limit: 500)
-            
-            // Create display items with play counts for songs/albums only
-            listeningHistoryDisplay = createDisplayItemsWithPlayCounts(listeningHistory)
-            updateDisplayItems()
-            
-            // Refresh top artists only when needed
-            if needsTopArtistRefresh {
-                await loadTopArtistsFromDB()
+            await MainActor.run {
+                self.playlists = playlists
             }
         } catch {
-            self._error = error
-            isLoadingTopArtists = false // Stop loading on error
-            // Don't clear the array on error - keep showing existing data if any
+            await MainActor.run {
+                self.playlistError = error.localizedDescription
+            }
         }
     }
-
-    // MARK: - Load Top Artists Using Database RPC
-    private func loadTopArtistsFromDB() async {
+    
+    /// Optimized reply count fetching
+    private func fetchReplyCountOptimized() async {
+        guard let session = AuthService.shared.session else { return }
+        
+        let userId = session.user.id
+        
+        do {
+            let count = try await ReviewCommentService.shared.getUserCommentCount(userId: userId)
+            
+            await MainActor.run {
+                self.replyCount = count
+            }
+        } catch {
+            await MainActor.run {
+                self.replyCount = 0
+            }
+        }
+    }
+    
+    /// Optimized top artists loading
+    private func loadTopArtistsFromDBOptimized() async {
         guard let userId = user?.id else { return }
 
         // Check cache freshness
         if let lastFetch = lastTopArtistsFetch, Date().timeIntervalSince(lastFetch) < topArtistsTTL {
             await MainActor.run {
-                self.artistDisplayItems = cacheService.load(type: [ArtistDisplayItem].self, for: topArtistsCacheKey) ?? []
+                self.artistDisplayItems = self.cacheService.load(type: [ArtistDisplayItem].self, for: self.topArtistsCacheKey) ?? []
                 self.isLoadingTopArtists = false
             }
             return
         }
 
-        // Load from cache first
-        if let cachedArtists: [ArtistDisplayItem] = cacheService.load(type: [ArtistDisplayItem].self, for: topArtistsCacheKey) {
+        do {
+            // Use ListeningStatsService for better performance
+            let topArtists = try await ListeningStatsService.shared.getTopArtists(userId: userId, limit: 50)
+            
             await MainActor.run {
-                self.artistDisplayItems = cachedArtists
+                self.artistDisplayItems = topArtists.map { artistWithPlays in
+                    ArtistDisplayItem(
+                        name: artistWithPlays.name,
+                        playCount: artistWithPlays.playCount,
+                        uniqueSongs: artistWithPlays.uniqueSongs,
+                        artworkUrl: nil
+                    )
+                }
+                
+                // Cache the results
+                self.cacheService.save(object: self.artistDisplayItems, for: self.topArtistsCacheKey)
+                self.lastTopArtistsFetch = Date()
                 self.isLoadingTopArtists = false
             }
-        }
-
-        do {
-            let rows = try await ListeningStatsService.shared.getTopArtists(userId: userId, limit: 50)
-
-            let items: [ArtistDisplayItem] = rows.map { row in
-                ArtistDisplayItem(
-                    id: UUID(),
-                    artistName: row.artist ?? "Unknown",
-                    playCount: row.playCount,
-                    lastPlayed: Date(),
-                    topSong: "",
-                    sources: []
-                )
-            }
-
-            // Compare with existing data to avoid unnecessary UI updates
-            if self.artistDisplayItems != items {
-                await MainActor.run {
-                    self.artistDisplayItems = items
-                    self.isLoadingTopArtists = false
-                    // Save to cache
-                    self.cacheService.save(object: items, for: self.topArtistsCacheKey)
-                }
-            }
-            // Update fetch timestamp regardless
-            self.lastTopArtistsFetch = Date()
         } catch {
             await MainActor.run {
-                self._error = error
                 self.isLoadingTopArtists = false
             }
         }
     }
-    
+
     private func createDisplayItemsWithPlayCounts(_ history: [ListeningHistory]) -> [ListeningHistoryDisplayItem] {
         // Group listening history by song ID and count plays
         var songData: [UUID: (song: Song, playCount: Int, lastPlayed: Date, source: String)] = [:]

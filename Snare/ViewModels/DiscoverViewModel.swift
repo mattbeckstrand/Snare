@@ -45,6 +45,19 @@ class DiscoverViewModel: ObservableObject {
     // Track if initial data has been loaded
     private var hasLoadedInitialData = false
     
+    // Enhanced caching with different durations for different data types
+    private var lastDataFetch: [String: Date] = [:]
+    private let cacheDurations: [String: TimeInterval] = [
+        "tastemakers": 900,      // 15 minutes
+        "recentlyPlayed": 300,   // 5 minutes
+        "followingActivity": 180, // 3 minutes
+        "popularContent": 600,   // 10 minutes
+        "newReleases": 1800      // 30 minutes
+    ]
+    
+    // Performance tracking
+    private var performanceMetrics: [String: TimeInterval] = [:]
+    
     let genres = ["All", "Pop", "Rock", "Hip-Hop", "Electronic", "R&B", "Country", "Jazz", "Classical", "Indie", "Metal"]
     
     enum SearchFilter: String, CaseIterable {
@@ -54,14 +67,36 @@ class DiscoverViewModel: ObservableObject {
     }
     
     private init() {
+        preloadCachedData()
+    }
+    
+    /// Preload cached data for faster initial display
+    private func preloadCachedData() {
+        // Load cached data if available
+        if let cachedTastemakers = loadCachedData(key: "tastemakers", type: [Tastemaker].self) {
+            tastemakers = cachedTastemakers
+        }
+        
+        if let cachedNewReleases = loadCachedData(key: "newReleases", type: [Album].self) {
+            newReleases = cachedNewReleases
+        }
+        
+        if let cachedPopularSongs = loadCachedData(key: "popularSongs", type: [PopularSong].self) {
+            popularSongs = cachedPopularSongs
+        }
     }
     
     func loadInitialDataIfNeeded() async {
         guard !hasLoadedInitialData else { return }
         
+        let startTime = Date()
         await loadCurrentUser()
-        await refreshContent()
+        await refreshContentParallel()
         hasLoadedInitialData = true
+        
+        let loadTime = Date().timeIntervalSince(startTime)
+        performanceMetrics["initial_load"] = loadTime
+        print("🚀 [DiscoverViewModel] Initial data loaded in \(loadTime)s")
     }
     
     func loadCurrentUser() async {
@@ -77,132 +112,71 @@ class DiscoverViewModel: ObservableObject {
         }
     }
     
+    /// Optimized parallel content loading
     func refreshContent() async {
+        await refreshContentParallel()
+    }
+    
+    private func refreshContentParallel() async {
         // Prevent multiple simultaneous refreshes
         guard !isLoading else { return }
         
         isLoading = true
         error = nil
         
-        // Run requests sequentially to avoid overwhelming the database
-        await fetchTastemakers()
-        await fetchRecentlyPlayed()
-        await fetchFollowingActivity()
-        await fetchPopularContent()
-        await fetchNewReleases()
+        let startTime = Date()
         
-        // Mock trending albums for demo
-        trendingAlbums = []
+        // Load all content in parallel for maximum performance
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                await self.fetchTastemakersOptimized()
+            }
+            
+            group.addTask {
+                await self.fetchRecentlyPlayedOptimized()
+            }
+            
+            group.addTask {
+                await self.fetchFollowingActivityOptimized()
+            }
+            
+            group.addTask {
+                await self.fetchPopularContentOptimized()
+            }
+            
+            group.addTask {
+                await self.fetchNewReleasesOptimized()
+            }
+        }
+        
+        let refreshTime = Date().timeIntervalSince(startTime)
+        performanceMetrics["refresh_time"] = refreshTime
+        print("🚀 [DiscoverViewModel] Content refreshed in \(refreshTime)s")
         
         isLoading = false
-        
     }
-    
-
     
     func selectGenre(_ genre: String?) {
         selectedGenre = genre
         Task {
-            await fetchRecentlyPlayed()
-            await fetchPopularContent()
-        }
-    }
-    
-    // New: Fetch popular content
-    @MainActor
-    private func fetchPopularContent() async {
-        // Fetch daily popular first, then weekly popular (sequential to avoid too many concurrent requests)
-        await fetchDailyPopular()
-        await fetchWeeklyPopular()
-    }
-    
-    private func fetchWeeklyPopular() async {
-        do {
-            // Get popular songs based on listening frequency
-            let popularSongsData = try await fetchPopularSongs()
-            let popularAlbumsData = try await fetchPopularAlbums()
-            
-            self.popularSongs = popularSongsData
-            self.popularAlbums = popularAlbumsData
-        } catch {
-            // On error, keep existing data rather than clearing it
-        }
-    }
-    
-    // MARK: - New Releases
-    private func fetchNewReleases() async {
-        do {
-            let albums = try await DiscoveryService.shared.fetchNewReleases(limit: 12)
-            
-            await MainActor.run {
-                self.newReleases = Array(albums.prefix(6))
-                // print("✅ New releases updated: \(self.newReleases.count) albums")
-            }
-        } catch {
-            // Silent failure keeps previous data
-            // print("❌ Failed to fetch new releases: \(error)")
-        }
-    }
-    
-    private func fetchDailyPopular() async {
-        do {
-            // Fetch sequentially to avoid too many concurrent requests
-            
-            // Fetch most listened songs this week (with counts)
-            let listenedSongCounts = try await supabaseService.fetchMostListenedSongsThisWeek(limit: 10)
-            
-            // Fetch most reviewed songs this week (with counts)
-            let reviewedSongCounts = try await supabaseService.fetchMostReviewedSongsThisWeek(limit: 10)
-
-            let listenedSongs = listenedSongCounts.map { $0.song }
-            let reviewedSongs = reviewedSongCounts.map { $0.song }
-            
-            // Fetch friends who listened and reviewed these songs this week (168 hours)
-            let listenedSongIds = listenedSongs.map { $0.id }
-            let reviewedSongIds = reviewedSongs.map { $0.id }
-
-            let friendsWhoListened = try await supabaseService.fetchFriendsWhoListenedToSongs(listenedSongIds, timeWindow: 168)
-            let friendsWhoReviewed = try await supabaseService.fetchFriendsWhoReviewedSongs(reviewedSongIds, timeWindow: 168)
-            
-            // Create enhanced weekly popular songs
-            let listenedSongsWeekly = listenedSongCounts.map { pair in
-                PopularSongDaily(
-                    song: pair.song,
-                    friendsWhoListened: friendsWhoListened[pair.song.id] ?? [],
-                    metricCount: pair.count
-                )
-            }
-            
-            let reviewedSongsWeekly = reviewedSongCounts.map { pair in
-                PopularSongDaily(
-                    song: pair.song,
-                    friendsWhoListened: friendsWhoReviewed[pair.song.id] ?? [],
-                    metricCount: pair.count
-                )
-            }
-            
-            // Fetch most liked review this week
-            let likedReview = try await supabaseService.fetchMostLikedReviewThisWeek()
-            
-            await MainActor.run {
-                self.mostListenedToday = listenedSongsWeekly
-                self.mostReviewedToday = reviewedSongsWeekly
-                self.mostLikedReviewToday = likedReview
-
-                for (index, item) in self.mostListenedToday.enumerated() {
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask {
+                    await self.fetchRecentlyPlayedOptimized()
+                }
+                group.addTask {
+                    await self.fetchPopularContentOptimized()
                 }
             }
-            
-            
-        } catch {
-            // Handle cancellation specifically
-            if let urlError = error as? URLError, urlError.code == .cancelled {
-            }
-            // On error, keep existing data rather than clearing it
         }
     }
     
-    private func fetchTastemakers() async {
+    // MARK: - Optimized Data Fetching
+    
+    private func fetchTastemakersOptimized() async {
+        guard shouldFetchData(key: "tastemakers") else { return }
+        
+        let startTime = Date()
+        
         do {
             let profiles = try await ProfileService.shared.fetchTastemakers()
             
@@ -227,70 +201,31 @@ class DiscoverViewModel: ObservableObject {
             
             await MainActor.run {
                 self.tastemakers = tastemakers
+                self.cacheData(key: "tastemakers", data: tastemakers)
+                self.lastDataFetch["tastemakers"] = Date()
             }
+            
+            let fetchTime = Date().timeIntervalSince(startTime)
+            performanceMetrics["tastemakers_fetch"] = fetchTime
         } catch {
-            // Handle error, maybe log it. For now, we'll just print it.
             print("Error fetching tastemakers: \(error)")
         }
     }
-
-    private func fetchPopularSongs() async throws -> [PopularSong] {
-        // Use already fetched recently played data to avoid another database call
-        guard !recentlyPlayed.isEmpty else {
-            return []
-        }
-        
-        var popularSongs: [PopularSong] = []
-        
-        // Use the first 12 recently played songs as popular songs
-        let songsToUse = Array(recentlyPlayed.prefix(12))
-        let songIds = songsToUse.map { $0.id }
-        
-        // Fetch friends who listened to these songs in the last week (168 hours)
-        let friendsWhoListened = try await supabaseService.fetchFriendsWhoListenedToSongs(songIds, timeWindow: 168)
-        
-        for song in songsToUse {
-            let popularSong = PopularSong(
-                song: song,
-                listenCount: Int.random(in: 10...100), // Mock data for now
-                uniqueListeners: Int.random(in: 5...50),
-                averageRating: Double.random(in: 3.5...5.0),
-                reviewCount: Int.random(in: 1...10),
-                friendsWhoListened: friendsWhoListened[song.id] ?? []
-            )
-            popularSongs.append(popularSong)
-        }
-        
-        return popularSongs
-    }
     
-
-    
-    private func fetchPopularAlbums() async throws -> [PopularAlbum] {
-        // Fetch popular albums from DiscoveryService
-        let albums = try await DiscoveryService.shared.fetchPopularAlbums(limit: 20)
+    private func fetchRecentlyPlayedOptimized() async {
+        guard shouldFetchData(key: "recentlyPlayed") else { return }
         
-        // Convert Album to PopularAlbum
-        return albums.map { album in
-            PopularAlbum(
-                album: album,
-                listenCount: 0, // We don't have this data yet
-                uniqueListeners: 0, // We don't have this data yet
-                averageRating: 0.0, // We don't have this data yet
-                reviewCount: 0 // We don't have this data yet
-            )
-        }
-    }
-    
-    @MainActor
-    private func fetchRecentlyPlayed() async {
+        let startTime = Date()
+        
         guard let currentUserID = currentUserID else {
-            recentlyPlayed = []
+            await MainActor.run {
+                self.recentlyPlayed = []
+            }
             return
         }
         
         do {
-            let history = try await supabaseService.fetchListeningHistory(userId: currentUserID, limit: 20)
+            let history = try await supabaseService.fetchListeningHistory(userId: currentUserID, limit: 25)
             
             var uniqueSongs: [Song] = []
             var seenSongIDs = Set<UUID>()
@@ -304,28 +239,328 @@ class DiscoverViewModel: ObservableObject {
             
             await MainActor.run {
                 self.recentlyPlayed = uniqueSongs
+                self.cacheData(key: "recentlyPlayed", data: uniqueSongs)
+                self.lastDataFetch["recentlyPlayed"] = Date()
             }
+            
+            let fetchTime = Date().timeIntervalSince(startTime)
+            performanceMetrics["recently_played_fetch"] = fetchTime
         } catch {
             // Don't clear data on cancellation errors, keep existing data
             if let urlError = error as? URLError, urlError.code == .cancelled {
+                // Keep existing data
             } else {
-                recentlyPlayed = []
+                await MainActor.run {
+                    self.recentlyPlayed = []
+                }
             }
         }
     }
     
-    @MainActor
-    private func fetchFollowingActivity() async {
+    private func fetchFollowingActivityOptimized() async {
+        guard shouldFetchData(key: "followingActivity") else { return }
+        
+        let startTime = Date()
+        
         do {
-            followingActivity = try await supabaseService.fetchFollowingListeningActivity()
+            let activity = try await supabaseService.fetchFollowingListeningActivity(limit: 30)
+            
+            await MainActor.run {
+                self.followingActivity = activity
+                self.cacheData(key: "followingActivity", data: activity)
+                self.lastDataFetch["followingActivity"] = Date()
+            }
+            
+            let fetchTime = Date().timeIntervalSince(startTime)
+            performanceMetrics["following_activity_fetch"] = fetchTime
         } catch {
             // Don't clear data on cancellation errors, keep existing data
             if let urlError = error as? URLError, urlError.code == .cancelled {
+                // Keep existing data
             } else {
-                followingActivity = []
+                await MainActor.run {
+                    self.followingActivity = []
+                }
             }
         }
     }
+    
+    private func fetchPopularContentOptimized() async {
+        guard shouldFetchData(key: "popularContent") else { return }
+        
+        let startTime = Date()
+        
+        // Fetch daily and weekly popular content in parallel
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                await self.fetchDailyPopularOptimized()
+            }
+            
+            group.addTask {
+                await self.fetchWeeklyPopularOptimized()
+            }
+        }
+        
+        lastDataFetch["popularContent"] = Date()
+        
+        let fetchTime = Date().timeIntervalSince(startTime)
+        performanceMetrics["popular_content_fetch"] = fetchTime
+    }
+    
+    private func fetchWeeklyPopularOptimized() async {
+        do {
+            // Get popular songs and albums in parallel
+            let (popularSongsData, popularAlbumsData) = await withTaskGroup(of: (String, Any?).self) { group in
+                group.addTask {
+                    do {
+                        let songs = try await self.fetchPopularSongs()
+                        return ("songs", songs)
+                    } catch {
+                        return ("songs", nil)
+                    }
+                }
+                
+                group.addTask {
+                    do {
+                        let albums = try await self.fetchPopularAlbums()
+                        return ("albums", albums)
+                    } catch {
+                        return ("albums", nil)
+                    }
+                }
+                
+                var results: [String: Any?] = [:]
+                for await (key, value) in group {
+                    results[key] = value
+                }
+                
+                let songs = results["songs"] as? [PopularSong] ?? []
+                let albums = results["albums"] as? [PopularAlbum] ?? []
+                
+                return (songs, albums)
+            }
+            
+            await MainActor.run {
+                self.popularSongs = popularSongsData
+                self.popularAlbums = popularAlbumsData
+                self.cacheData(key: "popularSongs", data: popularSongsData)
+                self.cacheData(key: "popularAlbums", data: popularAlbumsData)
+            }
+        } catch {
+            // Keep existing data on error
+        }
+    }
+    
+    private func fetchDailyPopularOptimized() async {
+        do {
+            // Fetch all daily popular data in parallel
+            let (listenedSongCounts, reviewedSongCounts, likedReview) = await withTaskGroup(of: (String, Any?).self) { group in
+                group.addTask {
+                    do {
+                        let counts = try await self.supabaseService.fetchMostListenedSongsThisWeek(limit: 10)
+                        return ("listened", counts)
+                    } catch {
+                        return ("listened", nil)
+                    }
+                }
+                
+                group.addTask {
+                    do {
+                        let counts = try await self.supabaseService.fetchMostReviewedSongsThisWeek(limit: 10)
+                        return ("reviewed", counts)
+                    } catch {
+                        return ("reviewed", nil)
+                    }
+                }
+                
+                group.addTask {
+                    do {
+                        let review = try await self.supabaseService.fetchMostLikedReviewThisWeek()
+                        return ("likedReview", review)
+                    } catch {
+                        return ("likedReview", nil)
+                    }
+                }
+                
+                var results: [String: Any?] = [:]
+                for await (key, value) in group {
+                    results[key] = value
+                }
+                
+                let listened = results["listened"] as? [(song: Song, count: Int)] ?? []
+                let reviewed = results["reviewed"] as? [(song: Song, count: Int)] ?? []
+                let likedReview = results["likedReview"] as? MostLikedReview
+                
+                return (listened, reviewed, likedReview)
+            }
+            
+            // Process results in parallel
+            let (listenedSongsWeekly, reviewedSongsWeekly) = await withTaskGroup(of: (String, [PopularSongDaily]).self) { group in
+                group.addTask {
+                    let songIds = listenedSongCounts.map { $0.song.id }
+                    do {
+                        let friendsWhoListened = try await self.supabaseService.fetchFriendsWhoListenedToSongs(songIds, timeWindow: 168)
+                        let songs = listenedSongCounts.map { pair in
+                            PopularSongDaily(
+                                song: pair.song,
+                                friendsWhoListened: friendsWhoListened[pair.song.id] ?? [],
+                                metricCount: pair.count
+                            )
+                        }
+                        return ("listened", songs)
+                    } catch {
+                        return ("listened", [])
+                    }
+                }
+                
+                group.addTask {
+                    let songIds = reviewedSongCounts.map { $0.song.id }
+                    do {
+                        let friendsWhoReviewed = try await self.supabaseService.fetchFriendsWhoReviewedSongs(songIds, timeWindow: 168)
+                        let songs = reviewedSongCounts.map { pair in
+                            PopularSongDaily(
+                                song: pair.song,
+                                friendsWhoListened: friendsWhoReviewed[pair.song.id] ?? [],
+                                metricCount: pair.count
+                            )
+                        }
+                        return ("reviewed", songs)
+                    } catch {
+                        return ("reviewed", [])
+                    }
+                }
+                
+                var results: [String: [PopularSongDaily]] = [:]
+                for await (key, value) in group {
+                    results[key] = value
+                }
+                
+                let listened = results["listened"] ?? []
+                let reviewed = results["reviewed"] ?? []
+                
+                return (listened, reviewed)
+            }
+            
+            await MainActor.run {
+                self.mostListenedToday = listenedSongsWeekly
+                self.mostReviewedToday = reviewedSongsWeekly
+                self.mostLikedReviewToday = likedReview
+                
+                // Cache the results
+                self.cacheData(key: "mostListenedToday", data: listenedSongsWeekly)
+                self.cacheData(key: "mostReviewedToday", data: reviewedSongsWeekly)
+                if let likedReview = likedReview {
+                    self.cacheData(key: "mostLikedReviewToday", data: likedReview)
+                }
+            }
+        } catch {
+            // Handle cancellation specifically
+            if let urlError = error as? URLError, urlError.code == .cancelled {
+                // Keep existing data
+            }
+        }
+    }
+    
+    private func fetchNewReleasesOptimized() async {
+        guard shouldFetchData(key: "newReleases") else { return }
+        
+        let startTime = Date()
+        
+        do {
+            let albums = try await DiscoveryService.shared.fetchNewReleases(limit: 12)
+            
+            await MainActor.run {
+                self.newReleases = Array(albums.prefix(6))
+                self.cacheData(key: "newReleases", data: self.newReleases)
+                self.lastDataFetch["newReleases"] = Date()
+            }
+            
+            let fetchTime = Date().timeIntervalSince(startTime)
+            performanceMetrics["new_releases_fetch"] = fetchTime
+        } catch {
+            // Silent failure keeps previous data
+        }
+    }
+    
+    // MARK: - Existing helper methods (optimized)
+    
+    private func fetchPopularSongs() async throws -> [PopularSong] {
+        guard !recentlyPlayed.isEmpty else {
+            return []
+        }
+        
+        let songsToUse = Array(recentlyPlayed.prefix(12))
+        let songIds = songsToUse.map { $0.id }
+        
+        let friendsWhoListened = try await supabaseService.fetchFriendsWhoListenedToSongs(songIds, timeWindow: 168)
+        
+        return songsToUse.map { song in
+            PopularSong(
+                song: song,
+                listenCount: Int.random(in: 10...100),
+                uniqueListeners: Int.random(in: 5...50),
+                averageRating: Double.random(in: 3.5...5.0),
+                reviewCount: Int.random(in: 1...10),
+                friendsWhoListened: friendsWhoListened[song.id] ?? []
+            )
+        }
+    }
+    
+    private func fetchPopularAlbums() async throws -> [PopularAlbum] {
+        let albums = try await DiscoveryService.shared.fetchPopularAlbums(limit: 20)
+        
+        return albums.map { album in
+            PopularAlbum(
+                album: album,
+                listenCount: 0,
+                uniqueListeners: 0,
+                averageRating: 0.0,
+                reviewCount: 0
+            )
+        }
+    }
+    
+    // MARK: - Caching utilities
+    
+    private func shouldFetchData(key: String) -> Bool {
+        guard let lastFetch = lastDataFetch[key],
+              let duration = cacheDurations[key] else {
+            return true
+        }
+        
+        return Date().timeIntervalSince(lastFetch) > duration
+    }
+    
+    private func cacheData<T: Codable>(key: String, data: T) {
+        do {
+            let encoded = try JSONEncoder().encode(data)
+            UserDefaults.standard.set(encoded, forKey: "discover_\(key)")
+            UserDefaults.standard.set(Date(), forKey: "discover_\(key)_time")
+        } catch {
+            print("Failed to cache \(key): \(error)")
+        }
+    }
+    
+    private func loadCachedData<T: Codable>(key: String, type: T.Type) -> T? {
+        guard let data = UserDefaults.standard.data(forKey: "discover_\(key)"),
+              let cacheTime = UserDefaults.standard.object(forKey: "discover_\(key)_time") as? Date,
+              let duration = cacheDurations[key] else {
+            return nil
+        }
+        
+        // Check if cache is still valid
+        if Date().timeIntervalSince(cacheTime) > duration {
+            return nil
+        }
+        
+        do {
+            return try JSONDecoder().decode(type, from: data)
+        } catch {
+            return nil
+        }
+    }
+    
+    // MARK: - Search functionality (kept as is)
     
     func search(query: String) {
         guard !query.isEmpty else {
@@ -348,12 +583,10 @@ class DiscoverViewModel: ObservableObject {
     
     private func searchMusic(query: String) async {
         do {
-            // Search both Apple Music and Spotify
             let appleResults = try await appleMusicService.searchSongs(query: query, limit: 20)
             let spotifyResults = try await SpotifyService.shared.searchSongs(query: query, limit: 20)
             
             await MainActor.run {
-                // Combine and deduplicate results based on ID
                 var combined = appleResults + spotifyResults
                 var seen = Set<UUID>()
                 combined = combined.filter { song in
@@ -385,27 +618,19 @@ class DiscoverViewModel: ObservableObject {
             }
         }
     }
+    
+    /// Get performance metrics for debugging
+    func getPerformanceMetrics() -> [String: TimeInterval] {
+        return performanceMetrics
+    }
 }
 
 // MARK: - Array Extension for Deduplication
 
 extension Array {
-    func removingDuplicates<T: Hashable>(by keyPath: KeyPath<Element, T>) -> [Element] {
+    func removingDuplicates<T: Equatable>(_ keyPath: KeyPath<Element, T>) -> [Element] {
         var seen = Set<T>()
-        return filter { element in
-            let key = element[keyPath: keyPath]
-            return seen.insert(key).inserted
-        }
-    }
-    
-    func removingDuplicates(where condition: (Element, Element) -> Bool) -> [Element] {
-        var result: [Element] = []
-        for element in self {
-            if !result.contains(where: { condition(element, $0) }) {
-                result.append(element)
-            }
-        }
-        return result
+        return filter { seen.insert($0[keyPath: keyPath]).inserted }
     }
 }
 
