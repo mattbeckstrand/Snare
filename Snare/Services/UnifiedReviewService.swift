@@ -148,14 +148,14 @@ class UnifiedReviewService: ObservableObject {
             case let song as Song:
                 let canonicalId = try await MusicService.shared.getCanonicalSongId(for: song)
                 let reviews: [UserFavorite] = try await client.from("reviews").select("id").eq("item_id", value: canonicalId.uuidString).execute().value
-                reviewId = reviews.first?.id ?? ""
+                reviewId = reviews.first?.id.uuidString ?? ""
                 try await deleteSongReview(song)
             case let album as Album:
                 reviewId = album.id.uuidString
                 try await deleteAlbumReview(album)
             case let artist as String:
                  let reviews: [UserFavorite] = try await client.from("reviews").select("id").eq("title", value: artist).execute().value
-                reviewId = reviews.first?.id ?? ""
+                reviewId = reviews.first?.id.uuidString ?? ""
                 try await deleteArtistReview(artist)
             default:
                 throw ReviewError.unsupportedType
@@ -320,36 +320,26 @@ class UnifiedReviewService: ObservableObject {
         guard let client = client else {
             throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
         }
-        let allReviews = try await fetchUserReviews(userId: userId, limit: limit * 2, offset: offset)
-        
-        // Filter out discovery shares
-        return allReviews.filter { review in
-            if let metadata = review.itemMetadata,
-               let data = metadata.data(using: .utf8),
-               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let shareType = json["share_type"] as? String {
-                return shareType != "discovery"
-            }
-            return true // Keep reviews without share_type metadata
-        }
+        return try await client.from("reviews")
+            .select("*, user:profiles(*)")
+            .eq("user_id", value: userId)
+            .neq("item_metadata->>share_type", value: "discovery") // Exclude discovery shares
+            .order("created_at", ascending: false)
+            .range(from: offset, to: offset + limit - 1)
+            .execute()
+            .value
     }
     
-    func fetchReviewById(_ reviewId: String) async throws -> UserFavorite? {
+    func fetchReviewById(_ reviewId: UUID) async throws -> UserFavorite? {
         guard let client = client else {
             throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
         }
-        print("🔍 [UnifiedReviewService] Fetching review by ID: \(reviewId)")
         let reviews: [UserFavorite] = try await client.from("reviews")
             .select("*, user:profiles(*)")
-            .eq("id", value: reviewId)
+            .eq("id", value: reviewId.uuidString)
             .limit(1)
             .execute()
             .value
-        
-        print("🔍 [UnifiedReviewService] Found \(reviews.count) reviews")
-        if let review = reviews.first {
-            print("🔍 [UnifiedReviewService] Review title: \(review.title ?? "nil")")
-        }
         
         return reviews.first
     }

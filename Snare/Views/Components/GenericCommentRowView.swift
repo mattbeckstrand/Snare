@@ -1,4 +1,6 @@
 import SwiftUI
+import Supabase
+import Foundation
 
 struct GenericCommentRowView: View {
     enum ParentType {
@@ -17,6 +19,7 @@ struct GenericCommentRowView: View {
     @State private var isLiked = false
     @State private var likeCount = 0
     @State private var isLoadingLike = false
+    private let commentLikeService = CommentLikeService.shared
     
     @EnvironmentObject private var authViewModel: AuthViewModel
 
@@ -141,29 +144,15 @@ struct GenericCommentRowView: View {
     private func toggleLike() {
         guard let commentId = commentId, !isLoadingLike else { return }
         isLoadingLike = true
-        
         Task {
             do {
-                let liked: Bool
-                switch parent {
-                case .review:
-                    if isLiked {
-                        try await ReviewCommentService.shared.unlikeComment(commentId)
-                    } else {
-                        try await ReviewCommentService.shared.likeComment(commentId)
-                    }
-                    liked = try await ReviewCommentService.shared.hasLikedComment(commentId) ?? false
-                case .discovery:
-                    if isLiked {
-                        try await DiscoveryCommentService.shared.unlikeComment(commentId)
-                    } else {
-                        try await DiscoveryCommentService.shared.likeComment(commentId)
-                    }
-                    liked = try await DiscoveryCommentService.shared.hasLikedComment(commentId) ?? false
+                if isLiked {
+                    try await commentLikeService.unlikeComment(commentId)
+                } else {
+                    try await commentLikeService.likeComment(commentId)
                 }
-                
-                let count = try await getLikeCount()
-                
+                let liked = try await commentLikeService.hasLikedComment(commentId)
+                let count = try await commentLikeService.getLikeCount(for: commentId)
                 await MainActor.run {
                     self.isLiked = liked
                     self.likeCount = count
@@ -177,12 +166,7 @@ struct GenericCommentRowView: View {
     
     private func getLikeCount() async throws -> Int {
         guard let commentId = commentId else { return 0 }
-        switch parent {
-        case .review:
-            return try await ReviewCommentService.shared.getLikeCount(for: commentId) ?? 0
-        case .discovery:
-            return try await DiscoveryCommentService.shared.getLikeCount(for: commentId) ?? 0
-        }
+        return try await commentLikeService.getLikeCount(for: commentId)
     }
     
     private func timeAgoString(from date: Date) -> String {
@@ -195,27 +179,12 @@ struct GenericCommentRowView: View {
         Task {
             do {
                 guard let commentId = commentId else { return }
-                let liked: Bool?
-                let count: Int?
-                
-                switch parent {
-                case .review:
-                    async let likedResult = ReviewCommentService.shared.hasLikedComment(commentId)
-                    async let countResult = ReviewCommentService.shared.getLikeCount(for: commentId)
-                    let (isLikedResult, likeCountResult) = await (try likedResult, try countResult)
-                    liked = isLikedResult
-                    count = likeCountResult
-                case .discovery:
-                    async let likedResult = DiscoveryCommentService.shared.hasLikedComment(commentId)
-                    async let countResult = DiscoveryCommentService.shared.getLikeCount(for: commentId)
-                    let (isLikedResult, likeCountResult) = await (try likedResult, try countResult)
-                    liked = isLikedResult
-                    count = likeCountResult
-                }
-                
+                async let likedResult = commentLikeService.hasLikedComment(commentId)
+                async let countResult = commentLikeService.getLikeCount(for: commentId)
+                let (liked, count) = await (try likedResult, try countResult)
                 await MainActor.run {
-                    self.isLiked = liked ?? false
-                    self.likeCount = count ?? 0
+                    self.isLiked = liked
+                    self.likeCount = count
                 }
             } catch {
                 print("Error loading like state: \(error)")

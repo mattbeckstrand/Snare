@@ -171,11 +171,11 @@ struct ReviewDetailView: View {
         }
         // Sheets for comment detail
         .fullScreenCover(item: $selectedReviewComment) { com in
-            CommentDetailView(comment: com, parent: .review(id: favorite.id), autoFocus: true)
+            CommentDetailView(comment: com, parent: .review(id: favorite.id.uuidString), autoFocus: true)
                 .environmentObject(authViewModel)
         }
         .fullScreenCover(item: $selectedDiscoveryComment) { com in
-            CommentDetailView(comment: com, parent: .discovery(id: favorite.id), autoFocus: true)
+            CommentDetailView(comment: com, parent: .discovery(id: favorite.id.uuidString), autoFocus: true)
                 .environmentObject(authViewModel)
         }
     }
@@ -346,7 +346,7 @@ struct ReviewDetailView: View {
             if isDiscovery {
                 ForEach(discoveryComments) { comment in
                     TwitterCommentRow(
-                        parent: .discovery(id: favorite.id),
+                        parent: .discovery(id: favorite.id.uuidString),
                         comment: comment,
                         onReply: {
                             selectedDiscoveryComment = comment
@@ -362,7 +362,7 @@ struct ReviewDetailView: View {
             } else {
                 ForEach(comments) { comment in
                     TwitterCommentRow(
-                        parent: .review(id: favorite.id),
+                        parent: .review(id: favorite.id.uuidString),
                         comment: comment,
                         onReply: {
                             selectedReviewComment = comment
@@ -553,10 +553,10 @@ struct ReviewDetailView: View {
     private func loadComments() async {
         do {
             if isDiscovery {
-                let fetched = try await discoveryCommentService.fetchComments(for: favorite.id)
+                let fetched = try await discoveryCommentService.fetchComments(for: favorite.id.uuidString)
                 await MainActor.run { discoveryComments = fetched }
             } else {
-                let fetched = try await reviewCommentService.fetchComments(for: favorite.id)
+                let fetched = try await reviewCommentService.fetchComments(for: favorite.id.uuidString)
                 await MainActor.run { comments = fetched }
             }
         } catch {
@@ -564,18 +564,28 @@ struct ReviewDetailView: View {
         }
     }
     private func loadLikeStatus() async {
-        do { let liked = try await supabaseService.hasLikedReview(favorite.id); await MainActor.run { isLiked = liked } } catch {}
+        do {
+            let liked = try await (isDiscovery ? DiscoveryService.shared.hasLikedDiscovery(favorite.id.uuidString) : supabaseService.hasLikedReview(favorite.id.uuidString))
+            await MainActor.run { isLiked = liked }
+        } catch {
+            print("Error loading like status: \(error)")
+        }
     }
     private func loadLikeCount() async {
-        do { let count = try await supabaseService.getLikeCount(for: favorite.id); await MainActor.run { likeCount = count } } catch {}
+        do {
+            let count = try await (isDiscovery ? DiscoveryService.shared.getLikeCount(for: favorite.id.uuidString) : supabaseService.getLikeCount(for: favorite.id.uuidString))
+            await MainActor.run { likeCount = count }
+        } catch {
+            print("Error loading like count: \(error)")
+        }
     }
     private func loadCommentCount() async {
         do {
             if isDiscovery {
-                let count = try await discoveryCommentService.getCommentCount(for: favorite.id)
+                let count = try await discoveryCommentService.getCommentCount(for: favorite.id.uuidString)
                 await MainActor.run { commentCount = count }
             } else {
-                let count = try await reviewCommentService.getCommentCount(for: favorite.id)
+                let count = try await reviewCommentService.getCommentCount(for: favorite.id.uuidString)
                 await MainActor.run { commentCount = count }
             }
         } catch {
@@ -602,22 +612,36 @@ struct ReviewDetailView: View {
     private func toggleLike() {
         guard !isLoadingLike else { return }
         isLoadingLike = true
-        let prev = isLiked
+        let wasLiked = isLiked
+
+        // Optimistic UI update
         isLiked.toggle()
         likeCount += isLiked ? 1 : -1
+
         Task {
             do {
-                if prev {
-                    try await supabaseService.unlikeReview(favorite.id)
+                if wasLiked {
+                    if isDiscovery {
+                        try await DiscoveryService.shared.unlikeDiscovery(favorite.id.uuidString)
+                    } else {
+                        try await supabaseService.unlikeReview(favorite.id.uuidString)
+                    }
                 } else {
-                    try await supabaseService.likeReview(favorite.id)
+                    if isDiscovery {
+                        try await DiscoveryService.shared.likeDiscovery(favorite.id.uuidString)
+                    } else {
+                        try await supabaseService.likeReview(favorite.id.uuidString)
+                    }
                 }
+                await loadLikeStatus()
                 await loadLikeCount()
                 await MainActor.run { isLoadingLike = false }
             } catch {
+                print("Error toggling like: \(error.localizedDescription)")
+                // Revert on error
                 await MainActor.run {
-                    isLiked = prev
-                    likeCount += prev ? 1 : -1
+                    isLiked = wasLiked
+                    likeCount += wasLiked ? 1 : -1
                     isLoadingLike = false
                 }
             }
@@ -686,9 +710,9 @@ struct ReviewDetailView: View {
         Task {
             do {
                 if isDiscovery {
-                    _ = try await discoveryCommentService.addComment(discoveryId: favorite.id, content: content, parentId: parentId)
+                    _ = try await discoveryCommentService.addComment(discoveryId: favorite.id.uuidString, content: content, parentId: parentId)
                 } else {
-                    _ = try await reviewCommentService.addComment(reviewId: favorite.id, content: content, parentId: parentId)
+                    _ = try await reviewCommentService.addComment(reviewId: favorite.id.uuidString, content: content, parentId: parentId)
                 }
                 await loadComments()
                 await loadCommentCount()

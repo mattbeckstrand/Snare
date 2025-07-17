@@ -35,6 +35,8 @@ struct CommentDetailView: View {
     @StateObject private var discoveryCommentService = DiscoveryCommentService.shared
     @GestureState private var dragOffset = CGSize.zero
 
+    private let commentLikeService = CommentLikeService.shared
+
     private var commentId: UUID? {
         if let reviewComment = comment as? ReviewComment { return reviewComment.id }
         if let discoveryComment = comment as? DiscoveryComment { return discoveryComment.id }
@@ -129,7 +131,7 @@ struct CommentDetailView: View {
                 }
             }()
             let dummyReview = UserFavorite(
-                id: reviewId,
+                id: UUID(uuidString: reviewId) ?? UUID(),
                 userId: "",
                 itemType: "",
                 itemId: "",
@@ -455,14 +457,13 @@ struct CommentDetailView: View {
     private func loadLikeStatus() async {
         guard let commentId = commentId else { return }
         do {
-            let liked: Bool
-            switch parent {
-            case .review:
-                liked = try await reviewCommentService.hasLikedComment(commentId) ?? false
-            case .discovery:
-                liked = try await discoveryCommentService.hasLikedComment(commentId) ?? false
+            async let likedResult = commentLikeService.hasLikedComment(commentId)
+            async let countResult = commentLikeService.getLikeCount(for: commentId)
+            let (liked, count) = await (try likedResult, try countResult)
+            await MainActor.run {
+                self.isLiked = liked
+                self.likeCount = count
             }
-            await MainActor.run { isLiked = liked }
         } catch {}
     }
     
@@ -509,29 +510,15 @@ struct CommentDetailView: View {
     private func toggleLike() {
         guard let commentId = commentId, !isLoadingLike else { return }
         isLoadingLike = true
-        
         Task {
             do {
-                let liked: Bool
-                switch parent {
-                case .review:
-                    if isLiked {
-                        try await reviewCommentService.unlikeComment(commentId)
-                    } else {
-                        try await reviewCommentService.likeComment(commentId)
-                    }
-                    liked = try await reviewCommentService.hasLikedComment(commentId) ?? false
-                case .discovery:
-                    if isLiked {
-                        try await discoveryCommentService.unlikeComment(commentId)
-                    } else {
-                        try await discoveryCommentService.likeComment(commentId)
-                    }
-                    liked = try await discoveryCommentService.hasLikedComment(commentId) ?? false
+                if isLiked {
+                    try await commentLikeService.unlikeComment(commentId)
+                } else {
+                    try await commentLikeService.likeComment(commentId)
                 }
-                
-                let count = try await getLikeCount()
-                
+                let liked = try await commentLikeService.hasLikedComment(commentId)
+                let count = try await commentLikeService.getLikeCount(for: commentId)
                 await MainActor.run {
                     self.isLiked = liked
                     self.likeCount = count
@@ -542,15 +529,9 @@ struct CommentDetailView: View {
             }
         }
     }
-    
     private func getLikeCount() async throws -> Int {
         guard let commentId = commentId else { return 0 }
-        switch parent {
-        case .review:
-            return try await reviewCommentService.getLikeCount(for: commentId) ?? 0
-        case .discovery:
-            return try await discoveryCommentService.getLikeCount(for: commentId) ?? 0
-        }
+        return try await commentLikeService.getLikeCount(for: commentId)
     }
     
     private func loadRepostStatus() async {

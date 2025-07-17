@@ -10,9 +10,9 @@ enum FeedItem: Identifiable, Equatable {
         case .listening(let history):
             return history.id.uuidString
         case .review(let favorite, _):
-            return favorite.id
+            return favorite.id.uuidString
         case .discovery(let discovery, _):
-            return discovery.id
+            return discovery.id.uuidString
         }
     }
     

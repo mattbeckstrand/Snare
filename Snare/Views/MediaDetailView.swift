@@ -361,7 +361,19 @@ struct MediaDetailView: View {
             } else {
                 LazyVStack(spacing: 12) {
                     ForEach(comments) { comment in
-                        CommentRow(comment: comment)
+                        TwitterCommentRow(
+                            parent: .review(id: userFavorite?.id.uuidString ?? ""),
+                            comment: comment,
+                            onReply: {
+                                // Handle reply if needed
+                            },
+                            onDelete: {
+                                // Remove comment from local array
+                                if let index = comments.firstIndex(where: { $0.id == comment.id }) {
+                                    comments.remove(at: index)
+                                }
+                            }
+                        )
                     }
                 }
                 .padding(.horizontal, 24)
@@ -438,7 +450,7 @@ struct MediaDetailView: View {
         Task {
             isLoadingComments = true
             do {
-                let loadedComments = try await ReviewCommentService.shared.fetchComments(for: reviewId)
+                let loadedComments = try await ReviewCommentService.shared.fetchComments(for: reviewId.uuidString)
                 await MainActor.run {
                     comments = loadedComments
                     isLoadingComments = false
@@ -461,8 +473,9 @@ struct MediaDetailView: View {
         Task {
             do {
                 let newCommentObj = try await ReviewCommentService.shared.addComment(
-                    reviewId: reviewId,
-                    content: commentText
+                    reviewId: reviewId.uuidString,
+                    content: commentText,
+                    parentId: nil
                 )
                 await MainActor.run {
                     comments.append(newCommentObj)
@@ -473,67 +486,7 @@ struct MediaDetailView: View {
     }
 }
 
-// MARK: - Comment Row
-struct CommentRow: View {
-    let comment: ReviewComment
-    @EnvironmentObject var authViewModel: AuthViewModel
-    @State private var showDeleteAlert = false
-    
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            ProfileAvatar.small(avatarUrl: comment.author?.avatar_url)
-            
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(comment.author?.display_name ?? comment.author?.username ?? "Unknown")
-                        .appTextStyle(.secondary)
-                    
-                    Text(comment.createdAt, style: .time)
-                        .appTextStyle(.caption)
-                        .foregroundColor(.secondary)
-                    
-                    Spacer()
-                    
-                    if isCurrentUserComment {
-                        Button("Delete") {
-                            showDeleteAlert = true
-                        }
-                        .appTextStyle(.caption)
-                        .foregroundColor(.red)
-                    }
-                }
-                
-                Text(comment.content)
-                    .appTextStyle(.secondary)
-                    .foregroundColor(.primary)
-            }
-        }
-        .alert("Delete Comment", isPresented: $showDeleteAlert) {
-            Button("Delete", role: .destructive) {
-                deleteComment()
-            }
-            Button("Cancel", role: .cancel) { }
-        } message: {
-            Text("Are you sure you want to delete this comment?")
-        }
-    }
-    
-    private var isCurrentUserComment: Bool {
-        // Compare UUID to String by converting UUID to String
-        guard let currentUserId = authViewModel.user?.id else { return false }
-        return comment.authorId.uuidString == currentUserId
-    }
-    
-    private func deleteComment() {
-        Task {
-            do {
-                try await ReviewCommentService.shared.deleteComment(commentId: comment.id)
-                // Note: The parent view should handle removing the comment from the list
-            } catch {
-            }
-        }
-    }
-}
+
 
 // MARK: - UnifiedReviewView Extension for MediaType
 extension UnifiedReviewView {

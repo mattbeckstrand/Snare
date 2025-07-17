@@ -25,9 +25,15 @@ struct ReviewCommentsSheet: View {
     @StateObject private var reviewCommentService = ReviewCommentService.shared
     @EnvironmentObject private var authViewModel: AuthViewModel
 
+    // NEW: Pre-group comments outside the body to reduce compile complexity
+    private var groupedComments: [UUID?: [ReviewComment]] {
+        Dictionary(grouping: comments, by: { $0.parentId })
+    }
+
     private var replyPrefix: String {
         if let replyingTo = replyingTo, let replyParent = replyParent, replyingTo.id != replyParent.id {
-            return "@\(replyingTo.author?.username ?? replyingTo.author?.display_name ?? "user") "
+            let username = replyingTo.author?.username ?? replyingTo.author?.display_name ?? "user"
+            return "@\(username) "
         }
         return ""
     }
@@ -64,13 +70,7 @@ struct ReviewCommentsSheet: View {
             ScrollViewReader { scrollProxy in
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(spacing: 0) {
-                        let grouped = Dictionary<UUID?, [ReviewComment]>(grouping: comments, by: { comment in
-                            if let pid = comment.parentId, !(pid.uuidString.isEmpty) {
-                                return pid
-                            } else {
-                                return nil
-                            }
-                        })
+                        let grouped = groupedComments
                         let topLevel = grouped[nil] ?? []
                         Group {
                             if isLoading {
@@ -102,7 +102,7 @@ struct ReviewCommentsSheet: View {
                                 LazyVStack(spacing: 0) {
                                     ForEach(topLevel) { comment in
                                         TwitterCommentRow(
-                                            parent: .review(id: review.id),
+                                            parent: .review(id: review.id.uuidString),
                                             comment: comment,
                                             onReply: {
                                                 replyingTo = comment
@@ -136,7 +136,7 @@ struct ReviewCommentsSheet: View {
                                             
                                             ForEach(visibleReplies) { reply in
                                                 TwitterCommentRow(
-                                                    parent: .review(id: review.id),
+                                                    parent: .review(id: review.id.uuidString),
                                                     comment: reply,
                                                     onReply: {
                                                         replyingTo = reply
@@ -288,13 +288,7 @@ struct ReviewCommentsSheet: View {
         }
         .onAppear {
             loadComments()
-            let grouped = Dictionary<UUID?, [ReviewComment]>(grouping: comments, by: { comment in
-                if let pid = comment.parentId, !(pid.uuidString.isEmpty) {
-                    return pid
-                } else {
-                    return nil
-                }
-            })
+            let grouped = groupedComments
             let topLevel = grouped[nil] ?? []
             for comment in topLevel {
                 repliesShown[comment.id] = (grouped[comment.id]?.count ?? 0)
@@ -329,7 +323,7 @@ struct ReviewCommentsSheet: View {
         isLoading = true
         Task {
             do {
-                let loadedComments = try await reviewCommentService.fetchComments(for: review.id)
+                let loadedComments = try await reviewCommentService.fetchComments(for: review.id.uuidString)
                 await MainActor.run {
                     comments = loadedComments
                     isLoading = false
@@ -357,7 +351,7 @@ struct ReviewCommentsSheet: View {
         Task {
             do {
                 let newCommentObj = try await reviewCommentService.addComment(
-                    reviewId: review.id,
+                    reviewId: review.id.uuidString,
                     content: commentText,
                     parentId: parentId // Pass parentId for replies (top-level)
                 )

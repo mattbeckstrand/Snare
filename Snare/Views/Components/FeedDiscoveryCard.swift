@@ -38,53 +38,64 @@ struct FeedDiscoveryCard: View {
 
     // MARK: - Body
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // User info row (moved above artwork)
-            HStack(spacing: 6) {
-                // Smaller avatar (24x24) for compact header
-                ProfileAvatar(avatarUrl: avatarUrl, size: 24)
-
-                Text(username)
-                    .appTextStyle(.secondary)
-                    .lineLimit(1)
+        VStack(alignment: .leading, spacing: 0) {
+            // Header with user info and discovery pill
+            HStack(alignment: .top, spacing: 8) {
+                Button(action: { onUserTapped?() }) {
+                    if let url = avatarUrl {
+                        ProfileAvatar(avatarUrl: url, size: 32)
+                    } else {
+                        Image(systemName: "person.circle.fill")
+                            .font(.system(size: 32))
+                            .foregroundColor(.secondary)
+                    }
+                }
+                .buttonStyle(PlainButtonStyle())
+                
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(username)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(.primary)
+                    Text(discovery.createdAt.formatted(date: .abbreviated, time: .omitted))
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                }
                 
                 Spacer()
                 
-                // Timestamp in top right
-                Text(discovery.createdAt.smartTimeAgoDisplay())
-                    .appTextStyle(.caption)
-                    .foregroundColor(.secondary)
+                discoveryPill
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 12)
+            .padding(.top, 12)
             
-            // Artwork (uses shared MusicArtworkView for consistent loading)
-            ZStack(alignment: .topLeading) {
-                if let song = song {
-                    MusicArtworkView(song: song)
-                        .aspectRatio(1, contentMode: .fill)
-                } else {
-                    Color(.secondarySystemBackground)
-                        .aspectRatio(1, contentMode: .fill)
+            // Artwork with overlay
+            if let song = song {
+                Button(action: { onAlbumArtTapped?() }) {
+                    ZStack(alignment: .topTrailing) {
+                        MusicArtworkView(song: song)
+                            .frame(maxWidth: .infinity)
+                            .aspectRatio(1, contentMode: .fit)
+                            .clipped()
+                            .cornerRadius(12)
+                    }
                 }
+                .buttonStyle(PlainButtonStyle())
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(discoveryPill, alignment: .topLeading)
-            .onTapGesture {
-                onAlbumArtTapped?()
-            }
-
-            // Album title and artist details
-            VStack(alignment: .leading, spacing: 6) {
-                // Album title and artist (clearly distinguished from comments)
+            
+            // Content
+            VStack(alignment: .leading, spacing: 4) {
+                // Title and artist
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .appTextStyle(.secondary)
+                        .font(.system(size: 16, weight: .semibold))
                         .foregroundColor(.primary)
                         .lineLimit(1)
                     
                     if !artist.isEmpty {
                         Text(artist)
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.system(size: 14))
                             .foregroundColor(.secondary)
                             .lineLimit(1)
                     }
@@ -101,35 +112,9 @@ struct FeedDiscoveryCard: View {
             }
             .padding(.horizontal, 4)
 
-            // Social bar (likes / comments / share) – simplified for discoveries
+            // Social bar - consistent order: Comment, Repost, Like, Share
             HStack(spacing: 20) {
-                Button(action: toggleLike) {
-                    HStack(spacing: 4) {
-                        Image(systemName: isLiked ? "heart.fill" : "heart")
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundColor(isLiked ? .red : .secondary)
-                        if likeCount > 0 {
-                            Text("\(likeCount)")
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundColor(isLiked ? .red : .secondary)
-                        }
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 6)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(Color.clear)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 6)
-                                    .stroke(Color.clear, lineWidth: 1)
-                            )
-                    )
-                    .contentShape(Rectangle())
-                    .scaleEffect(1.0)
-                    .animation(.easeInOut(duration: 0.1), value: isLiked)
-                }
-                .buttonStyle(PlainButtonStyle())
-
+                // Comment button
                 Button(action: { onCardTapped?() }) {
                     HStack(spacing: 4) {
                         Image(systemName: "message")
@@ -155,6 +140,69 @@ struct FeedDiscoveryCard: View {
                 }
                 .buttonStyle(PlainButtonStyle())
 
+                // Repost button (placeholder for future implementation)
+                Button(action: { toggleRepost() }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: isReposted ? "arrow.2.squarepath.fill" : "arrow.2.squarepath")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(isReposted ? .green : .secondary)
+                        if repostCount > 0 {
+                            Text("\(repostCount)")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(isReposted ? .green : .secondary)
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(Color.clear)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6)
+                                    .stroke(Color.clear, lineWidth: 1)
+                            )
+                    )
+                    .contentShape(Rectangle())
+                    .scaleEffect(1.0)
+                    .animation(.easeInOut(duration: 0.1), value: isReposted)
+                }
+                .buttonStyle(PlainButtonStyle())
+
+                // Like button - isolated to prevent navigation
+                Button(action: toggleLike) {
+                    HStack(spacing: 4) {
+                        if isLoadingLike {
+                            ProgressView().scaleEffect(0.4)
+                        } else {
+                            Image(systemName: isLiked ? "heart.fill" : "heart")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundColor(isLiked ? .red : .secondary)
+                        }
+                        if likeCount > 0 {
+                            Text("\(likeCount)")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(isLiked ? .red : .secondary)
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(Color.clear)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6)
+                                    .stroke(Color.clear, lineWidth: 1)
+                            )
+                    )
+                    .contentShape(Rectangle())
+                    .scaleEffect(1.0)
+                    .animation(.easeInOut(duration: 0.1), value: isLiked)
+                }
+                .buttonStyle(PlainButtonStyle())
+                .disabled(isLoadingLike)
+                .allowsHitTesting(!isLoadingLike)
+
+                // Share button
                 Button(action: { onCardTapped?() }) {
                     HStack(spacing: 4) {
                         Image(systemName: "square.and.arrow.up")
@@ -183,26 +231,20 @@ struct FeedDiscoveryCard: View {
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .shadow(color: Color.black.opacity(0.08), radius: 6, x: 0, y: 4)
         .contentShape(Rectangle())
-        .simultaneousGesture(
-            TapGesture()
-                .onEnded { _ in
-                    print("🐛 [FeedDiscoveryCard] Tap gesture triggered")
-                    onCardTapped?()
-                }
-        )
-        .simultaneousGesture(
-            LongPressGesture(minimumDuration: 0.5)
-                .onEnded { _ in
-                    print("🐛 [FeedDiscoveryCard] Long press detected")
-                    print("🐛   Is current user creator: \(isCurrentUserCreator)")
-                    if isCurrentUserCreator {
-                        print("🐛   Showing options sheet")
-                        showOptionsSheet = true
-                    } else {
-                        print("🐛   Not showing options sheet - user is not creator")
-                    }
-                }
-        )
+        .onTapGesture {
+            print("🐛 [FeedDiscoveryCard] Card tap gesture triggered")
+            onCardTapped?()
+        }
+        .onLongPressGesture(minimumDuration: 0.5) {
+            print("🐛 [FeedDiscoveryCard] Long press detected")
+            print("🐛   Is current user creator: \(isCurrentUserCreator)")
+            if isCurrentUserCreator {
+                print("🐛   Showing options sheet")
+                showOptionsSheet = true
+            } else {
+                print("🐛   Not showing options sheet - user is not creator")
+            }
+        }
         .contextMenu {
             if isCurrentUserCreator {
                 Button(role: .destructive) {
@@ -214,7 +256,9 @@ struct FeedDiscoveryCard: View {
             }
         }
         .onAppear {
-            loadSocialData()
+            Task {
+                await loadSocialData()
+            }
         }
         .sheet(isPresented: $showOptionsSheet) {
             DiscoveryOptionsSheet(
@@ -253,36 +297,97 @@ struct FeedDiscoveryCard: View {
     @State private var isLiked = false
     @State private var likeCount = 0
     @State private var commentCount = 0
+    @State private var isLoadingLike = false
     @State private var showOptionsSheet = false
+    
+    // Repost state (placeholder for future implementation)
+    @State private var isReposted = false
+    @State private var repostCount = 0
 
-    @StateObject private var supabaseService = SupabaseService.shared
-    @StateObject private var reviewCommentService = ReviewCommentService.shared
+    @StateObject private var discoveryService = DiscoveryService.shared
     @StateObject private var discoveryCommentService = DiscoveryCommentService.shared
 
     private func toggleLike() {
-        // Simple optimistic toggle – backend integration TBD
+        guard !isLoadingLike else { return }
+        print("🐛 [FeedDiscoveryCard] toggleLike called for discovery: \(discovery.id)")
+        
+        isLoadingLike = true
+        let wasLiked = isLiked
+
+        // Optimistic UI update
         isLiked.toggle()
         likeCount += isLiked ? 1 : -1
-    }
 
-    private func loadSocialData() {
         Task {
-            await loadCommentCount()
-            // TODO: Add like count loading for discoveries when backend supports it
+            do {
+                if wasLiked {
+                    try await discoveryService.unlikeDiscovery(discovery.id.uuidString)
+                } else {
+                    try await discoveryService.likeDiscovery(discovery.id.uuidString)
+                }
+                // Refresh data after operation
+                await loadLikeStatus()
+                await loadLikeCount()
+                
+                await MainActor.run { isLoadingLike = false }
+            } catch {
+                print("❌ Error toggling like: \(error.localizedDescription)")
+                // Revert on error
+                await MainActor.run {
+                    isLiked = wasLiked
+                    likeCount += wasLiked ? 1 : -1
+                    isLoadingLike = false
+                }
+            }
         }
     }
+    
+    private func toggleRepost() {
+        isReposted.toggle()
+        repostCount += isReposted ? 1 : -1
+        // TODO: Add backend logic for reposting
+        print("Repost toggled: \(isReposted)")
+    }
 
+    private func loadSocialData() async {
+        await loadLikeStatus()
+        await loadLikeCount()
+        await loadCommentCount()
+    }
+    
+    private func loadLikeStatus() async {
+        do {
+            let liked = try await discoveryService.hasLikedDiscovery(discovery.id.uuidString)
+            await MainActor.run { isLiked = liked }
+        } catch {
+            print("❌ Error loading like status: \(error.localizedDescription)")
+        }
+    }
+    
+    private func loadLikeCount() async {
+        do {
+            let count = try await discoveryService.getLikeCount(for: discovery.id.uuidString)
+            await MainActor.run { likeCount = count }
+        } catch {
+            print("❌ Error loading like count: \(error.localizedDescription)")
+        }
+    }
+    
     private func loadCommentCount() async {
         do {
-            let count = try await discoveryCommentService.getCommentCount(for: discovery.id)
-            await MainActor.run {
-                commentCount = count
-            }
+            let count = try await discoveryCommentService.getCommentCount(for: discovery.id.uuidString)
+            await MainActor.run { commentCount = count }
         } catch {
-            print("Error loading comment count: \(error)")
-            await MainActor.run {
-                commentCount = 0
-            }
+            print("❌ Error loading comment count: \(error.localizedDescription)")
+        }
+    }
+    
+    private func loadRepostStatus() async {
+        // For now, we'll implement a simple repost system
+        // In a real app, you'd want to check a reposts table
+        await MainActor.run {
+            self.isReposted = false
+            self.repostCount = 0
         }
     }
 } 

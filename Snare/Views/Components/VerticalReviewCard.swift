@@ -285,9 +285,9 @@ struct VerticalReviewCard: View {
     
     // MARK: - Data Methods
     private func loadSocialData() { Task { await loadLikeStatus(); await loadLikeCount(); await loadCommentCount() } }
-    private func loadLikeStatus() async { do { let liked = try await supabaseService.hasLikedReview(review.id); await MainActor.run { isLiked = liked } } catch { print("Error loading like status: \(error)") } }
-    private func loadLikeCount() async { do { let count = try await supabaseService.getLikeCount(for: review.id); await MainActor.run { likeCount = count } } catch { print("Error loading like count: \(error)") } }
-    private func loadCommentCount() async { do { let count = try await reviewCommentService.getCommentCount(for: review.id); await MainActor.run { commentCount = count } } catch { print("Error loading comment count: \(error)") } }
+    private func loadLikeStatus() async { do { let liked = try await supabaseService.hasLikedReview(review.id.uuidString); await MainActor.run { isLiked = liked } } catch { print("Error loading like status: \(error)") } }
+    private func loadLikeCount() async { do { let count = try await supabaseService.getLikeCount(for: review.id.uuidString); await MainActor.run { likeCount = count } } catch { print("Error loading like count: \(error)") } }
+    private func loadCommentCount() async { do { let count = try await reviewCommentService.getCommentCount(for: review.id.uuidString); await MainActor.run { commentCount = count } } catch { print("Error loading comment count: \(error)") } }
 
     private func toggleLike() {
         guard !isLoadingLike else { return }
@@ -298,8 +298,8 @@ struct VerticalReviewCard: View {
         
         Task {
             do {
-                if wasLiked { try await supabaseService.unlikeReview(review.id) }
-                else { try await supabaseService.likeReview(review.id) }
+                if wasLiked { try await supabaseService.unlikeReview(review.id.uuidString) }
+                else { try await supabaseService.likeReview(review.id.uuidString) }
                 await loadLikeCount()
                 await MainActor.run { isLoadingLike = false }
             } catch {

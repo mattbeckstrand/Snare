@@ -161,7 +161,7 @@ class SupabaseService: ObservableObject {
                 .eraseToAnyPublisher()
         }
         
-        let url = URL(string: "\(supabaseUrl)/rest/v1/conversations?participant_ids=cs.{\(AuthService.shared.session as! String)}&order=updated_at.desc")!
+        let url = URL(string: "\(supabaseUrl)/rest/v1/conversations?participant_ids=cs.{\(AuthService.shared.session?.user.id.uuidString ?? "")}&order=updated_at.desc")!
         var request = URLRequest(url: url)
         request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
         request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
@@ -219,7 +219,7 @@ class SupabaseService: ObservableObject {
         }
         
         // First check if conversation exists
-        let checkUrl = URL(string: "\(supabaseUrl)/rest/v1/conversations?participant_ids=cs.{\(AuthService.shared.session as! String),\(otherUserID)}")!
+        let checkUrl = URL(string: "\(supabaseUrl)/rest/v1/conversations?participant_ids=cs.{\(AuthService.shared.session?.user.id.uuidString ?? ""),\(otherUserID)}")!
         var checkRequest = URLRequest(url: checkUrl)
         checkRequest.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
         checkRequest.addValue(supabaseKey, forHTTPHeaderField: "apikey")
@@ -279,7 +279,7 @@ class SupabaseService: ObservableObject {
                 .eraseToAnyPublisher()
         }
         
-        let url = URL(string: "\(supabaseUrl)/rest/v1/platform_connections?user_id=eq.\(session.user.id)")!
+        let url = URL(string: "\(supabaseUrl)/rest/v1/platform_connections?user_id=eq.\(session.user.id.uuidString)")!
         var request = URLRequest(url: url)
         request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
         request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
@@ -310,7 +310,7 @@ class SupabaseService: ObservableObject {
                 .eraseToAnyPublisher()
         }
         
-        let url = URL(string: "\(supabaseUrl)/rest/v1/profiles?id=eq.\(AuthService.shared.session as! String)")!
+        let url = URL(string: "\(supabaseUrl)/rest/v1/profiles?id=eq.\(AuthService.shared.session?.user.id.uuidString ?? "")")!
         var request = URLRequest(url: url)
         request.httpMethod = "PATCH"
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -324,7 +324,7 @@ class SupabaseService: ObservableObject {
             .map(\.data)
             .mapError { $0 as Error }
             .flatMap { _ -> AnyPublisher<User, Error> in
-                return self.fetchUserProfile(userID: AuthService.shared.session as! String)
+                return self.fetchUserProfile(userID: AuthService.shared.session?.user.id.uuidString ?? "")
             }
             .eraseToAnyPublisher()
     }
@@ -343,7 +343,7 @@ class SupabaseService: ObservableObject {
         request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
         request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
         
-        let body: [String: Any] = ["user_id": AuthService.shared.session as! String]
+        let body: [String: Any] = ["user_id": AuthService.shared.session?.user.id.uuidString ?? ""]
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         
         return URLSession.shared.dataTaskPublisher(for: request)
@@ -436,7 +436,7 @@ class SupabaseService: ObservableObject {
         guard AuthService.shared.session != nil else {
             throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
         }
-        let userIdString = AuthService.shared.session as! String
+        let userIdString = AuthService.shared.session?.user.id.uuidString ?? ""
         let url = URL(string: "\(supabaseUrl)/rest/v1/platform_connections?user_id=eq.\(userIdString)")!
         var request = URLRequest(url: url)
         request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
@@ -613,7 +613,7 @@ class SupabaseService: ObservableObject {
             .value
         let reviewId: String
         if let existingReview = existing.first {
-            reviewId = existingReview.id
+            reviewId = existingReview.id.uuidString
         } else {
             reviewId = UUID().uuidString
         }
@@ -677,7 +677,7 @@ class SupabaseService: ObservableObject {
             .value
         let reviewId: String
         if let existingReview = existing.first {
-            reviewId = existingReview.id
+            reviewId = existingReview.id.uuidString
         } else {
             reviewId = UUID().uuidString
         }
@@ -740,7 +740,7 @@ class SupabaseService: ObservableObject {
             .value
         let reviewId: String
         if let existingReview = existing.first {
-            reviewId = existingReview.id
+            reviewId = existingReview.id.uuidString
         } else {
             reviewId = UUID().uuidString
         }
@@ -848,8 +848,8 @@ class SupabaseService: ObservableObject {
             throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
         }
         
-        struct RPCParams: Encodable { let user_id: UUID }
-        let params = RPCParams(user_id: user.id)
+        struct RPCParams: Encodable { let user_id: String }
+        let params = RPCParams(user_id: user.id.uuidString)
 
         return try await client
             .rpc("get_following_listening_activity", params: params)

@@ -63,7 +63,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 Task { @MainActor in
                     self.followingActivity.removeAll { item in
                         if case .review(let fav, _) = item {
-                            return fav.id == deletedId
+                            return fav.id.uuidString == deletedId
                         }
                         return false
                     }
@@ -87,7 +87,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                     let beforeCount = self.followingActivity.count
                     self.followingActivity.removeAll { item in
                         if case .discovery(let discovery, _) = item {
-                            let shouldRemove = discovery.id == deletedId
+                            let shouldRemove = discovery.id.uuidString == deletedId
                             if shouldRemove {
                                 print("🐛 [HomeViewModel] Removing discovery: \(discovery.id)")
                             }

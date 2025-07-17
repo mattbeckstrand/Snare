@@ -112,10 +112,7 @@ struct ReportReviewSheet: View {
         submissionError = nil
         Task {
             do {
-                guard let reviewId = UUID(uuidString: review.id) else {
-                    submissionError = "Invalid review ID."
-                    return
-                }
+                let reviewId = review.id
                 
                 try await reportService.submitReport(
                     reviewId: reviewId,
