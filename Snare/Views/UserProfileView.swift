@@ -1,4 +1,10 @@
 import SwiftUI
+import Foundation
+
+// MARK: - Color Extensions
+private extension Color {
+    static let spotifyGreen = Color(red: 29 / 255, green: 185 / 255, blue: 84 / 255)
+}
 
 struct UserProfileView: View {
     let userID: UUID
@@ -2033,16 +2039,6 @@ struct ImprovedCommentRow: View {
                 .buttonStyle(PlainButtonStyle())
                 
 
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text(reply.author?.display_name ?? reply.author?.username ?? "Unknown")
-                            .appTextStyle(.secondary)
-                            .foregroundColor(.primary)
-                        
-                        Text(timeAgoString(from: reply.createdAt))
-                            .appTextStyle(.caption)
-                            .foregroundColor(.secondary)
-
                 // Main content
                 VStack(alignment: .leading, spacing: 6) {
                     // Header with name, timestamp, and menu
@@ -2071,10 +2067,6 @@ struct ImprovedCommentRow: View {
                         .buttonStyle(PlainButtonStyle())
                     }
                     
-                  
-                    Text(reply.content)
-                        .appTextStyle(.secondary)
-
                     Text(content)
                         .font(.system(size: 15, weight: .regular))
                         .foregroundColor(.primary)
@@ -2463,10 +2455,6 @@ struct UserRecentlyPlayedRow: View {
         formatter.unitsStyle = .abbreviated
         return formatter.localizedString(for: date, relativeTo: Date())
     }
-}
-
-private extension Color {
-    static let spotifyGreen = Color(red: 29 / 255, green: 185 / 255, blue: 84 / 255)
 }
 
 // MARK: - Wrapper for RecentlyPlayedView to support UserProfileViewModel
