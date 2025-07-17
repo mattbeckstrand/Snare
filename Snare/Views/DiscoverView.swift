@@ -57,57 +57,41 @@ struct DiscoverView: View {
     
     private var searchBarSection: some View {
         VStack(spacing: 16) {
-            // Search bar with settings button
+            // Search bar
             HStack(spacing: 12) {
-                HStack(spacing: 12) {
-                    Image(systemName: "magnifyingglass")
-                        .appTextStyle(.body)
-                        .foregroundColor(.gray)
-                    
-                    TextField("Search music, albums, artists...", text: $viewModel.searchText)
-                        .appTextStyle(.body)
-                        .onChange(of: viewModel.searchText) { newValue in
-                            viewModel.showingSearch = !newValue.isEmpty
-                            if !newValue.isEmpty {
-                                viewModel.search(query: newValue)
-                            }
-                        }
-                    
-                    if !viewModel.searchText.isEmpty {
-                        Button(action: {
-                            viewModel.searchText = ""
-                            viewModel.showingSearch = false
-                            viewModel.searchResults = []
-                            viewModel.userSearchResults = []
-                        }) {
-                            Image(systemName: "xmark.circle.fill")
-                                .appTextStyle(.body)
-                                .foregroundColor(.gray)
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .background(
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(Color.gray.opacity(0.1))
-                )
+                Image(systemName: "magnifyingglass")
+                    .appTextStyle(.body)
+                    .foregroundColor(.gray)
                 
-                // Settings button
-                NavigationLink(destination: SettingsView()
-                    .environmentObject(ProfileViewModel.shared)) {
-                    Image(systemName: "gearshape.fill")
-                        .font(.system(size: 20, weight: .medium))
-                        .foregroundColor(.primary)
-                        .frame(width: 44, height: 44)
-                        .background(
-                            Circle()
-                                .fill(Color.gray.opacity(0.1))
-                        )
+                TextField("Search music, albums, artists...", text: $viewModel.searchText)
+                    .appTextStyle(.body)
+                    .onChange(of: viewModel.searchText) { newValue in
+                        viewModel.showingSearch = !newValue.isEmpty
+                        if !newValue.isEmpty {
+                            viewModel.search(query: newValue)
+                        }
+                    }
+                
+                if !viewModel.searchText.isEmpty {
+                    Button(action: {
+                        viewModel.searchText = ""
+                        viewModel.showingSearch = false
+                        viewModel.searchResults = []
+                        viewModel.userSearchResults = []
+                    }) {
+                        Image(systemName: "xmark.circle.fill")
+                            .appTextStyle(.body)
+                            .foregroundColor(.gray)
+                    }
+                    .buttonStyle(PlainButtonStyle())
                 }
-                .buttonStyle(PlainButtonStyle())
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Color.gray.opacity(0.1))
+            )
             .padding(.horizontal, 20)
             .padding(.top, 10)
 
