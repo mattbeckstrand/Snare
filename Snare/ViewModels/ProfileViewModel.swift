@@ -644,9 +644,6 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             await MainActor.run {
                 self.replyCount = count
             }
-            if needsTopAlbumRefresh {
-                await loadTopAlbumsFromDB()
-            }
         } catch {
             await MainActor.run {
                 self.replyCount = 0
