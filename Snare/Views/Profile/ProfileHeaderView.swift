@@ -12,10 +12,8 @@ struct ProfileHeaderView: View {
         VStack(alignment: .leading, spacing: 0) {
             // Profile image and name/username - Twitter style layout
             HStack(alignment: .top, spacing: 16) {
-                // Profile image
-                profileImage
-                    .frame(width: 72, height: 72)
-                    .clipShape(Circle())
+                // Profile image - now uses the cached ProfileAvatar
+                ProfileAvatar(avatarUrl: viewModel.user?.avatarURL, size: 72)
                 
                 VStack(alignment: .leading, spacing: 2) {
                     // Display name and username

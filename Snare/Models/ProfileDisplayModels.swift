@@ -28,7 +28,7 @@ struct AlbumDisplayItem: Identifiable {
     let sources: Set<String>
 }
 
-struct ArtistDisplayItem: Identifiable {
+struct ArtistDisplayItem: Identifiable, Codable, Equatable {
     let id: UUID
     let artistName: String
     let playCount: Int

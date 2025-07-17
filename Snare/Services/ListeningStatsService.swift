@@ -37,9 +37,8 @@ class ListeningStatsService {
         }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, _) = try await URLSession.shared.data(for: request)
-        // DEBUG: Print raw JSON response
         if let jsonString = String(data: data, encoding: .utf8) {
-    
+            print("[ListeningStatsService] getTopSongs raw response: \(jsonString)")
         }
         let rows = try JSONDecoder().decode([SongWithPlays].self, from: data)
         return rows
@@ -64,9 +63,8 @@ class ListeningStatsService {
         }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, _) = try await URLSession.shared.data(for: request)
-        // DEBUG: Print raw JSON response
         if let jsonString = String(data: data, encoding: .utf8) {
-    
+            print("[ListeningStatsService] getTopAlbums raw response: \(jsonString)")
         }
         let rows = try JSONDecoder().decode([AlbumWithPlays].self, from: data)
         return rows
@@ -74,6 +72,7 @@ class ListeningStatsService {
     
     // Fetch top artists for a user since a given date
     func getTopArtists(userId: String, since: Date? = nil, limit: Int = 10) async throws -> [ArtistWithPlays] {
+        print("[ListeningStatsService] 🚀 Calling get_top_artists with userId=\(userId) limit=\(limit) since=\(since?.description ?? "nil")")
         let url = URL(string: "\(supabaseUrl)/rest/v1/rpc/get_top_artists")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -90,9 +89,8 @@ class ListeningStatsService {
         }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, _) = try await URLSession.shared.data(for: request)
-        // DEBUG: Print raw JSON response
         if let jsonString = String(data: data, encoding: .utf8) {
-    
+            print("[ListeningStatsService] getTopArtists raw response: \(jsonString)")
         }
         let rows = try JSONDecoder().decode([ArtistWithPlays].self, from: data)
         return rows
