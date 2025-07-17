@@ -96,6 +96,11 @@ struct FeedReviewCard: View {
                         }
                         
                         Spacer()
+                        
+                        // Timestamp in top right
+                        Text(favorite.createdAt.smartTimeAgoDisplay())
+                            .appTextStyle(.caption)
+                            .foregroundColor(.secondary)
                     }
 
                     // Title & Artist

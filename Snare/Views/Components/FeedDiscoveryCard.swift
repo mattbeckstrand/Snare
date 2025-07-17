@@ -49,6 +49,11 @@ struct FeedDiscoveryCard: View {
                     .lineLimit(1)
                 
                 Spacer()
+                
+                // Timestamp in top right
+                Text(discovery.createdAt.smartTimeAgoDisplay())
+                    .appTextStyle(.caption)
+                    .foregroundColor(.secondary)
             }
             .padding(.horizontal, 4)
             
