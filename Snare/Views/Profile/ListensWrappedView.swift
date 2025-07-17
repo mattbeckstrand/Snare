@@ -47,11 +47,17 @@ struct ListensWrappedView: View {
                         .id("songs")
                         
                         // Top Albums Section
-                        TopMusicSection(
-                            title: "Top Albums",
-                            items: Array(viewModel.albumDisplayItems.prefix(5)),
-                            onSeeMore: { showAlbumsHistory = true }
-                        )
+                        Group {
+                            if viewModel.isLoadingTopAlbums {
+                                LoadingPlaceholderSection(title: "Top Albums")
+                            } else {
+                                TopMusicSection(
+                                    title: "Top Albums",
+                                    items: Array(viewModel.albumDisplayItems.prefix(5)),
+                                    onSeeMore: { showAlbumsHistory = true }
+                                )
+                            }
+                        }
                         .id("albums")
                     }
                 }

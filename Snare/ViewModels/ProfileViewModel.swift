@@ -537,6 +537,17 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             }
         }
         
+        // Begin loading state for top albums
+        let needsTopAlbumRefresh = (lastTopAlbumsFetch == nil) ||
+            (Date().timeIntervalSince(lastTopAlbumsFetch!) >= topAlbumsTTL) ||
+            albumDisplayItems.isEmpty
+        
+        if needsTopAlbumRefresh {
+            await MainActor.run {
+                self.isLoadingTopAlbums = true
+            }
+        }
+        
         do {
             // Fetch count and history in parallel
             let (count, history) = await withTaskGroup(of: (String, Any).self) { group in
@@ -576,14 +587,25 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
                 self.updateDisplayItems()
             }
             
-            // Load top artists in parallel if needed
-            if needsTopArtistRefresh {
-                await loadTopArtistsFromDBOptimized()
+            // Load top artists and albums in parallel if needed
+            await withTaskGroup(of: Void.self) { group in
+                if needsTopArtistRefresh {
+                    group.addTask {
+                        await self.loadTopArtistsFromDBOptimized()
+                    }
+                }
+                
+                if needsTopAlbumRefresh {
+                    group.addTask {
+                        await self.loadTopAlbumsFromDBOptimized()
+                    }
+                }
             }
         } catch {
             await MainActor.run {
                 self._error = error
                 self.isLoadingTopArtists = false
+                self.isLoadingTopAlbums = false
             }
         }
     }
@@ -692,6 +714,48 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         }
     }
 
+    /// Optimized top albums loading
+    private func loadTopAlbumsFromDBOptimized() async {
+        guard let userId = user?.id else { return }
+
+        // Check cache freshness
+        if let lastFetch = lastTopAlbumsFetch, Date().timeIntervalSince(lastFetch) < topAlbumsTTL {
+            await MainActor.run {
+                self.albumDisplayItems = self.cacheService.load(type: [AlbumDisplayItem].self, for: self.topAlbumsCacheKey) ?? []
+                self.isLoadingTopAlbums = false
+            }
+            return
+        }
+
+        do {
+            // Use ListeningStatsService for better performance
+            let topAlbums = try await ListeningStatsService.shared.getTopAlbums(userId: userId, limit: 50)
+            
+            await MainActor.run {
+                self.albumDisplayItems = topAlbums.map { albumWithPlays in
+                    AlbumDisplayItem(
+                        id: UUID(),
+                        albumName: albumWithPlays.albumDisplay,
+                        artistName: albumWithPlays.artistDisplay,
+                        playCount: albumWithPlays.playCount,
+                        lastPlayed: Date(), // Placeholder, as this data is not available
+                        albumArtUrl: albumWithPlays.artworkUrl,
+                        sources: Set(["aggregated"])
+                    )
+                }
+                
+                // Cache the results
+                self.cacheService.save(object: self.albumDisplayItems, for: self.topAlbumsCacheKey)
+                self.lastTopAlbumsFetch = Date()
+                self.isLoadingTopAlbums = false
+            }
+        } catch {
+            await MainActor.run {
+                self.isLoadingTopAlbums = false
+            }
+        }
+    }
+    
     // MARK: - Setup Methods
     
     private func setupSearchDebouncing() {
@@ -1442,6 +1506,26 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     // Public wrapper for fetching favorites
     func fetchFavorites() async {
         await fetchFavoritesOptimized()
+    }
+    
+    /// Force refresh top albums data
+    func forceRefreshTopAlbums() async {
+        // Clear cache and reset timestamp
+        cacheService.remove(for: topAlbumsCacheKey)
+        lastTopAlbumsFetch = nil
+        
+        // Reload top albums
+        await loadTopAlbumsFromDBOptimized()
+    }
+    
+    /// Force refresh top artists data
+    func forceRefreshTopArtists() async {
+        // Clear cache and reset timestamp
+        cacheService.remove(for: topArtistsCacheKey)
+        lastTopArtistsFetch = nil
+        
+        // Reload top artists
+        await loadTopArtistsFromDBOptimized()
     }
 } 
 
