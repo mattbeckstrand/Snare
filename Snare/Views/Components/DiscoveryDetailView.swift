@@ -27,11 +27,21 @@ struct DiscoveryDetailView: View {
     
     // Check if current user is the creator
     private var isCurrentUserCreator: Bool {
-        guard let currentUserId = AuthService.shared.session?.user.id else { return false }
+        guard let currentUserId = AuthService.shared.session?.user.id else { 
+            print("🐛 [DiscoveryDetailView] No current user ID found")
+            return false 
+        }
         let discoveryUserIdLower = discovery.userId.lowercased()
         let currentIdLower = currentUserId.uuidString.lowercased()
         let altCurrentIdLower = String(describing: currentUserId).lowercased()
-        return discoveryUserIdLower == currentIdLower || discoveryUserIdLower == altCurrentIdLower
+        let isCreator = discoveryUserIdLower == currentIdLower || discoveryUserIdLower == altCurrentIdLower
+        
+        print("🐛 [DiscoveryDetailView] Ownership check:")
+        print("🐛   Discovery user ID: \(discovery.userId)")
+        print("🐛   Current user ID: \(currentUserId.uuidString)")
+        print("🐛   Is creator: \(isCreator)")
+        
+        return isCreator
     }
     
     var body: some View {
@@ -118,12 +128,8 @@ struct DiscoveryDetailView: View {
         .sheet(isPresented: $showOptionsSheet) {
             DiscoveryOptionsSheet(
                 isCurrentUserCreator: isCurrentUserCreator,
-                onDelete: {
-                    deleteDiscovery()
-                },
-                onReport: {
-                    // TODO: Implement reporting
-                }
+                onDelete: { deleteDiscovery() },
+                onReport: { /* TODO report */ }
             )
         }
         .onAppear {
@@ -149,6 +155,8 @@ struct DiscoveryDetailView: View {
             Spacer()
             // Ellipsis menu for post options
             Button {
+                print("🐛 [DiscoveryDetailView] Three-dot menu tapped")
+                print("🐛   Is current user creator: \(isCurrentUserCreator)")
                 showOptionsSheet = true
             } label: {
                 Image(systemName: "ellipsis")
@@ -186,14 +194,28 @@ struct DiscoveryDetailView: View {
     }
     
     private func deleteDiscovery() {
+        print("🐛 [DiscoveryDetailView] deleteDiscovery called for discovery: \(discovery.id)")
+        
+        // Immediately notify for UI updates
+        NotificationCenter.default.post(name: .discoveryDeleted, object: discovery.id)
+        print("🐛 [DiscoveryDetailView] Posted discoveryDeleted notification")
+        
         Task {
             do {
+                print("🐛 [DiscoveryDetailView] Starting backend deletion")
                 try await DiscoveryService.shared.deleteDiscovery(discoveryId: discovery.id)
+                print("🐛 [DiscoveryDetailView] Backend deletion successful")
                 await MainActor.run {
+                    print("🐛 [DiscoveryDetailView] Dismissing view")
                     dismiss()
                 }
             } catch {
-                print("Error deleting discovery: \(error)")
+                print("🐛 [DiscoveryDetailView] Error deleting discovery: \(error)")
+                // If deletion fails, we should probably show an error or refresh
+                await MainActor.run {
+                    print("🐛 [DiscoveryDetailView] Dismissing view after error")
+                    dismiss()
+                }
             }
         }
     }

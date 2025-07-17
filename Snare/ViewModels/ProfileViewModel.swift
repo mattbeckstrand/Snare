@@ -710,7 +710,7 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             let userId = session.user.id
             print("[DEBUG] ProfileViewModel: User ID: \(userId)")
             
-            let replyCount = try await ReviewCommentService.shared.getUserCommentCount(userId: userId)
+            let replyCount = try await ReviewCommentService.shared.getAllUserCommentCount(userId: userId)
             print("[DEBUG] ProfileViewModel: Received reply count: \(replyCount)")
             
             await MainActor.run {

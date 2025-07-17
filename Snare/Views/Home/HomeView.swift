@@ -17,6 +17,7 @@ struct HomeView: View {
     @StateObject private var followingMusicVM = FollowingMusicViewModel()
     
     @State private var selectedReviewItem: FeedItem? = nil
+    @State private var autoFocusComposer = false
     @State private var selectedSongForReview: Song? = nil
     @State private var showReviewModal = false
     @State private var selectedSongForDetail: Song? = nil
@@ -133,7 +134,7 @@ struct HomeView: View {
         .sheet(item: $selectedFeedItem) { item in
             switch item {
             case .discovery(let discovery, let profile):
-                DiscoveryDetailView(discovery: discovery, profile: profile)
+                ReviewDetailView(discovery: discovery, profile: profile)
                     .environmentObject(authViewModel)
             default:
                 PostDetailSheet(feedItem: item)
@@ -141,17 +142,17 @@ struct HomeView: View {
             }
         }
         // Full review detail view in Reels style
-        .fullScreenCover(item: $selectedReviewItem) { item in
+        .fullScreenCover(item: $selectedReviewItem, onDismiss: { autoFocusComposer = false }) { item in
             Group {
                 switch item {
                 case .review(let review, let profile):
                     NavigationView {
-                        ReviewDetailView(favorite: review, profile: profile)
+                        ReviewDetailView(favorite: review, profile: profile, autoFocus: autoFocusComposer)
                             .environmentObject(authViewModel)
                     }
                 case .discovery(let discovery, let profile):
                     NavigationView {
-                        DiscoveryDetailView(discovery: discovery, profile: profile)
+                        ReviewDetailView(discovery: discovery, profile: profile, autoFocus: autoFocusComposer)
                             .environmentObject(authViewModel)
                     }
                 default:
@@ -389,10 +390,15 @@ struct HomeView: View {
                     selectedProfileId = profile.id
                 },
                 onCardTapped: {
+                    autoFocusComposer = false
                     selectedReviewItem = activity
                 },
                 onAlbumArtTapped: {
                     handleAlbumArtTap(for: review)
+                },
+                onCommentTapped: {
+                    autoFocusComposer = true
+                    selectedReviewItem = activity
                 },
                 onDelete: {
                     deleteReview(review)
@@ -404,7 +410,10 @@ struct HomeView: View {
                 discovery: discovery,
                 profile: profile,
                 onUserTapped: { selectedProfileId = profile.id },
-                onCardTapped: { selectedReviewItem = activity },
+                onCardTapped: {
+                    autoFocusComposer = false
+                    selectedReviewItem = activity
+                },
                 onAlbumArtTapped: {
                     handleAlbumArtTap(for: discovery)
                 },
@@ -416,17 +425,26 @@ struct HomeView: View {
     }
     
     private func deleteDiscovery(_ discovery: Discovery) {
+        print("🐛 [HomeView] deleteDiscovery called for discovery: \(discovery.id)")
+        
+        // Immediately remove from UI for instant feedback
+        NotificationCenter.default.post(name: .discoveryDeleted, object: discovery.id)
+        print("🐛 [HomeView] Posted discoveryDeleted notification")
+        
         Task {
             do {
+                print("🐛 [HomeView] Starting backend deletion")
                 try await DiscoveryService.shared.deleteDiscovery(discoveryId: discovery.id)
+                print("🐛 [HomeView] Backend deletion successful")
+                // No need to refresh since we already removed it from the UI
+            } catch {
+                print("🐛 [HomeView] Error deleting discovery: \(error)")
+                // If deletion fails, refresh to restore the item
                 await MainActor.run {
-                    // Refresh the feed after deletion
                     Task {
                         await viewModel.refresh(force: true)
                     }
                 }
-            } catch {
-                print("Error deleting discovery: \(error)")
             }
         }
     }

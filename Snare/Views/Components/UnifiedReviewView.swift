@@ -109,18 +109,13 @@ struct UnifiedReviewView: View {
                 
                 ToolbarItem(placement: .navigationBarTrailing) {
                     if hasExistingReview {
-                        Menu {
-                            Button("Save Changes") {
+                        HStack {
+                            Button("Submit") {
                                 submitReview()
                             }
                             .disabled(isSubmitting || !hasChanges)
-                            
-                            Button("Delete Review", role: .destructive) {
-                                showDeleteAlert = true
-                            }
-                        } label: {
-                            Image(systemName: "ellipsis.circle")
-                                .foregroundColor(.primary)
+                            .fontWeight(.semibold)
+                            .foregroundColor((isSubmitting || !hasChanges) ? .gray : .blue)
                         }
                     } else {
                         Button(submitButtonTitle) {

@@ -3,6 +3,7 @@ import SwiftUI
 struct CommentDetailView: View {
     let comment: Codable
     let parent: TwitterCommentRow.ParentType
+    var autoFocus: Bool = false
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var authViewModel: AuthViewModel
 
@@ -10,16 +11,24 @@ struct CommentDetailView: View {
     @State private var isLiked = false
     @State private var likeCount = 0
     @State private var commentCount = 0
+    @State private var isReposted = false
+    @State private var repostCount = 0
     @State private var showShareSheet = false
     @State private var showActionSheet = false
 
     // Inline comments & composer
-    @State private var replies: [ReviewComment] = []
+    // Separate arrays to accommodate both comment types
+    @State private var reviewReplies: [ReviewComment] = []
+    @State private var discoveryReplies: [DiscoveryComment] = []
     @State private var newReply: String = ""
     @State private var replyTarget: ReviewComment? = nil
     @State private var commentToReplyInSheet: ReviewComment?
     @FocusState private var isInputFocused: Bool
     @State private var isLoadingLike = false
+
+    // Nested reply navigation
+    @State private var selectedReviewReply: ReviewComment? = nil
+    @State private var selectedDiscoveryReply: DiscoveryComment? = nil
 
     @StateObject private var supabaseService = SupabaseService.shared
     @StateObject private var reviewCommentService = ReviewCommentService.shared
@@ -74,6 +83,20 @@ struct CommentDetailView: View {
             })
         }
         .navigationBarHidden(true)
+        .navigationBarBackButtonHidden(true)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarLeading) {
+                Button(action: { dismiss() }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 16, weight: .medium))
+                        Text("Back")
+                            .font(.system(size: 16, weight: .medium))
+                    }
+                    .foregroundColor(.blue)
+                }
+            }
+        }
         .onTapGesture {
             // Dismiss keyboard when tapping outside the text field
             isInputFocused = false
@@ -82,7 +105,16 @@ struct CommentDetailView: View {
             Task {
                 await loadReplies()
                 await loadSocialData()
+                if autoFocus {
+                    // Delay to ensure view hierarchy ready
+                    DispatchQueue.main.async {
+                        self.isInputFocused = true
+                    }
+                }
             }
+        }
+        .sheet(isPresented: $showShareSheet) {
+            shareSheetView
         }
         .sheet(item: $commentToReplyInSheet) { replyComment in
             let reviewId: String = {
@@ -135,6 +167,15 @@ struct CommentDetailView: View {
             } else {
                 Button("Report", action: reportComment)
             }
+            Button("Cancel", role: .cancel) {}
+        }
+        .fullScreenCover(item: $selectedReviewReply) { com in
+            CommentDetailView(comment: com, parent: parent, autoFocus: true)
+                .environmentObject(authViewModel)
+        }
+        .fullScreenCover(item: $selectedDiscoveryReply) { com in
+            CommentDetailView(comment: com, parent: parent, autoFocus: true)
+                .environmentObject(authViewModel)
         }
     }
     
@@ -154,6 +195,7 @@ struct CommentDetailView: View {
                 Image(systemName: "ellipsis")
                     .foregroundColor(.secondary)
             }
+            .padding(.trailing, 4)
         }
     }
 
@@ -170,25 +212,29 @@ struct CommentDetailView: View {
     }
 
     private var socialActionsBar: some View {
-        HStack(spacing: 24) {
+        HStack(spacing: 0) {
             actionButton(systemName: "message", count: commentCount) {
                 isInputFocused = true
             }
+            Spacer()
+            actionButton(systemName: "arrow.2.squarepath", count: repostCount, isLiked: isReposted, action: toggleRepost, toggledColor: .green)
+            Spacer()
             actionButton(systemName: "heart", count: likeCount, isLiked: isLiked, action: toggleLike)
+            Spacer()
             actionButton(systemName: "square.and.arrow.up", count: 0) {
                 showShareSheet = true
             }
-            Spacer()
         }
-        .font(.system(size: 18, weight: .medium))
-        .foregroundColor(.primary)
-        .padding(.vertical, 8)
+        .font(.system(size: 14))
+        .foregroundColor(.secondary)
+        .padding(.top, 8)
     }
 
-    private func actionButton(systemName: String, count: Int, isLiked: Bool = false, action: @escaping () -> Void) -> some View {
+    private func actionButton(systemName: String, count: Int, isLiked: Bool = false, action: @escaping () -> Void, toggledColor: Color = .red) -> some View {
         Button(action: action) {
             HStack(spacing: 4) {
-                Image(systemName: systemName + (isLiked ? ".fill" : ""))
+
+                Image(systemName: getIconName(systemName: systemName, isLiked: isLiked))
                     .appTextStyle(.secondary)
                     .foregroundColor(isLiked ? .red : .secondary)
                 if count > 0 {
@@ -197,27 +243,55 @@ struct CommentDetailView: View {
                         .foregroundColor(.secondary)
                 }
             }
+            .contentShape(Rectangle())
+            .fixedSize(horizontal: true, vertical: false)
         }
         .buttonStyle(PlainButtonStyle())
+    }
+    
+    private func getIconName(systemName: String, isLiked: Bool) -> String {
+        switch systemName {
+        case "heart":
+            return isLiked ? "heart.fill" : "heart"
+        case "arrow.2.squarepath":
+            return isLiked ? "arrow.2.squarepath.fill" : "arrow.2.squarepath"
+        default:
+            return systemName + (isLiked ? ".fill" : "")
+        }
     }
 
     // MARK: - Replies Section
     private var repliesSection: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
-            ForEach(replies) { reply in
-                TwitterCommentRow(
-                    parent: parent,
-                    comment: reply,
-                    onReply: {
-                        commentToReplyInSheet = reply
-                    },
-                    onDelete: {
-                        Task {
-                            await loadReplies()
+            switch parent {
+            case .review:
+                ForEach(reviewReplies) { reply in
+                    TwitterCommentRow(
+                        parent: parent,
+                        comment: reply,
+                        onReply: {
+                            selectedReviewReply = reply
+                        },
+                        onDelete: {
+                            Task { await loadReplies() }
                         }
-                    }
-                )
-                Divider()
+                    )
+                    Divider()
+                }
+            case .discovery:
+                ForEach(discoveryReplies) { reply in
+                    TwitterCommentRow(
+                        parent: parent,
+                        comment: reply,
+                        onReply: {
+                            selectedDiscoveryReply = reply
+                        },
+                        onDelete: {
+                            Task { await loadReplies() }
+                        }
+                    )
+                    Divider()
+                }
             }
         }
     }
@@ -235,19 +309,11 @@ struct CommentDetailView: View {
                     .textFieldStyle(.plain)
                     .focused($isInputFocused)
                     .lineLimit(1...5)
-                    .toolbar {
-                        ToolbarItemGroup(placement: .keyboard) {
-                            Spacer()
-                            Button("Done") {
-                                isInputFocused = false
-                            }
-                            .appTextStyle(.body)
-                            .foregroundColor(.blue)
-                        }
-                    }
                 
                 if !newReply.isEmpty {
                     Button("Post") {
+                        // Dismiss keyboard immediately
+                        isInputFocused = false
                         Task {
                             await postReply()
                         }
@@ -263,10 +329,50 @@ struct CommentDetailView: View {
         }
     }
 
+    // MARK: - Share Sheet
+    private var shareSheetView: some View {
+        NavigationView {
+            VStack {
+                Text("Share Comment")
+                    .font(.headline)
+                    .padding()
+                
+                shareButton
+                
+                Spacer()
+            }
+            .navigationTitle("Share")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+    
+    private var shareButton: some View {
+        Group {
+            if let commentId = commentId {
+                let url = URL(string: "https://trysnare.com/comment/\(commentId.uuidString)")!
+                let shareText = "\"\(content)\" by \(author?.displayName ?? "a user") on Snare"
+                
+                ShareLink(item: shareText, subject: Text("Comment from Snare"), message: Text("Check out this comment!")) {
+                    HStack {
+                        Image(systemName: "square.and.arrow.up")
+                        Text("Share")
+                    }
+                    .padding()
+                    .background(Color.blue)
+                    .foregroundColor(.white)
+                    .cornerRadius(8)
+                }
+            } else {
+                Text("Unable to share")
+                    .foregroundColor(.secondary)
+            }
+        }
+    }
+    
     // MARK: - Action Helpers
     private var isCurrentUserComment: Bool {
         guard let currentUserId = authViewModel.user?.id, let authorId = authorId else { return false }
-        return authorId.uuidString == currentUserId
+        return currentUserId.lowercased() == authorId.uuidString.lowercased()
     }
     
     private func deleteComment() {
@@ -293,28 +399,38 @@ struct CommentDetailView: View {
 
     // MARK: - Social helpers
     private func loadSocialData() {
-        Task { await loadLikeStatus(); await loadLikeCount(); await loadCommentCount() }
+        Task { 
+            await loadLikeStatus()
+            await loadLikeCount() 
+            await loadCommentCount()
+            await loadRepostStatus()
+        }
     }
 
     private func loadReplies() async {
         guard let commentId = commentId else { return }
         do {
-            let fetched: [ReviewComment]
+            // Temporary locals to hold replies before assignment
+            var fetchedReview: [ReviewComment] = []
+            var fetchedDiscovery: [DiscoveryComment] = []
             switch parent {
             case .review:
-                // Get the review ID from the comment and fetch all comments, then filter for replies
                 if let reviewComment = comment as? ReviewComment {
                     let allComments = try await reviewCommentService.fetchComments(for: reviewComment.reviewId)
-                    fetched = allComments.filter { $0.parentId == commentId }
-                } else {
-                    fetched = []
+                    fetchedReview = allComments.filter { $0.parentId == commentId }
                 }
             case .discovery:
-                // For discovery comments, we'll create empty array since we can't mix types
-                // In a real implementation, you'd need a unified comment type or separate handling
-                fetched = []
+                if let discoveryComment = comment as? DiscoveryComment {
+                    let allComments = try await discoveryCommentService.fetchComments(for: discoveryComment.discoveryId)
+                    fetchedDiscovery = allComments.filter { $0.parentId == commentId }
+                }
             }
-            await MainActor.run { replies = fetched }
+            await MainActor.run {
+                switch parent {
+                case .review: reviewReplies = fetchedReview
+                case .discovery: discoveryReplies = fetchedDiscovery
+                }
+            }
         } catch {}
     }
     
@@ -418,14 +534,33 @@ struct CommentDetailView: View {
             return try await discoveryCommentService.getLikeCount(for: commentId) ?? 0
         }
     }
+    
+    private func loadRepostStatus() async {
+        // For now, we'll implement a simple repost system
+        // In a real app, you'd want to check a reposts table
+        await MainActor.run {
+            self.isReposted = false
+            self.repostCount = 0
+        }
+    }
+    
+    private func toggleRepost() {
+        isReposted.toggle()
+        repostCount += isReposted ? 1 : -1
+        // TODO: Add backend logic for reposting
+        print("Repost toggled: \(isReposted)")
+    }
 
     // MARK: - Composer
     private func postReply() async {
         let content = newReply.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !content.isEmpty, let commentId = commentId else { return }
         let parentId = replyTarget?.id
-        newReply = ""
-        replyTarget = nil
+        await MainActor.run {
+            newReply = ""
+            replyTarget = nil
+            isInputFocused = false
+        }
         Task {
             do {
                 switch parent {
@@ -454,5 +589,11 @@ struct CommentDetailView: View {
                 }
             } catch {}
         }
+    }
+
+    // Add stub for editing comments
+    private func editComment() {
+        // TODO: Implement edit comment functionality
+        print("[DEBUG] editComment called for comment id: \(commentId?.uuidString ?? "")")
     }
 } 

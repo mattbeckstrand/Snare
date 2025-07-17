@@ -29,6 +29,7 @@ struct UserProfileView: View {
     @State private var pendingSongForDetail: Song? = nil
     @State private var showRepliesSearch = false
     @State private var repliesSearchText = ""
+    @State private var selectedReviewForDetail: UserFavorite? = nil
 
     // New: Interactive stats tab (matching ProfileView)
     enum ProfileTab: String, CaseIterable {
@@ -179,6 +180,12 @@ struct UserProfileView: View {
         }
         .sheet(item: $selectedSongForDetail) { song in
             NewSongDetailView(song: song)
+        }
+        .fullScreenCover(item: $selectedReviewForDetail) { review in
+            NavigationView {
+                ReviewDetailView(favorite: review, profile: review.user)
+                    .environmentObject(authViewModel)
+            }
         }
         .task {
             // If authViewModel.user is nil but we're authenticated, try refreshing user data
@@ -1522,10 +1529,12 @@ struct FullStatsArtistRow: View {
 }
 
 struct UserUnifiedReviewsView: View {
+    @EnvironmentObject var authViewModel: AuthViewModel
     @ObservedObject var viewModel: UserProfileViewModel
     @State private var showMediaDetail = false
     @State private var selectedMediaDetail: MediaDetailView.MediaType?
     @State private var selectedSongForDetail: Song? = nil
+    @State private var selectedReviewForDetail: UserFavorite? = nil
     
     private var combinedReviews: [UserFavorite] {
         return viewModel.userFavorites
@@ -1566,36 +1575,17 @@ struct UserUnifiedReviewsView: View {
         .sheet(item: $selectedSongForDetail) { song in
             NewSongDetailView(song: song)
         }
+        .fullScreenCover(item: $selectedReviewForDetail) { review in
+            NavigationView {
+                ReviewDetailView(favorite: review, profile: review.user)
+                    .environmentObject(authViewModel)
+            }
+        }
     }
     
     private func handleReviewTap(_ review: UserFavorite) {
-        // Parse metadata to get artwork URL
-        var albumArtUrl = ""
-        if let metadataString = review.itemMetadata,
-           let metadataData = metadataString.data(using: .utf8),
-           let metadata = try? JSONSerialization.jsonObject(with: metadataData) as? [String: Any] {
-            albumArtUrl = metadata["artworkUrl"] as? String ?? metadata["albumArtUrl"] as? String ?? ""
-        }
-        
-        // Create a Song object for navigation
-        let song = Song(
-            id: UUID(),
-            title: review.title ?? "Unknown",
-            artist: review.artist ?? "Unknown Artist",
-            album: review.album ?? "Unknown Album",
-            albumArtUrl: albumArtUrl,
-            duration: 0,
-            genre: nil,
-            releaseDate: nil,
-            createdAt: review.createdAt,
-            spotifyId: nil,
-            appleMusicId: nil,
-            previewUrl: nil,
-            externalUrls: nil,
-            playedAt: nil,
-            isrc: nil
-        )
-        selectedSongForDetail = song
+        // Navigate directly to ReviewDetailView
+        selectedReviewForDetail = review
     }
 }
 
@@ -1827,15 +1817,24 @@ struct UserPlaylistCard: View {
 struct UserRepliesView: View {
     @ObservedObject var viewModel: UserProfileViewModel
     let searchText: String
-    @State private var replies: [ReviewComment] = []
+    @State private var replies: [Codable] = []
     @State private var isLoading = false
     
-    private var filteredReplies: [ReviewComment] {
+    private var filteredReplies: [Codable] {
         if searchText.isEmpty {
             return replies
         } else {
             return replies.filter { reply in
-                let content = reply.content.lowercased()
+                let content: String
+                
+                if let reviewComment = reply as? ReviewComment {
+                    content = reviewComment.content.lowercased()
+                } else if let discoveryComment = reply as? DiscoveryComment {
+                    content = discoveryComment.content.lowercased()
+                } else {
+                    return false
+                }
+                
                 let searchLower = searchText.lowercased()
                 return content.contains(searchLower)
             }
@@ -1843,7 +1842,7 @@ struct UserRepliesView: View {
     }
     
     var body: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 0) {
             if isLoading {
                 ProgressView()
                     .padding(.top, 20)
@@ -1867,12 +1866,28 @@ struct UserRepliesView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 40)
             } else {
-                LazyVStack(spacing: 12) {
-                    ForEach(filteredReplies) { reply in
-                        UserReplyRowView(reply: reply)
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(filteredReplies.enumerated()), id: \.offset) { index, reply in
+                        let parentType = getParentType(for: reply)
+                        VStack(spacing: 0) {
+                            TwitterCommentRow(
+                                parent: parentType,
+                                comment: reply,
+                                onReply: {},
+                                onDelete: {
+                                    Task { await loadReplies() }
+                                },
+                                navigateToParent: true
+                            )
+                            if index < filteredReplies.count - 1 {
+                                Divider()
+                                    .padding(.horizontal, 16)
+                            }
+                        }
                     }
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 0)
+                .padding(.top, 8)
             }
         }
         .onAppear {
@@ -1889,7 +1904,7 @@ struct UserRepliesView: View {
                 guard let userIdString = viewModel.user?.id,
                       let userId = UUID(uuidString: userIdString) else { return }
                 
-                let newReplies = try await ReviewCommentService.shared.getUserComments(
+                let newReplies = try await ReviewCommentService.shared.getAllUserComments(
                     userId: userId,
                     limit: 50,
                     offset: 0
@@ -1906,17 +1921,118 @@ struct UserRepliesView: View {
             }
         }
     }
+    
+    private func getParentType(for comment: Codable) -> TwitterCommentRow.ParentType {
+        if let reviewComment = comment as? ReviewComment {
+            return .review(id: reviewComment.reviewId)
+        } else if let discoveryComment = comment as? DiscoveryComment {
+            return .discovery(id: discoveryComment.discoveryId)
+        } else {
+            // Fallback - should not happen
+            return .review(id: "")
+        }
+    }
 }
 
-struct UserReplyRowView: View {
-    let reply: ReviewComment
+extension UserRepliesView {
+    private func toImprovedParentType(_ parent: TwitterCommentRow.ParentType) -> ImprovedCommentRow.ParentType {
+        switch parent {
+        case .review(let id): return .review(id: id)
+        case .discovery(let id): return .discovery(id: id)
+        }
+    }
+}
+
+// MARK: - Improved Comment Row
+struct ImprovedCommentRow: View {
+    enum ParentType {
+        case review(id: String)
+        case discovery(id: String)
+    }
+    
+    // Explicit initializer to ensure accessibility
+    init(parent: ParentType, comment: Codable, onReply: @escaping () -> Void, onDelete: @escaping () -> Void) {
+        self.parent = parent
+        self.comment = comment
+        self.onReply = onReply
+        self.onDelete = onDelete
+    }
+    
+    let parent: ParentType
+    let comment: Codable
+    let onReply: () -> Void
+    let onDelete: () -> Void
+    
+    @State private var showActionSheet = false
+    @State private var isLiked = false
+    @State private var likeCount = 0
+    @State private var isLoadingLike = false
+    @State private var navigateToParentContent = false
+    @State private var commentCount = 0
+    
+    @EnvironmentObject private var authViewModel: AuthViewModel
+    private var reviewCommentService = ReviewCommentService.shared
+    private var discoveryCommentService = DiscoveryCommentService.shared
+    
+    // Computed properties
+    private var commentId: UUID? {
+        if let reviewComment = comment as? ReviewComment { return reviewComment.id }
+        if let discoveryComment = comment as? DiscoveryComment { return discoveryComment.id }
+        return nil
+    }
+    
+    private var author: Profile? {
+        if let reviewComment = comment as? ReviewComment { return reviewComment.author }
+        if let discoveryComment = comment as? DiscoveryComment { return discoveryComment.author }
+        return nil
+    }
+    
+    private var content: String {
+        if let reviewComment = comment as? ReviewComment { return reviewComment.content }
+        if let discoveryComment = comment as? DiscoveryComment { return discoveryComment.content }
+        return ""
+    }
+    
+    private var createdAt: Date {
+        if let reviewComment = comment as? ReviewComment { return reviewComment.createdAt }
+        if let discoveryComment = comment as? DiscoveryComment { return discoveryComment.createdAt }
+        return Date()
+    }
+    
+    private var authorId: UUID? {
+        if let reviewComment = comment as? ReviewComment { return reviewComment.authorId }
+        if let discoveryComment = comment as? DiscoveryComment { return discoveryComment.authorId }
+        return nil
+    }
+    
+    @ViewBuilder
+    private var parentContentDestination: some View {
+        switch parent {
+        case .review(let reviewId):
+            ParentReviewView(reviewId: reviewId)
+        case .discovery(let discoveryId):
+            ParentDiscoveryView(discoveryId: discoveryId)
+        }
+    }
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 0) {
+            // Programmatic navigation link for parent content
+            NavigationLink(destination: parentContentDestination, isActive: $navigateToParentContent) {
+                EmptyView()
+            }
+            
             HStack(alignment: .top, spacing: 12) {
-                ProfileAvatar(avatarUrl: reply.author?.avatar_url, size: 40)
-                    .cornerRadius(20)
+                // Profile Avatar
+                NavigationLink(destination: UserProfileView(userID: authorId ?? UUID())) {
+                    ProfileAvatar.small(avatarUrl: author?.avatar_url)
+                        .frame(width: 40, height: 40)
+                        .clipShape(Circle())
+                        .overlay(Circle().stroke(Color(.systemGray5), lineWidth: 1))
+                }
+                .buttonStyle(PlainButtonStyle())
                 
+
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Text(reply.author?.display_name ?? reply.author?.username ?? "Unknown")
@@ -1926,27 +2042,243 @@ struct UserReplyRowView: View {
                         Text(timeAgoString(from: reply.createdAt))
                             .appTextStyle(.caption)
                             .foregroundColor(.secondary)
+
+                // Main content
+                VStack(alignment: .leading, spacing: 6) {
+                    // Header with name, timestamp, and menu
+                    HStack(alignment: .firstTextBaseline) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(author?.displayName ?? author?.username ?? "Unknown")
+                                .appTextStyle(.secondary)
+                                .foregroundColor(.primary)
+                            
+                            Text(timeAgoString(from: createdAt))
+                                .appTextStyle(.caption)
+                                .foregroundColor(.secondary)
+                        }
+
+                        
+                        Spacer()
+                        
+                        // Three-dot menu button
+                        Button(action: { showActionSheet = true }) {
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundColor(.secondary)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    }
+                    
+                  
+                    Text(reply.content)
+                        .appTextStyle(.secondary)
+
+                    Text(content)
+                        .font(.system(size: 15, weight: .regular))
+                        .foregroundColor(.primary)
+                        .lineLimit(nil)
+                        .multilineTextAlignment(.leading)
+                        .padding(.bottom, 8)
+                    
+                    // Action buttons
+                    HStack(spacing: 24) {
+                        // Reply button
+                        Button(action: onReply) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "message")
+                                    .font(.system(size: 14, weight: .medium))
+                                if commentCount > 0 {
+                                    Text("\(commentCount)")
+                                        .font(.system(size: 13, weight: .medium))
+                                }
+                            }
+                            .foregroundColor(.secondary)
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                        
+                        // Like button
+                        Button(action: toggleLike) {
+                            HStack(spacing: 6) {
+                                Image(systemName: isLiked ? "heart.fill" : "heart")
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundColor(isLiked ? .red : .secondary)
+                                if likeCount > 0 {
+                                    Text("\(likeCount)")
+                                        .font(.system(size: 13, weight: .medium))
+                                        .foregroundColor(isLiked ? .red : .secondary)
+                                }
+                            }
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                        .disabled(isLoadingLike)
                         
                         Spacer()
                     }
-                    
-                    Text(reply.content)
-                        .appTextStyle(.secondary)
-                        .foregroundColor(.primary)
-                        .lineLimit(3)
                 }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
+            .background(
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(Color(.systemBackground))
+                    .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
+            )
+            .contentShape(Rectangle())
+            .onTapGesture {
+                navigateToParentContent = true
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(Color(.systemGray6))
-        .cornerRadius(12)
+        .padding(.vertical, 4)
+        .onAppear(perform: loadSocialCounts)
+        .confirmationDialog("Options", isPresented: $showActionSheet, titleVisibility: .hidden) {
+            if isCurrentUserComment {
+                Button("Delete", role: .destructive, action: deleteComment)
+            } else {
+                Button("Report", action: { /* Handle report */ })
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+    
+    private var isCurrentUserComment: Bool {
+        guard let currentUserId = authViewModel.user?.id, let authorId = authorId else {
+            return false
+        }
+        return currentUserId.lowercased() == authorId.uuidString.lowercased()
+    }
+    
+    private func deleteComment() {
+        Task {
+            do {
+                guard let commentId = commentId else { return }
+                switch parent {
+                case .review:
+                    try await reviewCommentService.deleteComment(commentId: commentId)
+                case .discovery:
+                    try await discoveryCommentService.deleteComment(commentId: commentId)
+                }
+                await MainActor.run {
+                    onDelete()
+                }
+            } catch {
+                print("Error deleting comment: \(error)")
+            }
+        }
+    }
+    
+    private func toggleLike() {
+        guard let commentId = commentId, !isLoadingLike else { return }
+        isLoadingLike = true
+        
+        Task {
+            do {
+                switch parent {
+                case .review:
+                    if isLiked {
+                        try await reviewCommentService.unlikeComment(commentId)
+                    } else {
+                        try await reviewCommentService.likeComment(commentId)
+                    }
+                    isLiked = try await reviewCommentService.hasLikedComment(commentId) ?? false
+                case .discovery:
+                    if isLiked {
+                        try await discoveryCommentService.unlikeComment(commentId)
+                    } else {
+                        try await discoveryCommentService.likeComment(commentId)
+                    }
+                    isLiked = try await discoveryCommentService.hasLikedComment(commentId) ?? false
+                }
+                
+                let count = try await getLikeCount()
+                
+                await MainActor.run {
+                    self.isLiked = isLiked
+                    self.likeCount = count
+                    self.isLoadingLike = false
+                }
+            } catch {
+                await MainActor.run { isLoadingLike = false }
+            }
+        }
+    }
+    
+    private func getLikeCount() async throws -> Int {
+        guard let id = commentId else { return 0 }
+        switch parent {
+        case .review:
+            return try await reviewCommentService.getLikeCount(for: id) ?? 0
+        case .discovery:
+            return try await discoveryCommentService.getLikeCount(for: id) ?? 0
+        }
     }
     
     private func timeAgoString(from date: Date) -> String {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .abbreviated
         return formatter.localizedString(for: date, relativeTo: Date())
+    }
+    
+    private func loadSocialCounts() {
+        Task {
+            await loadLikeState()
+            await loadCommentCount()
+        }
+    }
+    
+    private func loadLikeState() {
+        Task {
+            do {
+                guard let id = commentId else { return }
+                let liked: Bool
+                let count: Int
+
+                switch parent {
+                case .review:
+                    async let likedResultOpt = reviewCommentService.hasLikedComment(id)
+                    async let countResultOpt = reviewCommentService.getLikeCount(for: id)
+                    let likedTemp = await (try likedResultOpt) ?? false
+                    let countTemp = await (try countResultOpt) ?? 0
+                    liked = likedTemp
+                    count = countTemp
+                case .discovery:
+                    async let likedResultOpt = discoveryCommentService.hasLikedComment(id)
+                    async let countResultOpt = discoveryCommentService.getLikeCount(for: id)
+                    let likedTemp = await (try likedResultOpt) ?? false
+                    let countTemp = await (try countResultOpt) ?? 0
+                    liked = likedTemp
+                    count = countTemp
+                }
+
+                await MainActor.run {
+                    self.isLiked = liked
+                    self.likeCount = count
+                }
+            } catch {
+                print("Error loading like state: \(error)")
+            }
+        }
+    }
+    
+    private func loadCommentCount() {
+        Task {
+            guard let id = commentId else { return }
+            do {
+                let count: Int
+                switch parent {
+                case .review:
+                    count = try await reviewCommentService.getReplyCount(for: id)
+                case .discovery:
+                    count = try await discoveryCommentService.getReplyCount(for: id)
+                }
+                await MainActor.run { self.commentCount = count }
+            } catch {
+                print("Error loading comment count: \(error.localizedDescription)")
+                await MainActor.run { self.commentCount = 0 }
+            }
+        }
     }
 }
 
