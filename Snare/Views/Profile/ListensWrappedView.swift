@@ -14,11 +14,17 @@ struct ListensWrappedView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 0) {
                         // Top Artists Section
-                        TopMusicSection(
-                            title: "Top Artists",
-                            items: Array(viewModel.artistDisplayItems.prefix(5)),
-                            onSeeMore: { showArtistsHistory = true }
-                        )
+                        Group {
+                            if viewModel.isLoadingTopArtists {
+                                LoadingPlaceholderSection(title: "Top Artists")
+                            } else {
+                                TopMusicSection(
+                                    title: "Top Artists",
+                                    items: Array(viewModel.artistDisplayItems.prefix(5)),
+                                    onSeeMore: { showArtistsHistory = true }
+                                )
+                            }
+                        }
                         .id("artists")
                         .background(
                             GeometryReader { geometry in
@@ -258,6 +264,30 @@ struct EmptyStateView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 24)
+    }
+}
+
+struct LoadingPlaceholderSection: View {
+    let title: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text(title)
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundColor(.black)
+                Spacer()
+            }
+            .padding(.horizontal, 20)
+            
+            VStack(spacing: 8) {
+                ProgressView()
+                    .progressViewStyle(CircularProgressViewStyle())
+                    .frame(maxWidth: .infinity, alignment: .center)
+            }
+            .padding(.horizontal, 20)
+        }
+        .padding(.top, 20)
+        .frame(width: UIScreen.main.bounds.width)
     }
 }
 
