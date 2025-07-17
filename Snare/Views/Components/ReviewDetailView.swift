@@ -557,10 +557,13 @@ struct ReviewDetailView: View {
         do {
             if isDiscovery {
                 let fetched = try await discoveryCommentService.fetchComments(for: favorite.id.uuidString)
-                await MainActor.run { discoveryComments = fetched }
+                // Show only top-level comments (those without a parent)
+                let roots = fetched.filter { $0.parentId == nil }
+                await MainActor.run { discoveryComments = roots }
             } else {
                 let fetched = try await reviewCommentService.fetchComments(for: favorite.id.uuidString)
-                await MainActor.run { comments = fetched }
+                let roots = fetched.filter { $0.parentId == nil }
+                await MainActor.run { comments = roots }
             }
         } catch {
             print("Error loading comments: \(error)")

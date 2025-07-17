@@ -249,8 +249,9 @@ struct CommentDetailView: View {
                         .foregroundColor(isLiked ? toggledColor : .secondary)
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            // Increase hit area for easier touch
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
             .background(
                 RoundedRectangle(cornerRadius: 8)
                     .fill(Color.clear)
@@ -296,6 +297,7 @@ struct CommentDetailView: View {
                             Task { await loadReplies() }
                         }
                     )
+                    // Replies now align flush left (no indentation or guideline)
                     Divider()
                 }
             case .discovery:
@@ -310,6 +312,7 @@ struct CommentDetailView: View {
                             Task { await loadReplies() }
                         }
                     )
+                    // Flush left alignment
                     Divider()
                 }
             }
@@ -509,24 +512,28 @@ struct CommentDetailView: View {
 
     private func toggleLike() {
         guard let commentId = commentId, !isLoadingLike else { return }
+        // Optimistic UI
+        let previousLiked = isLiked
+        let delta = previousLiked ? -1 : 1
+        isLiked.toggle()
+        likeCount += delta
         isLoadingLike = true
+
         Task {
             do {
-                if isLiked {
+                if previousLiked {
                     try await commentLikeService.unlikeComment(commentId)
                 } else {
                     try await commentLikeService.likeComment(commentId)
                 }
-                let liked = try await commentLikeService.hasLikedComment(commentId)
-                let count = try await commentLikeService.getLikeCount(for: commentId)
-                await MainActor.run {
-                    self.isLiked = liked
-                    self.likeCount = count
-                    self.isLoadingLike = false
-                }
             } catch {
-                await MainActor.run { isLoadingLike = false }
+                // Revert on failure
+                await MainActor.run {
+                    self.isLiked = previousLiked
+                    self.likeCount -= delta
+                }
             }
+            await MainActor.run { self.isLoadingLike = false }
         }
     }
     private func getLikeCount() async throws -> Int {
