@@ -89,7 +89,7 @@ struct VerticalReviewCard: View {
         HStack(spacing: 12) {
             ProfileAvatar(avatarUrl: profile?.avatar_url, size: 40, borderWidth: 1, borderColor: .white.opacity(0.5))
             VStack(alignment: .leading, spacing: 2) {
-                Text(reviewLabel).font(.system(size: 16, weight: .bold))
+                Text(reviewLabel).appTextStyle(.body)
                 Text(formatDate(review.createdAt)).font(.system(size: 13, weight: .medium)).opacity(0.8)
             }.shadow(color: .black.opacity(0.3), radius: 2)
             Spacer()
@@ -99,8 +99,8 @@ struct VerticalReviewCard: View {
 
     private var itemTypeIndicator: some View {
         HStack(spacing: 8) {
-            Image(systemName: getItemTypeIcon()).font(.system(size: 14, weight: .semibold))
-            Text(getItemTypeText().uppercased()).font(.system(size: 11, weight: .bold)).tracking(0.5)
+            Image(systemName: getItemTypeIcon()).appTextStyle(.secondary)
+            Text(getItemTypeText().uppercased()).appTextStyle(.footnote).tracking(0.5)
         }
         .padding(.horizontal, 16).padding(.vertical, 8)
         .background(LinearGradient(gradient: Gradient(colors: [getItemTypeColor(), getItemTypeColor().opacity(0.8)]), startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -164,7 +164,7 @@ struct VerticalReviewCard: View {
                     .font(.system(size: 40, weight: .light))
                     .foregroundColor(.white.opacity(0.6))
                 Text(getPlaceholderText())
-                    .font(.system(size: 16, weight: .medium))
+                    .appTextStyle(.body)
                     .foregroundColor(.white.opacity(0.8))
             }
         }
@@ -225,14 +225,14 @@ struct VerticalReviewCard: View {
                         .scaleEffect(isLiked ? 1.2 : 1.0).animation(.spring(response: 0.3, dampingFraction: 0.6), value: isLiked)
                 }
             }
-            Text(likeCount > 0 ? "\(likeCount)" : " ").font(.system(size: 12, weight: .semibold))
+            Text(likeCount > 0 ? "\(likeCount)" : " ").appTextStyle(.caption)
         }
     }
 
     private var commentButton: some View {
         VStack(spacing: 6) {
             Button(action: { showComments = true }) { Image(systemName: "message").font(.system(size: 22, weight: .medium)) }
-            Text(commentCount > 0 ? "\(commentCount)" : " ").font(.system(size: 12, weight: .semibold))
+            Text(commentCount > 0 ? "\(commentCount)" : " ").appTextStyle(.caption)
         }
     }
     
@@ -330,10 +330,10 @@ struct VerticalReviewCard: View {
     private var discoveryIndicator: some View {
         HStack(spacing: 6) {
             Image(systemName: "sparkles")
-                .font(.system(size: 12, weight: .semibold))
+                .appTextStyle(.caption)
                 .foregroundColor(.white)
             Text("Discovery")
-                .font(.system(size: 11, weight: .bold))
+                .appTextStyle(.footnote)
                 .foregroundColor(.white)
                 .tracking(0.5)
         }

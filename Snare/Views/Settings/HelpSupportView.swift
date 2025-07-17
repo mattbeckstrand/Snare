@@ -2,73 +2,47 @@ import SwiftUI
 
 // MARK: - Help & Support
 struct HelpSupportView: View {
+    // Replace YOUR_APP_ID with actual App Store ID
+    private let appStoreID = "1234567890"
+
     var body: some View {
         List {
+            // MARK: Get Help Section
             Section("Get Help") {
-                HStack {
-                    Image(systemName: "questionmark.circle")
-                        .foregroundColor(.blue)
-                    Text("FAQ")
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                NavigationLink(destination: FAQView()) {
+                    Label("FAQ", systemImage: "questionmark.circle")
                 }
-                
-                HStack {
-                    Image(systemName: "envelope")
-                        .foregroundColor(.blue)
-                    Text("Contact Support")
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-                
-                HStack {
-                    Image(systemName: "message")
-                        .foregroundColor(.blue)
-                    Text("Live Chat")
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+
+                NavigationLink(destination: SupportMessageView(subject: "General Support", placeholder: "Describe your issue here...")) {
+                    Label("Contact Support", systemImage: "envelope")
                 }
             }
-            
+
+            // MARK: Feedback Section
             Section("Feedback") {
-                HStack {
-                    Image(systemName: "star")
-                        .foregroundColor(.blue)
-                    Text("Rate the App")
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                Button {
+                    rateApp()
+                } label: {
+                    Label("Rate the App", systemImage: "star")
+                        .foregroundColor(.primary)
                 }
-                
-                HStack {
-                    Image(systemName: "exclamationmark.bubble")
-                        .foregroundColor(.blue)
-                    Text("Report a Bug")
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+
+                NavigationLink(destination: SupportMessageView(subject: "Bug Report", placeholder: "Describe the bug you encountered...")) {
+                    Label("Report a Bug", systemImage: "exclamationmark.bubble")
                 }
-                
-                HStack {
-                    Image(systemName: "lightbulb")
-                        .foregroundColor(.blue)
-                    Text("Suggest a Feature")
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+
+                NavigationLink(destination: SupportMessageView(subject: "Feature Suggestion", placeholder: "Describe the feature you'd like to see...")) {
+                    Label("Suggest a Feature", systemImage: "lightbulb")
                 }
             }
         }
         .navigationTitle("Help & Support")
         .navigationBarTitleDisplayMode(.large)
+    }
+
+    // MARK: - Helpers
+    private func rateApp() {
+        guard let url = URL(string: "itms-apps://itunes.apple.com/app/id\(appStoreID)?action=write-review") else { return }
+        UIApplication.shared.open(url, options: [:], completionHandler: nil)
     }
 } 

@@ -19,36 +19,9 @@ struct NotificationView: View {
                         // Header row with title and menu
                         HStack {
                             Text("Notifications")
-                                .font(.system(size: 34, weight: .bold))
-                                .foregroundColor(.primary)
+                                .appTextStyle(.largeTitle)
+                                .appForeground(AppColors.primary)
                             Spacer()
-                            Menu {
-                                Button("Mark All as Read") {
-                                    Task {
-                                        await notificationService.markAllAsRead()
-                                    }
-                                }
-                                .disabled(notificationService.unreadCount == 0)
-                                Button("Clear All", role: .destructive) {
-                                    Task {
-                                        await notificationService.clearAllNotifications()
-                                    }
-                                }
-                                .disabled(notificationService.notifications.isEmpty)
-                                
-                                #if DEBUG
-                                Button("Create Test Notifications") {
-                                    Task {
-                                        await createTestNotifications()
-                                    }
-                                }
-                                #endif
-                            } label: {
-                                Image(systemName: "ellipsis")
-                                    .font(.system(size: 24, weight: .bold))
-                                    .foregroundColor(.primary)
-                                    .padding(.trailing, 2)
-                            }
                         }
                         .padding(.horizontal)
                         .padding(.top, 16) // Increased top padding
@@ -57,7 +30,7 @@ struct NotificationView: View {
                         HStack {
                             Toggle(isOn: $showOnlyFollowRequests) {
                                 Text("Show only follow requests")
-                                    .font(.subheadline)
+                                    .appTextStyle(.secondary)
                             }
                             .toggleStyle(SwitchToggleStyle())
                             .padding(.horizontal)
@@ -150,7 +123,7 @@ struct NotificationView: View {
                 .scaleEffect(1.5)
             
             Text("Loading notifications...")
-                .font(.system(size: 16, weight: .medium))
+                .appTextStyle(.body)
                 .foregroundColor(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -160,16 +133,16 @@ struct NotificationView: View {
     private var emptyView: some View {
         VStack(spacing: 24) {
             Image(systemName: "bell.slash")
-                .font(.system(size: 64, weight: .light))
-                .foregroundColor(.gray.opacity(0.6))
+                .appTextStyle(.display)
+                .appForeground(AppColors.secondary.opacity(0.6))
             
             VStack(spacing: 12) {
                 Text("No Notifications")
-                    .font(.system(size: 24, weight: .bold))
-                    .foregroundColor(.primary)
+                    .appTextStyle(.title)
+                    .appForeground(AppColors.primary)
                 
                 Text("You're all caught up! New notifications will appear here.")
-                    .font(.system(size: 16))
+                    .appTextStyle(.body)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 32)
@@ -231,7 +204,7 @@ struct GroupedNotificationRowView: View {
         guard let notification = groupedNotification.latestNotification else {
             return "Notification"
         }
-        let displayNames = NotificationService.shared.getDisplayNames(for: groupedNotification)
+        let displayNames = getDisplayNames(for: groupedNotification)
         switch groupedNotification.type {
         case .like:
             if let commentId = notification.data?.commentId, let commentContent = notification.data?.commentContent {
@@ -263,51 +236,8 @@ struct GroupedNotificationRowView: View {
                     .padding(.vertical, 8)
                     .padding(.leading, 2)
             }
-            HStack(spacing: 16) {
-                // Icon in a bordered circle
-                ZStack {
-                    Circle()
-                        .strokeBorder(Color.primary.opacity(0.15), lineWidth: 2)
-                        .background(Circle().fill(Color(.systemBackground)))
-                        .frame(width: 48, height: 48)
-                    Image(systemName: groupedNotification.type.icon)
-                        .font(.system(size: 22, weight: .semibold))
-                        .foregroundColor(.primary)
-                    // Count badge
-                    if groupedNotification.count > 1 {
-                        VStack {
-                            HStack {
-                                Spacer()
-                                Text("\(groupedNotification.count)")
-                                    .font(.system(size: 11, weight: .bold).monospacedDigit())
-                                    .foregroundColor(.white)
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 2)
-                                    .background(Color.primary)
-                                    .clipShape(Capsule())
-                                    .offset(x: 10, y: -10)
-                            }
-                            Spacer()
-                        }
-                    }
-                }
-                // Notification content
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(groupedNotification.latestNotification?.title ?? "Notification")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(.primary)
-                    Text(displayMessage)
-                        .font(.system(size: 14))
-                        .foregroundColor(.secondary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                    Text(timeAgoString(from: groupedNotification.createdAt))
-                        .font(.system(size: 12, weight: .regular))
-                        .foregroundColor(.secondary)
-                        .padding(.top, 2)
-                }
-                Spacer()
-            }
+            NotificationContentView(groupedNotification: groupedNotification)
+
             .padding(18)
             .background(
                 RoundedRectangle(cornerRadius: 16)
@@ -318,6 +248,11 @@ struct GroupedNotificationRowView: View {
             .padding(.vertical, 4)
         }
         .contentShape(Rectangle())
+        .onAppear {
+            if !groupedNotification.isRead {
+                Task { await NotificationService.shared.markGroupAsRead(groupedNotification.key) }
+            }
+        }
         .onTapGesture { onTap() }
         .swipeActions(edge: .trailing) {
             Button("Delete", role: .destructive) { onDelete() }
@@ -329,11 +264,202 @@ struct GroupedNotificationRowView: View {
         }
         .animation(.easeInOut(duration: 0.18), value: groupedNotification.isRead)
     }
-    
+
+    private func getDisplayNames(for groupedNotification: GroupedNotification) -> String {
+        let notifications = groupedNotification.notifications.sorted { $0.createdAt > $1.createdAt }
+        let names: [String] = {
+            switch groupedNotification.type {
+            case .like: return notifications.compactMap { $0.data?.likerName }
+            case .comment: return notifications.compactMap { $0.data?.commenterName }
+            case .follow: return notifications.compactMap { $0.data?.followerName }
+            default: return []
+            }
+        }()
+        // Remove duplicates while preserving order
+        var uniqueNames: [String] = []
+        var seen = Set<String>()
+        for name in names {
+            if !seen.contains(name) {
+                uniqueNames.append(name)
+                seen.insert(name)
+            }
+        }
+        if uniqueNames.count == 1 {
+            return uniqueNames.first ?? "Someone"
+        } else if uniqueNames.count == 2 {
+            return "\(uniqueNames[0]) and \(uniqueNames[1])"
+        } else if uniqueNames.count == 3 {
+            return "\(uniqueNames[0]), \(uniqueNames[1]), and \(uniqueNames[2])"
+        } else if uniqueNames.count > 3 {
+            return "\(uniqueNames[0]), \(uniqueNames[1]), and \(uniqueNames.count - 2) others"
+        }
+        return "Someone"
+    }
+
     private func timeAgoString(from date: Date) -> String {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .abbreviated
         return formatter.localizedString(for: date, relativeTo: Date())
+    }
+}
+
+struct NotificationContentView: View {
+    let groupedNotification: GroupedNotification
+
+    private var displayMessage: String {
+        guard let notification = groupedNotification.latestNotification else { return "Notification" }
+        let displayNames = getDisplayNames(for: groupedNotification)
+        switch groupedNotification.type {
+        case .like:
+            if let commentId = notification.data?.commentId {
+                // Like on a comment
+                if let commentContent = notification.data?.commentContent {
+                    let truncatedContent = commentContent.count > 50 ? String(commentContent.prefix(50)) + "..." : commentContent
+                    return "\(displayNames) liked your comment: \"\(truncatedContent)\""
+                } else {
+                    return "\(displayNames) liked your comment."
+                }
+            } else if let reviewTitle = notification.data?.reviewTitle {
+                // Like on a review
+                return "\(displayNames) liked your review of \"\(reviewTitle)\""
+            } else {
+                return "\(displayNames) liked your review."
+            }
+        case .comment:
+            if let commentContent = notification.data?.commentContent {
+                let truncatedContent = commentContent.count > 50 ? String(commentContent.prefix(50)) + "..." : commentContent
+                return "\(displayNames) commented: \"\(truncatedContent)\""
+            } else {
+                return "\(displayNames) commented on your review."
+            }
+        case .follow:
+            return "\(displayNames) wants to follow you."
+        default:
+            return notification.message
+        }
+    }
+
+    private func getDisplayNames(for groupedNotification: GroupedNotification) -> String {
+        let notifications = groupedNotification.notifications.sorted { $0.createdAt > $1.createdAt }
+        let names: [String] = {
+            switch groupedNotification.type {
+            case .like: return notifications.compactMap { $0.data?.likerName }
+            case .comment: return notifications.compactMap { $0.data?.commenterName }
+            case .follow: return notifications.compactMap { $0.data?.followerName }
+            default: return []
+            }
+        }()
+        // Remove duplicates while preserving order
+        var uniqueNames: [String] = []
+        var seen = Set<String>()
+        for name in names {
+            if !seen.contains(name) {
+                uniqueNames.append(name)
+                seen.insert(name)
+            }
+        }
+        if uniqueNames.count == 1 {
+            return uniqueNames.first ?? "Someone"
+        } else if uniqueNames.count == 2 {
+            return "\(uniqueNames[0]) and \(uniqueNames[1])"
+        } else if uniqueNames.count == 3 {
+            return "\(uniqueNames[0]), \(uniqueNames[1]), and \(uniqueNames[2])"
+        } else if uniqueNames.count > 3 {
+            return "\(uniqueNames[0]), \(uniqueNames[1]), and \(uniqueNames.count - 2) others"
+        }
+        return "Someone"
+    }
+
+    var body: some View {
+        HStack(spacing: 16) {
+            AvatarStack(groupedNotification: groupedNotification)
+                .frame(width: 48, height: 48)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(displayMessage)
+                    .font(.system(size: 14, weight: .medium))
+                    .lineLimit(3)
+                
+                Text(timeAgoString(from: groupedNotification.createdAt))
+                    .font(.system(size: 12))
+                    .foregroundColor(.secondary)
+            }
+        }
+    }
+
+    private func timeAgoString(from date: Date) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .abbreviated
+        return formatter.localizedString(for: date, relativeTo: Date())
+    }
+}
+
+struct AvatarStack: View {
+    let groupedNotification: GroupedNotification
+    
+    private var avatarUrls: [String?] {
+        let notifications = groupedNotification.notifications.sorted { $0.createdAt > $1.createdAt }
+        let urls: [String?]
+        switch groupedNotification.type {
+        case .like:
+            urls = notifications.map { $0.data?.likerAvatarUrl }
+        case .comment:
+            urls = notifications.map { $0.data?.commenterAvatarUrl }
+        case .follow:
+            urls = notifications.map { $0.data?.followerAvatarUrl }
+        default:
+            urls = [nil]
+        }
+        
+        // Debug logging
+        print("[DEBUG] AvatarStack - Type: \(groupedNotification.type), URLs: \(urls)")
+        return urls
+    }
+    
+    private var uniqueAvatarUrls: [String?] {
+        // Remove duplicates while preserving order
+        var seen = Set<String>()
+        return avatarUrls.filter { url in
+            guard let url = url else { return true }
+            if seen.contains(url) {
+                return false
+            } else {
+                seen.insert(url)
+                return true
+            }
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            if uniqueAvatarUrls.count == 1 {
+                ProfileAvatar(avatarUrl: uniqueAvatarUrls.first ?? nil, size: 48)
+            } else if uniqueAvatarUrls.count == 2 {
+                // Two overlapping avatars
+                ProfileAvatar(avatarUrl: uniqueAvatarUrls[1], size: 32)
+                    .offset(x: 12, y: 8)
+                ProfileAvatar(avatarUrl: uniqueAvatarUrls[0], size: 32)
+                    .offset(x: -12, y: -8)
+            } else if uniqueAvatarUrls.count > 2 {
+                // Three overlapping avatars
+                ProfileAvatar(avatarUrl: uniqueAvatarUrls[2], size: 28)
+                    .offset(x: 16, y: 12)
+                ProfileAvatar(avatarUrl: uniqueAvatarUrls[1], size: 28)
+                    .offset(x: 0, y: 8)
+                ProfileAvatar(avatarUrl: uniqueAvatarUrls[0], size: 28)
+                    .offset(x: -16, y: 4)
+            } else {
+                // Fallback for no avatars
+                Circle()
+                    .fill(Color.gray.opacity(0.3))
+                    .frame(width: 48, height: 48)
+                    .overlay(
+                        Image(systemName: "person.fill")
+                            .foregroundColor(.gray)
+                            .font(.system(size: 20))
+                    )
+            }
+        }
     }
 }
 
@@ -372,7 +498,7 @@ struct NotificationRowView: View {
                     .frame(width: 40, height: 40)
                 
                 Image(systemName: notification.type.icon)
-                    .font(.system(size: 16, weight: .medium))
+                    .appTextStyle(.body)
                     .foregroundColor(.white)
             }
             
@@ -380,18 +506,18 @@ struct NotificationRowView: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text(notification.title)
-                        .font(.system(size: 16, weight: .semibold))
+                        .appTextStyle(.body)
                         .foregroundColor(.primary)
                     
                     Spacer()
                     
                     Text(timeAgoString(from: notification.createdAt))
-                        .font(.system(size: 12))
+                        .appTextStyle(.caption)
                         .foregroundColor(.secondary)
                 }
                 
                 Text(displayMessage)
-                    .font(.system(size: 14))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)

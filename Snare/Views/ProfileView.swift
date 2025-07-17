@@ -146,19 +146,19 @@ struct ProfileView: View {
         switch platform.lowercased() {
         case "apple music":
             Image(systemName: "applelogo")
-                .font(.system(size: 16, weight: .medium))
+                .appTextStyle(.body)
                 .foregroundColor(.black)
         case "spotify":
             Image(systemName: "dot.radiowaves.left.and.right")
-                .font(.system(size: 16, weight: .medium))
+                .appTextStyle(.body)
                 .foregroundColor(.green)
         default:
             HStack(spacing: 4) {
                 Image(systemName: "music.note")
-                    .font(.system(size: 16, weight: .medium))
+                    .appTextStyle(.body)
                     .foregroundColor(.gray)
                 Text(platform)
-                    .font(.system(size: 15, weight: .regular))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.gray)
             }
         }
@@ -252,10 +252,10 @@ struct ProfileView: View {
                                         Button(action: { activeSheet = .followers }) {
                                             HStack(spacing: 4) {
                                                 Text("\(viewModel.followerCount)")
-                                                    .font(.system(size: 14, weight: .bold))
+                                                    .appTextStyle(.secondary)
                                                     .foregroundColor(.black)
                                                 Text("followers")
-                                                    .font(.system(size: 12, weight: .regular))
+                                                    .appTextStyle(.caption)
                                                     .foregroundColor(.gray)
                                             }
                                         }
@@ -264,10 +264,10 @@ struct ProfileView: View {
                                         Button(action: { activeSheet = .following }) {
                                             HStack(spacing: 4) {
                                                 Text("\(viewModel.followingCount)")
-                                                    .font(.system(size: 14, weight: .bold))
+                                                    .appTextStyle(.secondary)
                                                     .foregroundColor(.black)
                                                 Text("following")
-                                                    .font(.system(size: 12, weight: .regular))
+                                                    .appTextStyle(.caption)
                                                     .foregroundColor(.gray)
                                             }
                                         }
@@ -289,9 +289,9 @@ struct ProfileView: View {
                                     Button(action: { showReviewCreation.toggle() }) {
                                         HStack(spacing: 6) {
                                             Image(systemName: showReviewCreation ? "minus" : "plus")
-                                                .font(.system(size: 14, weight: .semibold))
+                                                .appTextStyle(.secondary)
                                             Text(showReviewCreation ? "Cancel" : "Add Review")
-                                                .font(.system(size: 14, weight: .semibold))
+                                                .appTextStyle(.secondary)
                                         }
                                         .foregroundColor(.white)
                                         .padding(.horizontal, 16)
@@ -311,10 +311,10 @@ struct ProfileView: View {
                                         Button(action: { activeSheet = .followers }) {
                                             HStack(spacing: 4) {
                                                 Text("\(viewModel.followerCount)")
-                                                    .font(.system(size: 14, weight: .bold))
+                                                    .appTextStyle(.secondary)
                                                     .foregroundColor(.black)
                                                 Text("followers")
-                                                    .font(.system(size: 12, weight: .regular))
+                                                    .appTextStyle(.caption)
                                                     .foregroundColor(.gray)
                                             }
                                         }
@@ -323,10 +323,10 @@ struct ProfileView: View {
                                         Button(action: { activeSheet = .following }) {
                                             HStack(spacing: 4) {
                                                 Text("\(viewModel.followingCount)")
-                                                    .font(.system(size: 14, weight: .bold))
+                                                    .appTextStyle(.secondary)
                                                     .foregroundColor(.black)
                                                 Text("following")
-                                                    .font(.system(size: 12, weight: .regular))
+                                                    .appTextStyle(.caption)
                                                     .foregroundColor(.gray)
                                             }
                                         }
@@ -348,7 +348,7 @@ struct ProfileView: View {
                                     Button(action: { activeSheet = .recentlyPlayed }) {
                                         HStack(spacing: 6) {
                                             Text("Recently Listened")
-                                                .font(.system(size: 14, weight: .semibold))
+                                                .appTextStyle(.secondary)
                                         }
                                         .foregroundColor(.white)
                                         .padding(.horizontal, 16)
@@ -368,10 +368,10 @@ struct ProfileView: View {
                                         Button(action: { activeSheet = .followers }) {
                                             HStack(spacing: 4) {
                                                 Text("\(viewModel.followerCount)")
-                                                    .font(.system(size: 14, weight: .bold))
+                                                    .appTextStyle(.secondary)
                                                     .foregroundColor(.black)
                                                 Text("followers")
-                                                    .font(.system(size: 12, weight: .regular))
+                                                    .appTextStyle(.caption)
                                                     .foregroundColor(.gray)
                                             }
                                         }
@@ -380,10 +380,10 @@ struct ProfileView: View {
                                         Button(action: { activeSheet = .following }) {
                                             HStack(spacing: 4) {
                                                 Text("\(viewModel.followingCount)")
-                                                    .font(.system(size: 14, weight: .bold))
+                                                    .appTextStyle(.secondary)
                                                     .foregroundColor(.black)
                                                 Text("following")
-                                                    .font(.system(size: 12, weight: .regular))
+                                                    .appTextStyle(.caption)
                                                     .foregroundColor(.gray)
                                             }
                                         }
@@ -405,9 +405,9 @@ struct ProfileView: View {
                                     Button(action: { showPlaylistSelector = true }) {
                                         HStack(spacing: 6) {
                                             Image(systemName: "plus")
-                                                .font(.system(size: 14, weight: .semibold))
+                                                .appTextStyle(.secondary)
                                             Text("Add Playlists")
-                                                .font(.system(size: 14, weight: .semibold))
+                                                .appTextStyle(.secondary)
                                         }
                                         .foregroundColor(.white)
                                         .padding(.horizontal, 16)
@@ -427,10 +427,10 @@ struct ProfileView: View {
                                         Button(action: { activeSheet = .followers }) {
                                             HStack(spacing: 4) {
                                                 Text("\(viewModel.followerCount)")
-                                                    .font(.system(size: 14, weight: .bold))
+                                                    .appTextStyle(.secondary)
                                                     .foregroundColor(.black)
                                                 Text("followers")
-                                                    .font(.system(size: 12, weight: .regular))
+                                                    .appTextStyle(.caption)
                                                     .foregroundColor(.gray)
                                             }
                                         }
@@ -439,10 +439,10 @@ struct ProfileView: View {
                                         Button(action: { activeSheet = .following }) {
                                             HStack(spacing: 4) {
                                                 Text("\(viewModel.followingCount)")
-                                                    .font(.system(size: 14, weight: .bold))
+                                                    .appTextStyle(.secondary)
                                                     .foregroundColor(.black)
                                                 Text("following")
-                                                    .font(.system(size: 12, weight: .regular))
+                                                    .appTextStyle(.caption)
                                                     .foregroundColor(.gray)
                                             }
                                         }
@@ -464,9 +464,9 @@ struct ProfileView: View {
                                     Button(action: { showRepliesSearch.toggle() }) {
                                         HStack(spacing: 6) {
                                             Image(systemName: showRepliesSearch ? "xmark" : "magnifyingglass")
-                                                .font(.system(size: 14, weight: .semibold))
+                                                .appTextStyle(.secondary)
                                             Text(showRepliesSearch ? "Cancel" : "Search")
-                                                .font(.system(size: 14, weight: .semibold))
+                                                .appTextStyle(.secondary)
                                         }
                                         .foregroundColor(.white)
                                         .padding(.horizontal, 16)
@@ -497,10 +497,10 @@ struct ProfileView: View {
                                         VStack(spacing: 1) {
                                             // Show number above label
                                             Text(tabNumber(for: tab))
-                                                .font(.system(size: 16, weight: .bold))
+                                                .appTextStyle(.body)
                                                 .foregroundColor(selectedProfileTab == tab ? .black : .gray)
                                             Text(tab.rawValue)
-                                                .font(.system(size: 11, weight: selectedProfileTab == tab ? .semibold : .medium))
+                                                .appTextStyle(.footnote)
                                                 .foregroundColor(selectedProfileTab == tab ? .black : .gray)
                                             if selectedProfileTab == tab {
                                                 Rectangle()
@@ -523,17 +523,17 @@ struct ProfileView: View {
                                 HStack {
                                     HStack(spacing: 12) {
                                         Image(systemName: "magnifyingglass")
-                                            .font(.system(size: 16, weight: .medium))
+                                            .appTextStyle(.body)
                                             .foregroundColor(.secondary)
                                         
                                         TextField("Search replies...", text: $repliesSearchText)
-                                            .font(.system(size: 16, weight: .medium))
+                                            .appTextStyle(.body)
                                             .textFieldStyle(PlainTextFieldStyle())
                                         
                                         if !repliesSearchText.isEmpty {
                                             Button(action: { repliesSearchText = "" }) {
                                                 Image(systemName: "xmark.circle.fill")
-                                                    .font(.system(size: 16, weight: .medium))
+                                                    .appTextStyle(.body)
                                                     .foregroundColor(.secondary)
                                             }
                                         }
@@ -1037,7 +1037,7 @@ struct UnifiedReviewsView: View {
         // Present ReviewDetailView full screen for selected review
         .fullScreenCover(item: $selectedReviewForDetail) { review in
             NavigationView {
-                ReviewDetailView(favorite: review, profile: review.user)
+                ReviewDetailView(favorite: review, profile: viewModel.user)
                     .environmentObject(authViewModel)
             }
         }
@@ -1150,10 +1150,10 @@ struct ReviewGridCard: View {
             if let rating = review.rating, rating > 0 {
                 HStack(spacing: 3) {
                     Text("\(Int(round(rating)))")
-                        .font(.system(size: 11, weight: .bold))
+                        .appTextStyle(.footnote)
                         .foregroundColor(.white)
                     Image(systemName: "star.fill")
-                        .font(.system(size: 11))
+                        .appTextStyle(.footnote)
                         .foregroundColor(Color(hex: "#FFD700"))
                 }
                 .padding(.horizontal, 8)
@@ -1175,7 +1175,7 @@ struct ReviewGridCard: View {
             .aspectRatio(1, contentMode: .fill)
             .overlay(
                 Image(systemName: getPlaceholderIcon())
-                    .font(.system(size: 16))
+                    .appTextStyle(.body)
                     .foregroundColor(.secondary)
             )
     }
@@ -1200,7 +1200,7 @@ struct ReviewGridCard: View {
             // Title and Artist at bottom - enhanced text visibility
             VStack(alignment: .leading, spacing: 2) {
                 Text(review.title ?? "Unknown")
-                    .font(.system(size: 12, weight: .bold))
+                    .appTextStyle(.caption)
                     .foregroundColor(.white)
                     .lineLimit(1)
                     .shadow(color: .black.opacity(0.8), radius: 4, x: 0, y: 2)
@@ -1230,7 +1230,7 @@ struct EmptyReviewsView: View {
     var body: some View {
         VStack(spacing: 16) {
             Image(systemName: "star.circle")
-                .font(.system(size: 48, weight: .light))
+                .appTextStyle(.display)
                 .foregroundColor(.secondary)
             
             VStack(spacing: 8) {
@@ -1239,7 +1239,7 @@ struct EmptyReviewsView: View {
                     .foregroundColor(.primary)
                 
                 Text("Start reviewing your favorite music to see them here")
-                    .font(.system(size: 14, weight: .medium))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
             }
@@ -1278,23 +1278,23 @@ struct ReviewCard: View {
                 // Title and Artist
                 VStack(alignment: .leading, spacing: 4) {
                     Text(review.title ?? "Unknown")
-                        .font(.system(size: 16, weight: .semibold))
+                        .appTextStyle(.body)
                         .foregroundColor(Color(hex: "#007AFF"))
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                     
                     Text(review.artist ?? "Unknown Artist")
-                        .font(.system(size: 14, weight: .medium))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                     
                     // Type indicator
                     HStack {
                         Image(systemName: review.itemType == "song" ? "music.note" : "square.stack")
-                            .font(.system(size: 12))
+                            .appTextStyle(.caption)
                             .foregroundColor(Color(hex: "#007AFF"))
                         Text(review.itemType == "song" ? "Song" : "Album")
-                            .font(.system(size: 12, weight: .medium))
+                            .appTextStyle(.caption)
                             .foregroundColor(Color(hex: "#007AFF"))
                         Spacer()
                     }
@@ -1348,12 +1348,12 @@ struct ProfileSearchResultRow: View {
                 // Content info
                 VStack(alignment: .leading, spacing: 2) {
                     Text(result.title)
-                        .font(.system(size: 16, weight: .semibold))
+                        .appTextStyle(.body)
                         .foregroundColor(.primary)
                         .lineLimit(1)
                     
                     Text(result.subtitle)
-                        .font(.system(size: 14, weight: .regular))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                 }
@@ -1617,18 +1617,18 @@ struct TopFollowersRow: View {
                 // Profile Info
                 VStack(alignment: .leading, spacing: 2) {
                     Text(profile.display_name ?? profile.username ?? "Unknown")
-                        .font(.system(size: 16, weight: .semibold))
+                        .appTextStyle(.body)
                         .foregroundColor(.primary)
                         .lineLimit(1)
                     
                     if let bio = profile.bio, !bio.isEmpty {
                         Text(bio)
-                            .font(.system(size: 14, weight: .medium))
+                            .appTextStyle(.secondary)
                             .foregroundColor(.secondary)
                             .lineLimit(1)
                     } else if let username = profile.username {
                         Text(username)
-                            .font(.system(size: 14, weight: .medium))
+                            .appTextStyle(.secondary)
                             .foregroundColor(.secondary)
                             .lineLimit(1)
                     }
@@ -1663,7 +1663,7 @@ struct TopFollowersRow: View {
                     Task { await unfollowUser() }
                 }) {
                     Text("Following")
-                        .font(.system(size: 14, weight: .semibold))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.primary)
                         .frame(width: 88, height: 32)
                         .background(Color(.systemGray6))
@@ -1675,7 +1675,7 @@ struct TopFollowersRow: View {
                     Task { await followUser() }
                 }) {
                     Text("Follow")
-                        .font(.system(size: 14, weight: .semibold))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.white)
                         .frame(width: 88, height: 32)
                         .background(Color.blue)
@@ -1685,7 +1685,7 @@ struct TopFollowersRow: View {
             case .pending:
                 Button(action: {}) {
                     Text("Requested")
-                        .font(.system(size: 14, weight: .semibold))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.primary)
                         .frame(width: 88, height: 32)
                         .background(Color(.systemGray6))
@@ -1783,7 +1783,7 @@ struct SearchResultsView: View {
                         .foregroundColor(.secondary)
                     
                     Text("No results found")
-                        .font(.system(size: 14, weight: .medium))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.secondary)
                 }
                 .frame(maxWidth: .infinity)
@@ -1827,7 +1827,7 @@ struct RecentlyPlayedView: View {
                                 .foregroundColor(.primary)
                             
                             Text("Your latest music activity")
-                                .font(.system(size: 16, weight: .medium))
+                                .appTextStyle(.body)
                                 .foregroundColor(.secondary)
                         }
                         Spacer()
@@ -1839,7 +1839,7 @@ struct RecentlyPlayedView: View {
                                     .frame(width: 36, height: 36)
                                 
                                 Image(systemName: "xmark")
-                                    .font(.system(size: 14, weight: .semibold))
+                                    .appTextStyle(.secondary)
                                     .foregroundColor(.primary)
                             }
                         }
@@ -1881,16 +1881,16 @@ struct RecentlyPlayedView: View {
     private var emptyStateView: some View {
         VStack(spacing: 24) {
             Image(systemName: "music.note.list")
-                .font(.system(size: 48, weight: .light))
+                .appTextStyle(.display)
                 .foregroundColor(.secondary)
             
             VStack(spacing: 8) {
                 Text("No recent activity")
-                    .font(.system(size: 20, weight: .semibold))
+                    .appTextStyle(.headline)
                     .foregroundColor(.primary)
                 
                 Text("Start listening to music to see your recent activity here")
-                    .font(.system(size: 16, weight: .medium))
+                    .appTextStyle(.body)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
             }
@@ -1930,18 +1930,18 @@ struct RecentlyPlayedView: View {
             // Song info
             VStack(alignment: .leading, spacing: 4) {
                 Text(song.title)
-                    .font(.system(size: 16, weight: .semibold))
+                    .appTextStyle(.body)
                     .foregroundColor(.primary)
                     .lineLimit(1)
                 
                 Text(song.artist)
-                    .font(.system(size: 14, weight: .medium))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
                     .lineLimit(1)
                 
                 HStack(spacing: 8) {
                     Text(formatTimestamp(timestamp))
-                        .font(.system(size: 12, weight: .medium))
+                        .appTextStyle(.caption)
                         .foregroundColor(.secondary)
                     
                     Spacer()
@@ -1984,7 +1984,7 @@ struct EmptyFollowersFollowingView: View {
                 .foregroundColor(.secondary)
             
             Text(isSearching ? "No results found" : "No \(type.title.lowercased()) yet")
-                .font(.system(size: 14, weight: .medium))
+                .appTextStyle(.secondary)
                 .foregroundColor(.secondary)
         }
         .frame(maxWidth: .infinity)
@@ -2061,7 +2061,7 @@ struct RepliesView: View {
                     if hasMoreData && !isLoading && searchText.isEmpty {
                         Button(action: loadMoreReplies) {
                             Text("Load More")
-                                .font(.system(size: 14, weight: .medium))
+                                .appTextStyle(.secondary)
                                 .foregroundColor(.blue)
                                 .padding(.vertical, 8)
                         }
@@ -2170,11 +2170,11 @@ struct ReplyRowView: View {
                     // User info and timestamp
                     HStack {
                         Text(reply.author?.display_name ?? reply.author?.username ?? "Unknown")
-                            .font(.system(size: 14, weight: .semibold))
+                            .appTextStyle(.secondary)
                             .foregroundColor(.primary)
                         
                         Text(timeAgoString(from: reply.createdAt))
-                            .font(.system(size: 12, weight: .regular))
+                            .appTextStyle(.caption)
                             .foregroundColor(.secondary)
                         
                         Spacer()
@@ -2182,7 +2182,7 @@ struct ReplyRowView: View {
                     
                     // Reply content
                     Text(reply.content)
-                        .font(.system(size: 14, weight: .regular))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.primary)
                         .lineLimit(3)
                     
@@ -2194,7 +2194,7 @@ struct ReplyRowView: View {
                                     .font(.system(size: 10))
                                     .foregroundColor(.secondary)
                                 Text("on \(review.title ?? "review")")
-                                    .font(.system(size: 12, weight: .medium))
+                                    .appTextStyle(.caption)
                                     .foregroundColor(.blue)
                             }
                         }
@@ -2251,11 +2251,11 @@ struct EmptyRepliesView: View {
                 .foregroundColor(.secondary)
             
             Text("No comments yet")
-                .font(.system(size: 14, weight: .medium))
+                .appTextStyle(.secondary)
                 .foregroundColor(.secondary)
             
             Text("Your comments on reviews and discoveries will appear here")
-                .font(.system(size: 12, weight: .regular))
+                .appTextStyle(.caption)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
         }

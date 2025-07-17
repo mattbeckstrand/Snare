@@ -23,10 +23,10 @@ struct OtherUserFavoriteSongsSection: View {
                         .font(.system(size: 32))
                         .foregroundColor(.gray.opacity(0.5))
                     Text("No favorite songs yet")
-                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .appTextStyle(.body)
                         .foregroundColor(.gray)
                     Text("This user hasn't favorited any songs yet")
-                        .font(.system(size: 14, design: .rounded))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.gray.opacity(0.7))
                         .multilineTextAlignment(.center)
                 }
@@ -77,10 +77,10 @@ struct OtherUserFavoriteAlbumsSection: View {
                         .font(.system(size: 32))
                         .foregroundColor(.gray.opacity(0.5))
                     Text("No favorite albums yet")
-                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .appTextStyle(.body)
                         .foregroundColor(.gray)
                     Text("This user hasn't favorited any albums yet")
-                        .font(.system(size: 14, design: .rounded))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.gray.opacity(0.7))
                         .multilineTextAlignment(.center)
                 }
@@ -130,10 +130,10 @@ struct OtherUserFavoriteArtistsSection: View {
                         .font(.system(size: 32))
                         .foregroundColor(.gray.opacity(0.5))
                     Text("No favorite artists yet")
-                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .appTextStyle(.body)
                         .foregroundColor(.gray)
                     Text("This user hasn't favorited any artists yet")
-                        .font(.system(size: 14, design: .rounded))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.gray.opacity(0.7))
                         .multilineTextAlignment(.center)
                 }
@@ -226,7 +226,7 @@ struct OtherUserSongCard: View {
                 // Song info
                 VStack(spacing: 2) {
                     Text(favorite.title ?? "Unknown Song")
-                        .font(.system(size: 12, weight: .semibold))
+                        .appTextStyle(.caption)
                         .foregroundColor(.primary)
                         .lineLimit(1)
                     
@@ -307,7 +307,7 @@ struct OtherUserAlbumCard: View {
                 // Album info
                 VStack(spacing: 2) {
                     Text(favorite.title ?? "Unknown Album")
-                        .font(.system(size: 12, weight: .semibold))
+                        .appTextStyle(.caption)
                         .foregroundColor(.primary)
                         .lineLimit(1)
                     
@@ -373,7 +373,7 @@ struct OtherUserArtistCard: View {
                 }
                 // Artist name
                 Text(favorite.title ?? "Unknown Artist")
-                    .font(.system(size: 12, weight: .semibold))
+                    .appTextStyle(.caption)
                     .foregroundColor(.primary)
                     .lineLimit(1)
             }

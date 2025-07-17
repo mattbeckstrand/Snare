@@ -18,7 +18,7 @@ struct UserReviewsSection: View {
                     Spacer()
                     Button(action: { onShowSearch() }) {
                         Image(systemName: "magnifyingglass")
-                            .font(.system(size: 16, weight: .bold))
+                            .appTextStyle(.body)
                             .foregroundColor(.white)
                             .frame(width: 28, height: 28)
                             .background(Circle().fill(Color(hex: "#134074")))
@@ -31,7 +31,7 @@ struct UserReviewsSection: View {
                     ProgressView()
                         .scaleEffect(1.2)
                     Text("Loading reviews...")
-                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .appTextStyle(.body)
                         .foregroundColor(.gray)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -39,13 +39,13 @@ struct UserReviewsSection: View {
             } else if let errorMessage = errorMessage {
                 VStack(spacing: 16) {
                     Image(systemName: "exclamationmark.triangle")
-                        .font(.system(size: 32))
+                        .appTextStyle(.title)
                         .foregroundColor(.orange)
                     Text("Failed to load reviews")
-                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .appTextStyle(.body)
                         .foregroundColor(.gray)
                     Text(errorMessage)
-                        .font(.system(size: 14, design: .rounded))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.gray.opacity(0.7))
                         .multilineTextAlignment(.center)
                 }
@@ -54,13 +54,13 @@ struct UserReviewsSection: View {
             } else if reviews.isEmpty {
                 VStack(spacing: 16) {
                     Image(systemName: "star")
-                        .font(.system(size: 32))
+                        .appTextStyle(.title)
                         .foregroundColor(.gray.opacity(0.5))
                     Text("No reviews yet")
-                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .appTextStyle(.body)
                         .foregroundColor(.gray)
                     Text("Add reviews to see them here")
-                        .font(.system(size: 14, design: .rounded))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.gray.opacity(0.7))
                         .multilineTextAlignment(.center)
                 }
@@ -147,10 +147,10 @@ struct CompactReviewCard: View {
                             Spacer()
                             HStack(spacing: 2) {
                                 Image(systemName: "star.fill")
-                                    .font(.system(size: 8))
+                                    .appTextStyle(.footnote)
                                     .foregroundColor(.yellow)
                                 Text("\(Int(round(rating)))")
-                                    .font(.system(size: 8, weight: .bold))
+                                    .appTextStyle(.footnote)
                                     .foregroundColor(.white)
                             }
                             .padding(.horizontal, 4)
@@ -167,14 +167,14 @@ struct CompactReviewCard: View {
                     Spacer()
                     VStack(alignment: .leading, spacing: 2) {
                         Text(contentTitle)
-                            .font(.system(size: 10, weight: .semibold))
+                            .appTextStyle(.footnote)
                             .foregroundColor(.white)
                             .lineLimit(1)
                             .shadow(color: .black.opacity(0.5), radius: 1, x: 0, y: 1)
                         
                         if let subtitle = contentSubtitle {
                             Text(subtitle)
-                                .font(.system(size: 8, weight: .medium))
+                                .appTextStyle(.footnote)
                                 .foregroundColor(.white.opacity(0.9))
                                 .lineLimit(1)
                                 .shadow(color: .black.opacity(0.5), radius: 1, x: 0, y: 1)
@@ -258,7 +258,7 @@ struct CompactReviewCard: View {
             .fill(Color.gray.opacity(0.1))
             .overlay(
                 Image(systemName: iconName)
-                    .font(.system(size: 16))
+                    .appTextStyle(.body)
                     .foregroundColor(.gray)
             )
     }

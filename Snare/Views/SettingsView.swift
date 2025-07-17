@@ -7,7 +7,6 @@ struct SettingsView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     @State private var showingDeleteAccountAlert = false
     @State private var showingSignOutAlert = false
-    @State private var showingDeepLinkTest = false
     
     var body: some View {
         NavigationView {
@@ -102,33 +101,12 @@ struct SettingsView: View {
                         )
                     }
                     
-                    NavigationLink(destination: DiscoverySettingsView()) {
-                        SettingsRow(
-                            icon: "magnifyingglass.circle",
-                            title: "Discovery & Social",
-                            subtitle: "Recommendations, social features",
-                            hasDisclosure: false
-                        )
-                    }
+                    // Discovery & Social settings removed
                 } header: {
                     Text("Preferences")
                 }
                 
-                // Development Section (for testing)
-                #if DEBUG
-                Section {
-                    Button(action: { showingDeepLinkTest = true }) {
-                        SettingsRow(
-                            icon: "link",
-                            title: "Deep Link Testing",
-                            subtitle: "Test notification deep links",
-                            hasDisclosure: false
-                        )
-                    }
-                } header: {
-                    Text("Development")
-                }
-                #endif
+                // Development Section removed per requirements
                 
                 // Support Section
                 Section {
@@ -182,10 +160,7 @@ struct SettingsView: View {
                 trailing: Button("Done") { dismiss() }
             )
         }
-        .sheet(isPresented: $showingDeepLinkTest) {
-            DeepLinkTestView()
-                .environmentObject(DeepLinkService.shared)
-        }
+        // DeepLinkTestView sheet removed
         .alert("Sign Out", isPresented: $showingSignOutAlert) {
             Button("Cancel", role: .cancel) { }
             Button("Sign Out", role: .destructive) {

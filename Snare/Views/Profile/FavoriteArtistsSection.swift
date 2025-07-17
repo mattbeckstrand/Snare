@@ -86,12 +86,12 @@ struct FavoriteArtistsSection: View {
     private var searchBar: some View {
         HStack {
             Image(systemName: "magnifyingglass")
-                .foregroundColor(.gray)
-                .font(.system(size: 16))
+                .appForeground(AppColors.secondary)
+                .appTextStyle(.body)
             TextField("Search for artists...", text: $profileViewModel.artistSearchText)
                 .autocapitalization(.none)
                 .disableAutocorrection(true)
-                .font(.system(size: 16, design: .rounded))
+                .appTextStyle(.body)
         }
         .padding(16)
         .background(Color.gray.opacity(0.06))
@@ -134,8 +134,8 @@ struct FavoriteArtistsSection: View {
                                     .background(Color(.systemGray5))
                                     .clipShape(Circle())
                                 Text(artist)
-                                    .font(.body)
-                                    .foregroundColor(.primary)
+                                    .appTextStyle(.body)
+                                    .appForeground(AppColors.primary)
                                 Spacer()
                                 if isAlreadyFavorited {
                                     Image(systemName: "checkmark.circle.fill")
@@ -160,13 +160,13 @@ struct FavoriteArtistsSection: View {
             if profileViewModel.favoriteArtists.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "person.3.fill")
-                        .font(.system(size: 32))
-                        .foregroundColor(.gray.opacity(0.5))
+                        .appTextStyle(.display)
+                        .appForeground(AppColors.secondary.opacity(0.5))
                     Text("No favorite artists yet")
-                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .appTextStyle(.body)
                         .foregroundColor(.gray)
                     Text("Add artists you love to see them here")
-                        .font(.system(size: 14, design: .rounded))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.gray.opacity(0.7))
                         .multilineTextAlignment(.center)
                 }

@@ -47,7 +47,7 @@ class ListeningStatsService {
     
     // Fetch top albums for a user since a given date
     func getTopAlbums(userId: String, since: Date? = nil, limit: Int = 10) async throws -> [AlbumWithPlays] {
-        let url = URL(string: "\(supabaseUrl)/rest/v1/rpc/get_top_albums")!
+        let url = URL(string: "\(supabaseUrl)/rest/v1/rpc/get_top_albums_aggregated")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -64,7 +64,7 @@ class ListeningStatsService {
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, _) = try await URLSession.shared.data(for: request)
         if let jsonString = String(data: data, encoding: .utf8) {
-            print("[ListeningStatsService] getTopAlbums raw response: \(jsonString)")
+            print("[ListeningStatsService] getTopAlbums (aggregated) raw response: \(jsonString)")
         }
         let rows = try JSONDecoder().decode([AlbumWithPlays].self, from: data)
         return rows

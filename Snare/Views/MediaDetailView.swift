@@ -209,8 +209,8 @@ struct MediaDetailView: View {
                     .frame(width: 180, height: 180)
                     .overlay(
                         Image(systemName: mediaType.iconName)
-                            .font(.system(size: 60))
-                            .foregroundColor(.gray)
+                            .appTextStyle(.display)
+                            .appForeground(AppColors.secondary)
                     )
             }
         }
@@ -219,18 +219,21 @@ struct MediaDetailView: View {
     private var mediaInfoSection: some View {
         VStack(spacing: 6) {
             Text(mediaType.title)
-                .font(.title2).fontWeight(.bold)
+                .appTextStyle(.title)
+                .fontWeight(.bold)
                 .multilineTextAlignment(.center)
             
             if let subtitle = mediaType.subtitle {
                 Text(subtitle)
-                    .font(.headline).foregroundColor(.secondary)
+                    .appTextStyle(.headline)
+                    .appForeground(AppColors.secondary)
                     .multilineTextAlignment(.center)
             }
             
             if let tertiary = mediaType.tertiary {
                 Text(tertiary)
-                    .font(.subheadline).foregroundColor(.gray)
+                    .appTextStyle(.secondary)
+                    .appForeground(AppColors.secondary)
                     .multilineTextAlignment(.center)
             }
         }
@@ -242,6 +245,7 @@ struct MediaDetailView: View {
             HStack {
                 Image(systemName: "star.fill")
                 Text(hasExistingReview ? "Edit Review" : "Add Review")
+                    .appTextStyle(.body)
                     .fontWeight(.semibold)
             }
             .foregroundColor(.white)
@@ -257,10 +261,10 @@ struct MediaDetailView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("Your Review")
-                    .font(.system(size: 17, weight: .semibold))
+                    .appTextStyle(.secondary)
                 Spacer()
                 Button("Edit") { showReviewModal = true }
-                    .font(.system(size: 15, weight: .medium))
+                    .appTextStyle(.secondary)
             }
             if let rating = myRating, rating > 0 {
                 HStack(spacing: 2) {
@@ -283,7 +287,7 @@ struct MediaDetailView: View {
             }
             if let text = myReview, !text.isEmpty {
                 Text(text)
-                    .font(.system(size: 15))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.primary)
             }
         }
@@ -296,7 +300,7 @@ struct MediaDetailView: View {
     private func otherUserReviewSection(favorite: UserFavorite) -> some View {
         VStack(spacing: 8) {
             Text("\(favorite.user?.username ?? "User")'s Rating")
-                .font(.headline)
+                .appTextStyle(.headline)
             
             if let rating = favorite.rating, rating > 0 {
                 HStack(spacing: 2) {
@@ -312,7 +316,7 @@ struct MediaDetailView: View {
                             }
                         }()
                         Image(systemName: symbol)
-                            .font(.system(size: 24))
+                            .appTextStyle(.title)
                             .foregroundColor(symbol == "star" ? .gray : .yellow)
                     }
                 }
@@ -323,10 +327,10 @@ struct MediaDetailView: View {
                 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("\(favorite.user?.username ?? "User")'s Review")
-                        .font(.headline)
+                        .appTextStyle(.headline)
                     
                     Text(review)
-                        .font(.system(size: 15))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.primary)
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -341,7 +345,7 @@ struct MediaDetailView: View {
     private var commentsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Comments")
-                .font(.headline)
+                .appTextStyle(.headline)
                 .padding(.horizontal, 24)
             
             if isLoadingComments {
@@ -350,8 +354,8 @@ struct MediaDetailView: View {
                     .padding()
             } else if comments.isEmpty {
                 Text("No comments yet")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
+                    .appTextStyle(.secondary)
+                    .appForeground(AppColors.secondary)
                     .frame(maxWidth: .infinity)
                     .padding()
             } else {
@@ -372,7 +376,7 @@ struct MediaDetailView: View {
                     addComment()
                 }
                 .disabled(newComment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .font(.system(size: 14, weight: .semibold))
+                .appTextStyle(.secondary)
                 .foregroundColor(.blue)
             }
             .padding(.horizontal, 24)
@@ -383,9 +387,9 @@ struct MediaDetailView: View {
         Button(action: { onShare?() }) {
             HStack {
                 Image(systemName: "square.and.arrow.up")
-                    .font(.system(size: 16))
+                    .appTextStyle(.body)
                 Text("Share")
-                    .font(.system(size: 16, weight: .semibold))
+                    .appTextStyle(.body)
             }
             .foregroundColor(.white)
             .padding(.horizontal, 24)
@@ -482,10 +486,10 @@ struct CommentRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text(comment.author?.display_name ?? comment.author?.username ?? "Unknown")
-                        .font(.system(size: 14, weight: .semibold))
+                        .appTextStyle(.secondary)
                     
                     Text(comment.createdAt, style: .time)
-                        .font(.system(size: 12))
+                        .appTextStyle(.caption)
                         .foregroundColor(.secondary)
                     
                     Spacer()
@@ -494,13 +498,13 @@ struct CommentRow: View {
                         Button("Delete") {
                             showDeleteAlert = true
                         }
-                        .font(.system(size: 12))
+                        .appTextStyle(.caption)
                         .foregroundColor(.red)
                     }
                 }
                 
                 Text(comment.content)
-                    .font(.system(size: 14))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.primary)
             }
         }

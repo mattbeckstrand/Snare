@@ -65,7 +65,7 @@ struct PostDetailSheet: View {
                 ProfileAvatar.medium(avatarUrl: user.avatar_url)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(user.display_name ?? user.username ?? "Unknown")
-                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        .appTextStyle(.body)
                     Text(feedItem.timestamp, style: .time)
                         .font(.system(size: 13, weight: .medium, design: .rounded))
                         .foregroundColor(.secondary)
@@ -167,7 +167,7 @@ struct PostDetailSheet: View {
     
     private func pillView(text: String, color: Color) -> some View {
         Text(text.uppercased())
-            .font(.system(size: 12, weight: .medium, design: .rounded))
+            .appTextStyle(.caption)
             .foregroundColor(color)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)

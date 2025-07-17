@@ -50,7 +50,7 @@ struct CompactFavoriteSongCard: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(song.title)
-                                .font(.system(size: 11, weight: .semibold))
+                                .appTextStyle(.footnote)
                                 .foregroundColor(.white)
                                 .lineLimit(1)
                                 .shadow(color: .black.opacity(0.5), radius: 1, x: 0, y: 1)
@@ -150,7 +150,7 @@ struct CompactFavoriteAlbumCard: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(album.title)
-                                .font(.system(size: 11, weight: .semibold))
+                                .appTextStyle(.footnote)
                                 .foregroundColor(.white)
                                 .lineLimit(1)
                                 .shadow(color: .black.opacity(0.5), radius: 1, x: 0, y: 1)
@@ -249,7 +249,7 @@ struct CompactFavoriteArtistCard: View {
                     Spacer()
                     HStack {
                         Text(artistName)
-                            .font(.system(size: 11, weight: .semibold))
+                            .appTextStyle(.footnote)
                             .foregroundColor(.white)
                             .lineLimit(1)
                             .shadow(color: .black.opacity(0.5), radius: 1, x: 0, y: 1)

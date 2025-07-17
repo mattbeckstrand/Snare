@@ -13,8 +13,12 @@ struct AboutView: View {
             }
             
             Section("Legal") {
-                Text("Terms of Service")
-                Text("Privacy Policy")
+                NavigationLink("Terms of Service") {
+                    TermsOfServiceView()
+                }
+                NavigationLink("Privacy Policy") {
+                    PrivacyPolicyView()
+                }
             }
         }
         .navigationTitle("About")

@@ -83,7 +83,7 @@ private struct ReviewRow: View {
                                     }
                                 }()
                                 Image(systemName: symbol)
-                                    .font(.system(size: 12))
+                                    .appTextStyle(.caption)
                                     .foregroundColor(symbol == "star" ? .gray.opacity(0.3) : .yellow)
                             }
                         }

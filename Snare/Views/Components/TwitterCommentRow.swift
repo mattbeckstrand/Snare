@@ -106,7 +106,7 @@ struct TwitterCommentRow: View {
                         VStack(alignment: .leading, spacing: 3) {
                             commentHeader
                             Text(content)
-                                .font(.system(size: 15))
+                                .appTextStyle(.secondary)
                                 .foregroundColor(.primary)
                                 .padding(.bottom, 4)
                         }
@@ -123,7 +123,7 @@ struct TwitterCommentRow: View {
                         // Three-dot menu button
                         Button(action: { showActionSheet = true }) {
                             Image(systemName: "ellipsis")
-                                .font(.system(size: 14))
+                                .appTextStyle(.secondary)
                                 .foregroundColor(.secondary)
                                 .padding(.horizontal, 4)
                         }
@@ -197,9 +197,9 @@ struct TwitterCommentRow: View {
     private var commentHeader: some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(author?.displayName ?? author?.username ?? "Unknown")
-                .font(.system(size: 15, weight: .semibold))
+                .appTextStyle(.secondary)
             Text(timeAgoString(from: createdAt))
-                .font(.system(size: 15))
+                .appTextStyle(.secondary)
                 .foregroundColor(.secondary)
         }
     }
@@ -216,7 +216,7 @@ struct TwitterCommentRow: View {
                 showShareSheet = true
             }
         }
-        .font(.system(size: 14))
+        .appTextStyle(.secondary)
         .foregroundColor(.secondary)
         .padding(.top, 8)
     }

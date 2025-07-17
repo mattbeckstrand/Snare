@@ -1,0 +1,100 @@
+import SwiftUI
+
+// MARK: - Global Typography & Color Tokens
+// Central place for app-wide styling so we keep a single source of truth.
+// Add more tokens (spacing, cornerRadius, etc.) as the design evolves.
+struct AppTypography {
+    /// Large title used for prominent headers (e.g., onboarding screens)
+    static let largeTitle = Font.system(size: 34, weight: .bold, design: .rounded)
+    /// Regular page title (e.g., screen headers)
+    static let title = Font.system(size: 28, weight: .bold, design: .rounded)
+    /// Section headers within a screen
+    static let sectionTitle = Font.system(size: 20, weight: .semibold, design: .rounded)
+    /// Primary body text
+    static let body = Font.system(size: 16, weight: .regular, design: .rounded)
+    /// Secondary text / meta information
+    static let secondary = Font.system(size: 14, weight: .regular, design: .rounded)
+    /// Tiny captions (e.g., badges, footnotes)
+    static let caption = Font.system(size: 12, weight: .medium, design: .rounded)
+
+    // --- New tokens for large/small extremes ---
+    /// Very large hero numbers or call-outs
+    static let display = Font.system(size: 48, weight: .bold, design: .rounded)
+    /// Headlines used inside cards or list rows (between sectionTitle and body)
+    static let headline = Font.system(size: 20, weight: .semibold, design: .rounded)
+    /// Footnote—smaller than caption for dense tables or disclaimers
+    static let footnote = Font.system(size: 11, weight: .medium, design: .rounded)
+}
+
+struct AppColors {
+    // Add custom color tokens if desired; for now we forward to system colors.
+    static let primary = Color.primary
+    static let secondary = Color.secondary
+    static let accent = Color.blue
+}
+
+// Convenience view modifier so we can write `.appFont(.body)`
+extension View {
+    func appFont(_ font: Font) -> some View {
+        self.font(font)
+    }
+}
+
+// MARK: - Semantic Text Style Enum
+enum AppTextStyle {
+    case largeTitle
+    case title
+    case sectionTitle
+    case body
+    case secondary
+    case caption
+    case display
+    case headline
+    case footnote
+
+    /// Map each style to its corresponding AppTypography font.
+    /// - Returns: A SwiftUI Font representing the style.
+    var font: Font {
+        switch self {
+        case .largeTitle:     return AppTypography.largeTitle
+        case .title:          return AppTypography.title
+        case .sectionTitle:   return AppTypography.sectionTitle
+        case .body:           return AppTypography.body
+        case .secondary:      return AppTypography.secondary
+        case .caption:        return AppTypography.caption
+        case .display:        return AppTypography.display
+        case .headline:       return AppTypography.headline
+        case .footnote:       return AppTypography.footnote
+        }
+    }
+}
+
+// MARK: - View helpers
+extension View {
+    /// Apply the app's typography style in a semantic way.
+    /// Usage: `Text("Hello").appTextStyle(.body)`
+    /// - Parameter style: One of the predefined AppTextStyle cases.
+    /// - Returns: A view with the font applied.
+    func appTextStyle(_ style: AppTextStyle) -> some View {
+        self.font(style.font)
+    }
+    
+    /// Convenience for setting a foreground color from `AppColors`.
+    /// Example: `.appForeground(.accent)`
+    func appForeground(_ color: Color) -> some View {
+        self.foregroundColor(color)
+    }
+} 
+
+// MARK: - Specialized modifiers for Text to keep chainable Text type
+extension Text {
+    /// Apply AppTypography via AppTextStyle while preserving Text type so we can concatenate with '+' operator.
+    func appTextStyle(_ style: AppTextStyle) -> Text {
+        self.font(style.font)
+    }
+
+    /// Convenience color setter that still returns Text.
+    func appForeground(_ color: Color) -> Text {
+        self.foregroundColor(color)
+    }
+} 

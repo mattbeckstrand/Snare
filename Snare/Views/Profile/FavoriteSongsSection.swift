@@ -21,11 +21,11 @@ struct FavoriteSongsSection: View {
         HStack {
             Image(systemName: "magnifyingglass")
                 .foregroundColor(.gray)
-                .font(.system(size: 16))
+                .appTextStyle(.body)
             TextField("Search for songs...", text: $profileViewModel.songSearchText)
                 .autocapitalization(.none)
                 .disableAutocorrection(true)
-                .font(.system(size: 16, design: .rounded))
+                .appTextStyle(.body)
         }
         .padding(16)
         .background(Color.gray.opacity(0.06))
@@ -108,10 +108,10 @@ struct FavoriteSongsSection: View {
                         .font(.system(size: 32))
                         .foregroundColor(.gray.opacity(0.5))
                     Text("No favorite songs yet")
-                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .appTextStyle(.body)
                         .foregroundColor(.gray)
                     Text("Add songs you love to see them here")
-                        .font(.system(size: 14, design: .rounded))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.gray.opacity(0.7))
                         .multilineTextAlignment(.center)
                 }

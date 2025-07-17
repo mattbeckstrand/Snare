@@ -26,14 +26,14 @@ struct FavoriteSongsView: View {
                                 
                                 VStack(spacing: 4) {
                                     Text(song.title)
-                                        .font(.system(size: 14, weight: .semibold))
-                                        .foregroundColor(.black)
+                                        .appTextStyle(.secondary)
+                                        .appForeground(AppColors.primary)
                                         .lineLimit(2)
                                         .multilineTextAlignment(.center)
                                     
                                     Text(song.artist)
-                                        .font(.system(size: 12))
-                                        .foregroundColor(.gray)
+                                        .appTextStyle(.caption)
+                                        .appForeground(AppColors.secondary)
                                         .lineLimit(1)
                                     
                                     // Rating stars
@@ -52,7 +52,7 @@ struct FavoriteSongsView: View {
                                                     }
                                                 }()
                                                 Image(systemName: symbol)
-                                                    .font(.system(size: 12))
+                                                    .appTextStyle(.caption)
                                                     .foregroundColor(symbol == "star" ? .gray.opacity(0.3) : .yellow)
                                             }
                                         }

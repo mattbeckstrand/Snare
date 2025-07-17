@@ -163,5 +163,8 @@ class DiscoveryService: ObservableObject {
             .delete()
             .eq("id", value: discoveryId)
             .execute()
+
+        // Also delete associated notifications
+        try await NotificationService.shared.deleteNotifications(forReviewId: discoveryId)
     }
 } 

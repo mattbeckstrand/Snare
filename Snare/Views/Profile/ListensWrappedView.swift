@@ -111,14 +111,14 @@ struct TopMusicSection<T: Identifiable>: View {
             // Section Header - matching display name font style
             HStack {
                 Text(title)
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundColor(.black)
+                    .appTextStyle(.sectionTitle)
+                    .fontWeight(.bold)
                 
                 Spacer()
                 
                 Button(action: onSeeMore) {
                     Text("See All")
-                        .font(.system(size: 14, weight: .medium))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.black)
                 }
             }
@@ -151,7 +151,7 @@ struct TopMusicRow<T: Identifiable>: View {
         HStack(spacing: 8) {
             // Rank indicator
             Text("\(rank)")
-                .font(.system(size: 15, weight: .bold))
+                .appTextStyle(.secondary)
                 .foregroundColor(.black)
                 .frame(width: 22, alignment: .leading)
 
@@ -191,7 +191,7 @@ struct TopMusicRow<T: Identifiable>: View {
             VStack(alignment: .leading, spacing: 1) {
                 if let songItem = item as? SongDisplayItem {
                     Text(songItem.song.title)
-                        .font(.system(size: 15, weight: .semibold))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.primary)
                         .lineLimit(1)
 
@@ -201,7 +201,7 @@ struct TopMusicRow<T: Identifiable>: View {
                         .lineLimit(1)
                 } else if let albumItem = item as? AlbumDisplayItem {
                     Text(albumItem.albumName)
-                        .font(.system(size: 15, weight: .semibold))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.primary)
                         .lineLimit(1)
 
@@ -211,7 +211,7 @@ struct TopMusicRow<T: Identifiable>: View {
                         .lineLimit(1)
                 } else if let artistItem = item as? ArtistDisplayItem {
                     Text(artistItem.artistName)
-                        .font(.system(size: 15, weight: .semibold))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.primary)
                         .lineLimit(1)
 
@@ -227,10 +227,10 @@ struct TopMusicRow<T: Identifiable>: View {
             // Listen count
             HStack(spacing: 3) {
                 Image(systemName: "headphones")
-                    .font(.system(size: 12))
+                    .appTextStyle(.caption)
                     .foregroundColor(.gray)
                 Text("\(playCount)")
-                    .font(.system(size: 12))
+                    .appTextStyle(.caption)
                     .foregroundColor(.gray)
             }
         }
@@ -255,11 +255,11 @@ struct EmptyStateView: View {
     var body: some View {
         VStack(spacing: 12) {
             Image(systemName: "music.note.list")
-                .font(.system(size: 24, weight: .light))
-                .foregroundColor(.secondary)
+                .appTextStyle(.display)
+                .appForeground(AppColors.secondary)
             
             Text("No \(title.lowercased()) yet")
-                .font(.system(size: 14, weight: .medium))
+                .appTextStyle(.secondary)
                 .foregroundColor(.secondary)
         }
         .frame(maxWidth: .infinity)
@@ -273,8 +273,8 @@ struct LoadingPlaceholderSection: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 Text(title)
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundColor(.black)
+                    .appTextStyle(.sectionTitle)
+                    .fontWeight(.bold)
                 Spacer()
             }
             .padding(.horizontal, 20)

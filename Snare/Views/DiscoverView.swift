@@ -61,11 +61,11 @@ struct DiscoverView: View {
             HStack(spacing: 12) {
                 HStack(spacing: 12) {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 16, weight: .medium))
+                        .appTextStyle(.body)
                         .foregroundColor(.gray)
                     
                     TextField("Search music, albums, artists...", text: $viewModel.searchText)
-                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .appTextStyle(.body)
                         .onChange(of: viewModel.searchText) { newValue in
                             viewModel.showingSearch = !newValue.isEmpty
                             if !newValue.isEmpty {
@@ -81,7 +81,7 @@ struct DiscoverView: View {
                             viewModel.userSearchResults = []
                         }) {
                             Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 16))
+                                .appTextStyle(.body)
                                 .foregroundColor(.gray)
                         }
                         .buttonStyle(PlainButtonStyle())
@@ -185,7 +185,7 @@ struct DiscoverView: View {
 
         return VStack(spacing: 16) {
             Image(systemName: imageName)
-                .font(.system(size: 48))
+                .appTextStyle(.display)
                 .foregroundColor(.gray.opacity(0.5))
             
             Text("No results found")
@@ -193,7 +193,7 @@ struct DiscoverView: View {
                 .foregroundColor(Color.primary)
             
             Text(message)
-                .font(.system(size: 14, weight: .medium, design: .rounded))
+                .appTextStyle(.secondary)
                 .foregroundColor(.gray)
         }
         .padding(.top, 60)
@@ -353,7 +353,7 @@ struct GenreStoryCard: View {
                     .shadow(color: Color.black.opacity(0.1), radius: 8, x: 0, y: 4)
                 
                 Text(genre)
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .appTextStyle(.caption)
                     .foregroundColor(isSelected ? .black : .gray)
                     .lineLimit(1)
             }

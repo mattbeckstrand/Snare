@@ -22,9 +22,8 @@ struct ProfileCreationView: View {
         ScrollView {
                 VStack(spacing: 28) {
                 Text("Create your profile!")
-                        .font(.system(size: 32, weight: .bold, design: .serif))
-                        .foregroundColor(.black)
-                    .padding(.top, 40)
+                        .appTextStyle(.display)
+                        .padding(.bottom, 24)
                 PhotosPicker(selection: $selectedPhoto, matching: .images) {
                     if let image = profileImage {
                         Image(uiImage: image)
@@ -63,7 +62,7 @@ struct ProfileCreationView: View {
                             .background(Color(white: 0.97))
                             .cornerRadius(12)
                             .foregroundColor(.black)
-                            .font(.system(size: 18, weight: .medium, design: .rounded))
+                            .appTextStyle(.body)
                             .onChange(of: username) { newValue in
                                 Task {
                                     await checkUsernameUniqueness(newValue)
@@ -87,16 +86,16 @@ struct ProfileCreationView: View {
                         .background(Color(white: 0.97))
                         .cornerRadius(12)
                         .foregroundColor(.black)
-                        .font(.system(size: 18, weight: .medium, design: .rounded))
+                        .appTextStyle(.body)
                 TextField("Bio", text: $bio)
                         .padding()
                         .background(Color(white: 0.97))
                         .cornerRadius(12)
                         .foregroundColor(.black)
-                        .font(.system(size: 16, design: .rounded))
+                        .appTextStyle(.body)
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Websites")
-                            .font(.headline)
+                            .appTextStyle(.headline)
                             .foregroundColor(.black)
                         ForEach(websiteLinks.indices, id: \ .self) { idx in
                             HStack {
@@ -105,7 +104,7 @@ struct ProfileCreationView: View {
                                     .background(Color(white: 0.97))
                                     .cornerRadius(10)
                                     .foregroundColor(.black)
-                                    .font(.system(size: 15, design: .rounded))
+                                    .appTextStyle(.secondary)
                                 if websiteLinks.count > 1 {
                                     Button(action: { websiteLinks.remove(at: idx) }) {
                                         Image(systemName: "minus.circle.fill").foregroundColor(.red)
@@ -137,7 +136,7 @@ struct ProfileCreationView: View {
                             ProgressView()
                         } else {
                             Text("Save")
-                                    .font(.headline)
+                                    .appTextStyle(.headline)
                                     .foregroundColor(.white)
                                 .frame(maxWidth: .infinity)
                                 .padding()

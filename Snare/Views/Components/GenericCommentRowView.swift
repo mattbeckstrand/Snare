@@ -59,21 +59,21 @@ struct GenericCommentRowView: View {
                 // User info and timestamp
                 HStack(spacing: 8) {
                     Text(author?.displayName ?? author?.username ?? "Unknown")
-                        .font(.system(size: 14, weight: .semibold))
+                        .appTextStyle(.secondary)
                     Text(timeAgoString(from: createdAt))
-                        .font(.system(size: 12))
+                        .appTextStyle(.caption)
                         .foregroundColor(.secondary)
                 }
                 
                 // Comment content
                 Text(content)
-                    .font(.system(size: 14))
+                    .appTextStyle(.secondary)
                 
                 // Action buttons
                 HStack(spacing: 24) {
                     Button(action: onReply) {
                         Text("Reply")
-                            .font(.system(size: 12, weight: .medium))
+                            .appTextStyle(.caption)
                             .foregroundColor(.secondary)
                     }
                 }
