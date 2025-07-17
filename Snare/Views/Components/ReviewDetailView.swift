@@ -17,6 +17,7 @@ struct ReviewDetailView: View {
     @State private var showComments = false
     @State private var showShareSheet = false
     @State private var showActionSheet = false
+    @State private var showReportSheet = false
     @State private var isEditing = false
 
     // Inline comments & composer
@@ -177,6 +178,37 @@ struct ReviewDetailView: View {
         .fullScreenCover(item: $selectedDiscoveryComment) { com in
             CommentDetailView(comment: com, parent: .discovery(id: favorite.id.uuidString), autoFocus: true)
                 .environmentObject(authViewModel)
+        }
+        .sheet(isPresented: $showReportSheet) {
+            if isDiscovery {
+                // Convert the fake favorite back to a Discovery for reporting
+                let discovery = Discovery(
+                    id: favorite.id,
+                    userId: favorite.userId,
+                    itemType: favorite.itemType,
+                    itemId: favorite.itemId,
+                    title: favorite.title,
+                    artist: favorite.artist,
+                    album: favorite.album,
+                    message: favorite.review,
+                    metadata: favorite.itemMetadata,
+                    createdAt: favorite.createdAt,
+                    user: profile
+                )
+                ReportDiscoverySheet(
+                    discovery: discovery,
+                    onDismiss: {
+                        showReportSheet = false
+                    }
+                )
+            } else {
+                ReportReviewSheet(
+                    review: favorite,
+                    onDismiss: {
+                        showReportSheet = false
+                    }
+                )
+            }
         }
     }
 
@@ -698,8 +730,7 @@ struct ReviewDetailView: View {
     }
     
     private func reportPost() {
-        // TODO: Implement report functionality
-        print("Report post: \(favorite.id)")
+        showReportSheet = true
     }
     
     // MARK: - Composer

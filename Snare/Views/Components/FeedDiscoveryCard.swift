@@ -220,6 +220,12 @@ struct FeedDiscoveryCard: View {
                 } label: {
                     Label("Delete Discovery", systemImage: "trash")
                 }
+            } else {
+                Button {
+                    showReportSheet = true
+                } label: {
+                    Label("Report Discovery", systemImage: "exclamationmark.bubble")
+                }
             }
         }
         .onAppear {
@@ -234,7 +240,15 @@ struct FeedDiscoveryCard: View {
                     onDelete?() 
                 },
                 onReport: { 
-                    onReport?() 
+                    showReportSheet = true
+                }
+            )
+        }
+        .sheet(isPresented: $showReportSheet) {
+            ReportDiscoverySheet(
+                discovery: discovery,
+                onDismiss: {
+                    showReportSheet = false
                 }
             )
         }
@@ -264,6 +278,7 @@ struct FeedDiscoveryCard: View {
     @State private var commentCount = 0
     @State private var isLoadingLike = false
     @State private var showOptionsSheet = false
+    @State private var showReportSheet = false
     
     // Repost state (placeholder for future implementation)
     @State private var isReposted = false
