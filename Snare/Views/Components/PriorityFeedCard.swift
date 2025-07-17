@@ -135,7 +135,26 @@ struct PriorityFeedCard: View {
                 reviewContentView
             }
             
-            // Action Bar removed per new minimalist design
+            // Social counts for reviews
+            if userFavorite != nil {
+                Divider().background(Color(.systemGray5))
+                HStack(spacing: 16) {
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 14))
+                        .foregroundColor(.red)
+                    Text("\(likeCount)")
+                        .font(.system(size: 13, weight: .medium))
+
+                    Image(systemName: "message")
+                        .font(.system(size: 14))
+                        .foregroundColor(.secondary)
+                    Text("\(commentCount)")
+                        .font(.system(size: 13, weight: .medium))
+                    Spacer()
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 8)
+            }
         }
         .background(Color(.systemBackground))
         .cornerRadius(18)
@@ -147,6 +166,9 @@ struct PriorityFeedCard: View {
         .contentShape(Rectangle())
         .onTapGesture {
             onCardTapped?()
+        }
+        .onAppear {
+            loadCounts()
         }
 
     }
@@ -404,6 +426,29 @@ struct PriorityFeedCard: View {
                 song: nil,
                 platform: nil
             ))
+        }
+    }
+
+    // SOCIAL STATE
+    @State private var likeCount = 0
+    @State private var commentCount = 0
+    @State private var isLiked = false
+    @State private var isLoadingLike = false
+    @StateObject private var reviewCommentService = ReviewCommentService.shared
+    @StateObject private var supabaseService = SupabaseService.shared
+
+    private func loadCounts() {
+        guard let fav = userFavorite else { return }
+        Task {
+            do {
+                async let likes = supabaseService.getLikeCount(for: fav.id.uuidString)
+                async let comments = reviewCommentService.getCommentCount(for: fav.id.uuidString)
+                let (l, c) = try await (likes, comments)
+                await MainActor.run {
+                    likeCount = l
+                    commentCount = c
+                }
+            } catch {}
         }
     }
 }

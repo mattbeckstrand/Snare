@@ -114,23 +114,16 @@ struct FeedDiscoveryCard: View {
                         Image(systemName: "message")
                             .font(.system(size: 16, weight: .medium))
                             .foregroundColor(.secondary)
+                        
                         if commentCount > 0 {
                             Text("\(commentCount)")
-                                .font(.system(size: 13, weight: .medium))
+                                .font(.system(size: 12, weight: .medium))
                                 .foregroundColor(.secondary)
+                                .fixedSize()
                         }
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 6)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(Color.clear)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 6)
-                                    .stroke(Color.clear, lineWidth: 1)
-                            )
-                    )
-                    .contentShape(Rectangle())
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 4)
                 }
                 .buttonStyle(PlainButtonStyle())
 
@@ -140,23 +133,16 @@ struct FeedDiscoveryCard: View {
                         Image(systemName: isReposted ? "arrow.2.squarepath.fill" : "arrow.2.squarepath")
                             .font(.system(size: 16, weight: .medium))
                             .foregroundColor(isReposted ? .green : .secondary)
+                        
                         if repostCount > 0 {
                             Text("\(repostCount)")
-                                .font(.system(size: 13, weight: .medium))
+                                .font(.system(size: 12, weight: .medium))
                                 .foregroundColor(isReposted ? .green : .secondary)
+                                .fixedSize()
                         }
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 6)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(Color.clear)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 6)
-                                    .stroke(Color.clear, lineWidth: 1)
-                            )
-                    )
-                    .contentShape(Rectangle())
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 4)
                     .scaleEffect(1.0)
                     .animation(.easeInOut(duration: 0.1), value: isReposted)
                 }
@@ -166,29 +152,22 @@ struct FeedDiscoveryCard: View {
                 Button(action: toggleLike) {
                     HStack(spacing: 4) {
                         if isLoadingLike {
-                            ProgressView().scaleEffect(0.4)
+                            ProgressView().scaleEffect(0.5)
                         } else {
                             Image(systemName: isLiked ? "heart.fill" : "heart")
                                 .font(.system(size: 16, weight: .medium))
                                 .foregroundColor(isLiked ? .red : .secondary)
                         }
-                        if likeCount > 0 {
+                        
+                        if likeCount > 0 && !isLoadingLike {
                             Text("\(likeCount)")
-                                .font(.system(size: 13, weight: .medium))
+                                .font(.system(size: 12, weight: .medium))
                                 .foregroundColor(isLiked ? .red : .secondary)
+                                .fixedSize()
                         }
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 6)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(Color.clear)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 6)
-                                    .stroke(Color.clear, lineWidth: 1)
-                            )
-                    )
-                    .contentShape(Rectangle())
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 4)
                     .scaleEffect(1.0)
                     .animation(.easeInOut(duration: 0.1), value: isLiked)
                 }
@@ -196,24 +175,13 @@ struct FeedDiscoveryCard: View {
                 .disabled(isLoadingLike)
                 .allowsHitTesting(!isLoadingLike)
 
-                // Share button
+                // Share button (no count)
                 Button(action: { onCardTapped?() }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "square.and.arrow.up")
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundColor(.secondary)
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 6)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(Color.clear)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 6)
-                                    .stroke(Color.clear, lineWidth: 1)
-                            )
-                    )
-                    .contentShape(Rectangle())
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundColor(.secondary)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 4)
                 }
                 .buttonStyle(PlainButtonStyle())
             }
