@@ -1995,24 +1995,75 @@ struct RepliesView: View {
     @ObservedObject var viewModel: ProfileViewModel
     let searchText: String
     @State private var replies: [Codable] = []
+    @State private var reposts: [Repost] = []
     @State private var isLoading = false
     @State private var hasMoreData = true
     @State private var currentPage = 0
     
     private let pageSize = 20
     
-    private var filteredReplies: [Codable] {
+    private var allItems: [Codable] {
+        var items: [Codable] = []
+        
+        // Add reposts
+        items.append(contentsOf: reposts)
+        
+        // Add comments
+        items.append(contentsOf: replies)
+        
+        // Sort by creation date (newest first)
+        return items.sorted { item1, item2 in
+            let date1: Date
+            let date2: Date
+            
+            if let repost1 = item1 as? Repost {
+                date1 = repost1.createdAt
+            } else if let comment1 = item1 as? ReviewComment {
+                date1 = comment1.createdAt
+            } else if let discoveryComment1 = item1 as? DiscoveryComment {
+                date1 = discoveryComment1.createdAt
+            } else {
+                date1 = Date.distantPast
+            }
+            
+            if let repost2 = item2 as? Repost {
+                date2 = repost2.createdAt
+            } else if let comment2 = item2 as? ReviewComment {
+                date2 = comment2.createdAt
+            } else if let discoveryComment2 = item2 as? DiscoveryComment {
+                date2 = discoveryComment2.createdAt
+            } else {
+                date2 = Date.distantPast
+            }
+            
+            return date1 > date2
+        }
+    }
+    
+    private var filteredItems: [Codable] {
         if searchText.isEmpty {
-            return replies
+            return allItems
         } else {
-            return replies.filter { reply in
+            return allItems.filter { item in
                 let content: String
                 let authorName: String
                 
-                if let reviewComment = reply as? ReviewComment {
+                if let repost = item as? Repost {
+                    switch repost.contentType {
+                    case .review:
+                        content = repost.content?.review?.lowercased() ?? ""
+                        authorName = ""
+                    case .discovery:
+                        content = repost.discovery?.message?.lowercased() ?? ""
+                        authorName = ""
+                    case .comment:
+                        content = (repost.comment?.content ?? repost.discoveryComment?.content ?? "").lowercased()
+                        authorName = ""
+                    }
+                } else if let reviewComment = item as? ReviewComment {
                     content = reviewComment.content.lowercased()
                     authorName = (reviewComment.author?.display_name ?? reviewComment.author?.username ?? "").lowercased()
-                } else if let discoveryComment = reply as? DiscoveryComment {
+                } else if let discoveryComment = item as? DiscoveryComment {
                     content = discoveryComment.content.lowercased()
                     authorName = (discoveryComment.author?.display_name ?? discoveryComment.author?.username ?? "").lowercased()
                 } else {
@@ -2030,26 +2081,30 @@ struct RepliesView: View {
             if isLoading && replies.isEmpty {
                 ProgressView()
                     .padding(.top, 20)
-            } else if filteredReplies.isEmpty {
+            } else if filteredItems.isEmpty {
                 EmptyRepliesView()
                     .padding(.horizontal, 20)
             } else {
                 LazyVStack(spacing: 0) {
-                    ForEach(Array(filteredReplies.enumerated()), id: \.offset) { index, reply in
+                    ForEach(Array(filteredItems.enumerated()), id: \.offset) { index, item in
                         VStack(spacing: 0) {
-                            TwitterCommentRow(
-                                parent: getParentType(for: reply),
-                                comment: reply,
-                                onReply: { /* Handle reply if needed */ },
-                                onDelete: {
-                                    Task {
-                                        await loadReplies()
-                                    }
-                                },
-                                navigateToParent: true
-                            )
+                            if let repost = item as? Repost {
+                                RepostRowView(repost: repost)
+                            } else {
+                                TwitterCommentRow(
+                                    parent: getParentType(for: item),
+                                    comment: item,
+                                    onReply: { /* Handle reply if needed */ },
+                                    onDelete: {
+                                        Task {
+                                            await loadReplies()
+                                        }
+                                    },
+                                    navigateToParent: true
+                                )
+                            }
                             
-                            if index < filteredReplies.count - 1 {
+                            if index < filteredItems.count - 1 {
                                 Divider()
                                     .padding(.horizontal, 16)
                             }
@@ -2074,8 +2129,14 @@ struct RepliesView: View {
             }
         }
         .onAppear {
-            if replies.isEmpty {
+            if replies.isEmpty && reposts.isEmpty {
                 loadReplies()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .repostCreated)) { _ in
+            // Immediately refresh reposts when a new repost is created
+            Task {
+                await refreshReposts()
             }
         }
     }
@@ -2089,16 +2150,25 @@ struct RepliesView: View {
                 guard let session = AuthService.shared.session else { return }
                 let userId = session.user.id
                 
-                let newReplies = try await ReviewCommentService.shared.getAllUserComments(
+                // Load both comments and reposts
+                async let commentsTask = ReviewCommentService.shared.getAllUserComments(
+                    userId: userId,
+                    limit: pageSize,
+                    offset: 0
+                )
+                async let repostsTask = RepostService.shared.getUserReposts(
                     userId: userId,
                     limit: pageSize,
                     offset: 0
                 )
                 
+                let (newReplies, newReposts) = try await (commentsTask, repostsTask)
+                
                 await MainActor.run {
                     self.replies = newReplies
+                    self.reposts = newReposts
                     self.currentPage = 1
-                    self.hasMoreData = newReplies.count == pageSize
+                    self.hasMoreData = newReplies.count == pageSize || newReposts.count == pageSize
                     self.isLoading = false
                 }
             } catch {
@@ -2140,11 +2210,47 @@ struct RepliesView: View {
         }
     }
     
-    private func getParentType(for comment: Codable) -> TwitterCommentRow.ParentType {
-        if let reviewComment = comment as? ReviewComment {
+    private func refreshReposts() async {
+        do {
+            guard let session = AuthService.shared.session else { return }
+            let userId = session.user.id
+            
+            let newReposts = try await RepostService.shared.getUserReposts(
+                userId: userId,
+                limit: pageSize,
+                offset: 0
+            )
+            
+            await MainActor.run {
+                self.reposts = newReposts
+                // Keep the same page state for comments
+                self.hasMoreData = newReposts.count == pageSize || self.replies.count == pageSize
+            }
+        } catch {
+            print("Error refreshing reposts: \(error)")
+        }
+    }
+    
+    private func getParentType(for item: Codable) -> TwitterCommentRow.ParentType {
+        if let reviewComment = item as? ReviewComment {
             return .review(id: reviewComment.reviewId)
-        } else if let discoveryComment = comment as? DiscoveryComment {
+        } else if let discoveryComment = item as? DiscoveryComment {
             return .discovery(id: discoveryComment.discoveryId)
+        } else if let repost = item as? Repost {
+            // For reposts, we need to determine the parent type based on content type
+            switch repost.contentType {
+            case .review:
+                return .review(id: repost.contentId.uuidString)
+            case .discovery:
+                return .discovery(id: repost.contentId.uuidString)
+            case .comment:
+                // For comment reposts, we need to check if it's a review comment or discovery comment
+                if repost.comment != nil {
+                    return .review(id: repost.comment?.reviewId ?? "")
+                } else {
+                    return .discovery(id: repost.discoveryComment?.discoveryId ?? "")
+                }
+            }
         } else {
             // Fallback - should not happen
             return .review(id: "")

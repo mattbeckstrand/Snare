@@ -22,6 +22,7 @@ struct TwitterCommentRow: View {
     @State private var isLoadingLike = false
     @State private var isReposted = false
     @State private var repostCount = 0
+    @State private var isLoadingRepost = false
     @State private var showShareSheet = false
     @State private var navigateToDetail = false
     @State private var navigateToParentContent = false
@@ -297,9 +298,40 @@ struct TwitterCommentRow: View {
     }
 
     private func toggleRepost() {
+        guard !isLoadingRepost else { return }
+        isLoadingRepost = true
+        
+        let wasReposted = isReposted
+        
+        // Optimistic UI update
         isReposted.toggle()
         repostCount += isReposted ? 1 : -1
-        // TODO: Add backend logic for reposting
+        
+        Task {
+            do {
+                guard let commentId = commentId else { return }
+                
+                if wasReposted {
+                    try await RepostService.shared.deleteRepost(contentType: .comment, contentId: commentId)
+                } else {
+                    try await RepostService.shared.createRepost(contentType: .comment, contentId: commentId)
+                }
+                
+                // Refresh data after operation
+                await loadRepostStatus()
+                await loadRepostCount()
+                
+                await MainActor.run { isLoadingRepost = false }
+            } catch {
+                print("❌ Error toggling repost: \(error.localizedDescription)")
+                // Revert on error
+                await MainActor.run {
+                    isReposted = wasReposted
+                    repostCount += wasReposted ? 1 : -1
+                    isLoadingRepost = false
+                }
+            }
+        }
     }
 
     private func toggleLike() {
@@ -344,6 +376,8 @@ struct TwitterCommentRow: View {
         Task {
             await loadLikeState()
             await loadCommentCount()
+            await loadRepostStatus()
+            await loadRepostCount()
         }
     }
 
@@ -382,6 +416,26 @@ struct TwitterCommentRow: View {
             await MainActor.run {
                 self.commentCount = 0
             }
+        }
+    }
+    
+    private func loadRepostStatus() async {
+        do {
+            guard let commentId = commentId else { return }
+            let reposted = try await RepostService.shared.hasReposted(contentType: .comment, contentId: commentId)
+            await MainActor.run { isReposted = reposted }
+        } catch {
+            print("❌ Error loading repost status: \(error.localizedDescription)")
+        }
+    }
+    
+    private func loadRepostCount() async {
+        do {
+            guard let commentId = commentId else { return }
+            let count = try await RepostService.shared.getRepostCount(contentType: .comment, contentId: commentId)
+            await MainActor.run { repostCount = count }
+        } catch {
+            print("❌ Error loading repost count: \(error.localizedDescription)")
         }
     }
 }

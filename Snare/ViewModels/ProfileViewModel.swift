@@ -1121,12 +1121,18 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             let userId = session.user.id
             print("[DEBUG] ProfileViewModel: User ID: \(userId)")
             
-            let replyCount = try await ReviewCommentService.shared.getAllUserCommentCount(userId: userId)
-            print("[DEBUG] ProfileViewModel: Received reply count: \(replyCount)")
+            // Get both comment count and repost count
+            async let commentCount = ReviewCommentService.shared.getAllUserCommentCount(userId: userId)
+            async let repostCount = RepostService.shared.getUserRepostCount(userId: userId)
+            
+            let (comments, reposts) = try await (commentCount, repostCount)
+            let totalCount = comments + reposts
+            
+            print("[DEBUG] ProfileViewModel: Received comment count: \(comments), repost count: \(reposts), total: \(totalCount)")
             
             await MainActor.run {
-                self.replyCount = replyCount
-                self.cacheService.save(object: replyCount, for: self.replyCountCacheKey)
+                self.replyCount = totalCount
+                self.cacheService.save(object: totalCount, for: self.replyCountCacheKey)
                 print("[DEBUG] ProfileViewModel: Set replyCount to: \(self.replyCount)")
             }
         } catch {

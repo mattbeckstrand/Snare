@@ -15,9 +15,10 @@ struct DiscoveryDetailView: View {
     @State private var showShareSheet = false
     @State private var showOptionsSheet = false
     
-    // Repost state (placeholder for future implementation)
+    // Repost state
     @State private var isReposted = false
     @State private var repostCount = 0
+    @State private var isLoadingRepost = false
     
     // Comments
     @State private var comments: [DiscoveryComment] = []
@@ -62,7 +63,6 @@ struct DiscoveryDetailView: View {
                     MusicArtworkView(song: song)
                         .frame(maxWidth: .infinity)
                         .aspectRatio(1, contentMode: .fit)
-                        .clipped()
                         .cornerRadius(12)
                 }
                 
@@ -115,6 +115,7 @@ struct DiscoveryDetailView: View {
             }
             .padding()
         }
+        .background(Color(.systemBackground))
         .safeAreaInset(edge: .bottom) {
             replyComposerView
         }
@@ -174,7 +175,7 @@ struct DiscoveryDetailView: View {
                 isInputFocused = true
             }
             Spacer()
-            actionButton(systemName: "arrow.2.squarepath", count: repostCount, isLiked: isReposted, action: toggleRepost, toggledColor: .green)
+            actionButton(systemName: "arrow.2.squarepath", count: repostCount, isLiked: isReposted, action: toggleRepost, toggledColor: .green, isLoading: isLoadingRepost)
             Spacer()
             actionButton(systemName: "heart", count: likeCount, isLiked: isLiked, action: toggleLike, isLoading: isLoadingLike)
                 .id("likeButton-\(isLiked)-\(likeCount)")  // Force refresh on state change
@@ -199,7 +200,7 @@ struct DiscoveryDetailView: View {
     
     private func actionButton(systemName: String, count: Int, isLiked: Bool = false, action: @escaping () -> Void, toggledColor: Color = .red, isLoading: Bool = false) -> some View {
         HStack(spacing: 6) {
-            if isLoading && systemName == "heart" {
+            if isLoading {
                 ProgressView()
                     .scaleEffect(0.6)
                     .transition(.opacity)
@@ -210,7 +211,7 @@ struct DiscoveryDetailView: View {
                     .scaleEffect(isLiked ? 1.1 : 1.0)
                     .animation(.easeInOut(duration: 0.15), value: isLiked)
             }
-            if count > 0 {
+            if count > 0 && !isLoading {
                 Text("\(count)")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundColor(isLiked ? toggledColor : .secondary)
@@ -260,10 +261,38 @@ struct DiscoveryDetailView: View {
     }
     
     private func toggleRepost() {
+        guard !isLoadingRepost else { return }
+        isLoadingRepost = true
+        
+        let wasReposted = isReposted
+        
+        // Optimistic UI update
         isReposted.toggle()
         repostCount += isReposted ? 1 : -1
-        // TODO: Add backend logic for reposting
-        print("Repost toggled: \(isReposted)")
+        
+        Task {
+            do {
+                if wasReposted {
+                    try await RepostService.shared.deleteRepost(contentType: .discovery, contentId: discovery.id)
+                } else {
+                    try await RepostService.shared.createRepost(contentType: .discovery, contentId: discovery.id)
+                }
+                
+                // Refresh data after operation
+                await loadRepostStatus()
+                await loadRepostCount()
+                
+                await MainActor.run { isLoadingRepost = false }
+            } catch {
+                print("❌ Error toggling repost: \(error.localizedDescription)")
+                // Revert on error
+                await MainActor.run {
+                    isReposted = wasReposted
+                    repostCount += wasReposted ? 1 : -1
+                    isLoadingRepost = false
+                }
+            }
+        }
     }
     
     private func toggleLike() {
@@ -365,6 +394,7 @@ struct DiscoveryDetailView: View {
         await loadLikeCount()
         await loadCommentCount()
         await loadRepostStatus()
+        await loadRepostCount()
         print("🐛 [DiscoveryDetailView] Social data loading completed")
     }
 
@@ -405,11 +435,20 @@ struct DiscoveryDetailView: View {
     }
     
     private func loadRepostStatus() async {
-        // For now, we'll implement a simple repost system
-        // In a real app, you'd want to check a reposts table
-        await MainActor.run {
-            self.isReposted = false
-            self.repostCount = 0
+        do {
+            let reposted = try await RepostService.shared.hasReposted(contentType: .discovery, contentId: discovery.id)
+            await MainActor.run { isReposted = reposted }
+        } catch {
+            print("❌ Error loading repost status: \(error.localizedDescription)")
+        }
+    }
+    
+    private func loadRepostCount() async {
+        do {
+            let count = try await RepostService.shared.getRepostCount(contentType: .discovery, contentId: discovery.id)
+            await MainActor.run { repostCount = count }
+        } catch {
+            print("❌ Error loading repost count: \(error.localizedDescription)")
         }
     }
 
