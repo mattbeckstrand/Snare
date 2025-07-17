@@ -67,6 +67,23 @@ struct CommentDetailView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // Custom back button with padding
+            HStack {
+                Button(action: { dismiss() }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 16, weight: .medium))
+                        Text("Back")
+                            .font(.system(size: 16, weight: .medium))
+                    }
+                    .foregroundColor(.blue)
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 8)
+            
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     commentHeader
@@ -77,6 +94,7 @@ struct CommentDetailView: View {
                     repliesSection
                 }
                 .padding(.horizontal, 16)
+                .padding(.top, 8)
             }
             .safeAreaInset(edge: .bottom, content: {
                 replyComposerView
@@ -84,19 +102,6 @@ struct CommentDetailView: View {
         }
         .navigationBarHidden(true)
         .navigationBarBackButtonHidden(true)
-        .toolbar {
-            ToolbarItem(placement: .navigationBarLeading) {
-                Button(action: { dismiss() }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 16, weight: .medium))
-                        Text("Back")
-                            .font(.system(size: 16, weight: .medium))
-                    }
-                    .foregroundColor(.blue)
-                }
-            }
-        }
         .onTapGesture {
             // Dismiss keyboard when tapping outside the text field
             isInputFocused = false

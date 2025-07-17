@@ -73,6 +73,23 @@ struct ReviewDetailView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // Custom back button with padding
+            HStack {
+                Button(action: { dismiss() }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 16, weight: .medium))
+                        Text("Back")
+                            .font(.system(size: 16, weight: .medium))
+                    }
+                    .foregroundColor(.blue)
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 8)
+            
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     postHeader
@@ -83,7 +100,7 @@ struct ReviewDetailView: View {
                     repliesSection
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 16)
+                .padding(.top, 8)
             }
             .safeAreaInset(edge: .bottom, content: {
                 replyComposerView
@@ -91,19 +108,6 @@ struct ReviewDetailView: View {
         }
         .navigationBarHidden(true)
         .navigationBarBackButtonHidden(true)
-        .toolbar {
-            ToolbarItem(placement: .navigationBarLeading) {
-                Button(action: { dismiss() }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 16, weight: .medium))
-                        Text("Back")
-                            .font(.system(size: 16, weight: .medium))
-                    }
-                    .foregroundColor(.blue)
-                }
-            }
-        }
         .onAppear {
             Task {
                 await loadComments()
