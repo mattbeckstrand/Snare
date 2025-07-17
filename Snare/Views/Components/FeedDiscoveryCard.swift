@@ -104,31 +104,74 @@ struct FeedDiscoveryCard: View {
             // Social bar (likes / comments / share) – simplified for discoveries
             HStack(spacing: 20) {
                 Button(action: toggleLike) {
-                    HStack(spacing: 3) {
+                    HStack(spacing: 4) {
                         Image(systemName: isLiked ? "heart.fill" : "heart")
+                            .font(.system(size: 16, weight: .medium))
                             .foregroundColor(isLiked ? .red : .secondary)
-                            .appTextStyle(.body)
                         if likeCount > 0 {
-                            Text("\(likeCount)").appTextStyle(.caption)
+                            Text("\(likeCount)")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(isLiked ? .red : .secondary)
                         }
                     }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(Color.clear)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6)
+                                    .stroke(Color.clear, lineWidth: 1)
+                            )
+                    )
+                    .contentShape(Rectangle())
+                    .scaleEffect(1.0)
+                    .animation(.easeInOut(duration: 0.1), value: isLiked)
                 }
                 .buttonStyle(PlainButtonStyle())
 
                 Button(action: { onCardTapped?() }) {
-                    HStack(spacing: 3) {
+                    HStack(spacing: 4) {
                         Image(systemName: "message")
-                            .appTextStyle(.body)
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(.secondary)
                         if commentCount > 0 {
-                            Text("\(commentCount)").appTextStyle(.caption)
+                            Text("\(commentCount)")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(.secondary)
                         }
                     }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(Color.clear)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6)
+                                    .stroke(Color.clear, lineWidth: 1)
+                            )
+                    )
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(PlainButtonStyle())
 
                 Button(action: { onCardTapped?() }) {
-                    Image(systemName: "square.and.arrow.up")
-                        .appTextStyle(.body)
+                    HStack(spacing: 4) {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(Color.clear)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6)
+                                    .stroke(Color.clear, lineWidth: 1)
+                            )
+                    )
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(PlainButtonStyle())
             }

@@ -292,21 +292,34 @@ struct ReviewDetailView: View {
 
     private func actionButton(systemName: String, count: Int, isLiked: Bool = false, action: @escaping () -> Void, toggledColor: Color = .red) -> some View {
         Button(action: action) {
-            HStack(spacing: 4) {
-
+            HStack(spacing: 6) {
                 Image(systemName: getIconName(systemName: systemName, isLiked: isLiked))
-                    .appTextStyle(.secondary)
-                    .foregroundColor(isLiked ? .red : .secondary)
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundColor(isLiked ? toggledColor : .secondary)
                 if count > 0 {
                     Text("\(count)")
-                        .appTextStyle(.secondary)
-                        .foregroundColor(.secondary)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(isLiked ? toggledColor : .secondary)
                 }
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color.clear)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(Color.clear, lineWidth: 1)
+                    )
+            )
             .contentShape(Rectangle())
-            .fixedSize(horizontal: true, vertical: false)
+            .scaleEffect(1.0)
+            .animation(.easeInOut(duration: 0.1), value: isLiked)
         }
         .buttonStyle(PlainButtonStyle())
+        .onHover { isHovered in
+            // Optional: Add hover effect for macOS
+        }
     }
     
     private func getIconName(systemName: String, isLiked: Bool) -> String {

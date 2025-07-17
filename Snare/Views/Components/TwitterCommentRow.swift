@@ -229,16 +229,29 @@ struct TwitterCommentRow: View {
         toggledColor: Color = .accentColor
     ) -> some View {
         Button(action: { action?() }) {
-            HStack(spacing: 4) {
+            HStack(spacing: 6) {
                 Image(systemName: imageName)
+                    .font(.system(size: 16, weight: .medium))
                     .foregroundColor(isToggled ? toggledColor : .secondary)
                 if let count = count, count > 0 {
                     Text("\(count)")
+                        .font(.system(size: 14, weight: .medium))
                         .foregroundColor(isToggled ? toggledColor : .secondary)
                 }
             }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Color.clear)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .stroke(Color.clear, lineWidth: 1)
+                    )
+            )
             .contentShape(Rectangle())
-            .fixedSize(horizontal: true, vertical: false)
+            .scaleEffect(1.0)
+            .animation(.easeInOut(duration: 0.1), value: isToggled)
         }
         .buttonStyle(PlainButtonStyle())
     }

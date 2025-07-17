@@ -157,39 +157,82 @@ struct FeedReviewCard: View {
 
     private var likeButton: some View {
         Button(action: toggleLike) {
-            HStack(spacing: 3) {
+            HStack(spacing: 4) {
                 if isLoadingLike {
                     ProgressView().scaleEffect(0.4)
                 } else {
                     Image(systemName: isLiked ? "heart.fill" : "heart")
+                        .font(.system(size: 16, weight: .medium))
                         .foregroundColor(isLiked ? .red : .secondary)
-                        .appTextStyle(.secondary)
                 }
                 if likeCount > 0 {
-                    Text("\(likeCount)").appTextStyle(.caption)
+                    Text("\(likeCount)")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(isLiked ? .red : .secondary)
                 }
             }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Color.clear)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .stroke(Color.clear, lineWidth: 1)
+                    )
+            )
+            .contentShape(Rectangle())
+            .scaleEffect(1.0)
+            .animation(.easeInOut(duration: 0.1), value: isLiked)
         }
         .buttonStyle(PlainButtonStyle())
     }
 
     private var commentButton: some View {
         Button(action: { onCommentTapped?() ?? onCardTapped?() }) {
-            HStack(spacing: 3) {
+            HStack(spacing: 4) {
                 Image(systemName: "message")
-                    .appTextStyle(.secondary)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(.secondary)
                 if commentCount > 0 {
-                    Text("\(commentCount)").appTextStyle(.caption)
+                    Text("\(commentCount)")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(.secondary)
                 }
             }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Color.clear)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .stroke(Color.clear, lineWidth: 1)
+                    )
+            )
+            .contentShape(Rectangle())
         }
         .buttonStyle(PlainButtonStyle())
     }
 
     private var shareButton: some View {
         Button(action: { showShareSheet = true }) {
-            Image(systemName: "square.and.arrow.up")
-                .font(.system(size: 14))
+            HStack(spacing: 4) {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(.secondary)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Color.clear)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .stroke(Color.clear, lineWidth: 1)
+                    )
+            )
+            .contentShape(Rectangle())
         }
         .buttonStyle(PlainButtonStyle())
         .sheet(isPresented: $showShareSheet) {

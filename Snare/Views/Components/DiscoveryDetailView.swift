@@ -92,9 +92,7 @@ struct DiscoveryDetailView: View {
                 HStack(spacing: 24) {
                     likeButton
                     commentButton
-                    Button(action: { showShareSheet = true }) {
-                        Image(systemName: "square.and.arrow.up")
-                    }
+                    shareButton
                 }
                 .font(.system(size: 20, weight: .medium))
                 .foregroundColor(.primary)
@@ -168,24 +166,80 @@ struct DiscoveryDetailView: View {
     
     private var likeButton: some View {
         Button(action: toggleLike) {
-            HStack(spacing: 4) {
+            HStack(spacing: 6) {
                 Image(systemName: isLiked ? "heart.fill" : "heart")
+                    .font(.system(size: 20, weight: .medium))
                     .foregroundColor(isLiked ? .red : .primary)
                 if likeCount > 0 {
                     Text("\(likeCount)")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundColor(isLiked ? .red : .primary)
                 }
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color.clear)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(Color.clear, lineWidth: 1)
+                    )
+            )
+            .contentShape(Rectangle())
+            .scaleEffect(1.0)
+            .animation(.easeInOut(duration: 0.1), value: isLiked)
         }
+        .buttonStyle(PlainButtonStyle())
     }
+    
     private var commentButton: some View {
         Button(action: { showComments = true }) {
-            HStack(spacing: 4) {
+            HStack(spacing: 6) {
                 Image(systemName: "message")
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundColor(.primary)
                 if commentCount > 0 {
                     Text("\(commentCount)")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundColor(.primary)
                 }
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color.clear)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(Color.clear, lineWidth: 1)
+                    )
+            )
+            .contentShape(Rectangle())
         }
+        .buttonStyle(PlainButtonStyle())
+    }
+    
+    private var shareButton: some View {
+        Button(action: { showShareSheet = true }) {
+            HStack(spacing: 6) {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundColor(.primary)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color.clear)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(Color.clear, lineWidth: 1)
+                    )
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PlainButtonStyle())
     }
     
     private func toggleLike() {
