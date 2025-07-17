@@ -650,8 +650,8 @@ struct UserProfileHeaderView: View {
                     // Display name and username
                     VStack(alignment: .leading, spacing: 2) {
                         Text(user.displayName ?? user.username ?? "Unknown")
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundColor(.black)
+                            .appTextStyle(.sectionTitle)
+                            .appForeground(AppColors.primary)
                             .redacted(reason: viewModel.isLoading ? .placeholder : [])
                         
                         if let username = user.username {

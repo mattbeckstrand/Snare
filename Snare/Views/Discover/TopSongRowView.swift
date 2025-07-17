@@ -10,7 +10,7 @@ struct TopSongRowView: View {
             // Rank indicator
             Text("\(rank)")
                 .appTextStyle(.secondary)
-                .foregroundColor(.blue)
+                .foregroundColor(.black)
                 .frame(width: 22, alignment: .leading)
 
             // Album artwork

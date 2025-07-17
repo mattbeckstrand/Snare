@@ -111,7 +111,7 @@ struct TopMusicSection<T: Identifiable>: View {
             // Section Header - matching display name font style
             HStack {
                 Text(title)
-                    .appTextStyle(.title)
+                    .appTextStyle(.sectionTitle)
                     .fontWeight(.bold)
                 
                 Spacer()
@@ -273,7 +273,7 @@ struct LoadingPlaceholderSection: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 Text(title)
-                    .appTextStyle(.title)
+                    .appTextStyle(.sectionTitle)
                     .fontWeight(.bold)
                 Spacer()
             }

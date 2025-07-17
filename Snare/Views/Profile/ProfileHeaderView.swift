@@ -19,8 +19,8 @@ struct ProfileHeaderView: View {
                     // Display name and username
                     VStack(alignment: .leading, spacing: 2) {
                         Text(viewModel.user?.displayName ?? (viewModel.isLoading ? "Loading..." : "No name"))
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundColor(.black)
+                            .appTextStyle(.sectionTitle)
+                            .appForeground(AppColors.primary)
                             .redacted(reason: viewModel.isLoading ? .placeholder : [])
                         
                         if let username = viewModel.user?.username {
