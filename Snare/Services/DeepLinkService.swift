@@ -106,7 +106,7 @@ struct NotificationDeepLink {
 enum NavigationDestination: Identifiable {
     case reviewDetail(reviewId: String)
     case userProfile(userId: String)
-    case comments(reviewId: String, targetCommentId: UUID? = nil)
+    case commentDetail(commentId: UUID, parentId: String, parentType: TwitterCommentRow.ParentType)
     case songDetail(songId: String)
     case albumDetail(albumId: String)
     case artistDetail(artistName: String)
@@ -117,12 +117,7 @@ enum NavigationDestination: Identifiable {
         switch self {
         case .reviewDetail(let reviewId): return "review-\(reviewId)"
         case .userProfile(let userId): return "profile-\(userId)"
-        case .comments(let reviewId, let targetCommentId): 
-            if let commentId = targetCommentId {
-                return "comments-\(reviewId)-\(commentId)"
-            } else {
-                return "comments-\(reviewId)"
-            }
+        case .commentDetail(let commentId, _, _): return "comment-\(commentId.uuidString)"
         case .songDetail(let songId): return "song-\(songId)"
         case .albumDetail(let albumId): return "album-\(albumId)"
         case .artistDetail(let artistName): return "artist-\(artistName)"
@@ -137,7 +132,11 @@ enum NavigationDestination: Identifiable {
 class DeepLinkService: ObservableObject {
     static let shared = DeepLinkService()
     
-    @Published var pendingDestination: NavigationDestination?
+    // State for each navigation type
+    @Published var activeReview: (String, Profile?)? = nil
+    @Published var activeComment: (Codable, TwitterCommentRow.ParentType)? = nil
+    @Published var activeProfileID: UUID? = nil
+
     @Published var shouldNavigate = false
     
     private init() {}
@@ -186,58 +185,64 @@ class DeepLinkService: ObservableObject {
         print("🔗 [DeepLinkService] Determined destination: \(destination)")
         
         // Set navigation state
-        pendingDestination = destination
+        if let dest = destination {
+            switch dest {
+            case .reviewDetail(let reviewId):
+                activeReview = (reviewId, nil)
+            case .commentDetail(let commentId, let parentId, let parentType):
+                activeComment = (commentId, parentType)
+                activeReview = (parentId, nil)
+            case .userProfile(let userId):
+                activeProfileID = UUID(uuidString: userId)
+            default:
+                break
+            }
+        }
         shouldNavigate = true
         
-        print("🔗 [DeepLinkService] Set destination: \(destination)")
+        print("🔗 [DeepLinkService] Set destination: \(destination ?? .activityFeed)")
     }
     
     // MARK: - Destination Determination
     
-    private func determineDestination(for deepLink: NotificationDeepLink) -> NavigationDestination {
+    private func determineDestination(for deepLink: NotificationDeepLink) -> NavigationDestination? {
         switch deepLink.type {
         case .like:
-            // Check if this is a comment like or review like
-            if let commentId = deepLink.data?.commentId, let reviewId = deepLink.data?.reviewId {
-                // This is a comment like - navigate to comments with the specific comment highlighted
-                return .comments(reviewId: reviewId, targetCommentId: commentId)
+            if let commentId = deepLink.data?.commentId,
+               let reviewId = deepLink.data?.reviewId {
+                let parentType: TwitterCommentRow.ParentType = deepLink.data?.reviewType == "discovery" ? .discovery(id: reviewId) : .review(id: reviewId)
+                return .commentDetail(commentId: commentId, parentId: reviewId, parentType: parentType)
             } else if let reviewId = deepLink.data?.reviewId {
-                // This is a review like - navigate to the review in SimpleReviewFeed
                 return .reviewDetail(reviewId: reviewId)
             }
-            
         case .comment:
-            if let reviewId = deepLink.data?.reviewId {
-                // Check if this is a reply to a comment
-                if let commentId = deepLink.data?.commentId {
-                    // This is a reply to a specific comment - navigate to comments with that comment highlighted
-                    return .comments(reviewId: reviewId, targetCommentId: commentId)
-                } else {
-                    // This is a new comment on a review - navigate to comments
-                    return .comments(reviewId: reviewId)
-                }
+            if let reviewId = deepLink.data?.reviewId,
+               let commentId = deepLink.data?.commentId {
+                let parentType: TwitterCommentRow.ParentType = deepLink.data?.reviewType == "discovery" ? .discovery(id: reviewId) : .review(id: reviewId)
+                return .commentDetail(commentId: commentId, parentId: reviewId, parentType: parentType)
+            } else if let reviewId = deepLink.data?.reviewId { // Direct comment on a review
+                return .reviewDetail(reviewId: reviewId)
             }
-            
         case .follow:
             if let followerId = deepLink.data?.followerId {
                 return .userProfile(userId: followerId.uuidString)
             }
-            
         case .message:
             return .messages
-            
         case .listeningActivity:
             return .activityFeed
         }
         
         // Fallback
-        return .activityFeed
+        return nil
     }
     
     // MARK: - Navigation Control
     
     func clearPendingNavigation() {
-        pendingDestination = nil
+        activeReview = nil
+        activeComment = nil
+        activeProfileID = nil
         shouldNavigate = false
     }
     

@@ -41,9 +41,39 @@ class NotificationService: ObservableObject {
                 .execute()
                 .value
             
+            // Filter out self-likes and self-comments
+            let filteredNotifications = fetchedNotifications.filter { notification in
+                // For like notifications, check if the liker is the same as the current user
+                if notification.type == .like {
+                    print("[DEBUG] Filtering LIKE: userId=\(userId), likerId=\(String(describing: notification.data?.likerId)), notificationId=\(notification.id)")
+                    if let likerId = notification.data?.likerId {
+                        return likerId != userId
+                    } else {
+                        // If likerId is nil, we can't determine if it's a self-like, so keep it
+                        // This handles old notifications that don't have likerId set
+                        print("[DEBUG] Keeping LIKE with nil likerId (old notification): \(notification.id)")
+                        return true
+                    }
+                }
+                // For comment notifications, check if the commenter is the same as the current user
+                else if notification.type == .comment {
+                    print("[DEBUG] Filtering COMMENT: userId=\(userId), commenterId=\(String(describing: notification.data?.commenterId)), notificationId=\(notification.id)")
+                    if let commenterId = notification.data?.commenterId {
+                        return commenterId != userId
+                    } else {
+                        // If commenterId is nil, we can't determine if it's a self-comment, so keep it
+                        // This handles old notifications that don't have commenterId set
+                        print("[DEBUG] Keeping COMMENT with nil commenterId (old notification): \(notification.id)")
+                        return true
+                    }
+                }
+                // Keep all other notification types
+                return true
+            }
+            
             await MainActor.run {
-                self.notifications = fetchedNotifications
-                self.unreadCount = fetchedNotifications.filter { !$0.isRead }.count
+                self.notifications = filteredNotifications
+                self.unreadCount = filteredNotifications.filter { !$0.isRead }.count
                 self.updateGroupedNotifications()
                 // Sync badge count with PushNotificationService
                 PushNotificationService.shared.setBadgeCount(self.unreadCount)
@@ -190,6 +220,18 @@ class NotificationService: ObservableObject {
         } catch {
             self.error = "Failed to delete group: \(error.localizedDescription)"
         }
+    }
+
+    func deleteNotifications(forReviewId reviewId: String) async throws {
+        print("🔔 [NotificationService] Deleting notifications for reviewId: \(reviewId)")
+        try await client.database
+            .from("notifications")
+            .delete()
+            .eq("data->>review_id", value: reviewId)
+            .execute()
+        
+        // Refresh the local notifications after deletion
+        await fetchNotifications()
     }
     
     /// Clear all notifications
@@ -575,26 +617,32 @@ struct NotificationData: Codable {
     let commentId: UUID?
     let likerId: UUID?
     let likerName: String?
+    let likerAvatarUrl: String?
     let commenterId: UUID?
     let commenterName: String?
+    let commenterAvatarUrl: String?
     let reviewTitle: String?
     let reviewType: String?
     let commentContent: String?
     let followerId: UUID?
     let followerName: String?
+    let followerAvatarUrl: String?
     
     enum CodingKeys: String, CodingKey {
         case reviewId = "review_id"
         case commentId = "comment_id"
         case likerId = "liker_id"
         case likerName = "liker_name"
+        case likerAvatarUrl = "liker_avatar_url"
         case commenterId = "commenter_id"
         case commenterName = "commenter_name"
+        case commenterAvatarUrl = "commenter_avatar_url"
         case reviewTitle = "review_title"
         case reviewType = "review_type"
         case commentContent = "comment_content"
         case followerId = "follower_id"
         case followerName = "follower_name"
+        case followerAvatarUrl = "follower_avatar_url"
     }
     
     var description: String {
@@ -606,25 +654,31 @@ struct NotificationData: Codable {
         commentId: UUID? = nil,
         likerId: UUID? = nil,
         likerName: String? = nil,
+        likerAvatarUrl: String? = nil,
         commenterId: UUID? = nil,
         commenterName: String? = nil,
+        commenterAvatarUrl: String? = nil,
         reviewTitle: String? = nil,
         reviewType: String? = nil,
         commentContent: String? = nil,
         followerId: UUID? = nil,
-        followerName: String? = nil
+        followerName: String? = nil,
+        followerAvatarUrl: String? = nil
     ) {
         self.reviewId = reviewId
         self.commentId = commentId
         self.likerId = likerId
         self.likerName = likerName
+        self.likerAvatarUrl = likerAvatarUrl
         self.commenterId = commenterId
         self.commenterName = commenterName
+        self.commenterAvatarUrl = commenterAvatarUrl
         self.reviewTitle = reviewTitle
         self.reviewType = reviewType
         self.commentContent = commentContent
         self.followerId = followerId
         self.followerName = followerName
+        self.followerAvatarUrl = followerAvatarUrl
     }
 } 
 
