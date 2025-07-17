@@ -17,6 +17,7 @@ struct ReviewDetailView: View {
     @State private var showComments = false
     @State private var showShareSheet = false
     @State private var showActionSheet = false
+    @State private var showReportSheet = false
     @State private var isEditing = false
 
     // Inline comments & composer
@@ -177,6 +178,37 @@ struct ReviewDetailView: View {
         .fullScreenCover(item: $selectedDiscoveryComment) { com in
             CommentDetailView(comment: com, parent: .discovery(id: favorite.id.uuidString), autoFocus: true)
                 .environmentObject(authViewModel)
+        }
+        .sheet(isPresented: $showReportSheet) {
+            if isDiscovery {
+                // Convert the fake favorite back to a Discovery for reporting
+                let discovery = Discovery(
+                    id: favorite.id,
+                    userId: favorite.userId,
+                    itemType: favorite.itemType,
+                    itemId: favorite.itemId,
+                    title: favorite.title,
+                    artist: favorite.artist,
+                    album: favorite.album,
+                    message: favorite.review,
+                    metadata: favorite.itemMetadata,
+                    createdAt: favorite.createdAt,
+                    user: profile
+                )
+                ReportDiscoverySheet(
+                    discovery: discovery,
+                    onDismiss: {
+                        showReportSheet = false
+                    }
+                )
+            } else {
+                ReportReviewSheet(
+                    review: favorite,
+                    onDismiss: {
+                        showReportSheet = false
+                    }
+                )
+            }
         }
     }
 
@@ -557,10 +589,13 @@ struct ReviewDetailView: View {
         do {
             if isDiscovery {
                 let fetched = try await discoveryCommentService.fetchComments(for: favorite.id.uuidString)
-                await MainActor.run { discoveryComments = fetched }
+                // Show only top-level comments (those without a parent)
+                let roots = fetched.filter { $0.parentId == nil }
+                await MainActor.run { discoveryComments = roots }
             } else {
                 let fetched = try await reviewCommentService.fetchComments(for: favorite.id.uuidString)
-                await MainActor.run { comments = fetched }
+                let roots = fetched.filter { $0.parentId == nil }
+                await MainActor.run { comments = roots }
             }
         } catch {
             print("Error loading comments: \(error)")
@@ -664,7 +699,7 @@ struct ReviewDetailView: View {
                     // Handle discovery deletion
                     print("🐛 [ReviewDetailView] Deleting discovery: \(favorite.id)")
                     try await DiscoveryService.shared.deleteDiscovery(discoveryId: favorite.id)
-                    NotificationCenter.default.post(name: .discoveryDeleted, object: favorite.id)
+                    NotificationCenter.default.post(name: .discoveryDeleted, object: favorite.id.uuidString)
                     print("🐛 [ReviewDetailView] Discovery deleted and notification posted")
                 } else {
                     // Handle review deletion
@@ -685,7 +720,7 @@ struct ReviewDetailView: View {
                         // Fallback to ID-based delete (if supported by backend)
                         try await reviewService.deleteReview(for: favorite.id)
                     }
-                    NotificationCenter.default.post(name: .reviewDeleted, object: favorite.id)
+                    NotificationCenter.default.post(name: .reviewDeleted, object: favorite.id.uuidString)
                 }
                 await MainActor.run { dismiss() }
             } catch {
@@ -695,8 +730,7 @@ struct ReviewDetailView: View {
     }
     
     private func reportPost() {
-        // TODO: Implement report functionality
-        print("Report post: \(favorite.id)")
+        showReportSheet = true
     }
     
     // MARK: - Composer

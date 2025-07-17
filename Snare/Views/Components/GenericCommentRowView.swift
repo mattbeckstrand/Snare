@@ -121,7 +121,7 @@ struct GenericCommentRowView: View {
 
     private var isCurrentUserComment: Bool {
         guard let currentUserId = authViewModel.user?.id, let authorId = authorId else { return false }
-        return authorId.uuidString == currentUserId
+        return authorId.uuidString.lowercased() == currentUserId.lowercased()
     }
 
     private func deleteComment() {

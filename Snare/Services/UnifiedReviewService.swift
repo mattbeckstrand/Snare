@@ -14,6 +14,9 @@ class UnifiedReviewService: ObservableObject {
     private let supabaseUrl: String
     private let supabaseKey: String
     
+    // Helper struct for review ID queries
+    private struct ReviewIdOnly: Decodable { let id: String }
+    
     private init() {
         // Store configuration values
         supabaseUrl = AppConfig.shared.supabaseUrl
@@ -147,15 +150,17 @@ class UnifiedReviewService: ObservableObject {
             switch item {
             case let song as Song:
                 let canonicalId = try await MusicService.shared.getCanonicalSongId(for: song)
-                let reviews: [UserFavorite] = try await client.from("reviews").select("id").eq("item_id", value: canonicalId.uuidString).execute().value
-                reviewId = reviews.first?.id.uuidString ?? ""
+                // Use a minimal struct instead of full UserFavorite
+                let reviews: [ReviewIdOnly] = try await client.from("reviews").select("id").eq("item_id", value: canonicalId.uuidString).execute().value
+                reviewId = reviews.first?.id ?? ""
                 try await deleteSongReview(song)
             case let album as Album:
                 reviewId = album.id.uuidString
                 try await deleteAlbumReview(album)
             case let artist as String:
-                 let reviews: [UserFavorite] = try await client.from("reviews").select("id").eq("title", value: artist).execute().value
-                reviewId = reviews.first?.id.uuidString ?? ""
+                // Use a minimal struct instead of full UserFavorite
+                let reviews: [ReviewIdOnly] = try await client.from("reviews").select("id").eq("title", value: artist).execute().value
+                reviewId = reviews.first?.id ?? ""
                 try await deleteArtistReview(artist)
             default:
                 throw ReviewError.unsupportedType

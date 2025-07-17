@@ -26,8 +26,7 @@ struct FeedReviewCard: View {
         guard let currentUserId = AuthService.shared.session?.user.id else { return false }
         let reviewUserIdLower = favorite.userId.lowercased()
         let currentIdLower = currentUserId.uuidString.lowercased()
-        let altCurrentIdLower = String(describing: currentUserId).lowercased()
-        return reviewUserIdLower == currentIdLower || reviewUserIdLower == altCurrentIdLower
+        return reviewUserIdLower == currentIdLower
     }
 
     var body: some View {
@@ -141,8 +140,58 @@ struct FeedReviewCard: View {
             .shadow(color: Color.black.opacity(0.08), radius: 6, x: 0, y: 4)
             .contentShape(Rectangle())
             .onTapGesture { onCardTapped?() }
+            .onLongPressGesture(minimumDuration: 0.5) {
+                print("🐛 [FeedReviewCard] Long press detected")
+                print("🐛   Is current user creator: \(isCurrentUserCreator)")
+                if isCurrentUserCreator {
+                    print("🐛   Showing options sheet")
+                    showOptionsSheet = true
+                } else {
+                    print("🐛   Not showing options sheet - user is not creator")
+                }
+            }
+            .contextMenu {
+                if isCurrentUserCreator {
+                    Button(role: .destructive) {
+                        onDelete?()
+                    } label: {
+                        Label("Delete Review", systemImage: "trash")
+                    }
+                } else {
+                    Button {
+                        showReportSheet = true
+                    } label: {
+                        Label("Report Review", systemImage: "exclamationmark.bubble")
+                    }
+                }
+            }
             .onAppear(perform: loadSocialData)
-            // Removed options sheet button per design request
+            .sheet(isPresented: $showOptionsSheet) {
+                ReviewOptionsSheet(
+                    isCurrentUserCreator: isCurrentUserCreator,
+                    onDelete: { 
+                        onDelete?() 
+                    },
+                    onReport: { 
+                        showReportSheet = true
+                    }
+                )
+            }
+            .sheet(isPresented: $showReportSheet) {
+                ReportReviewSheet(
+                    review: favorite,
+                    onDismiss: {
+                        showReportSheet = false
+                    }
+                )
+            }
+            .sheet(isPresented: $showShareSheet) {
+                let url = URL(string: "https://trysnare.com/review/\(favorite.id)")!
+                ShareLink(item: url) {
+                    Text("Share")
+                }
+                .padding()
+            }
     }
 
     // MARK: Social state & buttons
@@ -152,6 +201,8 @@ struct FeedReviewCard: View {
     @State private var isLoadingLike = false
     @State private var isReposted = false
     @State private var repostCount = 0
+    @State private var showOptionsSheet = false
+    @State private var showReportSheet = false
     @StateObject private var supabaseService = SupabaseService.shared
     @StateObject private var reviewCommentService = ReviewCommentService.shared
     @State private var showShareSheet = false
@@ -160,29 +211,22 @@ struct FeedReviewCard: View {
         Button(action: toggleLike) {
             HStack(spacing: 4) {
                 if isLoadingLike {
-                    ProgressView().scaleEffect(0.4)
+                    ProgressView().scaleEffect(0.5)
                 } else {
                     Image(systemName: isLiked ? "heart.fill" : "heart")
                         .font(.system(size: 16, weight: .medium))
                         .foregroundColor(isLiked ? .red : .secondary)
                 }
-                if likeCount > 0 {
+                
+                if likeCount > 0 && !isLoadingLike {
                     Text("\(likeCount)")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundColor(isLiked ? .red : .secondary)
+                        .fixedSize()
                 }
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .background(
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(Color.clear)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6)
-                            .stroke(Color.clear, lineWidth: 1)
-                    )
-            )
-            .contentShape(Rectangle())
+            .padding(.horizontal, 4)
+            .padding(.vertical, 4)
             .scaleEffect(1.0)
             .animation(.easeInOut(duration: 0.1), value: isLiked)
         }
@@ -195,23 +239,16 @@ struct FeedReviewCard: View {
                 Image(systemName: "message")
                     .font(.system(size: 16, weight: .medium))
                     .foregroundColor(.secondary)
+                
                 if commentCount > 0 {
                     Text("\(commentCount)")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundColor(.secondary)
+                        .fixedSize()
                 }
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .background(
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(Color.clear)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6)
-                            .stroke(Color.clear, lineWidth: 1)
-                    )
-            )
-            .contentShape(Rectangle())
+            .padding(.horizontal, 4)
+            .padding(.vertical, 4)
         }
         .buttonStyle(PlainButtonStyle())
     }
@@ -222,23 +259,16 @@ struct FeedReviewCard: View {
                 Image(systemName: isReposted ? "arrow.2.squarepath.fill" : "arrow.2.squarepath")
                     .font(.system(size: 16, weight: .medium))
                     .foregroundColor(isReposted ? .green : .secondary)
+                
                 if repostCount > 0 {
                     Text("\(repostCount)")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundColor(isReposted ? .green : .secondary)
+                        .fixedSize()
                 }
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .background(
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(Color.clear)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6)
-                            .stroke(Color.clear, lineWidth: 1)
-                    )
-            )
-            .contentShape(Rectangle())
+            .padding(.horizontal, 4)
+            .padding(.vertical, 4)
             .scaleEffect(1.0)
             .animation(.easeInOut(duration: 0.1), value: isReposted)
         }
@@ -247,31 +277,13 @@ struct FeedReviewCard: View {
 
     private var shareButton: some View {
         Button(action: { showShareSheet = true }) {
-            HStack(spacing: 4) {
-                Image(systemName: "square.and.arrow.up")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundColor(.secondary)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .background(
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(Color.clear)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6)
-                            .stroke(Color.clear, lineWidth: 1)
-                    )
-            )
-            .contentShape(Rectangle())
+            Image(systemName: "square.and.arrow.up")
+                .font(.system(size: 16, weight: .medium))
+                .foregroundColor(.secondary)
+                .padding(.horizontal, 4)
+                .padding(.vertical, 4)
         }
         .buttonStyle(PlainButtonStyle())
-        .sheet(isPresented: $showShareSheet) {
-            let url = URL(string: "https://trysnare.com/review/\(favorite.id)")!
-            ShareLink(item: url) {
-                Text("Share")
-            }
-            .padding()
-        }
     }
 
     private func loadSocialData() {
