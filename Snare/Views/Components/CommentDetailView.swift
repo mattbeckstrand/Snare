@@ -103,6 +103,7 @@ struct CommentDetailView: View {
                 replyComposerView
             })
         }
+        .background(Color(.systemBackground))
         .navigationBarHidden(true)
         .navigationBarBackButtonHidden(true)
         .onTapGesture {

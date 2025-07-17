@@ -34,6 +34,11 @@ class RepostService: ObservableObject {
                 .execute()
             
             print("[DEBUG] RepostService: Repost created successfully")
+            
+            // Notify that a repost was created
+            await MainActor.run {
+                NotificationCenter.default.post(name: .repostCreated, object: nil)
+            }
         } catch let error as PostgrestError {
             if error.code == "23505" {
                 // Duplicate repost, ignore

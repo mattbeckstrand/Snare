@@ -2133,6 +2133,12 @@ struct RepliesView: View {
                 loadReplies()
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .repostCreated)) { _ in
+            // Immediately refresh reposts when a new repost is created
+            Task {
+                await refreshReposts()
+            }
+        }
     }
     
     private func loadReplies() {
@@ -2201,6 +2207,27 @@ struct RepliesView: View {
                 }
                 print("Error loading more replies: \(error)")
             }
+        }
+    }
+    
+    private func refreshReposts() async {
+        do {
+            guard let session = AuthService.shared.session else { return }
+            let userId = session.user.id
+            
+            let newReposts = try await RepostService.shared.getUserReposts(
+                userId: userId,
+                limit: pageSize,
+                offset: 0
+            )
+            
+            await MainActor.run {
+                self.reposts = newReposts
+                // Keep the same page state for comments
+                self.hasMoreData = newReposts.count == pageSize || self.replies.count == pageSize
+            }
+        } catch {
+            print("Error refreshing reposts: \(error)")
         }
     }
     

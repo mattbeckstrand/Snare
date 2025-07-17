@@ -63,7 +63,6 @@ struct DiscoveryDetailView: View {
                     MusicArtworkView(song: song)
                         .frame(maxWidth: .infinity)
                         .aspectRatio(1, contentMode: .fit)
-                        .clipped()
                         .cornerRadius(12)
                 }
                 
@@ -116,6 +115,7 @@ struct DiscoveryDetailView: View {
             }
             .padding()
         }
+        .background(Color(.systemBackground))
         .safeAreaInset(edge: .bottom) {
             replyComposerView
         }

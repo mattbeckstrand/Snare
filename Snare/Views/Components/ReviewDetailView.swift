@@ -108,6 +108,7 @@ struct ReviewDetailView: View {
                 replyComposerView
             })
         }
+        .background(Color(.systemBackground))
         .navigationBarHidden(true)
         .navigationBarBackButtonHidden(true)
         .onAppear {
