@@ -29,6 +29,7 @@ struct UserProfileView: View {
     @State private var pendingSongForDetail: Song? = nil
     @State private var showRepliesSearch = false
     @State private var repliesSearchText = ""
+    @State private var selectedReviewForDetail: UserFavorite? = nil
 
     // New: Interactive stats tab (matching ProfileView)
     enum ProfileTab: String, CaseIterable {
@@ -179,6 +180,12 @@ struct UserProfileView: View {
         }
         .sheet(item: $selectedSongForDetail) { song in
             NewSongDetailView(song: song)
+        }
+        .fullScreenCover(item: $selectedReviewForDetail) { review in
+            NavigationView {
+                ReviewDetailView(favorite: review, profile: review.user)
+                    .environmentObject(authViewModel)
+            }
         }
         .task {
             // If authViewModel.user is nil but we're authenticated, try refreshing user data
@@ -1522,10 +1529,12 @@ struct FullStatsArtistRow: View {
 }
 
 struct UserUnifiedReviewsView: View {
+    @EnvironmentObject var authViewModel: AuthViewModel
     @ObservedObject var viewModel: UserProfileViewModel
     @State private var showMediaDetail = false
     @State private var selectedMediaDetail: MediaDetailView.MediaType?
     @State private var selectedSongForDetail: Song? = nil
+    @State private var selectedReviewForDetail: UserFavorite? = nil
     
     private var combinedReviews: [UserFavorite] {
         return viewModel.userFavorites
@@ -1566,36 +1575,17 @@ struct UserUnifiedReviewsView: View {
         .sheet(item: $selectedSongForDetail) { song in
             NewSongDetailView(song: song)
         }
+        .fullScreenCover(item: $selectedReviewForDetail) { review in
+            NavigationView {
+                ReviewDetailView(favorite: review, profile: review.user)
+                    .environmentObject(authViewModel)
+            }
+        }
     }
     
     private func handleReviewTap(_ review: UserFavorite) {
-        // Parse metadata to get artwork URL
-        var albumArtUrl = ""
-        if let metadataString = review.itemMetadata,
-           let metadataData = metadataString.data(using: .utf8),
-           let metadata = try? JSONSerialization.jsonObject(with: metadataData) as? [String: Any] {
-            albumArtUrl = metadata["artworkUrl"] as? String ?? metadata["albumArtUrl"] as? String ?? ""
-        }
-        
-        // Create a Song object for navigation
-        let song = Song(
-            id: UUID(),
-            title: review.title ?? "Unknown",
-            artist: review.artist ?? "Unknown Artist",
-            album: review.album ?? "Unknown Album",
-            albumArtUrl: albumArtUrl,
-            duration: 0,
-            genre: nil,
-            releaseDate: nil,
-            createdAt: review.createdAt,
-            spotifyId: nil,
-            appleMusicId: nil,
-            previewUrl: nil,
-            externalUrls: nil,
-            playedAt: nil,
-            isrc: nil
-        )
-        selectedSongForDetail = song
+        // Navigate directly to ReviewDetailView
+        selectedReviewForDetail = review
     }
 }
 

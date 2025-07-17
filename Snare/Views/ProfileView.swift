@@ -52,6 +52,9 @@ struct ProfileView: View {
     @State private var showRepliesSearch = false
     @State private var repliesSearchText = ""
 
+    // New: Selected review to display in ReviewDetailView
+    @State private var selectedReviewForDetail: UserFavorite? = nil
+
     @State private var showPlaylistSelector = false
     
     // Ratings state for the favorite views
@@ -791,6 +794,13 @@ struct ProfileView: View {
             }
             .hidden()
         )
+        // Present full-screen ReviewDetailView when a review card is tapped
+        .fullScreenCover(item: $selectedReviewForDetail) { review in
+            NavigationView {
+                ReviewDetailView(favorite: review, profile: viewModel.user)
+                    .environmentObject(authViewModel)
+            }
+        }
     }
 }
 
@@ -840,6 +850,7 @@ struct UnifiedReviewsView: View {
     @State private var showMediaDetail = false
     @State private var selectedMediaDetail: MediaDetailView.MediaType?
     @State private var selectedSongForDetail: Song? = nil
+    @State private var selectedReviewForDetail: UserFavorite? = nil
     @State private var pendingSongForDetail: Song? = nil
     @State private var searchText = ""
     @State private var searchResults: [ReviewCreationModal.SearchResult] = []
@@ -1028,36 +1039,18 @@ struct UnifiedReviewsView: View {
         .sheet(item: $selectedSongForDetail) { song in
             NewSongDetailView(song: song)
         }
+        // Present ReviewDetailView full screen for selected review
+        .fullScreenCover(item: $selectedReviewForDetail) { review in
+            NavigationView {
+                ReviewDetailView(favorite: review, profile: review.user)
+                    .environmentObject(authViewModel)
+            }
+        }
     }
     
     private func handleReviewTap(_ review: UserFavorite) {
-        // Parse metadata to get artwork URL
-        var albumArtUrl = ""
-        if let metadataString = review.itemMetadata,
-           let metadataData = metadataString.data(using: .utf8),
-           let metadata = try? JSONSerialization.jsonObject(with: metadataData) as? [String: Any] {
-            albumArtUrl = metadata["artworkUrl"] as? String ?? metadata["albumArtUrl"] as? String ?? ""
-        }
-        
-        // Create a Song object for navigation
-        let song = Song(
-            id: UUID(),
-            title: review.title ?? "Unknown",
-            artist: review.artist ?? "Unknown Artist",
-            album: review.album ?? "Unknown Album",
-            albumArtUrl: albumArtUrl,
-            duration: 0,
-            genre: nil,
-            releaseDate: nil,
-            createdAt: review.createdAt,
-            spotifyId: nil,
-            appleMusicId: nil,
-            previewUrl: nil,
-            externalUrls: nil,
-            playedAt: nil,
-            isrc: nil
-        )
-        selectedSongForDetail = song
+        // Navigate directly to ReviewDetailView
+        selectedReviewForDetail = review
     }
     
     private func performSearch(query: String) {
@@ -1503,11 +1496,8 @@ private extension ProfileView {
     
     // MARK: - Review Feed Navigation
     func handleReviewTap(review: UserFavorite) {
-        // Convert UserFavorite to MediaType and show MediaDetailView
-        if let mediaType = convertUserFavoriteToMediaType(review) {
-            selectedMediaDetail = mediaType
-            showMediaDetail = true
-        }
+        // Navigate directly to ReviewDetailView
+        selectedReviewForDetail = review
     }
     
     func handleMediaDelete(mediaType: MediaDetailView.MediaType) {
