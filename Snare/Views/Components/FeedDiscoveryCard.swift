@@ -107,7 +107,7 @@ struct FeedDiscoveryCard: View {
             .padding(.horizontal, 4)
 
             // Social bar - consistent order: Comment, Repost, Like, Share
-            HStack(spacing: 20) {
+            HStack(spacing: 0) {
                 // Comment button
                 Button(action: { onCardTapped?() }) {
                     HStack(spacing: 4) {
@@ -126,6 +126,8 @@ struct FeedDiscoveryCard: View {
                     .padding(.vertical, 4)
                 }
                 .buttonStyle(PlainButtonStyle())
+
+                Spacer()
 
                 // Repost button (placeholder for future implementation)
                 Button(action: { toggleRepost() }) {
@@ -147,6 +149,8 @@ struct FeedDiscoveryCard: View {
                     .animation(.easeInOut(duration: 0.1), value: isReposted)
                 }
                 .buttonStyle(PlainButtonStyle())
+
+                Spacer()
 
                 // Like button - isolated to prevent navigation
                 Button(action: toggleLike) {
@@ -174,6 +178,8 @@ struct FeedDiscoveryCard: View {
                 .buttonStyle(PlainButtonStyle())
                 .disabled(isLoadingLike)
                 .allowsHitTesting(!isLoadingLike)
+
+                Spacer()
 
                 // Share button (no count)
                 Button(action: { onCardTapped?() }) {
