@@ -71,6 +71,17 @@ class DiscoveryService: ObservableObject {
         }
     }
     
+    func fetchDiscoveryById(_ discoveryId: String) async throws -> Discovery? {
+        let discoveries: [Discovery] = try await client
+            .from("discoveries")
+            .select("*, user:profiles(*)")
+            .eq("id", value: discoveryId)
+            .limit(1)
+            .execute()
+            .value
+        return discoveries.first
+    }
+    
     func fetchPopularAlbums(limit: Int = 20) async throws -> [Album] {
         print("🔄 Starting to fetch popular albums...")
         

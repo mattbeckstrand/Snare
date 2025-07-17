@@ -184,6 +184,86 @@ class ReviewCommentService: ObservableObject {
         return response
     }
     
+    // MARK: - Unified Comment Fetching
+    
+    /// Fetch both review comments and discovery comments for a user, returning them as a unified array
+    func getAllUserComments(userId: UUID, limit: Int = 50, offset: Int = 0) async throws -> [Codable] {
+        // Fetch review comments
+        let reviewComments: [ReviewComment] = try await client.database
+            .from("review_comments")
+            .select("*, author:profiles(*), review:reviews(*)")
+            .eq("author_id", value: userId.uuidString)
+            .order("created_at", ascending: false)
+            .range(from: offset, to: offset + limit - 1)
+            .execute()
+            .value
+        
+        // Fetch discovery comments
+        let discoveryComments: [DiscoveryComment] = try await client.database
+            .from("discovery_comments")
+            .select("*, author:profiles(*)")
+            .eq("author_id", value: userId.uuidString)
+            .order("created_at", ascending: false)
+            .range(from: offset, to: offset + limit - 1)
+            .execute()
+            .value
+        
+        // Combine and sort by creation date
+        var allComments: [Codable] = []
+        allComments.append(contentsOf: reviewComments)
+        allComments.append(contentsOf: discoveryComments)
+        
+        // Sort by creation date (newest first)
+        allComments.sort { (comment1, comment2) in
+            let date1: Date
+            let date2: Date
+            
+            if let reviewComment = comment1 as? ReviewComment {
+                date1 = reviewComment.createdAt
+            } else if let discoveryComment = comment1 as? DiscoveryComment {
+                date1 = discoveryComment.createdAt
+            } else {
+                date1 = Date.distantPast
+            }
+            
+            if let reviewComment = comment2 as? ReviewComment {
+                date2 = reviewComment.createdAt
+            } else if let discoveryComment = comment2 as? DiscoveryComment {
+                date2 = discoveryComment.createdAt
+            } else {
+                date2 = Date.distantPast
+            }
+            
+            return date1 > date2
+        }
+        
+        // Apply limit to the combined results
+        return Array(allComments.prefix(limit))
+    }
+    
+    /// Get total count of all comments (both review and discovery) for a user
+    func getAllUserCommentCount(userId: UUID) async throws -> Int {
+        // Count review comments
+        let reviewCommentResponse = try await client.database
+            .from("review_comments")
+            .select("id", head: true, count: .exact)
+            .eq("author_id", value: userId.uuidString)
+            .execute()
+        
+        let reviewCommentCount = reviewCommentResponse.count ?? 0
+        
+        // Count discovery comments
+        let discoveryCommentResponse = try await client.database
+            .from("discovery_comments")
+            .select("id", head: true, count: .exact)
+            .eq("author_id", value: userId.uuidString)
+            .execute()
+        
+        let discoveryCommentCount = discoveryCommentResponse.count ?? 0
+        
+        return reviewCommentCount + discoveryCommentCount
+    }
+
     func updateComment(commentId: UUID, content: String) async throws {
         let userId = try await client.auth.session.user.id
         

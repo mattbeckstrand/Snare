@@ -425,17 +425,26 @@ struct HomeView: View {
     }
     
     private func deleteDiscovery(_ discovery: Discovery) {
+        print("🐛 [HomeView] deleteDiscovery called for discovery: \(discovery.id)")
+        
+        // Immediately remove from UI for instant feedback
+        NotificationCenter.default.post(name: .discoveryDeleted, object: discovery.id)
+        print("🐛 [HomeView] Posted discoveryDeleted notification")
+        
         Task {
             do {
+                print("🐛 [HomeView] Starting backend deletion")
                 try await DiscoveryService.shared.deleteDiscovery(discoveryId: discovery.id)
+                print("🐛 [HomeView] Backend deletion successful")
+                // No need to refresh since we already removed it from the UI
+            } catch {
+                print("🐛 [HomeView] Error deleting discovery: \(error)")
+                // If deletion fails, refresh to restore the item
                 await MainActor.run {
-                    // Refresh the feed after deletion
                     Task {
                         await viewModel.refresh(force: true)
                     }
                 }
-            } catch {
-                print("Error deleting discovery: \(error)")
             }
         }
     }

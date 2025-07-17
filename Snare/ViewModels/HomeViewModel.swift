@@ -57,6 +57,38 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 }
             }
             .store(in: &cancellables)
+        
+        // Observe discovery deletions to update feed immediately
+        NotificationCenter.default.publisher(for: .discoveryDeleted)
+            .sink { [weak self] notif in
+                guard let self = self, let deletedId = notif.object as? String else { 
+                    print("🐛 [HomeViewModel] Discovery deletion notification received but missing data")
+                    return 
+                }
+                print("🐛 [HomeViewModel] Discovery deletion notification received for ID: \(deletedId)")
+                print("🐛 [HomeViewModel] Current followingActivity count: \(self.followingActivity.count)")
+                
+                Task { @MainActor in
+                    let beforeCount = self.followingActivity.count
+                    self.followingActivity.removeAll { item in
+                        if case .discovery(let discovery, _) = item {
+                            let shouldRemove = discovery.id == deletedId
+                            if shouldRemove {
+                                print("🐛 [HomeViewModel] Removing discovery: \(discovery.id)")
+                            }
+                            return shouldRemove
+                        }
+                        return false
+                    }
+                    let afterCount = self.followingActivity.count
+                    print("🐛 [HomeViewModel] Removed \(beforeCount - afterCount) items from feed")
+                    
+                    // Recompute displayed list
+                    self.displayedFollowingActivity = Array(self.followingActivity.prefix(self.currentPage * self.pageSize))
+                    print("🐛 [HomeViewModel] Updated displayedFollowingActivity count: \(self.displayedFollowingActivity.count)")
+                }
+            }
+            .store(in: &cancellables)
         // Defer loading to a specific function call
     }
     

@@ -9,7 +9,6 @@ struct FeedDiscoveryCard: View {
     var onAlbumArtTapped: (() -> Void)? = nil
     var onDelete: (() -> Void)? = nil
     var onReport: (() -> Void)? = nil
-    // Removed showOptionsSheet state
 
     // MARK: - Helpers
     private var song: Song? { discovery.toSong() }
@@ -20,11 +19,21 @@ struct FeedDiscoveryCard: View {
     
     // Check if current user is the creator
     private var isCurrentUserCreator: Bool {
-        guard let currentUserId = AuthService.shared.session?.user.id else { return false }
+        guard let currentUserId = AuthService.shared.session?.user.id else { 
+            print("🐛 [FeedDiscoveryCard] No current user ID found")
+            return false 
+        }
         let discoveryUserIdLower = discovery.userId.lowercased()
         let currentIdLower = currentUserId.uuidString.lowercased()
         let altCurrentIdLower = String(describing: currentUserId).lowercased()
-        return discoveryUserIdLower == currentIdLower || discoveryUserIdLower == altCurrentIdLower
+        let isCreator = discoveryUserIdLower == currentIdLower || discoveryUserIdLower == altCurrentIdLower
+        
+        print("🐛 [FeedDiscoveryCard] Ownership check:")
+        print("🐛   Discovery user ID: \(discovery.userId)")
+        print("🐛   Current user ID: \(currentUserId.uuidString)")
+        print("🐛   Is creator: \(isCreator)")
+        
+        return isCreator
     }
 
     // MARK: - Body
@@ -126,11 +135,52 @@ struct FeedDiscoveryCard: View {
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .shadow(color: Color.black.opacity(0.08), radius: 6, x: 0, y: 4)
         .contentShape(Rectangle())
-        .onTapGesture { onCardTapped?() }
+        .simultaneousGesture(
+            TapGesture()
+                .onEnded { _ in
+                    print("🐛 [FeedDiscoveryCard] Tap gesture triggered")
+                    onCardTapped?()
+                }
+        )
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.5)
+                .onEnded { _ in
+                    print("🐛 [FeedDiscoveryCard] Long press detected")
+                    print("🐛   Is current user creator: \(isCurrentUserCreator)")
+                    if isCurrentUserCreator {
+                        print("🐛   Showing options sheet")
+                        showOptionsSheet = true
+                    } else {
+                        print("🐛   Not showing options sheet - user is not creator")
+                    }
+                }
+        )
+        .contextMenu {
+            if isCurrentUserCreator {
+                Button(role: .destructive) {
+                    print("🐛 [FeedDiscoveryCard] Context menu delete tapped")
+                    onDelete?()
+                } label: {
+                    Label("Delete Discovery", systemImage: "trash")
+                }
+            }
+        }
         .onAppear {
             loadSocialData()
         }
-        // Removed options sheet button per design request
+        .sheet(isPresented: $showOptionsSheet) {
+            DiscoveryOptionsSheet(
+                isCurrentUserCreator: isCurrentUserCreator,
+                onDelete: { 
+                    print("🐛 [FeedDiscoveryCard] Options sheet delete tapped")
+                    onDelete?() 
+                },
+                onReport: { 
+                    print("🐛 [FeedDiscoveryCard] Options sheet report tapped")
+                    onReport?() 
+                }
+            )
+        }
     }
 
     // MARK: - Subviews
@@ -155,6 +205,7 @@ struct FeedDiscoveryCard: View {
     @State private var isLiked = false
     @State private var likeCount = 0
     @State private var commentCount = 0
+    @State private var showOptionsSheet = false
 
     @StateObject private var supabaseService = SupabaseService.shared
     @StateObject private var reviewCommentService = ReviewCommentService.shared

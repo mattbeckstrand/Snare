@@ -52,6 +52,9 @@ struct ProfileView: View {
     @State private var showRepliesSearch = false
     @State private var repliesSearchText = ""
 
+    // New: Selected review to display in ReviewDetailView
+    @State private var selectedReviewForDetail: UserFavorite? = nil
+
     @State private var showPlaylistSelector = false
     
     // Ratings state for the favorite views
@@ -791,6 +794,13 @@ struct ProfileView: View {
             }
             .hidden()
         )
+        // Present full-screen ReviewDetailView when a review card is tapped
+        .fullScreenCover(item: $selectedReviewForDetail) { review in
+            NavigationView {
+                ReviewDetailView(favorite: review, profile: viewModel.user)
+                    .environmentObject(authViewModel)
+            }
+        }
     }
 }
 
@@ -840,6 +850,7 @@ struct UnifiedReviewsView: View {
     @State private var showMediaDetail = false
     @State private var selectedMediaDetail: MediaDetailView.MediaType?
     @State private var selectedSongForDetail: Song? = nil
+    @State private var selectedReviewForDetail: UserFavorite? = nil
     @State private var pendingSongForDetail: Song? = nil
     @State private var searchText = ""
     @State private var searchResults: [ReviewCreationModal.SearchResult] = []
@@ -1028,36 +1039,18 @@ struct UnifiedReviewsView: View {
         .sheet(item: $selectedSongForDetail) { song in
             NewSongDetailView(song: song)
         }
+        // Present ReviewDetailView full screen for selected review
+        .fullScreenCover(item: $selectedReviewForDetail) { review in
+            NavigationView {
+                ReviewDetailView(favorite: review, profile: review.user)
+                    .environmentObject(authViewModel)
+            }
+        }
     }
     
     private func handleReviewTap(_ review: UserFavorite) {
-        // Parse metadata to get artwork URL
-        var albumArtUrl = ""
-        if let metadataString = review.itemMetadata,
-           let metadataData = metadataString.data(using: .utf8),
-           let metadata = try? JSONSerialization.jsonObject(with: metadataData) as? [String: Any] {
-            albumArtUrl = metadata["artworkUrl"] as? String ?? metadata["albumArtUrl"] as? String ?? ""
-        }
-        
-        // Create a Song object for navigation
-        let song = Song(
-            id: UUID(),
-            title: review.title ?? "Unknown",
-            artist: review.artist ?? "Unknown Artist",
-            album: review.album ?? "Unknown Album",
-            albumArtUrl: albumArtUrl,
-            duration: 0,
-            genre: nil,
-            releaseDate: nil,
-            createdAt: review.createdAt,
-            spotifyId: nil,
-            appleMusicId: nil,
-            previewUrl: nil,
-            externalUrls: nil,
-            playedAt: nil,
-            isrc: nil
-        )
-        selectedSongForDetail = song
+        // Navigate directly to ReviewDetailView
+        selectedReviewForDetail = review
     }
     
     private func performSearch(query: String) {
@@ -1503,11 +1496,8 @@ private extension ProfileView {
     
     // MARK: - Review Feed Navigation
     func handleReviewTap(review: UserFavorite) {
-        // Convert UserFavorite to MediaType and show MediaDetailView
-        if let mediaType = convertUserFavoriteToMediaType(review) {
-            selectedMediaDetail = mediaType
-            showMediaDetail = true
-        }
+        // Navigate directly to ReviewDetailView
+        selectedReviewForDetail = review
     }
     
     func handleMediaDelete(mediaType: MediaDetailView.MediaType) {
@@ -2011,22 +2001,32 @@ struct EmptyFollowersFollowingView: View {
 struct RepliesView: View {
     @ObservedObject var viewModel: ProfileViewModel
     let searchText: String
-    @State private var replies: [ReviewComment] = []
+    @State private var replies: [Codable] = []
     @State private var isLoading = false
     @State private var hasMoreData = true
     @State private var currentPage = 0
     
     private let pageSize = 20
     
-    private var filteredReplies: [ReviewComment] {
+    private var filteredReplies: [Codable] {
         if searchText.isEmpty {
             return replies
         } else {
             return replies.filter { reply in
-                let content = reply.content.lowercased()
-                let authorName = (reply.author?.display_name ?? reply.author?.username ?? "").lowercased()
-                let searchLower = searchText.lowercased()
+                let content: String
+                let authorName: String
                 
+                if let reviewComment = reply as? ReviewComment {
+                    content = reviewComment.content.lowercased()
+                    authorName = (reviewComment.author?.display_name ?? reviewComment.author?.username ?? "").lowercased()
+                } else if let discoveryComment = reply as? DiscoveryComment {
+                    content = discoveryComment.content.lowercased()
+                    authorName = (discoveryComment.author?.display_name ?? discoveryComment.author?.username ?? "").lowercased()
+                } else {
+                    return false
+                }
+                
+                let searchLower = searchText.lowercased()
                 return content.contains(searchLower) || authorName.contains(searchLower)
             }
         }
@@ -2041,9 +2041,26 @@ struct RepliesView: View {
                 EmptyRepliesView()
                     .padding(.horizontal, 20)
             } else {
-                LazyVStack(spacing: 12) {
-                    ForEach(filteredReplies) { reply in
-                        ReplyRowView(reply: reply)
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(filteredReplies.enumerated()), id: \.offset) { index, reply in
+                        VStack(spacing: 0) {
+                            TwitterCommentRow(
+                                parent: getParentType(for: reply),
+                                comment: reply,
+                                onReply: { /* Handle reply if needed */ },
+                                onDelete: {
+                                    Task {
+                                        await loadReplies()
+                                    }
+                                },
+                                navigateToParent: true
+                            )
+                            
+                            if index < filteredReplies.count - 1 {
+                                Divider()
+                                    .padding(.horizontal, 16)
+                            }
+                        }
                     }
                     
                     if hasMoreData && !isLoading && searchText.isEmpty {
@@ -2060,7 +2077,7 @@ struct RepliesView: View {
                             .padding(.vertical, 8)
                     }
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 0)
             }
         }
         .onAppear {
@@ -2079,7 +2096,7 @@ struct RepliesView: View {
                 guard let session = AuthService.shared.session else { return }
                 let userId = session.user.id
                 
-                let newReplies = try await ReviewCommentService.shared.getUserComments(
+                let newReplies = try await ReviewCommentService.shared.getAllUserComments(
                     userId: userId,
                     limit: pageSize,
                     offset: 0
@@ -2109,7 +2126,7 @@ struct RepliesView: View {
                 guard let session = AuthService.shared.session else { return }
                 let userId = session.user.id
                 
-                let newReplies = try await ReviewCommentService.shared.getUserComments(
+                let newReplies = try await ReviewCommentService.shared.getAllUserComments(
                     userId: userId,
                     limit: pageSize,
                     offset: currentPage * pageSize
@@ -2127,6 +2144,17 @@ struct RepliesView: View {
                 }
                 print("Error loading more replies: \(error)")
             }
+        }
+    }
+    
+    private func getParentType(for comment: Codable) -> TwitterCommentRow.ParentType {
+        if let reviewComment = comment as? ReviewComment {
+            return .review(id: reviewComment.reviewId)
+        } else if let discoveryComment = comment as? DiscoveryComment {
+            return .discovery(id: discoveryComment.discoveryId)
+        } else {
+            // Fallback - should not happen
+            return .review(id: "")
         }
     }
 }

@@ -246,7 +246,7 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
 
     func fetchReplyCount(for userID: UUID) async {
         do {
-            self.replyCount = try await reviewCommentService.getUserCommentCount(userId: userID)
+            self.replyCount = try await reviewCommentService.getAllUserCommentCount(userId: userID)
         } catch {
             // Silently fail
         }
