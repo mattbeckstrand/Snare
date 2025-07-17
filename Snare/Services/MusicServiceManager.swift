@@ -315,6 +315,58 @@ class MusicServiceManager: ObservableObject {
         }
     }
     
+    /// Get tracks from a public playlist without requiring user authentication
+    /// - Parameter playlist: The playlist to get tracks from
+    /// - Returns: Array of songs in the playlist
+    func getPublicPlaylistTracks(_ playlist: Playlist) async throws -> [Song] {
+        // Allow access to public playlists or playlists owned by the current user
+        let isCurrentUserPlaylist = playlist.owner == "You"
+        
+        // For Apple Music, personal playlists are often private but may still be accessible
+        // through the catalog API. Only block access for explicitly private playlists
+        // that are not owned by the current user.
+        if playlist.platform == "apple_music" {
+            // For Apple Music, try to access even if marked as private
+            // The API will return an error if truly inaccessible
+        } else if !playlist.isPublic && !isCurrentUserPlaylist {
+            // For other platforms, block access to private playlists
+            throw NSError(domain: "MusicServiceManager", code: 5, userInfo: [NSLocalizedDescriptionKey: "This playlist is private and cannot be accessed."])
+        }
+        
+        do {
+            switch playlist.platform {
+            case "spotify":
+                return try await spotifyService.getPublicPlaylistTracks(playlistId: playlist.platformId)
+            case "apple_music":
+                return try await appleMusicService.getPublicPlaylistTracks(playlistId: playlist.platformId)
+            default:
+                throw NSError(domain: "MusicServiceManager", code: 3, userInfo: [NSLocalizedDescriptionKey: "Unsupported platform: \(playlist.platform)"])
+            }
+        } catch {
+            // If public access fails and this is the current user's playlist, try authenticated access
+            if isCurrentUserPlaylist {
+                do {
+                    return try await getPlaylistTracks(playlist)
+                } catch {
+                    // If both methods fail, throw the original error
+                    throw error
+                }
+            }
+            
+            // Provide more specific error messages
+            let errorMessage: String
+            switch playlist.platform {
+            case "apple_music":
+                errorMessage = "Unable to load Apple Music playlist. It may be private or no longer available."
+            case "spotify":
+                errorMessage = "Unable to load Spotify playlist. It may be private or no longer available."
+            default:
+                errorMessage = "Unable to load playlist from \(playlist.platform)."
+            }
+            throw NSError(domain: "MusicServiceManager", code: 4, userInfo: [NSLocalizedDescriptionKey: errorMessage])
+        }
+    }
+    
     // Helper to check connection status on the MainActor
     private func isPlatformConnected(_ platform: MusicPlatform) -> Bool {
         switch platform {

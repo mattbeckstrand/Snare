@@ -379,7 +379,7 @@ struct PlaylistDetailModalView: View {
                                 Text("Unable to load songs")
                                     .appTextStyle(.body)
                                     .foregroundColor(.gray)
-                                Text("This playlist may be private, no longer available, or there was an error loading the tracks.")
+                                Text("This playlist may be private, no longer available, or there was an error loading the tracks. For Apple Music playlists, personal playlists need to be shared publicly to be accessible.")
                                     .appTextStyle(.secondary)
                                     .foregroundColor(.gray.opacity(0.7))
                                     .multilineTextAlignment(.center)
@@ -412,6 +412,21 @@ struct PlaylistDetailModalView: View {
                     }
                     .foregroundColor(.blue)
                 }
+            }
+        }
+        .onAppear {
+            print("🔍 PlaylistDetailModalView: Appeared with playlist: \(playlist.name)")
+            print("   Songs count: \(songs.count)")
+            print("   Is loading: \(isLoading)")
+            print("   Songs: \(songs.map { $0.title })")
+            
+            // Debug which condition is being met
+            if isLoading {
+                print("🔍 PlaylistDetailModalView: Showing loading state")
+            } else if songs.isEmpty {
+                print("🔍 PlaylistDetailModalView: Showing empty state (no songs)")
+            } else {
+                print("🔍 PlaylistDetailModalView: Showing songs list with \(songs.count) songs")
             }
         }
     }

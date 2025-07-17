@@ -820,6 +820,57 @@ final class SpotifyService {
         
         return songs
     }
+    
+    /// Get tracks from a public playlist without requiring user authentication
+    /// - Parameter playlistId: The Spotify playlist ID
+    /// - Returns: Array of songs in the playlist
+    func getPublicPlaylistTracks(playlistId: String) async throws -> [Song] {
+        // Use client credentials flow for public playlist access
+        let accessToken = try await getClientCredentialsToken()
+        
+        var components = URLComponents(string: "https://api.spotify.com/v1/playlists/\(playlistId)/tracks")!
+        components.queryItems = [
+            URLQueryItem(name: "limit", value: "100")
+        ]
+        
+        guard let url = components.url else {
+            throw SpotifyError.apiError("Invalid URL")
+        }
+        
+        var request = URLRequest(url: url)
+        request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        
+        let (data, response) = try await URLSession.shared.data(for: request)
+        
+        // Check if the playlist is public
+        if let httpResponse = response as? HTTPURLResponse {
+            if httpResponse.statusCode == 403 {
+                throw SpotifyError.apiError("This playlist is private and cannot be accessed.")
+            } else if httpResponse.statusCode == 404 {
+                throw SpotifyError.apiError("Playlist not found.")
+            }
+        }
+        
+        struct PlaylistTracksResponse: Codable {
+            let items: [PlaylistTrackItem]
+        }
+        
+        struct PlaylistTrackItem: Codable {
+            let track: SpotifyTrackObject?
+        }
+        
+        let playlistResponse = try JSONDecoder().decode(PlaylistTracksResponse.self, from: data)
+        
+        var songs: [Song] = []
+        for item in playlistResponse.items {
+            if let track = item.track {
+                let song = await convertToAppSong(track)
+                songs.append(song)
+            }
+        }
+        
+        return songs
+    }
 }
 
 // MARK: - Spotify API Response Types

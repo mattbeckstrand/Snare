@@ -14,6 +14,7 @@ struct ReviewDetailView: View {
     @State private var commentCount = 0
     @State private var isReposted = false
     @State private var repostCount = 0
+    @State private var isLoadingRepost = false
     @State private var showComments = false
     @State private var showShareSheet = false
     @State private var showActionSheet = false
@@ -99,6 +100,7 @@ struct ReviewDetailView: View {
                 replyComposerView
             })
         }
+        .background(Color(.systemBackground))
         .navigationBarHidden(true)
         .navigationBarBackButtonHidden(true)
         .onAppear {
@@ -574,6 +576,7 @@ struct ReviewDetailView: View {
             await loadLikeCount() 
             await loadCommentCount()
             await loadRepostStatus()
+            await loadRepostCount()
         }
     }
 
@@ -624,19 +627,56 @@ struct ReviewDetailView: View {
     }
     
     private func loadRepostStatus() async {
-        // For now, we'll implement a simple repost system
-        // In a real app, you'd want to check a reposts table
-        await MainActor.run {
-            self.isReposted = false
-            self.repostCount = 0
+        do {
+            let reposted = try await RepostService.shared.hasReposted(contentType: .review, contentId: favorite.id)
+            await MainActor.run { isReposted = reposted }
+        } catch {
+            print("❌ Error loading repost status: \(error.localizedDescription)")
+        }
+    }
+    
+    private func loadRepostCount() async {
+        do {
+            let count = try await RepostService.shared.getRepostCount(contentType: .review, contentId: favorite.id)
+            await MainActor.run { repostCount = count }
+        } catch {
+            print("❌ Error loading repost count: \(error.localizedDescription)")
         }
     }
     
     private func toggleRepost() {
+        guard !isLoadingRepost else { return }
+        isLoadingRepost = true
+        
+        let wasReposted = isReposted
+        
+        // Optimistic UI update
         isReposted.toggle()
         repostCount += isReposted ? 1 : -1
-        // TODO: Add backend logic for reposting
-        print("Repost toggled: \(isReposted)")
+        
+        Task {
+            do {
+                if wasReposted {
+                    try await RepostService.shared.deleteRepost(contentType: .review, contentId: favorite.id)
+                } else {
+                    try await RepostService.shared.createRepost(contentType: .review, contentId: favorite.id)
+                }
+                
+                // Refresh data after operation
+                await loadRepostStatus()
+                await loadRepostCount()
+                
+                await MainActor.run { isLoadingRepost = false }
+            } catch {
+                print("❌ Error toggling repost: \(error.localizedDescription)")
+                // Revert on error
+                await MainActor.run {
+                    isReposted = wasReposted
+                    repostCount += wasReposted ? 1 : -1
+                    isLoadingRepost = false
+                }
+            }
+        }
     }
 
     private func toggleLike() {

@@ -312,7 +312,16 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
 
     func fetchReplyCount(for userID: UUID) async {
         do {
-            self.replyCount = try await ReviewCommentService.shared.getAllUserCommentCount(userId: userID)
+            // Get both comment count and repost count
+            async let commentCount = ReviewCommentService.shared.getAllUserCommentCount(userId: userID)
+            async let repostCount = RepostService.shared.getUserRepostCount(userId: userID)
+            
+            let (comments, reposts) = try await (commentCount, repostCount)
+            let totalCount = comments + reposts
+            
+            await MainActor.run {
+                self.replyCount = totalCount
+            }
         } catch {
             // Silently fail
         }
