@@ -231,7 +231,7 @@ struct DiscoverView: View {
             })
 
             VStack(spacing: 8) {
-                ForEach(Array(topSongsData.prefix(5).enumerated()), id: \.offset) { index, item in
+                ForEach(Array(topSongsData.prefix(5).enumerated()), id: \.element.song.id) { index, item in
                     NavigationLink(destination: NewSongDetailView(song: item.song)) {
                         TopSongRowView(song: item.song, listenCount: item.metricCount, rank: index + 1)
                     }

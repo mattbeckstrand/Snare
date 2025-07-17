@@ -105,15 +105,15 @@ struct FeedDiscoveryCard: View {
             .padding(.horizontal, 15)
             .padding(.top, 8)
 
-            // Social bar - consistent order: Comment, Repost, Like, Share
-            HStack(spacing: 0) {
+            // Social bar – evenly spaced buttons
+            HStack {
                 // Comment button
                 Button(action: { onCardTapped?() }) {
                     HStack(spacing: 4) {
                         Image(systemName: "message")
                             .font(.system(size: 16, weight: .medium))
                             .foregroundColor(.secondary)
-                        
+
                         if commentCount > 0 {
                             Text("\(commentCount)")
                                 .font(.system(size: 12, weight: .medium))
@@ -131,15 +131,12 @@ struct FeedDiscoveryCard: View {
                 // Repost button
                 Button(action: { toggleRepost() }) {
                     HStack(spacing: 4) {
-                        if isLoadingRepost {
-                            ProgressView().scaleEffect(0.5)
-                        } else {
-                            Image(systemName: isReposted ? "arrow.2.squarepath.fill" : "arrow.2.squarepath")
-                                .font(.system(size: 16, weight: .medium))
-                                .foregroundColor(isReposted ? .green : .secondary)
-                        }
-                        
-                        if repostCount > 0 && !isLoadingRepost {
+                        Image(systemName: isReposted ? "arrow.2.squarepath.fill" : "arrow.2.squarepath")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(isReposted ? .green : .secondary)
+
+                        if repostCount > 0 {
+
                             Text("\(repostCount)")
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundColor(isReposted ? .green : .secondary)
@@ -157,7 +154,7 @@ struct FeedDiscoveryCard: View {
 
                 Spacer()
 
-                // Like button - isolated to prevent navigation
+                // Like button
                 Button(action: toggleLike) {
                     HStack(spacing: 4) {
                         if isLoadingLike {
@@ -167,7 +164,7 @@ struct FeedDiscoveryCard: View {
                                 .font(.system(size: 16, weight: .medium))
                                 .foregroundColor(isLiked ? .red : .secondary)
                         }
-                        
+
                         if likeCount > 0 && !isLoadingLike {
                             Text("\(likeCount)")
                                 .font(.system(size: 12, weight: .medium))
@@ -186,7 +183,7 @@ struct FeedDiscoveryCard: View {
 
                 Spacer()
 
-                // Share button (no count)
+                // Share button
                 Button(action: { onCardTapped?() }) {
                     Image(systemName: "square.and.arrow.up")
                         .font(.system(size: 16, weight: .medium))
@@ -197,7 +194,7 @@ struct FeedDiscoveryCard: View {
                 .buttonStyle(PlainButtonStyle())
             }
             .foregroundColor(.secondary)
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 12)
         }
         .padding(12)
         .background(Color(.systemBackground))

@@ -466,6 +466,8 @@ struct ParentReviewView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .navigationBarHidden(true)
+        .navigationBarBackButtonHidden(true)
         .onAppear {
             loadReview()
         }
@@ -520,6 +522,8 @@ struct ParentDiscoveryView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .navigationBarHidden(true)
+        .navigationBarBackButtonHidden(true)
         .onAppear {
             loadDiscovery()
         }
