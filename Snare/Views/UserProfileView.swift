@@ -1896,7 +1896,7 @@ struct UserRepliesView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 0)
+                .padding(.horizontal, 16)
                 .padding(.top, 8)
             }
         }

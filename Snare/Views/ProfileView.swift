@@ -2072,7 +2072,7 @@ struct RepliesView: View {
                             .padding(.vertical, 8)
                     }
                 }
-                .padding(.horizontal, 0)
+                .padding(.horizontal, 16)
             }
         }
         .onAppear {
