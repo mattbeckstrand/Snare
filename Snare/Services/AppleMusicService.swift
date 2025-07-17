@@ -323,7 +323,8 @@ final class AppleMusicService {
         
         if isLibraryPlaylist {
             owner = "You" // User's own playlist
-            isPublic = false // Library playlists are typically private
+            // Mark library playlists as public since users are explicitly choosing to share them
+            isPublic = true
         } else {
             owner = playlist.curatorName ?? "Apple Music"
             isPublic = true // Catalog playlists are public
@@ -448,6 +449,56 @@ final class AppleMusicService {
         } catch {
             // Handle any other errors
             throw AppleMusicError.apiError("Failed to load playlist: \(error.localizedDescription)")
+        }
+    }
+    
+    /// Get tracks from a public playlist without requiring user authentication
+    /// - Parameter playlistId: The Apple Music playlist ID
+    /// - Returns: Array of songs in the playlist
+    func getPublicPlaylistTracks(playlistId: String) async throws -> [Song] {
+        // Validate playlist ID before attempting to fetch
+        guard isValidPlaylistId(playlistId) else {
+            throw AppleMusicError.apiError("Invalid playlist ID format")
+        }
+        
+        let musicId = MusicItemID(playlistId)
+        
+        // Try catalog access for public playlists (no authentication required)
+        do {
+            let catalogRequest = MusicCatalogResourceRequest<MusicKit.Playlist>(matching: \.id, equalTo: musicId)
+            let catalogResponse = try await catalogRequest.response()
+            
+            guard let playlist = catalogResponse.items.first else {
+                throw AppleMusicError.apiError("This Apple Music playlist is not available in the public catalog. Personal playlists need to be shared publicly to be accessible.")
+            }
+            
+            // Load tracks for catalog playlist
+            let detailedPlaylist = try await playlist.with([.tracks])
+            var songs: [Song] = []
+            
+            if let tracks = detailedPlaylist.tracks {
+                for track in tracks {
+                    let song = await convertTrackToAppSong(track)
+                    songs.append(song)
+                }
+            }
+            
+            logger.info("Apple Music: Loaded \(songs.count) tracks from public catalog playlist")
+            return songs
+            
+        } catch let musicError as MusicDataRequest.Error {
+            // Handle specific Apple Music API errors
+            switch musicError.status {
+            case 404:
+                throw AppleMusicError.apiError("This Apple Music playlist is not available in the public catalog. Personal playlists need to be shared publicly to be accessible.")
+            case 403:
+                throw AppleMusicError.apiError("This Apple Music playlist is private and cannot be accessed. The playlist owner needs to make it public.")
+            default:
+                throw AppleMusicError.apiError("Failed to load Apple Music playlist: \(musicError.localizedDescription)")
+            }
+        } catch {
+            // Handle any other errors
+            throw AppleMusicError.apiError("Failed to load Apple Music playlist: \(error.localizedDescription)")
         }
     }
     
