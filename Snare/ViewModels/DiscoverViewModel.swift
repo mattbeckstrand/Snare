@@ -24,6 +24,13 @@ class DiscoverViewModel: ObservableObject {
     @Published var userSearchResults: [Profile] = []
     @Published var tastemakers: [Tastemaker] = []
     
+    // New: Enhanced search results for songs, albums, and artists
+    @Published var albumSearchResults: [Album] = []
+    @Published var artistSearchResults: [String] = []
+    
+    // New: Unified search results combining all types
+    @Published var unifiedSearchResults: [UnifiedSearchResult] = []
+    
     // New: Popular this week data
     @Published var popularSongs: [PopularSong] = []
     @Published var popularAlbums: [PopularAlbum] = []
@@ -64,6 +71,57 @@ class DiscoverViewModel: ObservableObject {
         case all = "All"
         case music = "Music"
         case people = "People"
+    }
+    
+    // MARK: - Unified Search Result
+    enum UnifiedSearchResult: Identifiable {
+        case song(Song)
+        case album(Album)
+        case artist(String)
+        
+        var id: String {
+            switch self {
+            case .song(let song):
+                return "song-\(song.id.uuidString)"
+            case .album(let album):
+                return "album-\(album.id.uuidString)"
+            case .artist(let name):
+                return "artist-\(name)"
+            }
+        }
+        
+        var title: String {
+            switch self {
+            case .song(let song):
+                return song.title
+            case .album(let album):
+                return album.title
+            case .artist(let name):
+                return name
+            }
+        }
+        
+        var subtitle: String {
+            switch self {
+            case .song(let song):
+                return song.artist
+            case .album(let album):
+                return album.artist
+            case .artist:
+                return "Artist"
+            }
+        }
+        
+        var type: String {
+            switch self {
+            case .song:
+                return "Song"
+            case .album:
+                return "Album"
+            case .artist:
+                return "Artist"
+            }
+        }
     }
     
     private init() {
@@ -598,6 +656,9 @@ class DiscoverViewModel: ObservableObject {
         guard !query.isEmpty else {
             self.searchResults = []
             self.userSearchResults = []
+            self.albumSearchResults = []
+            self.artistSearchResults = []
+            self.unifiedSearchResults = []
             return
         }
         
@@ -615,21 +676,85 @@ class DiscoverViewModel: ObservableObject {
     
     private func searchMusic(query: String) async {
         do {
-            let appleResults = try await appleMusicService.searchSongs(query: query, limit: 20)
-            let spotifyResults = try await SpotifyService.shared.searchSongs(query: query, limit: 20)
+            // Search for songs, albums, and artists in parallel
+            async let appleSongs = appleMusicService.searchSongs(query: query, limit: 15)
+            async let spotifySongs = SpotifyService.shared.searchSongs(query: query, limit: 15)
+            async let appleAlbums = appleMusicService.searchAlbums(query: query, limit: 10)
+            async let spotifyAlbums = SpotifyService.shared.searchAlbums(query: query, limit: 10)
+            async let appleArtists = appleMusicService.searchArtists(query: query, limit: 10)
+            async let spotifyArtists = SpotifyService.shared.searchArtists(query: query, limit: 10)
+            
+            let (appleSongResults, spotifySongResults, appleAlbumResults, spotifyAlbumResults, appleArtistResults, spotifyArtistResults) = try await (appleSongs, spotifySongs, appleAlbums, spotifyAlbums, appleArtists, spotifyArtists)
             
             await MainActor.run {
-                var combined = appleResults + spotifyResults
-                var seen = Set<UUID>()
-                combined = combined.filter { song in
-                    if seen.contains(song.id) {
+                // Combine and deduplicate songs
+                var combinedSongs = appleSongResults + spotifySongResults
+                var seenSongs = Set<UUID>()
+                combinedSongs = combinedSongs.filter { song in
+                    if seenSongs.contains(song.id) {
                         return false
                     } else {
-                        seen.insert(song.id)
+                        seenSongs.insert(song.id)
                         return true
                     }
                 }
-                self.searchResults = Array(combined.prefix(30))
+                self.searchResults = Array(combinedSongs.prefix(20))
+                
+                // Combine and deduplicate albums
+                var combinedAlbums = appleAlbumResults + spotifyAlbumResults
+                var seenAlbums = Set<String>()
+                combinedAlbums = combinedAlbums.filter { album in
+                    let key = "\(album.title.lowercased())|\(album.artist.lowercased())"
+                    if seenAlbums.contains(key) {
+                        return false
+                    } else {
+                        seenAlbums.insert(key)
+                        return true
+                    }
+                }
+                self.albumSearchResults = Array(combinedAlbums.prefix(15))
+                
+                // Combine and deduplicate artists
+                var combinedArtists = appleArtistResults + spotifyArtistResults.map { $0.name }
+                var seenArtists = Set<String>()
+                combinedArtists = combinedArtists.filter { artist in
+                    let key = artist.lowercased()
+                    if seenArtists.contains(key) {
+                        return false
+                    } else {
+                        seenArtists.insert(key)
+                        return true
+                    }
+                }
+                self.artistSearchResults = Array(combinedArtists.prefix(10))
+                
+                // Create unified search results with relevance scoring
+                var unifiedResults: [UnifiedSearchResult] = []
+                
+                // Add songs with relevance scoring
+                for song in self.searchResults.prefix(6) {
+                    let relevance = calculateRelevance(query: query, title: song.title, artist: song.artist, album: song.album)
+                    unifiedResults.append(UnifiedSearchResult.song(song))
+                }
+                
+                // Add albums with relevance scoring
+                for album in self.albumSearchResults.prefix(6) {
+                    let relevance = calculateRelevance(query: query, title: album.title, artist: album.artist, album: nil)
+                    unifiedResults.append(UnifiedSearchResult.album(album))
+                }
+                
+                // Add artists with relevance scoring
+                for artist in self.artistSearchResults.prefix(6) {
+                    let relevance = calculateRelevance(query: query, title: artist, artist: nil, album: nil)
+                    unifiedResults.append(UnifiedSearchResult.artist(artist))
+                }
+                
+                // Sort by relevance (exact matches first, then partial matches)
+                self.unifiedSearchResults = unifiedResults.sorted { first, second in
+                    let firstRelevance = calculateRelevance(query: query, title: first.title, artist: first.subtitle, album: nil)
+                    let secondRelevance = calculateRelevance(query: query, title: second.title, artist: second.subtitle, album: nil)
+                    return firstRelevance > secondRelevance
+                }
             }
         } catch {
             await MainActor.run {
@@ -654,6 +779,60 @@ class DiscoverViewModel: ObservableObject {
     /// Get performance metrics for debugging
     func getPerformanceMetrics() -> [String: TimeInterval] {
         return performanceMetrics
+    }
+    
+    // MARK: - Relevance Scoring
+    
+    private func calculateRelevance(query: String, title: String, artist: String?, album: String?) -> Double {
+        let queryLower = query.lowercased()
+        let titleLower = title.lowercased()
+        let artistLower = artist?.lowercased() ?? ""
+        let albumLower = album?.lowercased() ?? ""
+        
+        var score: Double = 0.0
+        
+        // Exact matches get highest priority
+        if titleLower == queryLower {
+            score += 100.0
+        } else if artistLower == queryLower {
+            score += 90.0
+        } else if albumLower == queryLower {
+            score += 80.0
+        }
+        
+        // Starts with query
+        if titleLower.hasPrefix(queryLower) {
+            score += 50.0
+        } else if artistLower.hasPrefix(queryLower) {
+            score += 45.0
+        } else if albumLower.hasPrefix(queryLower) {
+            score += 40.0
+        }
+        
+        // Contains query
+        if titleLower.contains(queryLower) {
+            score += 30.0
+        } else if artistLower.contains(queryLower) {
+            score += 25.0
+        } else if albumLower.contains(queryLower) {
+            score += 20.0
+        }
+        
+        // Word boundary matches (for multi-word queries)
+        let queryWords = queryLower.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }
+        for word in queryWords {
+            if titleLower.contains(word) {
+                score += 10.0
+            }
+            if artistLower.contains(word) {
+                score += 8.0
+            }
+            if albumLower.contains(word) {
+                score += 6.0
+            }
+        }
+        
+        return score
     }
 }
 

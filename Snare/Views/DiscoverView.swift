@@ -64,7 +64,7 @@ struct DiscoverView: View {
                     .appTextStyle(.body)
                     .foregroundColor(.gray)
                 
-                TextField("Search music, albums, artists...", text: $viewModel.searchText)
+                TextField("Search songs, albums, artists, people...", text: $viewModel.searchText)
                     .appTextStyle(.body)
                     .onChange(of: viewModel.searchText) { newValue in
                         viewModel.showingSearch = !newValue.isEmpty
@@ -79,6 +79,9 @@ struct DiscoverView: View {
                         viewModel.showingSearch = false
                         viewModel.searchResults = []
                         viewModel.userSearchResults = []
+                        viewModel.albumSearchResults = []
+                        viewModel.artistSearchResults = []
+                        viewModel.unifiedSearchResults = []
                     }) {
                         Image(systemName: "xmark.circle.fill")
                             .appTextStyle(.body)
@@ -114,7 +117,7 @@ struct DiscoverView: View {
                 .pickerStyle(SegmentedPickerStyle())
                 .padding(.horizontal, 20)
 
-                if viewModel.searchResults.isEmpty && viewModel.userSearchResults.isEmpty && !viewModel.searchText.isEmpty {
+                if viewModel.unifiedSearchResults.isEmpty && viewModel.userSearchResults.isEmpty && !viewModel.searchText.isEmpty {
                     emptyResultsView(for: .all)
                 } else {
                     if viewModel.searchFilter == .all || viewModel.searchFilter == .people {
@@ -123,8 +126,16 @@ struct DiscoverView: View {
                         }
                     }
                     if viewModel.searchFilter == .all || viewModel.searchFilter == .music {
-                        if !viewModel.searchResults.isEmpty {
-                            musicResultsGrid
+                        // Unified search results
+                        if !viewModel.unifiedSearchResults.isEmpty {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text("Top Results")
+                                    .font(.headline)
+                                    .fontWeight(.semibold)
+                                    .padding(.horizontal, 20)
+                                
+                                unifiedSearchResultsList
+                            }
                         }
                     }
                 }
@@ -132,14 +143,29 @@ struct DiscoverView: View {
         }
     }
     
-    private var musicResultsGrid: some View {
+    private var unifiedSearchResultsList: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 2), spacing: 16) {
-            ForEach(viewModel.searchResults) { song in
-                SongCardView(song: song)
+            ForEach(viewModel.unifiedSearchResults) { result in
+                NavigationLink(destination: destinationView(for: result)) {
+                    UnifiedGridCardView(result: result)
+                }
+                .buttonStyle(PlainButtonStyle())
             }
         }
         .padding(.horizontal, 20)
         .padding(.top, 20)
+    }
+    
+    @ViewBuilder
+    private func destinationView(for result: DiscoverViewModel.UnifiedSearchResult) -> some View {
+        switch result {
+        case .song(let song):
+            NewSongDetailView(song: song)
+        case .album(let album):
+            AlbumDetailView(album: album)
+        case .artist(let artistName):
+            ArtistDetailView(artistName: artistName)
+        }
     }
     
     private var peopleResultsList: some View {
