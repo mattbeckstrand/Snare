@@ -141,7 +141,6 @@ struct AlbumDetailView: View {
             }
         }
         .toolbarBackground(.hidden, for: .navigationBar)
-        .ignoresSafeArea(edges: .top)
         .onAppear {
             loadStats()
             loadUserReviewAndRating()
@@ -408,7 +407,7 @@ private struct AlbumInfoRow: View {
         }
         .padding(.horizontal)
     }
-}
+} 
 
 // MARK: - Tracklist View
 struct TracklistView: View {
