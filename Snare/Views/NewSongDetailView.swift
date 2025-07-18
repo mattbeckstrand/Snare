@@ -542,12 +542,33 @@ private struct InfoRow: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(song.title)
                     .appTextStyle(.title)
-                Text(song.artist)
-                    .appTextStyle(.sectionTitle)
-                    .foregroundColor(.secondary)
-                Text(song.album)
-                    .appTextStyle(.headline)
-                    .foregroundColor(.secondary)
+                NavigationLink(destination: ArtistDetailView(artistName: song.artist)) {
+                    Text(song.artist)
+                        .appTextStyle(.sectionTitle)
+                        .foregroundColor(.secondary)
+                }
+                NavigationLink(
+                    destination: AlbumDetailView(
+                        album: Album(
+                            id: UUID(),
+                            title: song.album,
+                            artist: song.artist,
+                            artworkUrl: song.albumArtUrl,
+                            releaseDate: song.releaseDate,
+                            totalTracks: nil,
+                            genres: nil,
+                            createdAt: Date(),
+                            appleMusicId: nil,
+                            spotifyId: nil,
+                            previewUrl: nil,
+                            externalUrls: nil
+                        )
+                    )
+                ) {
+                    Text(song.album)
+                        .appTextStyle(.headline)
+                        .foregroundColor(.secondary)
+                }
                 if let date = song.releaseDate {
                     Text(date, formatter: itemFormatter)
                         .appTextStyle(.secondary)

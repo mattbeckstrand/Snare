@@ -137,7 +137,10 @@ struct TopMusicSection<T: Identifiable>: View {
             } else {
                 VStack(spacing: 8) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                        TopMusicRow(item: item, rank: index + 1)
+                        NavigationLink(destination: destinationView(for: item)) {
+                            TopMusicRow(item: item, rank: index + 1)
+                        }
+                        .buttonStyle(PlainButtonStyle())
                     }
                 }
                 .padding(.horizontal, 20)
@@ -145,6 +148,33 @@ struct TopMusicSection<T: Identifiable>: View {
         }
         .padding(.top, 20) // Added padding between stats banner and top sections
         .frame(width: UIScreen.main.bounds.width) // Full width for proper paging
+    }
+
+    @ViewBuilder
+    private func destinationView(for anyItem: T) -> some View {
+        if let songItem = anyItem as? SongDisplayItem {
+            NewSongDetailView(song: songItem.song)
+        } else if let albumItem = anyItem as? AlbumDisplayItem {
+            let album = Album(
+                id: UUID(),
+                title: albumItem.albumName,
+                artist: albumItem.artistName,
+                artworkUrl: albumItem.albumArtUrl,
+                releaseDate: nil,
+                totalTracks: nil,
+                genres: nil,
+                createdAt: Date(),
+                appleMusicId: nil,
+                spotifyId: nil,
+                previewUrl: nil,
+                externalUrls: nil
+            )
+            AlbumDetailView(album: album)
+        } else if let artistItem = anyItem as? ArtistDisplayItem {
+            ArtistDetailView(artistName: artistItem.artistName)
+        } else {
+            EmptyView()
+        }
     }
 }
 
@@ -221,10 +251,12 @@ struct TopMusicRow<T: Identifiable>: View {
                         .foregroundColor(.primary)
                         .lineLimit(1)
 
-                    Text("Top: \(artistItem.topSong)")
-                        .font(.system(size: 13))
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
+                    if !artistItem.topSong.trimmingCharacters(in: .whitespaces).isEmpty {
+                        Text("Top: \(artistItem.topSong)")
+                            .font(.system(size: 13))
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                    }
                 }
             }
 
