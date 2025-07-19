@@ -25,48 +25,17 @@ struct AlbumDetailView: View {
                 AlbumInfoRow(album: album)
                     .padding(.vertical, 10)
 
-                // 3. Action Buttons
-                HStack(spacing: 0) {
-                    Button(action: {
-                        Task {
-                            do {
-                                try await AppleMusicService.shared.playAlbum(album)
-                            } catch {
-                                // Handle error
-                            }
-                        }
-                    }) {
-                        Label("Play Album", systemImage: "play.fill")
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
-                .padding(.horizontal)
-                .padding(.bottom, 25)
-
-                // 4. Tracklist Section
-                if !tracklist.isEmpty {
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text("Tracklist")
-                            .font(.title2)
-                            .fontWeight(.bold)
-                            .padding(.horizontal)
-                        
-                        TracklistView(tracks: tracklist)
-                    }
-                    .padding(.bottom, 20)
-                }
-
-                // 5. Ratings Section
+                // Ratings Section
                 VStack(alignment: .leading, spacing: 16) {
                     Text("Ratings")
                         .appTextStyle(.sectionTitle)
-                    
+
                     RatingHistogramView(
                         averageRating: stats?.averageRating ?? 0,
                         totalRatings: stats?.reviewCount ?? 0,
                         ratingDistribution: stats?.ratingDistribution ?? [:]
                     )
- 
+
                     // Create / edit review button
                     Button(action: { showCreateReviewSheet = true }) {
                         HStack(spacing: 6) {
@@ -83,7 +52,7 @@ struct AlbumDetailView: View {
                 .padding(.top, 8)
                 .padding(.bottom, 20)
 
-                // 6. Stats Cards (modern style)
+                // Stats Cards (modern style)
                 HStack(spacing: 12) {
                     StatCard(iconName: "headphones", label: "Listens", value: stats != nil ? formatCount(stats!.listenCount) : "—", color: .blue) {
                         showListenersSheet = true
@@ -95,6 +64,19 @@ struct AlbumDetailView: View {
                 }
                 .padding(.horizontal)
                 .padding(.bottom, 20)
+
+                // 4. Tracklist Section
+                if !tracklist.isEmpty {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text("Tracklist")
+                            .font(.title2)
+                            .fontWeight(.bold)
+                            .padding(.horizontal)
+                        
+                        TracklistView(tracks: tracklist)
+                    }
+                    .padding(.bottom, 20)
+                }
 
                 // 7. Community Reviews Section (Commentary) - moved to end
                 VStack(alignment: .leading, spacing: 16) {
@@ -188,7 +170,21 @@ struct AlbumDetailView: View {
         
         Task {
             do {
-                let tracks = try await AppleMusicService.shared.getAlbumTracks(albumId: album.appleMusicId)
+                // Ensure Apple Music authorization
+                if await AppleMusicAuthService.shared.isAuthorized() == false {
+                    let status = await AppleMusicAuthService.shared.requestAuthorization()
+                    guard status == .authorized else {
+                        await MainActor.run { self.isLoadingTracklist = false }
+                        return
+                    }
+                }
+                
+                let tracks: [Song]
+                if let appleMusicId = album.appleMusicId, !appleMusicId.isEmpty {
+                    tracks = try await AppleMusicService.shared.getAlbumTracks(albumId: appleMusicId)
+                } else {
+                    tracks = try await AppleMusicService.shared.getAlbumTracks(albumName: album.title, artistName: album.artist)
+                }
                 await MainActor.run {
                     self.tracklist = tracks
                     self.isLoadingTracklist = false
@@ -363,13 +359,18 @@ private struct AlbumInfoRow: View {
     let album: Album
     
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .center, spacing: 12) {
+            // Left column: Title & metadata
             VStack(alignment: .leading, spacing: 6) {
                 Text(album.title)
                     .font(.title).bold()
-                Text(album.artist)
-                    .font(.title3)
-                    .foregroundColor(.secondary)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
+                NavigationLink(destination: ArtistDetailView(artistName: album.artist)) {
+                    Text(album.artist)
+                        .font(.title3)
+                        .foregroundColor(.secondary)
+                }
                 if let date = album.releaseDate {
                     Text(date, formatter: itemFormatter)
                         .font(.subheadline)
@@ -386,24 +387,13 @@ private struct AlbumInfoRow: View {
                         .foregroundColor(.secondary)
                 }
             }
-            Spacer()
-            
-            
-            
-            ZStack(alignment: .bottomTrailing) {
-                AlbumArtworkView(albumName: album.title, artistName: album.artist, artworkUrl: album.artworkUrl)
-                    .frame(width: 170, height: 170)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .shadow(radius: 6)
-                FrostedIconButton(systemName: "play.fill") {
-                    Task {
-                        do {
-                            try await AppleMusicService.shared.playAlbum(album)
-                        } catch { }
-                    }
-                }
-                .padding(8)
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            // Right column: Artwork
+            AlbumArtworkView(albumName: album.title, artistName: album.artist, artworkUrl: album.artworkUrl)
+                .frame(width: 170, height: 170)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .shadow(radius: 6)
         }
         .padding(.horizontal)
     }
@@ -414,22 +404,14 @@ struct TracklistView: View {
     let tracks: [Song]
     
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: 6) {
             ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
                 NavigationLink(destination: NewSongDetailView(song: track)) {
                     TrackRow(track: track, trackNumber: index + 1)
                 }
                 .buttonStyle(PlainButtonStyle())
-                
-                if index < tracks.count - 1 {
-                    Divider()
-                        .padding(.horizontal)
-                }
             }
         }
-        .padding(.horizontal)
-        .background(Color(.systemGray6))
-        .cornerRadius(12)
         .padding(.horizontal)
     }
 }
@@ -440,33 +422,42 @@ struct TrackRow: View {
     let trackNumber: Int
     
     var body: some View {
-        HStack {
+        HStack(spacing: 12) {
+            // Track number
             Text("\(trackNumber)")
-                .font(.caption)
+                .font(.subheadline.weight(.semibold))
                 .foregroundColor(.secondary)
-                .frame(width: 20, alignment: .leading)
+                .frame(width: 24, alignment: .leading)
             
+            // Title & optional duration
             VStack(alignment: .leading, spacing: 2) {
                 Text(track.title)
-                    .font(.body)
+                    .font(.body.weight(.medium))
                     .foregroundColor(.primary)
                     .lineLimit(1)
-                
             }
             
             Spacer()
             
-            Image(systemName: "chevron.right")
+            // Play glyph
+            Image(systemName: "play.fill")
                 .font(.caption)
-                .foregroundColor(.secondary)
+                .foregroundColor(.accentColor)
         }
-        .padding(.vertical, 8)
-        .padding(.horizontal)
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(.thinMaterial)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
+        )
     }
     
-    private func formatDuration(_ duration: Double) -> String? {
-        guard duration > 0 else { return nil }
-        let totalSeconds = Int(duration / 1000)
+    private func formatDuration(_ durationMs: Double) -> String? {
+        guard durationMs > 0 else { return nil }
+        let totalSeconds = Int(durationMs / 1000)
         let minutes = totalSeconds / 60
         let seconds = totalSeconds % 60
         return String(format: "%d:%02d", minutes, seconds)
