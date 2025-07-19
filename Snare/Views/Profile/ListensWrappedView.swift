@@ -111,6 +111,7 @@ struct TopMusicSection<T: Identifiable>: View {
     let title: String
     let items: [T]
     let onSeeMore: () -> Void
+    private let sectionHeight: CGFloat = 360 // Fixed height to prevent layout jump
     
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -132,8 +133,16 @@ struct TopMusicSection<T: Identifiable>: View {
             
             // Items List
             if items.isEmpty {
-                EmptyStateView(title: title)
-                    .padding(.horizontal, 20)
+                // Placeholder skeleton rows to reserve space
+                VStack(spacing: 8) {
+                    ForEach(0..<5, id: \.self) { _ in
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(Color(.systemGray5))
+                            .frame(height: 52)
+                            .redacted(reason: .placeholder)
+                    }
+                }
+                .padding(.horizontal, 20)
             } else {
                 VStack(spacing: 8) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
@@ -147,7 +156,7 @@ struct TopMusicSection<T: Identifiable>: View {
             }
         }
         .padding(.top, 20) // Added padding between stats banner and top sections
-        .frame(width: UIScreen.main.bounds.width) // Full width for proper paging
+        .frame(width: UIScreen.main.bounds.width, height: sectionHeight, alignment: .top) // Fixed height to avoid vertical shift
     }
 
     @ViewBuilder

@@ -55,7 +55,8 @@ struct AppPreferencesView: View {
                 Text("Appearance")
             }
             
-            // App Behavior Section
+            /*
+            // App Behavior Section – temporarily disabled
             Section {
                 HStack {
                     Text("Default Tab")
@@ -67,7 +68,7 @@ struct AppPreferencesView: View {
                     }
                     .pickerStyle(MenuPickerStyle())
                 }
-                
+
                 Toggle("Haptic Feedback", isOn: $hapticFeedbackEnabled)
                 Toggle("Auto-play Previews", isOn: $autoPlayPreviews)
                 Toggle("Show Explicit Content", isOn: $showExplicitContent)
@@ -76,8 +77,10 @@ struct AppPreferencesView: View {
             } footer: {
                 Text("Choose how the app behaves when you open it and interact with content.")
             }
+            */
             
-            // Music Quality Section
+            /*
+            // Music Quality Section – disabled
             Section {
                 HStack {
                     Text("Preview Quality")
@@ -109,8 +112,10 @@ struct AppPreferencesView: View {
             } header: {
                 Text("Music & Media")
             }
+            */
             
-            // Cache & Storage Section
+            /*
+            // Cache & Storage Section – disabled
             Section {
                 HStack {
                     Text("Cache Size")
@@ -138,8 +143,10 @@ struct AppPreferencesView: View {
             } header: {
                 Text("Storage")
             }
+            */
             
-            // Advanced Section
+            /*
+            // Advanced Section – disabled
             Section {
                 HStack {
                     Text("Region")
@@ -166,6 +173,7 @@ struct AppPreferencesView: View {
             } footer: {
                 Text("Help us improve the app by sharing anonymous usage data and crash reports.")
             }
+            */
         }
         .navigationTitle("App Preferences")
         .navigationBarTitleDisplayMode(.large)

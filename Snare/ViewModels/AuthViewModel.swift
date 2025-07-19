@@ -474,4 +474,26 @@ class AuthViewModel: ObservableObject {
             }
         }
     }
+    
+    // MARK: - Account Deletion
+    /// Wraps AuthService.deleteAccount() with loading/error handling for UI.
+    func deleteAccount() {
+        isLoading = true
+        error = nil
+        Task {
+            do {
+                _ = try await authService.deleteAccount()
+                await MainActor.run {
+                    self.isLoading = false
+                    self.isAuthenticated = false
+                    self.authState = .signedOut
+                }
+            } catch {
+                await MainActor.run {
+                    self.isLoading = false
+                    self.error = error.localizedDescription
+                }
+            }
+        }
+    }
 } 

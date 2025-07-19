@@ -3,30 +3,50 @@ import SwiftUI
 // MARK: - Account Management
 struct AccountManagementView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
+    @EnvironmentObject var profileViewModel: ProfileViewModel
+    
+    @State private var isPrivateAccount = false
+    @State private var hasLoaded = false
+    @State private var isSaving = false
+    @State private var error: String?
     
     var body: some View {
         List {
-            Section("Email & Password") {
-                // Email row (read-only for now)
-                HStack {
-                    Text("Email")
-                    Spacer()
-                    Text(AuthService.shared.session?.user.email ?? "Unknown")
-                        .foregroundColor(.secondary)
-                }
-                
-                // Navigate to change password
-                NavigationLink(destination: ChangePasswordView()) {
-                    HStack {
-                        Text("Password")
-                        Spacer()
-                        Text("Change")
-                            .foregroundColor(.secondary)
+            // Read-only account identifiers
+            Section {
+                SettingsRow(
+                    icon: "person.fill",
+                    title: "Username",
+                    subtitle: profileViewModel.user?.username ?? "Unknown",
+                    hasDisclosure: false
+                )
+                SettingsRow(
+                    icon: "envelope.fill",
+                    title: "Email",
+                    subtitle: AuthService.shared.session?.user.email ?? "Unknown",
+                    hasDisclosure: false
+                )
+            }
+
+            // Privacy toggle
+            Section {
+                Toggle("Private Account", isOn: $isPrivateAccount)
+                    .onChange(of: isPrivateAccount) { _ in
+                        if hasLoaded { savePrivacy() }
                     }
+            }
+
+            // Security actions
+            Section {
+                NavigationLink(destination: ChangePasswordView()) {
+                    SettingsRow(
+                        icon: "key.fill",
+                        title: "Change Password",
+                        subtitle: nil,
+                        hasDisclosure: false
+                    )
                 }
             }
-            
-            // Additional account-related actions can go here in the future
             /* Example template
             Section("Account Activity") {
                 NavigationLink(destination: LoginActivityView()) {
@@ -35,7 +55,34 @@ struct AccountManagementView: View {
             }
             */
         }
-        .navigationTitle("Account Management")
+        .navigationTitle("Account")
         .navigationBarTitleDisplayMode(.large)
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .onAppear {
+            if let privacy = profileViewModel.user?.privacy_settings {
+                isPrivateAccount = privacy.is_private_account ?? false
+            }
+            hasLoaded = true
+        }
+        .alert("Error", isPresented: Binding<Bool>(get: { error != nil }, set: { _ in error = nil })) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(error ?? "")
+        }
+    }
+
+    private func savePrivacy() {
+        isSaving = true
+        let privacy = PrivacySettings(is_private_account: isPrivateAccount)
+        Task {
+            await profileViewModel.updatePrivacySettings(privacy)
+            await MainActor.run {
+                isSaving = false
+                if let err = profileViewModel.error {
+                    self.error = err
+                }
+            }
+        }
     }
 } 

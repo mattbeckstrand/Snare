@@ -14,6 +14,8 @@ struct ListeningHistorySettingsView: View {
                 Toggle("Include Skipped Songs", isOn: $includeSkipped)
             }
             
+            /*
+            // Data Management – currently disabled until backend hooks are ready
             Section("Data Management") {
                 HStack {
                     Text("Total Tracked")
@@ -21,17 +23,18 @@ struct ListeningHistorySettingsView: View {
                     Text("5,247 songs")
                         .foregroundColor(.secondary)
                 }
-                
+
                 Button("Export History") {
                     // TODO: Export functionality
                 }
                 .foregroundColor(.blue)
-                
+
                 Button("Clear History") {
                     // TODO: Clear functionality
                 }
                 .foregroundColor(.red)
             }
+            */
         }
         .navigationTitle("Listening History")
         .navigationBarTitleDisplayMode(.large)

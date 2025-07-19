@@ -1,12 +1,20 @@
 import SwiftUI
-import PhotosUI
 
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var profileViewModel: ProfileViewModel
     @EnvironmentObject var authViewModel: AuthViewModel
+    @AppStorage("colorSchemePreference") private var colorSchemePreference = "system"
     @State private var showingDeleteAccountAlert = false
     @State private var showingSignOutAlert = false
+
+    private var displayTheme: String {
+        switch colorSchemePreference {
+        case "light": return "Light"
+        case "dark": return "Dark"
+        default: return "System"
+        }
+    }
     
     var body: some View {
         NavigationView {
@@ -24,26 +32,17 @@ struct SettingsView: View {
                         )
                     }
                     
-                    NavigationLink(destination: PrivacySettingsView()
+                    NavigationLink(destination: AccountManagementView()
                         .environmentObject(profileViewModel)) {
-                        SettingsRow(
-                            icon: "lock.shield",
-                            title: "Privacy & Security",
-                            subtitle: "Account privacy, blocked users",
-                            hasDisclosure: false
-                        )
-                    }
-                    
-                    NavigationLink(destination: AccountManagementView()) {
                         SettingsRow(
                             icon: "person.badge.key",
                             title: "Account Management",
-                            subtitle: "Email, password, verification",
+                            subtitle: "Email & Password",
                             hasDisclosure: false
                         )
                     }
                 } header: {
-                    Text("Account")
+                    Text("Account").appTextStyle(.sectionTitle).textCase(nil)
                 }
                 
                 // Music & Content Section
@@ -67,17 +66,8 @@ struct SettingsView: View {
                             hasDisclosure: false
                         )
                     }
-                    
-                    NavigationLink(destination: DataManagementView()) {
-                        SettingsRow(
-                            icon: "internaldrive",
-                            title: "Data Management",
-                            subtitle: "Storage, downloads, cache",
-                            hasDisclosure: false
-                        )
-                    }
                 } header: {
-                    Text("Music & Content")
+                    Text("Music & Content").appTextStyle(.sectionTitle).textCase(nil)
                 }
                 
                 // Preferences Section
@@ -92,18 +82,26 @@ struct SettingsView: View {
                         )
                     }
                     
-                    NavigationLink(destination: AppPreferencesView()) {
+                    /* App Preferences screen temporarily disabled */
+                    HStack {
                         SettingsRow(
-                            icon: "slider.horizontal.3",
-                            title: "App Preferences",
-                            subtitle: "Theme, language, display",
+                            icon: "moon.circle",
+                            title: "App Theme",
+                            subtitle: displayTheme,
                             hasDisclosure: false
                         )
+                        Picker("Theme", selection: $colorSchemePreference) {
+                            Text("Light").tag("light")
+                            Text("Dark").tag("dark")
+                            Text("System").tag("system")
+                        }
+                        .pickerStyle(SegmentedPickerStyle())
+                        .frame(maxWidth: 180)
                     }
                     
                     // Discovery & Social settings removed
                 } header: {
-                    Text("Preferences")
+                    Text("Preferences").appTextStyle(.sectionTitle).textCase(nil)
                 }
                 
                 // Development Section removed per requirements
@@ -128,7 +126,7 @@ struct SettingsView: View {
                         )
                     }
                 } header: {
-                    Text("Support & Legal")
+                    Text("Support & Legal").appTextStyle(.sectionTitle).textCase(nil)
                 }
                 
                 // Account Actions Section
@@ -151,9 +149,11 @@ struct SettingsView: View {
                         )
                     }
                 } header: {
-                    Text("Account Actions")
+                    Text("Account Actions").appTextStyle(.sectionTitle).textCase(nil)
                 }
             }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.large)
             .navigationBarItems(
@@ -170,13 +170,14 @@ struct SettingsView: View {
         } message: {
             Text("Are you sure you want to sign out?")
         }
-        .alert("Delete Account", isPresented: $showingDeleteAccountAlert) {
+        .alert("Are you sure you want to delete your account?", isPresented: $showingDeleteAccountAlert) {
             Button("Cancel", role: .cancel) { }
-            Button("Delete", role: .destructive) {
-                // TODO: Implement account deletion
+            Button("Delete Account", role: .destructive) {
+                authViewModel.deleteAccount()
+                dismiss()
             }
         } message: {
-            Text("This action cannot be undone. All your data will be permanently deleted.")
+            Text("This action cannot be undone. All your Snare data will be permanently deleted.")
         }
     }
 }

@@ -547,14 +547,18 @@ struct ProfileView: View {
         mainNavigationView
             .onAppear {
                 Task {
-                    // Load data in background for faster initial display
-                    await viewModel.fetchData()
+                    // Only perform a full fetch if we don't already have profile data
+                    if viewModel.user == nil {
+                        await viewModel.fetchData()
+                    } else {
+                        // Perform a lightweight background refresh without clearing UI
+                        await viewModel.refreshBackground()
+                    }
+
                     await loadAllRatings()
                     // Fetch notifications for badge count
                     await notificationService.fetchNotifications()
-                    // Perform a lightweight sync when the Profile tab appears so
-                    // the user always sees up-to-date data. The SyncManager's
-                    // internal 5-minute guard prevents excessive refreshes.
+                    // Light sync to keep data fresh (guarded inside SyncManager)
                     if SyncManager.shared.needsSync {
                         await SyncManager.shared.quickSync()
                     }

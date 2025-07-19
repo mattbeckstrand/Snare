@@ -24,64 +24,25 @@ struct PrivacySettingsView: View {
             // Account Privacy Section
             Section {
                 Toggle("Private Account", isOn: $isPrivateAccount)
-                    .onChange(of: isPrivateAccount) { newValue in
-                        if hasLoaded {
-                            savePrivacySettings()
-                        }
-                    }
-                
-                Toggle("Show in Discovery", isOn: $showInDiscovery)
-                    .onChange(of: showInDiscovery) { newValue in
-                        if hasLoaded {
-                            savePrivacySettings()
-                        }
-                    }
-                
-                Toggle("Allow Follow Requests", isOn: $allowFollowRequests)
-                    .onChange(of: allowFollowRequests) { newValue in
-                        if hasLoaded {
-                            savePrivacySettings()
-                        }
+                    .onChange(of: isPrivateAccount) { _ in
+                        if hasLoaded { savePrivacySettings() }
                     }
             } header: {
-                Text("Account Privacy")
+                Text("Account Privacy").appTextStyle(.sectionTitle).textCase(nil)
             } footer: {
-                Text(isPrivateAccount ? "When your account is private, only followers can see your activity and music. You will still appear in discovery searches unless you disable \"Show in Discovery\"." : "Your profile and activity are visible to all users. Toggle \"Show in Discovery\" off to hide from search results.")
+                Text(isPrivateAccount ? "When your account is private, only followers can see your activity and music." : "Your profile and activity are visible to all users.")
             }
             
             // Activity Visibility Section
             Section {
                 Toggle("Show Listening Activity", isOn: $showListeningActivity)
-                    .onChange(of: showListeningActivity) { newValue in
-                        if hasLoaded {
-                            savePrivacySettings()
-                        }
-                    }
-                
-                Toggle("Share Listening Stats", isOn: $shareListeningStats)
-                    .onChange(of: shareListeningStats) { newValue in
-                        if hasLoaded {
-                            savePrivacySettings()
-                        }
-                    }
-                
-                Toggle("Show Statistics", isOn: $showStats)
-                    .onChange(of: showStats) { newValue in
-                        if hasLoaded {
-                            savePrivacySettings()
-                        }
-                    }
-                
-                Toggle("Show Favorites", isOn: $showFavorites)
-                    .onChange(of: showFavorites) { newValue in
-                        if hasLoaded {
-                            savePrivacySettings()
-                        }
+                    .onChange(of: showListeningActivity) { _ in
+                        if hasLoaded { savePrivacySettings() }
                     }
             } header: {
-                Text("Activity Visibility")
+                Text("Activity Visibility").appTextStyle(.sectionTitle).textCase(nil)
             } footer: {
-                Text("Control what information about your music listening is visible to other users.")
+                Text("Allow others to see your recent listens in feeds and profiles.")
             }
             
             /*
@@ -134,6 +95,8 @@ struct PrivacySettingsView: View {
         }
         .navigationTitle("Privacy & Security")
         .navigationBarTitleDisplayMode(.large)
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
         .onAppear {
             loadPrivacySettings()
         }
@@ -191,14 +154,8 @@ struct PrivacySettingsView: View {
         isLoading = true
         
         let privacySettings = PrivacySettings(
-            show_stats: showStats,
-            show_favorites: showFavorites,
             show_listening_activity: showListeningActivity,
-            is_private_account: isPrivateAccount,
-            show_in_discovery: showInDiscovery,
-            allow_follow_requests: allowFollowRequests,
-            allow_messages_from_everyone: allowMessagesFromEveryone,
-            share_listening_stats: shareListeningStats
+            is_private_account: isPrivateAccount
         )
         
         Task {

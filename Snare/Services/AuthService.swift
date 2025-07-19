@@ -115,4 +115,25 @@ class AuthService {
             }
         }
     }
+
+    // MARK: - Account Deletion
+
+    /// Permanently delete the currently authenticated account.
+    /// This expects an Edge Function named "delete-account" to handle the server-side deletion of the auth user
+    /// as well as any related profile data. The function must require an authenticated JWT (no service role key).
+    /// After a successful invocation, the local session is cleared via `signOut()`.
+    @discardableResult
+    func deleteAccount() async throws -> Bool {
+        guard let client = client else {
+            throw NSError(domain: "AuthService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
+        guard session != nil else {
+            throw NSError(domain: "AuthService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
+        }
+
+        // Invoke Edge Function (expects 200 success on proper deletion)
+        try await client.functions.invoke("delete-account")
+        try await signOut()
+        return true
+    }
 }

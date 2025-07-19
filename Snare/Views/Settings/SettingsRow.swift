@@ -19,7 +19,7 @@ struct SettingsRow: View {
         HStack(spacing: 12) {
             Image(systemName: icon)
                 .font(.system(size: 20))
-                .foregroundColor(.blue)
+                .appForeground(AppColors.accent)
                 .frame(width: 28, height: 28)
             
             VStack(alignment: .leading, spacing: 2) {

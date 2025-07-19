@@ -137,6 +137,27 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     // Task management to prevent duplicate execution
     private var loadDataTask: Task<Void, Never>?
     private var refreshTask: Task<Void, Never>?
+
+    /// Lightweight background refresh that updates data without toggling `isLoading`.
+    /// This avoids visible flicker when returning to the Profile tab.
+    func refreshBackground() async {
+        // Prevent multiple simultaneous refreshes
+        guard refreshTask == nil else { return }
+
+        refreshTask = Task {
+            // Skip if cached data is still fresh
+            if canUseCachedData() {
+                refreshTask = nil
+                return
+            }
+
+            // Update timestamps but do not clear current UI state
+            await loadAdditionalDataParallel()
+            self.lastDataFetch["profile"] = Date()
+        }
+
+        await refreshTask?.value
+    }
     
     init() {
         self.supabaseService = SupabaseService.shared

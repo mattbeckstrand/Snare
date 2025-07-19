@@ -27,12 +27,19 @@ struct MusicPlatformSettingsView: View {
                     }
                 }
                 
-                Button("Add Music Platform") {
+                Button {
                     showingMusicPlatformConnect = true
+                } label: {
+                    SettingsRow(
+                        icon: "plus.circle",
+                        title: "Add Music Platform",
+                        subtitle: nil,
+                        titleColor: AppColors.accent,
+                        hasDisclosure: false
+                    )
                 }
-                .foregroundColor(.blue)
             } header: {
-                Text("Connected Platforms")
+                Text("Connected Platforms").appTextStyle(.sectionTitle).textCase(nil)
             }
             
             // Sync Settings Section – auto sync is always on
@@ -54,7 +61,7 @@ struct MusicPlatformSettingsView: View {
                 }
                 .foregroundColor(.blue)
             } header: {
-                Text("Sync Settings")
+                Text("Sync Settings").appTextStyle(.sectionTitle).textCase(nil)
             } footer: {
                 Text("Your listening history will be synced automatically in the background. Private listening sessions will be excluded unless enabled above.")
             }
@@ -75,7 +82,7 @@ struct MusicPlatformSettingsView: View {
                         .foregroundColor(.secondary)
                 }
             } header: {
-                Text("Data")
+                Text("Data").appTextStyle(.sectionTitle).textCase(nil)
             }
             
             // Platform Permissions Section
@@ -98,13 +105,15 @@ struct MusicPlatformSettingsView: View {
                         .appForeground(AppColors.secondary)
                 }
             } header: {
-                Text("Platform Permissions")
+                Text("Platform Permissions").appTextStyle(.sectionTitle).textCase(nil)
             } footer: {
                 Text("These permissions are required to sync your music data. You can revoke access at any time by disconnecting the platform.")
             }
         }
         .navigationTitle("Music Platforms")
         .navigationBarTitleDisplayMode(.large)
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
         .sheet(isPresented: $showingMusicPlatformConnect, onDismiss: {
             if newConnectionAdded {
                 Task {
