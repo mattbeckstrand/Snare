@@ -194,7 +194,7 @@ struct ProfileView: View {
                     ZStack {
                         Image(systemName: "bell")
                             .font(.system(size: 18, weight: .medium))
-                            .foregroundColor(.black)
+                            .foregroundColor(.primary)
                             .frame(width: 32, height: 32)
                             .background(
                                 Circle()
@@ -216,7 +216,7 @@ struct ProfileView: View {
                 }) {
                     Image(systemName: "gearshape")
                         .font(.system(size: 18, weight: .medium))
-                        .foregroundColor(.black)
+                        .foregroundColor(.primary)
                         .frame(width: 32, height: 32)
                         .background(
                             Circle()
@@ -235,7 +235,7 @@ struct ProfileView: View {
                 HStack(spacing: 4) {
                     Text("\(viewModel.followerCount)")
                         .appTextStyle(.secondary)
-                        .foregroundColor(.black)
+                        .appForeground(AppColors.primary)
                     Text("followers")
                         .appTextStyle(.caption)
                         .foregroundColor(.gray)
@@ -247,7 +247,7 @@ struct ProfileView: View {
                 HStack(spacing: 4) {
                     Text("\(viewModel.followingCount)")
                         .appTextStyle(.secondary)
-                        .foregroundColor(.black)
+                        .appForeground(AppColors.primary)
                     Text("following")
                         .appTextStyle(.caption)
                         .foregroundColor(.gray)
@@ -526,8 +526,8 @@ struct ProfileView: View {
     
     private var mainZStack: some View {
         ZStack {
-            // Completely white background
-            Color.white
+            // Dynamic background
+            Color(.systemBackground)
                 .ignoresSafeArea()
             
             mainVStack
@@ -1818,7 +1818,7 @@ struct RecentlyPlayedView: View {
     var body: some View {
         NavigationView {
             ZStack {
-                Color.white.ignoresSafeArea()
+                Color(.systemBackground).ignoresSafeArea()
                 
                 VStack(spacing: 0) {
                     // Header

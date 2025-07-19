@@ -39,7 +39,7 @@ struct ProfileHeaderView: View {
                 }) {
                     Text("Share Profile")
                         .appTextStyle(.secondary)
-                        .foregroundColor(.black)
+                        .appForeground(AppColors.primary)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                         .background(
@@ -57,14 +57,14 @@ struct ProfileHeaderView: View {
                 if let bio = viewModel.user?.bio, !bio.isEmpty {
                     Text(bio)
                         .appTextStyle(.secondary)
-                        .foregroundColor(.black)
+                        .appForeground(AppColors.primary)
                         .lineLimit(nil)
                         .multilineTextAlignment(.leading)
                         .redacted(reason: viewModel.isLoading ? .placeholder : [])
                 } else if viewModel.isLoading {
                     Text("Loading bio information...")
                         .appTextStyle(.secondary)
-                        .foregroundColor(.black)
+                        .appForeground(AppColors.primary)
                         .redacted(reason: .placeholder)
                 }
                 
@@ -215,7 +215,7 @@ struct ProfileHeaderView: View {
             HStack {
                 Text(viewModel.user?.displayName ?? (viewModel.isLoading ? "Loading..." : "No name"))
                     .appTextStyle(.body)
-                    .foregroundColor(.black)
+                    .appForeground(AppColors.primary)
                     .redacted(reason: viewModel.isLoading ? .placeholder : [])
                 Spacer()
             }
@@ -226,7 +226,7 @@ struct ProfileHeaderView: View {
                 HStack {
                     Text(bio)
                         .appTextStyle(.secondary)
-                        .foregroundColor(.black)
+                        .appForeground(AppColors.primary)
                         .lineLimit(nil)
                         .multilineTextAlignment(.leading)
                         .redacted(reason: viewModel.isLoading ? .placeholder : [])
@@ -238,7 +238,7 @@ struct ProfileHeaderView: View {
                 HStack {
                     Text("Loading bio information...")
                         .appTextStyle(.secondary)
-                        .foregroundColor(.black)
+                        .appForeground(AppColors.primary)
                         .redacted(reason: .placeholder)
                     Spacer()
                 }

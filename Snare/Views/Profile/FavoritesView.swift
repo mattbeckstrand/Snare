@@ -63,7 +63,7 @@ struct FavoritesView: View {
                                 
                                 // Instagram-style underline indicator
                                 Rectangle()
-                                    .fill(selectedFavoritesTab == tab ? Color.black : Color.clear)
+                                    .fill(selectedFavoritesTab == tab ? Color.primary : Color.clear)
                                     .frame(height: 1)
                             }
                         }

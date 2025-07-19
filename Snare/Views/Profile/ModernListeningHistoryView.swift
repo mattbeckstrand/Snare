@@ -28,7 +28,7 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
     var body: some View {
         NavigationView {
             ZStack {
-                Color.white.ignoresSafeArea()
+                Color(.systemBackground).ignoresSafeArea()
                 
                 VStack(spacing: 0) {
                     simplifiedHeaderSection
@@ -164,7 +164,7 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
                     .padding(.bottom, 20)
             }
         }
-        .background(Color.white)
+        .background(Color(.systemBackground))
         .overlay(
             Rectangle()
                 .frame(height: 1)
