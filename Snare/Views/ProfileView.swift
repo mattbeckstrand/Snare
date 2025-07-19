@@ -399,10 +399,10 @@ struct ProfileView: View {
                         // Show number above label
                         Text(tabNumber(for: tab))
                             .appTextStyle(.body)
-                            .foregroundColor(selectedProfileTab == tab ? .black : .gray)
+                            .foregroundColor(selectedProfileTab == tab ? .primary : .secondary)
                         Text(tab.rawValue)
                             .appTextStyle(.footnote)
-                            .foregroundColor(selectedProfileTab == tab ? .black : .gray)
+                            .foregroundColor(selectedProfileTab == tab ? .primary : .secondary)
                         if selectedProfileTab == tab {
                             Rectangle()
                                 .fill(Color.blue)
