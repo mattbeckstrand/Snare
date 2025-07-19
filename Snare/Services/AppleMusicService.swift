@@ -910,7 +910,8 @@ final class AppleMusicService {
         }
         
         var searchRequest = MusicCatalogSearchRequest(term: artistName, types: [MusicKit.Album.self])
-        searchRequest.limit = 50
+        // Apple Music search API caps the limit at 25 – set to the max allowed.
+        searchRequest.limit = 25
         
         do {
             let response = try await searchRequest.response()
@@ -939,7 +940,8 @@ final class AppleMusicService {
         }
         
         var searchRequest = MusicCatalogSearchRequest(term: artistName, types: [MusicKit.Song.self])
-        searchRequest.limit = 50
+        // Apple Music search API caps the limit at 25 – set to the max allowed.
+        searchRequest.limit = 25
         
         do {
             let response = try await searchRequest.response()

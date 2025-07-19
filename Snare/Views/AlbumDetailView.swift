@@ -1,8 +1,10 @@
 import SwiftUI
 import Supabase
 
+// MARK: - Album Detail
 struct AlbumDetailView: View {
     let album: Album
+    @Environment(\.dismiss) private var dismiss
     @State private var userRating: Double = 0
     @State private var userReview: String = ""
     @State private var showCreateReviewSheet = false
@@ -14,16 +16,14 @@ struct AlbumDetailView: View {
     @State private var showShareSheet = false
     @State private var tracklist: [Song] = []
     @State private var isLoadingTracklist = false
+    @State private var reviews: [UserFavorite] = []
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                // 1. Hero Header
-                AlbumHeroHeaderView(album: album)
-
-                // 2. Metadata + album art row (slightly overlaps header)
+                // Album info (title + artwork)
                 AlbumInfoRow(album: album)
-                    .padding(.bottom, 0)
+                    .padding(.vertical, 10)
 
                 // 3. Action Buttons
                 HStack(spacing: 0) {
@@ -59,67 +59,93 @@ struct AlbumDetailView: View {
                 // 5. Ratings Section
                 VStack(alignment: .leading, spacing: 16) {
                     Text("Ratings")
-                        .font(.title2)
-                        .fontWeight(.bold)
+                        .appTextStyle(.sectionTitle)
                     
-                    AlbumRatingsView(stats: stats)
-                    
-                    Divider()
-                    
-                    VStack(spacing: 12) {
-                        Text("Your Rating")
-                            .font(.headline)
-                        StarRatingSliderView(
-                            rating: $userRating,
-                            size: 32,
-                            onRatingChanged: { newRating in
-                                self.userRating = newRating
-                                saveReview()
-                            }
-                        )
-
-                        // Button to open full review modal
-                        Button(action: { showCreateReviewSheet = true }) {
-                            Text(userReview.isEmpty ? "Leave a Full Review" : "Edit Full Review")
+                    RatingHistogramView(
+                        averageRating: stats?.averageRating ?? 0,
+                        totalRatings: stats?.reviewCount ?? 0,
+                        ratingDistribution: stats?.ratingDistribution ?? [:]
+                    )
+ 
+                    // Create / edit review button
+                    Button(action: { showCreateReviewSheet = true }) {
+                        HStack(spacing: 6) {
+                            Image(systemName: userReview.isEmpty ? "plus.circle" : "pencil.circle")
+                            Text(userReview.isEmpty ? "Review this Album" : "Edit Your Review")
                                 .font(.subheadline)
                                 .fontWeight(.semibold)
                         }
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .padding(.horizontal)
-                
-                // 6. Stats Boxes
-                HStack(spacing: 16) {
-                    Button(action: { showListenersSheet = true }) {
-                        StatBox(value: stats != nil ? formatCount(stats!.listenCount) : "—", label: "Listens")
+                        .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(PlainButtonStyle())
-                    Button(action: { showReviewsSheet = true }) {
-                        StatBox(value: stats != nil ? formatCount(stats!.reviewCount) : "—", label: "Reviews")
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                    StatBox(value: stats != nil ? formatCount(stats!.shareCount) : "—", label: "Shares")
                 }
                 .padding(.horizontal)
+                .padding(.top, 8)
+                .padding(.bottom, 20)
+
+                // 6. Stats Cards (modern style)
+                HStack(spacing: 12) {
+                    StatCard(iconName: "headphones", label: "Listens", value: stats != nil ? formatCount(stats!.listenCount) : "—", color: .blue) {
+                        showListenersSheet = true
+                    }
+                    StatCard(iconName: "star.fill", label: "Reviews", value: stats != nil ? formatCount(stats!.reviewCount) : "—", color: .green) {
+                        showReviewsSheet = true
+                    }
+                    StatCard(iconName: "sparkles", label: "Discovers", value: stats != nil ? formatCount(stats!.shareCount) : "—", color: .purple)
+                }
+                .padding(.horizontal)
+                .padding(.bottom, 20)
+
+                // 7. Community Reviews Section (Commentary) - moved to end
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Commentary")
+                        .appTextStyle(.sectionTitle)
+                    if reviews.filter { (($0.review ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false) }.isEmpty {
+                        Text("No commentary yet. Be the first!")
+                            .font(.body)
+                            .foregroundColor(.secondary)
+                            .padding()
+                            .frame(maxWidth: .infinity, alignment: .center)
+                    } else {
+                        let textReviews = reviews.filter { (($0.review ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false) }
+                        let subset = Array(textReviews.prefix(3))
+                        ForEach(subset.indices, id: \ .self) { idx in
+                            let review = subset[idx]
+                            NavigationLink(destination: ReviewDetailView(favorite: review, profile: review.user)) {
+                                SongReviewRow(review: review)
+                                    .padding(.vertical, 8)
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                            .padding(.vertical, 4)
+
+                            if idx < subset.count - 1 {
+                                Divider()
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal)
+                .padding(.top, 24)
+                .padding(.bottom, 20)
             }
         }
-        .navigationTitle(album.title)
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
         .toolbar {
+            ToolbarItem(placement: .navigationBarLeading) {
+                FrostedIconButton(systemName: "chevron.left", action: { dismiss() })
+            }
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button(action: { showShareSheet = true }) {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 18, weight: .semibold))
-                }
+                FrostedIconButton(systemName: "square.and.arrow.up", action: { showShareSheet = true })
                 .accessibilityLabel("Share Album")
             }
         }
-        .ignoresSafeArea(edges: .top)
+        .toolbarBackground(.hidden, for: .navigationBar)
         .onAppear {
             loadStats()
             loadUserReviewAndRating()
             loadTracklist()
+            loadReviews()
         }
         .sheet(isPresented: $showListenersSheet) {
             AlbumListenersSheet(album: album)
@@ -171,6 +197,17 @@ struct AlbumDetailView: View {
                 await MainActor.run {
                     self.isLoadingTracklist = false
                 }
+            }
+        }
+    }
+
+    private func loadReviews() {
+        Task {
+            do {
+                let fetched = try await UnifiedReviewService.shared.fetchReviewsForAlbum(album)
+                await MainActor.run { self.reviews = fetched }
+            } catch {
+                print("Error loading album reviews: \(error)")
             }
         }
     }
@@ -350,15 +387,27 @@ private struct AlbumInfoRow: View {
                 }
             }
             Spacer()
-            AlbumArtworkView(albumName: album.title, artistName: album.artist, artworkUrl: album.artworkUrl)
-                .frame(width: 170, height: 170)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .shadow(radius: 6)
-                .offset(y: -20)
+            
+            
+            
+            ZStack(alignment: .bottomTrailing) {
+                AlbumArtworkView(albumName: album.title, artistName: album.artist, artworkUrl: album.artworkUrl)
+                    .frame(width: 170, height: 170)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .shadow(radius: 6)
+                FrostedIconButton(systemName: "play.fill") {
+                    Task {
+                        do {
+                            try await AppleMusicService.shared.playAlbum(album)
+                        } catch { }
+                    }
+                }
+                .padding(8)
+            }
         }
         .padding(.horizontal)
     }
-}
+} 
 
 // MARK: - Tracklist View
 struct TracklistView: View {
@@ -403,11 +452,6 @@ struct TrackRow: View {
                     .foregroundColor(.primary)
                     .lineLimit(1)
                 
-                if let duration = formatDuration(track.duration) {
-                    Text(duration)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
             }
             
             Spacer()

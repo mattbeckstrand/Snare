@@ -144,6 +144,9 @@ struct AlbumCard: View {
             }
         }
         .frame(width: width)
+        // REMOVED: This tap gesture was blocking the NavigationLink.
+        // The animation is a nice-to-have, but navigation is essential.
+        /*
         .onTapGesture {
             withAnimation(.easeInOut(duration: 0.1)) {
                 isPressed = true
@@ -154,6 +157,7 @@ struct AlbumCard: View {
                 }
             }
         }
+        */
     }
 }
 
