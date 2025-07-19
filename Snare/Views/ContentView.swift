@@ -37,13 +37,16 @@ struct ContentView: View {
                 DiscoverView()
                     .tabItem { Label("Discover", systemImage: "magnifyingglass") }
                     .tag(1)
+                FriendsView()
+                    .tabItem { Label("Friends", systemImage: "person.2") }
+                    .tag(2)
                 // Use original ProfileView for current user
                 ProfileView(homeViewModel: HomeViewModelFactory.create())
                 .tabItem { 
                     Label("Profile", systemImage: "person")
                 }
                 .badge(notificationService.unreadCount > 0 ? notificationService.unreadCount : 0)
-                .tag(2)
+                .tag(3)
             }
         }
         .environmentObject(platformAuthViewModel)
