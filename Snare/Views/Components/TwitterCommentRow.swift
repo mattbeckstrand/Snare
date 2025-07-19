@@ -211,7 +211,7 @@ struct TwitterCommentRow: View {
         HStack(spacing: 0) {
             actionButton(imageName: "message", count: commentCount, action: onReply)
             Spacer()
-            actionButton(imageName: "arrow.2.squarepath", count: repostCount, isToggled: isReposted, action: toggleRepost, toggledColor: .green)
+                            actionButton(imageName: "arrow.triangle.2.circlepath", count: repostCount, isToggled: isReposted, action: toggleRepost, toggledColor: .blue)
             Spacer()
             actionButton(imageName: isLiked ? "heart.fill" : "heart", count: likeCount, isToggled: isLiked, action: toggleLike, toggledColor: .red)
             Spacer()

@@ -227,6 +227,25 @@ class DeepLinkService: ObservableObject {
             if let followerId = deepLink.data?.followerId {
                 return .userProfile(userId: followerId.uuidString)
             }
+        case .repost:
+            if let contentId = deepLink.data?.contentId {
+                // For reposts, navigate to the original content
+                switch deepLink.data?.contentType {
+                case "review":
+                    return .reviewDetail(reviewId: contentId.uuidString)
+                case "discovery":
+                    // For discoveries, we might need to add a discovery detail destination
+                    return .activityFeed
+                case "comment":
+                    // For comment reposts, navigate to the comment
+                    if let reviewId = deepLink.data?.reviewId {
+                        let parentType: TwitterCommentRow.ParentType = deepLink.data?.reviewType == "discovery" ? .discovery(id: reviewId) : .review(id: reviewId)
+                        return .commentDetail(commentId: contentId, parentId: reviewId, parentType: parentType)
+                    }
+                default:
+                    return .activityFeed
+                }
+            }
         case .message:
             return .messages
         case .listeningActivity:

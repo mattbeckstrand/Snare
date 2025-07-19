@@ -181,7 +181,7 @@ struct DiscoveryDetailView: View {
                 isInputFocused = true
             }
             Spacer()
-            actionButton(systemName: "arrow.2.squarepath", count: repostCount, isLiked: isReposted, action: toggleRepost, toggledColor: .green, isLoading: isLoadingRepost)
+                            actionButton(systemName: "arrow.triangle.2.circlepath", count: repostCount, isLiked: isReposted, action: toggleRepost, toggledColor: .blue, isLoading: isLoadingRepost)
             Spacer()
             actionButton(systemName: "heart", count: likeCount, isLiked: isLiked, action: toggleLike, isLoading: isLoadingLike)
                 .id("likeButton-\(isLiked)-\(likeCount)")  // Force refresh on state change
@@ -259,8 +259,8 @@ struct DiscoveryDetailView: View {
         switch systemName {
         case "heart":
             return isLiked ? "heart.fill" : "heart"
-        case "arrow.2.squarepath":
-            return isLiked ? "arrow.2.squarepath.fill" : "arrow.2.squarepath"
+                    case "arrow.triangle.2.circlepath":
+                            return "arrow.triangle.2.circlepath"
         default:
             return systemName + (isLiked ? ".fill" : "")
         }

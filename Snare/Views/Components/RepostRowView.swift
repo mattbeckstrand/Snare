@@ -7,54 +7,61 @@ struct RepostRowView: View {
     @State private var showReviewDetail = false
     @State private var showDiscoveryDetail = false
     
+    // Check if this is a self-repost
+    private var isSelfRepost: Bool {
+        guard let currentUserId = AuthService.shared.session?.user.id else { return false }
+        return repost.userId == currentUserId && originalAuthorProfile?.id == currentUserId.uuidString
+    }
+    
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Repost header (like X/Twitter)
+            // Repost header (like X/Twitter) - consistent for all reposts
             HStack(spacing: 8) {
-                Image(systemName: "arrow.2.squarepath.fill")
+                Image(systemName: "arrow.triangle.2.circlepath")
                     .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(.green)
+                    .foregroundColor(.blue)
                 
                 Text("You reposted")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 14, weight: .medium))
                     .foregroundColor(.secondary)
                 
                 Spacer()
+                
+                // Add timestamp for repost action
+                Text(timeAgoString(from: repost.createdAt))
+                    .appTextStyle(.caption)
+                    .foregroundColor(.secondary)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 4)
+            .padding(.horizontal, 0)
+            .padding(.vertical, 8)
             
-            // Original content (like X/Twitter)
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .top, spacing: 12) {
-                    // Original author's profile picture
-                    originalAuthorAvatar
+            // Original content container - always show original content consistently
+            HStack(alignment: .top, spacing: 12) {
+                // Always show original author's profile picture
+                originalAuthorAvatar
+                
+                VStack(alignment: .leading, spacing: 6) {
+                    // Always show original author info
+                    originalAuthorInfo
                     
-                    VStack(alignment: .leading, spacing: 4) {
-                        // Original author info
-                        originalAuthorInfo
-                        
-                        // Original content
-                        originalContent
-                        
-                        // Original timestamp
-                        Text(timeAgoString(from: originalContentDate))
-                            .appTextStyle(.caption)
-                            .foregroundColor(.secondary)
-                    }
+                    // Original content
+                    originalContent
                     
-                    Spacer()
+                    // Original timestamp
+                    Text(timeAgoString(from: originalContentDate))
+                        .appTextStyle(.caption)
+                        .foregroundColor(.secondary)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .onTapGesture {
-                    navigateToOriginalContent()
-                }
+                
+                Spacer()
+            }
+            .padding(.top, 4)
+            .contentShape(Rectangle()) // Make entire area tappable
+            .onTapGesture {
+                navigateToOriginalContent()
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .padding(.vertical, 12) // Consistent vertical padding with other components
         .fullScreenCover(isPresented: $showCommentDetail) {
             if let comment = repost.comment {
                 CommentDetailView(comment: comment, parent: getParentType(for: comment))
@@ -78,8 +85,11 @@ struct RepostRowView: View {
     
     @ViewBuilder
     private var originalAuthorAvatar: some View {
-        if let profile = originalAuthorProfile {
-            ProfileAvatar(avatarUrl: profile.avatar_url, size: 40)
+        if let profile = originalAuthorProfile, let profileId = UUID(uuidString: profile.id) {
+            NavigationLink(destination: ProfileNavigationHelper.profileView(for: profileId)) {
+                ProfileAvatar(avatarUrl: profile.avatar_url, size: 40)
+            }
+            .buttonStyle(PlainButtonStyle())
         } else {
             Image(systemName: "person.circle.fill")
                 .font(.system(size: 40))
@@ -90,16 +100,36 @@ struct RepostRowView: View {
     @ViewBuilder
     private var originalAuthorInfo: some View {
         HStack(spacing: 4) {
-            Text(originalAuthorName)
-                .appTextStyle(.secondary)
-                .fontWeight(.semibold)
-                .foregroundColor(.primary)
-            
-            if let username = originalAuthorUsername {
-                Text("@\(username)")
-                    .appTextStyle(.caption)
-                    .foregroundColor(.secondary)
+            if let profile = originalAuthorProfile, let profileId = UUID(uuidString: profile.id) {
+                NavigationLink(destination: ProfileNavigationHelper.profileView(for: profileId)) {
+                    HStack(spacing: 4) {
+                        Text(originalAuthorName)
+                            .appTextStyle(.secondary)
+                            .fontWeight(.semibold)
+                            .foregroundColor(.primary)
+                        
+                        if let username = originalAuthorUsername {
+                            Text("@\(username)")
+                                .appTextStyle(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                }
+                .buttonStyle(PlainButtonStyle())
+            } else {
+                Text(originalAuthorName)
+                    .appTextStyle(.secondary)
+                    .fontWeight(.semibold)
+                    .foregroundColor(.primary)
+                
+                if let username = originalAuthorUsername {
+                    Text("@\(username)")
+                        .appTextStyle(.caption)
+                        .foregroundColor(.secondary)
+                }
             }
+            
+            Spacer()
         }
     }
     
@@ -108,75 +138,88 @@ struct RepostRowView: View {
         switch repost.contentType {
         case .review:
             if let content = repost.content {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 6) {
+                    // Title with better styling
                     if let title = content.title, !title.isEmpty {
                         Text(title)
                             .appTextStyle(.body)
-                            .fontWeight(.medium)
+                            .fontWeight(.semibold)
                             .foregroundColor(.primary)
+                            .lineLimit(2)
                     }
                     
+                    // Review text with better formatting
                     if let review = content.review, !review.isEmpty {
                         Text(review)
-                            .appTextStyle(.body)
+                            .appTextStyle(.secondary)
                             .foregroundColor(.primary)
-                            .lineLimit(3)
+                            .lineLimit(4)
+                            .multilineTextAlignment(.leading)
                     }
                     
-                    if let rating = content.rating {
-                        HStack(spacing: 4) {
+                    // Star rating display
+                    if let rating = content.rating, rating > 0 {
+                        HStack(spacing: 2) {
                             ForEach(1...5, id: \.self) { star in
                                 Image(systemName: star <= Int(rating) ? "star.fill" : "star")
                                     .font(.system(size: 12))
                                     .foregroundColor(.yellow)
                             }
                         }
+                        .padding(.top, 2)
                     }
                 }
             } else {
                 Text("Review content")
                     .appTextStyle(.body)
-                    .foregroundColor(.primary)
+                    .foregroundColor(.secondary)
+                    .italic()
             }
             
         case .discovery:
             if let discovery = repost.discovery {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 6) {
                     if let title = discovery.title, !title.isEmpty {
                         Text(title)
                             .appTextStyle(.body)
-                            .fontWeight(.medium)
+                            .fontWeight(.semibold)
                             .foregroundColor(.primary)
+                            .lineLimit(2)
                     }
                     
                     if let message = discovery.message, !message.isEmpty {
                         Text(message)
-                            .appTextStyle(.body)
+                            .appTextStyle(.secondary)
                             .foregroundColor(.primary)
-                            .lineLimit(3)
+                            .lineLimit(4)
+                            .multilineTextAlignment(.leading)
                     }
                 }
             } else {
                 Text("Discovery content")
                     .appTextStyle(.body)
-                    .foregroundColor(.primary)
+                    .foregroundColor(.secondary)
+                    .italic()
             }
             
         case .comment:
             if let comment = repost.comment {
                 Text(comment.content)
-                    .appTextStyle(.body)
+                    .appTextStyle(.secondary)
                     .foregroundColor(.primary)
-                    .lineLimit(3)
+                    .lineLimit(4)
+                    .multilineTextAlignment(.leading)
             } else if let discoveryComment = repost.discoveryComment {
                 Text(discoveryComment.content)
-                    .appTextStyle(.body)
+                    .appTextStyle(.secondary)
                     .foregroundColor(.primary)
-                    .lineLimit(3)
+                    .lineLimit(4)
+                    .multilineTextAlignment(.leading)
             } else {
                 Text("Comment content")
                     .appTextStyle(.body)
-                    .foregroundColor(.primary)
+                    .foregroundColor(.secondary)
+                    .italic()
             }
         }
     }

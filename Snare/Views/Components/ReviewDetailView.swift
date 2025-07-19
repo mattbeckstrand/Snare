@@ -236,13 +236,31 @@ struct ReviewDetailView: View {
     // MARK: - Post Components
     private var postHeader: some View {
         HStack(alignment: .top, spacing: 12) {
-            ProfileAvatar(avatarUrl: profile?.avatar_url, size: 48)
+            Group {
+                if let profile = profile, let profileId = UUID(uuidString: profile.id) {
+                    let currentUserId: UUID? = {
+                        if let userIdString = authViewModel.user?.id {
+                            return UUID(uuidString: userIdString)
+                        }
+                        return nil
+                    }()
+                    NavigationLink(destination: ProfileNavigationHelper.profileView(for: profileId, currentUserID: currentUserId)) {
+                        ProfileAvatar(avatarUrl: profile.avatar_url, size: 48)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                } else {
+                    ProfileAvatar(avatarUrl: profile?.avatar_url, size: 48)
+                }
+            }
+            
             VStack(alignment: .leading) {
                 Text(profile?.displayName ?? "User")
                     .font(.system(size: 17, weight: .semibold))
-                Text("@\(profile?.username ?? "username")")
-                    .appTextStyle(.secondary)
-                    .foregroundColor(.secondary)
+                if let username = profile?.username {
+                    Text("@\(username)")
+                        .appTextStyle(.secondary)
+                        .foregroundColor(.secondary)
+                }
             }
             Spacer()
             Button(action: { showActionSheet = true }) {
@@ -303,7 +321,7 @@ struct ReviewDetailView: View {
                 isInputFocused = true
             }
             Spacer()
-            actionButton(systemName: "arrow.2.squarepath", count: repostCount, isLiked: isReposted, action: toggleRepost, toggledColor: .green)
+                            actionButton(systemName: "arrow.triangle.2.circlepath", count: repostCount, isLiked: isReposted, action: toggleRepost, toggledColor: .blue)
             Spacer()
             actionButton(systemName: "heart", count: likeCount, isLiked: isLiked, action: toggleLike)
             Spacer()
@@ -352,8 +370,8 @@ struct ReviewDetailView: View {
         switch systemName {
         case "heart":
             return isLiked ? "heart.fill" : "heart"
-        case "arrow.2.squarepath":
-            return isLiked ? "arrow.2.squarepath.fill" : "arrow.2.squarepath"
+                    case "arrow.triangle.2.circlepath":
+                            return "arrow.triangle.2.circlepath"
         default:
             return systemName + (isLiked ? ".fill" : "")
         }
@@ -410,8 +428,15 @@ struct ReviewDetailView: View {
         VStack(spacing: 0) {
             Divider()
             HStack(spacing: 12) {
-                if let currentUser = authViewModel.profile {
-                    ProfileAvatar(avatarUrl: currentUser.avatar_url, size: 32)
+                Group {
+                    if let currentUser = authViewModel.profile, let currentUserIdString = authViewModel.user?.id, let currentUserId = UUID(uuidString: currentUserIdString) {
+                        NavigationLink(destination: ProfileNavigationHelper.profileView(for: currentUserId, currentUserID: currentUserId)) {
+                            ProfileAvatar(avatarUrl: currentUser.avatar_url, size: 32)
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    } else if let currentUser = authViewModel.profile {
+                        ProfileAvatar(avatarUrl: currentUser.avatar_url, size: 32)
+                    }
                 }
                 
                 TextField("Post your reply", text: $newComment, axis: .vertical)
@@ -500,15 +525,30 @@ struct ReviewDetailView: View {
 
     private var headerRow: some View {
         HStack(alignment: .top, spacing: 8) {
-            if let url = profile?.avatar_url {
-                ProfileAvatar(avatarUrl: url, size: 40)
+            Group {
+                if let profile = profile, let profileId = UUID(uuidString: profile.id) {
+                    let currentUserId: UUID? = {
+                        if let userIdString = authViewModel.user?.id {
+                            return UUID(uuidString: userIdString)
+                        }
+                        return nil
+                    }()
+                    NavigationLink(destination: ProfileNavigationHelper.profileView(for: profileId, currentUserID: currentUserId)) {
+                        ProfileAvatar(avatarUrl: profile.avatar_url, size: 40)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                } else if let url = profile?.avatar_url {
+                    ProfileAvatar(avatarUrl: url, size: 40)
+                }
             }
             VStack(alignment: .leading) {
                 Text(profile?.displayName ?? profile?.username ?? "Unknown")
                     .font(.headline)
-                Text("@" + (profile?.username ?? ""))
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
+                if let username = profile?.username {
+                    Text("@\(username)")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                }
             }
             Spacer()
         }

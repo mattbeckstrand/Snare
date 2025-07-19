@@ -453,6 +453,10 @@ class NotificationService: ObservableObject {
             if let followerId = notification.data?.followerId {
                 return "follow_\(followerId.uuidString)"
             }
+        case .repost:
+            if let contentId = notification.data?.contentId {
+                return "repost_\(contentId.uuidString)"
+            }
         case .message, .listeningActivity:
             break
         }
@@ -490,6 +494,17 @@ class NotificationService: ObservableObject {
             }
         case .follow:
             let names = notifications.compactMap { $0.data?.followerName }.prefix(3)
+            if names.count == 1 {
+                return names.first ?? "Someone"
+            } else if names.count == 2 {
+                return "\(names[0]) and \(names[1])"
+            } else if names.count == 3 {
+                return "\(names[0]), \(names[1]), and \(names[2])"
+            } else {
+                return "\(names.count) people"
+            }
+        case .repost:
+            let names = notifications.compactMap { $0.data?.reposterName }.prefix(3)
             if names.count == 1 {
                 return names.first ?? "Someone"
             } else if names.count == 2 {
@@ -578,6 +593,7 @@ enum NotificationType: String, Codable {
     case like = "like"
     case comment = "comment"
     case follow = "follow"
+    case repost = "repost"
     case message = "message"
     case listeningActivity = "listening_activity"
     
@@ -589,6 +605,8 @@ enum NotificationType: String, Codable {
             return "message.fill"
         case .follow:
             return "person.badge.plus"
+        case .repost:
+            return "arrow.triangle.2.circlepath"
         case .message:
             return "envelope.fill"
         case .listeningActivity:
@@ -604,6 +622,8 @@ enum NotificationType: String, Codable {
             return "blue"
         case .follow:
             return "green"
+        case .repost:
+            return "blue"
         case .message:
             return "purple"
         case .listeningActivity:
@@ -627,6 +647,12 @@ struct NotificationData: Codable {
     let followerId: UUID?
     let followerName: String?
     let followerAvatarUrl: String?
+    let reposterId: UUID?
+    let reposterName: String?
+    let reposterAvatarUrl: String?
+    let contentId: UUID?
+    let contentType: String?
+    let contentTitle: String?
     
     enum CodingKeys: String, CodingKey {
         case reviewId = "review_id"
@@ -643,10 +669,16 @@ struct NotificationData: Codable {
         case followerId = "follower_id"
         case followerName = "follower_name"
         case followerAvatarUrl = "follower_avatar_url"
+        case reposterId = "reposter_id"
+        case reposterName = "reposter_name"
+        case reposterAvatarUrl = "reposter_avatar_url"
+        case contentId = "content_id"
+        case contentType = "content_type"
+        case contentTitle = "content_title"
     }
     
     var description: String {
-        return "NotificationData(reviewId: \(reviewId ?? "nil"), commentId: \(commentId?.uuidString ?? "nil"), likerId: \(likerId?.uuidString ?? "nil"), commenterId: \(commenterId?.uuidString ?? "nil"), followerId: \(followerId?.uuidString ?? "nil"), reviewTitle: \(reviewTitle ?? "nil"))"
+        return "NotificationData(reviewId: \(reviewId ?? "nil"), commentId: \(commentId?.uuidString ?? "nil"), likerId: \(likerId?.uuidString ?? "nil"), commenterId: \(commenterId?.uuidString ?? "nil"), followerId: \(followerId?.uuidString ?? "nil"), reposterId: \(reposterId?.uuidString ?? "nil"), reviewTitle: \(reviewTitle ?? "nil"))"
     }
     
     init(
@@ -663,7 +695,13 @@ struct NotificationData: Codable {
         commentContent: String? = nil,
         followerId: UUID? = nil,
         followerName: String? = nil,
-        followerAvatarUrl: String? = nil
+        followerAvatarUrl: String? = nil,
+        reposterId: UUID? = nil,
+        reposterName: String? = nil,
+        reposterAvatarUrl: String? = nil,
+        contentId: UUID? = nil,
+        contentType: String? = nil,
+        contentTitle: String? = nil
     ) {
         self.reviewId = reviewId
         self.commentId = commentId
@@ -679,6 +717,12 @@ struct NotificationData: Codable {
         self.followerId = followerId
         self.followerName = followerName
         self.followerAvatarUrl = followerAvatarUrl
+        self.reposterId = reposterId
+        self.reposterName = reposterName
+        self.reposterAvatarUrl = reposterAvatarUrl
+        self.contentId = contentId
+        self.contentType = contentType
+        self.contentTitle = contentTitle
     }
 } 
 

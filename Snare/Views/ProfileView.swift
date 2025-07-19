@@ -926,6 +926,7 @@ struct UnifiedReviewsView: View {
                 ], spacing: 0) {
                     ForEach(combinedReviews) { review in
                         ReviewGridCard(review: review)
+                            .environmentObject(authViewModel)
                             .onTapGesture {
                                 handleReviewTap(review)
                             }
@@ -1112,6 +1113,7 @@ struct UnifiedReviewsView: View {
 
 struct ReviewGridCard: View {
     let review: UserFavorite
+    @EnvironmentObject var authViewModel: AuthViewModel
     
     var body: some View {
         ZStack(alignment: .bottomLeading) {
@@ -1197,6 +1199,25 @@ struct ReviewGridCard: View {
     
     private var contentSection: some View {
         VStack(alignment: .leading, spacing: 0) {
+            // Profile navigation overlay
+            if let profile = review.user, let profileId = UUID(uuidString: profile.id) {
+                let currentUserId: UUID? = {
+                    if let userIdString = authViewModel.user?.id {
+                        return UUID(uuidString: userIdString)
+                    }
+                    return nil
+                }()
+                
+                NavigationLink(destination: ProfileNavigationHelper.profileView(for: profileId, currentUserID: currentUserId)) {
+                    HStack {
+                        ProfileAvatar(avatarUrl: profile.avatar_url, size: 24)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.top, 8)
+                }
+                .buttonStyle(PlainButtonStyle())
+            }
             Spacer()
             
             // Title and Artist at bottom - enhanced text visibility
@@ -2094,6 +2115,7 @@ struct RepliesView: View {
                         VStack(spacing: 0) {
                             if let repost = item as? Repost {
                                 RepostRowView(repost: repost)
+                                    .padding(.horizontal, 16)
                             } else {
                                 TwitterCommentRow(
                                     parent: getParentType(for: item),
@@ -2106,11 +2128,13 @@ struct RepliesView: View {
                                     },
                                     navigateToParent: true
                                 )
+                                .padding(.horizontal, 16)
                             }
                             
                             if index < filteredItems.count - 1 {
                                 Divider()
-                                    .padding(.horizontal, 16)
+                                    .padding(.horizontal, 32)
+                                    .padding(.vertical, 4)
                             }
                         }
                     }
@@ -2120,16 +2144,16 @@ struct RepliesView: View {
                             Text("Load More")
                                 .appTextStyle(.secondary)
                                 .foregroundColor(.blue)
-                                .padding(.vertical, 8)
+                                .padding(.vertical, 12)
                         }
+                        .padding(.horizontal, 16)
                     }
                     
                     if isLoading {
                         ProgressView()
-                            .padding(.vertical, 8)
+                            .padding(.vertical, 12)
                     }
                 }
-                .padding(.horizontal, 16)
             }
         }
         .onAppear {

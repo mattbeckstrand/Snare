@@ -220,6 +220,12 @@ struct GroupedNotificationRowView: View {
             }
         case .follow:
             return "\(displayNames) requested to follow you."
+        case .repost:
+            if let contentTitle = notification.data?.contentTitle {
+                return "\(displayNames) reposted your \"\(contentTitle)\""
+            } else {
+                return "\(displayNames) reposted your content."
+            }
         case .message, .listeningActivity:
             return notification.message
         }
@@ -272,6 +278,7 @@ struct GroupedNotificationRowView: View {
             case .like: return notifications.compactMap { $0.data?.likerName }
             case .comment: return notifications.compactMap { $0.data?.commenterName }
             case .follow: return notifications.compactMap { $0.data?.followerName }
+            case .repost: return notifications.compactMap { $0.data?.reposterName }
             default: return []
             }
         }()
@@ -333,7 +340,13 @@ struct NotificationContentView: View {
                 return "\(displayNames) commented on your review."
             }
         case .follow:
-            return "\(displayNames) wants to follow you."
+            return "\(displayNames) started following you."
+        case .repost:
+            if let contentTitle = notification.data?.contentTitle {
+                return "\(displayNames) reposted your \"\(contentTitle)\""
+            } else {
+                return "\(displayNames) reposted your content."
+            }
         default:
             return notification.message
         }
@@ -346,6 +359,7 @@ struct NotificationContentView: View {
             case .like: return notifications.compactMap { $0.data?.likerName }
             case .comment: return notifications.compactMap { $0.data?.commenterName }
             case .follow: return notifications.compactMap { $0.data?.followerName }
+            case .repost: return notifications.compactMap { $0.data?.reposterName }
             default: return []
             }
         }()
@@ -407,6 +421,8 @@ struct AvatarStack: View {
             urls = notifications.map { $0.data?.commenterAvatarUrl }
         case .follow:
             urls = notifications.map { $0.data?.followerAvatarUrl }
+        case .repost:
+            urls = notifications.map { $0.data?.reposterAvatarUrl }
         default:
             urls = [nil]
         }
@@ -482,6 +498,12 @@ struct NotificationRowView: View {
                 return "\(commenterName) replied to your comment: \(commentContent)"
             } else if let reviewId = notification.data?.reviewId, let commenterName = notification.data?.commenterName, let commentContent = notification.data?.commentContent {
                 return "\(commenterName) commented on your review: \(commentContent)"
+            }
+        case .repost:
+            if let reposterName = notification.data?.reposterName, let contentTitle = notification.data?.contentTitle {
+                return "\(reposterName) reposted your \"\(contentTitle)\""
+            } else if let reposterName = notification.data?.reposterName {
+                return "\(reposterName) reposted your content."
             }
         default:
             break
@@ -560,6 +582,8 @@ struct NotificationRowView: View {
             return .blue
         case .follow:
             return .green
+        case .repost:
+            return .blue
         case .message:
             return .purple
         case .listeningActivity:

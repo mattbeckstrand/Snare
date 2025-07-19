@@ -218,7 +218,7 @@ struct CommentDetailView: View {
                 isInputFocused = true
             }
             Spacer()
-            actionButton(systemName: "arrow.2.squarepath", count: repostCount, isLiked: isReposted, action: toggleRepost, toggledColor: .green)
+                            actionButton(systemName: "arrow.triangle.2.circlepath", count: repostCount, isLiked: isReposted, action: toggleRepost, toggledColor: .blue)
             Spacer()
             actionButton(systemName: "heart", count: likeCount, isLiked: isLiked, action: toggleLike)
             Spacer()
@@ -268,8 +268,8 @@ struct CommentDetailView: View {
         switch systemName {
         case "heart":
             return isLiked ? "heart.fill" : "heart"
-        case "arrow.2.squarepath":
-            return isLiked ? "arrow.2.squarepath.fill" : "arrow.2.squarepath"
+                    case "arrow.triangle.2.circlepath":
+                            return "arrow.triangle.2.circlepath"
         default:
             return systemName + (isLiked ? ".fill" : "")
         }

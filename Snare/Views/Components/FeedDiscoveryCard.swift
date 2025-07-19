@@ -131,15 +131,15 @@ struct FeedDiscoveryCard: View {
                 // Repost button
                 Button(action: { toggleRepost() }) {
                     HStack(spacing: 4) {
-                        Image(systemName: isReposted ? "arrow.2.squarepath.fill" : "arrow.2.squarepath")
+                        Image(systemName: "arrow.triangle.2.circlepath")
                             .font(.system(size: 16, weight: .medium))
-                            .foregroundColor(isReposted ? .green : .secondary)
+                            .foregroundColor(isReposted ? .blue : .secondary)
 
                         if repostCount > 0 {
 
                             Text("\(repostCount)")
                                 .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(isReposted ? .green : .secondary)
+                                .foregroundColor(isReposted ? .blue : .secondary)
                                 .fixedSize()
                         }
                     }

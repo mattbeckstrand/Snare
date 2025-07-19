@@ -32,6 +32,7 @@ struct ProfileAvatar: View {
                             Circle()
                                 .stroke(borderColor, lineWidth: borderWidth)
                         )
+                        .allowsHitTesting(false) // Prevent tinting from button interactions
                 } placeholder: {
                     ZStack {
                         Circle()
