@@ -143,22 +143,39 @@ struct AlbumDetailView: View {
         .sheet(isPresented: $showShareSheet) {
             ShareDiscoverySheet(album: album)
         }
+        .onReceive(NotificationCenter.default.publisher(for: .listeningHistorySynced)) { _ in
+            loadStats()
+        }
     }
     
     private func loadStats() {
-        guard !isLoadingStats else { return }
+        #if DEBUG
+        print("[AlbumDetailView] loadStats called")
+        #endif
+        guard !isLoadingStats else {
+            #if DEBUG
+            print("[AlbumDetailView] loadStats skipped because already loading")
+            #endif
+            return
+        }
         isLoadingStats = true
         
         Task {
             do {
-                let albumStats = try await SupabaseService.shared.fetchAlbumStats(albumId: album.id)
+                let albumStats = try await SupabaseService.shared.fetchAlbumStats(albumTitle: album.title, albumArtist: album.artist)
                 await MainActor.run {
                     self.stats = albumStats
+                    #if DEBUG
+                    print("[AlbumDetailView] stats updated listenCount", albumStats.listenCount)
+                    #endif
                     self.isLoadingStats = false
                 }
             } catch {
                 await MainActor.run {
                     self.isLoadingStats = false
+                    #if DEBUG
+                    print("[AlbumDetailView] loadStats error", error.localizedDescription)
+                    #endif
                 }
             }
         }
@@ -420,9 +437,20 @@ struct TracklistView: View {
 struct TrackRow: View {
     let track: Song
     let trackNumber: Int
+    @ObservedObject private var player = MusicServiceManager.shared
     
     var body: some View {
-        HStack(spacing: 12) {
+        // Determine playback and release states upfront
+        let isReleased: Bool = {
+            if let date = track.releaseDate, date > Date() { return false }
+            if track.previewUrl?.isEmpty == false { return true }
+            if track.duration > 0 { return true }
+            return false
+        }()
+        let canPlay = player.hasAnyConnection
+        let isCurrent = player.currentSong?.id == track.id && player.isPlaying
+
+        return HStack(spacing: 12) {
             // Track number
             Text("\(trackNumber)")
                 .font(.subheadline.weight(.semibold))
@@ -433,16 +461,26 @@ struct TrackRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(track.title)
                     .font(.body.weight(.medium))
-                    .foregroundColor(.primary)
+                    .foregroundColor(isReleased ? .primary : .secondary)
                     .lineLimit(1)
+                // No unreleased tag per latest requirement
             }
             
             Spacer()
             
-            // Play glyph
-            Image(systemName: "play.fill")
-                .font(.caption)
-                .foregroundColor(.accentColor)
+            // Play / Pause button
+            Button(action: {
+                Task {
+                    _ = try? await MusicServiceManager.shared.playSong(track)
+                }
+            }) {
+                Image(systemName: isCurrent ? "pause.fill" : "play.fill")
+                    .font(.caption)
+                    .foregroundColor(.white)
+                    .padding(6)
+                    .background(Circle().fill(Color.accentColor))
+            }
+            .disabled(!canPlay || !isReleased)
         }
         .padding(10)
         .background(
@@ -453,6 +491,7 @@ struct TrackRow: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
         )
+        .opacity(isReleased ? 1 : 0.5)
     }
     
     private func formatDuration(_ durationMs: Double) -> String? {

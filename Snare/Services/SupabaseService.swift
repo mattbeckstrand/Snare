@@ -1974,35 +1974,55 @@ extension SupabaseService {
         
         let averageRating = ratingCount > 0 ? Double(ratingSum) / Double(ratingCount) : 0.0
         
-        // Get listening history for songs in this album
+        // Retrieve album title & artist from any song that references this album (albums table may not exist)
+        let sampleSongs: [Song] = try await client.database
+            .from("songs")
+            .select()
+            .eq("album_id", value: albumId.uuidString)
+            .limit(1)
+            .execute()
+            .value
+
+        guard let sampleSong = sampleSongs.first else {
+            throw NSError(domain: "SupabaseService", code: 404, userInfo: [NSLocalizedDescriptionKey: "Album not found via songs"])
+        }
+
+        let albumTitle = sampleSong.album
+        let albumArtist = sampleSong.artist
+
+        #if DEBUG
+        print("[SupabaseService] album stats using song-derived title", albumTitle, "artist", albumArtist)
+        #endif
+
+        // Use SQL RPC that handles multi-artist comparisons robustly
+        let listenCount: Int = try await client
+            .rpc("album_listen_count_by_title_artist", params: [
+                "p_album":  albumTitle,
+                "p_artist": albumArtist
+            ])
+            .execute()
+            .value
+
+        // Optional: share count still computed via history filter (may be optimized later)
         let history: [ListeningHistory] = try await client.database
             .from("listening_history")
             .select("*, song:songs(*)")
             .execute()
             .value
-        
-        // Get the album details first to match songs
-        let albums: [Album] = try await client.database
-            .from("albums")
-            .select()
-            .eq("id", value: albumId.uuidString)
-            .execute()
-            .value
-        
-        guard let album = albums.first else {
-            throw NSError(domain: "SupabaseService", code: 404, userInfo: [NSLocalizedDescriptionKey: "Album not found"])
+
+        let albumHistory: [ListeningHistory] = history.compactMap { entry in
+            guard let song = entry.song else { return nil }
+            let albumMatch = song.album.lowercased() == albumTitle.lowercased()
+            let artistToken = albumArtist.lowercased().components(separatedBy: " & ").first ?? albumArtist.lowercased()
+            let artistMatch = song.artist.lowercased().contains(artistToken)
+            return (albumMatch && artistMatch) ? entry : nil
         }
-        
-        // Filter listening history to only include songs from this album
-        let albumHistory = history.filter { entry in
-            entry.song?.album.lowercased() == album.title.lowercased() && 
-            entry.song?.artist.lowercased() == album.artist.lowercased()
-        }
-        
-        // Calculate listen and share counts
-        let listenCount = albumHistory.filter { $0.shareType == .routine }.count
+
         let shareCount = albumHistory.filter { $0.isPromoted }.count
         
+        #if DEBUG
+        print("[SupabaseService] fetchAlbumStats listenCount=", listenCount, "album=", albumTitle)
+        #endif
         return AlbumStats(
             listenCount: listenCount,
             reviewCount: reviewCount,
@@ -2010,5 +2030,56 @@ extension SupabaseService {
             averageRating: averageRating,
             ratingDistribution: ratingDistribution
         )
+    }
+}
+
+// MARK: - Album Stats by Title & Artist
+extension SupabaseService {
+    @MainActor
+    func fetchAlbumStats(albumTitle: String, albumArtist: String) async throws -> AlbumStats {
+        // Fetch reviews/ratings for the album (by UUID title/artist hash) fallback to title/artist match
+        let reviews: [UserFavorite] = try await client.database
+            .from("reviews")
+            .select()
+            .eq("item_type", value: "album")
+            .ilike("title", value: albumTitle)
+            .ilike("artist", value: "%\(albumArtist)%")
+            .execute()
+            .value
+        let reviewCount = reviews.count
+        var ratingSum: Double = 0
+        var ratingCount = 0
+        var ratingDistribution: [Double: Int] = [:]
+        for review in reviews {
+            if let rating = review.rating, rating > 0 {
+                ratingSum += rating
+                ratingCount += 1
+                ratingDistribution[rating, default: 0] += 1
+            }
+        }
+        let averageRating = ratingCount > 0 ? Double(ratingSum) / Double(ratingCount) : 0.0
+        // Listen count via RPC
+        let listenCount: Int = try await client
+            .rpc("album_listen_count_by_title_artist", params: [
+                "p_album": albumTitle,
+                "p_artist": albumArtist
+            ])
+            .execute()
+            .value
+        // Share count (promotions)
+        let history: [ListeningHistory] = try await client.database
+            .from("listening_history")
+            .select("*, song:songs(*)")
+            .execute()
+            .value
+        let token = albumArtist.lowercased().components(separatedBy: " & ").first ?? albumArtist.lowercased()
+        let shareCount = history.filter { entry in
+            guard let song = entry.song else { return false }
+            return song.album.lowercased() == albumTitle.lowercased() && song.artist.lowercased().contains(token) && entry.isPromoted
+        }.count
+        #if DEBUG
+        print("[SupabaseService] fetchAlbumStats(title) listenCount=", listenCount, albumTitle)
+        #endif
+        return AlbumStats(listenCount: listenCount, reviewCount: reviewCount, shareCount: shareCount, averageRating: averageRating, ratingDistribution: ratingDistribution)
     }
 }

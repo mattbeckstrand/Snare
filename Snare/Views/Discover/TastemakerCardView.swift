@@ -16,6 +16,7 @@ struct TastemakerCardView: View {
     @State private var relationshipStatus: RelationshipStatus = .notFollowing
     @State private var isProcessingFollow = false
     @State private var reviewCount: Int? = nil
+    @ObservedObject private var player = MusicServiceManager.shared
 
     // Navigation helpers
     @State private var showProfile = false
@@ -127,15 +128,18 @@ struct TastemakerCardView: View {
                                 .foregroundColor(Color.secondary)
                         }
                         Spacer()
+                        let canPlay = player.hasAnyConnection
+                        let isCurrent = player.currentSong?.id == song.id && player.isPlaying
                         Button(action: {
                             Task {
                                 _ = try? await MusicServiceManager.shared.playSong(song)
                             }
                         }) {
-                            Image(systemName: "play.circle.fill")
+                            Image(systemName: isCurrent ? "pause.circle.fill" : (canPlay ? "play.circle.fill" : "play.circle"))
                                 .appTextStyle(.title)
-                                .foregroundColor(.purple)
+                                .foregroundColor(isCurrent ? .purple : (canPlay ? .purple : .gray))
                         }
+                        .disabled(!canPlay)
                     }
                 }
                 .padding(6)

@@ -161,7 +161,7 @@ struct UserProfileView: View {
     
     var body: some View {
         ZStack {
-            Color.white.ignoresSafeArea()
+            Color(.systemBackground).ignoresSafeArea()
             
             if viewModel.isLoading {
                 ProgressView("Loading...")
@@ -466,7 +466,7 @@ struct UserProfileView: View {
                 HStack(spacing: 4) {
                     Text("\(viewModel.followers.count)")
                         .appTextStyle(.secondary)
-                        .foregroundColor(.black)
+                        .foregroundColor(.primary)
                     Text("followers")
                         .appTextStyle(.caption)
                         .foregroundColor(.gray)
@@ -478,7 +478,7 @@ struct UserProfileView: View {
                 HStack(spacing: 4) {
                     Text("\(viewModel.following.count)")
                         .appTextStyle(.secondary)
-                        .foregroundColor(.black)
+                        .foregroundColor(.primary)
                     Text("following")
                         .appTextStyle(.caption)
                         .foregroundColor(.gray)
@@ -507,10 +507,10 @@ struct UserProfileView: View {
                         // Show number above label
                         Text(tabNumber(for: tab))
                             .appTextStyle(.body)
-                            .foregroundColor(selectedProfileTab == tab ? .black : .gray)
+                            .foregroundColor(selectedProfileTab == tab ? .primary : .secondary)
                         Text(tab.rawValue)
                             .appTextStyle(.footnote)
-                            .foregroundColor(selectedProfileTab == tab ? .black : .gray)
+                            .foregroundColor(selectedProfileTab == tab ? .primary : .secondary)
                         if selectedProfileTab == tab {
                             Rectangle()
                                 .fill(Color.blue)
@@ -674,14 +674,14 @@ struct UserProfileHeaderView: View {
                 if let bio = user.bio, !bio.isEmpty {
                     Text(bio)
                         .appTextStyle(.secondary)
-                        .foregroundColor(.black)
+                        .foregroundColor(.primary)
                         .lineLimit(nil)
                         .multilineTextAlignment(.leading)
                         .redacted(reason: viewModel.isLoading ? .placeholder : [])
                 } else if viewModel.isLoading {
                     Text("Loading bio information...")
                         .appTextStyle(.secondary)
-                        .foregroundColor(.black)
+                        .foregroundColor(.secondary)
                         .redacted(reason: .placeholder)
                 }
                 
@@ -1138,7 +1138,7 @@ struct UserFullStatsView: View {
     var body: some View {
         NavigationView {
             ZStack {
-                Color.white.ignoresSafeArea()
+                Color(.systemBackground).ignoresSafeArea()
                 
                 VStack(spacing: 0) {
                     // Header
@@ -2486,7 +2486,7 @@ struct UserRecentlyPlayedView: View {
     var body: some View {
         NavigationView {
             ZStack {
-                Color.white.ignoresSafeArea()
+                Color(.systemBackground).ignoresSafeArea()
                 
                 VStack(spacing: 0) {
                     // Header
@@ -2628,7 +2628,7 @@ struct RecentlyPlayedViewWrapper: View {
     var body: some View {
         NavigationView {
             ZStack {
-                Color.white.ignoresSafeArea()
+                Color(.systemBackground).ignoresSafeArea()
                 VStack(spacing: 0) {
                     // Header
                     HStack {

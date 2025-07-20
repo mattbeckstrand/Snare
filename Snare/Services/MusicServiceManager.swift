@@ -12,6 +12,10 @@ class MusicServiceManager: ObservableObject {
     
     @Published var isLoading: Bool = false
     @Published var error: String?
+
+    // Playback state
+    @Published var currentSong: Song? = nil
+    @Published var isPlaying: Bool = false
     
     private let spotifyService = SpotifyService.shared
     private let appleMusicService = AppleMusicService.shared
@@ -219,15 +223,74 @@ class MusicServiceManager: ObservableObject {
         try await musicService.storeSong(song)
     }
     
-    // Play a song on its native platform
+    /// Play a song on any connected platform. If the song's native platform isn't connected, we try to find the same track on another connected platform (by ISRC first, then title+artist search).
     func playSong(_ song: Song) async throws {
-        if let _ = song.spotifyId, isPlatformConnected(.spotify) {
-            try await spotifyService.playSong(song)
-        } else if let _ = song.appleMusicId, isPlatformConnected(.appleMusic) {
-            try await appleMusicService.playSong(song)
-        } else {
-            throw NSError(domain: "MusicServiceManager", code: 2, userInfo: [NSLocalizedDescriptionKey: "No suitable platform found to play this song"])
+        // If the requested song is already playing, toggle pause
+        if let current = currentSong, current.id == song.id, isPlaying {
+            try await pausePlayback()
+            return
         }
+        // 1. Try native playback first
+        if let _ = song.spotifyId, isPlatformConnected(.spotify) {
+            if (try? await spotifyService.playSong(song)) != nil {
+                currentSong = song
+                isPlaying = true
+                return
+            }
+        }
+        if let _ = song.appleMusicId, isPlatformConnected(.appleMusic) {
+            if (try? await appleMusicService.playSong(song)) != nil {
+                currentSong = song
+                isPlaying = true
+                return
+            }
+        }
+
+        // 2. Fallback: search on other connected platforms
+        let searchQuery: String = {
+            if let isrc = song.isrc, !isrc.isEmpty { return isrc }
+            return "\(song.title) \(song.artist)"
+        }()
+
+        // Attempt Apple Music if connected
+        if isPlatformConnected(.appleMusic) {
+            do {
+                let matches = try await appleMusicService.searchSongs(query: searchQuery, limit: 1)
+                if let match = matches.first {
+                    try await appleMusicService.playSong(match)
+                    currentSong = match
+                    isPlaying = true
+                    return
+                }
+            } catch { }
+        }
+
+        // Attempt Spotify if connected
+        if isPlatformConnected(.spotify) {
+            do {
+                let matches = try await spotifyService.searchSongs(query: searchQuery, limit: 1)
+                if let match = matches.first {
+                    try await spotifyService.playSong(match)
+                    currentSong = match
+                    isPlaying = true
+                    return
+                }
+            } catch { }
+        }
+
+        throw NSError(domain: "MusicServiceManager", code: 2, userInfo: [NSLocalizedDescriptionKey: "Unable to play this track on connected platforms."])
+    }
+
+    func pausePlayback() async throws {
+        if let current = currentSong {
+            if let _ = current.spotifyId, isPlatformConnected(.spotify) {
+                try? await spotifyService.pause()
+            }
+            if let _ = current.appleMusicId, isPlatformConnected(.appleMusic) {
+                try? await appleMusicService.pause()
+            }
+        }
+        isPlaying = false
     }
     
     // MARK: - Playlists

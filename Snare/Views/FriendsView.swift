@@ -2,6 +2,7 @@ import SwiftUI
 
 struct FriendsView: View {
     @ObservedObject private var viewModel = FriendsViewModel.shared
+    @State private var showAllSuggested = false
     
     var body: some View {
         NavigationView {
@@ -17,19 +18,22 @@ struct FriendsView: View {
                 }
                 // Popular Users Section (Carousel)
                 if !viewModel.popularTastemakers.isEmpty {
-                    Section(header: Text("Popular People")) {
-                        TabView {
-                            ForEach(Array(viewModel.popularTastemakers.prefix(5))) { tastemaker in
-                                NavigationLink(destination: ProfileNavigationHelper.profileView(for: UUID(uuidString: tastemaker.profile.id) ?? UUID())) {
-                                    TastemakerCardView(tastemaker: tastemaker)
-                                        .padding(.horizontal, 24)
+                    VStack(alignment: .leading, spacing: 16) {
+                        SectionHeaderView(title: "People to Follow")
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 16) {
+                                ForEach(viewModel.popularTastemakers.prefix(10)) { tastemaker in
+                                    NavigationLink(destination: ProfileNavigationHelper.profileView(for: UUID(uuidString: tastemaker.profile.id) ?? UUID())) {
+                                        TastemakerCardView(tastemaker: tastemaker)
+                                    }
+                                    .buttonStyle(PlainButtonStyle())
                                 }
-                                .buttonStyle(PlainButtonStyle())
                             }
+                            .padding(.horizontal, 20)
                         }
-                        .frame(height: 320)
-                        .tabViewStyle(.page(indexDisplayMode: .automatic))
                     }
+                    .padding(.vertical, 8)
+                    .listRowInsets(EdgeInsets())
                 }
 
                 // Contacts Section
@@ -46,18 +50,31 @@ struct FriendsView: View {
                 // Suggested Section
                 if !viewModel.suggestedProfiles.isEmpty {
                     Section(header: Text("Suggested For You")) {
-                        ForEach(viewModel.suggestedProfiles) { profile in
+                        ForEach(viewModel.suggestedProfiles.prefix(4)) { profile in
                             NavigationLink(destination: ProfileNavigationHelper.profileView(for: UUID(uuidString: profile.id) ?? UUID())) {
                                 UserRowView(user: profile)
+                            }
+                        }
+                        if viewModel.suggestedProfiles.count > 4 {
+                            Button(action: { showAllSuggested = true }) {
+                                HStack {
+                                    Spacer()
+                                    Text("See More")
+                                        .fontWeight(.semibold)
+                                    Spacer()
+                                }
                             }
                         }
                     }
                 }
             }
-            .listStyle(InsetGroupedListStyle())
+            .listStyle(PlainListStyle())
             .navigationTitle("Friends")
             .refreshable {
                 await viewModel.refreshAll()
+            }
+            .sheet(isPresented: $showAllSuggested) {
+                SuggestedFriendsListView(profiles: viewModel.suggestedProfiles)
             }
             .onAppear {
                 Task {

@@ -39,7 +39,7 @@ class FriendsViewModel: ObservableObject {
                 self.suggestedProfiles = []
                 return
             }
-            let currentUserIdString = currentUserId.uuidString
+            let currentUserIdString = currentUserId.uuidString.lowercased()
 
             // Now that we have a user, fetch the lists.
             async let popular = friendsService.fetchPopularUsers()
@@ -49,7 +49,7 @@ class FriendsViewModel: ObservableObject {
             let (popularUsers, contactUsers, suggestedUsers) = try await (popular, contacts, suggested)
 
             // The services should have already filtered, but we do it here again for absolute safety.
-            popularProfiles = popularUsers.filter { $0.id != currentUserIdString }
+            popularProfiles = popularUsers.filter { $0.id.lowercased() != currentUserIdString }
 
             // Build tastemaker-style objects
             let tastemakers = await withTaskGroup(of: Tastemaker.self, returning: [Tastemaker].self) { group in
@@ -70,8 +70,8 @@ class FriendsViewModel: ObservableObject {
             }
 
             popularTastemakers = tastemakers
-            contactProfiles = contactUsers.filter { $0.id != currentUserIdString }
-            suggestedProfiles = suggestedUsers.filter { $0.id != currentUserIdString }
+            contactProfiles = contactUsers.filter { $0.id.lowercased() != currentUserIdString }
+            suggestedProfiles = suggestedUsers.filter { $0.id.lowercased() != currentUserIdString }
 
         } catch {
             errorMessage = error.localizedDescription
