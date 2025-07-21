@@ -13,6 +13,7 @@ struct NewSongDetailView: View {
     @State private var showListenersSheet = false
     @State private var showReviewsSheet = false
     @State private var showShareSheet = false
+    @State private var showActionDialog = false
     @State private var reviews: [UserFavorite] = []
 
     var body: some View {
@@ -36,17 +37,22 @@ struct NewSongDetailView: View {
                     
                     RatingsView(stats: stats)
                     
-                    // Button to open the full review sheet (rating slider removed)
-                    Button(action: { showCreateReviewSheet = true }) {
+                    // Combined Review / Discovery action
+                    Button(action: { showActionDialog = true }) {
                         HStack(spacing: 6) {
-                            Image(systemName: userReview.isEmpty ? "plus.circle" : "pencil.circle")
-                            Text(userReview.isEmpty ? "Review this Song" : "Edit Your Review")
+                            Image(systemName: "plus.circle")
+                            Text("Add to Discovery or Review")
                                 .font(.subheadline)
                                 .fontWeight(.semibold)
                         }
                         .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(PlainButtonStyle())
+                    .confirmationDialog("What would you like to do?", isPresented: $showActionDialog, titleVisibility: .visible) {
+                        Button("Review Song") { showCreateReviewSheet = true }
+                        Button("Add to Discovery") { showShareSheet = true }
+                        Button("Cancel", role: .cancel) {}
+                    }
 
                 }
                 .padding(.horizontal)
