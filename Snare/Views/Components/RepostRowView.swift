@@ -75,12 +75,9 @@ struct RepostRowView: View {
             }
             .padding(.top, 4)
             .contentShape(Rectangle())
-            .simultaneousGesture(
-                TapGesture()
-                    .onEnded { _ in
-                        navigateToOriginalContent()
-                    }
-            )
+            .onTapGesture {
+                navigateToOriginalContent()
+            }
         }
         .padding(.vertical, 12) // Consistent vertical padding with other components
         .onAppear {
@@ -449,6 +446,7 @@ struct RepostRowView: View {
                 ProfileAvatar(avatarUrl: profile.avatar_url, size: 40)
             }
             .buttonStyle(PlainButtonStyle())
+            .highPriorityGesture(TapGesture())
         } else {
             Image(systemName: "person.circle.fill")
                 .font(.system(size: 40))
@@ -475,6 +473,7 @@ struct RepostRowView: View {
                     }
                 }
                 .buttonStyle(PlainButtonStyle())
+                .highPriorityGesture(TapGesture())
             } else {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(originalAuthorName)
@@ -540,6 +539,7 @@ struct RepostRowView: View {
                                 .cornerRadius(8)
                         }
                         .buttonStyle(PlainButtonStyle())
+                        .highPriorityGesture(TapGesture())
                         .padding(.top, 4)
                     } else if content.itemType == "album", let album = content.toAlbum() {
                         NavigationLink(destination: AlbumDetailView(album: album)) {
@@ -554,6 +554,7 @@ struct RepostRowView: View {
                             .cornerRadius(8)
                         }
                         .buttonStyle(PlainButtonStyle())
+                        .highPriorityGesture(TapGesture())
                         .padding(.top, 4)
                     }
                 }
@@ -593,6 +594,7 @@ struct RepostRowView: View {
                                 .cornerRadius(8)
                         }
                         .buttonStyle(PlainButtonStyle())
+                        .highPriorityGesture(TapGesture())
                         .padding(.top, 4)
                     }
                 }
@@ -659,6 +661,8 @@ struct RepostRowView: View {
             return repost.comment?.createdAt ?? repost.discoveryComment?.createdAt ?? repost.createdAt
         }
     }
+    
+
     
 
     
