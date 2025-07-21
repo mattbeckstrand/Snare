@@ -596,9 +596,9 @@ struct PlaylistSongRow: View {
             }
             .buttonStyle(PlainButtonStyle())
 
-            // Song details - clickable for action options
+            // Song details - clickable to go to song detail
             Button(action: {
-                showActionDialog = true
+                showSongDetail = true
             }) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(song.title)
@@ -617,6 +617,22 @@ struct PlaylistSongRow: View {
             Spacer()
         }
         .padding(.vertical, 4)
+        .background(
+            NavigationLink(
+                destination: NewSongDetailView(song: song),
+                isActive: $showSongDetail
+            ) {
+                EmptyView()
+            }
+            .hidden()
+        )
+        .contentShape(Rectangle())
+        .onTapGesture {
+            showSongDetail = true
+        }
+        .onLongPressGesture(minimumDuration: 0.5) {
+            showActionDialog = true
+        }
         .confirmationDialog("What would you like to do?", isPresented: $showActionDialog, titleVisibility: .visible) {
             Button("Review Song") {
                 showReviewModal = true
@@ -625,9 +641,6 @@ struct PlaylistSongRow: View {
                 showDiscoverySheet = true
             }
             Button("Cancel", role: .cancel) { }
-        }
-        .fullScreenCover(isPresented: $showSongDetail) {
-            NewSongDetailView(song: song)
         }
         .sheet(isPresented: $showReviewModal) {
             UnifiedReviewView.create(
