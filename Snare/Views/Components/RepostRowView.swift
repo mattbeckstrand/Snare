@@ -529,9 +529,11 @@ struct RepostRowView: View {
                         .padding(.top, 2)
                     }
                     
-                    // Music artwork for reviews - clickable to navigate to music details
+                    // Music artwork for reviews - clickable to navigate to review details
                     if content.itemType == "song", let song = content.toSong() {
-                        NavigationLink(destination: NewSongDetailView(song: song)) {
+                        Button(action: {
+                            showReviewDetail = true
+                        }) {
                             MusicArtworkView(song: song)
                                 .frame(maxWidth: .infinity)
                                 .aspectRatio(1, contentMode: .fit)
@@ -539,10 +541,11 @@ struct RepostRowView: View {
                                 .cornerRadius(8)
                         }
                         .buttonStyle(PlainButtonStyle())
-                        .highPriorityGesture(TapGesture())
                         .padding(.top, 4)
                     } else if content.itemType == "album", let album = content.toAlbum() {
-                        NavigationLink(destination: AlbumDetailView(album: album)) {
+                        Button(action: {
+                            showReviewDetail = true
+                        }) {
                             CachedAsyncImage(urlString: album.artworkUrl) { img in
                                 img.resizable().aspectRatio(contentMode: .fill)
                             } placeholder: {
@@ -554,7 +557,6 @@ struct RepostRowView: View {
                             .cornerRadius(8)
                         }
                         .buttonStyle(PlainButtonStyle())
-                        .highPriorityGesture(TapGesture())
                         .padding(.top, 4)
                     }
                 }
@@ -584,9 +586,11 @@ struct RepostRowView: View {
                             .multilineTextAlignment(.leading)
                     }
                     
-                    // Music artwork for discoveries - clickable to navigate to music details
+                    // Music artwork for discoveries - clickable to navigate to discovery details
                     if let song = discovery.toSong() {
-                        NavigationLink(destination: NewSongDetailView(song: song)) {
+                        Button(action: {
+                            showDiscoveryDetail = true
+                        }) {
                             MusicArtworkView(song: song)
                                 .frame(maxWidth: .infinity)
                                 .aspectRatio(1, contentMode: .fit)
@@ -594,7 +598,6 @@ struct RepostRowView: View {
                                 .cornerRadius(8)
                         }
                         .buttonStyle(PlainButtonStyle())
-                        .highPriorityGesture(TapGesture())
                         .padding(.top, 4)
                     }
                 }
