@@ -487,21 +487,27 @@ struct ReviewDetailView: View {
             }
             .buttonStyle(PlainButtonStyle())
         } else if favorite.itemType == "album", let album = favorite.toAlbum() {
-            CachedAsyncImage(urlString: album.artworkUrl) { img in
-                img.resizable().aspectRatio(contentMode: .fill)
-            } placeholder: {
-                Color(.secondarySystemBackground)
-            }
-            .frame(maxWidth: .infinity)
-            .aspectRatio(1, contentMode: .fit)
-            .clipped()
-            .cornerRadius(8)
-        } else if favorite.itemType == "artist" {
-            ArtistArtworkView(artistName: favorite.title ?? favorite.artist ?? "Unknown Artist")
+            NavigationLink(destination: AlbumDetailView(album: album)) {
+                CachedAsyncImage(urlString: album.artworkUrl) { img in
+                    img.resizable().aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    Color(.secondarySystemBackground)
+                }
                 .frame(maxWidth: .infinity)
                 .aspectRatio(1, contentMode: .fit)
                 .clipped()
                 .cornerRadius(8)
+            }
+            .buttonStyle(PlainButtonStyle())
+        } else if favorite.itemType == "artist" {
+            NavigationLink(destination: ArtistDetailView(artistName: favorite.title ?? favorite.artist ?? "Unknown Artist")) {
+                ArtistArtworkView(artistName: favorite.title ?? favorite.artist ?? "Unknown Artist")
+                    .frame(maxWidth: .infinity)
+                    .aspectRatio(1, contentMode: .fit)
+                    .clipped()
+                    .cornerRadius(8)
+            }
+            .buttonStyle(PlainButtonStyle())
         }
     }
     
