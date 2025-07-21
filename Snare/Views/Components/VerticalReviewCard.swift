@@ -87,7 +87,14 @@ struct VerticalReviewCard: View {
     // MARK: - Subviews
     private var headerSection: some View {
         HStack(spacing: 12) {
-            ProfileAvatar(avatarUrl: profile?.avatar_url, size: 40, borderWidth: 1, borderColor: .white.opacity(0.5))
+            if let profile = profile, let userID = UUID(uuidString: profile.id) {
+                NavigationLink(destination: UserProfileView(userID: userID)) {
+                    ProfileAvatar(avatarUrl: profile.avatar_url, size: 40, borderWidth: 1, borderColor: .white.opacity(0.5))
+                }
+                .buttonStyle(PlainButtonStyle())
+            } else {
+                ProfileAvatar(avatarUrl: profile?.avatar_url, size: 40, borderWidth: 1, borderColor: .white.opacity(0.5))
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(reviewLabel).appTextStyle(.body)
                 Text(formatDate(review.createdAt)).font(.system(size: 13, weight: .medium)).opacity(0.8)

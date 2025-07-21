@@ -85,8 +85,8 @@ struct RepostRowView: View {
     
     @ViewBuilder
     private var originalAuthorAvatar: some View {
-        if let profile = originalAuthorProfile, let profileId = UUID(uuidString: profile.id) {
-            NavigationLink(destination: ProfileNavigationHelper.profileView(for: profileId)) {
+        if let profile = originalAuthorProfile, let userID = UUID(uuidString: profile.id) {
+            NavigationLink(destination: UserProfileView(userID: userID)) {
                 ProfileAvatar(avatarUrl: profile.avatar_url, size: 40)
             }
             .buttonStyle(PlainButtonStyle())
@@ -100,8 +100,8 @@ struct RepostRowView: View {
     @ViewBuilder
     private var originalAuthorInfo: some View {
         HStack(spacing: 4) {
-            if let profile = originalAuthorProfile, let profileId = UUID(uuidString: profile.id) {
-                NavigationLink(destination: ProfileNavigationHelper.profileView(for: profileId)) {
+            if let profile = originalAuthorProfile, let userID = UUID(uuidString: profile.id) {
+                NavigationLink(destination: UserProfileView(userID: userID)) {
                     HStack(spacing: 4) {
                         Text(originalAuthorName)
                             .appTextStyle(.secondary)

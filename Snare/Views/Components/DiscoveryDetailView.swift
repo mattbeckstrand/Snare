@@ -150,7 +150,12 @@ struct DiscoveryDetailView: View {
     
     private var headerRow: some View {
         HStack(alignment: .top, spacing: 8) {
-            if let url = profile?.avatar_url {
+            if let url = profile?.avatar_url, let userID = UUID(uuidString: profile?.id ?? "") {
+                NavigationLink(destination: UserProfileView(userID: userID)) {
+                    ProfileAvatar(avatarUrl: url, size: 40)
+                }
+                .buttonStyle(PlainButtonStyle())
+            } else if let url = profile?.avatar_url {
                 ProfileAvatar(avatarUrl: url, size: 40)
             }
             VStack(alignment: .leading) {
@@ -476,7 +481,12 @@ struct DiscoveryDetailView: View {
         VStack(spacing: 0) {
             Divider()
             HStack(spacing: 12) {
-                if let currentUser = authViewModel.profile {
+                if let currentUser = authViewModel.profile, let currentUserIdString = authViewModel.user?.id, let currentUserId = UUID(uuidString: currentUserIdString) {
+                    NavigationLink(destination: UserProfileView(userID: currentUserId)) {
+                        ProfileAvatar(avatarUrl: currentUser.avatar_url, size: 32)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                } else if let currentUser = authViewModel.profile {
                     ProfileAvatar(avatarUrl: currentUser.avatar_url, size: 32)
                 }
                 TextField("Post your reply...", text: $newComment, axis: .vertical)

@@ -106,11 +106,29 @@ struct RecentPlaysSheet: View {
             }
             .buttonStyle(PlainButtonStyle())
             
-            Text(profile.display_name ?? profile.username ?? "User")
-                .appTextStyle(.headline)
-            Text("Recently Played")
-                .appTextStyle(.secondary)
-                .foregroundColor(.secondary)
+            VStack(spacing: 4) {
+                Text(profile.display_name ?? profile.username ?? "User")
+                    .appTextStyle(.headline)
+                Text("Recently Played")
+                    .appTextStyle(.secondary)
+                    .foregroundColor(.secondary)
+            }
+            
+            // Add View Profile button
+            Button(action: {
+                showUserProfile = true
+            }) {
+                Text("View Profile")
+                    .appTextStyle(.secondary)
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 8)
+                    .background(
+                        RoundedRectangle(cornerRadius: 20)
+                            .fill(Color(hex: "#007AFF"))
+                    )
+            }
+            .buttonStyle(PlainButtonStyle())
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 24)

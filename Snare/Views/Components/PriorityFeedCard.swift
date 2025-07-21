@@ -176,22 +176,36 @@ struct PriorityFeedCard: View {
     private var headerView: some View {
         HStack {
             // Tappable profile section
-            Button(action: {
-                onProfileTapped?()
-            }) {
-                HStack {
-                    ProfileAvatar.medium(avatarUrl: profile.avatar_url)
-                    VStack(alignment: .leading) {
-                        Text(profile.display_name ?? profile.username ?? "Unknown")
-                            .appTextStyle(.secondary)
-                            .foregroundColor(.primary)
-                        Text(timestamp, style: .time)
-                            .font(.system(size: 13, weight: .medium, design: .rounded))
-                            .foregroundColor(.secondary)
+            HStack {
+                if let userID = UUID(uuidString: profile.id) {
+                    NavigationLink(destination: UserProfileView(userID: userID)) {
+                        HStack {
+                            ProfileAvatar.medium(avatarUrl: profile.avatar_url)
+                            VStack(alignment: .leading) {
+                                Text(profile.display_name ?? profile.username ?? "Unknown")
+                                    .appTextStyle(.secondary)
+                                    .foregroundColor(.primary)
+                                Text(timestamp, style: .time)
+                                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                } else {
+                    HStack {
+                        ProfileAvatar.medium(avatarUrl: profile.avatar_url)
+                        VStack(alignment: .leading) {
+                            Text(profile.display_name ?? profile.username ?? "Unknown")
+                                .appTextStyle(.secondary)
+                                .foregroundColor(.primary)
+                            Text(timestamp, style: .time)
+                                .font(.system(size: 13, weight: .medium, design: .rounded))
+                                .foregroundColor(.secondary)
+                        }
                     }
                 }
             }
-            .buttonStyle(PlainButtonStyle())
             .disabled(onProfileTapped == nil)
             // Add a subtle visual indicator that the profile is tappable
             .opacity(onProfileTapped != nil ? 1.0 : 1.0)

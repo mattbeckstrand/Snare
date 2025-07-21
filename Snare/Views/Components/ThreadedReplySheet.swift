@@ -46,7 +46,14 @@ struct ThreadedReplySheet: View {
     private var parentCommentView: some View {
         HStack(alignment: .top, spacing: 12) {
             VStack {
-                ProfileAvatar(avatarUrl: parentComment.author?.avatar_url, size: 40)
+                if let author = parentComment.author {
+                    NavigationLink(destination: ProfileNavigationHelper.profileView(for: parentComment.authorId)) {
+                        ProfileAvatar(avatarUrl: author.avatar_url, size: 40)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                } else {
+                    ProfileAvatar(avatarUrl: parentComment.author?.avatar_url, size: 40)
+                }
                 Rectangle()
                     .fill(Color(.systemGray4))
                     .frame(width: 2, height: 30) // Line connecting to the reply
@@ -54,10 +61,24 @@ struct ThreadedReplySheet: View {
             
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
-                    Text(parentComment.author?.displayName ?? "User")
-                        .fontWeight(.semibold)
-                    Text("@\(parentComment.author?.username ?? "user")")
-                        .foregroundColor(.secondary)
+                    if let author = parentComment.author {
+                        NavigationLink(destination: ProfileNavigationHelper.profileView(for: parentComment.authorId)) {
+                            HStack {
+                                Text(author.displayName ?? "User")
+                                    .fontWeight(.semibold)
+                                Text("@\(author.username ?? "user")")
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    } else {
+                        HStack {
+                            Text(parentComment.author?.displayName ?? "User")
+                                .fontWeight(.semibold)
+                            Text("@\(parentComment.author?.username ?? "user")")
+                                .foregroundColor(.secondary)
+                        }
+                    }
                 }
                 Text(parentComment.content)
             }
@@ -76,7 +97,14 @@ struct ThreadedReplySheet: View {
     
     private var composerView: some View {
         HStack(alignment: .top, spacing: 12) {
-            ProfileAvatar(avatarUrl: currentUserProfile?.avatar_url, size: 40)
+            if let currentUser = currentUserProfile, let currentUserId = UUID(uuidString: currentUser.id) {
+                NavigationLink(destination: UserProfileView(userID: currentUserId)) {
+                    ProfileAvatar(avatarUrl: currentUser.avatar_url, size: 40)
+                }
+                .buttonStyle(PlainButtonStyle())
+            } else {
+                ProfileAvatar(avatarUrl: currentUserProfile?.avatar_url, size: 40)
+            }
             
             TextField("Post your reply", text: $replyContent, axis: .vertical)
                 .focused($isComposerFocused)

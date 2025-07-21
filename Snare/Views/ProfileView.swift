@@ -2294,45 +2294,72 @@ struct ReplyRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 12) {
-                // Profile avatar
-                ProfileAvatar(avatarUrl: reply.author?.avatar_url, size: 40)
-                    .cornerRadius(20)
-                
-                VStack(alignment: .leading, spacing: 4) {
-                    // User info and timestamp
-                    HStack {
-                        Text(reply.author?.display_name ?? reply.author?.username ?? "Unknown")
-                            .appTextStyle(.secondary)
-                            .foregroundColor(.primary)
-                        
-                        Text(timeAgoString(from: reply.createdAt))
-                            .appTextStyle(.caption)
-                            .foregroundColor(.secondary)
-                        
-                        Spacer()
-                    }
-                    
-                    // Reply content
-                    Text(reply.content)
-                        .appTextStyle(.secondary)
-                        .foregroundColor(.primary)
-                        .lineLimit(3)
-                    
-                    // Context info (what review this was on)
-                    if let review = review {
-                        Button(action: { showReviewDetail = true }) {
-                            HStack(spacing: 4) {
-                                Image(systemName: "message")
-                                    .font(.system(size: 10))
-                                    .foregroundColor(.secondary)
-                                Text("on \(review.title ?? "review")")
-                                    .appTextStyle(.caption)
-                                    .foregroundColor(.blue)
+                // Profile avatar and name bundled together
+                if let author = reply.author {
+                    NavigationLink(destination: ProfileNavigationHelper.profileView(for: reply.authorId)) {
+                        HStack(alignment: .top, spacing: 12) {
+                            ProfileAvatar(avatarUrl: author.avatar_url, size: 40)
+                                .cornerRadius(20)
+                            
+                            VStack(alignment: .leading, spacing: 4) {
+                                // User info and timestamp
+                                HStack {
+                                    Text(author.display_name ?? author.username ?? "Unknown")
+                                        .appTextStyle(.secondary)
+                                        .foregroundColor(.primary)
+                                    
+                                    Text(timeAgoString(from: reply.createdAt))
+                                        .appTextStyle(.caption)
+                                        .foregroundColor(.secondary)
+                                    
+                                    Spacer()
+                                }
                             }
                         }
-                        .buttonStyle(PlainButtonStyle())
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                } else {
+                    HStack(alignment: .top, spacing: 12) {
+                        ProfileAvatar(avatarUrl: reply.author?.avatar_url, size: 40)
+                            .cornerRadius(20)
+                        
+                        VStack(alignment: .leading, spacing: 4) {
+                            // User info and timestamp
+                            HStack {
+                                Text(reply.author?.display_name ?? reply.author?.username ?? "Unknown")
+                                    .appTextStyle(.secondary)
+                                    .foregroundColor(.primary)
+                                
+                                Text(timeAgoString(from: reply.createdAt))
+                                    .appTextStyle(.caption)
+                                    .foregroundColor(.secondary)
+                                
+                                Spacer()
+                            }
+                        }
                     }
                 }
+            }
+            
+            // Reply content
+            Text(reply.content)
+                .appTextStyle(.secondary)
+                .foregroundColor(.primary)
+                .lineLimit(3)
+            
+            // Context info (what review this was on)
+            if let review = review {
+                Button(action: { showReviewDetail = true }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "message")
+                            .font(.system(size: 10))
+                            .foregroundColor(.secondary)
+                        Text("on \(review.title ?? "review")")
+                            .appTextStyle(.caption)
+                            .foregroundColor(.blue)
+                    }
+                }
+                .buttonStyle(PlainButtonStyle())
             }
         }
         .padding(.horizontal, 16)

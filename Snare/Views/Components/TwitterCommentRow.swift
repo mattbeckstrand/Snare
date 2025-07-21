@@ -76,9 +76,25 @@ struct TwitterCommentRow: View {
     private var parentContentDestination: some View {
         switch parent {
         case .review(let reviewId):
-            ParentReviewView(reviewId: reviewId)
+            // For now, navigate to a simple placeholder view
+            // You can implement proper review navigation here
+            VStack {
+                Text("Review: \(reviewId)")
+                    .font(.headline)
+                Text("Navigation to review detail not implemented yet")
+                    .foregroundColor(.secondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .discovery(let discoveryId):
-            ParentDiscoveryView(discoveryId: discoveryId)
+            // For now, navigate to a simple placeholder view
+            // You can implement proper discovery navigation here
+            VStack {
+                Text("Discovery: \(discoveryId)")
+                    .font(.headline)
+                Text("Navigation to discovery detail not implemented yet")
+                    .foregroundColor(.secondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
     
@@ -96,10 +112,14 @@ struct TwitterCommentRow: View {
             
             HStack(alignment: .top, spacing: 12) {
                 // Profile Avatar
-                NavigationLink(destination: UserProfileView(userID: authorId ?? UUID())) {
+                if let authorId = authorId {
+                    NavigationLink(destination: ProfileNavigationHelper.profileView(for: authorId)) {
+                        ProfileAvatar.small(avatarUrl: author?.avatar_url)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                } else {
                     ProfileAvatar.small(avatarUrl: author?.avatar_url)
                 }
-                .buttonStyle(PlainButtonStyle())
                 
                 // Main content
                 VStack(alignment: .leading, spacing: 4) {
@@ -199,8 +219,16 @@ struct TwitterCommentRow: View {
     
     private var commentHeader: some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text(author?.displayName ?? author?.username ?? "Unknown")
-                .appTextStyle(.secondary)
+            if let author = author, let authorId = authorId {
+                NavigationLink(destination: ProfileNavigationHelper.profileView(for: authorId)) {
+                    Text(author.displayName ?? author.username ?? "Unknown")
+                        .appTextStyle(.secondary)
+                }
+                .buttonStyle(PlainButtonStyle())
+            } else {
+                Text(author?.displayName ?? author?.username ?? "Unknown")
+                    .appTextStyle(.secondary)
+            }
             Text(timeAgoString(from: createdAt))
                 .appTextStyle(.secondary)
                 .foregroundColor(.secondary)
@@ -440,117 +468,3 @@ struct TwitterCommentRow: View {
     }
 }
 
-// MARK: - Helper Views for Parent Content Navigation
-
-struct ParentReviewView: View {
-    let reviewId: String
-    @State private var review: UserFavorite?
-    @State private var isLoading = true
-    
-    var body: some View {
-        VStack {
-            if isLoading {
-                ProgressView("Loading review...")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let review = review {
-                ReviewDetailView(favorite: review, profile: review.user)
-            } else {
-                VStack(spacing: 16) {
-                    Image(systemName: "exclamationmark.triangle")
-                        .font(.system(size: 48))
-                        .foregroundColor(.orange)
-                    Text("Review not found")
-                        .font(.title2)
-                        .fontWeight(.semibold)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
-        .navigationBarHidden(true)
-        .navigationBarBackButtonHidden(true)
-        .onAppear {
-            loadReview()
-        }
-    }
-    
-    private func loadReview() {
-        Task {
-            do {
-                guard let reviewUUID = UUID(uuidString: reviewId) else {
-                    print("Error: Invalid review ID format: \(reviewId)")
-                    await MainActor.run {
-                        self.isLoading = false
-                    }
-                    return
-                }
-                let fetchedReview = try await UnifiedReviewService.shared.fetchReviewById(reviewUUID)
-                await MainActor.run {
-                    self.review = fetchedReview
-                    self.isLoading = false
-                }
-            } catch {
-                await MainActor.run {
-                    self.isLoading = false
-                }
-                print("Error loading review: \(error)")
-            }
-        }
-    }
-}
-
-struct ParentDiscoveryView: View {
-    let discoveryId: String
-    @State private var discovery: Discovery?
-    @State private var isLoading = true
-    
-    var body: some View {
-        VStack {
-            if isLoading {
-                ProgressView("Loading discovery...")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let discovery = discovery {
-                DiscoveryDetailView(discovery: discovery, profile: discovery.user)
-            } else {
-                VStack(spacing: 16) {
-                    Image(systemName: "exclamationmark.triangle")
-                        .font(.system(size: 48))
-                        .foregroundColor(.orange)
-                    Text("Discovery not found")
-                        .font(.title2)
-                        .fontWeight(.semibold)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
-        .navigationBarHidden(true)
-        .navigationBarBackButtonHidden(true)
-        .onAppear {
-            loadDiscovery()
-        }
-    }
-    
-    private func loadDiscovery() {
-        Task {
-            do {
-                guard let discoveryUUID = UUID(uuidString: discoveryId) else {
-                    print("Error: Invalid discovery ID format: \(discoveryId)")
-                    await MainActor.run {
-                        self.isLoading = false
-                    }
-                    return
-                }
-                let discovery = try await DiscoveryService.shared.fetchDiscoveryById(discoveryUUID)
-                
-                await MainActor.run {
-                    self.discovery = discovery
-                    self.isLoading = false
-                }
-            } catch {
-                await MainActor.run {
-                    self.isLoading = false
-                }
-                print("Error loading discovery: \(error)")
-            }
-        }
-    }
-}

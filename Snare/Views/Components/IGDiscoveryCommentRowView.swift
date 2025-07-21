@@ -79,14 +79,32 @@ private struct IGDiscoveryCommentRowContent: View {
     
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            ProfileAvatar.small(avatarUrl: comment.author?.avatar_url)
-                .frame(width: 40, height: 40)
-                .clipShape(Circle())
-                .overlay(Circle().stroke(Color(.systemGray4), lineWidth: 1.5))
+            if let author = comment.author {
+                NavigationLink(destination: ProfileNavigationHelper.profileView(for: comment.authorId)) {
+                    ProfileAvatar.small(avatarUrl: author.avatar_url)
+                        .frame(width: 40, height: 40)
+                        .clipShape(Circle())
+                        .overlay(Circle().stroke(Color(.systemGray4), lineWidth: 1.5))
+                }
+                .buttonStyle(PlainButtonStyle())
+            } else {
+                ProfileAvatar.small(avatarUrl: comment.author?.avatar_url)
+                    .frame(width: 40, height: 40)
+                    .clipShape(Circle())
+                    .overlay(Circle().stroke(Color(.systemGray4), lineWidth: 1.5))
+            }
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
-                    Text(comment.author?.display_name ?? comment.author?.username ?? "Unknown")
-                        .appTextStyle(.body)
+                    if let author = comment.author {
+                        NavigationLink(destination: ProfileNavigationHelper.profileView(for: comment.authorId)) {
+                            Text(author.display_name ?? author.username ?? "Unknown")
+                                .appTextStyle(.body)
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    } else {
+                        Text(comment.author?.display_name ?? comment.author?.username ?? "Unknown")
+                            .appTextStyle(.body)
+                    }
                     Text(timeAgoString(from: comment.createdAt))
                         .font(.system(size: 13))
                         .foregroundColor(.secondary)

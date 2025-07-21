@@ -176,14 +176,22 @@ struct UserProfileView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(showCustomNavBar)
         .sheet(item: $activeSheet) { sheet in
-            UserProfileSheetManager(
-                sheet: sheet,
-                viewModel: viewModel
-            )
-            .environmentObject(authViewModel)
+            switch sheet {
+            case .followers:
+                FollowListView(profiles: viewModel.followers, listType: .followers)
+            case .following:
+                FollowListView(profiles: viewModel.following, listType: .following)
+            case .listeningHistory:
+                ModernListeningHistoryView(viewModel: viewModel)
+            case .recentlyPlayed:
+                UserRecentlyPlayedView(viewModel: viewModel)
+            case .favoriteSongs, .favoriteAlbums, .favoriteArtists:
+                // Legacy favorites - can be removed
+                EmptyView()
+            }
         }
         .sheet(isPresented: Binding(get: { activeSheet == .recentlyPlayed }, set: { if !$0 { activeSheet = nil } })) {
-            RecentlyPlayedViewWrapper(viewModel: viewModel)
+            UserRecentlyPlayedView(viewModel: viewModel)
         }
         .sheet(item: $selectedSongForDetail) { song in
             NewSongDetailView(song: song)
@@ -877,8 +885,16 @@ struct UserListensWrappedView: View {
     @State private var showFullStats = false
     
     var body: some View {
-        // Use the ListensWrappedViewWrapper from UnifiedProfileView
-        ListensWrappedViewWrapper(viewModel: viewModel)
+        // Placeholder for listening history view
+        VStack(spacing: 16) {
+            Text("Listening History")
+                .font(.headline)
+                .foregroundColor(.primary)
+            
+            Text("Listening history view will be implemented here")
+                .foregroundColor(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -1743,6 +1759,24 @@ struct UserReviewGridCard: View {
             .padding(.bottom, 10)
         }
     }
+    
+    private func extractArtworkUrlFromMetadata(_ metadata: String?) -> String {
+        guard let metadataString = metadata,
+              let metadataData = metadataString.data(using: .utf8),
+              let metadata = try? JSONSerialization.jsonObject(with: metadataData) as? [String: Any] else {
+            return ""
+        }
+        
+        let possibleKeys = ["artworkUrl", "albumArtUrl", "artwork_url", "album_art_url", "imageUrl", "image_url"]
+        
+        for key in possibleKeys {
+            if let url = metadata[key] as? String, !url.isEmpty {
+                return url
+            }
+        }
+        
+        return ""
+    }
 }
 
 struct UserPlaylistsView: View {
@@ -2134,14 +2168,6 @@ struct ImprovedCommentRow: View {
         case discovery(id: String)
     }
     
-    // Explicit initializer to ensure accessibility
-    init(parent: ParentType, comment: Codable, onReply: @escaping () -> Void, onDelete: @escaping () -> Void) {
-        self.parent = parent
-        self.comment = comment
-        self.onReply = onReply
-        self.onDelete = onDelete
-    }
-    
     let parent: ParentType
     let comment: Codable
     let onReply: () -> Void
@@ -2189,48 +2215,47 @@ struct ImprovedCommentRow: View {
         return nil
     }
     
-    @ViewBuilder
-    private var parentContentDestination: some View {
-        switch parent {
-        case .review(let reviewId):
-            ParentReviewView(reviewId: reviewId)
-        case .discovery(let discoveryId):
-            ParentDiscoveryView(discoveryId: discoveryId)
-        }
-    }
-    
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Programmatic navigation link for parent content
-            NavigationLink(destination: parentContentDestination, isActive: $navigateToParentContent) {
-                EmptyView()
-            }
-            
             HStack(alignment: .top, spacing: 12) {
                 // Profile Avatar
-                NavigationLink(destination: UserProfileView(userID: authorId ?? UUID())) {
+                if let authorId = authorId {
+                    NavigationLink(destination: ProfileNavigationHelper.profileView(for: authorId)) {
+                        ProfileAvatar.small(avatarUrl: author?.avatar_url)
+                            .frame(width: 40, height: 40)
+                            .clipShape(Circle())
+                            .overlay(Circle().stroke(Color(.systemGray5), lineWidth: 1))
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                } else {
                     ProfileAvatar.small(avatarUrl: author?.avatar_url)
                         .frame(width: 40, height: 40)
                         .clipShape(Circle())
                         .overlay(Circle().stroke(Color(.systemGray5), lineWidth: 1))
                 }
-                .buttonStyle(PlainButtonStyle())
                 
-
                 // Main content
                 VStack(alignment: .leading, spacing: 6) {
                     // Header with name, timestamp, and menu
                     HStack(alignment: .firstTextBaseline) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(author?.displayName ?? author?.username ?? "Unknown")
-                                .appTextStyle(.secondary)
-                                .foregroundColor(.primary)
+                            if let author = author, let authorId = authorId {
+                                NavigationLink(destination: ProfileNavigationHelper.profileView(for: authorId)) {
+                                    Text(author.displayName ?? author.username ?? "Unknown")
+                                        .appTextStyle(.secondary)
+                                        .foregroundColor(.primary)
+                                }
+                                .buttonStyle(PlainButtonStyle())
+                            } else {
+                                Text(author?.displayName ?? author?.username ?? "Unknown")
+                                    .appTextStyle(.secondary)
+                                    .foregroundColor(.primary)
+                            }
                             
                             Text(timeAgoString(from: createdAt))
                                 .appTextStyle(.caption)
                                 .foregroundColor(.secondary)
                         }
-
                         
                         Spacer()
                         
@@ -2471,28 +2496,7 @@ private func extractArtworkUrlFromMetadata(_ metadata: String?) -> String {
     return ""
 }
 
-// MARK: - User Profile Sheet Manager
-struct UserProfileSheetManager: View {
-    let sheet: UserProfileView.ActiveSheet
-    @ObservedObject var viewModel: UserProfileViewModel
-    @EnvironmentObject var authViewModel: AuthViewModel
-    
-    var body: some View {
-        switch sheet {
-        case .followers:
-            FollowListView(profiles: viewModel.followers, listType: .followers)
-        case .following:
-            FollowListView(profiles: viewModel.following, listType: .following)
-        case .listeningHistory:
-            ModernListeningHistoryView(viewModel: viewModel)
-        case .recentlyPlayed:
-            UserRecentlyPlayedView(viewModel: viewModel)
-        case .favoriteSongs, .favoriteAlbums, .favoriteArtists:
-            // Legacy favorites - can be removed
-            EmptyView()
-        }
-    }
-}
+
 
 struct UserRecentlyPlayedView: View {
     @ObservedObject var viewModel: UserProfileViewModel
@@ -2635,137 +2639,7 @@ struct UserRecentlyPlayedRow: View {
     }
 }
 
-// MARK: - Wrapper for RecentlyPlayedView to support UserProfileViewModel
-struct RecentlyPlayedViewWrapper: View {
-    @ObservedObject var viewModel: UserProfileViewModel
-    @Environment(\.dismiss) private var dismiss
-    @State private var selectedSongForDetail: Song? = nil
 
-    var body: some View {
-        NavigationView {
-            ZStack {
-                Color(.systemBackground).ignoresSafeArea()
-                VStack(spacing: 0) {
-                    // Header
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Recently Listened")
-                                .font(.system(size: 28, weight: .bold, design: .rounded))
-                                .foregroundColor(.primary)
-                            Text("Latest music activity")
-                                .appTextStyle(.body)
-                                .foregroundColor(.secondary)
-                        }
-                        Spacer()
-                        Button(action: { dismiss() }) {
-                            ZStack {
-                                Circle()
-                                    .fill(Color(.systemGray6))
-                                    .frame(width: 36, height: 36)
-                                Image(systemName: "xmark")
-                                    .appTextStyle(.secondary)
-                                    .foregroundColor(.primary)
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 24)
-                    .padding(.top, 16)
-                    .padding(.bottom, 20)
-
-                    // Content
-                    if viewModel.listeningHistory.isEmpty {
-                        VStack(spacing: 24) {
-                            Image(systemName: "music.note.list")
-                                .appTextStyle(.display)
-                                .foregroundColor(.secondary)
-                            VStack(spacing: 8) {
-                                Text("No recent activity")
-                                    .appTextStyle(.headline)
-                                    .foregroundColor(.primary)
-                                Text("This user's listening activity will appear here")
-                                    .appTextStyle(.body)
-                                    .foregroundColor(.secondary)
-                                    .multilineTextAlignment(.center)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .padding()
-                    } else {
-                        ScrollView {
-                            LazyVStack(spacing: 12) {
-                                ForEach(Array(viewModel.listeningHistory.prefix(50).enumerated()), id: \.element.id) { index, entry in
-                                    if let song = entry.song {
-                                        HStack(spacing: 16) {
-                                            MusicArtworkView(song: song)
-                                                .frame(width: 56, height: 56)
-                                                .cornerRadius(12)
-                                                .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
-                                                .onTapGesture { selectedSongForDetail = song }
-                                            VStack(alignment: .leading, spacing: 4) {
-                                                Text(song.title)
-                                                    .appTextStyle(.body)
-                                                    .foregroundColor(.primary)
-                                                    .lineLimit(1)
-                                                Text(song.artist)
-                                                    .appTextStyle(.secondary)
-                                                    .foregroundColor(.secondary)
-                                                    .lineLimit(1)
-                                                HStack(spacing: 8) {
-                                                    Text(formatTimestamp(entry.timestamp))
-                                                        .appTextStyle(.caption)
-                                                        .foregroundColor(.secondary)
-                                                    Spacer()
-                                                }
-                                            }
-                                            Spacer()
-                                        }
-                                        .padding(16)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: 16)
-                                                .fill(Color(.systemBackground))
-                                                .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
-                                        )
-                                        .padding(.horizontal, 20)
-                                    }
-                                }
-                            }
-                            .padding(.vertical, 20)
-                        }
-                        .refreshable {
-                            let userIdString = viewModel.user?.id ?? ""
-                            let userUUID = UUID(uuidString: userIdString) ?? UUID()
-                            await viewModel.fetchListeningHistory(for: userUUID)
-                        }
-                    }
-                }
-            }
-            .navigationBarHidden(true)
-        }
-        .background(
-            NavigationLink(
-                destination: Group {
-                    if let song = selectedSongForDetail {
-                        NewSongDetailView(song: song)
-                    } else {
-                        EmptyView()
-                    }
-                },
-                isActive: Binding(
-                    get: { selectedSongForDetail != nil },
-                    set: { if !$0 { selectedSongForDetail = nil } }
-                )
-            ) {
-                EmptyView()
-            }
-            .hidden()
-        )
-    }
-    private func formatTimestamp(_ date: Date) -> String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .abbreviated
-        return formatter.localizedString(for: date, relativeTo: Date())
-    }
-}
 
 #Preview {
     UserProfileView(userID: UUID())

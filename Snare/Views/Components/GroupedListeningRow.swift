@@ -31,7 +31,14 @@ struct GroupedListeningRow: View {
 
     private var headerView: some View {
         HStack(spacing: 12) {
-            ProfileAvatar(avatarUrl: user.avatar_url, size: 40)
+            if let userID = UUID(uuidString: user.id) {
+                NavigationLink(destination: UserProfileView(userID: userID)) {
+                    ProfileAvatar(avatarUrl: user.avatar_url, size: 40)
+                }
+                .buttonStyle(PlainButtonStyle())
+            } else {
+                ProfileAvatar(avatarUrl: user.avatar_url, size: 40)
+            }
             summaryText
             Spacer()
         }

@@ -10,7 +10,14 @@ struct CompactFeedRow: View {
         if let user = user, let song = song {
             HStack(spacing: 12) {
                 // User Avatar
-                ProfileAvatar.small(avatarUrl: user.avatar_url)
+                if let userID = UUID(uuidString: user.id) {
+                    NavigationLink(destination: UserProfileView(userID: userID)) {
+                        ProfileAvatar.small(avatarUrl: user.avatar_url)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                } else {
+                    ProfileAvatar.small(avatarUrl: user.avatar_url)
+                }
                 
                 // Text Content
                 VStack(alignment: .leading, spacing: 2) {

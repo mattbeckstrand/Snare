@@ -236,30 +236,36 @@ struct ReviewDetailView: View {
     // MARK: - Post Components
     private var postHeader: some View {
         HStack(alignment: .top, spacing: 12) {
-            Group {
-                if let profile = profile, let profileId = UUID(uuidString: profile.id) {
-                    let currentUserId: UUID? = {
-                        if let userIdString = authViewModel.user?.id {
-                            return UUID(uuidString: userIdString)
-                        }
-                        return nil
-                    }()
-                    NavigationLink(destination: ProfileNavigationHelper.profileView(for: profileId, currentUserID: currentUserId)) {
+            if let profile = profile, let userID = UUID(uuidString: profile.id) {
+                NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID)) {
+                    HStack(alignment: .top, spacing: 12) {
                         ProfileAvatar(avatarUrl: profile.avatar_url, size: 48)
+                        
+                        VStack(alignment: .leading) {
+                            Text(profile.displayName ?? "User")
+                                .font(.system(size: 17, weight: .semibold))
+                            if let username = profile.username {
+                                Text("@\(username)")
+                                    .appTextStyle(.secondary)
+                                    .foregroundColor(.secondary)
+                            }
+                        }
                     }
-                    .buttonStyle(PlainButtonStyle())
-                } else {
-                    ProfileAvatar(avatarUrl: profile?.avatar_url, size: 48)
                 }
-            }
-            
-            VStack(alignment: .leading) {
-                Text(profile?.displayName ?? "User")
-                    .font(.system(size: 17, weight: .semibold))
-                if let username = profile?.username {
-                    Text("@\(username)")
-                        .appTextStyle(.secondary)
-                        .foregroundColor(.secondary)
+                .buttonStyle(PlainButtonStyle())
+            } else {
+                HStack(alignment: .top, spacing: 12) {
+                    ProfileAvatar(avatarUrl: profile?.avatar_url, size: 48)
+                    
+                    VStack(alignment: .leading) {
+                        Text(profile?.displayName ?? "User")
+                            .font(.system(size: 17, weight: .semibold))
+                        if let username = profile?.username {
+                            Text("@\(username)")
+                                .appTextStyle(.secondary)
+                                .foregroundColor(.secondary)
+                        }
+                    }
                 }
             }
             Spacer()
@@ -430,7 +436,7 @@ struct ReviewDetailView: View {
             HStack(spacing: 12) {
                 Group {
                     if let currentUser = authViewModel.profile, let currentUserIdString = authViewModel.user?.id, let currentUserId = UUID(uuidString: currentUserIdString) {
-                        NavigationLink(destination: ProfileNavigationHelper.profileView(for: currentUserId, currentUserID: currentUserId)) {
+                        NavigationLink(destination: UserProfileView(userID: currentUserId)) {
                             ProfileAvatar(avatarUrl: currentUser.avatar_url, size: 32)
                         }
                         .buttonStyle(PlainButtonStyle())
@@ -526,14 +532,8 @@ struct ReviewDetailView: View {
     private var headerRow: some View {
         HStack(alignment: .top, spacing: 8) {
             Group {
-                if let profile = profile, let profileId = UUID(uuidString: profile.id) {
-                    let currentUserId: UUID? = {
-                        if let userIdString = authViewModel.user?.id {
-                            return UUID(uuidString: userIdString)
-                        }
-                        return nil
-                    }()
-                    NavigationLink(destination: ProfileNavigationHelper.profileView(for: profileId, currentUserID: currentUserId)) {
+                if let profile = profile, let userID = UUID(uuidString: profile.id) {
+                    NavigationLink(destination: UserProfileView(userID: userID)) {
                         ProfileAvatar(avatarUrl: profile.avatar_url, size: 40)
                     }
                     .buttonStyle(PlainButtonStyle())
