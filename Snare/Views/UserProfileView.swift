@@ -543,7 +543,7 @@ struct UserProfileView: View {
                         .appTextStyle(.body)
                         .foregroundColor(.secondary)
                     
-                    TextField("Search replies...", text: $repliesSearchText)
+                    TextField("Search comments and reposts...", text: $repliesSearchText)
                         .appTextStyle(.body)
                         .textFieldStyle(PlainTextFieldStyle())
                     
@@ -2104,46 +2104,104 @@ struct UserRepliesView: View {
     @ObservedObject var viewModel: UserProfileViewModel
     let searchText: String
     @State private var replies: [Codable] = []
+    @State private var reposts: [Repost] = []
     @State private var isLoading = false
+    @State private var hasMoreData = true
+    @State private var currentPage = 0
     
-    private var filteredReplies: [Codable] {
+    private let pageSize = 20
+    
+    private var allItems: [Codable] {
+        var items: [Codable] = []
+        
+        // Add reposts
+        items.append(contentsOf: reposts)
+        
+        // Add comments
+        items.append(contentsOf: replies)
+        
+        // Sort by creation date (newest first)
+        return items.sorted { item1, item2 in
+            let date1: Date
+            let date2: Date
+            
+            if let repost1 = item1 as? Repost {
+                date1 = repost1.createdAt
+            } else if let comment1 = item1 as? ReviewComment {
+                date1 = comment1.createdAt
+            } else if let discoveryComment1 = item1 as? DiscoveryComment {
+                date1 = discoveryComment1.createdAt
+            } else {
+                date1 = Date.distantPast
+            }
+            
+            if let repost2 = item2 as? Repost {
+                date2 = repost2.createdAt
+            } else if let comment2 = item2 as? ReviewComment {
+                date2 = comment2.createdAt
+            } else if let discoveryComment2 = item2 as? DiscoveryComment {
+                date2 = discoveryComment2.createdAt
+            } else {
+                date2 = Date.distantPast
+            }
+            
+            return date1 > date2
+        }
+    }
+    
+    private var filteredItems: [Codable] {
         if searchText.isEmpty {
-            return replies
+            return allItems
         } else {
-            return replies.filter { reply in
+            return allItems.filter { item in
                 let content: String
+                let authorName: String
                 
-                if let reviewComment = reply as? ReviewComment {
+                if let repost = item as? Repost {
+                    switch repost.contentType {
+                    case .review:
+                        content = repost.content?.review?.lowercased() ?? ""
+                        authorName = ""
+                    case .discovery:
+                        content = repost.discovery?.message?.lowercased() ?? ""
+                        authorName = ""
+                    case .comment:
+                        content = (repost.comment?.content ?? repost.discoveryComment?.content ?? "").lowercased()
+                        authorName = ""
+                    }
+                } else if let reviewComment = item as? ReviewComment {
                     content = reviewComment.content.lowercased()
-                } else if let discoveryComment = reply as? DiscoveryComment {
+                    authorName = (reviewComment.author?.display_name ?? reviewComment.author?.username ?? "").lowercased()
+                } else if let discoveryComment = item as? DiscoveryComment {
                     content = discoveryComment.content.lowercased()
+                    authorName = (discoveryComment.author?.display_name ?? discoveryComment.author?.username ?? "").lowercased()
                 } else {
                     return false
                 }
                 
                 let searchLower = searchText.lowercased()
-                return content.contains(searchLower)
+                return content.contains(searchLower) || authorName.contains(searchLower)
             }
         }
     }
     
     var body: some View {
         VStack(spacing: 0) {
-            if isLoading {
+            if isLoading && replies.isEmpty && reposts.isEmpty {
                 ProgressView()
                     .padding(.top, 20)
-            } else if filteredReplies.isEmpty {
+            } else if filteredItems.isEmpty {
                 VStack(spacing: 16) {
                     Image(systemName: "message")
                         .appTextStyle(.display)
                         .foregroundColor(.secondary)
                     
                     VStack(spacing: 8) {
-                        Text("No comments yet")
+                        Text("No activity yet")
                             .font(.system(size: 18, weight: .semibold))
                             .foregroundColor(.primary)
                         
-                        Text("This user hasn't commented on any reviews yet")
+                        Text("This user hasn't commented or reposted anything yet")
                             .appTextStyle(.secondary)
                             .foregroundColor(.secondary)
                             .multilineTextAlignment(.center)
@@ -2153,33 +2211,54 @@ struct UserRepliesView: View {
                 .padding(.vertical, 40)
             } else {
                 LazyVStack(spacing: 0) {
-                    ForEach(Array(filteredReplies.enumerated()), id: \.offset) { index, reply in
-                        let parentType = getParentType(for: reply)
+                    ForEach(Array(filteredItems.enumerated()), id: \.offset) { index, item in
                         VStack(spacing: 0) {
-                            TwitterCommentRow(
-                                parent: parentType,
-                                comment: reply,
-                                onReply: {},
-                                onDelete: {
-                                    Task { await loadReplies() }
-                                },
-                                navigateToParent: true
-                            )
-                            .padding(.horizontal, 16)
+                            if let repost = item as? Repost {
+                                RepostRowView(repost: repost)
+                                    .padding(.horizontal, 16)
+                            } else {
+                                TwitterCommentRow(
+                                    parent: getParentType(for: item),
+                                    comment: item,
+                                    onReply: {},
+                                    onDelete: {
+                                        Task { await loadReplies() }
+                                    },
+                                    navigateToParent: true
+                                )
+                                .padding(.horizontal, 16)
+                            }
                             
-                            if index < filteredReplies.count - 1 {
+                            if index < filteredItems.count - 1 {
                                 Divider()
                                     .padding(.horizontal, 32)
                                     .padding(.vertical, 4)
                             }
                         }
                     }
+                    
+                    if hasMoreData && !isLoading && searchText.isEmpty {
+                        Button(action: loadMoreReplies) {
+                            Text("Load More")
+                                .appTextStyle(.secondary)
+                                .foregroundColor(.blue)
+                                .padding(.vertical, 12)
+                        }
+                        .padding(.horizontal, 16)
+                    }
+                    
+                    if isLoading {
+                        ProgressView()
+                            .padding(.vertical, 12)
+                    }
                 }
                 .padding(.top, 8)
             }
         }
         .onAppear {
-            loadReplies()
+            if replies.isEmpty && reposts.isEmpty {
+                loadReplies()
+            }
         }
     }
     
@@ -2192,20 +2271,62 @@ struct UserRepliesView: View {
                 guard let userIdString = viewModel.user?.id,
                       let userId = UUID(uuidString: userIdString) else { return }
                 
-                let newReplies = try await ReviewCommentService.shared.getAllUserComments(
+                // Load both comments and reposts
+                async let commentsTask = ReviewCommentService.shared.getAllUserComments(
                     userId: userId,
-                    limit: 50,
+                    limit: pageSize,
+                    offset: 0
+                )
+                async let repostsTask = RepostService.shared.getUserReposts(
+                    userId: userId,
+                    limit: pageSize,
                     offset: 0
                 )
                 
+                let (newReplies, newReposts) = try await (commentsTask, repostsTask)
+                
                 await MainActor.run {
                     self.replies = newReplies
+                    self.reposts = newReposts
+                    self.currentPage = 1
+                    self.hasMoreData = newReplies.count == pageSize || newReposts.count == pageSize
                     self.isLoading = false
                 }
             } catch {
                 await MainActor.run {
                     self.isLoading = false
                 }
+                print("Error loading replies: \(error)")
+            }
+        }
+    }
+    
+    private func loadMoreReplies() {
+        guard !isLoading && hasMoreData else { return }
+        isLoading = true
+        
+        Task {
+            do {
+                guard let userIdString = viewModel.user?.id,
+                      let userId = UUID(uuidString: userIdString) else { return }
+                
+                let newReplies = try await ReviewCommentService.shared.getAllUserComments(
+                    userId: userId,
+                    limit: pageSize,
+                    offset: currentPage * pageSize
+                )
+                
+                await MainActor.run {
+                    self.replies.append(contentsOf: newReplies)
+                    self.currentPage += 1
+                    self.hasMoreData = newReplies.count == pageSize
+                    self.isLoading = false
+                }
+            } catch {
+                await MainActor.run {
+                    self.isLoading = false
+                }
+                print("Error loading more replies: \(error)")
             }
         }
     }
