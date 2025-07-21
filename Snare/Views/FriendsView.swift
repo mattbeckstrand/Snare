@@ -6,82 +6,92 @@ struct FriendsView: View {
     
     var body: some View {
         NavigationView {
-            List {
-                if viewModel.isLoading {
-                    ProgressView()
-                        .frame(maxWidth: .infinity, alignment: .center)
-                } else if let error = viewModel.errorMessage {
-                    Text(error)
-                        .foregroundColor(.red)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                }
-                // Popular Users Section (Carousel)
-                if !viewModel.popularTastemakers.isEmpty {
-                    VStack(alignment: .leading, spacing: 16) {
-                        SectionHeaderView(title: "People to Follow")
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 16) {
-                                ForEach(viewModel.popularTastemakers.prefix(10)) { tastemaker in
-                                    NavigationLink(destination: ProfileNavigationHelper.profileView(for: UUID(uuidString: tastemaker.profile.id) ?? UUID())) {
-                                        TastemakerCardView(tastemaker: tastemaker)
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    if viewModel.isLoading {
+                        ProgressView()
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .padding(.top, 20)
+                    } else if let error = viewModel.errorMessage {
+                        Text(error)
+                            .foregroundColor(.red)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .padding(.top, 20)
+                    }
+                    
+                    // Popular Users Section (Carousel)
+                    if !viewModel.popularTastemakers.isEmpty {
+                        VStack(alignment: .leading, spacing: 16) {
+                            SectionHeaderView(title: "Our recommendations")
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 16) {
+                                    ForEach(viewModel.popularTastemakers.prefix(10)) { tastemaker in
+                                        NavigationLink(destination: ProfileNavigationHelper.profileView(for: UUID(uuidString: tastemaker.profile.id) ?? UUID())) {
+                                            TastemakerCardView(tastemaker: tastemaker)
+                                        }
+                                        .buttonStyle(PlainButtonStyle())
+                                    }
+                                }
+                                .padding(.horizontal, 20)
+                            }
+                        }
+                        .padding(.vertical, 8)
+                    }
+
+                    // Contacts Section
+                    if !viewModel.contactProfiles.isEmpty {
+                        VStack(alignment: .leading, spacing: 16) {
+                            SectionHeaderView(title: "Your Contacts on Snare")
+                            
+                            VStack(spacing: 0) {
+                                ForEach(viewModel.contactProfiles) { profile in
+                                    NavigationLink(destination: ProfileNavigationHelper.profileView(for: UUID(uuidString: profile.id) ?? UUID())) {
+                                        UserRowView(user: profile)
+                                            .padding(.horizontal, 20)
+                                            .padding(.vertical, 12)
+                                    }
+                                    .buttonStyle(PlainButtonStyle())
+                                }
+                            }
+                        }
+                        .padding(.vertical, 8)
+                    }
+
+                    // Suggested Section - Modern Card Design
+                    if !viewModel.suggestedProfiles.isEmpty {
+                        VStack(alignment: .leading, spacing: 16) {
+                            SectionHeaderView(title: "Suggested For You")
+                            
+                            VStack(spacing: 12) {
+                                ForEach(viewModel.suggestedProfiles.prefix(4)) { profile in
+                                    CompactSuggestedFriendCard(profile: profile)
+                                }
+                                
+                                if viewModel.suggestedProfiles.count > 4 {
+                                    Button(action: { showAllSuggested = true }) {
+                                        HStack {
+                                            Spacer()
+                                            Text("See More")
+                                                .font(.system(size: 16, weight: .semibold))
+                                                .foregroundColor(.blue)
+                                            Spacer()
+                                        }
+                                        .padding(.vertical, 12)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 12)
+                                                .fill(Color(.systemGray6))
+                                        )
                                     }
                                     .buttonStyle(PlainButtonStyle())
                                 }
                             }
                             .padding(.horizontal, 20)
                         }
+                        .padding(.vertical, 8)
                     }
-                    .padding(.vertical, 8)
-                    .listRowInsets(EdgeInsets())
-                }
-
-                // Contacts Section
-                if !viewModel.contactProfiles.isEmpty {
-                    Section(header: Text("Your Contacts on Snare")) {
-                        ForEach(viewModel.contactProfiles) { profile in
-                            NavigationLink(destination: ProfileNavigationHelper.profileView(for: UUID(uuidString: profile.id) ?? UUID())) {
-                                UserRowView(user: profile)
-                            }
-                        }
-                    }
-                }
-
-                // Suggested Section - Modern Card Design
-                if !viewModel.suggestedProfiles.isEmpty {
-                    VStack(alignment: .leading, spacing: 16) {
-                        SectionHeaderView(title: "Suggested For You")
-                        
-                        VStack(spacing: 12) {
-                            ForEach(viewModel.suggestedProfiles.prefix(4)) { profile in
-                                CompactSuggestedFriendCard(profile: profile)
-                            }
-                            
-                            if viewModel.suggestedProfiles.count > 4 {
-                                Button(action: { showAllSuggested = true }) {
-                                    HStack {
-                                        Spacer()
-                                        Text("See More")
-                                            .font(.system(size: 16, weight: .semibold))
-                                            .foregroundColor(.blue)
-                                        Spacer()
-                                    }
-                                    .padding(.vertical, 12)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 12)
-                                            .fill(Color(.systemGray6))
-                                    )
-                                }
-                                .buttonStyle(PlainButtonStyle())
-                            }
-                        }
-                        .padding(.horizontal, 20)
-                    }
-                    .padding(.vertical, 8)
-                    .listRowInsets(EdgeInsets())
                 }
             }
-            .listStyle(PlainListStyle())
             .navigationTitle("Friends")
             .refreshable {
                 await viewModel.refreshAll()
