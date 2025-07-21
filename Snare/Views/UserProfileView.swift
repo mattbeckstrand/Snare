@@ -173,6 +173,7 @@ struct UserProfileView: View {
             .navigationBarBackButtonHidden(showCustomNavBar)
         }
         .navigationViewStyle(StackNavigationViewStyle())
+        .swipeToGoBack()
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
             case .followers:

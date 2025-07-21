@@ -34,7 +34,6 @@ struct CommentDetailView: View {
     @StateObject private var supabaseService = SupabaseService.shared
     @StateObject private var reviewCommentService = ReviewCommentService.shared
     @StateObject private var discoveryCommentService = DiscoveryCommentService.shared
-    @GestureState private var dragOffset = CGSize.zero
 
     private let commentLikeService = CommentLikeService.shared
 
@@ -150,18 +149,7 @@ struct CommentDetailView: View {
                 }
             )
         }
-        .gesture(
-            DragGesture().updating($dragOffset) { (value, state, transaction) in
-                if value.startLocation.x < 20 && value.translation.width > 20 {
-                    state = value.translation
-                }
-            }
-            .onEnded { value in
-                if value.translation.width > 100 {
-                    dismiss()
-                }
-            }
-        )
+        .swipeToGoBack()
         .confirmationDialog("Options", isPresented: $showActionSheet, titleVisibility: .hidden) {
             if isCurrentUserComment {
                 Button("Delete", role: .destructive, action: deleteComment)

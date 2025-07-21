@@ -69,4 +69,37 @@ extension View {
             return String(format: "%.1f", rounded)
         }
     }
+}
+
+// MARK: - Swipe to Go Back Gesture
+extension View {
+    /// Adds a swipe-to-go-back gesture that works universally across the app
+    /// This gesture only triggers when swiping from the left edge of the screen
+    func swipeToGoBack() -> some View {
+        self.modifier(SwipeToGoBackModifier())
+    }
+}
+
+struct SwipeToGoBackModifier: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+    @GestureState private var dragOffset = CGSize.zero
+    
+    func body(content: Content) -> some View {
+        content
+            .gesture(
+                DragGesture()
+                    .updating($dragOffset) { value, state, _ in
+                        // Only allow gesture from left edge (first 20 points)
+                        if value.startLocation.x < 20 && value.translation.width > 0 {
+                            state = value.translation
+                        }
+                    }
+                    .onEnded { value in
+                        // Trigger dismiss if swiped right more than 100 points
+                        if value.startLocation.x < 20 && value.translation.width > 100 {
+                            dismiss()
+                        }
+                    }
+            )
+    }
 } 

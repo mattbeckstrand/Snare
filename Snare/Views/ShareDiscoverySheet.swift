@@ -171,6 +171,7 @@ struct ShareDiscoverySheet: View {
                 }
             }
         }
+        .swipeToGoBack()
         .alert("Error Sharing", isPresented: $showErrorAlert) {
             Button("OK") { }
         } message: {

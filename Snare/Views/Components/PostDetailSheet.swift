@@ -31,6 +31,7 @@ struct PostDetailSheet: View {
         .onAppear {
             checkIfFavorited()
         }
+        .swipeToGoBack()
         .sheet(isPresented: $showQuickReview) {
             if case .listening(let history) = feedItem, let song = history.song {
                 NavigationView {

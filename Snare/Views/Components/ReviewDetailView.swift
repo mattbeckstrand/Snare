@@ -39,7 +39,6 @@ struct ReviewDetailView: View {
     @StateObject private var reviewCommentService = ReviewCommentService.shared
     @StateObject private var discoveryCommentService = DiscoveryCommentService.shared
     @StateObject private var reviewService = UnifiedReviewService.shared
-    @GestureState private var dragOffset = CGSize.zero
 
     private let isDiscovery: Bool
 
@@ -124,18 +123,7 @@ struct ReviewDetailView: View {
                 }
             )
         }
-        .gesture(
-            DragGesture().updating($dragOffset) { (value, state, transaction) in
-                if value.startLocation.x < 20 && value.translation.width > 20 {
-                    state = value.translation
-                }
-            }
-            .onEnded { value in
-                if value.translation.width > 100 {
-                    dismiss()
-                }
-            }
-        )
+        .swipeToGoBack()
         .confirmationDialog("Options", isPresented: $showActionSheet, titleVisibility: .hidden) {
             if isCurrentUserPost {
                 if !isDiscovery {

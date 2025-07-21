@@ -70,6 +70,7 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
                 await loadListeningHistory()
             }
         }
+        .swipeToGoBack()
         .onChange(of: viewModel.selectedTimePeriod) { newValue in
             viewModel.updateSelectedFilters(timePeriod: newValue, contentType: nil)
         }
