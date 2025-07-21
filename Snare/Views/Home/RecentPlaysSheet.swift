@@ -22,16 +22,7 @@ struct RecentPlaysSheet: View {
                 songList
             }
             .background(Color(.systemBackground))
-            .navigationBarTitleDisplayMode(.inline)
-            .navigationBarBackButtonHidden(true)
-            .navigationBarItems(
-                leading: FrostedIconButton(systemName: "chevron.left", action: {
-                    followingMusicVM.selectedUser = nil
-                }),
-                trailing: Button("Done") {
-                    followingMusicVM.selectedUser = nil
-                }
-            )
+            .navigationBarHidden(true)
         }
         .fullScreenCover(item: $selectedSongForDetail) { song in
             NavigationView {
