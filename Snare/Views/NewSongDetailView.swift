@@ -544,7 +544,12 @@ struct HeroHeaderView: View {
 // MARK: - Info Row (metadata + album art)
 private struct InfoRow: View {
     let song: Song
+    @ObservedObject private var player = MusicServiceManager.shared
     var body: some View {
+        // Observe global player state to reflect play / pause icon
+        let canPlay = player.hasAnyConnection
+        let isCurrent = player.currentSong?.id == song.id && player.isPlaying
+
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(song.title)
@@ -591,19 +596,18 @@ private struct InfoRow: View {
                 
                 Button(action: {
                     Task {
-                        do {
-                            try await AppleMusicService.shared.playSong(song)
-                        } catch {
-                        }
+                        _ = try? await MusicServiceManager.shared.playSong(song)
                     }
                 }) {
-                    Image(systemName: "play.fill")
+                    Image(systemName: isCurrent ? "pause.fill" : "play.fill")
                         .appTextStyle(.body)
                         .foregroundColor(.white)
                         .padding(8)
                         .background(Color.black.opacity(0.7))
                         .clipShape(Circle())
                 }
+                .disabled(!canPlay)
+                .opacity(canPlay ? 1 : 0.4)
                 .padding(.trailing, 8)
                 .padding(.bottom, 8)
             }
