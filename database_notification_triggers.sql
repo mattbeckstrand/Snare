@@ -201,7 +201,8 @@ BEGIN
             'liker_name', COALESCE(liker_profile.display_name, liker_profile.username, 'Someone'),
             'liker_avatar_url', liker_profile.avatar_url,
             'review_title', review_data.title,
-            'review_type', review_data.item_type
+            'review_type', review_data.item_type,
+            'content_type', 'review'
         ),
         false,
         NOW(),
@@ -262,7 +263,8 @@ BEGIN
             'liker_name', COALESCE(liker_profile.display_name, liker_profile.username, 'Someone'),
             'liker_avatar_url', liker_profile.avatar_url,
             'review_title', discovery_data.title,
-            'review_type', discovery_data.item_type
+            'review_type', discovery_data.item_type,
+            'content_type', 'discovery'
         ),
         false,
         NOW(),
@@ -333,6 +335,7 @@ BEGIN
                     'liker_avatar_url', liker_profile.avatar_url,
                     'review_title', review_data.title,
                     'review_type', review_data.item_type,
+                    'content_type', 'review',
                     'comment_content', comment_data.content
                 ),
                 false,
@@ -387,6 +390,7 @@ BEGIN
                     'liker_avatar_url', liker_profile.avatar_url,
                     'review_title', review_data.title,
                     'review_type', review_data.item_type,
+                    'content_type', 'discovery',
                     'comment_content', comment_data.content
                 ),
                 false,
@@ -465,6 +469,7 @@ BEGIN
                 'commenter_avatar_url', commenter_profile.avatar_url,
                 'review_title', review_data.title,
                 'review_type', review_data.item_type,
+                'content_type', 'review',
                 'comment_content', NEW.content
             ),
             false,
@@ -501,6 +506,7 @@ BEGIN
                 'commenter_avatar_url', commenter_profile.avatar_url,
                 'review_title', review_data.title,
                 'review_type', review_data.item_type,
+                'content_type', 'review',
                 'comment_content', NEW.content
             ),
             false,
@@ -573,6 +579,7 @@ BEGIN
                 'commenter_avatar_url', commenter_profile.avatar_url,
                 'review_title', discovery_data.title,
                 'review_type', discovery_data.item_type,
+                'content_type', 'discovery',
                 'comment_content', NEW.content
             ),
             false,
@@ -609,6 +616,7 @@ BEGIN
                 'commenter_avatar_url', commenter_profile.avatar_url,
                 'review_title', discovery_data.title,
                 'review_type', discovery_data.item_type,
+                'content_type', 'discovery',
                 'comment_content', NEW.content
             ),
             false,

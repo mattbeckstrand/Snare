@@ -240,11 +240,11 @@ class DeepLinkService: ObservableObject {
         case .like:
             if let commentId = deepLink.data?.commentId,
                let reviewId = deepLink.data?.reviewId {
-                let parentType: TwitterCommentRow.ParentType = deepLink.data?.reviewType == "discovery" ? .discovery(id: reviewId) : .review(id: reviewId)
+                let parentType: TwitterCommentRow.ParentType = deepLink.data?.contentType == "discovery" ? .discovery(id: reviewId) : .review(id: reviewId)
                 return .commentDetail(commentId: commentId, parentId: reviewId, parentType: parentType)
             } else if let reviewId = deepLink.data?.reviewId {
                 // Check if it's a discovery or review
-                if deepLink.data?.reviewType == "discovery" {
+                if deepLink.data?.contentType == "discovery" {
                     return .discoveryDetail(discoveryId: reviewId)
                 } else {
                     return .reviewDetail(reviewId: reviewId)
@@ -253,10 +253,10 @@ class DeepLinkService: ObservableObject {
         case .comment:
             if let reviewId = deepLink.data?.reviewId,
                let commentId = deepLink.data?.commentId {
-                let parentType: TwitterCommentRow.ParentType = deepLink.data?.reviewType == "discovery" ? .discovery(id: reviewId) : .review(id: reviewId)
+                let parentType: TwitterCommentRow.ParentType = deepLink.data?.contentType == "discovery" ? .discovery(id: reviewId) : .review(id: reviewId)
                 return .commentDetail(commentId: commentId, parentId: reviewId, parentType: parentType)
             } else if let reviewId = deepLink.data?.reviewId { // Direct comment on a review
-                if deepLink.data?.reviewType == "discovery" {
+                if deepLink.data?.contentType == "discovery" {
                     return .discoveryDetail(discoveryId: reviewId)
                 } else {
                     return .reviewDetail(reviewId: reviewId)
@@ -277,7 +277,7 @@ class DeepLinkService: ObservableObject {
                 case "comment":
                     // For comment reposts, navigate to the comment
                     if let reviewId = deepLink.data?.reviewId {
-                        let parentType: TwitterCommentRow.ParentType = deepLink.data?.reviewType == "discovery" ? .discovery(id: reviewId) : .review(id: reviewId)
+                        let parentType: TwitterCommentRow.ParentType = deepLink.data?.contentType == "discovery" ? .discovery(id: reviewId) : .review(id: reviewId)
                         return .commentDetail(commentId: contentId, parentId: reviewId, parentType: parentType)
                     }
                 default:
