@@ -91,19 +91,14 @@ struct UserProfileView: View {
         
         switch tab {
         case .listens:
-            if viewModel.isLoading {
-                return "—"
-            }
-            let count = totalListensCount
-            if count == 0 {
-                return "—"
-            }
-            return "\(count)"
+            // Always show the count, even if it's 0
+            return "\(totalListensCount)"
         case .reviews:
             return "\(reviewsCount)"
         case .playlists:
             return "\(viewModel.playlists.count)"
         case .replies:
+            // Always show the reply count, even if it's 0
             return "\(viewModel.replyCount)"
         }
     }
@@ -882,21 +877,113 @@ struct UserProfileHeaderView: View {
 
 struct UserListensWrappedView: View {
     @ObservedObject var viewModel: UserProfileViewModel
-    @State private var showFullStats = false
+    @State private var showSongsHistory = false
+    @State private var showAlbumsHistory = false
+    @State private var showArtistsHistory = false
+    @State private var currentPage = 0
     
     var body: some View {
-        // Placeholder for listening history view
-        VStack(spacing: 16) {
-            Text("Listening History")
-                .font(.headline)
-                .foregroundColor(.primary)
+        VStack(spacing: 0) {
+            // Horizontal scrolling sections
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 0) {
+                        // Top Artists Section
+                        Group {
+                            if viewModel.artistDisplayItems.isEmpty {
+                                LoadingPlaceholderSection(title: "Top Artists")
+                            } else {
+                                TopMusicSection(
+                                    title: "Top Artists",
+                                    items: Array(viewModel.artistDisplayItems.prefix(5)),
+                                    onSeeMore: { showArtistsHistory = true }
+                                )
+                            }
+                        }
+                        .id("artists")
+                        .background(
+                            GeometryReader { geometry in
+                                Color.clear
+                                    .preference(key: ScrollOffsetPreferenceKey.self, value: geometry.frame(in: .named("scroll")).minX)
+                                    .onPreferenceChange(ScrollOffsetPreferenceKey.self) { value in
+                                        let screenWidth = UIScreen.main.bounds.width
+                                        let page = Int(round(-value / screenWidth))
+                                        currentPage = max(0, min(2, page))
+                                    }
+                            }
+                        )
+                        
+                        // Top Songs Section
+                        TopMusicSection(
+                            title: "Top Songs",
+                            items: Array(viewModel.songDisplayItems.prefix(5)),
+                            onSeeMore: { showSongsHistory = true }
+                        )
+                        .id("songs")
+                        
+                        // Top Albums Section
+                        Group {
+                            if viewModel.albumDisplayItems.isEmpty {
+                                LoadingPlaceholderSection(title: "Top Albums")
+                            } else {
+                                TopMusicSection(
+                                    title: "Top Albums",
+                                    items: Array(viewModel.albumDisplayItems.prefix(5)),
+                                    onSeeMore: { showAlbumsHistory = true }
+                                )
+                            }
+                        }
+                        .id("albums")
+                    }
+                }
+                .coordinateSpace(name: "scroll")
+                .scrollTargetBehavior(.paging)
+            }
             
-            Text("Listening history view will be implemented here")
-                .foregroundColor(.secondary)
+            // Page indicators - centered
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(currentPage == 0 ? Color.blue : Color.secondary.opacity(0.3))
+                    .frame(width: 8, height: 8)
+                Circle()
+                    .fill(currentPage == 1 ? Color.blue : Color.secondary.opacity(0.3))
+                    .frame(width: 8, height: 8)
+                Circle()
+                    .fill(currentPage == 2 ? Color.blue : Color.secondary.opacity(0.3))
+                    .frame(width: 8, height: 8)
+            }
+            .padding(.top, 12)
+            .padding(.bottom, 4)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear {
+            Task {
+                await viewModel.fetchListeningHistory()
+                viewModel.updateSelectedFilters(timePeriod: .thirtyDays, contentType: nil)
+            }
+        }
+        .sheet(isPresented: $showSongsHistory) {
+            ModernListeningHistoryView(viewModel: viewModel)
+                .onAppear {
+                    viewModel.updateSelectedFilters(timePeriod: nil, contentType: ListeningHistoryContentType.songs)
+                }
+        }
+        .sheet(isPresented: $showAlbumsHistory) {
+            ModernListeningHistoryView(viewModel: viewModel)
+                .onAppear {
+                    viewModel.updateSelectedFilters(timePeriod: nil, contentType: ListeningHistoryContentType.albums)
+                }
+        }
+        .sheet(isPresented: $showArtistsHistory) {
+            ModernListeningHistoryView(viewModel: viewModel)
+                .onAppear {
+                    viewModel.updateSelectedFilters(timePeriod: nil, contentType: ListeningHistoryContentType.artists)
+                }
+        }
     }
 }
+
+// MARK: - Supporting Views
+// Note: TopMusicSection and LoadingPlaceholderSection are defined in ListensWrappedView.swift
 
 // MARK: - Top Items Row Views
 
@@ -1717,26 +1804,6 @@ struct UserReviewGridCard: View {
     
     private var contentSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Profile navigation overlay
-            if let profile = review.user, let profileId = UUID(uuidString: profile.id) {
-                let currentUserId: UUID? = {
-                    if let userIdString = authViewModel.user?.id {
-                        return UUID(uuidString: userIdString)
-                    }
-                    return nil
-                }()
-                
-                NavigationLink(destination: ProfileNavigationHelper.profileView(for: profileId, currentUserID: currentUserId)) {
-                    HStack {
-                        ProfileAvatar(avatarUrl: profile.avatar_url, size: 24)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.top, 8)
-                }
-                .buttonStyle(PlainButtonStyle())
-            }
-            
             Spacer()
             
             // Title and Artist at bottom - enhanced text visibility
