@@ -14,6 +14,7 @@ struct AlbumDetailView: View {
     @State private var showListenersSheet = false
     @State private var showReviewsSheet = false
     @State private var showShareSheet = false
+    @State private var showActionDialog = false
     @State private var tracklist: [Song] = []
     @State private var isLoadingTracklist = false
     @State private var reviews: [UserFavorite] = []
@@ -36,17 +37,21 @@ struct AlbumDetailView: View {
                         ratingDistribution: stats?.ratingDistribution ?? [:]
                     )
 
-                    // Create / edit review button
-                    Button(action: { showCreateReviewSheet = true }) {
+                    Button(action: { showActionDialog = true }) {
                         HStack(spacing: 6) {
-                            Image(systemName: userReview.isEmpty ? "plus.circle" : "pencil.circle")
-                            Text(userReview.isEmpty ? "Review this Album" : "Edit Your Review")
+                            Image(systemName: "plus.circle")
+                            Text("Add to Discovery or Review")
                                 .font(.subheadline)
                                 .fontWeight(.semibold)
                         }
                         .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(PlainButtonStyle())
+                    .confirmationDialog("What would you like to do?", isPresented: $showActionDialog, titleVisibility: .visible) {
+                        Button("Review Album") { showCreateReviewSheet = true }
+                        Button("Add to Discovery") { showShareSheet = true }
+                        Button("Cancel", role: .cancel) {}
+                    }
                 }
                 .padding(.horizontal)
                 .padding(.top, 8)
