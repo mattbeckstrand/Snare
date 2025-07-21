@@ -142,7 +142,12 @@ struct UnifiedProfileSheetManager: View {
 struct CurrentUserRecentlyPlayedView: View {
     @ObservedObject var viewModel: ProfileViewModel
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var authViewModel: AuthViewModel
     @State private var selectedSongForDetail: Song? = nil
+    @State private var selectedSong: Song? = nil
+    @State private var showActionDialog = false
+    @State private var showReviewModal = false
+    @State private var showDiscoverySheet = false
     
     var body: some View {
         NavigationView {
@@ -151,29 +156,14 @@ struct CurrentUserRecentlyPlayedView: View {
                 
                 VStack(spacing: 0) {
                     // Header
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Recently Listened")
-                                .font(.system(size: 28, weight: .bold, design: .rounded))
-                                .foregroundColor(.primary)
-                            
-                            Text("Your latest music activity")
-                                .appTextStyle(.body)
-                                .foregroundColor(.secondary)
-                        }
-                        Spacer()
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Recently Listened")
+                            .font(.system(size: 28, weight: .bold, design: .rounded))
+                            .foregroundColor(.primary)
                         
-                        Button(action: { dismiss() }) {
-                            ZStack {
-                                Circle()
-                                    .fill(Color(.systemGray6))
-                                    .frame(width: 36, height: 36)
-                                
-                                Image(systemName: "xmark")
-                                    .appTextStyle(.secondary)
-                                    .foregroundColor(.primary)
-                            }
-                        }
+                        Text("Your latest music activity")
+                            .appTextStyle(.body)
+                            .foregroundColor(.secondary)
                     }
                     .padding(.horizontal, 24)
                     .padding(.top, 16)
@@ -185,6 +175,7 @@ struct CurrentUserRecentlyPlayedView: View {
                     } else {
                         recentlyPlayedList
                     }
+                    
                 }
             }
             .navigationBarHidden(true)
@@ -194,6 +185,7 @@ struct CurrentUserRecentlyPlayedView: View {
                 destination: Group {
                     if let song = selectedSongForDetail {
                         NewSongDetailView(song: song)
+                            .environmentObject(authViewModel)
                     } else {
                         EmptyView()
                     }
@@ -207,6 +199,36 @@ struct CurrentUserRecentlyPlayedView: View {
             }
             .hidden()
         )
+        .sheet(isPresented: $showDiscoverySheet) {
+            if let song = selectedSong {
+                ShareDiscoverySheet(song: song) {
+                    showDiscoverySheet = false
+                }
+            }
+        }
+        .sheet(isPresented: $showReviewModal) {
+            if let song = selectedSong {
+                UnifiedReviewView.create(
+                    for: song,
+                    isPresented: $showReviewModal,
+                    onSuccess: {
+                        // Review was added successfully
+                    }
+                )
+            }
+        }
+        .confirmationDialog("What would you like to do?", isPresented: $showActionDialog, titleVisibility: .visible) {
+            Button("Review Song") {
+                showReviewModal = true
+            }
+            Button("Add to Discovery") {
+                showDiscoverySheet = true
+            }
+            Button("Cancel", role: .cancel) { }
+        }
+        .onChange(of: selectedSongForDetail) { newValue in
+            print("🎵 selectedSongForDetail changed to: \(newValue?.title ?? "nil")")
+        }
     }
     
     private var emptyStateView: some View {
@@ -254,9 +276,6 @@ struct CurrentUserRecentlyPlayedView: View {
                 .frame(width: 56, height: 56)
                 .cornerRadius(12)
                 .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
-                .onTapGesture {
-                    selectedSongForDetail = song
-                }
             
             // Song info
             VStack(alignment: .leading, spacing: 4) {
@@ -287,6 +306,16 @@ struct CurrentUserRecentlyPlayedView: View {
                 .fill(Color(.systemBackground))
                 .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
         )
+        .contentShape(Rectangle())
+        .onTapGesture {
+            print("🎵 Row tapped for song: \(song.title)")
+            selectedSongForDetail = song
+        }
+        .onLongPressGesture {
+            print("📱 Long press for song: \(song.title)")
+            selectedSong = song
+            showActionDialog = true
+        }
     }
     
     private func formatTimestamp(_ date: Date) -> String {

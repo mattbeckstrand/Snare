@@ -145,6 +145,86 @@ final class ListeningHistoryService: ObservableObject {
         updateSyncStats(newPlaysCount: totalNewSongs)
     }
     
+    /// Sync exactly 30 tracks from each platform for onboarding completion
+    func syncOnboardingTracks() async {
+        guard let client = client else {
+            print("❌ ListeningHistoryService: Cannot sync onboarding tracks - service not initialized: \(initializationError ?? "Unknown error")")
+            return
+        }
+        
+        // Get the user's actual platform connections
+        let connections = try? await SupabaseService.shared.fetchUserPlatformConnectionsAsync()
+        let connectedPlatforms = connections ?? []
+        
+        print("🎯 ListeningHistoryService: Starting onboarding sync for connected platforms: \(connectedPlatforms.map { $0.platform?.name ?? "Unknown" })")
+        
+        // Only sync platforms that are actually connected
+        var totalNewSongs = 0
+        
+        for connection in connectedPlatforms {
+            if connection.isActive {
+                let platformName = connection.platform?.name ?? "Unknown"
+                let platformId = connection.platformId.uuidString
+                
+                print("🎯 ListeningHistoryService: Syncing platform: \(platformName)")
+                
+                if platformId == "b715612c-4085-45a6-9894-83c77448d6e5" { // Spotify
+                    let spotifyCount = await performSpotifySyncOnboarding()
+                    totalNewSongs += spotifyCount
+                    print("🎯 ListeningHistoryService: Spotify onboarding sync completed with \(spotifyCount) tracks")
+                } else if platformId == "245d86e8-4d9a-4e6b-8c6c-551b3830f4af" { // Apple Music
+                    let appleMusicCount = await performAppleMusicSyncOnboarding()
+                    totalNewSongs += appleMusicCount
+                    print("🎯 ListeningHistoryService: Apple Music onboarding sync completed with \(appleMusicCount) tracks")
+                }
+            }
+        }
+        
+        print("🎯 ListeningHistoryService: Onboarding sync completed - Total: \(totalNewSongs)")
+        
+        // Post notification if any new plays were synced
+        if totalNewSongs > 0 {
+            NotificationCenter.default.post(name: .listeningHistorySynced, object: nil)
+        }
+        
+        // Persist stats
+        updateSyncStats(newPlaysCount: totalNewSongs)
+    }
+    
+    /// Sync exactly 30 tracks from a specific platform for onboarding completion
+    func syncOnboardingTracksForPlatform(_ platformName: String) async {
+        guard let client = client else {
+            print("❌ ListeningHistoryService: Cannot sync onboarding tracks - service not initialized: \(initializationError ?? "Unknown error")")
+            return
+        }
+        
+        print("🎯 ListeningHistoryService: Starting onboarding sync for platform: \(platformName)")
+        
+        var newSongsCount = 0
+        
+        switch platformName.lowercased() {
+        case "spotify":
+            newSongsCount = await performSpotifySyncOnboarding()
+            print("🎯 ListeningHistoryService: Spotify onboarding sync completed with \(newSongsCount) tracks")
+        case "apple music":
+            newSongsCount = await performAppleMusicSyncOnboarding()
+            print("🎯 ListeningHistoryService: Apple Music onboarding sync completed with \(newSongsCount) tracks")
+        default:
+            print("🎯 ListeningHistoryService: Unknown platform: \(platformName)")
+            return
+        }
+        
+        print("🎯 ListeningHistoryService: Onboarding sync completed for \(platformName) - Total: \(newSongsCount)")
+        
+        // Post notification if any new plays were synced
+        if newSongsCount > 0 {
+            NotificationCenter.default.post(name: .listeningHistorySynced, object: nil)
+        }
+        
+        // Persist stats
+        updateSyncStats(newPlaysCount: newSongsCount)
+    }
+    
     func fetchCombinedActivityFeed() async throws -> [ListeningHistory] {
         guard let client = client else {
             throw NSError(domain: "ListeningHistoryService", code: 1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
@@ -365,6 +445,57 @@ final class ListeningHistoryService: ObservableObject {
         }
     }
     
+    private func performAppleMusicSyncOnboarding() async -> Int {
+        print("🎧 AppleMusic: Starting onboarding sync (30 tracks)")
+        // First, check if we're authorized.
+        var isAuthorized = await AppleMusicAuthService.shared.isAuthorized()
+        print("🎧 AppleMusic: initial authorization status = \(isAuthorized)")
+        if !isAuthorized {
+            print("Apple Music not authorized, requesting permission...")
+            _ = await AppleMusicAuthService.shared.requestAuthorization()
+            isAuthorized = await AppleMusicAuthService.shared.isAuthorized()
+        }
+        print("🎧 AppleMusic: authorization status after request = \(isAuthorized)")
+        
+        // If we're still not authorized after the check and potential request, skip the sync.
+        guard isAuthorized else {
+            print("Apple Music permission was not granted, skipping sync.")
+            return 0
+        }
+        
+        do {
+            let applePlays = try await syncAppleMusicOnboarding()
+            print("[DEBUG] Apple Music onboarding sync completed successfully: \(applePlays) new plays")
+            return applePlays
+        } catch {
+            print("[DEBUG] Apple Music onboarding sync failed with error: \(error.localizedDescription)")
+            return 0
+        }
+    }
+    
+    private func performSpotifySyncOnboarding() async -> Int {
+        print("🎧 Spotify: Starting onboarding sync (30 tracks)")
+        guard let client = client else {
+            print("❌ ListeningHistoryService: Cannot sync Spotify - service not initialized: \(initializationError ?? "Unknown error")")
+            return 0
+        }
+        
+        do {
+            if let _ = try await SpotifyAuthService.shared.getTokens() {
+                print("🎧 Spotify: tokens found, starting onboarding sync")
+                let spotifyPlays = try await syncSpotifyOnboarding()
+                print("🎧 Spotify: onboarding sync completed with \(spotifyPlays) new plays")
+                return spotifyPlays
+            } else {
+                print("🎧 Spotify: No active tokens, skipping onboarding sync")
+                return 0
+            }
+        } catch {
+            print("🎧 Spotify: Error during onboarding sync - \(error.localizedDescription)")
+            return 0
+        }
+    }
+    
     private func syncAppleMusic() async throws -> Int {
         var newPlaysCount = 0
 
@@ -438,6 +569,52 @@ final class ListeningHistoryService: ObservableObject {
             }
         }
         
+        return newPlaysCount
+    }
+    
+    // Onboarding-specific sync methods that pull exactly 30 tracks
+    private func syncAppleMusicOnboarding() async throws -> Int {
+        var newPlaysCount = 0
+
+        // Get exactly 30 recently played songs from Apple Music for onboarding
+        let recentlyPlayed = try await AppleMusicService.shared.getRecentlyPlayed(limit: 30)
+
+        print("[DEBUG] Apple Music Onboarding: fetched \(recentlyPlayed.count) recently played tracks")
+
+        if recentlyPlayed.isEmpty {
+            print("[DEBUG] Apple Music Onboarding: No tracks to sync.")
+            return 0
+        }
+
+        // For onboarding, we want to store all tracks without deduplication
+        // since this is the user's first sync
+        for song in recentlyPlayed {
+            if await storeRecentlyPlayed(song, source: "apple_music") {
+                newPlaysCount += 1
+            }
+        }
+        
+        print("[DEBUG] Apple Music Onboarding: Stored \(newPlaysCount) new tracks")
+        return newPlaysCount
+    }
+    
+    private func syncSpotifyOnboarding() async throws -> Int {
+        var newPlaysCount = 0
+
+        // Get exactly 30 recently played songs from Spotify for onboarding
+        let recentlyPlayed = try await SpotifyService.shared.getRecentlyPlayed(limit: 30)
+
+        print("[DEBUG] Spotify Onboarding: fetched \(recentlyPlayed.count) recently played tracks")
+
+        // For onboarding, we want to store all tracks without deduplication
+        // since this is the user's first sync
+        for song in recentlyPlayed {
+            if await storeRecentlyPlayed(song, source: "spotify") {
+                newPlaysCount += 1
+            }
+        }
+        
+        print("[DEBUG] Spotify Onboarding: Stored \(newPlaysCount) new tracks")
         return newPlaysCount
     }
     

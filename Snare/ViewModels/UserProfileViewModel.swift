@@ -60,6 +60,41 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
     private var hasLoadedFavorites = false
     private var hasLoadedFollowerInfo = false
     
+    init() {
+        setupNotificationObservers()
+    }
+    
+    private func setupNotificationObservers() {
+        // Listen for follower count changes to refresh follower info
+        NotificationCenter.default.addObserver(
+            forName: NSNotification.Name("followerCountsChanged"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task {
+                await self?.refreshFollowerInfo()
+            }
+        }
+    }
+    
+    func refreshFollowerInfo() async {
+        guard let userID = userID else { return }
+        
+        do {
+            async let followersTask = relationshipService.fetchFollowers(for: userID)
+            async let followingTask = relationshipService.fetchFollowing(for: userID)
+            
+            let (fetchedFollowers, fetchedFollowing) = try await (followersTask, followingTask)
+            
+            await MainActor.run {
+                self.followers = fetchedFollowers
+                self.following = fetchedFollowing
+            }
+        } catch {
+            print("Error refreshing follower info: \(error)")
+        }
+    }
+    
     // Public getter for userID
     var currentUserID: UUID? {
         return userID

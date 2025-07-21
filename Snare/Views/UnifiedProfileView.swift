@@ -210,6 +210,7 @@ struct UnifiedProfileView: View {
             case .recentlyPlayed:
                 if isCurrentUser {
                     RecentlyPlayedView(viewModel: viewModel)
+                        .environmentObject(authViewModel)
                 } else {
                     FriendRecentPlaysView(viewModel: userProfileViewModel)
                 }
@@ -909,7 +910,7 @@ struct UserFavoriteRow: View {
                 if let rating = favorite.rating, rating > 0 {
                     HStack(spacing: 4) {
                         ForEach(1...5, id: \.self) { index in
-                            Image(systemName: index <= Int(rating) ? "star.fill" : "star")
+                            Image(systemName: index <= Int(round(rating)) ? "star.fill" : "star")
                                 .appTextStyle(.caption)
                                 .foregroundColor(.yellow)
                         }

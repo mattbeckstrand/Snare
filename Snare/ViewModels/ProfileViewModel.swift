@@ -834,6 +834,17 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
                 await self?.forceRefreshReplyCount()
             }
         }
+        
+        // Listen for follower count changes to refresh follower info
+        NotificationCenter.default.addObserver(
+            forName: NSNotification.Name("followerCountsChanged"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task {
+                await self?.forceRefreshFollowerInfo()
+            }
+        }
     }
 
     // MARK: - Load Top Albums Using Database RPC with caching

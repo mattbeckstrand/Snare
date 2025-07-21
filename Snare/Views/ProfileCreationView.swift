@@ -18,11 +18,12 @@ struct ProfileCreationView: View {
 
     var body: some View {
         ZStack {
-            Color.white.ignoresSafeArea()
+            Color(.systemBackground).ignoresSafeArea()
         ScrollView {
                 VStack(spacing: 28) {
                 Text("Create your profile!")
                         .appTextStyle(.display)
+                        .foregroundColor(.primary)
                         .padding(.bottom, 24)
                 PhotosPicker(selection: $selectedPhoto, matching: .images) {
                     if let image = profileImage {
@@ -31,17 +32,17 @@ struct ProfileCreationView: View {
                                 .aspectRatio(contentMode: .fill)
                                 .frame(width: 100, height: 100)
                             .clipShape(Circle())
-                                .overlay(Circle().stroke(Color.black, lineWidth: 2))
+                                .overlay(Circle().stroke(Color.primary, lineWidth: 2))
                     } else {
                             Circle()
-                                .fill(Color(white: 0.95))
+                                .fill(Color(.systemGray5))
                                 .frame(width: 100, height: 100)
                                 .overlay(
                         Image(systemName: "person.crop.circle")
                             .resizable()
                                         .scaledToFit()
                             .frame(width: 80, height: 80)
-                                        .foregroundColor(.black.opacity(0.15))
+                                        .foregroundColor(.secondary)
                                 )
                     }
                 }
@@ -59,9 +60,9 @@ struct ProfileCreationView: View {
                             .autocapitalization(.none)
                             .disableAutocorrection(true)
                             .padding()
-                            .background(Color(white: 0.97))
+                            .background(Color(.systemGray6))
                             .cornerRadius(12)
-                            .foregroundColor(.black)
+                            .foregroundColor(.primary)
                             .appTextStyle(.body)
                             .onChange(of: username) { newValue in
                                 Task {
@@ -83,27 +84,27 @@ struct ProfileCreationView: View {
                     }
                 TextField("Display Name", text: $displayName)
                         .padding()
-                        .background(Color(white: 0.97))
+                        .background(Color(.systemGray6))
                         .cornerRadius(12)
-                        .foregroundColor(.black)
+                        .foregroundColor(.primary)
                         .appTextStyle(.body)
                 TextField("Bio", text: $bio)
                         .padding()
-                        .background(Color(white: 0.97))
+                        .background(Color(.systemGray6))
                         .cornerRadius(12)
-                        .foregroundColor(.black)
+                        .foregroundColor(.primary)
                         .appTextStyle(.body)
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Websites")
                             .appTextStyle(.headline)
-                            .foregroundColor(.black)
+                            .foregroundColor(.primary)
                         ForEach(websiteLinks.indices, id: \ .self) { idx in
                             HStack {
                                 TextField("https://yourwebsite.com", text: $websiteLinks[idx])
                                     .padding(10)
-                                    .background(Color(white: 0.97))
+                                    .background(Color(.systemGray6))
                                     .cornerRadius(10)
-                                    .foregroundColor(.black)
+                                    .foregroundColor(.primary)
                                     .appTextStyle(.secondary)
                                 if websiteLinks.count > 1 {
                                     Button(action: { websiteLinks.remove(at: idx) }) {

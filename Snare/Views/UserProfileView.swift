@@ -191,9 +191,25 @@ struct UserProfileView: View {
         .sheet(isPresented: Binding(get: { activeSheet == .recentlyPlayed }, set: { if !$0 { activeSheet = nil } })) {
             UserRecentlyPlayedView(viewModel: viewModel)
         }
-        .sheet(item: $selectedSongForDetail) { song in
-            NewSongDetailView(song: song)
-        }
+        .background(
+            NavigationLink(
+                destination: Group {
+                    if let song = selectedSongForDetail {
+                        NewSongDetailView(song: song)
+                            .environmentObject(authViewModel)
+                    } else {
+                        EmptyView()
+                    }
+                },
+                isActive: Binding(
+                    get: { selectedSongForDetail != nil },
+                    set: { if !$0 { selectedSongForDetail = nil } }
+                )
+            ) {
+                EmptyView()
+            }
+            .hidden()
+        )
         .fullScreenCover(item: $selectedReviewForDetail) { review in
             NavigationView {
                 ReviewDetailView(favorite: review, profile: viewModel.user)
@@ -222,7 +238,7 @@ struct UserProfileView: View {
                 await viewModel.loadData(for: userID, currentUserID: currentUserIDString)
             }
         }
-        .preferredColorScheme(.light)
+        // Remove forced light mode to allow dark mode
     }
     
     @ViewBuilder
@@ -285,7 +301,8 @@ struct UserProfileView: View {
                         activeSheet: $activeSheet
                     )
 
-                    Spacer().frame(height: 8)
+                    // Reduced spacing between header and content
+                    Spacer().frame(height: 4)
 
                     contextButtonsView
                     tabBarView
@@ -308,8 +325,8 @@ struct UserProfileView: View {
             
             Spacer()
         }
-        .padding(.top, 8)
-        .padding(.bottom, 12)
+        .padding(.top, 4)
+        .padding(.bottom, 8)
     }
     
     @ViewBuilder
@@ -358,7 +375,7 @@ struct UserProfileView: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, 6)
+        .padding(.bottom, 4)
     }
     
     @ViewBuilder
@@ -392,7 +409,7 @@ struct UserProfileView: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, 6)
+        .padding(.bottom, 4)
     }
     
     @ViewBuilder
@@ -426,7 +443,7 @@ struct UserProfileView: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, 6)
+        .padding(.bottom, 4)
     }
     
     @ViewBuilder
@@ -462,7 +479,7 @@ struct UserProfileView: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, 6)
+        .padding(.bottom, 4)
     }
     
     @ViewBuilder
@@ -531,7 +548,7 @@ struct UserProfileView: View {
                 }
             }
         }
-        .padding(.top, 6)
+        .padding(.top, 4)
     }
     
     @ViewBuilder
@@ -560,10 +577,11 @@ struct UserProfileView: View {
                 .background(
                     RoundedRectangle(cornerRadius: 12)
                         .fill(Color(.systemGray6))
+                        .opacity(0.8)
                 )
             }
             .padding(.horizontal, 20)
-            .padding(.top, 8)
+            .padding(.top, 4)
         }
     }
     
@@ -572,15 +590,15 @@ struct UserProfileView: View {
         Group {
             if selectedProfileTab == .listens {
                 UserListensWrappedView(viewModel: viewModel)
-                    .padding(.top, 8)
+                    .padding(.top, 4)
             } else if selectedProfileTab == .reviews {
                 UserUnifiedReviewsView(viewModel: viewModel)
             } else if selectedProfileTab == .playlists {
                 UserPlaylistsView(viewModel: viewModel)
-                    .padding(.top, 8)
+                    .padding(.top, 4)
             } else if selectedProfileTab == .replies {
                 UserRepliesView(viewModel: viewModel, searchText: repliesSearchText)
-                    .padding(.top, 8)
+                    .padding(.top, 4)
             }
         }
     }
@@ -672,7 +690,7 @@ struct UserProfileHeaderView: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.top, 12)
+            .padding(.top, 8)
             
             // Bio and website links - below profile pic, left aligned
             VStack(alignment: .leading, spacing: 8) {
@@ -724,7 +742,7 @@ struct UserProfileHeaderView: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.top, 8)
+            .padding(.top, 4)
         }
     }
     
@@ -736,7 +754,7 @@ struct UserProfileHeaderView: View {
             // User does not allow follow requests
             Text("Not Accepting Requests")
                 .appTextStyle(.secondary)
-                .foregroundColor(.black)
+                .foregroundColor(.primary)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(
@@ -768,7 +786,7 @@ struct UserProfileHeaderView: View {
         }) {
             Text("Share Profile")
                 .appTextStyle(.secondary)
-                .foregroundColor(.black)
+                .foregroundColor(.primary)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(
@@ -853,7 +871,7 @@ struct UserProfileHeaderView: View {
     private func relationshipButtonForegroundColor(for status: RelationshipStatus) -> Color {
         switch status {
         case .notFollowing: return .white
-        case .following, .pending: return .black
+        case .following, .pending: return .primary
         case .isSelf: return .clear
         }
     }
@@ -955,7 +973,7 @@ struct UserListensWrappedView: View {
                     .fill(currentPage == 2 ? Color.blue : Color.secondary.opacity(0.3))
                     .frame(width: 8, height: 8)
             }
-            .padding(.top, 12)
+            .padding(.top, 8)
             .padding(.bottom, 4)
         }
         .onAppear {
@@ -982,655 +1000,6 @@ struct UserListensWrappedView: View {
                     viewModel.updateSelectedFilters(timePeriod: nil, contentType: ListeningHistoryContentType.artists)
                 }
         }
-    }
-}
-
-// MARK: - Supporting Views
-// Note: TopMusicSection and LoadingPlaceholderSection are defined in ListensWrappedView.swift
-
-// MARK: - Top Items Row Views
-
-struct TopArtistRow: View {
-    let artist: ArtistDisplayItem
-    let rank: Int
-    
-    var body: some View {
-        HStack(spacing: 12) {
-            // Rank circle
-            ZStack {
-                Circle()
-                    .fill(rankColor)
-                    .frame(width: 32, height: 32)
-                
-                Text("\(rank)")
-                    .appTextStyle(.secondary)
-                    .foregroundColor(.white)
-            }
-            
-            // Artist info
-            VStack(alignment: .leading, spacing: 2) {
-                Text(artist.artistName)
-                    .appTextStyle(.body)
-                    .foregroundColor(.primary)
-                    .lineLimit(1)
-                
-                if !artist.topSong.isEmpty {
-                    Text(artist.topSong)
-                        .appTextStyle(.secondary)
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
-                }
-            }
-            
-            Spacer()
-            
-            // Play count
-            VStack(alignment: .trailing, spacing: 2) {
-                Text("\(artist.playCount)")
-                    .appTextStyle(.body)
-                    .foregroundColor(.primary)
-                
-                Text("plays")
-                    .appTextStyle(.caption)
-                    .foregroundColor(.secondary)
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color(.systemGray6))
-        )
-    }
-    
-    private var rankColor: Color {
-        switch rank {
-        case 1: return Color(hex: "#FFD700") // Gold
-        case 2: return Color(hex: "#C0C0C0") // Silver
-        case 3: return Color(hex: "#CD7F32") // Bronze
-        default: return Color(hex: "#007AFF") // Blue
-        }
-    }
-}
-
-struct TopSongRow: View {
-    let song: SongDisplayItem
-    let rank: Int
-    
-    var body: some View {
-        HStack(spacing: 12) {
-            // Rank circle
-            ZStack {
-                Circle()
-                    .fill(rankColor)
-                    .frame(width: 32, height: 32)
-                
-                Text("\(rank)")
-                    .appTextStyle(.secondary)
-                    .foregroundColor(.white)
-            }
-            
-            // Song artwork
-            if !song.song.albumArtUrl.isEmpty, let url = URL(string: song.song.albumArtUrl) {
-                AsyncImage(url: url) { image in
-                    image
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    Rectangle()
-                        .fill(Color(.systemGray5))
-                        .overlay(
-                            Image(systemName: "music.note")
-                                .appTextStyle(.body)
-                                .foregroundColor(.secondary)
-                        )
-                }
-                .frame(width: 48, height: 48)
-                .cornerRadius(8)
-            } else {
-                Rectangle()
-                    .fill(Color(.systemGray5))
-                    .frame(width: 48, height: 48)
-                    .cornerRadius(8)
-                    .overlay(
-                        Image(systemName: "music.note")
-                            .appTextStyle(.body)
-                            .foregroundColor(.secondary)
-                    )
-            }
-            
-            // Song info
-            VStack(alignment: .leading, spacing: 2) {
-                Text(song.song.title)
-                    .appTextStyle(.body)
-                    .foregroundColor(.primary)
-                    .lineLimit(1)
-                
-                Text(song.song.artist)
-                    .appTextStyle(.secondary)
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-            }
-            
-            Spacer()
-            
-            // Play count
-            VStack(alignment: .trailing, spacing: 2) {
-                Text("\(song.playCount)")
-                    .appTextStyle(.body)
-                    .foregroundColor(.primary)
-                
-                Text("plays")
-                    .appTextStyle(.caption)
-                    .foregroundColor(.secondary)
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color(.systemGray6))
-        )
-    }
-    
-    private var rankColor: Color {
-        switch rank {
-        case 1: return Color(hex: "#FFD700") // Gold
-        case 2: return Color(hex: "#C0C0C0") // Silver
-        case 3: return Color(hex: "#CD7F32") // Bronze
-        default: return Color(hex: "#007AFF") // Blue
-        }
-    }
-}
-
-struct TopAlbumRow: View {
-    let album: AlbumDisplayItem
-    let rank: Int
-    
-    var body: some View {
-        HStack(spacing: 12) {
-            // Rank circle
-            ZStack {
-                Circle()
-                    .fill(rankColor)
-                    .frame(width: 32, height: 32)
-                
-                Text("\(rank)")
-                    .appTextStyle(.secondary)
-                    .foregroundColor(.white)
-            }
-            
-            // Album artwork
-            if !album.albumArtUrl.isEmpty, let url = URL(string: album.albumArtUrl) {
-                AsyncImage(url: url) { image in
-                    image
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    Rectangle()
-                        .fill(Color(.systemGray5))
-                        .overlay(
-                            Image(systemName: "rectangle.stack")
-                                .appTextStyle(.body)
-                                .foregroundColor(.secondary)
-                        )
-                }
-                .frame(width: 48, height: 48)
-                .cornerRadius(8)
-            } else {
-                Rectangle()
-                    .fill(Color(.systemGray5))
-                    .frame(width: 48, height: 48)
-                    .cornerRadius(8)
-                    .overlay(
-                        Image(systemName: "rectangle.stack")
-                            .appTextStyle(.body)
-                            .foregroundColor(.secondary)
-                    )
-            }
-            
-            // Album info
-            VStack(alignment: .leading, spacing: 2) {
-                Text(album.albumName)
-                    .appTextStyle(.body)
-                    .foregroundColor(.primary)
-                    .lineLimit(1)
-                
-                Text(album.artistName)
-                    .appTextStyle(.secondary)
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-            }
-            
-            Spacer()
-            
-            // Play count
-            VStack(alignment: .trailing, spacing: 2) {
-                Text("\(album.playCount)")
-                    .appTextStyle(.body)
-                    .foregroundColor(.primary)
-                
-                Text("plays")
-                    .appTextStyle(.caption)
-                    .foregroundColor(.secondary)
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color(.systemGray6))
-        )
-    }
-    
-    private var rankColor: Color {
-        switch rank {
-        case 1: return Color(hex: "#FFD700") // Gold
-        case 2: return Color(hex: "#C0C0C0") // Silver
-        case 3: return Color(hex: "#CD7F32") // Bronze
-        default: return Color(hex: "#007AFF") // Blue
-        }
-    }
-}
-
-// MARK: - Full Stats View
-
-struct UserFullStatsView: View {
-    @ObservedObject var viewModel: UserProfileViewModel
-    @Environment(\.dismiss) private var dismiss
-    @State private var selectedTimePeriod: ListeningHistoryTimePeriod = .allTime
-    @State private var selectedContentType: ListeningHistoryContentType = .songs
-    
-    var body: some View {
-        NavigationView {
-            ZStack {
-                Color(.systemBackground).ignoresSafeArea()
-                
-                VStack(spacing: 0) {
-                    // Header
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Full Music Stats")
-                                .font(.system(size: 28, weight: .bold, design: .rounded))
-                                .foregroundColor(.primary)
-                            
-                            Text("Complete listening history")
-                                .appTextStyle(.body)
-                                .foregroundColor(.secondary)
-                        }
-                        Spacer()
-                        
-                        Button(action: { dismiss() }) {
-                            ZStack {
-                                Circle()
-                                    .fill(Color(.systemGray6))
-                                    .frame(width: 36, height: 36)
-                                
-                                Image(systemName: "xmark")
-                                    .appTextStyle(.secondary)
-                                    .foregroundColor(.primary)
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 24)
-                    .padding(.top, 16)
-                    .padding(.bottom, 20)
-                    
-                    // Filters
-                    HStack(spacing: 16) {
-                        // Time period picker
-                        Menu {
-                            ForEach(ListeningHistoryTimePeriod.allCases, id: \.self) { period in
-                                Button(period.rawValue) {
-                                    selectedTimePeriod = period
-                                    viewModel.updateSelectedFilters(timePeriod: period, contentType: nil)
-                                }
-                            }
-                        } label: {
-                            HStack(spacing: 8) {
-                                Text(selectedTimePeriod.rawValue)
-                                    .appTextStyle(.secondary)
-                                Image(systemName: "chevron.down")
-                                    .appTextStyle(.caption)
-                            }
-                            .foregroundColor(.primary)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 8)
-                            .background(
-                                RoundedRectangle(cornerRadius: 20)
-                                    .fill(Color(.systemGray6))
-                            )
-                        }
-                        
-                        // Content type picker
-                        Menu {
-                            ForEach(ListeningHistoryContentType.allCases, id: \.self) { contentType in
-                                Button(contentType.rawValue) {
-                                    selectedContentType = contentType
-                                    viewModel.updateSelectedFilters(timePeriod: nil, contentType: contentType)
-                                }
-                            }
-                        } label: {
-                            HStack(spacing: 8) {
-                                Text(selectedContentType.rawValue)
-                                    .appTextStyle(.secondary)
-                                Image(systemName: "chevron.down")
-                                    .appTextStyle(.caption)
-                            }
-                            .foregroundColor(.primary)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 8)
-                            .background(
-                                RoundedRectangle(cornerRadius: 20)
-                                    .fill(Color(.systemGray6))
-                            )
-                        }
-                        
-                        Spacer()
-                    }
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 16)
-                    
-                    // Content
-                    if viewModel.listeningHistory.isEmpty {
-                        VStack(spacing: 24) {
-                            Image(systemName: "music.note.list")
-                                .appTextStyle(.display)
-                                .foregroundColor(.secondary)
-                            
-                            VStack(spacing: 8) {
-                                Text("No listening history")
-                                    .appTextStyle(.headline)
-                                    .foregroundColor(.primary)
-                                
-                                Text("This user's listening activity will appear here")
-                                    .appTextStyle(.body)
-                                    .foregroundColor(.secondary)
-                                    .multilineTextAlignment(.center)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .padding()
-                    } else {
-                        ScrollView {
-                            LazyVStack(spacing: 12) {
-                                switch selectedContentType {
-                                case .songs:
-                                    ForEach(Array(viewModel.songDisplayItems.enumerated()), id: \.element.id) { index, song in
-                                        FullStatsSongRow(song: song, rank: index + 1)
-                                            .padding(.horizontal, 20)
-                                    }
-                                case .albums:
-                                    ForEach(Array(viewModel.albumDisplayItems.enumerated()), id: \.element.id) { index, album in
-                                        FullStatsAlbumRow(album: album, rank: index + 1)
-                                            .padding(.horizontal, 20)
-                                    }
-                                case .artists:
-                                    ForEach(Array(viewModel.artistDisplayItems.enumerated()), id: \.element.id) { index, artist in
-                                        FullStatsArtistRow(artist: artist, rank: index + 1)
-                                            .padding(.horizontal, 20)
-                                    }
-                                }
-                            }
-                            .padding(.vertical, 20)
-                        }
-                        .refreshable {
-                            // Refresh listening history
-                            Task {
-                                let userIdString = viewModel.user?.id ?? ""
-                                let userUUID = UUID(uuidString: userIdString) ?? UUID()
-                                await viewModel.fetchListeningHistory(for: userUUID)
-                            }
-                        }
-                    }
-                }
-            }
-            .navigationBarHidden(true)
-        }
-    }
-}
-
-// MARK: - Full Stats Row Views
-
-struct FullStatsSongRow: View {
-    let song: SongDisplayItem
-    let rank: Int
-    
-    var body: some View {
-        HStack(spacing: 16) {
-            // Rank
-            Text("\(rank)")
-                .font(.system(size: 18, weight: .bold))
-                .foregroundColor(.primary)
-                .frame(width: 30)
-            
-            // Song artwork
-            if !song.song.albumArtUrl.isEmpty, let url = URL(string: song.song.albumArtUrl) {
-                AsyncImage(url: url) { image in
-                    image
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    Rectangle()
-                        .fill(Color(.systemGray5))
-                        .overlay(
-                            Image(systemName: "music.note")
-                                .appTextStyle(.body)
-                                .foregroundColor(.secondary)
-                        )
-                }
-                .frame(width: 56, height: 56)
-                .cornerRadius(12)
-            } else {
-                Rectangle()
-                    .fill(Color(.systemGray5))
-                    .frame(width: 56, height: 56)
-                    .cornerRadius(12)
-                    .overlay(
-                        Image(systemName: "music.note")
-                            .appTextStyle(.body)
-                            .foregroundColor(.secondary)
-                    )
-            }
-            
-            // Song info
-            VStack(alignment: .leading, spacing: 4) {
-                Text(song.song.title)
-                    .appTextStyle(.body)
-                    .foregroundColor(.primary)
-                    .lineLimit(1)
-                
-                Text(song.song.artist)
-                    .appTextStyle(.secondary)
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-                
-                Text("Last played \(formatLastPlayed(song.lastPlayed))")
-                    .appTextStyle(.caption)
-                    .foregroundColor(.secondary)
-            }
-            
-            Spacer()
-            
-            // Play count
-            VStack(alignment: .trailing, spacing: 2) {
-                Text("\(song.playCount)")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundColor(.primary)
-                
-                Text("plays")
-                    .appTextStyle(.caption)
-                    .foregroundColor(.secondary)
-            }
-        }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color(.systemBackground))
-                .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
-        )
-    }
-    
-    private func formatLastPlayed(_ date: Date) -> String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .abbreviated
-        return formatter.localizedString(for: date, relativeTo: Date())
-    }
-}
-
-struct FullStatsAlbumRow: View {
-    let album: AlbumDisplayItem
-    let rank: Int
-    
-    var body: some View {
-        HStack(spacing: 16) {
-            // Rank
-            Text("\(rank)")
-                .font(.system(size: 18, weight: .bold))
-                .foregroundColor(.primary)
-                .frame(width: 30)
-            
-            // Album artwork
-            if !album.albumArtUrl.isEmpty, let url = URL(string: album.albumArtUrl) {
-                AsyncImage(url: url) { image in
-                    image
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    Rectangle()
-                        .fill(Color(.systemGray5))
-                        .overlay(
-                            Image(systemName: "rectangle.stack")
-                                .appTextStyle(.body)
-                                .foregroundColor(.secondary)
-                        )
-                }
-                .frame(width: 56, height: 56)
-                .cornerRadius(12)
-            } else {
-                Rectangle()
-                    .fill(Color(.systemGray5))
-                    .frame(width: 56, height: 56)
-                    .cornerRadius(12)
-                    .overlay(
-                        Image(systemName: "rectangle.stack")
-                            .appTextStyle(.body)
-                            .foregroundColor(.secondary)
-                    )
-            }
-            
-            // Album info
-            VStack(alignment: .leading, spacing: 4) {
-                Text(album.albumName)
-                    .appTextStyle(.body)
-                    .foregroundColor(.primary)
-                    .lineLimit(1)
-                
-                Text(album.artistName)
-                    .appTextStyle(.secondary)
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-                
-                Text("Last played \(formatLastPlayed(album.lastPlayed))")
-                    .appTextStyle(.caption)
-                    .foregroundColor(.secondary)
-            }
-            
-            Spacer()
-            
-            // Play count
-            VStack(alignment: .trailing, spacing: 2) {
-                Text("\(album.playCount)")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundColor(.primary)
-                
-                Text("plays")
-                    .appTextStyle(.caption)
-                    .foregroundColor(.secondary)
-            }
-        }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color(.systemBackground))
-                .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
-        )
-    }
-    
-    private func formatLastPlayed(_ date: Date) -> String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .abbreviated
-        return formatter.localizedString(for: date, relativeTo: Date())
-    }
-}
-
-struct FullStatsArtistRow: View {
-    let artist: ArtistDisplayItem
-    let rank: Int
-    
-    var body: some View {
-        HStack(spacing: 16) {
-            // Rank
-            Text("\(rank)")
-                .font(.system(size: 18, weight: .bold))
-                .foregroundColor(.primary)
-                .frame(width: 30)
-            
-            // Artist icon
-            ZStack {
-                Circle()
-                    .fill(Color(.systemGray5))
-                    .frame(width: 56, height: 56)
-                
-                Image(systemName: "person.circle.fill")
-                    .font(.system(size: 32))
-                    .foregroundColor(.secondary)
-            }
-            
-            // Artist info
-            VStack(alignment: .leading, spacing: 4) {
-                Text(artist.artistName)
-                    .appTextStyle(.body)
-                    .foregroundColor(.primary)
-                    .lineLimit(1)
-                
-                if !artist.topSong.isEmpty {
-                    Text("Top: \(artist.topSong)")
-                        .appTextStyle(.secondary)
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
-                }
-                
-                Text("Last played \(formatLastPlayed(artist.lastPlayed))")
-                    .appTextStyle(.caption)
-                    .foregroundColor(.secondary)
-            }
-            
-            Spacer()
-            
-            // Play count
-            VStack(alignment: .trailing, spacing: 2) {
-                Text("\(artist.playCount)")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundColor(.primary)
-                
-                Text("plays")
-                    .appTextStyle(.caption)
-                    .foregroundColor(.secondary)
-            }
-        }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color(.systemBackground))
-                .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
-        )
-    }
-    
-    private func formatLastPlayed(_ date: Date) -> String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .abbreviated
-        return formatter.localizedString(for: date, relativeTo: Date())
     }
 }
 
@@ -1679,9 +1048,25 @@ struct UserUnifiedReviewsView: View {
                 )
             }
         }
-        .sheet(item: $selectedSongForDetail) { song in
-            NewSongDetailView(song: song)
-        }
+        .background(
+            NavigationLink(
+                destination: Group {
+                    if let song = selectedSongForDetail {
+                        NewSongDetailView(song: song)
+                            .environmentObject(authViewModel)
+                    } else {
+                        EmptyView()
+                    }
+                },
+                isActive: Binding(
+                    get: { selectedSongForDetail != nil },
+                    set: { if !$0 { selectedSongForDetail = nil } }
+                )
+            ) {
+                EmptyView()
+            }
+            .hidden()
+        )
         .fullScreenCover(item: $selectedReviewForDetail) { review in
             NavigationView {
                 ReviewDetailView(favorite: review, profile: viewModel.user)
@@ -1761,7 +1146,7 @@ struct UserReviewGridCard: View {
             // Star rating in top-right corner - pill-shaped badge
             if let rating = review.rating, rating > 0 {
                 HStack(spacing: 3) {
-                    Text("\(Int(round(rating)))")
+                    Text(formatRating(rating))
                         .appTextStyle(.footnote)
                         .foregroundColor(.white)
                     Image(systemName: "star.fill")
@@ -2692,7 +2077,12 @@ private func extractArtworkUrlFromMetadata(_ metadata: String?) -> String {
 struct UserRecentlyPlayedView: View {
     @ObservedObject var viewModel: UserProfileViewModel
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var authViewModel: AuthViewModel
     @State private var selectedSongForDetail: Song? = nil
+    @State private var selectedSong: Song? = nil
+    @State private var showActionDialog = false
+    @State private var showReviewModal = false
+    @State private var showDiscoverySheet = false
     
     var body: some View {
         NavigationView {
@@ -2701,29 +2091,14 @@ struct UserRecentlyPlayedView: View {
                 
                 VStack(spacing: 0) {
                     // Header
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Recently Listened")
-                                .font(.system(size: 28, weight: .bold, design: .rounded))
-                                .foregroundColor(.primary)
-                            
-                            Text("Latest music activity")
-                                .appTextStyle(.body)
-                                .foregroundColor(.secondary)
-                        }
-                        Spacer()
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Recently Listened")
+                            .font(.system(size: 28, weight: .bold, design: .rounded))
+                            .foregroundColor(.primary)
                         
-                        Button(action: { dismiss() }) {
-                            ZStack {
-                                Circle()
-                                    .fill(Color(.systemGray6))
-                                    .frame(width: 36, height: 36)
-                                
-                                Image(systemName: "xmark")
-                                    .appTextStyle(.secondary)
-                                    .foregroundColor(.primary)
-                            }
-                        }
+                        Text("Latest music activity")
+                            .appTextStyle(.body)
+                            .foregroundColor(.secondary)
                     }
                     .padding(.horizontal, 24)
                     .padding(.top, 16)
@@ -2754,11 +2129,19 @@ struct UserRecentlyPlayedView: View {
                             LazyVStack(spacing: 12) {
                                 ForEach(Array(viewModel.listeningHistory.prefix(50).enumerated()), id: \.element.id) { index, entry in
                                     if let song = entry.song {
-                                        UserRecentlyPlayedRow(song: song, timestamp: entry.timestamp, index: index)
-                                            .padding(.horizontal, 20)
-                                            .onTapGesture {
+                                        UserRecentlyPlayedRow(
+                                            song: song, 
+                                            timestamp: entry.timestamp, 
+                                            index: index,
+                                            onArtworkTap: {
                                                 selectedSongForDetail = song
+                                            },
+                                            onCardTap: {
+                                                selectedSong = song
+                                                showActionDialog = true
                                             }
+                                        )
+                                        .padding(.horizontal, 20)
                                     }
                                 }
                             }
@@ -2777,8 +2160,38 @@ struct UserRecentlyPlayedView: View {
             }
             .navigationBarHidden(true)
         }
-        .sheet(item: $selectedSongForDetail) { song in
-            NewSongDetailView(song: song)
+        .fullScreenCover(item: $selectedSongForDetail) { song in
+            NavigationView {
+                NewSongDetailView(song: song)
+                    .environmentObject(authViewModel)
+            }
+        }
+        .sheet(isPresented: $showDiscoverySheet) {
+            if let song = selectedSong {
+                ShareDiscoverySheet(song: song) {
+                    showDiscoverySheet = false
+                }
+            }
+        }
+        .sheet(isPresented: $showReviewModal) {
+            if let song = selectedSong {
+                UnifiedReviewView.create(
+                    for: song,
+                    isPresented: $showReviewModal,
+                    onSuccess: {
+                        // Review was added successfully
+                    }
+                )
+            }
+        }
+        .confirmationDialog("What would you like to do?", isPresented: $showActionDialog, titleVisibility: .visible) {
+            Button("Review Song") {
+                showReviewModal = true
+            }
+            Button("Add to Discovery") {
+                showDiscoverySheet = true
+            }
+            Button("Cancel", role: .cancel) { }
         }
     }
 }
@@ -2787,6 +2200,8 @@ struct UserRecentlyPlayedRow: View {
     let song: Song
     let timestamp: Date
     let index: Int
+    let onArtworkTap: () -> Void
+    let onCardTap: () -> Void
     
     var body: some View {
         HStack(spacing: 16) {
@@ -2819,8 +2234,17 @@ struct UserRecentlyPlayedRow: View {
         .background(
             RoundedRectangle(cornerRadius: 16)
                 .fill(Color(.systemBackground))
-                .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
+                .shadow(color: Color.primary.opacity(0.1), radius: 8, x: 0, y: 2)
         )
+        .contentShape(Rectangle())
+        .onTapGesture {
+            print("🎵 User row tapped for song: \(song.title)")
+            onArtworkTap()
+        }
+        .onLongPressGesture {
+            print("📱 User long press for song: \(song.title)")
+            onCardTap()
+        }
     }
     
     private func formatTimestamp(_ date: Date) -> String {
@@ -2830,9 +2254,9 @@ struct UserRecentlyPlayedRow: View {
     }
 }
 
-
-
-#Preview {
-    UserProfileView(userID: UUID())
-        .environmentObject(AuthViewModel())
-} 
+struct UserProfileView_Previews: PreviewProvider {
+    static var previews: some View {
+        UserProfileView(userID: UUID())
+            .environmentObject(AuthViewModel())
+    }
+}

@@ -149,7 +149,7 @@ struct CompactReviewCard: View {
                                 Image(systemName: "star.fill")
                                     .appTextStyle(.footnote)
                                     .foregroundColor(.yellow)
-                                Text("\(Int(round(rating)))")
+                                Text(formatRating(rating))
                                     .appTextStyle(.footnote)
                                     .foregroundColor(.white)
                             }

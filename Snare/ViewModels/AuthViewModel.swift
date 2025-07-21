@@ -145,6 +145,15 @@ class AuthViewModel: ObservableObject {
                     print("[Onboarding] Auth state set to: \(self.authState)")
                 }
                 
+                // Mark that this is the first launch after onboarding completion
+                UserDefaults.standard.set(true, forKey: "isFirstLaunchAfterOnboarding")
+                
+                // Trigger onboarding sync to pull the latest 30 tracks from each platform
+                print("[Onboarding] Triggering onboarding sync to pull latest 30 tracks")
+                Task {
+                    await ListeningHistoryService.shared.syncOnboardingTracks()
+                }
+                
             } catch {
                 let nsError = error as NSError
                 if nsError.domain == "ProfileService" && nsError.code == 404 {
@@ -177,7 +186,9 @@ class AuthViewModel: ObservableObject {
     
     // Call this after platform connection
     func didConnectPlatform() async {
+        print("[Onboarding] didConnectPlatform called")
         await checkOnboardingState()
+        print("[Onboarding] didConnectPlatform completed, auth state: \(self.authState)")
     }
     
     func refreshUser() async {

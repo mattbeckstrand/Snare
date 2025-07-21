@@ -31,7 +31,7 @@ struct CompactFavoriteSongCard: View {
                                 Image(systemName: "star.fill")
                                     .font(.system(size: 8))
                                     .foregroundColor(.yellow)
-                                Text("\(Int(round(rating)))")
+                                Text(formatRating(rating))
                                     .font(.system(size: 8, weight: .bold))
                                     .foregroundColor(.white)
                             }
@@ -131,7 +131,7 @@ struct CompactFavoriteAlbumCard: View {
                                 Image(systemName: "star.fill")
                                     .font(.system(size: 8))
                                     .foregroundColor(.yellow)
-                                Text("\(Int(round(rating)))")
+                                Text(formatRating(rating))
                                     .font(.system(size: 8, weight: .bold))
                                     .foregroundColor(.white)
                             }
@@ -231,7 +231,7 @@ struct CompactFavoriteArtistCard: View {
                                 Image(systemName: "star.fill")
                                     .font(.system(size: 8))
                                     .foregroundColor(.yellow)
-                                Text("\(Int(round(rating)))")
+                                Text(formatRating(rating))
                                     .font(.system(size: 8, weight: .bold))
                                     .foregroundColor(.white)
                             }

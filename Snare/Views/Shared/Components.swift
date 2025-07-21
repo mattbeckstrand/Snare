@@ -5,6 +5,11 @@ struct SongCard: View {
     let width: CGFloat
     let height: CGFloat
     @State private var isPressed = false
+    @EnvironmentObject var authViewModel: AuthViewModel
+    @State private var showActionDialog = false
+    @State private var showReviewModal = false
+    @State private var showDiscoverySheet = false
+    @State private var selectedSongForDetail: Song? = nil
     
     init(song: Song, width: CGFloat = 150, height: CGFloat = 150) {
         self.song = song
@@ -13,58 +18,102 @@ struct SongCard: View {
     }
     
     var body: some View {
-        NavigationLink(destination: NewSongDetailView(song: song)) {
-            VStack(alignment: .leading, spacing: 12) {
-                // Album artwork with improved styling
-                ZStack {
-                    MusicArtworkView(song: song)
-                        .frame(width: width, height: height)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12)
-                                .stroke(Color.black.opacity(0.08), lineWidth: 1)
-                        )
-                        .shadow(
-                            color: Color.black.opacity(0.1),
-                            radius: 8,
-                            x: 0,
-                            y: 4
-                        )
-                    
-                    // Subtle play button overlay on hover/press
-                    if isPressed {
-                        Circle()
-                            .fill(Color.black.opacity(0.7))
-                            .frame(width: 40, height: 40)
-                            .overlay(
-                                Image(systemName: "play.fill")
-                                    .appTextStyle(.body)
-                                    .foregroundColor(.white)
-                            )
-                            .transition(.scale.combined(with: .opacity))
+        VStack(alignment: .leading, spacing: 12) {
+            // Album artwork with improved styling - tap to go to detail
+            ZStack {
+                MusicArtworkView(song: song)
+                    .frame(width: width, height: height)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(Color.black.opacity(0.08), lineWidth: 1)
+                    )
+                    .shadow(
+                        color: Color.black.opacity(0.1),
+                        radius: 8,
+                        x: 0,
+                        y: 4
+                    )
+                    .onTapGesture {
+                        selectedSongForDetail = song
                     }
-                }
-                .scaleEffect(isPressed ? 0.95 : 1.0)
-                .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isPressed)
                 
-                // Song information with better typography
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(song.title)
-                        .appTextStyle(.secondary)
-                        .foregroundColor(.black)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    
-                    Text(song.artist)
-                        .font(.system(size: 13, weight: .medium, design: .rounded))
-                        .foregroundColor(.gray)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                // Subtle play button overlay on hover/press
+                if isPressed {
+                    Circle()
+                        .fill(Color.black.opacity(0.7))
+                        .frame(width: 40, height: 40)
+                        .overlay(
+                            Image(systemName: "play.fill")
+                                .appTextStyle(.body)
+                                .foregroundColor(.white)
+                        )
+                        .transition(.scale.combined(with: .opacity))
                 }
             }
-            .frame(width: width)
+            .scaleEffect(isPressed ? 0.95 : 1.0)
+            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isPressed)
+            
+            // Song information with better typography - tap to show action dialog
+            VStack(alignment: .leading, spacing: 4) {
+                Text(song.title)
+                    .appTextStyle(.secondary)
+                    .foregroundColor(.black)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                
+                Text(song.artist)
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .foregroundColor(.gray)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .onTapGesture {
+                showActionDialog = true
+            }
         }
-        .buttonStyle(PlainButtonStyle())
+        .frame(width: width)
+        .background(
+            NavigationLink(
+                destination: Group {
+                    if let song = selectedSongForDetail {
+                        NewSongDetailView(song: song)
+                    } else {
+                        EmptyView()
+                    }
+                },
+                isActive: Binding(
+                    get: { selectedSongForDetail != nil },
+                    set: { if !$0 { selectedSongForDetail = nil } }
+                )
+            ) {
+                EmptyView()
+            }
+            .hidden()
+        )
+        .sheet(isPresented: $showDiscoverySheet) {
+            ShareDiscoverySheet(song: song) {
+                showDiscoverySheet = false
+            }
+        }
+        .sheet(isPresented: $showReviewModal) {
+            UnifiedReviewView.create(
+                for: song,
+                isPresented: $showReviewModal,
+                onSuccess: {
+                    // Review was added successfully
+                }
+            )
+        }
+        .confirmationDialog("What would you like to do?", isPresented: $showActionDialog, titleVisibility: .visible) {
+            Button("Review Song") {
+                showReviewModal = true
+            }
+            Button("Add to Discovery") {
+                showDiscoverySheet = true
+            }
+            Button("Cancel", role: .cancel) { }
+        }
         .onTapGesture {
             withAnimation(.easeInOut(duration: 0.1)) {
                 isPressed = true
