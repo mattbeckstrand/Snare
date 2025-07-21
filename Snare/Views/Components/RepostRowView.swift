@@ -473,6 +473,7 @@ struct RepostRowView: View {
                         }
                     }
                 }
+                
                 .buttonStyle(PlainButtonStyle())
             } else {
                 // Fallback: use repost.userId for navigation even when profile object is nil
