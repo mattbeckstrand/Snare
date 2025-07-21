@@ -168,11 +168,13 @@ struct UserProfileView: View {
                     errorView
                 }
             }
-            .navigationBarHidden(!showCustomNavBar)
+            .navigationBarHidden(true) // always hide system navigation bar
             .navigationBarTitleDisplayMode(.inline)
-            .navigationBarBackButtonHidden(showCustomNavBar)
+            .navigationBarBackButtonHidden(true)
         }
         .navigationViewStyle(StackNavigationViewStyle())
+        // Ensure the outer navigation bar (from parent NavigationStack) is hidden so only custom chevron shows
+        .navigationBarHidden(true)
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
             case .followers:
@@ -288,9 +290,8 @@ struct UserProfileView: View {
     @ViewBuilder
     private func fullProfileView(for user: Profile) -> some View {
         VStack(spacing: 0) {
-            if showCustomNavBar {
-                customNavigationBar
-            }
+            // Always show custom chevron navigation bar
+            customNavigationBar
             
             ScrollView {
                 LazyVStack(spacing: 0) {

@@ -107,6 +107,9 @@ class AuthService {
             let session = try await client.auth.session
             await MainActor.run {
                 self.session = session
+                print("[AuthService] restored session for user: \(session.user.id)")
+                // Now that we have a session, refresh platform authorizations so UI reflects connections
+                MusicPlatformAuthViewModel.shared.refreshAuthorizations()
             }
         } catch {
             // Session restoration failed - user needs to sign in again

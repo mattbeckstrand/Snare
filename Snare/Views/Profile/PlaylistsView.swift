@@ -532,8 +532,13 @@ struct AddToPlatformButton: View {
         })
         .onAppear {
             Task {
-                isSpotifyAuthorized = SpotifyAuthService.shared.isAuthorized
-                isAppleMusicAuthorized = await AppleMusicAuthService.shared.isAuthorized()
+                let spotifyAuthFlag = SpotifyAuthService.shared.isAuthorized
+                let spotifyTokens = try? await SpotifyAuthService.shared.getTokens()
+                let appleAuthFlag = await AppleMusicAuthService.shared.isAuthorized()
+                print("[AddToPlatformButton] onAppear: isSpotifyAuthorized flag=\(spotifyAuthFlag) | tokenRowExists=\(spotifyTokens != nil)")
+                print("[AddToPlatformButton] onAppear: isAppleMusicAuthorized flag=\(appleAuthFlag)")
+                isSpotifyAuthorized = spotifyAuthFlag
+                isAppleMusicAuthorized = appleAuthFlag
             }
         }
     }

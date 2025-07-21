@@ -146,11 +146,15 @@ class MusicServiceManager: ObservableObject {
     // MARK: - Platform Status
     
     var connectedPlatforms: [MusicPlatform] {
-        MusicPlatform.allCases.filter { isPlatformConnected($0) }
+        let platforms = MusicPlatform.allCases.filter { isPlatformConnected($0) }
+        return platforms
     }
     
+    // Print whenever we evaluate connection status so we can see why UI might be disabled
     var hasAnyConnection: Bool {
-        !connectedPlatforms.isEmpty
+        let result = !connectedPlatforms.isEmpty
+        print("[MusicServiceManager] hasAnyConnection=\(result) | connectedPlatforms=\(connectedPlatforms.map { $0.rawValue }.joined(separator: ","))")
+        return result
     }
     
     func platformStatus() -> String {
@@ -225,7 +229,9 @@ class MusicServiceManager: ObservableObject {
     
     /// Play a song on any connected platform. If the song's native platform isn't connected, we try to find the same track on another connected platform (by ISRC first, then title+artist search).
     func playSong(_ song: Song) async throws {
-        // If the requested song is already playing, toggle pause
+        print("[MusicServiceManager] playSong called for '")
+        debugLogPlaybackEligibility(context: "playSong request for \(song.title)")
+         // If the requested song is already playing, toggle pause
         if let current = currentSong, current.id == song.id, isPlaying {
             try await pausePlayback()
             return
@@ -469,5 +475,12 @@ class MusicServiceManager: ObservableObject {
         case .appleMusic:
             return MusicPlatformAuthViewModel.shared.isAppleMusicAuthorized
         }
+    }
+    
+    // MARK: - Debugging Helper
+    private func debugLogPlaybackEligibility(context: String = "") {
+        let spotifyAuth = MusicPlatformAuthViewModel.shared.isSpotifyAuthorized
+        let appleAuth = MusicPlatformAuthViewModel.shared.isAppleMusicAuthorized
+        print("[Eligibility] \(context) | isSpotifyAuthorized=\(spotifyAuth) | isAppleMusicAuthorized=\(appleAuth) | connectedPlatforms=\(connectedPlatforms.map { $0.rawValue }) | hasAnyConnection=\(hasAnyConnection)")
     }
 }

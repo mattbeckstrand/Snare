@@ -239,10 +239,41 @@ final class SpotifyService {
     }
     
     // MARK: - Playback
-    /// Start playing a song (stub for now)
+    /// Start playing a song on the user's active Spotify device using the Web API
+    /// - Parameter song: The `Song` to play. Must contain a valid `spotifyId`.
     func playSong(_ song: Song) async throws {
-        // TODO: Implement actual Spotify playback logic
-        // For now, just store as recently played
+        // Ensure we have a Spotify track ID
+        guard let trackId = song.spotifyId, !trackId.isEmpty else {
+            throw SpotifyError.apiError("No Spotify ID available for this song")
+        }
+
+        // An authenticated user access token with `user-modify-playback-state` is required
+        guard let accessToken = await authService.getAccessToken() else {
+            throw SpotifyError.notAuthorized
+        }
+
+        // Build the request to start playback
+        let url = URL(string: "https://api.spotify.com/v1/me/player/play")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "PUT"
+        request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        // Body: play this single track URI
+        let body: [String: Any] = [
+            "uris": ["spotify:track:\(trackId)"]
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        // Perform the request
+        let (_, response) = try await URLSession.shared.data(for: request)
+
+        // Validate HTTP response
+        if let httpResponse = response as? HTTPURLResponse, !(200...299).contains(httpResponse.statusCode) {
+            throw SpotifyError.apiError("HTTP \(httpResponse.statusCode)")
+        }
+
+        // Record in recently played for local history purposes
         await ListeningHistoryService.shared.storeRecentlyPlayed(song, source: "spotify")
     }
     
@@ -880,8 +911,11 @@ final class SpotifyService {
     func addPlaylistToLibrary(name: String, description: String?, tracks: [Song]) async throws {
         guard let accessToken = await authService.getAccessToken(),
               let userId = await authService.getUserId() else {
+            print("[SpotifyService] addPlaylistToLibrary: Not authorized – missing user access token or userId")
             throw SpotifyError.notAuthorized
         }
+
+        print("[SpotifyService] addPlaylistToLibrary → Creating playlist '\(name)' for userId=\(userId). trackCount=\(tracks.count)")
 
         // 1. Create a new playlist
         let createPlaylistUrl = URL(string: "https://api.spotify.com/v1/users/\(userId)/playlists")!
@@ -898,15 +932,22 @@ final class SpotifyService {
         createRequest.httpBody = try JSONSerialization.data(withJSONObject: createBody)
 
         let (createData, createResponse) = try await URLSession.shared.data(for: createRequest)
+        print("[SpotifyService] create playlist response status: \((createResponse as? HTTPURLResponse)?.statusCode ?? 0)")
         
         guard let httpCreateResponse = createResponse as? HTTPURLResponse, httpCreateResponse.statusCode == 201 else {
-            throw SpotifyError.apiError("Failed to create playlist. Status: \((createResponse as? HTTPURLResponse)?.statusCode ?? 0)")
+            if let body = String(data: createData, encoding: .utf8) {
+                print("[SpotifyService] create playlist error body: \(body)")
+            }
+            let statusCode = (createResponse as? HTTPURLResponse)?.statusCode ?? 0
+            throw SpotifyError.apiError("Failed to create playlist. Status: \(statusCode)")
         }
 
         let createdPlaylist = try JSONDecoder().decode(SpotifyPlaylistObject.self, from: createData)
         let newPlaylistId = createdPlaylist.id
+        print("[SpotifyService] Playlist created – id=\(newPlaylistId)")
 
         // 2. Find Spotify URIs for the tracks
+        print("[SpotifyService] Resolving Spotify track URIs…")
         var trackUris: [String] = []
         for track in tracks {
             if let spotifyId = track.spotifyId {
@@ -921,6 +962,8 @@ final class SpotifyService {
         }
 
         // 3. Add tracks to the new playlist
+        print("[SpotifyService] Resolved \(trackUris.count) URIs, adding to playlist…")
+
         let addTracksUrl = URL(string: "https://api.spotify.com/v1/playlists/\(newPlaylistId)/tracks")!
         var addRequest = URLRequest(url: addTracksUrl)
         addRequest.httpMethod = "POST"
@@ -930,11 +973,22 @@ final class SpotifyService {
         let addBody: [String: Any] = ["uris": trackUris]
         addRequest.httpBody = try JSONSerialization.data(withJSONObject: addBody)
 
-        let (_, addResponse) = try await URLSession.shared.data(for: addRequest)
+        let (addData, addResponse) = try await URLSession.shared.data(for: addRequest)
+        print("[SpotifyService] add tracks response status: \((addResponse as? HTTPURLResponse)?.statusCode ?? 0)")
 
         guard let httpAddResponse = addResponse as? HTTPURLResponse, httpAddResponse.statusCode == 201 else {
-            throw SpotifyError.apiError("Failed to add tracks to playlist. Status: \((addResponse as? HTTPURLResponse)?.statusCode ?? 0)")
+            if let reqBody = String(data: addRequest.httpBody ?? Data(), encoding: .utf8) {
+                print("[SpotifyService] add tracks request body: \(reqBody)")
+            }
+            if let respBody = String(data: addData, encoding: .utf8) {
+                print("[SpotifyService] add tracks response body: \(respBody)")
+            }
+            let statusCode = (addResponse as? HTTPURLResponse)?.statusCode ?? 0
+            print("[SpotifyService] Failed to add tracks – status \(statusCode)")
+            throw SpotifyError.apiError("Failed to add tracks to playlist. Status: \(statusCode)")
         }
+
+        print("[SpotifyService] Successfully created playlist and added tracks!")
     }
 }
 
