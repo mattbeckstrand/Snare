@@ -361,6 +361,10 @@ struct PlaylistDetailModalView: View {
                                         .appTextStyle(.secondary)
                                         .foregroundColor(.secondary)
                                 }
+                                
+                                // Add to Platform button
+                                AddToPlatformButton(playlist: playlist, songs: songs)
+                                    .padding(.top, 12)
                             }
                         }
                         .padding(.horizontal, 20)
@@ -416,7 +420,7 @@ struct PlaylistDetailModalView: View {
                     scrollOffset = value
                 }
             }
-            .navigationTitle("")
+            .navigationTitle(scrollOffset < -150 ? playlist.name : "")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -445,9 +449,133 @@ struct PlaylistDetailModalView: View {
     }
 }
 
-
-
-
+struct AddToPlatformButton: View {
+    let playlist: Playlist
+    let songs: [Song]
+    @State private var showConfirmation = false
+    @State private var platformAddedTo: String?
+    @State private var isAdding = false
+    @State private var errorMessage: String?
+    @State private var isSpotifyAuthorized = false
+    @State private var isAppleMusicAuthorized = false
+    
+    var body: some View {
+        Button(action: {
+            showConfirmation = true
+        }) {
+            HStack {
+                Image(systemName: "plus.circle.fill")
+                Text("Add to My Music")
+            }
+            .appTextStyle(.secondary)
+            .foregroundColor(.blue)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .background(
+                Capsule().fill(Color.blue.opacity(0.1))
+            )
+        }
+        .disabled(isAdding)
+        .confirmationDialog("Add to which platform?", isPresented: $showConfirmation, titleVisibility: .visible) {
+            if isSpotifyAuthorized {
+                Button("Add to Spotify") {
+                    Task {
+                        await addPlaylistToPlatform("spotify")
+                    }
+                }
+            }
+            if isAppleMusicAuthorized {
+                Button("Add to Apple Music") {
+                    Task {
+                        await addPlaylistToPlatform("apple_music")
+                    }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert(isPresented: .constant(platformAddedTo != nil || errorMessage != nil), content: {
+            if let platform = platformAddedTo {
+                return Alert(
+                    title: Text("Playlist Added"),
+                    message: Text("Successfully added \"\(playlist.name)\" to your \(platform) library."),
+                    dismissButton: .default(Text("OK")) {
+                        platformAddedTo = nil
+                    }
+                )
+            } else if let error = errorMessage {
+                return Alert(
+                    title: Text("Error"),
+                    message: Text(error),
+                    dismissButton: .default(Text("OK")) {
+                        errorMessage = nil
+                    }
+                )
+            }
+            return Alert(title: Text("")) // Should not happen
+        })
+        .onAppear {
+            Task {
+                isSpotifyAuthorized = SpotifyAuthService.shared.isAuthorized
+                isAppleMusicAuthorized = await AppleMusicAuthService.shared.isAuthorized()
+            }
+        }
+    }
+    
+    private func addPlaylistToPlatform(_ platform: String) async {
+        isAdding = true
+        errorMessage = nil
+        platformAddedTo = nil
+        
+        do {
+            let musicServiceManager = MusicServiceManager.shared
+            
+            // Use the songs that are already loaded instead of fetching them again
+            guard !songs.isEmpty else {
+                errorMessage = "No songs available to add to playlist."
+                isAdding = false
+                return
+            }
+            
+            // Call the appropriate service directly with the songs we already have
+            switch platform {
+            case "spotify":
+                guard SpotifyAuthService.shared.isAuthorized else {
+                    errorMessage = "Spotify is not connected."
+                    isAdding = false
+                    return
+                }
+                try await musicServiceManager.spotifyService.addPlaylistToLibrary(
+                    name: playlist.name, 
+                    description: playlist.description, 
+                    tracks: songs
+                )
+                
+            case "apple_music":
+                guard await AppleMusicAuthService.shared.isAuthorized() else {
+                    errorMessage = "Apple Music is not connected."
+                    isAdding = false
+                    return
+                }
+                try await musicServiceManager.appleMusicService.addPlaylistToLibrary(
+                    name: playlist.name,
+                    description: playlist.description,
+                    tracks: songs
+                )
+                
+            default:
+                errorMessage = "Unsupported platform: \(platform)"
+                isAdding = false
+                return
+            }
+            
+            platformAddedTo = platform == "spotify" ? "Spotify" : "Apple Music"
+        } catch {
+            errorMessage = "Failed to add playlist: \(error.localizedDescription)"
+        }
+        
+        isAdding = false
+    }
+}
 
 // Playlist song row styled like ListensWrappedView but without rank numbers and listen counts
 struct PlaylistSongRow: View {
@@ -638,10 +766,11 @@ struct PlaylistSelectorSheet: View {
                     self.isLoadingPlaylistSongs = false
                 }
             } catch {
+                // Try cached tracks (can be awaited outside MainActor)
+                let cached = try? await UserPlaylistService.shared.fetchCachedTracks(for: playlist.id)
                 await MainActor.run {
                     self.isLoadingPlaylistSongs = false
-                    // Attempt cached tracks if API failed
-                    if let cached = try? await UserPlaylistService.shared.fetchCachedTracks(for: playlist.id), !cached.isEmpty {
+                    if let cached = cached, !cached.isEmpty {
                         self.playlistSongs = cached
                         return
                     }

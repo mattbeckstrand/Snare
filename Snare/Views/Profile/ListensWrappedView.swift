@@ -14,17 +14,11 @@ struct ListensWrappedView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 0) {
                         // Top Artists Section
-                        Group {
-                            if viewModel.isLoadingTopArtists {
-                                LoadingPlaceholderSection(title: "Top Artists")
-                            } else {
-                                TopMusicSection(
-                                    title: "Top Artists",
-                                    items: Array(viewModel.artistDisplayItems.prefix(5)),
-                                    onSeeMore: { showArtistsHistory = true }
-                                )
-                            }
-                        }
+                        TopMusicSection(
+                            title: "Top Artists",
+                            items: viewModel.isLoadingTopArtists ? [] : Array(viewModel.artistDisplayItems.prefix(5)),
+                            onSeeMore: { showArtistsHistory = true }
+                        )
                         .id("artists")
                         .background(
                             GeometryReader { geometry in
@@ -47,17 +41,11 @@ struct ListensWrappedView: View {
                         .id("songs")
                         
                         // Top Albums Section
-                        Group {
-                            if viewModel.isLoadingTopAlbums {
-                                LoadingPlaceholderSection(title: "Top Albums")
-                            } else {
-                                TopMusicSection(
-                                    title: "Top Albums",
-                                    items: Array(viewModel.albumDisplayItems.prefix(5)),
-                                    onSeeMore: { showAlbumsHistory = true }
-                                )
-                            }
-                        }
+                        TopMusicSection(
+                            title: "Top Albums",
+                            items: viewModel.isLoadingTopAlbums ? [] : Array(viewModel.albumDisplayItems.prefix(5)),
+                            onSeeMore: { showAlbumsHistory = true }
+                        )
                         .id("albums")
                     }
                 }
@@ -156,9 +144,9 @@ struct TopMusicSection<T: Identifiable>: View {
             }
         }
         .padding(.top, 20) // Added padding between stats banner and top sections
-        .frame(width: UIScreen.main.bounds.width, height: sectionHeight, alignment: .top) // Fixed height to avoid vertical shift
+        .frame(width: UIScreen.main.bounds.width, height: sectionHeight) // Ensure fixed height
     }
-
+    
     @ViewBuilder
     private func destinationView(for anyItem: T) -> some View {
         if let songItem = anyItem as? SongDisplayItem {
@@ -311,30 +299,6 @@ struct EmptyStateView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 24)
-    }
-}
-
-struct LoadingPlaceholderSection: View {
-    let title: String
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text(title)
-                    .appTextStyle(.sectionTitle)
-                    .fontWeight(.bold)
-                Spacer()
-            }
-            .padding(.horizontal, 20)
-            
-            VStack(spacing: 8) {
-                ProgressView()
-                    .progressViewStyle(CircularProgressViewStyle())
-                    .frame(maxWidth: .infinity, alignment: .center)
-            }
-            .padding(.horizontal, 20)
-        }
-        .padding(.top, 20)
-        .frame(width: UIScreen.main.bounds.width)
     }
 }
 

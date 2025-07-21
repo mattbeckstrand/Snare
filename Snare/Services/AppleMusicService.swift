@@ -575,6 +575,66 @@ final class AppleMusicService {
         }
     }
     
+    /// Creates a new playlist in the user's library and adds tracks to it.
+    /// - Parameters:
+    ///   - name: The name for the new playlist.
+    ///   - description: An optional description for the playlist.
+    ///   - tracks: An array of `Song` objects to add.
+    func addPlaylistToLibrary(name: String, description: String?, tracks: [Song]) async throws {
+        guard await authService.isAuthorized() else {
+            throw AppleMusicError.notAuthorized
+        }
+
+        // 1. Find the `MusicKit.Song` equivalents for our app's `Song` models.
+        var appleSongs: [MusicKit.Song] = []
+        for track in tracks {
+            var musicKitSong: MusicKit.Song?
+
+            // Try to find song by existing Apple Music ID first
+            if let appleMusicId = track.appleMusicId {
+                do {
+                    let request = MusicCatalogResourceRequest<MusicKit.Song>(matching: \.id, equalTo: MusicItemID(appleMusicId))
+                    let response = try await request.response()
+                    musicKitSong = response.items.first
+                } catch {
+                    logger.warning("Could not find Apple Music track for ID \(appleMusicId): \(error.localizedDescription)")
+                }
+            }
+            
+            // If not found by ID, or no ID was present, search by title and artist
+            if musicKitSong == nil {
+                do {
+                    var searchRequest = MusicCatalogSearchRequest(term: "\(track.title) \(track.artist)", types: [MusicKit.Song.self])
+                    searchRequest.limit = 1
+                    let response = try await searchRequest.response()
+                    musicKitSong = response.songs.first
+                } catch {
+                    logger.warning("Could not search for Apple Music track '\(track.title)': \(error.localizedDescription)")
+                }
+            }
+            
+            if let foundSong = musicKitSong {
+                appleSongs.append(foundSong)
+            }
+        }
+        
+        guard !appleSongs.isEmpty else {
+            throw AppleMusicError.apiError("No valid Apple Music tracks found to add.")
+        }
+
+        // 2. Create the new playlist in the user's library.
+        let newPlaylist = try await MusicLibrary.shared.createPlaylist(
+            name: name,
+            description: description
+        )
+
+        // 3. Add tracks to the new playlist all at once using MusicKit.Song type.
+        // Add each song individually to avoid conformance issues
+        for song in appleSongs {
+            try await MusicLibrary.shared.add(song, to: newPlaylist)
+        }
+    }
+    
     // MARK: - Helpers
     
     /// Convert an Apple Music Track to our app's Song model
