@@ -92,15 +92,34 @@ CREATE OR REPLACE FUNCTION handle_follow_notification()
 RETURNS TRIGGER AS $$
 DECLARE
     follower_profile RECORD;
+    following_profile RECORD;
+    notification_title TEXT;
+    notification_message TEXT;
 BEGIN
     -- Get the follower's profile information
     SELECT display_name, username, avatar_url INTO follower_profile
     FROM profiles
     WHERE id = NEW.follower_id;
     
+    -- Get the following user's profile information to check if private
+    SELECT privacy_settings->>'is_private_account' INTO following_profile
+    FROM profiles
+    WHERE id = NEW.following_id;
+    
     -- Don't create notification if following yourself
     IF NEW.follower_id = NEW.following_id THEN
         RETURN NEW;
+    END IF;
+    
+    -- Determine notification type based on account privacy and relationship status
+    IF NEW.status = 'pending' THEN
+        -- Follow request for private account
+        notification_title := 'New Follow Request';
+        notification_message := COALESCE(follower_profile.display_name, follower_profile.username, 'Someone') || ' requested to follow you.';
+    ELSE
+        -- Regular follow for public account
+        notification_title := 'New Follower';
+        notification_message := COALESCE(follower_profile.display_name, follower_profile.username, 'Someone') || ' started following you.';
     END IF;
     
     -- Create notification data
@@ -116,8 +135,8 @@ BEGIN
     ) VALUES (
         NEW.following_id,
         'follow',
-        'New Follower',
-        COALESCE(follower_profile.display_name, follower_profile.username, 'Someone') || ' started following you.',
+        notification_title,
+        notification_message,
         jsonb_build_object(
             'follower_id', NEW.follower_id,
             'follower_name', COALESCE(follower_profile.display_name, follower_profile.username, 'Someone'),

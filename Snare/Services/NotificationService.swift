@@ -247,14 +247,77 @@ class NotificationService: ObservableObject {
                 .execute()
             
             // Update local state
-            notifications.removeAll()
-            unreadCount = 0
-            
-            // Update grouped notifications
-            await groupNotifications()
+            await MainActor.run {
+                self.notifications.removeAll()
+                self.unreadCount = 0
+                self.groupedNotifications.removeAll()
+                // Sync badge count with PushNotificationService
+                PushNotificationService.shared.setBadgeCount(0)
+            }
             
         } catch {
             self.error = "Failed to clear notifications: \(error.localizedDescription)"
+        }
+    }
+    
+    /// Clear invalid notifications (those with no valid data)
+    func clearInvalidNotifications() async {
+        do {
+            let session = try await client.auth.session
+            let userId = session.user.id
+            
+            // Get all notifications for the user
+            let allNotifications: [UserNotification] = try await client
+                .from("notifications")
+                .select()
+                .eq("user_id", value: userId.uuidString)
+                .execute()
+                .value
+            
+            // Find notifications with invalid data
+            let invalidNotificationIds = allNotifications.compactMap { notification -> UUID? in
+                // Check if notification has no valid data
+                switch notification.type {
+                case .like:
+                    if let likerName = notification.data?.likerName, !likerName.isEmpty {
+                        return nil // Valid notification
+                    }
+                case .comment:
+                    if let commenterName = notification.data?.commenterName, !commenterName.isEmpty {
+                        return nil // Valid notification
+                    }
+                case .follow:
+                    if let followerName = notification.data?.followerName, !followerName.isEmpty {
+                        return nil // Valid notification
+                    }
+                case .repost:
+                    if let reposterName = notification.data?.reposterName, !reposterName.isEmpty {
+                        return nil // Valid notification
+                    }
+                case .message, .listeningActivity:
+                    if let commenterName = notification.data?.commenterName, !commenterName.isEmpty {
+                        return nil // Valid notification
+                    }
+                }
+                return notification.id // Invalid notification
+            }
+            
+            // Delete invalid notifications
+            for notificationId in invalidNotificationIds {
+                try await client
+                    .from("notifications")
+                    .delete()
+                    .eq("id", value: notificationId.uuidString)
+                    .execute()
+            }
+            
+            print("🔔 [NotificationService] Cleared \(invalidNotificationIds.count) invalid notifications")
+            
+            // Refresh notifications
+            await fetchNotifications()
+            
+        } catch {
+            self.error = "Failed to clear invalid notifications: \(error.localizedDescription)"
         }
     }
     
@@ -302,6 +365,8 @@ class NotificationService: ObservableObject {
                 let session = try await client.auth.session
                 let userId = session.user.id
 
+                print("🔔 [NotificationService] Setting up real-time subscription for user: \(userId.uuidString)")
+
                 // Connect to realtime
                 client.realtime.connect()
 
@@ -317,11 +382,15 @@ class NotificationService: ObservableObject {
                         filter: "user_id=eq.\(userId.uuidString)"
                     )
                 ) { [weak self] message in
+                    print("🔔 [NotificationService] Received real-time notification update")
+                    print("🔔 [NotificationService] Message: \(message)")
+                    
                     // Try to handle both possible payload types
                     if let dict = message as? [String: Any],
                        let newData = dict["new"] as? [String: Any],
                        let payloadUserId = newData["user_id"] as? String,
                        payloadUserId == userId.uuidString {
+                        print("🔔 [NotificationService] Processing notification via dict method")
                         Task { @MainActor in
                             await self?.fetchNotifications()
                         }
@@ -329,16 +398,20 @@ class NotificationService: ObservableObject {
                               let newData = msg.payload["new"] as? [String: Any],
                               let payloadUserId = newData["user_id"] as? String,
                               payloadUserId == userId.uuidString {
+                        print("🔔 [NotificationService] Processing notification via RealtimeMessage method")
                         Task { @MainActor in
                             await self?.fetchNotifications()
                         }
+                    } else {
+                        print("🔔 [NotificationService] Could not process notification message")
                     }
                 }
 
                 await channel.subscribe()
                 realtimeChannel = channel
+                print("🔔 [NotificationService] Successfully subscribed to real-time notifications")
             } catch {
-                print("Failed to subscribe to notifications: \(error.localizedDescription)")
+                print("🔔 [NotificationService] Failed to subscribe to notifications: \(error.localizedDescription)")
             }
         }
     }
@@ -471,51 +544,136 @@ class NotificationService: ObservableObject {
         
         switch groupedNotification.type {
         case .like:
-            let names = notifications.compactMap { $0.data?.likerName }.prefix(3)
-            if names.count == 1 {
-                return names.first ?? "Someone"
-            } else if names.count == 2 {
-                return "\(names[0]) and \(names[1])"
-            } else if names.count == 3 {
-                return "\(names[0]), \(names[1]), and \(names[2])"
-            } else {
-                return "\(names.count) people"
+            // Deduplicate by likerId to prevent same user appearing multiple times
+            let uniqueLikers = notifications.compactMap { notification -> (String, UUID)? in
+                guard let likerName = notification.data?.likerName,
+                      !likerName.isEmpty,
+                      let likerId = notification.data?.likerId else { return nil }
+                return (likerName, likerId)
             }
+            
+            // Remove duplicates based on likerId, keeping the most recent occurrence
+            var seenIds = Set<UUID>()
+            let deduplicatedLikers = uniqueLikers.compactMap { (name, id) -> String? in
+                if seenIds.contains(id) {
+                    return nil
+                } else {
+                    seenIds.insert(id)
+                    return name
+                }
+            }.prefix(3)
+            
+            if deduplicatedLikers.isEmpty {
+                return "Someone"
+            } else if deduplicatedLikers.count == 1 {
+                return deduplicatedLikers.first!
+            } else if deduplicatedLikers.count == 2 {
+                return "\(deduplicatedLikers[0]) and \(deduplicatedLikers[1])"
+            } else if deduplicatedLikers.count == 3 {
+                return "\(deduplicatedLikers[0]), \(deduplicatedLikers[1]), and \(deduplicatedLikers[2])"
+            } else {
+                return "\(deduplicatedLikers.count) people"
+            }
+            
         case .comment:
-            let names = notifications.compactMap { $0.data?.commenterName }.prefix(3)
-            if names.count == 1 {
-                return names.first ?? "Someone"
-            } else if names.count == 2 {
-                return "\(names[0]) and \(names[1])"
-            } else if names.count == 3 {
-                return "\(names[0]), \(names[1]), and \(names[2])"
-            } else {
-                return "\(names.count) people"
+            // Deduplicate by commenterId to prevent same user appearing multiple times
+            let uniqueCommenters = notifications.compactMap { notification -> (String, UUID)? in
+                guard let commenterName = notification.data?.commenterName,
+                      !commenterName.isEmpty,
+                      let commenterId = notification.data?.commenterId else { return nil }
+                return (commenterName, commenterId)
             }
+            
+            // Remove duplicates based on commenterId, keeping the most recent occurrence
+            var seenIds = Set<UUID>()
+            let deduplicatedCommenters = uniqueCommenters.compactMap { (name, id) -> String? in
+                if seenIds.contains(id) {
+                    return nil
+                } else {
+                    seenIds.insert(id)
+                    return name
+                }
+            }.prefix(3)
+            
+            if deduplicatedCommenters.isEmpty {
+                return "Someone"
+            } else if deduplicatedCommenters.count == 1 {
+                return deduplicatedCommenters.first!
+            } else if deduplicatedCommenters.count == 2 {
+                return "\(deduplicatedCommenters[0]) and \(deduplicatedCommenters[1])"
+            } else if deduplicatedCommenters.count == 3 {
+                return "\(deduplicatedCommenters[0]), \(deduplicatedCommenters[1]), and \(deduplicatedCommenters[2])"
+            } else {
+                return "\(deduplicatedCommenters.count) people"
+            }
+            
         case .follow:
-            let names = notifications.compactMap { $0.data?.followerName }.prefix(3)
-            if names.count == 1 {
-                return names.first ?? "Someone"
-            } else if names.count == 2 {
-                return "\(names[0]) and \(names[1])"
-            } else if names.count == 3 {
-                return "\(names[0]), \(names[1]), and \(names[2])"
-            } else {
-                return "\(names.count) people"
+            // Deduplicate by followerId to prevent same user appearing multiple times
+            let uniqueFollowers = notifications.compactMap { notification -> (String, UUID)? in
+                guard let followerName = notification.data?.followerName,
+                      !followerName.isEmpty,
+                      let followerId = notification.data?.followerId else { return nil }
+                return (followerName, followerId)
             }
+            
+            // Remove duplicates based on followerId, keeping the most recent occurrence
+            var seenIds = Set<UUID>()
+            let deduplicatedFollowers = uniqueFollowers.compactMap { (name, id) -> String? in
+                if seenIds.contains(id) {
+                    return nil
+                } else {
+                    seenIds.insert(id)
+                    return name
+                }
+            }.prefix(3)
+            
+            if deduplicatedFollowers.isEmpty {
+                return "Someone"
+            } else if deduplicatedFollowers.count == 1 {
+                return deduplicatedFollowers.first!
+            } else if deduplicatedFollowers.count == 2 {
+                return "\(deduplicatedFollowers[0]) and \(deduplicatedFollowers[1])"
+            } else if deduplicatedFollowers.count == 3 {
+                return "\(deduplicatedFollowers[0]), \(deduplicatedFollowers[1]), and \(deduplicatedFollowers[2])"
+            } else {
+                return "\(deduplicatedFollowers.count) people"
+            }
+            
         case .repost:
-            let names = notifications.compactMap { $0.data?.reposterName }.prefix(3)
-            if names.count == 1 {
-                return names.first ?? "Someone"
-            } else if names.count == 2 {
-                return "\(names[0]) and \(names[1])"
-            } else if names.count == 3 {
-                return "\(names[0]), \(names[1]), and \(names[2])"
-            } else {
-                return "\(names.count) people"
+            // Deduplicate by reposterId to prevent same user appearing multiple times
+            let uniqueReposters = notifications.compactMap { notification -> (String, UUID)? in
+                guard let reposterName = notification.data?.reposterName,
+                      !reposterName.isEmpty,
+                      let reposterId = notification.data?.reposterId else { return nil }
+                return (reposterName, reposterId)
             }
+            
+            // Remove duplicates based on reposterId, keeping the most recent occurrence
+            var seenIds = Set<UUID>()
+            let deduplicatedReposters = uniqueReposters.compactMap { (name, id) -> String? in
+                if seenIds.contains(id) {
+                    return nil
+                } else {
+                    seenIds.insert(id)
+                    return name
+                }
+            }.prefix(3)
+            
+            if deduplicatedReposters.isEmpty {
+                return "Someone"
+            } else if deduplicatedReposters.count == 1 {
+                return deduplicatedReposters.first!
+            } else if deduplicatedReposters.count == 2 {
+                return "\(deduplicatedReposters[0]) and \(deduplicatedReposters[1])"
+            } else if deduplicatedReposters.count == 3 {
+                return "\(deduplicatedReposters[0]), \(deduplicatedReposters[1]), and \(deduplicatedReposters[2])"
+            } else {
+                return "\(deduplicatedReposters.count) people"
+            }
+            
         case .message, .listeningActivity:
-            return groupedNotification.latestNotification?.data?.commenterName ?? "Someone"
+            let name = groupedNotification.latestNotification?.data?.commenterName
+            return name?.isEmpty == false ? name! : "Someone"
         }
     }
 }

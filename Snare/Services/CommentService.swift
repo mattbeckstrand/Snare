@@ -297,52 +297,7 @@ class ReviewCommentService: ObservableObject {
                 .from("comment_likes")
                 .insert(likeData)
                 .execute()
-            print("[DEBUG] Review comment like inserted successfully: \(result)")
-            
-            // Fetch the comment to get the owner
-            let comments: [ReviewComment] = try await client.database
-                .from("review_comments")
-                .select("*, author:profiles(*)")
-                .eq("id", value: commentId.uuidString)
-                .single()
-                .execute()
-                .value
-
-            // Do not send a notification if the user is liking their own comment
-            guard let comment = comments.first else { return }
-            guard comment.authorId != userId else { return }
-
-            // Prepare notification data
-            let likerProfile: Profile = try await client.database
-                .from("profiles")
-                .select("*")
-                .eq("id", value: userId.uuidString)
-                .single()
-                .execute()
-                .value
-            let likerName = likerProfile.displayName ?? likerProfile.username ?? "Someone"
-            let likerAvatarUrl = likerProfile.avatar_url
-            
-            print("[DEBUG] Creating review comment like notification - likerName: \(likerName), likerAvatarUrl: \(String(describing: likerAvatarUrl))")
-            
-            let data = NotificationData(
-                reviewId: comment.reviewId,
-                commentId: commentId,
-                likerId: userId,
-                likerName: likerName,
-                likerAvatarUrl: likerAvatarUrl,
-                reviewType: "review",
-                commentContent: comment.content
-            )
-            // Create and send notification
-            let notificationId = try await NotificationService.shared.createNotification(
-                userId: comment.authorId,
-                type: .like,
-                title: "New Like",
-                message: "\(data.likerName ?? "Someone") liked your comment.",
-                data: data
-            )
-            print("[DEBUG] Review comment like notification ID: \(notificationId)")
+            print("[DEBUG] Review comment like inserted successfully - notification will be handled by database trigger")
         } catch let error as PostgrestError {
             if error.code == "23505" {
                 print("[DEBUG] Review comment duplicate like ignored")

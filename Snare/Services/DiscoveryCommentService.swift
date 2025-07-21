@@ -37,21 +37,7 @@ class DiscoveryCommentService: ObservableObject {
         let commenterName = commenterProfile?.displayName ?? commenterProfile?.username ?? "Someone"
         let commenterAvatarUrl = commenterProfile?.avatar_url
         
-        print("[DEBUG] Creating comment notification - commenterName: \(commenterName), commenterAvatarUrl: \(String(describing: commenterAvatarUrl))")
-        
-        if let parentId = parentId {
-            let parentComments: [DiscoveryComment] = try await client.database.from("discovery_comments").select("*").eq("id", value: parentId.uuidString).execute().value
-            if let parentComment = parentComments.first, parentComment.authorId != userId {
-                let data = NotificationData(commentId: new.id, commenterId: userId, commenterName: commenterName, commenterAvatarUrl: commenterAvatarUrl, commentContent: content)
-                _ = try await NotificationService.shared.createNotification(userId: parentComment.authorId, type: .comment, title: "New Reply", message: "\(commenterName) replied to you.", data: data)
-            }
-        } else {
-            let discoveries: [Discovery] = try await client.database.from("discoveries").select("*").eq("id", value: discoveryId).execute().value
-            if let discovery = discoveries.first, let discoveryOwnerId = UUID(uuidString: discovery.userId), discoveryOwnerId != userId {
-                let data = NotificationData(reviewId: discoveryId, commentId: new.id, commenterId: userId, commenterName: commenterName, commenterAvatarUrl: commenterAvatarUrl, reviewTitle: discovery.title, reviewType: discovery.itemType, commentContent: content)
-                _ = try await NotificationService.shared.createNotification(userId: discoveryOwnerId, type: .comment, title: "New Comment", message: "\(commenterName) commented on your discovery.", data: data)
-            }
-        }
+        print("[DEBUG] Comment created - notification will be handled by database trigger")
 
         notifyCommentAdded()
         return new
@@ -95,7 +81,7 @@ class DiscoveryCommentService: ObservableObject {
                 .insert(likeData)
                 .execute()
             
-            print("[DEBUG] Discovery comment like inserted successfully: \(result)")
+            print("[DEBUG] Discovery comment like inserted successfully - notification will be handled by database trigger")
         } catch let error as PostgrestError {
             if error.code == "23505" {
                 // Duplicate like, ignore
@@ -106,46 +92,6 @@ class DiscoveryCommentService: ObservableObject {
                 throw error
             }
         }
-        
-        let comment: DiscoveryComment = try await client.database
-            .from("discovery_comments")
-            .select("*, author:profiles(*)")
-            .eq("id", value: commentId)
-            .single()
-            .execute()
-            .value
-        
-        guard comment.authorId != userId else { return }
-
-        let likerProfile: Profile = try await client.database
-            .from("profiles")
-            .select("*")
-            .eq("id", value: userId)
-            .single()
-            .execute()
-            .value
-        
-        let likerName = likerProfile.displayName ?? likerProfile.username ?? "Someone"
-        let likerAvatarUrl = likerProfile.avatar_url
-        
-        print("[DEBUG] Creating discovery comment like notification - likerName: \(likerName), likerAvatarUrl: \(String(describing: likerAvatarUrl))")
-        
-        let data = NotificationData(
-            reviewId: comment.discoveryId,
-            commentId: commentId,
-            likerId: userId,
-            likerName: likerName,
-            likerAvatarUrl: likerAvatarUrl,
-            reviewType: "discovery",
-            commentContent: comment.content
-        )
-        _ = try await NotificationService.shared.createNotification(
-            userId: comment.authorId,
-            type: .like,
-            title: "New Like",
-            message: "\(likerName) liked your comment.",
-            data: data
-        )
     }
     
     func unlikeComment(_ commentId: UUID) async throws {

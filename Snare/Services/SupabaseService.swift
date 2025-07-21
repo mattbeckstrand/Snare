@@ -1470,53 +1470,8 @@ class SupabaseService: ObservableObject {
             .from("review_likes")
             .upsert(like, onConflict: "user_id,review_id")
             .execute()
-        // Notification logic
-        let reviews: [UserFavorite] = try await client.database
-            .from("reviews")
-            .select("*")
-            .eq("id", value: reviewId)
-            .execute().value
-        if let review = reviews.first, review.userId != user.id.uuidString {
-            // Try to convert review.userId to UUID for notification
-            if let reviewOwnerUUID = UUID(uuidString: review.userId) {
-                // Fetch the user's profile for display name/username
-                let profiles: [Profile] = try await client.database
-                    .from("profiles")
-                    .select("*")
-                    .eq("id", value: user.id.uuidString)
-                    .execute().value
-                let userProfile = profiles.first
-                let likerName = userProfile?.displayName ?? userProfile?.username ?? "Someone"
-                let likerAvatarUrl = userProfile?.avatar_url
-                
-                print("[DEBUG] Creating review like notification - likerName: \(likerName), likerAvatarUrl: \(String(describing: likerAvatarUrl))")
-                
-                let data = NotificationData(
-                    reviewId: reviewId,
-                    commentId: nil,
-                    likerId: user.id,
-                    likerName: likerName,
-                    likerAvatarUrl: likerAvatarUrl,
-                    commenterId: nil,
-                    commenterName: nil,
-                    reviewTitle: review.title,
-                    reviewType: review.itemType,
-                    commentContent: nil,
-                    followerId: nil,
-                    followerName: nil
-                )
-                let notificationId = try await NotificationService.shared.createNotification(
-                    userId: reviewOwnerUUID,
-                    type: .like,
-                    title: "New Like",
-                    message: "\(data.likerName ?? "Someone") liked your review.",
-                    data: data
-                )
-                print("[DEBUG] Review like notification ID: \(notificationId)")
-            } else {
-                print("[DEBUG] Could not convert review.userId to UUID: \(review.userId)")
-            }
-        }
+        // Notification is handled by database trigger
+        print("[DEBUG] Review like created - notification will be handled by database trigger")
     }
     
     /// Unlike a review

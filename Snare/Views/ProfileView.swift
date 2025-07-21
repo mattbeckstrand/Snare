@@ -1199,25 +1199,6 @@ struct ReviewGridCard: View {
     
     private var contentSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Profile navigation overlay
-            if let profile = review.user, let profileId = UUID(uuidString: profile.id) {
-                let currentUserId: UUID? = {
-                    if let userIdString = authViewModel.user?.id {
-                        return UUID(uuidString: userIdString)
-                    }
-                    return nil
-                }()
-                
-                NavigationLink(destination: ProfileNavigationHelper.profileView(for: profileId, currentUserID: currentUserId)) {
-                    HStack {
-                        ProfileAvatar(avatarUrl: profile.avatar_url, size: 24)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.top, 8)
-                }
-                .buttonStyle(PlainButtonStyle())
-            }
             Spacer()
             
             // Title and Artist at bottom - enhanced text visibility
