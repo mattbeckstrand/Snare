@@ -404,11 +404,11 @@ struct FeedReviewCard: View {
     }
 
     private func formatRating(_ rating: Double) -> String {
-        let roundedRating = rating.rounded()
-        if roundedRating.truncatingRemainder(dividingBy: 1) == 0 {
-            return String(format: "%.0f", roundedRating)
+        let rounded = round(rating * 10) / 10 // Round to 1 decimal place
+        if rounded.truncatingRemainder(dividingBy: 1) == 0 {
+            return "\(Int(rounded))"
         } else {
-            return String(format: "%.1f", roundedRating)
+            return String(format: "%.1f", rounded)
         }
     }
 }

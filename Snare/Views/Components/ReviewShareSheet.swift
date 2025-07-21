@@ -96,7 +96,7 @@ struct ReviewShareSheet: View {
         let title = review.title ?? "Unknown"
         let artist = review.artist ?? "Unknown Artist"
         let reviewText = review.review ?? ""
-        let ratingText = review.rating != nil ? " (\(review.rating!)/5 ⭐)" : ""
+        let ratingText = review.rating != nil ? " (\(formatRating(review.rating!))/5 ⭐)" : ""
         
         return "Check out this review of \"\(title)\" by \(artist)\(ratingText): \(reviewText)"
     }

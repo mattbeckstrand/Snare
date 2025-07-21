@@ -1153,7 +1153,7 @@ struct ReviewGridCard: View {
             // Star rating in top-right corner - pill-shaped badge
             if let rating = review.rating, rating > 0 {
                 HStack(spacing: 3) {
-                    Text("\(Int(round(rating)))")
+                    Text(formatRating(rating))
                         .appTextStyle(.footnote)
                         .foregroundColor(.white)
                     Image(systemName: "star.fill")

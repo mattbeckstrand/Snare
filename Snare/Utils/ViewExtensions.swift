@@ -56,4 +56,17 @@ struct RoundedCorner: Shape {
 // Make String conform to Identifiable for use with .sheet(item:)
 extension String: Identifiable {
     public var id: String { self }
+}
+
+// MARK: - Rating Formatting
+extension View {
+    /// Formats a rating to show decimal values when they exist, whole numbers when they're integers
+    func formatRating(_ rating: Double) -> String {
+        let rounded = round(rating * 10) / 10 // Round to 1 decimal place
+        if rounded.truncatingRemainder(dividingBy: 1) == 0 {
+            return "\(Int(rounded))"
+        } else {
+            return String(format: "%.1f", rounded)
+        }
+    }
 } 

@@ -142,6 +142,7 @@ struct UnifiedProfileSheetManager: View {
 struct CurrentUserRecentlyPlayedView: View {
     @ObservedObject var viewModel: ProfileViewModel
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var authViewModel: AuthViewModel
     @State private var selectedSongForDetail: Song? = nil
     
     var body: some View {
@@ -185,28 +186,20 @@ struct CurrentUserRecentlyPlayedView: View {
                     } else {
                         recentlyPlayedList
                     }
+                    
                 }
             }
             .navigationBarHidden(true)
         }
-        .background(
-            NavigationLink(
-                destination: Group {
-                    if let song = selectedSongForDetail {
-                        NewSongDetailView(song: song)
-                    } else {
-                        EmptyView()
-                    }
-                },
-                isActive: Binding(
-                    get: { selectedSongForDetail != nil },
-                    set: { if !$0 { selectedSongForDetail = nil } }
-                )
-            ) {
-                EmptyView()
+        .fullScreenCover(item: $selectedSongForDetail) { song in
+            NavigationView {
+                NewSongDetailView(song: song)
+                    .environmentObject(authViewModel)
             }
-            .hidden()
-        )
+        }
+        .onChange(of: selectedSongForDetail) { newValue in
+            print("🎵 selectedSongForDetail changed to: \(newValue?.title ?? "nil")")
+        }
     }
     
     private var emptyStateView: some View {
@@ -249,14 +242,19 @@ struct CurrentUserRecentlyPlayedView: View {
     
     private func recentlyPlayedRow(song: Song, timestamp: Date, index: Int) -> some View {
         HStack(spacing: 16) {
-            // Song artwork
-            MusicArtworkView(song: song)
-                .frame(width: 56, height: 56)
-                .cornerRadius(12)
-                .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
-                .onTapGesture {
-                    selectedSongForDetail = song
-                }
+            // Song artwork - tap to go to detail
+            Button(action: {
+                print("🎵 Artwork tapped for song: \(song.title)")
+                print("🎵 Setting selectedSongForDetail to: \(song.title)")
+                selectedSongForDetail = song
+                print("🎵 selectedSongForDetail is now: \(selectedSongForDetail?.title ?? "nil")")
+            }) {
+                MusicArtworkView(song: song)
+                    .frame(width: 56, height: 56)
+                    .cornerRadius(12)
+                    .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+            }
+            .buttonStyle(PlainButtonStyle())
             
             // Song info
             VStack(alignment: .leading, spacing: 4) {

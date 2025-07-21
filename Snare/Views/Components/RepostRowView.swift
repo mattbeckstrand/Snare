@@ -163,7 +163,7 @@ struct RepostRowView: View {
                     if let rating = content.rating, rating > 0 {
                         HStack(spacing: 2) {
                             ForEach(1...5, id: \.self) { star in
-                                Image(systemName: star <= Int(rating) ? "star.fill" : "star")
+                                Image(systemName: star <= Int(round(rating)) ? "star.fill" : "star")
                                     .font(.system(size: 12))
                                     .foregroundColor(.yellow)
                             }

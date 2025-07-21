@@ -2,5 +2,5 @@
 #include "LocalConfig.xcconfig"
 
 // Default values
-PRODUCT_BUNDLE_IDENTIFIER = com.snaremusic.snare
-DEVELOPMENT_TEAM = RCGWX9FZ7P
+PRODUCT_BUNDLE_IDENTIFIER = com.jackqcook.snare
+DEVELOPMENT_TEAM = ACT2996D3M
