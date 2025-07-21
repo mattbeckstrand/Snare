@@ -123,12 +123,16 @@ class AuthViewModel: ObservableObject {
                                    (platformAuthViewModel.isAppleMusicAuthorized && connections.contains { $0.platformId == appleMusicPlatformId })
                 print("[Onboarding] hasLocalAuth: \(hasLocalAuth)")
                 print("[Onboarding] hasDbConnections: \(hasDbConnections)")
+                print("[Onboarding] connections count: \(connections.count)")
+                print("[Onboarding] isSpotifyAuthorized: \(platformAuthViewModel.isSpotifyAuthorized)")
+                print("[Onboarding] isAppleMusicAuthorized: \(platformAuthViewModel.isAppleMusicAuthorized)")
                 
                 if !hasLocalAuth && !hasDbConnections {
                     print("[Onboarding] No platform connected, going to onboardingPlatform")
                     await MainActor.run {
                         self.isLoadingOnboarding = false
                         self.authState = .onboardingPlatform
+                        print("[Onboarding] Auth state set to: \(self.authState)")
                     }
                     return
                 }
@@ -138,6 +142,7 @@ class AuthViewModel: ObservableObject {
                 await MainActor.run {
                     self.isLoadingOnboarding = false
                     self.authState = .complete
+                    print("[Onboarding] Auth state set to: \(self.authState)")
                 }
                 
             } catch {
@@ -165,7 +170,9 @@ class AuthViewModel: ObservableObject {
     
     // Call this after profile creation
     func didCreateProfile() async {
+        print("[Onboarding] didCreateProfile called")
         await checkOnboardingState()
+        print("[Onboarding] didCreateProfile completed, auth state: \(self.authState)")
     }
     
     // Call this after platform connection

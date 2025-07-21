@@ -145,6 +145,9 @@ class ProfileService {
             .update(update)
             .eq("id", value: userId)
             .execute()
+        
+        // Clear the cache to ensure we get the updated profile
+        cacheService.remove(for: currentUserProfileCacheKey)
     }
 
     func uploadProfileImage(_ image: UIImage) async throws -> String {

@@ -284,6 +284,42 @@ struct TopMusicRow<T: Identifiable>: View {
     }
 }
 
+struct LoadingPlaceholderSection: View {
+    let title: String
+    private let sectionHeight: CGFloat = 360 // Match TopMusicSection height
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            // Section Header
+            HStack {
+                Text(title)
+                    .appTextStyle(.sectionTitle)
+                    .fontWeight(.bold)
+                
+                Spacer()
+                
+                Text("See All")
+                    .appTextStyle(.secondary)
+                    .foregroundColor(.black.opacity(0.5))
+            }
+            .padding(.horizontal, 20)
+            
+            // Placeholder skeleton rows
+            VStack(spacing: 8) {
+                ForEach(0..<5, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(Color(.systemGray5))
+                        .frame(height: 52)
+                        .redacted(reason: .placeholder)
+                }
+            }
+            .padding(.horizontal, 20)
+        }
+        .padding(.top, 20)
+        .frame(width: UIScreen.main.bounds.width, height: sectionHeight)
+    }
+}
+
 struct EmptyStateView: View {
     let title: String
     
