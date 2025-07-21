@@ -179,7 +179,7 @@ struct ModernUserRowView: View {
                         .appTextStyle(.secondary)
                         .foregroundColor(.primary)
                         .frame(width: 88, height: 32)
-                        .background(Color(.systemGray6))
+                        .background(Color(.systemGray5))
                         .cornerRadius(8)
                 }
                 
@@ -201,7 +201,7 @@ struct ModernUserRowView: View {
                         .appTextStyle(.secondary)
                         .foregroundColor(.primary)
                         .frame(width: 88, height: 32)
-                        .background(Color(.systemGray6))
+                        .background(Color(.systemGray5))
                         .cornerRadius(8)
                 }
                 .disabled(true)

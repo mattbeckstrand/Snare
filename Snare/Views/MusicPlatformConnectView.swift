@@ -23,7 +23,7 @@ struct MusicPlatformConnectView: View {
 
     var body: some View {
         ZStack {
-            Color.white.ignoresSafeArea()
+            Color(.systemBackground).ignoresSafeArea()
             VStack(spacing: 32) {
                 // App logo or header
                 Image("logo_bw")
@@ -34,10 +34,10 @@ struct MusicPlatformConnectView: View {
                 Text("Connect a Music Platform")
                     .font(.largeTitle)
                     .fontWeight(.bold)
-                    .foregroundColor(.black)
+                    .foregroundColor(.primary)
                 Text("To get started, connect your Spotify or Apple Music account.")
                     .font(.title3)
-                    .foregroundColor(.black.opacity(0.7))
+                    .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal)
                 Spacer()
@@ -50,17 +50,17 @@ struct MusicPlatformConnectView: View {
                     }) {
                         HStack {
                             Image(systemName: "music.note") // Replace with Spotify logo if available
-                                .foregroundColor(.black)
+                                .foregroundColor(.primary)
                             Text("Connect Spotify")
                                 .fontWeight(.semibold)
-                                .foregroundColor(.black)
+                                .foregroundColor(.primary)
                         }
                         .frame(maxWidth: .infinity)
                         .padding()
                         .background(Color.clear)
                         .overlay(
                             RoundedRectangle(cornerRadius: 12)
-                                .stroke(Color.black, lineWidth: 2)
+                                .stroke(Color.primary, lineWidth: 2)
                         )
                     }
                     .padding(.horizontal)
@@ -74,17 +74,17 @@ struct MusicPlatformConnectView: View {
                     }) {
                         HStack {
                             Image(systemName: "applelogo")
-                                .foregroundColor(.black)
+                                .foregroundColor(.primary)
                             Text("Connect Apple Music")
                                 .fontWeight(.semibold)
-                                .foregroundColor(.black)
+                                .foregroundColor(.primary)
                         }
                         .frame(maxWidth: .infinity)
                         .padding()
                         .background(Color.clear)
                         .overlay(
                             RoundedRectangle(cornerRadius: 12)
-                                .stroke(Color.black, lineWidth: 2)
+                                .stroke(Color.primary, lineWidth: 2)
                         )
                     }
                     .padding(.horizontal)
@@ -93,7 +93,7 @@ struct MusicPlatformConnectView: View {
 
                 if isConnecting {
                     ProgressView("Connecting...")
-                        .progressViewStyle(CircularProgressViewStyle(tint: .black))
+                        .progressViewStyle(CircularProgressViewStyle(tint: .primary))
                         .padding()
                 }
 

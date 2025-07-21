@@ -27,7 +27,7 @@ struct AuthView: View {
     
     var loginSignupView: some View {
         ZStack {
-            Color.white.ignoresSafeArea()
+            Color(.systemBackground).ignoresSafeArea()
             VStack(spacing: 30) {
                 // App logo (add your logo to Assets as "logo_bw")
                 Image("logo_bw")
@@ -37,28 +37,25 @@ struct AuthView: View {
                 // App name
                 Text("Snare")
                     .appTextStyle(.display)
-                    .foregroundColor(.black)
+                    .foregroundColor(.primary)
                     .tracking(1.5)
                 Text("Catch the beat with friends")
                     .appTextStyle(.body)
-                    .foregroundColor(.gray)
+                    .foregroundColor(.secondary)
                     .padding(.bottom, 20)
                 // Auth form
                 VStack(spacing: 20) {
                     if isSignUp {
                         TextField("Username", text: $username)
-                            .textFieldStyle(RoundedBorderTextFieldStyle())
-                            .foregroundColor(.black)
+                            .textFieldStyle(DarkModeTextFieldStyle())
                     }
                     TextField("Email", text: $email)
-                        .textFieldStyle(RoundedBorderTextFieldStyle())
-                        .foregroundColor(.black)
+                        .textFieldStyle(DarkModeTextFieldStyle())
                         .disableAutocorrection(true)
                         .autocapitalization(.none)
                         .keyboardType(.emailAddress)
                     SecureField("Password", text: $password)
-                        .textFieldStyle(RoundedBorderTextFieldStyle())
-                        .foregroundColor(.black)
+                        .textFieldStyle(DarkModeTextFieldStyle())
                 }
                 .padding(.horizontal, 30)
                 // Error message
@@ -75,7 +72,7 @@ struct AuthView: View {
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
                         .padding()
-                        .background(Color.black)
+                        .background(Color.primary)
                         .cornerRadius(10)
                 }
                 .padding(.horizontal, 30)
@@ -84,7 +81,7 @@ struct AuthView: View {
                 Button(action: { isSignUp.toggle() }) {
                     Text(isSignUp ? "Already have an account? Log In" : "Don't have an account? Sign Up")
                         .font(.callout)
-                        .foregroundColor(.black)
+                        .foregroundColor(.primary)
                 }
                 Spacer()
             }
@@ -281,14 +278,16 @@ struct PlatformConnectingView: View {
     }
 }
 
-struct RoundedTextFieldStyle: TextFieldStyle {
+struct DarkModeTextFieldStyle: TextFieldStyle {
+    @Environment(\.colorScheme) private var colorScheme
+    
     func _body(configuration: TextField<Self._Label>) -> some View {
         configuration
             .padding()
-            .background(Color.gray.opacity(0.1))
+            .background(Color(.systemGray6))
             .cornerRadius(10)
-            .foregroundColor(.black)
-            .accentColor(.black)
+            .foregroundColor(.primary)
+            .accentColor(.primary)
     }
 }
 

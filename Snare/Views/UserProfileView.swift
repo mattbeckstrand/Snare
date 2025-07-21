@@ -222,7 +222,7 @@ struct UserProfileView: View {
                 await viewModel.loadData(for: userID, currentUserID: currentUserIDString)
             }
         }
-        .preferredColorScheme(.light)
+        // Remove forced light mode to allow dark mode
     }
     
     @ViewBuilder
@@ -285,7 +285,8 @@ struct UserProfileView: View {
                         activeSheet: $activeSheet
                     )
 
-                    Spacer().frame(height: 8)
+                    // Reduced spacing between header and content
+                    Spacer().frame(height: 4)
 
                     contextButtonsView
                     tabBarView
@@ -308,8 +309,8 @@ struct UserProfileView: View {
             
             Spacer()
         }
-        .padding(.top, 8)
-        .padding(.bottom, 12)
+        .padding(.top, 4)
+        .padding(.bottom, 8)
     }
     
     @ViewBuilder
@@ -358,7 +359,7 @@ struct UserProfileView: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, 6)
+        .padding(.bottom, 4)
     }
     
     @ViewBuilder
@@ -392,7 +393,7 @@ struct UserProfileView: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, 6)
+        .padding(.bottom, 4)
     }
     
     @ViewBuilder
@@ -426,7 +427,7 @@ struct UserProfileView: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, 6)
+        .padding(.bottom, 4)
     }
     
     @ViewBuilder
@@ -462,7 +463,7 @@ struct UserProfileView: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, 6)
+        .padding(.bottom, 4)
     }
     
     @ViewBuilder
@@ -531,7 +532,7 @@ struct UserProfileView: View {
                 }
             }
         }
-        .padding(.top, 6)
+        .padding(.top, 4)
     }
     
     @ViewBuilder
@@ -560,10 +561,11 @@ struct UserProfileView: View {
                 .background(
                     RoundedRectangle(cornerRadius: 12)
                         .fill(Color(.systemGray6))
+                        .opacity(0.8)
                 )
             }
             .padding(.horizontal, 20)
-            .padding(.top, 8)
+            .padding(.top, 4)
         }
     }
     
@@ -572,15 +574,15 @@ struct UserProfileView: View {
         Group {
             if selectedProfileTab == .listens {
                 UserListensWrappedView(viewModel: viewModel)
-                    .padding(.top, 8)
+                    .padding(.top, 4)
             } else if selectedProfileTab == .reviews {
                 UserUnifiedReviewsView(viewModel: viewModel)
             } else if selectedProfileTab == .playlists {
                 UserPlaylistsView(viewModel: viewModel)
-                    .padding(.top, 8)
+                    .padding(.top, 4)
             } else if selectedProfileTab == .replies {
                 UserRepliesView(viewModel: viewModel, searchText: repliesSearchText)
-                    .padding(.top, 8)
+                    .padding(.top, 4)
             }
         }
     }
@@ -672,7 +674,7 @@ struct UserProfileHeaderView: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.top, 12)
+            .padding(.top, 8)
             
             // Bio and website links - below profile pic, left aligned
             VStack(alignment: .leading, spacing: 8) {
@@ -724,7 +726,7 @@ struct UserProfileHeaderView: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.top, 8)
+            .padding(.top, 4)
         }
     }
     
@@ -736,7 +738,7 @@ struct UserProfileHeaderView: View {
             // User does not allow follow requests
             Text("Not Accepting Requests")
                 .appTextStyle(.secondary)
-                .foregroundColor(.black)
+                .foregroundColor(.primary)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(
@@ -768,7 +770,7 @@ struct UserProfileHeaderView: View {
         }) {
             Text("Share Profile")
                 .appTextStyle(.secondary)
-                .foregroundColor(.black)
+                .foregroundColor(.primary)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(
@@ -853,7 +855,7 @@ struct UserProfileHeaderView: View {
     private func relationshipButtonForegroundColor(for status: RelationshipStatus) -> Color {
         switch status {
         case .notFollowing: return .white
-        case .following, .pending: return .black
+        case .following, .pending: return .primary
         case .isSelf: return .clear
         }
     }
@@ -955,7 +957,7 @@ struct UserListensWrappedView: View {
                     .fill(currentPage == 2 ? Color.blue : Color.secondary.opacity(0.3))
                     .frame(width: 8, height: 8)
             }
-            .padding(.top, 12)
+            .padding(.top, 8)
             .padding(.bottom, 4)
         }
         .onAppear {
@@ -1039,7 +1041,8 @@ struct TopArtistRow: View {
         .padding(.vertical, 12)
         .background(
             RoundedRectangle(cornerRadius: 12)
-                .fill(Color(.systemGray6))
+                .fill(Color(.systemBackground))
+                .shadow(color: Color.primary.opacity(0.1), radius: 4, x: 0, y: 2)
         )
     }
     
@@ -1129,7 +1132,8 @@ struct TopSongRow: View {
         .padding(.vertical, 12)
         .background(
             RoundedRectangle(cornerRadius: 12)
-                .fill(Color(.systemGray6))
+                .fill(Color(.systemBackground))
+                .shadow(color: Color.primary.opacity(0.1), radius: 4, x: 0, y: 2)
         )
     }
     
@@ -1219,7 +1223,8 @@ struct TopAlbumRow: View {
         .padding(.vertical, 12)
         .background(
             RoundedRectangle(cornerRadius: 12)
-                .fill(Color(.systemGray6))
+                .fill(Color(.systemBackground))
+                .shadow(color: Color.primary.opacity(0.1), radius: 4, x: 0, y: 2)
         )
     }
     
@@ -2819,7 +2824,7 @@ struct UserRecentlyPlayedRow: View {
         .background(
             RoundedRectangle(cornerRadius: 16)
                 .fill(Color(.systemBackground))
-                .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
+                .shadow(color: Color.primary.opacity(0.1), radius: 8, x: 0, y: 2)
         )
     }
     
