@@ -27,6 +27,8 @@ struct TwitterCommentRow: View {
     @State private var navigateToDetail = false
     @State private var navigateToParentContent = false
     @State private var commentCount = 0
+    @State private var fetchedReview: UserFavorite?
+    @State private var fetchedDiscovery: Discovery?
 
     @EnvironmentObject private var authViewModel: AuthViewModel
     private var reviewCommentService = ReviewCommentService.shared
@@ -76,25 +78,37 @@ struct TwitterCommentRow: View {
     private var parentContentDestination: some View {
         switch parent {
         case .review(let reviewId):
-            // For now, navigate to a simple placeholder view
-            // You can implement proper review navigation here
-            VStack {
-                Text("Review: \(reviewId)")
-                    .font(.headline)
-                Text("Navigation to review detail not implemented yet")
-                    .foregroundColor(.secondary)
+            if let review = fetchedReview {
+                ReviewDetailView(favorite: review, profile: review.user)
+            } else {
+                VStack {
+                    ProgressView()
+                    Text("Loading review...")
+                        .foregroundColor(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onAppear {
+                    Task {
+                        await fetchReview(reviewId: reviewId)
+                    }
+                }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .discovery(let discoveryId):
-            // For now, navigate to a simple placeholder view
-            // You can implement proper discovery navigation here
-            VStack {
-                Text("Discovery: \(discoveryId)")
-                    .font(.headline)
-                Text("Navigation to discovery detail not implemented yet")
-                    .foregroundColor(.secondary)
+            if let discovery = fetchedDiscovery {
+                DiscoveryDetailView(discovery: discovery, profile: discovery.user)
+            } else {
+                VStack {
+                    ProgressView()
+                    Text("Loading discovery...")
+                        .foregroundColor(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onAppear {
+                    Task {
+                        await fetchDiscovery(discoveryId: discoveryId)
+                    }
+                }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
     
@@ -464,6 +478,30 @@ struct TwitterCommentRow: View {
             await MainActor.run { repostCount = count }
         } catch {
             print("❌ Error loading repost count: \(error.localizedDescription)")
+        }
+    }
+    
+    private func fetchReview(reviewId: String) async {
+        do {
+            guard let uuid = UUID(uuidString: reviewId) else { return }
+            let review = try await UnifiedReviewService.shared.fetchReviewById(uuid)
+            await MainActor.run {
+                self.fetchedReview = review
+            }
+        } catch {
+            print("Error fetching review: \(error)")
+        }
+    }
+    
+    private func fetchDiscovery(discoveryId: String) async {
+        do {
+            guard let uuid = UUID(uuidString: discoveryId) else { return }
+            let discovery = try await DiscoveryService.shared.fetchDiscoveryById(uuid)
+            await MainActor.run {
+                self.fetchedDiscovery = discovery
+            }
+        } catch {
+            print("Error fetching discovery: \(error)")
         }
     }
 }
