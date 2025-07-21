@@ -448,9 +448,12 @@ struct RepostRowView: View {
             .buttonStyle(PlainButtonStyle())
             .highPriorityGesture(TapGesture())
         } else {
-            Image(systemName: "person.circle.fill")
-                .font(.system(size: 40))
-                .foregroundColor(.secondary)
+            // Fallback: use repost.userId for navigation even when profile object is nil
+            NavigationLink(destination: ProfileNavigationHelper.profileView(for: repost.userId)) {
+                ProfileAvatar(avatarUrl: nil, size: 40)
+            }
+            .buttonStyle(PlainButtonStyle())
+            .highPriorityGesture(TapGesture())
         }
     }
     
@@ -475,18 +478,23 @@ struct RepostRowView: View {
                 .buttonStyle(PlainButtonStyle())
                 .highPriorityGesture(TapGesture())
             } else {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(originalAuthorName)
-                        .appTextStyle(.secondary)
-                        .fontWeight(.semibold)
-                        .foregroundColor(.primary)
-                    
-                    if let username = originalAuthorUsername {
-                        Text("@\(username)")
-                            .appTextStyle(.caption)
-                            .foregroundColor(.secondary)
+                // Fallback: use repost.userId for navigation even when profile object is nil
+                NavigationLink(destination: ProfileNavigationHelper.profileView(for: repost.userId)) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(originalAuthorName)
+                            .appTextStyle(.secondary)
+                            .fontWeight(.semibold)
+                            .foregroundColor(.primary)
+                        
+                        if let username = originalAuthorUsername {
+                            Text("@\(username)")
+                                .appTextStyle(.caption)
+                                .foregroundColor(.secondary)
+                        }
                     }
                 }
+                .buttonStyle(PlainButtonStyle())
+                .highPriorityGesture(TapGesture())
             }
             
             Spacer()
