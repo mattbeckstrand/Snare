@@ -99,10 +99,10 @@ struct RepostRowView: View {
     
     @ViewBuilder
     private var originalAuthorInfo: some View {
-        HStack(spacing: 4) {
+        HStack(alignment: .top, spacing: 0) {
             if let profile = originalAuthorProfile, let userID = UUID(uuidString: profile.id) {
                 NavigationLink(destination: UserProfileView(userID: userID)) {
-                    HStack(spacing: 4) {
+                    VStack(alignment: .leading, spacing: 1) {
                         Text(originalAuthorName)
                             .appTextStyle(.secondary)
                             .fontWeight(.semibold)
@@ -117,15 +117,17 @@ struct RepostRowView: View {
                 }
                 .buttonStyle(PlainButtonStyle())
             } else {
-                Text(originalAuthorName)
-                    .appTextStyle(.secondary)
-                    .fontWeight(.semibold)
-                    .foregroundColor(.primary)
-                
-                if let username = originalAuthorUsername {
-                    Text("@\(username)")
-                        .appTextStyle(.caption)
-                        .foregroundColor(.secondary)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(originalAuthorName)
+                        .appTextStyle(.secondary)
+                        .fontWeight(.semibold)
+                        .foregroundColor(.primary)
+                    
+                    if let username = originalAuthorUsername {
+                        Text("@\(username)")
+                            .appTextStyle(.caption)
+                            .foregroundColor(.secondary)
+                    }
                 }
             }
             
