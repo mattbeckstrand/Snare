@@ -20,33 +20,24 @@ struct RecentPlaysSheet: View {
                 header
                 Divider()
                 songList
-                // NavigationLink for song detail navigation
-                NavigationLink(
-                    destination: Group {
-                        if let song = selectedSongForDetail {
-                            NewSongDetailView(song: song)
-                                .environmentObject(authViewModel)
-                        } else {
-                            EmptyView()
-                        }
-                    },
-                    isActive: Binding(
-                        get: { selectedSongForDetail != nil },
-                        set: { if !$0 { selectedSongForDetail = nil } }
-                    )
-                ) {
-                    EmptyView()
-                }
-                .hidden()
             }
             .background(Color(.systemBackground))
             .navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden(true)
             .navigationBarItems(
+                leading: FrostedIconButton(systemName: "chevron.left", action: {
+                    followingMusicVM.selectedUser = nil
+                }),
                 trailing: Button("Done") {
                     followingMusicVM.selectedUser = nil
                 }
             )
+        }
+        .fullScreenCover(item: $selectedSongForDetail) { song in
+            NavigationView {
+                NewSongDetailView(song: song)
+                    .environmentObject(authViewModel)
+            }
         }
         .fullScreenCover(isPresented: $showReviewCover) {
             if let song = selectedSong {
@@ -145,13 +136,16 @@ struct RecentPlaysSheet: View {
                             source: nil,
                             onAlbumArtTapped: {
                                 selectedSongForDetail = song
+                            },
+                            onRowTapped: {
+                                selectedSongForDetail = song
+                            },
+                            onLongPress: {
+                                selectedSong = song
+                                showActionDialog = true
                             }
                         )
                         .padding(.horizontal, 20)
-                        .onTapGesture {
-                            selectedSong = song
-                            showActionDialog = true
-                        }
                     }
                 }
             }

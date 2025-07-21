@@ -5,21 +5,27 @@ public struct SongRow: View {
     let timestamp: Date?
     let source: String?
     let onAlbumArtTapped: (() -> Void)?
+    let onRowTapped: (() -> Void)?
+    let onLongPress: (() -> Void)?
     
     // Convenience initializer for simple usage without timestamp/source
-    public init(song: Song, onAlbumArtTapped: (() -> Void)? = nil) {
+    public init(song: Song, onAlbumArtTapped: (() -> Void)? = nil, onRowTapped: (() -> Void)? = nil, onLongPress: (() -> Void)? = nil) {
         self.song = song
         self.timestamp = nil
         self.source = nil
         self.onAlbumArtTapped = onAlbumArtTapped
+        self.onRowTapped = onRowTapped
+        self.onLongPress = onLongPress
     }
     
     // Full initializer for usage with timestamp and source
-    public init(song: Song, timestamp: Date?, source: String?, onAlbumArtTapped: (() -> Void)? = nil) {
+    public init(song: Song, timestamp: Date?, source: String?, onAlbumArtTapped: (() -> Void)? = nil, onRowTapped: (() -> Void)? = nil, onLongPress: (() -> Void)? = nil) {
         self.song = song
         self.timestamp = timestamp
         self.source = source
         self.onAlbumArtTapped = onAlbumArtTapped
+        self.onRowTapped = onRowTapped
+        self.onLongPress = onLongPress
     }
     
     private var systemBackground: Color {
@@ -77,5 +83,12 @@ public struct SongRow: View {
         .background(systemBackground)
         .cornerRadius(12)
         .shadow(color: .black.opacity(0.05), radius: 6, x: 0, y: 2)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            onRowTapped?()
+        }
+        .onLongPressGesture {
+            onLongPress?()
+        }
     }
 } 

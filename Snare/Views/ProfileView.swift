@@ -1841,17 +1841,7 @@ struct RecentlyPlayedView: View {
                         }
                         Spacer()
                         
-                        Button(action: { dismiss() }) {
-                            ZStack {
-                                Circle()
-                                    .fill(Color(.systemGray6))
-                                    .frame(width: 36, height: 36)
-                                
-                                Image(systemName: "xmark")
-                                    .appTextStyle(.secondary)
-                                    .foregroundColor(.primary)
-                            }
-                        }
+                        FrostedIconButton(systemName: "chevron.left", action: { dismiss() })
                     }
                     .padding(.horizontal, 24)
                     .padding(.top, 16)
@@ -1867,25 +1857,12 @@ struct RecentlyPlayedView: View {
             }
             .navigationBarHidden(true)
         }
-        .background(
-            NavigationLink(
-                destination: Group {
-                    if let song = selectedSongForDetail {
-                        NewSongDetailView(song: song)
-                            .environmentObject(authViewModel)
-                    } else {
-                        EmptyView()
-                    }
-                },
-                isActive: Binding(
-                    get: { selectedSongForDetail != nil },
-                    set: { if !$0 { selectedSongForDetail = nil } }
-                )
-            ) {
-                EmptyView()
+        .fullScreenCover(item: $selectedSongForDetail) { song in
+            NavigationView {
+                NewSongDetailView(song: song)
+                    .environmentObject(authViewModel)
             }
-            .hidden()
-        )
+        }
         .sheet(isPresented: $showDiscoverySheet) {
             if let song = selectedSong {
                 ShareDiscoverySheet(song: song) {
@@ -1958,19 +1935,13 @@ struct RecentlyPlayedView: View {
     
     private func recentlyPlayedRow(song: Song, timestamp: Date, index: Int) -> some View {
         HStack(spacing: 16) {
-            // Song artwork - tap to go to detail
-            Button(action: {
-                print("🎵 Artwork tapped for song: \(song.title)")
-                selectedSongForDetail = song
-            }) {
-                MusicArtworkView(song: song)
-                    .frame(width: 56, height: 56)
-                    .cornerRadius(12)
-                    .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
-            }
-            .buttonStyle(PlainButtonStyle())
+            // Song artwork
+            MusicArtworkView(song: song)
+                .frame(width: 56, height: 56)
+                .cornerRadius(12)
+                .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
             
-            // Song info - tap to show action dialog
+            // Song info
             VStack(alignment: .leading, spacing: 4) {
                 Text(song.title)
                     .appTextStyle(.body)
@@ -1990,12 +1961,6 @@ struct RecentlyPlayedView: View {
                     Spacer()
                 }
             }
-            .contentShape(Rectangle())
-            .onTapGesture {
-                print("📱 Card tapped for song: \(song.title)")
-                selectedSong = song
-                showActionDialog = true
-            }
             
             Spacer()
         }
@@ -2006,6 +1971,15 @@ struct RecentlyPlayedView: View {
                 .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
         )
         .contentShape(Rectangle())
+        .onTapGesture {
+            print("🎵 Row tapped for song: \(song.title)")
+            selectedSongForDetail = song
+        }
+        .onLongPressGesture {
+            print("📱 Long press for song: \(song.title)")
+            selectedSong = song
+            showActionDialog = true
+        }
     }
     
     private func formatTimestamp(_ date: Date) -> String {

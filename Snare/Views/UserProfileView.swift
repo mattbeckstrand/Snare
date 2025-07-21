@@ -2103,17 +2103,7 @@ struct UserRecentlyPlayedView: View {
                         }
                         Spacer()
                         
-                        Button(action: { dismiss() }) {
-                            ZStack {
-                                Circle()
-                                    .fill(Color(.systemGray6))
-                                    .frame(width: 36, height: 36)
-                                
-                                Image(systemName: "xmark")
-                                    .appTextStyle(.secondary)
-                                    .foregroundColor(.primary)
-                            }
-                        }
+                        FrostedIconButton(systemName: "chevron.left", action: { dismiss() })
                     }
                     .padding(.horizontal, 24)
                     .padding(.top, 16)
@@ -2175,25 +2165,12 @@ struct UserRecentlyPlayedView: View {
             }
             .navigationBarHidden(true)
         }
-        .background(
-            NavigationLink(
-                destination: Group {
-                    if let song = selectedSongForDetail {
-                        NewSongDetailView(song: song)
-                            .environmentObject(authViewModel)
-                    } else {
-                        EmptyView()
-                    }
-                },
-                isActive: Binding(
-                    get: { selectedSongForDetail != nil },
-                    set: { if !$0 { selectedSongForDetail = nil } }
-                )
-            ) {
-                EmptyView()
+        .fullScreenCover(item: $selectedSongForDetail) { song in
+            NavigationView {
+                NewSongDetailView(song: song)
+                    .environmentObject(authViewModel)
             }
-            .hidden()
-        )
+        }
         .sheet(isPresented: $showDiscoverySheet) {
             if let song = selectedSong {
                 ShareDiscoverySheet(song: song) {
@@ -2233,19 +2210,13 @@ struct UserRecentlyPlayedRow: View {
     
     var body: some View {
         HStack(spacing: 16) {
-            // Song artwork - tap to go to detail
-            Button(action: {
-                print("🎵 User artwork tapped for song: \(song.title)")
-                onArtworkTap()
-            }) {
-                MusicArtworkView(song: song)
-                    .frame(width: 56, height: 56)
-                    .cornerRadius(12)
-                    .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
-            }
-            .buttonStyle(PlainButtonStyle())
+            // Song artwork
+            MusicArtworkView(song: song)
+                .frame(width: 56, height: 56)
+                .cornerRadius(12)
+                .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
             
-            // Song info - tap to show action dialog
+            // Song info
             VStack(alignment: .leading, spacing: 4) {
                 Text(song.title)
                     .appTextStyle(.body)
@@ -2261,11 +2232,6 @@ struct UserRecentlyPlayedRow: View {
                     .appTextStyle(.caption)
                     .foregroundColor(.secondary)
             }
-            .contentShape(Rectangle())
-            .onTapGesture {
-                print("📱 User card tapped for song: \(song.title)")
-                onCardTap()
-            }
             
             Spacer()
         }
@@ -2276,6 +2242,14 @@ struct UserRecentlyPlayedRow: View {
                 .shadow(color: Color.primary.opacity(0.1), radius: 8, x: 0, y: 2)
         )
         .contentShape(Rectangle())
+        .onTapGesture {
+            print("🎵 User row tapped for song: \(song.title)")
+            onArtworkTap()
+        }
+        .onLongPressGesture {
+            print("📱 User long press for song: \(song.title)")
+            onCardTap()
+        }
     }
     
     private func formatTimestamp(_ date: Date) -> String {
