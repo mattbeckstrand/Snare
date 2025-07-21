@@ -70,10 +70,13 @@ struct DiscoveryDetailView: View {
                 
                 // Artwork
                 if let song = song {
-                    MusicArtworkView(song: song)
-                        .frame(maxWidth: .infinity)
-                        .aspectRatio(1, contentMode: .fit)
-                        .cornerRadius(12)
+                    NavigationLink(destination: NewSongDetailView(song: song)) {
+                        MusicArtworkView(song: song)
+                            .frame(maxWidth: .infinity)
+                            .aspectRatio(1, contentMode: .fit)
+                            .cornerRadius(12)
+                    }
+                    .buttonStyle(PlainButtonStyle())
                 }
                 
                 // Album title and artist (clearly distinguished from comments)
