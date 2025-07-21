@@ -14,7 +14,7 @@ struct ProfileNavigationHelper {
         if isCurrentUser {
             return AnyView(ProfileView(homeViewModel: HomeViewModelFactory.create()))
         } else {
-            return AnyView(FriendProfileView(userID: userID))
+            return AnyView(UserProfileView(userID: userID, showCustomNavBar: true))
         }
     }
     
@@ -24,7 +24,7 @@ struct ProfileNavigationHelper {
     static func profileView(for userID: UUID) -> some View {
         // We'll need to get the current user ID from the auth service
         // For now, we'll assume it's not the current user and let the view handle it
-        return FriendProfileView(userID: userID)
+        return UserProfileView(userID: userID, showCustomNavBar: true)
     }
     
     /// Creates a profile view specifically for the current user
