@@ -382,6 +382,89 @@ class NotificationService: ObservableObject {
         }
     }
     
+    /// Clear all notifications with missing user data (causing "Someone" notifications)
+    func clearNotificationsWithMissingData() async {
+        do {
+            let session = try await client.auth.session
+            let userId = session.user.id
+            
+            // Get all notifications for the user
+            let allNotifications: [UserNotification] = try await client
+                .from("notifications")
+                .select()
+                .eq("user_id", value: userId.uuidString)
+                .execute()
+                .value
+            
+            // Find notifications with missing user data
+            var notificationsToDelete: [UUID] = []
+            
+            for notification in allNotifications {
+                var shouldDelete = false
+                
+                switch notification.type {
+                case .like:
+                    // Check if liker name is missing or empty
+                    if let likerName = notification.data?.likerName {
+                        shouldDelete = likerName.isEmpty || likerName == "Someone"
+                    } else {
+                        shouldDelete = true
+                    }
+                case .comment:
+                    // Check if commenter name is missing or empty
+                    if let commenterName = notification.data?.commenterName {
+                        shouldDelete = commenterName.isEmpty || commenterName == "Someone"
+                    } else {
+                        shouldDelete = true
+                    }
+                case .follow:
+                    // Check if follower name is missing or empty
+                    if let followerName = notification.data?.followerName {
+                        shouldDelete = followerName.isEmpty || followerName == "Someone"
+                    } else {
+                        shouldDelete = true
+                    }
+                case .repost:
+                    // Check if reposter name is missing or empty
+                    if let reposterName = notification.data?.reposterName {
+                        shouldDelete = reposterName.isEmpty || reposterName == "Someone"
+                    } else {
+                        shouldDelete = true
+                    }
+                case .message, .listeningActivity:
+                    // For these types, check commenter name
+                    if let commenterName = notification.data?.commenterName {
+                        shouldDelete = commenterName.isEmpty || commenterName == "Someone"
+                    } else {
+                        shouldDelete = true
+                    }
+                }
+                
+                if shouldDelete {
+                    notificationsToDelete.append(notification.id)
+                    print("🔔 [NotificationService] Marking for deletion: \(notification.type) notification with missing user data")
+                }
+            }
+            
+            // Delete notifications with missing data
+            for notificationId in notificationsToDelete {
+                try await client
+                    .from("notifications")
+                    .delete()
+                    .eq("id", value: notificationId.uuidString)
+                    .execute()
+            }
+            
+            print("🔔 [NotificationService] Cleared \(notificationsToDelete.count) notifications with missing user data")
+            
+            // Refresh notifications
+            await fetchNotifications()
+            
+        } catch {
+            self.error = "Failed to clear notifications with missing data: \(error.localizedDescription)"
+        }
+    }
+    
     /// Get unread notification count
     func fetchUnreadCount() async {
         do {
@@ -398,6 +481,10 @@ class NotificationService: ObservableObject {
             
             // Update notifications and group them
             notifications = response
+            
+            // Automatically clean up notifications with missing data
+            await clearNotificationsWithMissingData()
+            
             await groupNotifications()
             
             // Count unread grouped notifications
@@ -532,7 +619,23 @@ class NotificationService: ObservableObject {
     private func groupNotifications() async {
         var groupedDict: [String: GroupedNotification] = [:]
         
-        for notification in notifications {
+        // Filter out notifications with missing user data before grouping
+        let validNotifications = notifications.filter { notification in
+            switch notification.type {
+            case .like:
+                return notification.data?.likerName?.isEmpty == false && notification.data?.likerName != "Someone"
+            case .comment:
+                return notification.data?.commenterName?.isEmpty == false && notification.data?.commenterName != "Someone"
+            case .follow:
+                return notification.data?.followerName?.isEmpty == false && notification.data?.followerName != "Someone"
+            case .repost:
+                return notification.data?.reposterName?.isEmpty == false && notification.data?.reposterName != "Someone"
+            case .message, .listeningActivity:
+                return notification.data?.commenterName?.isEmpty == false && notification.data?.commenterName != "Someone"
+            }
+        }
+        
+        for notification in validNotifications {
             let groupKey = createGroupKey(for: notification)
             
             if var existingGroup = groupedDict[groupKey] {
