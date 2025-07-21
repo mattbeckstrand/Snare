@@ -131,6 +131,12 @@ struct TwitterCommentRow: View {
                         ProfileAvatar.small(avatarUrl: author?.avatar_url)
                     }
                     .buttonStyle(PlainButtonStyle())
+                } else if let author = author, let authorUUID = UUID(uuidString: author.id) {
+                    // Fallback: try to create UUID from author.id if authorId is nil
+                    NavigationLink(destination: ProfileNavigationHelper.profileView(for: authorUUID)) {
+                        ProfileAvatar.small(avatarUrl: author.avatar_url)
+                    }
+                    .buttonStyle(PlainButtonStyle())
                 } else {
                     ProfileAvatar.small(avatarUrl: author?.avatar_url)
                 }
