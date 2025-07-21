@@ -69,4 +69,64 @@ extension View {
             return String(format: "%.1f", rounded)
         }
     }
+}
+
+// MARK: - Swipe to Go Back Gesture
+extension View {
+    /// Adds a swipe-to-go-back gesture that works universally across the app
+    /// This gesture only triggers when swiping from the left edge of the screen
+    func swipeToGoBack() -> some View {
+        self.modifier(SwipeToGoBackModifier())
+    }
+}
+
+struct SwipeToGoBackModifier: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+    @GestureState private var dragOffset = CGSize.zero
+    @State private var isDragging = false
+    
+    func body(content: Content) -> some View {
+        content
+            .offset(x: dragOffset.width > 0 ? dragOffset.width * 0.3 : 0, y: 0)
+            .opacity(1.0 - (dragOffset.width > 0 ? min(dragOffset.width / 200, 0.3) : 0))
+            .scaleEffect(1.0 - (dragOffset.width > 0 ? min(dragOffset.width / 400, 0.05) : 0))
+            .animation(.interactiveSpring(response: 0.35, dampingFraction: 0.86, blendDuration: 0.25), value: dragOffset)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 10, coordinateSpace: .local)
+                    .updating($dragOffset) { value, state, _ in
+                        // Increase edge detection area and make it more sensitive
+                        if value.startLocation.x < 50 && value.translation.width > 5 {
+                            state = value.translation
+                        }
+                    }
+                    .onChanged { _ in
+                        isDragging = true
+                    }
+                    .onEnded { value in
+                        isDragging = false
+                        
+                        // Reduce threshold for easier dismissal and add velocity check
+                        let shouldDismiss = (value.startLocation.x < 50 && 
+                                           value.translation.width > 50) || 
+                                           (value.startLocation.x < 100 && 
+                                           value.translation.width > 30 && 
+                                           abs(value.velocity.width) > 500)
+                        
+                        if shouldDismiss {
+                            // Animate out smoothly
+                            withAnimation(.easeInOut(duration: 0.3)) {
+                                // The dismiss() will be called after the animation
+                            }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                                dismiss()
+                            }
+                        } else {
+                            // Animate back to original position
+                            withAnimation(.interactiveSpring(response: 0.35, dampingFraction: 0.86, blendDuration: 0.25)) {
+                                // The offset will automatically animate back to 0
+                            }
+                        }
+                    }
+            )
+    }
 } 

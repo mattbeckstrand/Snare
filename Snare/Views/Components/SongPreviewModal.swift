@@ -52,6 +52,7 @@ struct SongPreviewModal: View {
         .task {
             loadReviewData()
         }
+        .swipeToGoBack()
     }
     
     // MARK: - Hero Header

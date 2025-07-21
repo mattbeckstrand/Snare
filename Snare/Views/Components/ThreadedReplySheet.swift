@@ -40,6 +40,7 @@ struct ThreadedReplySheet: View {
             .onAppear {
                 isComposerFocused = true
             }
+            .swipeToGoBack()
         }
     }
     

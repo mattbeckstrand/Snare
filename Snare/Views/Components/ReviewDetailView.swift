@@ -39,7 +39,6 @@ struct ReviewDetailView: View {
     @StateObject private var reviewCommentService = ReviewCommentService.shared
     @StateObject private var discoveryCommentService = DiscoveryCommentService.shared
     @StateObject private var reviewService = UnifiedReviewService.shared
-    @GestureState private var dragOffset = CGSize.zero
 
     private let isDiscovery: Bool
 
@@ -124,18 +123,7 @@ struct ReviewDetailView: View {
                 }
             )
         }
-        .gesture(
-            DragGesture().updating($dragOffset) { (value, state, transaction) in
-                if value.startLocation.x < 20 && value.translation.width > 20 {
-                    state = value.translation
-                }
-            }
-            .onEnded { value in
-                if value.translation.width > 100 {
-                    dismiss()
-                }
-            }
-        )
+        .swipeToGoBack()
         .confirmationDialog("Options", isPresented: $showActionSheet, titleVisibility: .hidden) {
             if isCurrentUserPost {
                 if !isDiscovery {
@@ -499,21 +487,27 @@ struct ReviewDetailView: View {
             }
             .buttonStyle(PlainButtonStyle())
         } else if favorite.itemType == "album", let album = favorite.toAlbum() {
-            CachedAsyncImage(urlString: album.artworkUrl) { img in
-                img.resizable().aspectRatio(contentMode: .fill)
-            } placeholder: {
-                Color(.secondarySystemBackground)
-            }
-            .frame(maxWidth: .infinity)
-            .aspectRatio(1, contentMode: .fit)
-            .clipped()
-            .cornerRadius(8)
-        } else if favorite.itemType == "artist" {
-            ArtistArtworkView(artistName: favorite.title ?? favorite.artist ?? "Unknown Artist")
+            NavigationLink(destination: AlbumDetailView(album: album)) {
+                CachedAsyncImage(urlString: album.artworkUrl) { img in
+                    img.resizable().aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    Color(.secondarySystemBackground)
+                }
                 .frame(maxWidth: .infinity)
                 .aspectRatio(1, contentMode: .fit)
                 .clipped()
                 .cornerRadius(8)
+            }
+            .buttonStyle(PlainButtonStyle())
+        } else if favorite.itemType == "artist" {
+            NavigationLink(destination: ArtistDetailView(artistName: favorite.title ?? favorite.artist ?? "Unknown Artist")) {
+                ArtistArtworkView(artistName: favorite.title ?? favorite.artist ?? "Unknown Artist")
+                    .frame(maxWidth: .infinity)
+                    .aspectRatio(1, contentMode: .fit)
+                    .clipped()
+                    .cornerRadius(8)
+            }
+            .buttonStyle(PlainButtonStyle())
         }
     }
     

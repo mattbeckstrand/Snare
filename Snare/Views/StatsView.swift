@@ -72,6 +72,7 @@ struct StatsView: View {
                 }
             }
         }
+        .swipeToGoBack()
         .onAppear { 
             loadStats()
             // Trigger sync when modal opens
