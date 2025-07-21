@@ -155,21 +155,24 @@ struct UserProfileView: View {
     }
     
     var body: some View {
-        ZStack {
-            Color(.systemBackground).ignoresSafeArea()
-            
-            if viewModel.isLoading {
-                ProgressView("Loading...")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let user = viewModel.user {
-                mainContentView(for: user)
-            } else {
-                errorView
+        NavigationView {
+            ZStack {
+                Color(.systemBackground).ignoresSafeArea()
+                
+                if viewModel.isLoading {
+                    ProgressView("Loading...")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let user = viewModel.user {
+                    mainContentView(for: user)
+                } else {
+                    errorView
+                }
             }
+            .navigationBarHidden(!showCustomNavBar)
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarBackButtonHidden(showCustomNavBar)
         }
-        .navigationBarHidden(!showCustomNavBar)
-        .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(showCustomNavBar)
+        .navigationViewStyle(StackNavigationViewStyle())
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
             case .followers:
