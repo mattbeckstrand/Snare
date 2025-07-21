@@ -446,14 +446,12 @@ struct RepostRowView: View {
                 ProfileAvatar(avatarUrl: profile.avatar_url, size: 40)
             }
             .buttonStyle(PlainButtonStyle())
-            .highPriorityGesture(TapGesture())
         } else {
             // Fallback: use repost.userId for navigation even when profile object is nil
             NavigationLink(destination: ProfileNavigationHelper.profileView(for: repost.userId)) {
                 ProfileAvatar(avatarUrl: nil, size: 40)
             }
             .buttonStyle(PlainButtonStyle())
-            .highPriorityGesture(TapGesture())
         }
     }
     
@@ -475,8 +473,8 @@ struct RepostRowView: View {
                         }
                     }
                 }
+                
                 .buttonStyle(PlainButtonStyle())
-                .highPriorityGesture(TapGesture())
             } else {
                 // Fallback: use repost.userId for navigation even when profile object is nil
                 NavigationLink(destination: ProfileNavigationHelper.profileView(for: repost.userId)) {
@@ -494,7 +492,6 @@ struct RepostRowView: View {
                     }
                 }
                 .buttonStyle(PlainButtonStyle())
-                .highPriorityGesture(TapGesture())
             }
             
             Spacer()
