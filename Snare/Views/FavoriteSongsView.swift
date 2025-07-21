@@ -90,6 +90,7 @@ struct FavoriteSongsView: View {
                     }
                 }
             }
+            .swipeToGoBack()
             .alert(isPresented: $showDeleteAlert) {
                 Alert(
                     title: Text("Remove from Favorites"),

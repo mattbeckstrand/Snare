@@ -110,25 +110,9 @@ struct HomeView: View {
                             }
                         },
                         onAlbumArtTapped: { favorite in
-                            // Dismiss the sheet and then navigate
-                            showSongReviews = false
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                                switch favorite.itemType {
-                                case "song":
-                                    if let song = favorite.toSong() {
-                                        self.selectedSongForDetail = song
-                                    }
-                                case "album":
-                                    if let album = favorite.toAlbum() {
-                                        self.selectedAlbumForDetail = album
-                                    }
-                                case "artist":
-                                    if let artistName = favorite.title {
-                                        self.selectedArtistForDetail = artistName
-                                    }
-                                default:
-                                    break
-                                }
+                            // Navigate to ReviewDetailView instead of media detail views
+                            if let profile = favorite.user {
+                                selectedReviewItem = .review(favorite, profile)
                             }
                         }
                     )
@@ -504,28 +488,13 @@ struct HomeView: View {
     }
     
     private func handleAlbumArtTap(for favorite: UserFavorite) {
-        switch favorite.itemType {
-        case "song":
-            if let song = favorite.toSong() {
-                selectedSongForDetail = song
-            }
-        case "album":
-            if let album = favorite.toAlbum() {
-                selectedAlbumForDetail = album
-            }
-        case "artist":
-            if let artistName = favorite.title {
-                selectedArtistForDetail = artistName
-            }
-        default:
-            break
-        }
+        // Navigate to ReviewDetailView instead of media detail views
+        selectedReviewItem = .review(favorite, favorite.user ?? Profile(id: "", username: nil, display_name: nil, avatar_url: nil, bio: nil, created_at: nil, theme_preference: nil, notification_settings: nil, privacy_settings: nil, website_links: nil, name: nil, provider: nil, password: nil))
     }
     
     private func handleAlbumArtTap(for discovery: Discovery) {
-        if let song = discovery.toSong() {
-            selectedSongForDetail = song
-        }
+        // Navigate to ReviewDetailView for discoveries
+        selectedReviewItem = .discovery(discovery, discovery.user ?? Profile(id: "", username: nil, display_name: nil, avatar_url: nil, bio: nil, created_at: nil, theme_preference: nil, notification_settings: nil, privacy_settings: nil, website_links: nil, name: nil, provider: nil, password: nil))
     }
     
     @ViewBuilder

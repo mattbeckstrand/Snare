@@ -26,6 +26,7 @@ class RepostService: ObservableObject {
         ]
         
         print("[DEBUG] RepostService: Creating repost - type: \(contentType.rawValue), contentId: \(contentId)")
+        print("[DEBUG] RepostService: Repost data: \(repostData)")
         
         do {
             let result = try await client.database
@@ -34,6 +35,7 @@ class RepostService: ObservableObject {
                 .execute()
             
             print("[DEBUG] RepostService: Repost created successfully")
+            print("[DEBUG] RepostService: Insert result: \(result)")
             
             // Notify that a repost was created
             await MainActor.run {
@@ -106,7 +108,23 @@ class RepostService: ObservableObject {
             .execute()
             .value
         
+        // Debug: Check raw data from database
+        print("[DEBUG] RepostService: Raw repost data from database:")
+        for (index, repost) in reposts.enumerated() {
+            print("[DEBUG] RepostService: Raw repost \(index + 1):")
+            print("  - id: \(repost.id)")
+            print("  - userId: \(repost.userId)")
+            print("  - contentType: \(repost.contentType.rawValue)")
+            print("  - contentId: \(repost.contentId)")
+            print("  - createdAt: \(repost.createdAt)")
+        }
+        
         print("[DEBUG] RepostService: Found \(reposts.count) reposts")
+        
+        // Debug: Print each repost's details
+        for (index, repost) in reposts.enumerated() {
+            print("[DEBUG] RepostService: Repost \(index + 1): id=\(repost.id), type=\(repost.contentType.rawValue), contentId=\(repost.contentId)")
+        }
         
         // Now fetch the related content for each repost
         var enrichedReposts: [Repost] = []
@@ -115,6 +133,13 @@ class RepostService: ObservableObject {
             do {
                 let enrichedRepost = try await fetchRepostWithContent(repost)
                 enrichedReposts.append(enrichedRepost)
+                
+                // Debug: Check what was enriched
+                print("[DEBUG] RepostService: Enriched repost \(repost.id):")
+                print("  - content: \(enrichedRepost.content != nil ? "✅" : "❌")")
+                print("  - discovery: \(enrichedRepost.discovery != nil ? "✅" : "❌")")
+                print("  - comment: \(enrichedRepost.comment != nil ? "✅" : "❌")")
+                print("  - discoveryComment: \(enrichedRepost.discoveryComment != nil ? "✅" : "❌")")
             } catch {
                 print("[DEBUG] RepostService: Error fetching content for repost \(repost.id): \(error)")
                 // Add the repost without content if we can't fetch it
@@ -122,16 +147,21 @@ class RepostService: ObservableObject {
             }
         }
         
+        print("[DEBUG] RepostService: Returning \(enrichedReposts.count) enriched reposts")
         return enrichedReposts
     }
     
     /// Fetch related content for a repost
     private func fetchRepostWithContent(_ repost: Repost) async throws -> Repost {
+        print("[DEBUG] RepostService: Fetching content for repost \(repost.id), type: \(repost.contentType.rawValue), contentId: \(repost.contentId)")
+        
         switch repost.contentType {
         case .review:
             // Try to fetch the review
             do {
+                print("[DEBUG] RepostService: Attempting to fetch review \(repost.contentId)")
                 let review = try await UnifiedReviewService.shared.fetchReviewById(repost.contentId)
+                print("[DEBUG] RepostService: Successfully fetched review: \(review?.title ?? "nil")")
                 return Repost(
                     id: repost.id,
                     userId: repost.userId,
@@ -151,7 +181,9 @@ class RepostService: ObservableObject {
         case .discovery:
             // Try to fetch the discovery
             do {
+                print("[DEBUG] RepostService: Attempting to fetch discovery \(repost.contentId)")
                 let discovery = try await DiscoveryService.shared.fetchDiscoveryById(repost.contentId)
+                print("[DEBUG] RepostService: Successfully fetched discovery: \(discovery?.title ?? "nil")")
                 return Repost(
                     id: repost.id,
                     userId: repost.userId,

@@ -2315,25 +2315,29 @@ struct ReplyRowView: View {
                     }
                     .buttonStyle(PlainButtonStyle())
                 } else {
-                    HStack(alignment: .top, spacing: 12) {
-                        ProfileAvatar(avatarUrl: reply.author?.avatar_url, size: 40)
-                            .cornerRadius(20)
-                        
-                        VStack(alignment: .leading, spacing: 4) {
-                            // User info and timestamp
-                            HStack {
-                                Text(reply.author?.display_name ?? reply.author?.username ?? "Unknown")
-                                    .appTextStyle(.secondary)
-                                    .foregroundColor(.primary)
-                                
-                                Text(timeAgoString(from: reply.createdAt))
-                                    .appTextStyle(.caption)
-                                    .foregroundColor(.secondary)
-                                
-                                Spacer()
+                    // Even when author object is nil, we can still navigate using the authorId
+                    NavigationLink(destination: ProfileNavigationHelper.profileView(for: reply.authorId)) {
+                        HStack(alignment: .top, spacing: 12) {
+                            ProfileAvatar(avatarUrl: reply.author?.avatar_url, size: 40)
+                                .cornerRadius(20)
+                            
+                            VStack(alignment: .leading, spacing: 4) {
+                                // User info and timestamp
+                                HStack {
+                                    Text(reply.author?.display_name ?? reply.author?.username ?? "Unknown")
+                                        .appTextStyle(.secondary)
+                                        .foregroundColor(.primary)
+                                    
+                                    Text(timeAgoString(from: reply.createdAt))
+                                        .appTextStyle(.caption)
+                                        .foregroundColor(.secondary)
+                                    
+                                    Spacer()
+                                }
                             }
                         }
                     }
+                    .buttonStyle(PlainButtonStyle())
                 }
             }
             

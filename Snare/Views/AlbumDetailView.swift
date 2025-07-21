@@ -123,6 +123,7 @@ struct AlbumDetailView: View {
             }
         }
         .toolbarBackground(.hidden, for: .navigationBar)
+        .swipeToGoBack()
         .onAppear {
             loadStats()
             loadUserReviewAndRating()

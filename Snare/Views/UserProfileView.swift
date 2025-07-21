@@ -175,6 +175,7 @@ struct UserProfileView: View {
         .navigationViewStyle(StackNavigationViewStyle())
         // Ensure the outer navigation bar (from parent NavigationStack) is hidden so only custom chevron shows
         .navigationBarHidden(true)
+        .swipeToGoBack()
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
             case .followers:

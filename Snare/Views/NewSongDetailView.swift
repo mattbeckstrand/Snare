@@ -117,6 +117,7 @@ struct NewSongDetailView: View {
         }
         .toolbarBackground(.hidden, for: .navigationBar)
         .ignoresSafeArea(edges: .top)
+        .swipeToGoBack()
         .onAppear {
             loadStats()
             loadUserReviewAndRating()
