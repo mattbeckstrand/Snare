@@ -181,6 +181,18 @@ struct PlaylistsView: View {
         playlistSongs = []
         
         Task {
+            // For Apple Music playlists, try cached tracks first since many are private
+            if playlist.platform == "apple_music" {
+                if let cached = try? await UserPlaylistService.shared.fetchCachedTracks(for: playlist.id), !cached.isEmpty {
+                    await MainActor.run {
+                        self.playlistSongs = cached
+                        self.isLoadingPlaylistSongs = false
+                    }
+                    return
+                }
+            }
+            
+            // If no cached tracks or not Apple Music, try API
             do {
                 let musicServiceManager = MusicServiceManager.shared
                 let songs = try await musicServiceManager.getPlaylistTracks(playlist)
@@ -190,12 +202,12 @@ struct PlaylistsView: View {
                     self.isLoadingPlaylistSongs = false
                 }
             } catch {
-                // Handle error and try cached tracks
+                // Handle error and try cached tracks as fallback
                 await MainActor.run {
                     self.isLoadingPlaylistSongs = false
                 }
                 
-                // Try to get cached tracks outside of MainActor.run
+                // Try to get cached tracks as final fallback
                 if let cached = try? await UserPlaylistService.shared.fetchCachedTracks(for: playlist.id), !cached.isEmpty {
                     await MainActor.run {
                         self.playlistSongs = cached
@@ -204,7 +216,7 @@ struct PlaylistsView: View {
                 }
                 
                 // Log error
-                print("❌ Failed to load playlist songs in selector for \(playlist.name): \(error.localizedDescription)")
+                print("❌ Failed to load playlist songs for \(playlist.name): \(error.localizedDescription)")
                 print("   Platform: \(playlist.platform), ID: \(playlist.platformId)")
             }
         }
@@ -770,8 +782,8 @@ struct PlaylistSelectorSheet: View {
                     self.isLoadingPlaylistSongs = false
                     if let cached = cached, !cached.isEmpty {
                         self.playlistSongs = cached
+                        return
                     }
-                    return
                 }
                 
                 // Log error

@@ -162,7 +162,11 @@ struct AlbumDetailView: View {
         
         Task {
             do {
-                let albumStats = try await SupabaseService.shared.fetchAlbumStats(albumTitle: album.title, albumArtist: album.artist)
+                // Call the specific overload that takes title and artist
+                let albumStats = try await SupabaseService.shared.fetchAlbumStats(
+                    albumTitle: album.title, 
+                    albumArtist: album.artist
+                )
                 await MainActor.run {
                     self.stats = albumStats
                     #if DEBUG
