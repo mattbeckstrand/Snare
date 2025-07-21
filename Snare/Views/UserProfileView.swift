@@ -1882,8 +1882,14 @@ struct UserPlaylistsView: View {
                 }
             } catch {
                 print("❌ UserPlaylistsView: Error loading playlist songs: \(error.localizedDescription)")
+                // Try cached tracks first (await outside MainActor)
+                let cached = try? await UserPlaylistService.shared.fetchCachedTracks(for: playlist.id)
                 await MainActor.run {
                     self.isLoadingPlaylistSongs = false
+                    if let cached = cached, !cached.isEmpty {
+                        self.playlistSongs = cached
+                        return
+                    }
                     
                     // Provide more user-friendly error messages based on the specific error
                     let errorMessage: String

@@ -197,8 +197,14 @@ struct PlaylistsView: View {
                     self.isLoadingPlaylistSongs = false
                 }
             } catch {
+                // Try cached tracks (can be awaited outside MainActor)
+                let cached = try? await UserPlaylistService.shared.fetchCachedTracks(for: playlist.id)
                 await MainActor.run {
                     self.isLoadingPlaylistSongs = false
+                    if let cached = cached, !cached.isEmpty {
+                        self.playlistSongs = cached
+                        return
+                    }
                     // Show error message to user
                     print("❌ Failed to load playlist songs for \(playlist.name): \(error.localizedDescription)")
                     print("   Platform: \(playlist.platform), ID: \(playlist.platformId)")
@@ -634,6 +640,11 @@ struct PlaylistSelectorSheet: View {
             } catch {
                 await MainActor.run {
                     self.isLoadingPlaylistSongs = false
+                    // Attempt cached tracks if API failed
+                    if let cached = try? await UserPlaylistService.shared.fetchCachedTracks(for: playlist.id), !cached.isEmpty {
+                        self.playlistSongs = cached
+                        return
+                    }
                     // Show error message to user
                     print("❌ Failed to load playlist songs in selector for \(playlist.name): \(error.localizedDescription)")
                     print("   Platform: \(playlist.platform), ID: \(playlist.platformId)")
