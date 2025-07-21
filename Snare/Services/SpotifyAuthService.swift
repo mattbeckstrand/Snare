@@ -252,6 +252,23 @@ final class SpotifyAuthService: @unchecked Sendable {
         isAuthorized = true
     }
     
+    /// Get the user's Spotify ID
+    func getUserId() async -> String? {
+        do {
+            guard let accessToken = await getAccessToken() else { return nil }
+            
+            let url = URL(string: "https://api.spotify.com/v1/me")!
+            var request = URLRequest(url: url)
+            request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+            
+            let (data, _) = try await URLSession.shared.data(for: request)
+            let userResponse = try JSONDecoder().decode(SpotifyUserResponse.self, from: data)
+            return userResponse.id
+        } catch {
+            return nil
+        }
+    }
+    
     /// Get an app-level access token using the client credentials flow
     func getAppAccessToken() async -> String? {
         // If we have a valid, non-expired token, return it
@@ -304,4 +321,9 @@ struct SpotifyAppTokenResponse: Codable {
         case tokenType = "token_type"
         case expiresIn = "expires_in"
     }
+}
+
+struct SpotifyUserResponse: Codable {
+    let id: String
+    let display_name: String?
 } 

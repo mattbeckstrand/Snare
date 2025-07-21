@@ -871,6 +871,71 @@ final class SpotifyService {
         
         return songs
     }
+
+    /// Creates a new playlist and adds tracks to it.
+    /// - Parameters:
+    ///   - name: The name of the new playlist.
+    ///   - description: An optional description for the playlist.
+    ///   - tracks: An array of `Song` objects to add to the playlist.
+    func addPlaylistToLibrary(name: String, description: String?, tracks: [Song]) async throws {
+        guard let accessToken = await authService.getAccessToken(),
+              let userId = await authService.getUserId() else {
+            throw SpotifyError.notAuthorized
+        }
+
+        // 1. Create a new playlist
+        let createPlaylistUrl = URL(string: "https://api.spotify.com/v1/users/\(userId)/playlists")!
+        var createRequest = URLRequest(url: createPlaylistUrl)
+        createRequest.httpMethod = "POST"
+        createRequest.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        createRequest.addValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        let createBody: [String: Any] = [
+            "name": name,
+            "public": false,
+            "description": description ?? "Created by Snare"
+        ]
+        createRequest.httpBody = try JSONSerialization.data(withJSONObject: createBody)
+
+        let (createData, createResponse) = try await URLSession.shared.data(for: createRequest)
+        
+        guard let httpCreateResponse = createResponse as? HTTPURLResponse, httpCreateResponse.statusCode == 201 else {
+            throw SpotifyError.apiError("Failed to create playlist. Status: \((createResponse as? HTTPURLResponse)?.statusCode ?? 0)")
+        }
+
+        let createdPlaylist = try JSONDecoder().decode(SpotifyPlaylistObject.self, from: createData)
+        let newPlaylistId = createdPlaylist.id
+
+        // 2. Find Spotify URIs for the tracks
+        var trackUris: [String] = []
+        for track in tracks {
+            if let spotifyId = track.spotifyId {
+                trackUris.append("spotify:track:\(spotifyId)")
+            } else {
+                // If no Spotify ID, search for the track
+                let searchResults = try await searchSongs(query: "\(track.title) \(track.artist)", limit: 1)
+                if let firstResult = searchResults.first, let foundId = firstResult.spotifyId {
+                    trackUris.append("spotify:track:\(foundId)")
+                }
+            }
+        }
+
+        // 3. Add tracks to the new playlist
+        let addTracksUrl = URL(string: "https://api.spotify.com/v1/playlists/\(newPlaylistId)/tracks")!
+        var addRequest = URLRequest(url: addTracksUrl)
+        addRequest.httpMethod = "POST"
+        addRequest.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        addRequest.addValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        let addBody: [String: Any] = ["uris": trackUris]
+        addRequest.httpBody = try JSONSerialization.data(withJSONObject: addBody)
+
+        let (_, addResponse) = try await URLSession.shared.data(for: addRequest)
+
+        guard let httpAddResponse = addResponse as? HTTPURLResponse, httpAddResponse.statusCode == 201 else {
+            throw SpotifyError.apiError("Failed to add tracks to playlist. Status: \((addResponse as? HTTPURLResponse)?.statusCode ?? 0)")
+        }
+    }
 }
 
 // MARK: - Spotify API Response Types
@@ -953,4 +1018,30 @@ struct SpotifyPagingObject<T: Codable>: Codable {
 
 struct SpotifyRecommendationsResponse: Codable {
     let tracks: [SpotifyTrackObject]
+}
+
+
+
+struct SpotifyPlaylistObject: Codable {
+    let id: String
+    let name: String
+    let description: String?
+    let owner: SpotifyUserObject
+    let tracks: SpotifyTracksInfoObject
+    let images: [SpotifyImageObject]
+    let isPublic: Bool
+    
+    enum CodingKeys: String, CodingKey {
+        case id, name, description, owner, tracks, images
+        case isPublic = "public"
+    }
+}
+
+struct SpotifyUserObject: Codable {
+    let display_name: String?
+    let id: String
+}
+
+struct SpotifyTracksInfoObject: Codable {
+    let total: Int
 }

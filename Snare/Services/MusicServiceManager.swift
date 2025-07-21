@@ -17,8 +17,8 @@ class MusicServiceManager: ObservableObject {
     @Published var currentSong: Song? = nil
     @Published var isPlaying: Bool = false
     
-    private let spotifyService = SpotifyService.shared
-    private let appleMusicService = AppleMusicService.shared
+    let spotifyService = SpotifyService.shared
+    let appleMusicService = AppleMusicService.shared
     private let musicService = MusicService.shared
     private let syncManager = SyncManager.shared
     private let loadingStateManager = LoadingStateManager.shared
@@ -427,6 +427,37 @@ class MusicServiceManager: ObservableObject {
                 errorMessage = "Unable to load playlist from \(playlist.platform)."
             }
             throw NSError(domain: "MusicServiceManager", code: 4, userInfo: [NSLocalizedDescriptionKey: errorMessage])
+        }
+    }
+    
+    /// Adds a playlist to the user's library on a specified platform.
+    /// - Parameters:
+    ///   - playlist: The playlist to add.
+    ///   - platform: The platform to add the playlist to ("spotify" or "apple_music").
+    func addPlaylistToLibrary(_ playlist: Playlist, to platform: String) async throws {
+        // Find the tracks for the given playlist first
+        let tracks = try await getPublicPlaylistTracks(playlist)
+        
+        guard !tracks.isEmpty else {
+            throw NSError(domain: "MusicServiceManager", code: 6, userInfo: [NSLocalizedDescriptionKey: "Cannot add an empty playlist."])
+        }
+        
+        // Use the appropriate service to create the playlist and add tracks
+        switch platform {
+        case "spotify":
+            guard isPlatformConnected(.spotify) else {
+                throw NSError(domain: "MusicServiceManager", code: 1, userInfo: [NSLocalizedDescriptionKey: "Spotify is not connected."])
+            }
+            try await spotifyService.addPlaylistToLibrary(name: playlist.name, description: playlist.description, tracks: tracks)
+            
+        case "apple_music":
+            guard isPlatformConnected(.appleMusic) else {
+                throw NSError(domain: "MusicServiceManager", code: 1, userInfo: [NSLocalizedDescriptionKey: "Apple Music is not connected."])
+            }
+            try await appleMusicService.addPlaylistToLibrary(name: playlist.name, description: playlist.description, tracks: tracks)
+            
+        default:
+            throw NSError(domain: "MusicServiceManager", code: 3, userInfo: [NSLocalizedDescriptionKey: "Unsupported platform: \(platform)"])
         }
     }
     

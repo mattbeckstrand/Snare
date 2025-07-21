@@ -157,11 +157,23 @@ struct FavoriteArtistsSection: View {
     
     private var favoritesGrid: some View {
         Group {
-            if profileViewModel.favoriteArtists.isEmpty {
+            if profileViewModel.isLoading {
+                // Loading placeholder to prevent layout shifting
                 VStack(spacing: 8) {
-                    Image(systemName: "person.3.fill")
-                        .appTextStyle(.display)
-                        .appForeground(AppColors.secondary.opacity(0.5))
+                    ForEach(0..<6, id: \.self) { _ in
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(Color(.systemGray5))
+                            .frame(width: 100, height: 100)
+                            .redacted(reason: .placeholder)
+                    }
+                }
+                .padding(.horizontal, 24)
+                .padding(.vertical, 32)
+            } else if profileViewModel.favoriteArtists.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "person.2.fill")
+                        .font(.system(size: 32))
+                        .foregroundColor(.gray.opacity(0.5))
                     Text("No favorite artists yet")
                         .appTextStyle(.body)
                         .foregroundColor(.gray)

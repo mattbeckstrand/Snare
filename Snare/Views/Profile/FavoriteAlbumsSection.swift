@@ -68,7 +68,19 @@ struct FavoriteAlbumsSection: View {
     
     private var favoritesGrid: some View {
         Group {
-            if profileViewModel.favoriteAlbums.isEmpty {
+            if profileViewModel.isLoading {
+                // Loading placeholder to prevent layout shifting
+                VStack(spacing: 8) {
+                    ForEach(0..<6, id: \.self) { _ in
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(Color(.systemGray5))
+                            .frame(width: 100, height: 100)
+                            .redacted(reason: .placeholder)
+                    }
+                }
+                .padding(.horizontal, 24)
+                .padding(.vertical, 32)
+            } else if profileViewModel.favoriteAlbums.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "opticaldisc")
                         .font(.system(size: 32))
