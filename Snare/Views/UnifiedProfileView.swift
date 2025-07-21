@@ -210,6 +210,7 @@ struct UnifiedProfileView: View {
             case .recentlyPlayed:
                 if isCurrentUser {
                     RecentlyPlayedView(viewModel: viewModel)
+                        .environmentObject(authViewModel)
                 } else {
                     FriendRecentPlaysView(viewModel: userProfileViewModel)
                 }

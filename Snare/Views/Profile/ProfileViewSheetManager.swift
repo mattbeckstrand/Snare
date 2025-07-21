@@ -10,6 +10,7 @@ struct ProfileSheetManager: View {
     @Binding var selectedSong: Song?
     @Binding var selectedAlbum: Album?
     @Binding var selectedArtist: String?
+    @EnvironmentObject var authViewModel: AuthViewModel
     
     @ViewBuilder
     var body: some View {
@@ -18,6 +19,7 @@ struct ProfileSheetManager: View {
             ModernListeningHistoryView(viewModel: viewModel)
         case .recentlyPlayed:
             RecentlyPlayedView(viewModel: viewModel)
+                .environmentObject(authViewModel)
         case .editProfile:
             SettingsView()
                 .environmentObject(viewModel)

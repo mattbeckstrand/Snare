@@ -1815,7 +1815,12 @@ struct SearchResultsView: View {
 struct RecentlyPlayedView: View {
     @ObservedObject var viewModel: ProfileViewModel
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var authViewModel: AuthViewModel
     @State private var selectedSongForDetail: Song? = nil
+    @State private var selectedSong: Song? = nil
+    @State private var showActionDialog = false
+    @State private var showReviewModal = false
+    @State private var showDiscoverySheet = false
     
     var body: some View {
         NavigationView {
@@ -1867,6 +1872,7 @@ struct RecentlyPlayedView: View {
                 destination: Group {
                     if let song = selectedSongForDetail {
                         NewSongDetailView(song: song)
+                            .environmentObject(authViewModel)
                     } else {
                         EmptyView()
                     }
@@ -1880,6 +1886,36 @@ struct RecentlyPlayedView: View {
             }
             .hidden()
         )
+        .sheet(isPresented: $showDiscoverySheet) {
+            if let song = selectedSong {
+                ShareDiscoverySheet(song: song) {
+                    showDiscoverySheet = false
+                }
+            }
+        }
+        .sheet(isPresented: $showReviewModal) {
+            if let song = selectedSong {
+                UnifiedReviewView.create(
+                    for: song,
+                    isPresented: $showReviewModal,
+                    onSuccess: {
+                        // Refresh data after review is added
+                        Task {
+                            await viewModel.fetchListeningHistory()
+                        }
+                    }
+                )
+            }
+        }
+        .confirmationDialog("What would you like to do?", isPresented: $showActionDialog, titleVisibility: .visible) {
+            Button("Review Song") {
+                showReviewModal = true
+            }
+            Button("Add to Discovery") {
+                showDiscoverySheet = true
+            }
+            Button("Cancel", role: .cancel) { }
+        }
     }
     
     private var emptyStateView: some View {
@@ -1922,16 +1958,19 @@ struct RecentlyPlayedView: View {
     
     private func recentlyPlayedRow(song: Song, timestamp: Date, index: Int) -> some View {
         HStack(spacing: 16) {
-            // Song artwork
-            MusicArtworkView(song: song)
-                .frame(width: 56, height: 56)
-                .cornerRadius(12)
-                .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
-                .onTapGesture {
-                    selectedSongForDetail = song
-                }
+            // Song artwork - tap to go to detail
+            Button(action: {
+                print("🎵 Artwork tapped for song: \(song.title)")
+                selectedSongForDetail = song
+            }) {
+                MusicArtworkView(song: song)
+                    .frame(width: 56, height: 56)
+                    .cornerRadius(12)
+                    .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+            }
+            .buttonStyle(PlainButtonStyle())
             
-            // Song info
+            // Song info - tap to show action dialog
             VStack(alignment: .leading, spacing: 4) {
                 Text(song.title)
                     .appTextStyle(.body)
@@ -1951,6 +1990,12 @@ struct RecentlyPlayedView: View {
                     Spacer()
                 }
             }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                print("📱 Card tapped for song: \(song.title)")
+                selectedSong = song
+                showActionDialog = true
+            }
             
             Spacer()
         }
@@ -1960,6 +2005,7 @@ struct RecentlyPlayedView: View {
                 .fill(Color(.systemBackground))
                 .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
         )
+        .contentShape(Rectangle())
     }
     
     private func formatTimestamp(_ date: Date) -> String {

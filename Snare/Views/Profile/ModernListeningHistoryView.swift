@@ -473,13 +473,15 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
                     .appTextStyle(.secondary)
                     .foregroundColor(rankColor(for: rank))
             }
-            MusicArtworkView(song: item.song)
-                .frame(width: 56, height: 56)
-                .cornerRadius(12)
-                .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
-                .onTapGesture {
-                    selectedSongForDetail = item.song
-                }
+            Button(action: {
+                selectedSongForDetail = item.song
+            }) {
+                MusicArtworkView(song: item.song)
+                    .frame(width: 56, height: 56)
+                    .cornerRadius(12)
+                    .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+            }
+            .buttonStyle(PlainButtonStyle())
             
             // Content
             VStack(alignment: .leading, spacing: 4) {
@@ -567,31 +569,33 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
                 playedAt: nil,
                 isrc: nil
             )
-            MusicArtworkView(song: albumSong)
-                .frame(width: 56, height: 56)
-                .cornerRadius(12)
-                .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
-                .onTapGesture {
-                    // Create a Song object from album data for navigation
-                    let songForNavigation = Song(
-                        id: UUID(),
-                        title: item.albumName,
-                        artist: item.artistName,
-                        album: item.albumName,
-                        albumArtUrl: item.albumArtUrl,
-                        duration: 0,
-                        genre: nil,
-                        releaseDate: nil,
-                        createdAt: Date(),
-                        spotifyId: nil,
-                        appleMusicId: nil,
-                        previewUrl: nil,
-                        externalUrls: nil,
-                        playedAt: nil,
-                        isrc: nil
-                    )
-                    selectedSongForDetail = songForNavigation
-                }
+            Button(action: {
+                // Create a Song object from album data for navigation
+                let songForNavigation = Song(
+                    id: UUID(),
+                    title: item.albumName,
+                    artist: item.artistName,
+                    album: item.albumName,
+                    albumArtUrl: item.albumArtUrl,
+                    duration: 0,
+                    genre: nil,
+                    releaseDate: nil,
+                    createdAt: Date(),
+                    spotifyId: nil,
+                    appleMusicId: nil,
+                    previewUrl: nil,
+                    externalUrls: nil,
+                    playedAt: nil,
+                    isrc: nil
+                )
+                selectedSongForDetail = songForNavigation
+            }) {
+                MusicArtworkView(song: albumSong)
+                    .frame(width: 56, height: 56)
+                    .cornerRadius(12)
+                    .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+            }
+            .buttonStyle(PlainButtonStyle())
             
             // Content
             VStack(alignment: .leading, spacing: 4) {

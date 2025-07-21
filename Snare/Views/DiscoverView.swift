@@ -7,6 +7,7 @@ import UIKit
 
 struct DiscoverView: View {
     @ObservedObject private var viewModel = DiscoverViewModel.shared
+    @EnvironmentObject var authViewModel: AuthViewModel
     
     var body: some View {
         NavigationView {
@@ -146,10 +147,8 @@ struct DiscoverView: View {
     private var unifiedSearchResultsList: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 2), spacing: 16) {
             ForEach(viewModel.unifiedSearchResults) { result in
-                NavigationLink(destination: destinationView(for: result)) {
-                    UnifiedGridCardView(result: result)
-                }
-                .buttonStyle(PlainButtonStyle())
+                UnifiedGridCardView(result: result)
+                    .environmentObject(authViewModel)
             }
         }
         .padding(.horizontal, 20)

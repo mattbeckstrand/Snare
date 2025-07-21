@@ -41,6 +41,7 @@ struct ContentView: View {
                     .tabItem { Label("Home", systemImage: "house") }
                     .tag(0)
                 DiscoverView()
+                    .environmentObject(authViewModel)
                     .tabItem { Label("Discover", systemImage: "magnifyingglass") }
                     .tag(1)
                 FriendsView()
