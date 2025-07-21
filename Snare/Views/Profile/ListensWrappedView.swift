@@ -304,4 +304,68 @@ struct EmptyStateView: View {
 
 #Preview {
     ListensWrappedView(viewModel: ProfileViewModel.shared)
+}
+
+struct LoadingPlaceholderSection: View {
+    let title: String
+    private let sectionHeight: CGFloat = 360 // Same height as TopMusicSection
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            // Section Header
+            HStack {
+                Text(title)
+                    .appTextStyle(.sectionTitle)
+                    .fontWeight(.bold)
+                
+                Spacer()
+                
+                Text("See All")
+                    .appTextStyle(.secondary)
+                    .foregroundColor(.gray.opacity(0.5))
+            }
+            .padding(.horizontal, 20)
+            
+            // Loading skeleton rows
+            VStack(spacing: 8) {
+                ForEach(0..<5, id: \.self) { _ in
+                    HStack(spacing: 8) {
+                        // Rank placeholder
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(Color(.systemGray5))
+                            .frame(width: 22, height: 16)
+                        
+                        // Artwork placeholder
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(Color(.systemGray5))
+                            .frame(width: 44, height: 44)
+                        
+                        // Text placeholders
+                        VStack(alignment: .leading, spacing: 4) {
+                            RoundedRectangle(cornerRadius: 4)
+                                .fill(Color(.systemGray5))
+                                .frame(height: 16)
+                            
+                            RoundedRectangle(cornerRadius: 4)
+                                .fill(Color(.systemGray5))
+                                .frame(height: 12)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        
+                        Spacer()
+                        
+                        // Count placeholder
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(Color(.systemGray5))
+                            .frame(width: 40, height: 12)
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+            .padding(.horizontal, 20)
+        }
+        .padding(.top, 20)
+        .frame(width: UIScreen.main.bounds.width, height: sectionHeight)
+        .redacted(reason: .placeholder)
+    }
 } 
