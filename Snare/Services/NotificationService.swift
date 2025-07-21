@@ -321,6 +321,67 @@ class NotificationService: ObservableObject {
         }
     }
     
+    /// Clear duplicate follow request notifications
+    func clearDuplicateFollowRequests() async {
+        do {
+            let session = try await client.auth.session
+            let userId = session.user.id
+            
+            // Get all follow notifications for the user
+            let followNotifications: [UserNotification] = try await client
+                .from("notifications")
+                .select()
+                .eq("user_id", value: userId.uuidString)
+                .eq("type", value: "follow")
+                .execute()
+                .value
+            
+            // Group by follower ID and find duplicates
+            var followerGroups: [UUID: [UserNotification]] = [:]
+            
+            for notification in followNotifications {
+                if let followerId = notification.data?.followerId {
+                    if followerGroups[followerId] == nil {
+                        followerGroups[followerId] = []
+                    }
+                    followerGroups[followerId]?.append(notification)
+                }
+            }
+            
+            // Find notifications to delete (keep the most recent one for each follower)
+            var notificationsToDelete: [UUID] = []
+            
+            for (followerId, notifications) in followerGroups {
+                if notifications.count > 1 {
+                    // Sort by creation date, keep the most recent
+                    let sortedNotifications = notifications.sorted { $0.createdAt > $1.createdAt }
+                    // Delete all except the most recent
+                    let toDelete = Array(sortedNotifications.dropFirst())
+                    notificationsToDelete.append(contentsOf: toDelete.map { $0.id })
+                    
+                    print("🔔 [NotificationService] Found \(notifications.count) notifications for follower \(followerId), keeping most recent, deleting \(toDelete.count)")
+                }
+            }
+            
+            // Delete duplicate notifications
+            for notificationId in notificationsToDelete {
+                try await client
+                    .from("notifications")
+                    .delete()
+                    .eq("id", value: notificationId.uuidString)
+                    .execute()
+            }
+            
+            print("🔔 [NotificationService] Cleared \(notificationsToDelete.count) duplicate follow request notifications")
+            
+            // Refresh notifications
+            await fetchNotifications()
+            
+        } catch {
+            self.error = "Failed to clear duplicate follow requests: \(error.localizedDescription)"
+        }
+    }
+    
     /// Get unread notification count
     func fetchUnreadCount() async {
         do {
@@ -610,10 +671,15 @@ class NotificationService: ObservableObject {
         case .follow:
             // Deduplicate by followerId to prevent same user appearing multiple times
             let uniqueFollowers = notifications.compactMap { notification -> (String, UUID)? in
-                guard let followerName = notification.data?.followerName,
-                      !followerName.isEmpty,
-                      let followerId = notification.data?.followerId else { return nil }
-                return (followerName, followerId)
+                guard let followerId = notification.data?.followerId else { return nil }
+                
+                // If we have a valid follower name, use it
+                if let followerName = notification.data?.followerName, !followerName.isEmpty {
+                    return (followerName, followerId)
+                }
+                
+                // If no valid name, skip this notification (it will be cleaned up)
+                return nil
             }
             
             // Remove duplicates based on followerId, keeping the most recent occurrence

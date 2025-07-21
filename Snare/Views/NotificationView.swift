@@ -83,6 +83,14 @@ struct NotificationView: View {
                         .font(.caption)
                         .foregroundColor(.orange)
                         
+                        Button("Clear Duplicates") {
+                            Task {
+                                await notificationService.clearDuplicateFollowRequests()
+                            }
+                        }
+                        .font(.caption)
+                        .foregroundColor(.red)
+                        
                         Button("Test") {
                             Task {
                                 await createTestNotifications()
@@ -403,19 +411,25 @@ struct NotificationView: View {
                     
                     List {
                         ForEach(validNotifications) { groupedNotification in
-                            EnhancedGroupedNotificationRowView(groupedNotification: groupedNotification) {
-                                // Handle notification tap using DeepLinkService
-                                Task {
-                                    if !groupedNotification.isRead {
-                                        await notificationService.markGroupAsRead(groupedNotification.key)
+                            EnhancedGroupedNotificationRowView(
+                                groupedNotification: groupedNotification,
+                                onTap: {
+                                    // Handle notification tap using DeepLinkService
+                                    Task {
+                                        if !groupedNotification.isRead {
+                                            await notificationService.markGroupAsRead(groupedNotification.key)
+                                        }
+                                        handleGroupedNotificationTap(groupedNotification)
                                     }
-                                    handleGroupedNotificationTap(groupedNotification)
-                                }
-                            } onDelete: {
-                                Task {
-                                    await notificationService.deleteGroup(groupedNotification.key)
-                                }
-                            }
+                                },
+                                onDelete: {
+                                    Task {
+                                        await notificationService.deleteGroup(groupedNotification.key)
+                                    }
+                                },
+                                authViewModel: authViewModel,
+                                notificationService: notificationService
+                            )
                         }
                     }
                     .listStyle(PlainListStyle())
@@ -440,74 +454,7 @@ struct NotificationView: View {
         presentationMode.wrappedValue.dismiss()
     }
     
-    // MARK: - Handle Follow Request Actions
-    static func handleFollowRequestAction(
-        groupedNotification: GroupedNotification, 
-        action: FollowRequestAction,
-        authViewModel: AuthViewModel,
-        notificationService: NotificationService
-    ) async {
-        print("🔔 [NotificationView] Handling follow request action: \(action)")
-        print("🔔 [NotificationView] Current user: \(authViewModel.user?.id ?? "nil")")
-        print("🔔 [NotificationView] Grouped notification: \(groupedNotification.key)")
-        print("🔔 [NotificationView] Latest notification data: \(groupedNotification.latestNotification?.data?.description ?? "nil")")
-        
-        guard let latestNotification = groupedNotification.latestNotification,
-              let followerId = latestNotification.data?.followerId else {
-            print("🔔 [NotificationView] Error: Missing follower ID in notification data")
-            print("🔔 [NotificationView] Notification data: \(groupedNotification.latestNotification?.data?.description ?? "nil")")
-            return
-        }
-        
-        do {
-            switch action {
-            case .accept:
-                print("🔔 [NotificationView] Accepting follow request from: \(followerId)")
-                try await RelationshipService.shared.acceptFollowRequest(from: followerId)
-                
-                // Send notification to the follower that their request was accepted
-                let currentUserProfile = try await SupabaseService.shared.client
-                    .from("profiles")
-                    .select()
-                    .eq("id", value: authViewModel.user?.id ?? "")
-                    .single()
-                    .execute()
-                    .value
-                
-                if let profile = currentUserProfile as? Profile {
-                    let data = NotificationData(
-                        followerId: UUID(uuidString: authViewModel.user?.id ?? "") ?? UUID(),
-                        followerName: profile.displayName ?? profile.username ?? "Someone",
-                        followerAvatarUrl: profile.avatar_url
-                    )
-                    
-                    try await NotificationService.shared.createNotification(
-                        userId: followerId,
-                        type: .follow,
-                        title: "Follow Request Accepted",
-                        message: "\(profile.displayName ?? profile.username ?? "Someone") accepted your follow request!",
-                        data: data
-                    )
-                }
-                
-            case .reject:
-                print("🔔 [NotificationView] Rejecting follow request from: \(followerId)")
-                try await RelationshipService.shared.declineFollowRequest(from: followerId)
-            }
-            
-            // Remove the notification from the list
-            await notificationService.deleteGroup(groupedNotification.key)
-            
-            // Refresh notifications to update the UI
-            await notificationService.fetchNotifications()
-            
-            print("🔔 [NotificationView] Follow request action completed successfully")
-            
-        } catch {
-            print("🔔 [NotificationView] Error handling follow request action: \(error)")
-            // You could show an alert here to inform the user of the error
-        }
-    }
+
 }
 
 // MARK: - Enhanced Grouped Notification Row View
@@ -515,6 +462,8 @@ struct EnhancedGroupedNotificationRowView: View {
     let groupedNotification: GroupedNotification
     let onTap: () -> Void
     let onDelete: () -> Void
+    let authViewModel: AuthViewModel
+    let notificationService: NotificationService
     
     private var displayMessage: String {
         guard let notification = groupedNotification.latestNotification else {
@@ -535,7 +484,16 @@ struct EnhancedGroupedNotificationRowView: View {
                 return "\(displayNames) commented on your review: \(reviewTitle)"
             }
         case .follow:
-            return "\(displayNames) requested to follow you."
+            // Check if this is a follow request for a private account
+            let isPrivateRequest = groupedNotification.notifications.contains { notification in
+                notification.title == "New Follow Request"
+            }
+            
+            if isPrivateRequest {
+                return "\(displayNames) requested to follow you."
+            } else {
+                return "\(displayNames) started following you."
+            }
         case .repost:
             if let contentTitle = notification.data?.contentTitle {
                 return "\(displayNames) reposted your \"\(contentTitle)\""
@@ -597,6 +555,8 @@ struct EnhancedNotificationContentView: View {
     let groupedNotification: GroupedNotification
     @EnvironmentObject var authViewModel: AuthViewModel
     @StateObject private var notificationService = NotificationService.shared
+    @State private var isAccepting = false
+    @State private var isRejecting = false
 
     private var displayMessage: String {
         guard let notification = groupedNotification.latestNotification else { return "Notification" }
@@ -625,7 +585,16 @@ struct EnhancedNotificationContentView: View {
                 return "\(displayNames) commented on your review."
             }
         case .follow:
-            return "\(displayNames) requested to follow you."
+            // Check if this is a follow request for a private account
+            let isPrivateRequest = groupedNotification.notifications.contains { notification in
+                notification.title == "New Follow Request"
+            }
+            
+            if isPrivateRequest {
+                return "\(displayNames) requested to follow you."
+            } else {
+                return "\(displayNames) started following you."
+            }
         case .repost:
             if let contentTitle = notification.data?.contentTitle {
                 return "\(displayNames) reposted your \"\(contentTitle)\""
@@ -658,54 +627,76 @@ struct EnhancedNotificationContentView: View {
             
             Spacer()
             
-            // Action buttons for follow requests
-            if groupedNotification.type == .follow {
-                HStack(spacing: 8) {
+            // Action buttons for follow requests (only for private accounts)
+            if groupedNotification.type == .follow && isFollowRequestForPrivateAccount(groupedNotification) {
+                HStack(spacing: 12) {
                     Button(action: {
+                        print("🔔 [NotificationView] Accept button tapped!")
+                        let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
+                        impactFeedback.impactOccurred()
+                        isAccepting = true
                         Task {
-                            await NotificationView.handleFollowRequestAction(
+                            await handleFollowRequestAction(
                                 groupedNotification: groupedNotification, 
                                 action: .accept,
                                 authViewModel: authViewModel,
                                 notificationService: notificationService
                             )
+                            isAccepting = false
                         }
                     }) {
-                        HStack(spacing: 4) {
+                        if isAccepting {
+                            ProgressView()
+                                .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                                .scaleEffect(0.8)
+                        } else {
                             Image(systemName: "checkmark")
-                                .font(.system(size: 12, weight: .bold))
-                            Text("Accept")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.system(size: 16, weight: .bold))
                         }
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .background(Color.green)
-                        .cornerRadius(16)
                     }
+                    .foregroundColor(.white)
+                    .frame(width: 44, height: 44)
+                    .background(Color.green)
+                    .clipShape(Circle())
+                    .buttonStyle(PlainButtonStyle())
+                    .scaleEffect(isAccepting ? 0.9 : 1.0)
+                    .animation(.easeInOut(duration: 0.1), value: isAccepting)
+                    .contentShape(Circle())
+                    .disabled(isAccepting || isRejecting)
                     
                     Button(action: {
+                        print("🔔 [NotificationView] Reject button tapped!")
+                        let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
+                        impactFeedback.impactOccurred()
+                        isRejecting = true
                         Task {
-                            await NotificationView.handleFollowRequestAction(
+                            await handleFollowRequestAction(
                                 groupedNotification: groupedNotification, 
                                 action: .reject,
                                 authViewModel: authViewModel,
                                 notificationService: notificationService
                             )
+                            isRejecting = false
                         }
                     }) {
-                        HStack(spacing: 4) {
+                        if isRejecting {
+                            ProgressView()
+                                .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                                .scaleEffect(0.8)
+                        } else {
                             Image(systemName: "xmark")
-                                .font(.system(size: 12, weight: .bold))
-                            Text("Reject")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.system(size: 16, weight: .bold))
                         }
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .background(Color.red)
-                        .cornerRadius(16)
                     }
+                    .foregroundColor(.white)
+                    .frame(width: 44, height: 44)
+                    .background(Color.red)
+                    .clipShape(Circle())
+                    .buttonStyle(PlainButtonStyle())
+                    .scaleEffect(isRejecting ? 0.9 : 1.0)
+                    .animation(.easeInOut(duration: 0.1), value: isRejecting)
+                    .contentShape(Circle())
+                    .disabled(isAccepting || isRejecting)
                 }
             }
         }
@@ -715,6 +706,88 @@ struct EnhancedNotificationContentView: View {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .abbreviated
         return formatter.localizedString(for: date, relativeTo: Date())
+    }
+    
+    /// Determines if a follow notification is for a private account that requires accept/reject
+    private func isFollowRequestForPrivateAccount(_ groupedNotification: GroupedNotification) -> Bool {
+        // Check if any notification in the group has the "New Follow Request" title
+        // This indicates it's for a private account that requires approval
+        return groupedNotification.notifications.contains { notification in
+            notification.title == "New Follow Request"
+        }
+    }
+    
+    // MARK: - Handle Follow Request Actions
+    private func handleFollowRequestAction(
+        groupedNotification: GroupedNotification, 
+        action: FollowRequestAction,
+        authViewModel: AuthViewModel,
+        notificationService: NotificationService
+    ) async {
+        print("🔔 [EnhancedGroupedNotificationRowView] Handling follow request action: \(action)")
+        print("🔔 [EnhancedGroupedNotificationRowView] Current user: \(authViewModel.user?.id ?? "nil")")
+        print("🔔 [EnhancedGroupedNotificationRowView] Grouped notification: \(groupedNotification.key)")
+        print("🔔 [EnhancedGroupedNotificationRowView] Latest notification data: \(groupedNotification.latestNotification?.data?.description ?? "nil")")
+        print("🔔 [EnhancedGroupedNotificationRowView] Follower ID: \(groupedNotification.latestNotification?.data?.followerId?.uuidString ?? "nil")")
+        
+        guard let latestNotification = groupedNotification.latestNotification,
+              let followerId = latestNotification.data?.followerId else {
+            print("🔔 [EnhancedGroupedNotificationRowView] Error: Missing follower ID in notification data")
+            print("🔔 [EnhancedGroupedNotificationRowView] Notification data: \(groupedNotification.latestNotification?.data?.description ?? "nil")")
+            return
+        }
+        
+        do {
+            switch action {
+            case .accept:
+                print("🔔 [EnhancedGroupedNotificationRowView] Accepting follow request from: \(followerId)")
+                try await RelationshipService.shared.acceptFollowRequest(from: followerId)
+                
+                // Send notification to the follower that their request was accepted
+                let currentUserProfile = try await SupabaseService.shared.client
+                    .from("profiles")
+                    .select()
+                    .eq("id", value: authViewModel.user?.id ?? "")
+                    .single()
+                    .execute()
+                    .value
+                
+                if let profile = currentUserProfile as? Profile {
+                    let data = NotificationData(
+                        followerId: UUID(uuidString: authViewModel.user?.id ?? "") ?? UUID(),
+                        followerName: profile.displayName ?? profile.username ?? "Someone",
+                        followerAvatarUrl: profile.avatar_url
+                    )
+                    
+                    try await NotificationService.shared.createNotification(
+                        userId: followerId,
+                        type: .follow,
+                        title: "Follow Request Accepted",
+                        message: "\(profile.displayName ?? profile.username ?? "Someone") accepted your follow request!",
+                        data: data
+                    )
+                }
+                
+            case .reject:
+                print("🔔 [EnhancedGroupedNotificationRowView] Rejecting follow request from: \(followerId)")
+                try await RelationshipService.shared.declineFollowRequest(from: followerId)
+            }
+            
+            // Remove the notification from the list
+            await notificationService.deleteGroup(groupedNotification.key)
+            
+            // Refresh notifications to update the UI
+            await notificationService.fetchNotifications()
+            
+            // Notify that follower counts should be refreshed
+            NotificationCenter.default.post(name: NSNotification.Name("followerCountsChanged"), object: nil)
+            
+            print("🔔 [EnhancedGroupedNotificationRowView] Follow request action completed successfully")
+            
+        } catch {
+            print("🔔 [EnhancedGroupedNotificationRowView] Error handling follow request action: \(error)")
+            // You could show an alert here to inform the user of the error
+        }
     }
 }
 
@@ -819,12 +892,16 @@ struct GroupedNotificationRowView: View {
     let groupedNotification: GroupedNotification
     let onTap: () -> Void
     let onDelete: () -> Void
+    let authViewModel: AuthViewModel
+    let notificationService: NotificationService
     
     var body: some View {
         EnhancedGroupedNotificationRowView(
             groupedNotification: groupedNotification,
             onTap: onTap,
-            onDelete: onDelete
+            onDelete: onDelete,
+            authViewModel: authViewModel,
+            notificationService: notificationService
         )
     }
 }
