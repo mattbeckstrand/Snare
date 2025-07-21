@@ -145,6 +145,9 @@ class AuthViewModel: ObservableObject {
                     print("[Onboarding] Auth state set to: \(self.authState)")
                 }
                 
+                // Mark that this is the first launch after onboarding completion
+                UserDefaults.standard.set(true, forKey: "isFirstLaunchAfterOnboarding")
+                
                 // Trigger onboarding sync to pull the latest 30 tracks from each platform
                 print("[Onboarding] Triggering onboarding sync to pull latest 30 tracks")
                 Task {

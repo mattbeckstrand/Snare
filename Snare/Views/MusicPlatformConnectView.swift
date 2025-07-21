@@ -188,8 +188,8 @@ struct MusicPlatformConnectView: View {
         // Always trigger a sync after successful connection
         Task {
             if context == .onboarding {
-                // Use onboarding sync to pull exactly 30 tracks for new users
-                await ListeningHistoryService.shared.syncOnboardingTracks()
+                // Use platform-specific onboarding sync to pull exactly 30 tracks from the connected platform only
+                await ListeningHistoryService.shared.syncOnboardingTracksForPlatform(platform)
             } else {
                 // Use regular sync for existing users
                 await ListeningHistoryService.shared.syncAllPlatforms()

@@ -9,6 +9,9 @@ struct ContentView: View {
     
     // Navigation state for deep links
     @State private var selectedTab = 0
+    @AppStorage("lastSelectedTab") private var lastSelectedTab = 0
+    @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
+    @AppStorage("isFirstLaunchAfterOnboarding") private var isFirstLaunchAfterOnboarding = false
     @State private var showReviewDetail = false
     @State private var showDiscoveryDetail = false
     @State private var showUserProfile = false
@@ -54,10 +57,27 @@ struct ContentView: View {
         }
         .environmentObject(platformAuthViewModel)
         .onAppear {
+            // Set initial tab based on onboarding status
+            if isFirstLaunchAfterOnboarding {
+                // First time after onboarding - go to Discovery tab
+                selectedTab = 1 // Discovery tab
+                isFirstLaunchAfterOnboarding = false
+                print("🎯 [ContentView] First time user - navigating to Discovery tab")
+            } else {
+                // Returning user - restore last selected tab
+                selectedTab = lastSelectedTab
+                print("🎯 [ContentView] Returning user - restoring to tab: \(lastSelectedTab)")
+            }
+            
             // Fetch notifications for badge count
             Task {
                 await notificationService.fetchNotifications()
             }
+        }
+        .onChange(of: selectedTab) { newTab in
+            // Save the selected tab for next app launch
+            lastSelectedTab = newTab
+            print("🎯 [ContentView] Tab changed to: \(newTab)")
         }
         // Handle deep link navigation
         .onChange(of: deepLinkService.shouldNavigate) { shouldNavigate in

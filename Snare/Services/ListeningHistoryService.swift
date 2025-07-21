@@ -152,34 +152,35 @@ final class ListeningHistoryService: ObservableObject {
             return
         }
         
-        print("🎯 ListeningHistoryService: Starting onboarding sync - pulling 30 tracks from each platform")
+        // Get the user's actual platform connections
+        let connections = try? await SupabaseService.shared.fetchUserPlatformConnectionsAsync()
+        let connectedPlatforms = connections ?? []
         
-        // Sync both platforms concurrently, each pulling exactly 30 tracks
-        let (appleMusicCount, spotifyCount) = await withTaskGroup(of: Int.self) { group in
-            var appleMusicCount = 0
-            var spotifyCount = 0
-            
-            group.addTask {
-                await self.performAppleMusicSyncOnboarding()
-            }
-            
-            group.addTask {
-                await self.performSpotifySyncOnboarding()
-            }
-            
-            for await result in group {
-                if appleMusicCount == 0 {
-                    appleMusicCount = result
-                } else {
-                    spotifyCount = result
+        print("🎯 ListeningHistoryService: Starting onboarding sync for connected platforms: \(connectedPlatforms.map { $0.platform?.name ?? "Unknown" })")
+        
+        // Only sync platforms that are actually connected
+        var totalNewSongs = 0
+        
+        for connection in connectedPlatforms {
+            if connection.isActive {
+                let platformName = connection.platform?.name ?? "Unknown"
+                let platformId = connection.platformId.uuidString
+                
+                print("🎯 ListeningHistoryService: Syncing platform: \(platformName)")
+                
+                if platformId == "b715612c-4085-45a6-9894-83c77448d6e5" { // Spotify
+                    let spotifyCount = await performSpotifySyncOnboarding()
+                    totalNewSongs += spotifyCount
+                    print("🎯 ListeningHistoryService: Spotify onboarding sync completed with \(spotifyCount) tracks")
+                } else if platformId == "245d86e8-4d9a-4e6b-8c6c-551b3830f4af" { // Apple Music
+                    let appleMusicCount = await performAppleMusicSyncOnboarding()
+                    totalNewSongs += appleMusicCount
+                    print("🎯 ListeningHistoryService: Apple Music onboarding sync completed with \(appleMusicCount) tracks")
                 }
             }
-            
-            return (appleMusicCount, spotifyCount)
         }
         
-        let totalNewSongs = appleMusicCount + spotifyCount
-        print("🎯 ListeningHistoryService: Onboarding sync completed - Apple Music: \(appleMusicCount), Spotify: \(spotifyCount), Total: \(totalNewSongs)")
+        print("🎯 ListeningHistoryService: Onboarding sync completed - Total: \(totalNewSongs)")
         
         // Post notification if any new plays were synced
         if totalNewSongs > 0 {
@@ -188,6 +189,40 @@ final class ListeningHistoryService: ObservableObject {
         
         // Persist stats
         updateSyncStats(newPlaysCount: totalNewSongs)
+    }
+    
+    /// Sync exactly 30 tracks from a specific platform for onboarding completion
+    func syncOnboardingTracksForPlatform(_ platformName: String) async {
+        guard let client = client else {
+            print("❌ ListeningHistoryService: Cannot sync onboarding tracks - service not initialized: \(initializationError ?? "Unknown error")")
+            return
+        }
+        
+        print("🎯 ListeningHistoryService: Starting onboarding sync for platform: \(platformName)")
+        
+        var newSongsCount = 0
+        
+        switch platformName.lowercased() {
+        case "spotify":
+            newSongsCount = await performSpotifySyncOnboarding()
+            print("🎯 ListeningHistoryService: Spotify onboarding sync completed with \(newSongsCount) tracks")
+        case "apple music":
+            newSongsCount = await performAppleMusicSyncOnboarding()
+            print("🎯 ListeningHistoryService: Apple Music onboarding sync completed with \(newSongsCount) tracks")
+        default:
+            print("🎯 ListeningHistoryService: Unknown platform: \(platformName)")
+            return
+        }
+        
+        print("🎯 ListeningHistoryService: Onboarding sync completed for \(platformName) - Total: \(newSongsCount)")
+        
+        // Post notification if any new plays were synced
+        if newSongsCount > 0 {
+            NotificationCenter.default.post(name: .listeningHistorySynced, object: nil)
+        }
+        
+        // Persist stats
+        updateSyncStats(newPlaysCount: newSongsCount)
     }
     
     func fetchCombinedActivityFeed() async throws -> [ListeningHistory] {

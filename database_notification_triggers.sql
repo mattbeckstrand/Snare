@@ -249,6 +249,7 @@ BEGIN
         title,
         message,
         data,
+        
         is_read,
         created_at,
         expires_at
