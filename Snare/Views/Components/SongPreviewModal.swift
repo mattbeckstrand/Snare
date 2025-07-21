@@ -178,10 +178,13 @@ struct SongPreviewModal: View {
                     ForEach(communityReviews.prefix(5)) { fav in
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 6) {
-                                if let user = fav.user {
+                                if let user = fav.user, let userID = UUID(uuidString: user.id) {
+                                    NavigationLink(destination: UserProfileView(userID: userID)) {
+                                        ProfileAvatar.small(avatarUrl: user.avatar_url)
+                                    }
+                                    .buttonStyle(PlainButtonStyle())
+                                } else if let user = fav.user {
                                     ProfileAvatar.small(avatarUrl: user.avatar_url)
-                                    Text(user.display_name ?? user.username ?? "Someone")
-                                        .appTextStyle(.secondary)
                                 }
                                 Spacer()
                                 if let rating = fav.rating, rating > 0 {

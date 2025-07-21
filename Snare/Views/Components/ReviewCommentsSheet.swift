@@ -238,7 +238,12 @@ struct ReviewCommentsSheet: View {
             }
 
             HStack(alignment: .bottom, spacing: 10) {
-                if let avatarUrl = authViewModel.user?.avatar_url {
+                if let avatarUrl = authViewModel.user?.avatar_url, let currentUserIdString = authViewModel.user?.id, let currentUserId = UUID(uuidString: currentUserIdString) {
+                    NavigationLink(destination: UserProfileView(userID: currentUserId)) {
+                        ProfileAvatar.small(avatarUrl: avatarUrl)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                } else if let avatarUrl = authViewModel.user?.avatar_url {
                     ProfileAvatar.small(avatarUrl: avatarUrl)
                 } else {
                     Circle()

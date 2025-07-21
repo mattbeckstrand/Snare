@@ -23,7 +23,14 @@ struct SongListenersSheet: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 } else {
                     List(listeners) { profile in
-                        NavigationLink(destination: ProfileNavigationHelper.profileView(for: UUID(uuidString: profile.id) ?? UUID())) {
+                        if let userID = UUID(uuidString: profile.id) {
+                            NavigationLink(destination: UserProfileView(userID: userID)) {
+                                HStack {
+                                    ProfileAvatar.small(avatarUrl: profile.avatar_url)
+                                    Text(profile.display_name ?? profile.username ?? "Unknown")
+                                }
+                            }
+                        } else {
                             HStack {
                                 ProfileAvatar.small(avatarUrl: profile.avatar_url)
                                 Text(profile.display_name ?? profile.username ?? "Unknown")

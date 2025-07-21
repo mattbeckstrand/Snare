@@ -180,25 +180,26 @@ struct UnifiedReviewView: View {
     private var headerView: some View {
         HStack(spacing: 12) {
             if showUser, let profile = currentProfile {
-                Button(action: {
-                    onUserTapped?()
-                }) {
-                    HStack(spacing: 12) {
-                        ProfileAvatar.medium(avatarUrl: profile.avatar_url)
-                        
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(profile.display_name ?? profile.username ?? "Unknown")
-                                .appTextStyle(.body)
-                                .foregroundColor(.primary)
-                            
-                            Text(currentUserFavorite?.createdAt ?? Date(), style: .time)
-                                .appTextStyle(.secondary)
-                                .foregroundColor(.secondary)
+                HStack(spacing: 12) {
+                    if let userID = UUID(uuidString: profile.id) {
+                        NavigationLink(destination: UserProfileView(userID: userID)) {
+                            ProfileAvatar.medium(avatarUrl: profile.avatar_url)
                         }
+                        .buttonStyle(PlainButtonStyle())
+                    } else {
+                        ProfileAvatar.medium(avatarUrl: profile.avatar_url)
+                    }
+                    
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(profile.display_name ?? profile.username ?? "Unknown")
+                            .appTextStyle(.body)
+                            .foregroundColor(.primary)
+                        
+                        Text(currentUserFavorite?.createdAt ?? Date(), style: .time)
+                            .appTextStyle(.secondary)
+                            .foregroundColor(.secondary)
                     }
                 }
-                .buttonStyle(PlainButtonStyle())
-                .disabled(onUserTapped == nil)
             }
             
             Spacer()

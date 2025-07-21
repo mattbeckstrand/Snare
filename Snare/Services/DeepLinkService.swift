@@ -51,6 +51,18 @@ struct NotificationDeepLink {
             if let commenterId = data.commenterId {
                 components.queryItems?.append(URLQueryItem(name: "commenterId", value: commenterId.uuidString))
             }
+            if let reposterId = data.reposterId {
+                components.queryItems?.append(URLQueryItem(name: "reposterId", value: reposterId.uuidString))
+            }
+            if let contentId = data.contentId {
+                components.queryItems?.append(URLQueryItem(name: "contentId", value: contentId.uuidString))
+            }
+            if let contentType = data.contentType {
+                components.queryItems?.append(URLQueryItem(name: "contentType", value: contentType))
+            }
+            if let contentTitle = data.contentTitle {
+                components.queryItems?.append(URLQueryItem(name: "contentTitle", value: contentTitle))
+            }
         }
         
         return components.url ?? URL(string: "snare://notification/\(notificationId.uuidString)")!
@@ -95,7 +107,12 @@ struct NotificationDeepLink {
             reviewType: nil,
             commentContent: nil,
             followerId: queryItems.first(where: { $0.name == "followerId" })?.value.flatMap { UUID(uuidString: $0) },
-            followerName: nil
+            followerName: nil,
+            reposterId: queryItems.first(where: { $0.name == "reposterId" })?.value.flatMap { UUID(uuidString: $0) },
+            reposterName: nil,
+            contentId: queryItems.first(where: { $0.name == "contentId" })?.value.flatMap { UUID(uuidString: $0) },
+            contentType: queryItems.first(where: { $0.name == "contentType" })?.value,
+            contentTitle: queryItems.first(where: { $0.name == "contentTitle" })?.value
         )
         
         self.data = data
@@ -105,6 +122,7 @@ struct NotificationDeepLink {
 // MARK: - Navigation Destination
 enum NavigationDestination: Identifiable {
     case reviewDetail(reviewId: String)
+    case discoveryDetail(discoveryId: String)
     case userProfile(userId: String)
     case commentDetail(commentId: UUID, parentId: String, parentType: TwitterCommentRow.ParentType)
     case songDetail(songId: String)
@@ -116,6 +134,7 @@ enum NavigationDestination: Identifiable {
     var id: String {
         switch self {
         case .reviewDetail(let reviewId): return "review-\(reviewId)"
+        case .discoveryDetail(let discoveryId): return "discovery-\(discoveryId)"
         case .userProfile(let userId): return "profile-\(userId)"
         case .commentDetail(let commentId, _, _): return "comment-\(commentId.uuidString)"
         case .songDetail(let songId): return "song-\(songId)"
@@ -134,6 +153,7 @@ class DeepLinkService: ObservableObject {
     
     // State for each navigation type
     @Published var activeReview: (String, Profile?)? = nil
+    @Published var activeDiscovery: (String, Profile?)? = nil
     @Published var activeComment: (Codable, TwitterCommentRow.ParentType)? = nil
     @Published var activeProfileID: UUID? = nil
 
@@ -173,6 +193,8 @@ class DeepLinkService: ObservableObject {
         print("🔗 [DeepLinkService] Review ID: \(deepLink.data?.reviewId ?? "nil")")
         print("🔗 [DeepLinkService] Comment ID: \(deepLink.data?.commentId?.uuidString ?? "nil")")
         print("🔗 [DeepLinkService] Follower ID: \(deepLink.data?.followerId?.uuidString ?? "nil")")
+        print("🔗 [DeepLinkService] Content ID: \(deepLink.data?.contentId?.uuidString ?? "nil")")
+        print("🔗 [DeepLinkService] Content Type: \(deepLink.data?.contentType ?? "nil")")
         
         // Mark notification as read
         Task {
@@ -189,9 +211,17 @@ class DeepLinkService: ObservableObject {
             switch dest {
             case .reviewDetail(let reviewId):
                 activeReview = (reviewId, nil)
+            case .discoveryDetail(let discoveryId):
+                activeDiscovery = (discoveryId, nil)
             case .commentDetail(let commentId, let parentId, let parentType):
                 activeComment = (commentId, parentType)
-                activeReview = (parentId, nil)
+                // Set the parent content (review or discovery)
+                switch parentType {
+                case .discovery:
+                    activeDiscovery = (parentId, nil)
+                case .review:
+                    activeReview = (parentId, nil)
+                }
             case .userProfile(let userId):
                 activeProfileID = UUID(uuidString: userId)
             default:
@@ -210,18 +240,27 @@ class DeepLinkService: ObservableObject {
         case .like:
             if let commentId = deepLink.data?.commentId,
                let reviewId = deepLink.data?.reviewId {
-                let parentType: TwitterCommentRow.ParentType = deepLink.data?.reviewType == "discovery" ? .discovery(id: reviewId) : .review(id: reviewId)
+                let parentType: TwitterCommentRow.ParentType = deepLink.data?.contentType == "discovery" ? .discovery(id: reviewId) : .review(id: reviewId)
                 return .commentDetail(commentId: commentId, parentId: reviewId, parentType: parentType)
             } else if let reviewId = deepLink.data?.reviewId {
-                return .reviewDetail(reviewId: reviewId)
+                // Check if it's a discovery or review
+                if deepLink.data?.contentType == "discovery" {
+                    return .discoveryDetail(discoveryId: reviewId)
+                } else {
+                    return .reviewDetail(reviewId: reviewId)
+                }
             }
         case .comment:
             if let reviewId = deepLink.data?.reviewId,
                let commentId = deepLink.data?.commentId {
-                let parentType: TwitterCommentRow.ParentType = deepLink.data?.reviewType == "discovery" ? .discovery(id: reviewId) : .review(id: reviewId)
+                let parentType: TwitterCommentRow.ParentType = deepLink.data?.contentType == "discovery" ? .discovery(id: reviewId) : .review(id: reviewId)
                 return .commentDetail(commentId: commentId, parentId: reviewId, parentType: parentType)
             } else if let reviewId = deepLink.data?.reviewId { // Direct comment on a review
-                return .reviewDetail(reviewId: reviewId)
+                if deepLink.data?.contentType == "discovery" {
+                    return .discoveryDetail(discoveryId: reviewId)
+                } else {
+                    return .reviewDetail(reviewId: reviewId)
+                }
             }
         case .follow:
             if let followerId = deepLink.data?.followerId {
@@ -234,12 +273,11 @@ class DeepLinkService: ObservableObject {
                 case "review":
                     return .reviewDetail(reviewId: contentId.uuidString)
                 case "discovery":
-                    // For discoveries, we might need to add a discovery detail destination
-                    return .activityFeed
+                    return .discoveryDetail(discoveryId: contentId.uuidString)
                 case "comment":
                     // For comment reposts, navigate to the comment
                     if let reviewId = deepLink.data?.reviewId {
-                        let parentType: TwitterCommentRow.ParentType = deepLink.data?.reviewType == "discovery" ? .discovery(id: reviewId) : .review(id: reviewId)
+                        let parentType: TwitterCommentRow.ParentType = deepLink.data?.contentType == "discovery" ? .discovery(id: reviewId) : .review(id: reviewId)
                         return .commentDetail(commentId: contentId, parentId: reviewId, parentType: parentType)
                     }
                 default:
@@ -260,6 +298,7 @@ class DeepLinkService: ObservableObject {
     
     func clearPendingNavigation() {
         activeReview = nil
+        activeDiscovery = nil
         activeComment = nil
         activeProfileID = nil
         shouldNavigate = false
@@ -274,7 +313,7 @@ class DeepLinkService: ObservableObject {
     // MARK: - Testing Utilities
     
     /// Test method to simulate a notification deep link
-    func testNotificationDeepLink(type: NotificationType, reviewId: String? = nil, commentId: String? = nil, followerId: String? = nil) {
+    func testNotificationDeepLink(type: NotificationType, reviewId: String? = nil, commentId: String? = nil, followerId: String? = nil, contentType: String? = nil, contentId: String? = nil) {
         let testNotification = UserNotification(
             id: UUID(),
             userId: UUID(),
@@ -284,7 +323,9 @@ class DeepLinkService: ObservableObject {
             data: NotificationData(
                 reviewId: reviewId,
                 commentId: commentId != nil ? UUID(uuidString: commentId!) : nil,
-                followerId: followerId != nil ? UUID(uuidString: followerId!) : nil
+                followerId: followerId != nil ? UUID(uuidString: followerId!) : nil,
+                contentId: contentId != nil ? UUID(uuidString: contentId!) : nil,
+                contentType: contentType
             ),
             isRead: false,
             createdAt: Date(),
@@ -295,7 +336,7 @@ class DeepLinkService: ObservableObject {
     }
     
     /// Generate a test URL for a notification
-    func generateTestURL(type: NotificationType, reviewId: String? = nil, commentId: String? = nil, followerId: String? = nil) -> URL {
+    func generateTestURL(type: NotificationType, reviewId: String? = nil, commentId: String? = nil, followerId: String? = nil, contentType: String? = nil, contentId: String? = nil) -> URL {
         let testNotification = UserNotification(
             id: UUID(),
             userId: UUID(),
@@ -305,7 +346,9 @@ class DeepLinkService: ObservableObject {
             data: NotificationData(
                 reviewId: reviewId,
                 commentId: commentId != nil ? UUID(uuidString: commentId!) : nil,
-                followerId: followerId != nil ? UUID(uuidString: followerId!) : nil
+                followerId: followerId != nil ? UUID(uuidString: followerId!) : nil,
+                contentId: contentId != nil ? UUID(uuidString: contentId!) : nil,
+                contentType: contentType
             ),
             isRead: false,
             createdAt: Date(),

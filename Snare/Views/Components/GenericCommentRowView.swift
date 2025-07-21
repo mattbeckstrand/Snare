@@ -56,13 +56,28 @@ struct GenericCommentRowView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            ProfileAvatar.small(avatarUrl: author?.avatar_url)
+            if let author = author, let authorId = authorId {
+                NavigationLink(destination: ProfileNavigationHelper.profileView(for: authorId)) {
+                    ProfileAvatar.small(avatarUrl: author.avatar_url)
+                }
+                .buttonStyle(PlainButtonStyle())
+            } else {
+                ProfileAvatar.small(avatarUrl: author?.avatar_url)
+            }
             
             VStack(alignment: .leading, spacing: 4) {
                 // User info and timestamp
                 HStack(spacing: 8) {
-                    Text(author?.displayName ?? author?.username ?? "Unknown")
-                        .appTextStyle(.secondary)
+                    if let author = author, let authorId = authorId {
+                        NavigationLink(destination: ProfileNavigationHelper.profileView(for: authorId)) {
+                            Text(author.displayName ?? author.username ?? "Unknown")
+                                .appTextStyle(.secondary)
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    } else {
+                        Text(author?.displayName ?? author?.username ?? "Unknown")
+                            .appTextStyle(.secondary)
+                    }
                     Text(timeAgoString(from: createdAt))
                         .appTextStyle(.caption)
                         .foregroundColor(.secondary)

@@ -5,8 +5,15 @@ struct UserRowView: View {
     @State private var relationshipStatus: RelationshipStatus = .notFollowing
     
     var body: some View {
-        HStack {
-            ProfileAvatar.small(avatarUrl: user.avatar_url)
+        HStack(spacing: 12) {
+            if let userID = UUID(uuidString: user.id) {
+                NavigationLink(destination: UserProfileView(userID: userID)) {
+                    ProfileAvatar.small(avatarUrl: user.avatar_url)
+                }
+                .buttonStyle(PlainButtonStyle())
+            } else {
+                ProfileAvatar.small(avatarUrl: user.avatar_url)
+            }
             
             VStack(alignment: .leading) {
                 Text(user.display_name ?? user.username ?? "Unknown")

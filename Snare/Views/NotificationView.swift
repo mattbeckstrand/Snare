@@ -1,5 +1,11 @@
 import SwiftUI
 
+// MARK: - Follow Request Action
+enum FollowRequestAction {
+    case accept
+    case reject
+}
+
 struct NotificationView: View {
     @StateObject private var notificationService = NotificationService.shared
     @EnvironmentObject var deepLinkService: DeepLinkService
@@ -16,27 +22,12 @@ struct NotificationView: View {
                     emptyView
                 } else {
                     VStack(spacing: 0) {
-                        // Header row with title and menu
-                        HStack {
-                            Text("Notifications")
-                                .appTextStyle(.largeTitle)
-                                .appForeground(AppColors.primary)
-                            Spacer()
-                        }
-                        .padding(.horizontal)
-                        .padding(.top, 16) // Increased top padding
-                        .padding(.bottom, 2)
-                        // Toggle
-                        HStack {
-                            Toggle(isOn: $showOnlyFollowRequests) {
-                                Text("Show only follow requests")
-                                    .appTextStyle(.secondary)
-                            }
-                            .toggleStyle(SwitchToggleStyle())
-                            .padding(.horizontal)
-                            .padding(.top, 2)
-                        }
-                        .padding(.bottom, 20) // More space below toggle
+                        // Enhanced header with Instagram/X style
+                        headerView
+                        
+                        // Enhanced toggle with better styling - always show the toggle
+                        toggleView
+                        
                         notificationsList
                     }
                 }
@@ -45,16 +36,126 @@ struct NotificationView: View {
                 print("🔔 [NotificationView] View appeared")
                 // Clear the app badge when notifications are opened
                 PushNotificationService.shared.clearBadge()
+                
+                // Subscribe to real-time notifications
+                notificationService.subscribeToNotifications()
+                
                 Task {
                     print("🔔 [NotificationView] Fetching notifications...")
                     await notificationService.fetchNotifications()
                     print("🔔 [NotificationView] Notifications fetched. Count: \(notificationService.notifications.count)")
                     print("🔔 [NotificationView] Grouped notifications count: \(notificationService.groupedNotifications.count)")
+                    
+                    // Debug: Print all notifications
+                    for (index, notification) in notificationService.notifications.enumerated() {
+                        print("🔔 [NotificationView] Notification \(index): type=\(notification.type), title='\(notification.title)', message='\(notification.message)', data=\(notification.data?.description ?? "nil")")
+                    }
+                    
+                    // Debug: Print all grouped notifications
+                    for (index, grouped) in notificationService.groupedNotifications.enumerated() {
+                        let displayNames = NotificationService.shared.getDisplayNames(for: grouped)
+                        print("🔔 [NotificationView] Grouped \(index): type=\(grouped.type), count=\(grouped.count), displayNames='\(displayNames)', isRead=\(grouped.isRead)")
+                    }
+                    
+                    // Automatically clean up invalid notifications in debug mode
+                    // Temporarily disabled to debug notification display
+                    // #if DEBUG
+                    // await notificationService.clearInvalidNotifications()
+                    // #endif
                 }
+            }
+            .onDisappear {
+                // Unsubscribe from real-time notifications when view disappears
+                notificationService.unsubscribeFromNotifications()
             }
             .refreshable {
                 await notificationService.fetchNotifications()
             }
+            #if DEBUG
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    HStack(spacing: 8) {
+                        Button("Clear Invalid") {
+                            Task {
+                                await notificationService.clearInvalidNotifications()
+                            }
+                        }
+                        .font(.caption)
+                        .foregroundColor(.orange)
+                        
+                        Button("Test") {
+                            Task {
+                                await createTestNotifications()
+                            }
+                        }
+                        .font(.caption)
+                        
+                        Button("Test Real-time") {
+                            Task {
+                                await createRealTimeTestNotification()
+                            }
+                        }
+                        .font(.caption)
+                        .foregroundColor(.green)
+                    }
+                }
+            }
+            #endif
+        }
+    }
+    
+    // MARK: - Enhanced Header View
+    private var headerView: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Notifications")
+                    .font(.system(size: 28, weight: .bold, design: .default))
+                    .foregroundColor(.primary)
+                Spacer()
+                
+                // Add settings button like Instagram
+                Button(action: {
+                    // TODO: Open notification settings
+                }) {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundColor(.primary)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
+            .padding(.bottom, 8)
+            
+            // Divider line
+            Rectangle()
+                .fill(Color(.systemGray5))
+                .frame(height: 0.5)
+        }
+    }
+    
+    // MARK: - Enhanced Toggle View
+    private var toggleView: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Toggle(isOn: $showOnlyFollowRequests) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "person.badge.plus")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(.primary)
+                        Text("Follow requests only")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(.primary)
+                    }
+                }
+                .toggleStyle(SwitchToggleStyle(tint: .blue))
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+            }
+            
+            // Divider line
+            Rectangle()
+                .fill(Color(.systemGray5))
+                .frame(height: 0.5)
         }
     }
     
@@ -68,42 +169,86 @@ struct NotificationView: View {
             let session = try await SupabaseService.shared.client.auth.session
             let userId = session.user.id
             
-            // Create a test like notification
+            // Create a test like notification with complete data
             try await notificationService.createNotification(
                 userId: userId,
                 type: .like,
                 title: "New Like",
-                message: "Someone liked your review",
+                message: "Test User liked your review",
                 data: NotificationData(
                     reviewId: "test-review-123",
-                    likerName: "Test User",
-                    reviewTitle: "Test Review"
+                    likerId: UUID(), // Add required likerId
+                    likerName: "Test User", // This will show up properly
+                    likerAvatarUrl: nil,
+                    reviewTitle: "Test Review",
+                    reviewType: "album"
                 )
             )
             
-            // Create a test comment notification
+            // Create a test comment notification with complete data
             try await notificationService.createNotification(
                 userId: userId,
                 type: .comment,
                 title: "New Comment",
-                message: "Someone commented on your review",
+                message: "Test Commenter commented on your review",
                 data: NotificationData(
                     reviewId: "test-review-456",
-                    commenterName: "Test Commenter",
+                    commentId: UUID(), // Add required commentId
+                    commenterId: UUID(), // Add required commenterId
+                    commenterName: "Test Commenter", // This will show up properly
+                    commenterAvatarUrl: nil,
+                    reviewTitle: "Test Review",
+                    reviewType: "album",
                     commentContent: "Great review!"
                 )
             )
             
-            // Create a test follow notification
+            // Create a test follow notification with complete data
             try await notificationService.createNotification(
                 userId: userId,
                 type: .follow,
                 title: "New Follower",
-                message: "Someone started following you",
+                message: "Test Follower started following you",
                 data: NotificationData(
-                    followerName: "Test Follower"
+                    followerId: UUID(), // Add required followerId
+                    followerName: "Test Follower", // This will show up properly
+                    followerAvatarUrl: nil
                 )
             )
+            
+            // Create a test repost notification with complete data
+            try await notificationService.createNotification(
+                userId: userId,
+                type: .repost,
+                title: "New Repost",
+                message: "Test Reposter reposted your content",
+                data: NotificationData(
+                    reposterId: UUID(), // Add required reposterId
+                    reposterName: "Test Reposter", // This will show up properly
+                    reposterAvatarUrl: nil,
+                    contentId: UUID(), // Add required contentId
+                    contentType: "review",
+                    contentTitle: "Test Review"
+                )
+            )
+            
+            // Create multiple notifications to test grouping
+            for i in 1...3 {
+                try await notificationService.createNotification(
+                    userId: userId,
+                    type: .like,
+                    title: "New Like",
+                    message: "User \(i) liked your review",
+                    data: NotificationData(
+                        reviewId: "test-review-group",
+                        likerId: UUID(),
+                        likerName: "User \(i)", // This will show up properly
+                        likerAvatarUrl: nil,
+                        reviewTitle: "Group Test Review",
+                        reviewType: "album"
+                    )
+                )
+            }
             
             print("🔔 [NotificationView] Test notifications created successfully")
             
@@ -112,6 +257,40 @@ struct NotificationView: View {
             
         } catch {
             print("🔔 [NotificationView] Error creating test notifications: \(error)")
+        }
+    }
+    
+    private func createRealTimeTestNotification() async {
+        print("🔔 [NotificationView] Creating real-time test notification...")
+        
+        do {
+            let session = try await SupabaseService.shared.client.auth.session
+            let userId = session.user.id
+            
+            // Create a notification that should trigger real-time updates
+            let notificationId = try await notificationService.createNotification(
+                userId: userId,
+                type: .like,
+                title: "Real-time Test",
+                message: "This is a real-time test notification",
+                data: NotificationData(
+                    reviewId: "realtime-test-123",
+                    likerId: UUID(),
+                    likerName: "Real-time Tester",
+                    likerAvatarUrl: nil,
+                    reviewTitle: "Real-time Test Review",
+                    reviewType: "album"
+                )
+            )
+            
+            print("🔔 [NotificationView] Real-time test notification created with ID: \(notificationId)")
+            
+            // Wait a moment and then refresh to see if it appears
+            try await Task.sleep(nanoseconds: 1_000_000_000) // 1 second
+            await notificationService.fetchNotifications()
+            
+        } catch {
+            print("🔔 [NotificationView] Error creating real-time test notification: \(error)")
         }
     }
     #endif
@@ -123,7 +302,7 @@ struct NotificationView: View {
                 .scaleEffect(1.5)
             
             Text("Loading notifications...")
-                .appTextStyle(.body)
+                .font(.system(size: 16, weight: .medium))
                 .foregroundColor(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -133,16 +312,16 @@ struct NotificationView: View {
     private var emptyView: some View {
         VStack(spacing: 24) {
             Image(systemName: "bell.slash")
-                .appTextStyle(.display)
-                .appForeground(AppColors.secondary.opacity(0.6))
+                .font(.system(size: 60, weight: .light))
+                .foregroundColor(.secondary.opacity(0.6))
             
             VStack(spacing: 12) {
                 Text("No Notifications")
-                    .appTextStyle(.title)
-                    .appForeground(AppColors.primary)
+                    .font(.system(size: 24, weight: .bold))
+                    .foregroundColor(.primary)
                 
                 Text("You're all caught up! New notifications will appear here.")
-                    .appTextStyle(.body)
+                    .font(.system(size: 16, weight: .medium))
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 32)
@@ -158,24 +337,92 @@ struct NotificationView: View {
             notificationService.groupedNotifications.filter { $0.type == .follow } : 
             notificationService.groupedNotifications
         
-        return List {
-            ForEach(filteredNotifications) { groupedNotification in
-                GroupedNotificationRowView(groupedNotification: groupedNotification) {
-                    // Handle notification tap using DeepLinkService
-                    Task {
-                        if !groupedNotification.isRead {
-                            await notificationService.markGroupAsRead(groupedNotification.key)
+        // Filter out notifications with no valid data (0 people notifications)
+        let validNotifications = filteredNotifications.filter { groupedNotification in
+            let displayNames = NotificationService.shared.getDisplayNames(for: groupedNotification)
+            
+            // Debug logging
+            print("🔔 [NotificationView] Filtering notification: type=\(groupedNotification.type), displayNames='\(displayNames)', count=\(groupedNotification.count)")
+            
+            // Only filter out notifications that explicitly show "0 people"
+            // Allow notifications with "Someone" as they might have valid data but no names
+            let isValid = !displayNames.contains("0 people")
+            
+            if !isValid {
+                print("🔔 [NotificationView] Filtering out invalid notification: \(displayNames)")
+            }
+            
+            return isValid
+        }
+        
+        // Wrap everything in a common container to ensure same return type
+        return Group {
+            if validNotifications.isEmpty {
+                // Show empty state if no valid notifications after filtering
+                VStack(spacing: 24) {
+                    Image(systemName: "bell.slash")
+                        .font(.system(size: 60, weight: .light))
+                        .foregroundColor(.secondary.opacity(0.6))
+                    
+                    VStack(spacing: 12) {
+                        Text(showOnlyFollowRequests ? "No Follow Requests" : "No Valid Notifications")
+                            .font(.system(size: 24, weight: .bold))
+                            .foregroundColor(.primary)
+                        
+                        Text(showOnlyFollowRequests ? 
+                             "You don't have any pending follow requests." : 
+                             "All notifications have been cleared or are invalid.")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 32)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                // Show notifications list with Clear All button
+                VStack(spacing: 0) {
+                    // Add Clear All button if there are notifications
+                    HStack {
+                        Spacer()
+                        Button("Clear All") {
+                            Task {
+                                await notificationService.clearAllNotifications()
+                            }
                         }
-                        handleGroupedNotificationTap(groupedNotification)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(.blue)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 8)
                     }
-                } onDelete: {
-                    Task {
-                        await notificationService.deleteGroup(groupedNotification.key)
+                    .background(Color(.systemGroupedBackground))
+                    
+                    Rectangle()
+                        .fill(Color(.systemGray5))
+                        .frame(height: 0.5)
+                    
+                    List {
+                        ForEach(validNotifications) { groupedNotification in
+                            EnhancedGroupedNotificationRowView(groupedNotification: groupedNotification) {
+                                // Handle notification tap using DeepLinkService
+                                Task {
+                                    if !groupedNotification.isRead {
+                                        await notificationService.markGroupAsRead(groupedNotification.key)
+                                    }
+                                    handleGroupedNotificationTap(groupedNotification)
+                                }
+                            } onDelete: {
+                                Task {
+                                    await notificationService.deleteGroup(groupedNotification.key)
+                                }
+                            }
+                        }
                     }
+                    .listStyle(PlainListStyle())
+                    .background(Color(.systemGroupedBackground))
                 }
             }
         }
-        .listStyle(PlainListStyle())
     }
     
     // MARK: - Handle Grouped Notification Tap
@@ -192,10 +439,79 @@ struct NotificationView: View {
         // Dismiss the notification view to allow deep link navigation
         presentationMode.wrappedValue.dismiss()
     }
+    
+    // MARK: - Handle Follow Request Actions
+    static func handleFollowRequestAction(
+        groupedNotification: GroupedNotification, 
+        action: FollowRequestAction,
+        authViewModel: AuthViewModel,
+        notificationService: NotificationService
+    ) async {
+        print("🔔 [NotificationView] Handling follow request action: \(action)")
+        print("🔔 [NotificationView] Current user: \(authViewModel.user?.id ?? "nil")")
+        print("🔔 [NotificationView] Grouped notification: \(groupedNotification.key)")
+        print("🔔 [NotificationView] Latest notification data: \(groupedNotification.latestNotification?.data?.description ?? "nil")")
+        
+        guard let latestNotification = groupedNotification.latestNotification,
+              let followerId = latestNotification.data?.followerId else {
+            print("🔔 [NotificationView] Error: Missing follower ID in notification data")
+            print("🔔 [NotificationView] Notification data: \(groupedNotification.latestNotification?.data?.description ?? "nil")")
+            return
+        }
+        
+        do {
+            switch action {
+            case .accept:
+                print("🔔 [NotificationView] Accepting follow request from: \(followerId)")
+                try await RelationshipService.shared.acceptFollowRequest(from: followerId)
+                
+                // Send notification to the follower that their request was accepted
+                let currentUserProfile = try await SupabaseService.shared.client
+                    .from("profiles")
+                    .select()
+                    .eq("id", value: authViewModel.user?.id ?? "")
+                    .single()
+                    .execute()
+                    .value
+                
+                if let profile = currentUserProfile as? Profile {
+                    let data = NotificationData(
+                        followerId: UUID(uuidString: authViewModel.user?.id ?? "") ?? UUID(),
+                        followerName: profile.displayName ?? profile.username ?? "Someone",
+                        followerAvatarUrl: profile.avatar_url
+                    )
+                    
+                    try await NotificationService.shared.createNotification(
+                        userId: followerId,
+                        type: .follow,
+                        title: "Follow Request Accepted",
+                        message: "\(profile.displayName ?? profile.username ?? "Someone") accepted your follow request!",
+                        data: data
+                    )
+                }
+                
+            case .reject:
+                print("🔔 [NotificationView] Rejecting follow request from: \(followerId)")
+                try await RelationshipService.shared.declineFollowRequest(from: followerId)
+            }
+            
+            // Remove the notification from the list
+            await notificationService.deleteGroup(groupedNotification.key)
+            
+            // Refresh notifications to update the UI
+            await notificationService.fetchNotifications()
+            
+            print("🔔 [NotificationView] Follow request action completed successfully")
+            
+        } catch {
+            print("🔔 [NotificationView] Error handling follow request action: \(error)")
+            // You could show an alert here to inform the user of the error
+        }
+    }
 }
 
-// MARK: - Grouped Notification Row View
-struct GroupedNotificationRowView: View {
+// MARK: - Enhanced Grouped Notification Row View
+struct EnhancedGroupedNotificationRowView: View {
     let groupedNotification: GroupedNotification
     let onTap: () -> Void
     let onDelete: () -> Void
@@ -204,7 +520,7 @@ struct GroupedNotificationRowView: View {
         guard let notification = groupedNotification.latestNotification else {
             return "Notification"
         }
-        let displayNames = getDisplayNames(for: groupedNotification)
+        let displayNames = NotificationService.shared.getDisplayNames(for: groupedNotification)
         switch groupedNotification.type {
         case .like:
             if let commentId = notification.data?.commentId, let commentContent = notification.data?.commentContent {
@@ -234,24 +550,22 @@ struct GroupedNotificationRowView: View {
     
     var body: some View {
         ZStack(alignment: .leading) {
-            // Left accent bar for unread
+            // Left accent bar for unread (Instagram style)
             if !groupedNotification.isRead {
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(Color.primary)
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(Color.blue)
                     .frame(width: 4)
                     .padding(.vertical, 8)
-                    .padding(.leading, 2)
+                    .padding(.leading, 4)
             }
-            NotificationContentView(groupedNotification: groupedNotification)
-
-            .padding(18)
-            .background(
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(Color(.systemBackground))
-                    .shadow(color: Color.primary.opacity(0.07), radius: 6, x: 0, y: 2)
-            )
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
+            
+            EnhancedNotificationContentView(groupedNotification: groupedNotification)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(
+                    RoundedRectangle(cornerRadius: 0)
+                        .fill(Color(.systemBackground))
+                )
         }
         .contentShape(Rectangle())
         .onAppear {
@@ -271,38 +585,6 @@ struct GroupedNotificationRowView: View {
         .animation(.easeInOut(duration: 0.18), value: groupedNotification.isRead)
     }
 
-    private func getDisplayNames(for groupedNotification: GroupedNotification) -> String {
-        let notifications = groupedNotification.notifications.sorted { $0.createdAt > $1.createdAt }
-        let names: [String] = {
-            switch groupedNotification.type {
-            case .like: return notifications.compactMap { $0.data?.likerName }
-            case .comment: return notifications.compactMap { $0.data?.commenterName }
-            case .follow: return notifications.compactMap { $0.data?.followerName }
-            case .repost: return notifications.compactMap { $0.data?.reposterName }
-            default: return []
-            }
-        }()
-        // Remove duplicates while preserving order
-        var uniqueNames: [String] = []
-        var seen = Set<String>()
-        for name in names {
-            if !seen.contains(name) {
-                uniqueNames.append(name)
-                seen.insert(name)
-            }
-        }
-        if uniqueNames.count == 1 {
-            return uniqueNames.first ?? "Someone"
-        } else if uniqueNames.count == 2 {
-            return "\(uniqueNames[0]) and \(uniqueNames[1])"
-        } else if uniqueNames.count == 3 {
-            return "\(uniqueNames[0]), \(uniqueNames[1]), and \(uniqueNames[2])"
-        } else if uniqueNames.count > 3 {
-            return "\(uniqueNames[0]), \(uniqueNames[1]), and \(uniqueNames.count - 2) others"
-        }
-        return "Someone"
-    }
-
     private func timeAgoString(from date: Date) -> String {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .abbreviated
@@ -310,12 +592,15 @@ struct GroupedNotificationRowView: View {
     }
 }
 
-struct NotificationContentView: View {
+// MARK: - Enhanced Notification Content View
+struct EnhancedNotificationContentView: View {
     let groupedNotification: GroupedNotification
+    @EnvironmentObject var authViewModel: AuthViewModel
+    @StateObject private var notificationService = NotificationService.shared
 
     private var displayMessage: String {
         guard let notification = groupedNotification.latestNotification else { return "Notification" }
-        let displayNames = getDisplayNames(for: groupedNotification)
+        let displayNames = NotificationService.shared.getDisplayNames(for: groupedNotification)
         switch groupedNotification.type {
         case .like:
             if let commentId = notification.data?.commentId {
@@ -340,7 +625,7 @@ struct NotificationContentView: View {
                 return "\(displayNames) commented on your review."
             }
         case .follow:
-            return "\(displayNames) started following you."
+            return "\(displayNames) requested to follow you."
         case .repost:
             if let contentTitle = notification.data?.contentTitle {
                 return "\(displayNames) reposted your \"\(contentTitle)\""
@@ -352,51 +637,76 @@ struct NotificationContentView: View {
         }
     }
 
-    private func getDisplayNames(for groupedNotification: GroupedNotification) -> String {
-        let notifications = groupedNotification.notifications.sorted { $0.createdAt > $1.createdAt }
-        let names: [String] = {
-            switch groupedNotification.type {
-            case .like: return notifications.compactMap { $0.data?.likerName }
-            case .comment: return notifications.compactMap { $0.data?.commenterName }
-            case .follow: return notifications.compactMap { $0.data?.followerName }
-            case .repost: return notifications.compactMap { $0.data?.reposterName }
-            default: return []
-            }
-        }()
-        // Remove duplicates while preserving order
-        var uniqueNames: [String] = []
-        var seen = Set<String>()
-        for name in names {
-            if !seen.contains(name) {
-                uniqueNames.append(name)
-                seen.insert(name)
-            }
-        }
-        if uniqueNames.count == 1 {
-            return uniqueNames.first ?? "Someone"
-        } else if uniqueNames.count == 2 {
-            return "\(uniqueNames[0]) and \(uniqueNames[1])"
-        } else if uniqueNames.count == 3 {
-            return "\(uniqueNames[0]), \(uniqueNames[1]), and \(uniqueNames[2])"
-        } else if uniqueNames.count > 3 {
-            return "\(uniqueNames[0]), \(uniqueNames[1]), and \(uniqueNames.count - 2) others"
-        }
-        return "Someone"
-    }
-
     var body: some View {
-        HStack(spacing: 16) {
-            AvatarStack(groupedNotification: groupedNotification)
-                .frame(width: 48, height: 48)
+        HStack(spacing: 12) {
+            // Enhanced avatar stack
+            EnhancedAvatarStack(groupedNotification: groupedNotification)
+                .frame(width: 44, height: 44)
 
             VStack(alignment: .leading, spacing: 4) {
+                // Main notification text
                 Text(displayMessage)
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.system(size: 15, weight: .regular))
                     .lineLimit(3)
+                    .foregroundColor(.primary)
                 
+                // Time ago
                 Text(timeAgoString(from: groupedNotification.createdAt))
-                    .font(.system(size: 12))
+                    .font(.system(size: 13, weight: .regular))
                     .foregroundColor(.secondary)
+            }
+            
+            Spacer()
+            
+            // Action buttons for follow requests
+            if groupedNotification.type == .follow {
+                HStack(spacing: 8) {
+                    Button(action: {
+                        Task {
+                            await NotificationView.handleFollowRequestAction(
+                                groupedNotification: groupedNotification, 
+                                action: .accept,
+                                authViewModel: authViewModel,
+                                notificationService: notificationService
+                            )
+                        }
+                    }) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 12, weight: .bold))
+                            Text("Accept")
+                                .font(.system(size: 14, weight: .semibold))
+                        }
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(Color.green)
+                        .cornerRadius(16)
+                    }
+                    
+                    Button(action: {
+                        Task {
+                            await NotificationView.handleFollowRequestAction(
+                                groupedNotification: groupedNotification, 
+                                action: .reject,
+                                authViewModel: authViewModel,
+                                notificationService: notificationService
+                            )
+                        }
+                    }) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 12, weight: .bold))
+                            Text("Reject")
+                                .font(.system(size: 14, weight: .semibold))
+                        }
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(Color.red)
+                        .cornerRadius(16)
+                    }
+                }
             }
         }
     }
@@ -408,7 +718,8 @@ struct NotificationContentView: View {
     }
 }
 
-struct AvatarStack: View {
+// MARK: - Enhanced Avatar Stack
+struct EnhancedAvatarStack: View {
     let groupedNotification: GroupedNotification
     
     private var avatarUrls: [String?] {
@@ -449,33 +760,88 @@ struct AvatarStack: View {
     var body: some View {
         ZStack {
             if uniqueAvatarUrls.count == 1 {
-                ProfileAvatar(avatarUrl: uniqueAvatarUrls.first ?? nil, size: 48)
+                ProfileAvatar(avatarUrl: uniqueAvatarUrls.first ?? nil, size: 44)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 22)
+                            .stroke(Color(.systemGray5), lineWidth: 1)
+                    )
             } else if uniqueAvatarUrls.count == 2 {
                 // Two overlapping avatars
                 ProfileAvatar(avatarUrl: uniqueAvatarUrls[1], size: 32)
-                    .offset(x: 12, y: 8)
+                    .offset(x: 8, y: 6)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16)
+                            .stroke(Color(.systemGray5), lineWidth: 1)
+                    )
                 ProfileAvatar(avatarUrl: uniqueAvatarUrls[0], size: 32)
-                    .offset(x: -12, y: -8)
+                    .offset(x: -8, y: -6)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16)
+                            .stroke(Color(.systemGray5), lineWidth: 1)
+                    )
             } else if uniqueAvatarUrls.count > 2 {
                 // Three overlapping avatars
                 ProfileAvatar(avatarUrl: uniqueAvatarUrls[2], size: 28)
-                    .offset(x: 16, y: 12)
+                    .offset(x: 12, y: 10)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14)
+                            .stroke(Color(.systemGray5), lineWidth: 1)
+                    )
                 ProfileAvatar(avatarUrl: uniqueAvatarUrls[1], size: 28)
-                    .offset(x: 0, y: 8)
+                    .offset(x: 0, y: 6)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14)
+                            .stroke(Color(.systemGray5), lineWidth: 1)
+                    )
                 ProfileAvatar(avatarUrl: uniqueAvatarUrls[0], size: 28)
-                    .offset(x: -16, y: 4)
+                    .offset(x: -12, y: 2)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14)
+                            .stroke(Color(.systemGray5), lineWidth: 1)
+                    )
             } else {
                 // Fallback for no avatars
                 Circle()
-                    .fill(Color.gray.opacity(0.3))
-                    .frame(width: 48, height: 48)
+                    .fill(Color(.systemGray5))
+                    .frame(width: 44, height: 44)
                     .overlay(
                         Image(systemName: "person.fill")
-                            .foregroundColor(.gray)
+                            .foregroundColor(.secondary)
                             .font(.system(size: 20))
                     )
             }
         }
+    }
+}
+
+// MARK: - Legacy Components (keeping for compatibility)
+struct GroupedNotificationRowView: View {
+    let groupedNotification: GroupedNotification
+    let onTap: () -> Void
+    let onDelete: () -> Void
+    
+    var body: some View {
+        EnhancedGroupedNotificationRowView(
+            groupedNotification: groupedNotification,
+            onTap: onTap,
+            onDelete: onDelete
+        )
+    }
+}
+
+struct NotificationContentView: View {
+    let groupedNotification: GroupedNotification
+
+    var body: some View {
+        EnhancedNotificationContentView(groupedNotification: groupedNotification)
+    }
+}
+
+struct AvatarStack: View {
+    let groupedNotification: GroupedNotification
+    
+    var body: some View {
+        EnhancedAvatarStack(groupedNotification: groupedNotification)
     }
 }
 
@@ -520,7 +886,7 @@ struct NotificationRowView: View {
                     .frame(width: 40, height: 40)
                 
                 Image(systemName: notification.type.icon)
-                    .appTextStyle(.body)
+                    .font(.system(size: 16, weight: .medium))
                     .foregroundColor(.white)
             }
             
@@ -528,18 +894,18 @@ struct NotificationRowView: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text(notification.title)
-                        .appTextStyle(.body)
+                        .font(.system(size: 16, weight: .medium))
                         .foregroundColor(.primary)
                     
                     Spacer()
                     
                     Text(timeAgoString(from: notification.createdAt))
-                        .appTextStyle(.caption)
+                        .font(.system(size: 13, weight: .regular))
                         .foregroundColor(.secondary)
                 }
                 
                 Text(displayMessage)
-                    .appTextStyle(.secondary)
+                    .font(.system(size: 14, weight: .regular))
                     .foregroundColor(.secondary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)

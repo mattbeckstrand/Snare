@@ -6,7 +6,14 @@ struct PopularUserCardView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            ProfileAvatar(avatarUrl: profile.avatar_url, size: 70)
+            if let userID = UUID(uuidString: profile.id) {
+                NavigationLink(destination: UserProfileView(userID: userID)) {
+                    ProfileAvatar(avatarUrl: profile.avatar_url, size: 70)
+                }
+                .buttonStyle(PlainButtonStyle())
+            } else {
+                ProfileAvatar(avatarUrl: profile.avatar_url, size: 70)
+            }
             Text(profile.displayName ?? profile.username ?? "Unknown")
                 .font(.headline)
                 .foregroundColor(.primary)

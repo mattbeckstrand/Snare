@@ -183,13 +183,33 @@ struct CommentDetailView: View {
     // MARK: - Comment Components
     private var commentHeader: some View {
         HStack(alignment: .top, spacing: 12) {
-            ProfileAvatar(avatarUrl: author?.avatar_url, size: 48)
-            VStack(alignment: .leading) {
-                Text(author?.displayName ?? "User")
-                    .font(.system(size: 17, weight: .semibold))
-                Text("@\(author?.username ?? "username")")
-                    .appTextStyle(.secondary)
-                    .foregroundColor(.secondary)
+            if let author = author, let authorId = authorId {
+                NavigationLink(destination: ProfileNavigationHelper.profileView(for: authorId)) {
+                    HStack(alignment: .top, spacing: 12) {
+                        ProfileAvatar(avatarUrl: author.avatar_url, size: 48)
+                        
+                        VStack(alignment: .leading) {
+                            Text(author.displayName ?? "User")
+                                .font(.system(size: 17, weight: .semibold))
+                            Text("@\(author.username ?? "username")")
+                                .appTextStyle(.secondary)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                }
+                .buttonStyle(PlainButtonStyle())
+            } else {
+                HStack(alignment: .top, spacing: 12) {
+                    ProfileAvatar(avatarUrl: author?.avatar_url, size: 48)
+                    
+                    VStack(alignment: .leading) {
+                        Text(author?.displayName ?? "User")
+                            .font(.system(size: 17, weight: .semibold))
+                        Text("@\(author?.username ?? "username")")
+                            .appTextStyle(.secondary)
+                            .foregroundColor(.secondary)
+                    }
+                }
             }
             Spacer()
             Button(action: { showActionSheet = true }) {

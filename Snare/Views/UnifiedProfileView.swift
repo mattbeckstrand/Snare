@@ -211,7 +211,7 @@ struct UnifiedProfileView: View {
                 if isCurrentUser {
                     RecentlyPlayedView(viewModel: viewModel)
                 } else {
-                    RecentlyPlayedViewWrapper(viewModel: userProfileViewModel)
+                    FriendRecentPlaysView(viewModel: userProfileViewModel)
                 }
             default:
                 UnifiedProfileSheetManager(

@@ -82,16 +82,29 @@ struct FeedReviewCard: View {
                 VStack(alignment: .leading, spacing: 6) {
                     // Avatar + username + rating row
                     HStack(spacing: 6) {
-                        if let url = profile?.avatar_url {
-                            Button(action: { onUserTapped?() }) {
-                                ProfileAvatar(avatarUrl: url, size: 24)
+                        if let url = profile?.avatar_url, let userID = UUID(uuidString: profile?.id ?? "") {
+                            NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID)) {
+                                HStack(spacing: 6) {
+                                    ProfileAvatar(avatarUrl: url, size: 24)
+                                    if let name = profile?.displayName ?? profile?.username {
+                                        Text(name)
+                                            .appTextStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                }
                             }
                             .buttonStyle(PlainButtonStyle())
-                        }
-                        if let name = profile?.displayName ?? profile?.username {
-                            Text(name)
-                                .appTextStyle(.secondary)
-                                .lineLimit(1)
+                        } else {
+                            HStack(spacing: 6) {
+                                if let url = profile?.avatar_url {
+                                    ProfileAvatar(avatarUrl: url, size: 24)
+                                }
+                                if let name = profile?.displayName ?? profile?.username {
+                                    Text(name)
+                                        .appTextStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                            }
                         }
                         
                         Spacer()

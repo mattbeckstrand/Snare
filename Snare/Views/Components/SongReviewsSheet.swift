@@ -65,7 +65,14 @@ private struct ReviewRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 12) {
-                ProfileAvatar.small(avatarUrl: review.user?.avatar_url ?? "")
+                if let user = review.user, let userID = UUID(uuidString: user.id) {
+                    NavigationLink(destination: UserProfileView(userID: userID)) {
+                        ProfileAvatar.small(avatarUrl: user.avatar_url)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                } else {
+                    ProfileAvatar.small(avatarUrl: review.user?.avatar_url ?? "")
+                }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(review.user?.display_name ?? review.user?.username ?? "Unknown")
                         .font(.headline)

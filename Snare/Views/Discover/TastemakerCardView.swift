@@ -31,15 +31,31 @@ struct TastemakerCardView: View {
             // Header
             HStack(alignment: .top, spacing: 12) {
                 // Avatar + name navigate to profile
-                Button(action: { showProfile = true }) {
+                if let userID = UUID(uuidString: tastemaker.profile.id) {
+                    NavigationLink(destination: UserProfileView(userID: userID)) {
+                        ProfileAvatar(avatarUrl: tastemaker.profile.avatar_url, size: 54)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                } else {
                     ProfileAvatar(avatarUrl: tastemaker.profile.avatar_url, size: 54)
                 }
-                .buttonStyle(PlainButtonStyle())
 
                 VStack(alignment: .leading, spacing: 4) {
                     // Name with badges
                     HStack(alignment: .center, spacing: 4) {
-                        Button(action: { showProfile = true }) {
+                        if let userID = UUID(uuidString: tastemaker.profile.id) {
+                            NavigationLink(destination: UserProfileView(userID: userID)) {
+                                Text(tastemaker.profile.displayName ?? tastemaker.profile.username ?? "Tastemaker")
+                                    .appTextStyle(.secondary)
+                                    .appForeground(AppColors.primary)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                    .layoutPriority(1)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .minimumScaleFactor(0.8)
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                        } else {
                             Text(tastemaker.profile.displayName ?? tastemaker.profile.username ?? "Tastemaker")
                                 .appTextStyle(.secondary)
                                 .appForeground(AppColors.primary)
@@ -49,7 +65,6 @@ struct TastemakerCardView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                                 .minimumScaleFactor(0.8)
                         }
-                        .buttonStyle(PlainButtonStyle())
 
                         Image(systemName: "checkmark.seal.fill")
                             .appTextStyle(.caption)

@@ -35,6 +35,21 @@ class RelationshipService {
             throw RelationshipActionError.alreadyExists
         }
         
+        // Check if the target user allows follow requests
+        let targetProfile: [Profile] = try await client.from("profiles")
+            .select()
+            .eq("id", value: userId.uuidString)
+            .limit(1)
+            .execute()
+            .value
+        
+        if let profile = targetProfile.first {
+            let allowsFollowRequests = profile.privacy_settings?.allow_follow_requests ?? true
+            if !allowsFollowRequests {
+                throw RelationshipActionError.alreadyExists // Reuse this error for now
+            }
+        }
+        
         let status: RelationshipStatus = isPrivate ? .pending : .following
         let relationship = UserRelationship(followerId: currentUserId, followingId: userId, status: status)
         
@@ -43,15 +58,26 @@ class RelationshipService {
             .insert(relationship)
             .execute()
 
-        // Send notification if not a private account (follow requests handled separately)
-        if !isPrivate {
-            let followerProfile: [Profile] = try await client.from("profiles").select().eq("id", value: currentUserId).execute().value
-            if let profile = followerProfile.first {
-                let data = NotificationData(
-                    followerId: currentUserId,
-                    followerName: profile.displayName ?? profile.username ?? "Someone",
-                    followerAvatarUrl: profile.avatar_url
+        // Send notification for follow requests (both private and public accounts)
+        let followerProfile: [Profile] = try await client.from("profiles").select().eq("id", value: currentUserId).execute().value
+        if let profile = followerProfile.first {
+            let data = NotificationData(
+                followerId: currentUserId,
+                followerName: profile.displayName ?? profile.username ?? "Someone",
+                followerAvatarUrl: profile.avatar_url
+            )
+            
+            if isPrivate {
+                // Send follow request notification
+                try await NotificationService.shared.createNotification(
+                    userId: userId,
+                    type: .follow,
+                    title: "New Follow Request",
+                    message: "\(profile.displayName ?? profile.username ?? "Someone") requested to follow you.",
+                    data: data
                 )
+            } else {
+                // Send follow notification for public accounts
                 try await NotificationService.shared.createNotification(
                     userId: userId,
                     type: .follow,
@@ -107,12 +133,17 @@ class RelationshipService {
     func declineFollowRequest(from followerId: UUID) async throws {
         let currentUserId = try await client.auth.user().id
         
+        // Delete the follow request
         try await client
             .from("user_relationships")
             .delete()
             .eq("follower_id", value: followerId)
             .eq("following_id", value: currentUserId)
             .execute()
+        
+        // Optionally, you could add a "rejected_followers" table to track who has been rejected
+        // This would prevent them from sending follow requests again
+        // For now, we'll just delete the relationship
     }
 
     // MARK: - Fetch Operations

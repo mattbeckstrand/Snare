@@ -68,7 +68,16 @@ public struct ActivityRow: View {
     }
     
     private var userAvatar: some View {
-        ProfileAvatar.medium(avatarUrl: user.avatarUrl)
+        Group {
+            if let userID = UUID(uuidString: user.id) {
+                NavigationLink(destination: UserProfileView(userID: userID)) {
+                    ProfileAvatar.medium(avatarUrl: user.avatarUrl)
+                }
+                .buttonStyle(PlainButtonStyle())
+            } else {
+                ProfileAvatar.medium(avatarUrl: user.avatarUrl)
+            }
+        }
     }
     
     private var backgroundView: some View {

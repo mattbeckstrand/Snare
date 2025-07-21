@@ -61,15 +61,28 @@ struct PostDetailSheet: View {
     // MARK: ‑ Header
     private var header: some View {
         HStack(alignment: .center, spacing: 12) {
-            if let user = feedItem.user {
+            // Avatar section
+            if let user = feedItem.user, let userID = UUID(uuidString: user.id) {
+                NavigationLink(destination: UserProfileView(userID: userID)) {
+                    ProfileAvatar.medium(avatarUrl: user.avatar_url)
+                }
+                .buttonStyle(PlainButtonStyle())
+            } else if let user = feedItem.user {
                 ProfileAvatar.medium(avatarUrl: user.avatar_url)
-                VStack(alignment: .leading, spacing: 2) {
+            }
+            
+            // User info section
+            VStack(alignment: .leading, spacing: 2) {
+                if let user = feedItem.user {
                     Text(user.display_name ?? user.username ?? "Unknown")
                         .appTextStyle(.body)
-                    Text(feedItem.timestamp, style: .time)
-                        .font(.system(size: 13, weight: .medium, design: .rounded))
-                        .foregroundColor(.secondary)
+                } else {
+                    Text("Unknown")
+                        .appTextStyle(.body)
                 }
+                Text(feedItem.timestamp, style: .time)
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .foregroundColor(.secondary)
             }
             Spacer()
             pill

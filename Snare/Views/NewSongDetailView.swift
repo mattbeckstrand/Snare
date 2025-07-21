@@ -281,7 +281,14 @@ struct SongReviewRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: 10) {
-                ProfileAvatar(avatarUrl: profile?.avatar_url, size: 36)
+                if let profile = profile, let userID = UUID(uuidString: profile.id) {
+                    NavigationLink(destination: UserProfileView(userID: userID)) {
+                        ProfileAvatar(avatarUrl: profile.avatar_url, size: 36)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                } else {
+                    ProfileAvatar(avatarUrl: profile?.avatar_url, size: 36)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(profile?.displayName ?? "Anonymous")
                         .font(.subheadline.bold())

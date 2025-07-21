@@ -90,7 +90,14 @@ struct FollowRequestRow: View {
 
     var body: some View {
         HStack {
-            ProfileAvatar.small(avatarUrl: user.avatar_url)
+            if let userID = UUID(uuidString: user.id) {
+                NavigationLink(destination: UserProfileView(userID: userID)) {
+                    ProfileAvatar.small(avatarUrl: user.avatar_url)
+                }
+                .buttonStyle(PlainButtonStyle())
+            } else {
+                ProfileAvatar.small(avatarUrl: user.avatar_url)
+            }
 
             VStack(alignment: .leading) {
                 Text(user.display_name ?? user.username ?? "Unknown")

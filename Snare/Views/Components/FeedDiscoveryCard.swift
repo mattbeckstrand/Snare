@@ -33,24 +33,39 @@ struct FeedDiscoveryCard: View {
         VStack(alignment: .leading, spacing: 0) {
             // Header with user info and discovery pill
             HStack(alignment: .top, spacing: 8) {
-                Button(action: { onUserTapped?() }) {
-                    if let url = avatarUrl {
-                        ProfileAvatar(avatarUrl: url, size: 32)
-                    } else {
-                        Image(systemName: "person.circle.fill")
-                            .font(.system(size: 32))
-                            .foregroundColor(.secondary)
+                if let url = avatarUrl, let userID = UUID(uuidString: profile?.id ?? "") {
+                    NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID)) {
+                        HStack(spacing: 8) {
+                            ProfileAvatar(avatarUrl: url, size: 32)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(username)
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundColor(.primary)
+                                Text(discovery.createdAt.formatted(date: .abbreviated, time: .omitted))
+                                    .font(.system(size: 12))
+                                    .foregroundColor(.secondary)
+                            }
+                        }
                     }
-                }
-                .buttonStyle(PlainButtonStyle())
-                
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(username)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(.primary)
-                    Text(discovery.createdAt.formatted(date: .abbreviated, time: .omitted))
-                        .font(.system(size: 12))
-                        .foregroundColor(.secondary)
+                    .buttonStyle(PlainButtonStyle())
+                } else {
+                    HStack(spacing: 8) {
+                        if let url = avatarUrl {
+                            ProfileAvatar(avatarUrl: url, size: 32)
+                        } else {
+                            Image(systemName: "person.circle.fill")
+                                .font(.system(size: 32))
+                                .foregroundColor(.secondary)
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(username)
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(.primary)
+                            Text(discovery.createdAt.formatted(date: .abbreviated, time: .omitted))
+                                .font(.system(size: 12))
+                                .foregroundColor(.secondary)
+                        }
+                    }
                 }
                 
                 Spacer()

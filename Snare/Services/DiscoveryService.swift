@@ -121,45 +121,8 @@ class DiscoveryService: ObservableObject {
             throw error
         }
         
-        // Send notification to discovery owner
-        let discoveries: [Discovery] = try await client.database
-            .from("discoveries")
-            .select("*, user:profiles(*)")
-            .eq("id", value: discoveryId)
-            .execute()
-            .value
-        
-        if let discovery = discoveries.first,
-           let discoveryOwnerId = UUID(uuidString: discovery.userId),
-           discoveryOwnerId != user.id {
-            
-            let likerProfile: Profile = try await client.database
-                .from("profiles")
-                .select("*")
-                .eq("id", value: user.id.uuidString)
-                .single()
-                .execute()
-                .value
-            
-            let likerName = likerProfile.displayName ?? likerProfile.username ?? "Someone"
-            let likerAvatarUrl = likerProfile.avatar_url
-            
-            let data = NotificationData(
-                reviewId: discoveryId,
-                likerId: user.id,
-                likerName: likerName,
-                likerAvatarUrl: likerAvatarUrl,
-                reviewType: "discovery"
-            )
-            
-            _ = try await NotificationService.shared.createNotification(
-                userId: discoveryOwnerId,
-                type: .like,
-                title: "New Like",
-                message: "\(likerName) liked your discovery.",
-                data: data
-            )
-        }
+        // Notification is handled by database trigger
+        print("[DEBUG] Discovery like created - notification will be handled by database trigger")
     }
     
     /// Unlike a discovery

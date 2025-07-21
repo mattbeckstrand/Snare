@@ -9,7 +9,14 @@ struct PopularUserLargeCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top, spacing: 12) {
-                ProfileAvatar(avatarUrl: profile.avatar_url, size: 54)
+                if let userID = UUID(uuidString: profile.id) {
+                    NavigationLink(destination: UserProfileView(userID: userID)) {
+                        ProfileAvatar(avatarUrl: profile.avatar_url, size: 54)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                } else {
+                    ProfileAvatar(avatarUrl: profile.avatar_url, size: 54)
+                }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(profile.displayName ?? profile.username ?? "User")
                         .font(.headline)

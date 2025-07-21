@@ -125,7 +125,14 @@ struct ModernUserRowView: View {
     var body: some View {
         HStack(spacing: 12) {
             // Profile image
-            ProfileAvatar(avatarUrl: user.avatar_url, size: 54)
+            if let userID = UUID(uuidString: user.id) {
+                NavigationLink(destination: UserProfileView(userID: userID)) {
+                    ProfileAvatar(avatarUrl: user.avatar_url, size: 54)
+                }
+                .buttonStyle(PlainButtonStyle())
+            } else {
+                ProfileAvatar(avatarUrl: user.avatar_url, size: 54)
+            }
             
             // User info
             VStack(alignment: .leading, spacing: 2) {
