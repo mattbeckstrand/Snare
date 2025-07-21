@@ -22,7 +22,8 @@ final class SpotifyAuthService: @unchecked Sendable {
     private let clientId = AppConfig.shared.spotifyClientId
     private let redirectUri = AppConfig.shared.spotifyRedirectUri
     private let clientSecret = AppConfig.shared.spotifyClientSecret
-    private let scopes = "user-read-private user-read-email user-top-read user-read-recently-played"
+    // Added playlist scopes so users (including Free accounts) can create playlists
+    private let scopes = "user-read-private user-read-email user-top-read user-read-recently-played user-modify-playback-state user-read-playback-state playlist-modify-private playlist-modify-public"
     private let connectionService = PlatformConnectionService.shared
     private let authService = AuthService.shared
     
@@ -82,9 +83,16 @@ final class SpotifyAuthService: @unchecked Sendable {
     /// Get the tokens from the database
     func getTokens() async throws -> PlatformConnection? {
         guard let userId = authService.session?.user.id else {
+            print("[SpotifyAuthService] getTokens: No session user – returning nil")
             return nil
         }
-        return try await connectionService.getConnection(userId: userId, platform: "spotify")
+        let connection = try await connectionService.getConnection(userId: userId, platform: "spotify")
+        let found = connection != nil
+        print("[SpotifyAuthService] getTokens: userId=\(userId) | connectionFound=\(found)")
+        if found {
+            await MainActor.run { self.isAuthorized = true }
+        }
+        return connection
     }
     
     /// Deactivates the connection in the database
@@ -153,7 +161,9 @@ final class SpotifyAuthService: @unchecked Sendable {
     
     func getAccessToken() async -> String? {
         do {
+            print("[SpotifyAuthService] getAccessToken called")
             if let connection = try await getTokens() {
+                print("[SpotifyAuthService] getAccessToken: Found connection, expiresAt=\(String(describing: connection.tokenExpiresAt))")
                 if shouldRefreshToken(connection: connection) {
                     do {
                         guard let refreshToken = connection.refreshToken else {
@@ -162,11 +172,21 @@ final class SpotifyAuthService: @unchecked Sendable {
                         }
                         // Use the existing refresh token to get a new access token
                         let newTokens = try await refreshAccessToken(refreshToken: refreshToken)
+                        // Mark Spotify as authorized so UI updates after successful refresh
+                        await MainActor.run {
+                            MusicPlatformAuthViewModel.shared.isSpotifyAuthorized = true
+                            self.isAuthorized = true
+                        }
                         return newTokens.accessToken
                     } catch {
                         // If refresh fails, the user might need to log in again
                         return nil
                     }
+                }
+                // Token is still valid – mark Spotify as authorized so UI updates
+                await MainActor.run {
+                    MusicPlatformAuthViewModel.shared.isSpotifyAuthorized = true
+                    self.isAuthorized = true
                 }
                 return connection.accessToken
             }
@@ -225,7 +245,8 @@ final class SpotifyAuthService: @unchecked Sendable {
     
     func getAuthorizationURL() async throws -> URL {
         let redirectUri = AppConfig.shared.spotifyRedirectUri
-        let scope = "user-read-recently-played user-read-private user-read-email"
+        // Include playlist & playback scopes here as well so OAuth flow requests them
+        let scope = "user-read-recently-played user-read-private user-read-email user-modify-playback-state user-read-playback-state playlist-modify-private playlist-modify-public"
         
         var components = URLComponents(string: "https://accounts.spotify.com/authorize")!
         components.queryItems = [
