@@ -2082,4 +2082,4 @@ extension SupabaseService {
         #endif
         return AlbumStats(listenCount: listenCount, reviewCount: reviewCount, shareCount: shareCount, averageRating: averageRating, ratingDistribution: ratingDistribution)
     }
-}
+    }

@@ -184,9 +184,16 @@ struct PlaylistsView: View {
             do {
                 let musicServiceManager = MusicServiceManager.shared
                 let songs = try await musicServiceManager.getPlaylistTracks(playlist)
+                var finalSongs = songs
+                if finalSongs.isEmpty {
+                    let cached = try await UserPlaylistService.shared.fetchCachedTracks(for: playlist.id)
+                    if !cached.isEmpty {
+                        finalSongs = cached
+                    }
+                }
                 
                 await MainActor.run {
-                    self.playlistSongs = songs
+                    self.playlistSongs = finalSongs
                     self.isLoadingPlaylistSongs = false
                 }
             } catch {

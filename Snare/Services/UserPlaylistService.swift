@@ -1,5 +1,10 @@
 import Foundation
 import Supabase
+import OSLog
+
+// Song model lives in Models/Song.swift
+
+private let logger = Logger(subsystem: "UserPlaylistService", category: "PlaylistCache")
 
 @MainActor
 class UserPlaylistService: ObservableObject {
@@ -29,7 +34,81 @@ class UserPlaylistService: ObservableObject {
     }
     
     // MARK: - User Playlist Operations
-    
+
+    /// Cache the full track list for a playlist using the owner's platform tokens
+    /// This is called automatically from `saveUserPlaylist` / `saveUserPlaylists` so that
+    /// friends can later view the playlist without hitting the platform APIs.
+    func cacheTracks(for playlist: Playlist) async throws {
+        guard let client = client else { return }
+
+        // Fetch tracks using the MusicServiceManager (uses owner tokens)
+        let tracks = try await MusicServiceManager.shared.getPlaylistTracks(playlist)
+
+        // Map to DB rows (positions are 0-based)
+        let rows: [PlaylistTrackRow] = tracks.enumerated().map { (idx, song) in
+            PlaylistTrackRow(
+                playlist_id: playlist.id,
+                position: idx,
+                platform: playlist.platform,
+                platform_track_id: song.spotifyId ?? song.appleMusicId ?? "",
+                title: song.title,
+                artist: song.artist,
+                album: song.album.isEmpty ? nil : song.album,
+                artwork_url: song.albumArtUrl.isEmpty ? nil : song.albumArtUrl
+            )
+        }
+
+        // Upsert (overwrite existing positions in case playlist changed order)
+        try await client.database
+            .from("playlist_tracks")
+            .upsert(rows, onConflict: "playlist_id, position")
+            .execute()
+
+        logger.debug("Cached \(rows.count) tracks for playlist \(playlist.id)")
+    }
+
+    /// Fetch cached tracks for a playlist (friend access path)
+    func fetchCachedTracks(for playlistId: String) async throws -> [Song] {
+        guard let client = client else { return [] }
+
+        struct Row: Decodable {
+            let position: Int
+            let title: String
+            let artist: String
+            let album: String?
+            let artwork_url: String?
+        }
+
+        let rows: [Row] = try await client.database
+            .from("playlist_tracks")
+            .select()
+            .eq("playlist_id", value: playlistId)
+            .order("position", ascending: true)
+            .execute()
+            .value
+
+        return rows.enumerated().map { (idx, r) in
+            Song(
+                id: UUID(),
+                title: r.title,
+                artist: r.artist,
+                album: r.album ?? "",
+                albumArtUrl: r.artwork_url ?? "",
+                duration: 0,
+                genre: nil,
+                releaseDate: nil,
+                createdAt: Date(),
+                spotifyId: nil,
+                appleMusicId: nil,
+                previewUrl: nil,
+                externalUrls: nil,
+                playedAt: nil,
+                isrc: nil,
+                about: nil
+            )
+        }
+    }
+ 
     /// Save a user's selected playlist to the database
     func saveUserPlaylist(_ playlist: Playlist, for userId: String) async throws {
         guard let client = client else {
@@ -55,6 +134,11 @@ class UserPlaylistService: ObservableObject {
             .from("user_playlists")
             .upsert(userPlaylist, onConflict: "user_id, playlist_id")
             .execute()
+
+        // Cache tracks so friends can view later
+        Task {
+            try? await cacheTracks(for: playlist)
+        }
     }
     
     /// Save multiple user playlists to the database
@@ -84,6 +168,13 @@ class UserPlaylistService: ObservableObject {
             .from("user_playlists")
             .upsert(userPlaylists, onConflict: "user_id, playlist_id")
             .execute()
+
+        // Cache tracks in background
+        Task {
+            for p in playlists {
+                try? await cacheTracks(for: p)
+            }
+        }
     }
     
     /// Fetch user's selected playlists from the database
@@ -203,4 +294,17 @@ struct UserPlaylistRecord: Codable {
         case created_at
         case updated_at
     }
+} 
+
+// MARK: - DB Row
+
+struct PlaylistTrackRow: Codable {
+    let playlist_id: String
+    let position: Int
+    let platform: String
+    let platform_track_id: String
+    let title: String
+    let artist: String
+    let album: String?
+    let artwork_url: String?
 } 

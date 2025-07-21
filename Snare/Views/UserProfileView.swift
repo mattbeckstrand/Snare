@@ -1865,10 +1865,20 @@ struct UserPlaylistsView: View {
                 let songs = try await musicServiceManager.getPublicPlaylistTracks(playlist)
                 print("✅ UserPlaylistsView: Successfully loaded \(songs.count) songs")
                 
+                // If zero songs returned (or private), fall back to cached copy
+                var finalSongs = songs
+                if finalSongs.isEmpty {
+                    let cached = try await UserPlaylistService.shared.fetchCachedTracks(for: playlist.id)
+                    if !cached.isEmpty {
+                        finalSongs = cached
+                    }
+                }
+                
+                // Use whatever we ended up with
                 await MainActor.run {
-                    self.playlistSongs = songs
+                    self.playlistSongs = finalSongs
                     self.isLoadingPlaylistSongs = false
-                    print("✅ UserPlaylistsView: Updated UI with \(songs.count) songs")
+                    print("✅ UserPlaylistsView: Updated UI with \(finalSongs.count) songs")
                 }
             } catch {
                 print("❌ UserPlaylistsView: Error loading playlist songs: \(error.localizedDescription)")
