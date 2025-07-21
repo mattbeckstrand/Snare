@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 struct PlaylistsView: View {
     @ObservedObject var viewModel: ProfileViewModel
@@ -371,9 +374,14 @@ struct PlaylistDetailModalView: View {
                                         .foregroundColor(.secondary)
                                 }
                                 
-                                // Add to Platform button
-                                AddToPlatformButton(playlist: playlist, songs: songs)
-                                    .padding(.top, 12)
+                                // Add to Platform and Play buttons
+                                VStack(spacing: 8) {
+                                    AddToPlatformButton(playlist: playlist, songs: songs)
+                                    if !songs.isEmpty {
+                                        PlayPlaylistButton(songs: songs)
+                                    }
+                                }
+                                .padding(.top, 12)
                             }
                         }
                         .padding(.horizontal, 20)
@@ -578,11 +586,46 @@ struct AddToPlatformButton: View {
             }
             
             platformAddedTo = platform == "spotify" ? "Spotify" : "Apple Music"
+#if canImport(UIKit)
+            let generator = UINotificationFeedbackGenerator()
+            generator.notificationOccurred(.success)
+#endif
         } catch {
             errorMessage = "Failed to add playlist: \(error.localizedDescription)"
         }
         
         isAdding = false
+    }
+}
+
+// MARK: - Play Playlist Button
+struct PlayPlaylistButton: View {
+    let songs: [Song]
+    @ObservedObject private var player = MusicServiceManager.shared
+
+    var body: some View {
+        let isCurrent = player.currentSong?.id == songs.first?.id && player.isPlaying
+
+        Button(action: {
+            Task {
+                if isCurrent {
+                    try? await MusicServiceManager.shared.pausePlayback()
+                } else if let first = songs.first {
+                    _ = try? await MusicServiceManager.shared.playSong(first)
+                }
+            }
+        }) {
+            HStack {
+                Image(systemName: isCurrent ? "pause.circle.fill" : "play.circle.fill")
+                Text(isCurrent ? "Pause" : "Play")
+            }
+            .appTextStyle(.secondary)
+            .foregroundColor(.purple)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .background(Capsule().fill(Color.purple.opacity(0.1)))
+        }
+        .disabled(songs.isEmpty)
     }
 }
 

@@ -549,7 +549,14 @@ private struct InfoRow: View {
     var body: some View {
         // Observe global player state to reflect play / pause icon
         let canPlay = player.hasAnyConnection
-        let isCurrent = player.currentSong?.id == song.id && player.isPlaying
+        let isCurrent: Bool = {
+            if let current = player.currentSong {
+                if current.id == song.id { return player.isPlaying }
+                // Fallback: match title & artist in case IDs differ (e.g., cross-platform match)
+                return current.title == song.title && current.artist == song.artist && player.isPlaying
+            }
+            return false
+        }()
 
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
@@ -597,7 +604,11 @@ private struct InfoRow: View {
                 
                 Button(action: {
                     Task {
-                        _ = try? await MusicServiceManager.shared.playSong(song)
+                        if isCurrent {
+                            _ = try? await MusicServiceManager.shared.pausePlayback()
+                        } else {
+                            _ = try? await MusicServiceManager.shared.playSong(song)
+                        }
                     }
                 }) {
                     Image(systemName: isCurrent ? "pause.fill" : "play.fill")
