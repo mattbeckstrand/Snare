@@ -27,17 +27,13 @@ class CommentLikeService: ObservableObject {
                 .insert(likeData)
                 .execute()
             
-            print("[DEBUG] Comment like inserted successfully - notification will be handled by database trigger")
-            
             // Send push notification
             await sendLikeNotification(for: commentId, from: userId.uuidString)
         } catch let error as PostgrestError {
             if error.code == "23505" {
                 // Duplicate like, ignore
-                print("[DEBUG] Duplicate comment like ignored")
                 return
             } else {
-                print("[DEBUG] Error inserting comment like: \(error)")
                 throw error
             }
         }
@@ -81,7 +77,7 @@ class CommentLikeService: ObservableObject {
             // Get comment details to determine if it's a review or discovery comment
             let comment: [CommentLike] = try await client.database
                 .from("comment_likes")
-                .select("comment_id")
+                .select("id, user_id, comment_id, created_at")
                 .eq("comment_id", value: commentId.uuidString)
                 .eq("user_id", value: likerId)
                 .execute()

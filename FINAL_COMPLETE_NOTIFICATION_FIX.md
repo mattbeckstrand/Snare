@@ -20,6 +20,7 @@
 - ✅ Discovery like notifications
 - ✅ Discovery repost notifications
 - ✅ Discovery comment notifications
+- ✅ Comment like notifications
 
 ## Complete List of Files Fixed
 
@@ -47,6 +48,7 @@
 
 ### 6. **Snare/Services/CommentLikeService.swift**
 - ✅ Added `id` field to profile queries
+- ✅ Added all required fields to CommentLike queries (`id, user_id, comment_id, created_at`)
 
 ### 7. **Snare/Views/ContentView.swift**
 - ✅ Fixed table name: `user_favorites` → `reviews`
@@ -87,6 +89,13 @@ Required fields for decoding:
 - `display_name` (String?)
 - `username` (String?)
 
+### CommentLike Model
+Required fields for decoding:
+- `id` (UUID)
+- `user_id` (UUID)
+- `comment_id` (UUID)
+- `created_at` (Date)
+
 ## Final Test Cases
 
 ### Test 1: Review Like Notifications
@@ -105,6 +114,9 @@ Required fields for decoding:
 **Expected:** No `keyNotFound` errors for any field
 
 ### Test 6: Discovery Comment Notifications
+**Expected:** No `keyNotFound` errors for any field
+
+### Test 7: Comment Like Notifications
 **Expected:** No `keyNotFound` errors for any field
 
 ## Root Cause Analysis
