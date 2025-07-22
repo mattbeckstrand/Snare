@@ -10,7 +10,7 @@ class PushNotificationService: NSObject, ObservableObject {
     @Published var isLoading = false
     @Published var error: String?
     
-    private let notificationCenter = UNUserNotificationCenter.current()
+    let notificationCenter = UNUserNotificationCenter.current()
     
     private override init() {
         super.init()
@@ -25,19 +25,24 @@ class PushNotificationService: NSObject, ObservableObject {
             guard let self = self else { return }
             DispatchQueue.main.async {
                 self.authorizationStatus = settings.authorizationStatus
-                self.isAuthorized = settings.authorizationStatus == .authorized
+                // Consider both authorized and provisional as authorized
+                self.isAuthorized = settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
             }
         }
     }
     
     /// Request push notification permissions
     func requestAuthorization() async -> Bool {
+        print("🔔 [PushNotificationService] Starting authorization request...")
         await MainActor.run { self.isLoading = true; self.error = nil }
         
         do {
+            print("🔔 [PushNotificationService] Requesting authorization from system...")
             let granted = try await notificationCenter.requestAuthorization(
                 options: [.alert, .badge, .sound, .provisional]
             )
+            
+            print("🔔 [PushNotificationService] Authorization result: \(granted)")
             
             await MainActor.run {
                 self.isAuthorized = granted
@@ -46,11 +51,27 @@ class PushNotificationService: NSObject, ObservableObject {
             }
             
             if granted {
+                print("🔔 [PushNotificationService] Authorization granted, registering for remote notifications...")
                 await registerForRemoteNotifications()
+                
+                // Check if we're already registered
+                await MainActor.run {
+                    let isRegistered = UIApplication.shared.isRegisteredForRemoteNotifications
+                    print("🔔 [PushNotificationService] App registered for remote notifications: \(isRegistered)")
+                    
+                    // Also check current notification settings
+                    notificationCenter.getNotificationSettings { settings in
+                        print("🔔 [PushNotificationService] Current settings - Authorization: \(settings.authorizationStatus.rawValue)")
+                        print("🔔 [PushNotificationService] Current settings - Alert: \(settings.alertSetting.rawValue)")
+                        print("🔔 [PushNotificationService] Current settings - Badge: \(settings.badgeSetting.rawValue)")
+                        print("🔔 [PushNotificationService] Current settings - Sound: \(settings.soundSetting.rawValue)")
+                    }
+                }
             }
             
             return granted
         } catch {
+            print("❌ [PushNotificationService] Authorization error: \(error.localizedDescription)")
             await MainActor.run {
                 self.error = "Failed to request notification permissions: \(error.localizedDescription)"
                 self.isLoading = false
@@ -59,10 +80,68 @@ class PushNotificationService: NSObject, ObservableObject {
         }
     }
     
+    /// Request authorization again (useful if user denied initially)
+    func requestAuthorizationAgain() async -> Bool {
+        // If currently denied, we need to direct user to settings
+        if authorizationStatus == .denied {
+            await MainActor.run {
+                openNotificationSettings()
+            }
+            return false
+        }
+        
+        // Otherwise, try requesting again
+        return await requestAuthorization()
+    }
+    
+    /// Request full authorization (not provisional)
+    func requestFullAuthorization() async -> Bool {
+        print("🔔 [PushNotificationService] Requesting full authorization...")
+        await MainActor.run { self.isLoading = true; self.error = nil }
+        
+        do {
+            print("🔔 [PushNotificationService] Requesting full authorization from system...")
+            let granted = try await notificationCenter.requestAuthorization(
+                options: [.alert, .badge, .sound] // Remove .provisional
+            )
+            
+            print("🔔 [PushNotificationService] Full authorization result: \(granted)")
+            
+            await MainActor.run {
+                self.isAuthorized = granted
+                self.isLoading = false
+                self.checkAuthorizationStatus()
+            }
+            
+            if granted {
+                print("🔔 [PushNotificationService] Full authorization granted, registering for remote notifications...")
+                await registerForRemoteNotifications()
+            }
+            
+            return granted
+        } catch {
+            print("❌ [PushNotificationService] Full authorization error: \(error.localizedDescription)")
+            await MainActor.run {
+                self.error = "Failed to request full notification permissions: \(error.localizedDescription)"
+                self.isLoading = false
+            }
+            return false
+        }
+    }
+    
     /// Register for remote notifications
     private func registerForRemoteNotifications() async {
+        print("🔔 [PushNotificationService] Registering for remote notifications...")
         await MainActor.run {
-            UIApplication.shared.registerForRemoteNotifications()
+            let app = UIApplication.shared
+            print("🔔 [PushNotificationService] Current registration status: \(app.isRegisteredForRemoteNotifications)")
+            app.registerForRemoteNotifications()
+            print("🔔 [PushNotificationService] registerForRemoteNotifications() called")
+            
+            // Check again after a short delay
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                print("🔔 [PushNotificationService] Registration status after 1s: \(app.isRegisteredForRemoteNotifications)")
+            }
         }
     }
     
@@ -77,6 +156,8 @@ class PushNotificationService: NSObject, ObservableObject {
     
     /// Setup notification categories with custom actions
     func setupNotificationCategories() {
+        print("🔔 [PushNotificationService] Setting up notification categories...")
+        
         // Like notification category
         let likeAction = UNNotificationAction(
             identifier: "LIKE_ACTION",
@@ -140,6 +221,8 @@ class PushNotificationService: NSObject, ObservableObject {
             followCategory,
             messageCategory
         ])
+        
+        print("🔔 [PushNotificationService] Notification categories set up successfully")
     }
     
     // MARK: - Local Notifications
@@ -152,6 +235,8 @@ class PushNotificationService: NSObject, ObservableObject {
         userInfo: [String: Any] = [:],
         timeInterval: TimeInterval = 0
     ) {
+        print("🔔 [PushNotificationService] Scheduling local notification: \(title)")
+        
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
@@ -170,7 +255,9 @@ class PushNotificationService: NSObject, ObservableObject {
         
         notificationCenter.add(request) { error in
             if let error = error {
-                print("Failed to schedule notification: \(error.localizedDescription)")
+                print("❌ [PushNotificationService] Failed to schedule notification: \(error.localizedDescription)")
+            } else {
+                print("✅ [PushNotificationService] Local notification scheduled successfully")
             }
         }
     }
@@ -199,20 +286,103 @@ class PushNotificationService: NSObject, ObservableObject {
     /// Check if notifications are enabled in system settings
     func areNotificationsEnabled() async -> Bool {
         let settings = await notificationCenter.notificationSettings()
-        return settings.authorizationStatus == .authorized
+        return settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
+    }
+    
+    /// Get detailed notification settings for debugging
+    func getDetailedNotificationSettings() async -> String {
+        let settings = await notificationCenter.notificationSettings()
+        return """
+        Authorization Status: \(settings.authorizationStatus.rawValue)
+        Alert Setting: \(settings.alertSetting.rawValue)
+        Badge Setting: \(settings.badgeSetting.rawValue)
+        Sound Setting: \(settings.soundSetting.rawValue)
+        Notification Center Setting: \(settings.notificationCenterSetting.rawValue)
+        Lock Screen Setting: \(settings.lockScreenSetting.rawValue)
+        """
     }
     
     // MARK: - Testing
     
+    /// Get current notification status description
+    func getNotificationStatusDescription() -> String {
+        switch authorizationStatus {
+        case .notDetermined:
+            return "Notifications not yet requested"
+        case .denied:
+            return "Notifications denied - enable in Settings"
+        case .authorized:
+            return "Notifications enabled"
+        case .provisional:
+            return "Provisional notifications enabled"
+        case .ephemeral:
+            return "Ephemeral notifications enabled"
+        @unknown default:
+            return "Unknown status"
+        }
+    }
+    
     /// Send a test notification (for debugging)
     func sendTestNotification() {
-        scheduleLocalNotification(
-            title: "Test Notification",
-            body: "This is a test notification from Snare",
-            category: "DEFAULT",
-            userInfo: ["type": "test"],
-            timeInterval: 1
-        )
+        print("🔔 [PushNotificationService] Sending test notification...")
+        
+        // First check if we're authorized
+        notificationCenter.getNotificationSettings { settings in
+            print("🔔 [PushNotificationService] Test notification - Authorization status: \(settings.authorizationStatus.rawValue)")
+            
+            // Get app state on main thread to avoid threading issues
+            DispatchQueue.main.async {
+                let appState = UIApplication.shared.applicationState.rawValue
+                print("🔔 [PushNotificationService] Current app state: \(appState)")
+            }
+            
+            if settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional {
+                // Send immediate notification
+                self.scheduleLocalNotification(
+                    title: "Test Notification",
+                    body: "This is a test notification from Snare",
+                    category: "DEFAULT",
+                    userInfo: ["type": "test"],
+                    timeInterval: 1
+                )
+                print("🔔 [PushNotificationService] Test notification scheduled")
+                
+                // Also schedule a delayed notification to test background delivery
+                self.scheduleLocalNotification(
+                    title: "Delayed Test",
+                    body: "This notification was scheduled 5 seconds ago",
+                    category: "DEFAULT",
+                    userInfo: ["type": "delayed_test"],
+                    timeInterval: 5
+                )
+                print("🔔 [PushNotificationService] Delayed test notification scheduled")
+                
+                // If provisional, suggest requesting full authorization
+                if settings.authorizationStatus == .provisional {
+                    print("🔔 [PushNotificationService] Provisional authorization detected - notifications may have limitations")
+                    
+                    // Try a different approach for provisional notifications
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                        self.scheduleLocalNotification(
+                            title: "Provisional Test",
+                            body: "This is a provisional notification test",
+                            category: "DEFAULT",
+                            userInfo: ["type": "provisional_test"],
+                            timeInterval: 0
+                        )
+                        print("🔔 [PushNotificationService] Provisional test notification scheduled")
+                    }
+                }
+            } else if settings.authorizationStatus == .denied {
+                print("❌ [PushNotificationService] Notifications denied by user - need to open settings")
+                // Open settings to allow user to enable notifications
+                DispatchQueue.main.async {
+                    self.openNotificationSettings()
+                }
+            } else {
+                print("❌ [PushNotificationService] Not authorized for notifications - status: \(settings.authorizationStatus.rawValue)")
+            }
+        }
     }
     
     // MARK: - Error Handling
@@ -230,8 +400,24 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
+        print("🔔 [PushNotificationService] willPresent notification: \(notification.request.content.title)")
+        
+        // Get app state on main thread to avoid threading issues
+        DispatchQueue.main.async {
+            let appState = UIApplication.shared.applicationState.rawValue
+            print("🔔 [PushNotificationService] App state: \(appState)")
+        }
+        
         // Show notification even when app is in foreground
-        completionHandler([.banner, .sound, .badge])
+        if #available(iOS 14.0, *) {
+            let options: UNNotificationPresentationOptions = [.banner, .sound, .badge]
+            print("🔔 [PushNotificationService] Using iOS 14+ options: \(options)")
+            completionHandler(options)
+        } else {
+            let options: UNNotificationPresentationOptions = [.alert, .sound, .badge]
+            print("🔔 [PushNotificationService] Using iOS 13 options: \(options)")
+            completionHandler(options)
+        }
     }
     
     func userNotificationCenter(
@@ -239,6 +425,7 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
+        print("🔔 [PushNotificationService] didReceive notification response: \(response.actionIdentifier)")
         let userInfoAny = response.notification.request.content.userInfo
         let userInfo = userInfoAny as? [String: Any] ?? [:]
         

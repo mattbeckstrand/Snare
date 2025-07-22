@@ -5,16 +5,22 @@ public struct FollowerCountWrapper: Codable, Equatable {
 }
 
 public struct NotificationSettings: Codable {
+    public var push_notifications_enabled: Bool?
     public var likes: Bool?
     public var comments: Bool?
     public var messages: Bool?
     public var listening_activity: Bool?
+    public var follows: Bool?
+    public var reposts: Bool?
 
-    public init(likes: Bool? = nil, comments: Bool? = nil, messages: Bool? = nil, listening_activity: Bool? = nil) {
+    public init(push_notifications_enabled: Bool? = nil, likes: Bool? = nil, comments: Bool? = nil, messages: Bool? = nil, listening_activity: Bool? = nil, follows: Bool? = nil, reposts: Bool? = nil) {
+        self.push_notifications_enabled = push_notifications_enabled
         self.likes = likes
         self.comments = comments
         self.messages = messages
         self.listening_activity = listening_activity
+        self.follows = follows
+        self.reposts = reposts
     }
 }
 

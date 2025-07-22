@@ -64,6 +64,19 @@ struct ContentView: View {
                 selectedTab = 1 // Discovery tab
                 isFirstLaunchAfterOnboarding = false
                 print("🎯 [ContentView] First time user - navigating to Discovery tab")
+                
+                // Request notification permissions for first-time users
+                Task {
+                    // Small delay to ensure the UI is fully loaded
+                    try? await Task.sleep(nanoseconds: 1_000_000_000) // 1 second
+                    print("🔔 [ContentView] Requesting notification permissions for first-time user")
+                    let granted = await PushNotificationService.shared.requestFullAuthorization()
+                    if granted {
+                        print("✅ [ContentView] Notification permissions granted for first-time user")
+                    } else {
+                        print("❌ [ContentView] Notification permissions not granted for first-time user")
+                    }
+                }
             } else {
                 // Returning user - restore last selected tab
                 selectedTab = lastSelectedTab
@@ -182,7 +195,7 @@ struct ContentView: View {
     private func loadReviewData(reviewId: String) async {
         do {
             let reviews: [UserFavorite] = try await SupabaseService.shared.client.database
-                .from("user_favorites")
+                .from("reviews")
                 .select("*, user:profiles(*)")
                 .eq("id", value: reviewId)
                 .execute()

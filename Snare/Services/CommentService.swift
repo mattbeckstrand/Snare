@@ -37,6 +37,10 @@ class ReviewCommentService: ObservableObject {
             .value
         
         notifyCommentAdded()
+        
+        // Send push notification
+        await sendCommentNotification(for: newComment)
+        
         return newComment
     }
     
@@ -66,9 +70,6 @@ class ReviewCommentService: ObservableObject {
     }
     
     func getUserCommentCount(userId: UUID) async throws -> Int {
-        print("[DEBUG] Getting comment count for user: \(userId)")
-        print("[DEBUG] User ID as string: \(userId.uuidString)")
-        
         // Count review comments for this specific user using count query
         let reviewCommentResponse = try await client.database
             .from("review_comments")
@@ -77,7 +78,6 @@ class ReviewCommentService: ObservableObject {
             .execute()
         
         let reviewCommentCount = reviewCommentResponse.count ?? 0
-        print("[DEBUG] Found \(reviewCommentCount) review comments for user \(userId.uuidString)")
         
         // Count profile comments (if the table exists and is used)
         var profileCommentCount = 0
@@ -88,15 +88,11 @@ class ReviewCommentService: ObservableObject {
                 .eq("author_id", value: userId.uuidString)
                 .execute()
             profileCommentCount = profileCommentResponse.count ?? 0
-            print("[DEBUG] Found \(profileCommentCount) profile comments")
         } catch {
             // Profile comments table might not exist or be used, so we ignore this error
-            print("[DEBUG] Profile comments table not available or not used: \(error)")
         }
         
-        let totalCount = reviewCommentCount + profileCommentCount
-        print("[DEBUG] Total comment count: \(totalCount)")
-        return totalCount
+        return reviewCommentCount + profileCommentCount
     }
     
     func getUserComments(userId: UUID, limit: Int = 50, offset: Int = 0) async throws -> [ReviewComment] {
@@ -245,7 +241,6 @@ class ReviewCommentService: ObservableObject {
     /// Check if the current user has liked a comment
     func hasLikedComment(_ commentId: UUID) async throws -> Bool {
         let userId = try await client.auth.session.user.id
-        print("[DEBUG] hasLikedComment: userId=\(userId.uuidString), commentId=\(commentId.uuidString)")
         let response = try await client.database
             .from("comment_likes")
             .select("comment_id", head: true, count: .exact)
@@ -253,21 +248,6 @@ class ReviewCommentService: ObservableObject {
             .eq("user_id", value: userId.uuidString)
             .limit(1)
             .execute()
-        print("[DEBUG] hasLikedComment response: \(response)")
-        // Print all likes for this user/comment for debugging
-        Task {
-            do {
-                let allLikes = try await client.database
-                    .from("comment_likes")
-                    .select("*")
-                    .eq("comment_id", value: commentId.uuidString)
-                    .eq("user_id", value: userId.uuidString)
-                    .execute()
-                print("[DEBUG] All likes for comment/user: \(allLikes)")
-            } catch {
-                print("[DEBUG] Error fetching all likes: \(error)")
-            }
-        }
         return (response.count ?? 0) > 0
     }
 
@@ -278,7 +258,6 @@ class ReviewCommentService: ObservableObject {
             .select("*", head: true, count: .exact)
             .eq("comment_id", value: commentId.uuidString)
             .execute()
-        print("[DEBUG] getLikeCount response: \(response), count: \(response.count ?? -1)")
         return response.count ?? 0
     }
 
@@ -318,5 +297,56 @@ class ReviewCommentService: ObservableObject {
             .eq("comment_id", value: commentId.uuidString)
             .eq("user_id", value: userId.uuidString)
             .execute()
+    }
+    
+    // MARK: - Push Notification Helpers
+    
+    private func sendCommentNotification(for comment: ReviewComment) async {
+        do {
+            // Get review details to find the author
+            let review: [UserFavorite] = try await client.database
+                .from("reviews")
+                .select("id, user_id, item_type, item_id, display_order, created_at, item_metadata, title, artist, album, review, rating")
+                .eq("id", value: comment.reviewId)
+                .execute()
+                .value
+            
+            guard let review = review.first else { return }
+            
+            // Don't send notification if commenting on your own review
+            let commenterId = comment.authorId.uuidString
+            if commenterId == review.userId { return }
+            
+            let commenterName = await getCommenterName(userId: commenterId)
+            
+            await SocialNotificationService.shared.sendCommentNotification(
+                to: review.userId,
+                from: commenterName,
+                contentType: "review",
+                contentId: comment.reviewId,
+                commentId: comment.id.uuidString,
+                commentContent: comment.content
+            )
+        } catch {
+            print("❌ [CommentService] Failed to send comment notification: \(error)")
+        }
+    }
+    
+    private func getCommenterName(userId: String) async -> String {
+        do {
+            let profile: [Profile] = try await client.database
+                .from("profiles")
+                .select("id, display_name, username")
+                .eq("id", value: userId)
+                .execute()
+                .value
+            
+            if let profile = profile.first {
+                return profile.displayName ?? profile.username ?? "Someone"
+            }
+        } catch {
+            print("❌ [CommentService] Failed to get commenter name: \(error)")
+        }
+        return "Someone"
     }
 } 

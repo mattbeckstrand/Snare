@@ -213,6 +213,21 @@ class SupabaseService: ObservableObject {
             .eraseToAnyPublisher()
     }
     
+    func fetchUserProfileAsync(userId: String) async throws -> Profile {
+        let response: [Profile] = try await client
+            .from("profiles")
+            .select()
+            .eq("id", value: userId)
+            .execute()
+            .value
+        
+        guard let profile = response.first else {
+            throw NSError(domain: "SupabaseService", code: 404, userInfo: [NSLocalizedDescriptionKey: "User not found"])
+        }
+        
+        return profile
+    }
+    
     func fetchConversations() -> AnyPublisher<[Conversation], Error> {
         guard AuthService.shared.session != nil else {
             return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
@@ -1472,6 +1487,9 @@ class SupabaseService: ObservableObject {
             .execute()
         // Notification is handled by database trigger
         print("[DEBUG] Review like created - notification will be handled by database trigger")
+        
+        // Send push notification
+        await sendReviewLikeNotification(reviewId: reviewId, from: user.id.uuidString)
     }
     
     /// Unlike a review
@@ -1506,9 +1524,89 @@ class SupabaseService: ObservableObject {
         return !likes.isEmpty
     }
     
+    // MARK: - Push Notification Helpers
+    
+    private func sendReviewLikeNotification(reviewId: String, from likerId: String) async {
+        do {
+            // Get review details to find the author
+            let review: [UserFavorite] = try await client.database
+                .from("reviews")
+                .select("id, user_id, item_type, item_id, display_order, created_at, item_metadata, title, artist, album, review, rating")
+                .eq("id", value: reviewId)
+                .execute()
+                .value
+            
+            guard let review = review.first else { return }
+            
+            let authorId = review.userId
+            let likerName = await getLikerName(userId: likerId)
+            
+            await SocialNotificationService.shared.sendLikeNotification(
+                to: authorId,
+                from: likerName,
+                contentType: "review",
+                contentId: reviewId
+            )
+        } catch {
+            print("❌ [SupabaseService] Failed to send review like notification: \(error)")
+        }
+    }
+    
+    private func getLikerName(userId: String) async -> String {
+        do {
+            let profile: [Profile] = try await client.database
+                .from("profiles")
+                .select("id, display_name, username")
+                .eq("id", value: userId)
+                .execute()
+                .value
+            
+            if let profile = profile.first {
+                return profile.displayName ?? profile.username ?? "Someone"
+            }
+        } catch {
+            print("❌ [SupabaseService] Failed to get liker name: \(error)")
+        }
+        return "Someone"
+    }
+    
+    /// Send push notification via Supabase Edge Function
+    func sendPushNotification(
+        userId: String,
+        title: String,
+        body: String,
+        type: String,
+        data: [String: Any],
+        badge: Int
+    ) async throws {
+        // Convert [String: Any] to [String: String] for Encodable conformance
+        let stringData = data.mapValues { String(describing: $0) }
+        
+        struct PushNotificationPayload: Encodable {
+            let userId: String
+            let title: String
+            let body: String
+            let type: String
+            let data: [String: String]
+            let badge: Int
+        }
+        
+        let payload = PushNotificationPayload(
+            userId: userId,
+            title: title,
+            body: body,
+            type: type,
+            data: stringData,
+            badge: badge
+        )
+        
+        try await client.functions
+            .invoke("send-push-notification", options: .init(body: payload))
+    }
+    
     /// Get like count for a review
     func getLikeCount(for reviewId: String) async throws -> Int {
-        let likes: [ReviewLike] = try await client.database
+        let likes: [ReviewLike] = try await client
             .from("review_likes")
             .select()
             .eq("review_id", value: reviewId)
@@ -2037,4 +2135,28 @@ extension SupabaseService {
         #endif
         return AlbumStats(listenCount: listenCount, reviewCount: reviewCount, shareCount: shareCount, averageRating: averageRating, ratingDistribution: ratingDistribution)
     }
+}
+
+// MARK: - Push Notifications
+extension SupabaseService {
+    /// Send push notification to multiple users
+    func sendPushNotificationToUsers(
+        userIds: [String],
+        title: String,
+        body: String,
+        type: String = "default",
+        data: [String: Any] = [:],
+        badge: Int = 1
+    ) async throws {
+        for userId in userIds {
+            try await sendPushNotification(
+                userId: userId,
+                title: title,
+                body: body,
+                type: type,
+                data: data,
+                badge: badge
+            )
+        }
     }
+}
