@@ -1,5 +1,6 @@
 import SwiftUI
 import Foundation
+import Combine
 
 @MainActor
 class MusicServiceManager: ObservableObject {
@@ -22,8 +23,23 @@ class MusicServiceManager: ObservableObject {
     private let musicService = MusicService.shared
     private let syncManager = SyncManager.shared
     private let loadingStateManager = LoadingStateManager.shared
-    
-    private init() {}
+
+    // Keep Combine cancellables for observing other view models
+    private var cancellables = Set<AnyCancellable>()
+
+    private init() {
+        // Forward authorization changes from MusicPlatformAuthViewModel so any
+        // view observing MusicServiceManager will refresh when the user
+        // connects / disconnects a platform (e.g. Apple Music).
+        let platformAuth = MusicPlatformAuthViewModel.shared
+
+        platformAuth.objectWillChange
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.objectWillChange.send()
+            }
+            .store(in: &cancellables)
+    }
     
     // MARK: - Unified Search
     

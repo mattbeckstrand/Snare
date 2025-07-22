@@ -31,21 +31,8 @@ struct RootView: View {
                 .padding()
             } else if authViewModel.isLoadingOnboarding {
                 ProgressView("Loading your account...")
-            } else if let error = authViewModel.error, authViewModel.authState == .signedOut {
-                VStack(spacing: 24) {
-                    Text("Something went wrong")
-                        .font(.title2)
-                        .foregroundColor(.red)
-                    Text(error)
-                        .font(.body)
-                        .multilineTextAlignment(.center)
-                    Button("Retry") {
-                        authViewModel.retryOnboarding()
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
-                .padding()
             } else {
+                // Any authentication errors are now displayed directly on the login screen.
                 switch authViewModel.authState {
                 case .signedOut:
                     AuthView()
@@ -66,6 +53,8 @@ struct RootView: View {
                 }
             }
         }
+        // Allow a downward swipe anywhere to dismiss the keyboard globally.
+        .dismissKeyboardOnSwipeDown()
         .onOpenURL { url in
             deepLinkService.handleURL(url)
         }

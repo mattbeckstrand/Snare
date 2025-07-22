@@ -130,3 +130,29 @@ struct SwipeToGoBackModifier: ViewModifier {
             )
     }
 } 
+
+// MARK: - Keyboard Dismissal Helper
+extension View {
+    /// Hides the keyboard for the current key window.
+    func hideKeyboard() {
+        #if canImport(UIKit)
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        #endif
+    }
+
+    /// Dismisses the keyboard when the user performs a downward swipe gesture.
+    /// - Parameter threshold: Minimum vertical movement before the gesture triggers. Default is 20 points.
+    /// - Returns: A view that detects a downward drag to hide the keyboard.
+    func dismissKeyboardOnSwipeDown(threshold: CGFloat = 20) -> some View {
+        // Use simultaneousGesture so we don't block existing gestures like scrolling.
+        self.simultaneousGesture(
+            DragGesture(minimumDistance: threshold)
+                .onEnded { value in
+                    // Ensure the drag was primarily vertical and downward.
+                    if value.translation.height > abs(value.translation.width) && value.translation.height > threshold {
+                        hideKeyboard()
+                    }
+                }
+        )
+    }
+} 

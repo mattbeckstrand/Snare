@@ -27,7 +27,12 @@ struct AuthView: View {
     
     var loginSignupView: some View {
         ZStack {
-            Color(.systemBackground).ignoresSafeArea()
+            // Tapping anywhere on the background will dismiss the keyboard
+            Color(.systemBackground)
+                .ignoresSafeArea()
+                .onTapGesture {
+                    hideKeyboard()
+                }
             VStack(spacing: 30) {
                 // App logo (add your logo to Assets as "logo_bw")
                 Image("logo_bw")
@@ -48,14 +53,20 @@ struct AuthView: View {
                     if isSignUp {
                         TextField("Username", text: $username)
                             .textFieldStyle(DarkModeTextFieldStyle())
+                            .submitLabel(.done)
+                            .onSubmit { hideKeyboard() }
                     }
                     TextField("Email", text: $email)
                         .textFieldStyle(DarkModeTextFieldStyle())
                         .disableAutocorrection(true)
                         .autocapitalization(.none)
                         .keyboardType(.emailAddress)
+                        .submitLabel(.done)
+                        .onSubmit { hideKeyboard() }
                     SecureField("Password", text: $password)
                         .textFieldStyle(DarkModeTextFieldStyle())
+                        .submitLabel(.done)
+                        .onSubmit { hideKeyboard() }
                 }
                 .padding(.horizontal, 30)
                 // Error message
