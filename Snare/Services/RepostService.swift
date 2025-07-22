@@ -25,17 +25,11 @@ class RepostService: ObservableObject {
             "content_id": contentId.uuidString
         ]
         
-        print("[DEBUG] RepostService: Creating repost - type: \(contentType.rawValue), contentId: \(contentId)")
-        print("[DEBUG] RepostService: Repost data: \(repostData)")
-        
         do {
             let result = try await client.database
                 .from("reposts")
                 .insert(repostData)
                 .execute()
-            
-            print("[DEBUG] RepostService: Repost created successfully")
-            print("[DEBUG] RepostService: Insert result: \(result)")
             
             // Send push notification to original content creator
             await sendRepostNotification(contentType: contentType, contentId: contentId, from: userId.uuidString)
@@ -130,7 +124,7 @@ class RepostService: ObservableObject {
         do {
             let profile: [Profile] = try await client.database
                 .from("profiles")
-                .select("display_name, username")
+                .select("id, display_name, username")
                 .eq("id", value: userId)
                 .execute()
                 .value
@@ -149,8 +143,8 @@ class RepostService: ObservableObject {
             switch contentType {
             case .review:
                 let review: [UserFavorite] = try await client.database
-                    .from("user_favorites")
-                    .select("user_id")
+                    .from("reviews")
+                    .select("id, user_id, item_type, item_id, display_order, created_at, item_metadata, title, artist, album, review, rating")
                     .eq("id", value: contentId.uuidString)
                     .execute()
                     .value
@@ -159,7 +153,7 @@ class RepostService: ObservableObject {
             case .discovery:
                 let discovery: [Discovery] = try await client.database
                     .from("discoveries")
-                    .select("user_id")
+                    .select("id, user_id, item_type, item_id, title, artist, album, message, metadata, created_at")
                     .eq("id", value: contentId.uuidString)
                     .execute()
                     .value
@@ -169,7 +163,7 @@ class RepostService: ObservableObject {
                 // Check both review comments and discovery comments
                 let reviewComment: [ReviewComment] = try await client.database
                     .from("review_comments")
-                    .select("author_id")
+                    .select("id, author_id")
                     .eq("id", value: contentId.uuidString)
                     .execute()
                     .value
@@ -180,7 +174,7 @@ class RepostService: ObservableObject {
                 
                 let discoveryComment: [DiscoveryComment] = try await client.database
                     .from("discovery_comments")
-                    .select("author_id")
+                    .select("id, author_id")
                     .eq("id", value: contentId.uuidString)
                     .execute()
                     .value

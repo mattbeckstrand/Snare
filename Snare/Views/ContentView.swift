@@ -195,7 +195,7 @@ struct ContentView: View {
     private func loadReviewData(reviewId: String) async {
         do {
             let reviews: [UserFavorite] = try await SupabaseService.shared.client.database
-                .from("user_favorites")
+                .from("reviews")
                 .select("*, user:profiles(*)")
                 .eq("id", value: reviewId)
                 .execute()

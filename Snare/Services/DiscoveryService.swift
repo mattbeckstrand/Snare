@@ -244,7 +244,7 @@ class DiscoveryService: ObservableObject {
             // Get discovery details to find the author
             let discovery: [Discovery] = try await client.database
                 .from("discoveries")
-                .select("user_id")
+                .select("id, user_id, item_type, item_id, title, artist, album, message, metadata, created_at")
                 .eq("id", value: discoveryId)
                 .execute()
                 .value
@@ -269,7 +269,7 @@ class DiscoveryService: ObservableObject {
         do {
             let profile: [Profile] = try await client.database
                 .from("profiles")
-                .select("display_name, username")
+                .select("id, display_name, username")
                 .eq("id", value: userId)
                 .execute()
                 .value

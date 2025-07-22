@@ -1531,7 +1531,7 @@ class SupabaseService: ObservableObject {
             // Get review details to find the author
             let review: [UserFavorite] = try await client.database
                 .from("reviews")
-                .select("user_id")
+                .select("id, user_id, item_type, item_id, display_order, created_at, item_metadata, title, artist, album, review, rating")
                 .eq("id", value: reviewId)
                 .execute()
                 .value
@@ -1556,7 +1556,7 @@ class SupabaseService: ObservableObject {
         do {
             let profile: [Profile] = try await client.database
                 .from("profiles")
-                .select("display_name, username")
+                .select("id, display_name, username")
                 .eq("id", value: userId)
                 .execute()
                 .value

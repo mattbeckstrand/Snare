@@ -141,7 +141,7 @@ class CommentLikeService: ObservableObject {
         do {
             let profile: [Profile] = try await client.database
                 .from("profiles")
-                .select("display_name, username")
+                .select("id, display_name, username")
                 .eq("id", value: userId)
                 .execute()
                 .value
