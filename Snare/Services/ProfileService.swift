@@ -125,6 +125,7 @@ class ProfileService {
         struct ProfileUpdate: Encodable {
             let username: String
             let display_name: String
+            let name: String
             let bio: String?
             let avatar_url: String?
             let website_links: [String]?
@@ -134,6 +135,7 @@ class ProfileService {
         let update = ProfileUpdate(
             username: username,
             display_name: displayName,
+            name: displayName,
             bio: bio,
             avatar_url: avatarUrl,
             website_links: websiteLinks,

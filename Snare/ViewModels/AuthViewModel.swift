@@ -374,7 +374,7 @@ class AuthViewModel: ObservableObject {
             if let userId = self.authService.session?.user.id {
                 let updatedUser = Profile(
                     id: userId.uuidString,
-                    username: self.user?.username ?? "New User",
+                    username: self.user?.username ?? "newuser",
                     display_name: self.user?.display_name ?? "New User",
                     avatar_url: self.user?.avatar_url,
                     bio: self.user?.bio ?? "I love music!",
