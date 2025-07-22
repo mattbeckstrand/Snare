@@ -28,11 +28,12 @@ class FriendsViewModel: ObservableObject {
     @MainActor
     func refreshAll() async {
         isLoading = true
+        errorMessage = nil // Clear previous error
         defer { isLoading = false }
 
         do {
-            // First, ensure we have a valid user ID. This prevents a race condition.
-            guard let currentUserId = try? await SupabaseService.shared.client.auth.user().id else {
+            // First, ensure we have a valid user ID using the AuthService session.
+            guard let currentUserId = AuthService.shared.session?.user.id else {
                 self.errorMessage = "Could not verify user. Please try again."
                 self.popularTastemakers = []
                 self.contactProfiles = []
@@ -74,6 +75,14 @@ class FriendsViewModel: ObservableObject {
             suggestedProfiles = suggestedUsers.filter { $0.id.lowercased() != currentUserIdString }
 
         } catch {
+            // Ignore benign cancellation or networking cancelled errors
+            if error is CancellationError {
+                return
+            }
+            let lowerDesc = error.localizedDescription.lowercased()
+            if lowerDesc.contains("cancelled") || lowerDesc.contains("canceled") {
+                return
+            }
             errorMessage = error.localizedDescription
         }
     }

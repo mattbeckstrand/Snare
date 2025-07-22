@@ -66,9 +66,11 @@ struct TastemakerCardView: View {
                                 .minimumScaleFactor(0.8)
                         }
 
-                        Image(systemName: "checkmark.seal.fill")
-                            .appTextStyle(.caption)
-                            .foregroundColor(.blue)
+                        if tastemaker.profile.tastemaker == true {
+                            Image(systemName: "checkmark.seal.fill")
+                                .appTextStyle(.caption)
+                                .foregroundColor(.blue)
+                        }
 
                         // Crown badge removed per new design
                     }
