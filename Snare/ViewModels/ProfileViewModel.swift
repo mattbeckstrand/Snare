@@ -1137,21 +1137,16 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     }
     
     func fetchReplyCount() async {
-        print("[DEBUG] ProfileViewModel: Starting fetchReplyCount")
-        
         // Try to load from cache first
         if let cachedCount: Int = cacheService.load(type: Int.self, for: replyCountCacheKey) {
             self.replyCount = cachedCount
-            print("[DEBUG] ProfileViewModel: Loaded reply count from cache: \(cachedCount)")
         }
         
         do {
             guard let session = AuthService.shared.session else {
-                print("[DEBUG] ProfileViewModel: No active session")
                 throw NSError(domain: "ProfileViewModel", code: 401, userInfo: [NSLocalizedDescriptionKey: "No active session"])
             }
             let userId = session.user.id
-            print("[DEBUG] ProfileViewModel: User ID: \(userId)")
             
             // Get both comment count and repost count
             async let commentCount = ReviewCommentService.shared.getAllUserCommentCount(userId: userId)
@@ -1160,20 +1155,16 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             let (comments, reposts) = try await (commentCount, repostCount)
             let totalCount = comments + reposts
             
-            print("[DEBUG] ProfileViewModel: Received comment count: \(comments), repost count: \(reposts), total: \(totalCount)")
-            
             await MainActor.run {
                 self.replyCount = totalCount
                 self.cacheService.save(object: totalCount, for: self.replyCountCacheKey)
-                print("[DEBUG] ProfileViewModel: Set replyCount to: \(self.replyCount)")
             }
         } catch {
-            print("[DEBUG] ProfileViewModel: Error fetching reply count: \(error)")
+            // Handle error silently
         }
     }
     
     func forceRefreshReplyCount() async {
-        print("[DEBUG] ProfileViewModel: Force refreshing reply count")
         cacheService.remove(for: replyCountCacheKey)
         await fetchReplyCount()
     }

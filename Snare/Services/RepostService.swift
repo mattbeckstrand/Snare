@@ -189,8 +189,6 @@ class RepostService: ObservableObject {
     
     /// Get all reposts by a user (for profile replies tab)
     func getUserReposts(userId: UUID, limit: Int = 50, offset: Int = 0) async throws -> [Repost] {
-        print("[DEBUG] RepostService: Fetching reposts for user \(userId)")
-        
         // First get the basic repost data
         let reposts: [Repost] = try await client.database
             .from("reposts")
@@ -201,24 +199,6 @@ class RepostService: ObservableObject {
             .execute()
             .value
         
-        // Debug: Check raw data from database
-        print("[DEBUG] RepostService: Raw repost data from database:")
-        for (index, repost) in reposts.enumerated() {
-            print("[DEBUG] RepostService: Raw repost \(index + 1):")
-            print("  - id: \(repost.id)")
-            print("  - userId: \(repost.userId)")
-            print("  - contentType: \(repost.contentType.rawValue)")
-            print("  - contentId: \(repost.contentId)")
-            print("  - createdAt: \(repost.createdAt)")
-        }
-        
-        print("[DEBUG] RepostService: Found \(reposts.count) reposts")
-        
-        // Debug: Print each repost's details
-        for (index, repost) in reposts.enumerated() {
-            print("[DEBUG] RepostService: Repost \(index + 1): id=\(repost.id), type=\(repost.contentType.rawValue), contentId=\(repost.contentId)")
-        }
-        
         // Now fetch the related content for each repost
         var enrichedReposts: [Repost] = []
         
@@ -226,35 +206,22 @@ class RepostService: ObservableObject {
             do {
                 let enrichedRepost = try await fetchRepostWithContent(repost)
                 enrichedReposts.append(enrichedRepost)
-                
-                // Debug: Check what was enriched
-                print("[DEBUG] RepostService: Enriched repost \(repost.id):")
-                print("  - content: \(enrichedRepost.content != nil ? "✅" : "❌")")
-                print("  - discovery: \(enrichedRepost.discovery != nil ? "✅" : "❌")")
-                print("  - comment: \(enrichedRepost.comment != nil ? "✅" : "❌")")
-                print("  - discoveryComment: \(enrichedRepost.discoveryComment != nil ? "✅" : "❌")")
             } catch {
-                print("[DEBUG] RepostService: Error fetching content for repost \(repost.id): \(error)")
                 // Add the repost without content if we can't fetch it
                 enrichedReposts.append(repost)
             }
         }
         
-        print("[DEBUG] RepostService: Returning \(enrichedReposts.count) enriched reposts")
         return enrichedReposts
     }
     
     /// Fetch related content for a repost
     private func fetchRepostWithContent(_ repost: Repost) async throws -> Repost {
-        print("[DEBUG] RepostService: Fetching content for repost \(repost.id), type: \(repost.contentType.rawValue), contentId: \(repost.contentId)")
-        
         switch repost.contentType {
         case .review:
             // Try to fetch the review
             do {
-                print("[DEBUG] RepostService: Attempting to fetch review \(repost.contentId)")
                 let review = try await UnifiedReviewService.shared.fetchReviewById(repost.contentId)
-                print("[DEBUG] RepostService: Successfully fetched review: \(review?.title ?? "nil")")
                 return Repost(
                     id: repost.id,
                     userId: repost.userId,
@@ -267,16 +234,13 @@ class RepostService: ObservableObject {
                     discoveryComment: nil
                 )
             } catch {
-                print("[DEBUG] RepostService: Could not fetch review \(repost.contentId): \(error)")
                 return repost
             }
             
-        case .discovery:
+        case .discovery:        
             // Try to fetch the discovery
             do {
-                print("[DEBUG] RepostService: Attempting to fetch discovery \(repost.contentId)")
                 let discovery = try await DiscoveryService.shared.fetchDiscoveryById(repost.contentId)
-                print("[DEBUG] RepostService: Successfully fetched discovery: \(discovery?.title ?? "nil")")
                 return Repost(
                     id: repost.id,
                     userId: repost.userId,
@@ -289,7 +253,6 @@ class RepostService: ObservableObject {
                     discoveryComment: nil
                 )
             } catch {
-                print("[DEBUG] RepostService: Could not fetch discovery \(repost.contentId): \(error)")
                 return repost
             }
             
@@ -340,10 +303,8 @@ class RepostService: ObservableObject {
                     )
                 }
                 
-                print("[DEBUG] RepostService: Could not fetch comment \(repost.contentId)")
                 return repost
             } catch {
-                print("[DEBUG] RepostService: Error fetching comment \(repost.contentId): \(error)")
                 return repost
             }
         }

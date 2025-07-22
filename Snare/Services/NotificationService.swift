@@ -45,25 +45,21 @@ class NotificationService: ObservableObject {
             let filteredNotifications = fetchedNotifications.filter { notification in
                 // For like notifications, check if the liker is the same as the current user
                 if notification.type == .like {
-                    print("[DEBUG] Filtering LIKE: userId=\(userId), likerId=\(String(describing: notification.data?.likerId)), notificationId=\(notification.id)")
                     if let likerId = notification.data?.likerId {
                         return likerId != userId
                     } else {
                         // If likerId is nil, we can't determine if it's a self-like, so keep it
                         // This handles old notifications that don't have likerId set
-                        print("[DEBUG] Keeping LIKE with nil likerId (old notification): \(notification.id)")
                         return true
                     }
                 }
                 // For comment notifications, check if the commenter is the same as the current user
                 else if notification.type == .comment {
-                    print("[DEBUG] Filtering COMMENT: userId=\(userId), commenterId=\(String(describing: notification.data?.commenterId)), notificationId=\(notification.id)")
                     if let commenterId = notification.data?.commenterId {
                         return commenterId != userId
                     } else {
                         // If commenterId is nil, we can't determine if it's a self-comment, so keep it
                         // This handles old notifications that don't have commenterId set
-                        print("[DEBUG] Keeping COMMENT with nil commenterId (old notification): \(notification.id)")
                         return true
                     }
                 }
@@ -223,7 +219,7 @@ class NotificationService: ObservableObject {
     }
 
     func deleteNotifications(forReviewId reviewId: String) async throws {
-        print("🔔 [NotificationService] Deleting notifications for reviewId: \(reviewId)")
+        
         try await client.database
             .from("notifications")
             .delete()
@@ -311,7 +307,7 @@ class NotificationService: ObservableObject {
                     .execute()
             }
             
-            print("🔔 [NotificationService] Cleared \(invalidNotificationIds.count) invalid notifications")
+
             
             // Refresh notifications
             await fetchNotifications()
@@ -359,7 +355,7 @@ class NotificationService: ObservableObject {
                     let toDelete = Array(sortedNotifications.dropFirst())
                     notificationsToDelete.append(contentsOf: toDelete.map { $0.id })
                     
-                    print("🔔 [NotificationService] Found \(notifications.count) notifications for follower \(followerId), keeping most recent, deleting \(toDelete.count)")
+
                 }
             }
             
@@ -372,7 +368,7 @@ class NotificationService: ObservableObject {
                     .execute()
             }
             
-            print("🔔 [NotificationService] Cleared \(notificationsToDelete.count) duplicate follow request notifications")
+
             
             // Refresh notifications
             await fetchNotifications()
@@ -442,7 +438,7 @@ class NotificationService: ObservableObject {
                 
                 if shouldDelete {
                     notificationsToDelete.append(notification.id)
-                    print("🔔 [NotificationService] Marking for deletion: \(notification.type) notification with missing user data")
+
                 }
             }
             
@@ -455,7 +451,7 @@ class NotificationService: ObservableObject {
                     .execute()
             }
             
-            print("🔔 [NotificationService] Cleared \(notificationsToDelete.count) notifications with missing user data")
+
             
             // Refresh notifications
             await fetchNotifications()
@@ -513,8 +509,6 @@ class NotificationService: ObservableObject {
                 let session = try await client.auth.session
                 let userId = session.user.id
 
-                print("🔔 [NotificationService] Setting up real-time subscription for user: \(userId.uuidString)")
-
                 // Connect to realtime
                 client.realtime.connect()
 
@@ -530,15 +524,11 @@ class NotificationService: ObservableObject {
                         filter: "user_id=eq.\(userId.uuidString)"
                     )
                 ) { [weak self] message in
-                    print("🔔 [NotificationService] Received real-time notification update")
-                    print("🔔 [NotificationService] Message: \(message)")
-                    
                     // Try to handle both possible payload types
                     if let dict = message as? [String: Any],
                        let newData = dict["new"] as? [String: Any],
                        let payloadUserId = newData["user_id"] as? String,
                        payloadUserId == userId.uuidString {
-                        print("🔔 [NotificationService] Processing notification via dict method")
                         Task { @MainActor in
                             await self?.fetchNotifications()
                         }
@@ -546,18 +536,14 @@ class NotificationService: ObservableObject {
                               let newData = msg.payload["new"] as? [String: Any],
                               let payloadUserId = newData["user_id"] as? String,
                               payloadUserId == userId.uuidString {
-                        print("🔔 [NotificationService] Processing notification via RealtimeMessage method")
                         Task { @MainActor in
                             await self?.fetchNotifications()
                         }
-                    } else {
-                        print("🔔 [NotificationService] Could not process notification message")
                     }
                 }
 
                 await channel.subscribe()
                 realtimeChannel = channel
-                print("🔔 [NotificationService] Successfully subscribed to real-time notifications")
             } catch {
                 print("🔔 [NotificationService] Failed to subscribe to notifications: \(error.localizedDescription)")
             }
@@ -683,9 +669,8 @@ class NotificationService: ObservableObject {
                 badge: unreadCount + 1
             )
             
-            print("✅ Push notification sent for notification: \(notificationId)")
         } catch {
-            print("❌ Failed to send push notification: \(error.localizedDescription)")
+            // Handle error silently
         }
     }
     
