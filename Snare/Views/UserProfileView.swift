@@ -552,7 +552,7 @@ struct UserProfileView: View {
                 }
             }
         }
-        .padding(.top, 4)
+        .padding(.top, 2)
     }
     
     @ViewBuilder
@@ -594,7 +594,6 @@ struct UserProfileView: View {
         Group {
             if selectedProfileTab == .listens {
                 UserListensWrappedView(viewModel: viewModel)
-                    .padding(.top, 2)
             } else if selectedProfileTab == .reviews {
                 UserUnifiedReviewsView(viewModel: viewModel)
             } else if selectedProfileTab == .playlists {

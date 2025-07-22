@@ -460,7 +460,7 @@ struct ProfileView: View {
         Group {
             if selectedProfileTab == .listens {
                 ListensWrappedView(viewModel: viewModel)
-                    .padding(.top, 2)
+                    .padding(.top, 0)
             } else if selectedProfileTab == .reviews {
                 UnifiedReviewsView(
                     viewModel: viewModel,
@@ -468,10 +468,10 @@ struct ProfileView: View {
                 )
             } else if selectedProfileTab == .playlists {
                 PlaylistsView(viewModel: viewModel)
-                    .padding(.top, 8)
+                    .padding(.top, 0)
             } else if selectedProfileTab == .replies {
                 RepliesView(viewModel: viewModel, searchText: repliesSearchText)
-                    .padding(.top, 8)
+                    .padding(.top, 0)
             }
         }
     }
@@ -484,7 +484,7 @@ struct ProfileView: View {
                 activeSheet: $activeSheet
             )
 
-            Spacer().frame(height: 8)
+            Spacer().frame(height: 0)
 
             // Context buttons based on selected tab
             contextButtons

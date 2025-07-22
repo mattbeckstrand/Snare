@@ -104,7 +104,7 @@ struct TopMusicSection<T: Identifiable>: View {
     private let sectionHeight: CGFloat = 400
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 8) {
             // Section Header - matching display name font style
             HStack {
                 Text(title)
@@ -144,7 +144,7 @@ struct TopMusicSection<T: Identifiable>: View {
                 .padding(.horizontal, 20)
             }
         }
-        .padding(.top, 8) // Reduced padding between stats banner and top sections
+        // .padding(.top, 20) // REMOVED: This was causing the large unwanted gap.
         .frame(width: UIScreen.main.bounds.width, height: sectionHeight) // Ensure fixed height
         .background(
             NavigationLink(
@@ -397,7 +397,7 @@ struct LoadingPlaceholderSection: View {
             }
             .padding(.horizontal, 20)
         }
-        .padding(.top, 20)
+        .padding(.top, 5)
         .frame(width: UIScreen.main.bounds.width, height: sectionHeight)
         .redacted(reason: .placeholder)
     }

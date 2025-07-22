@@ -164,7 +164,7 @@ struct UnifiedProfileView: View {
                                     )
                                     .environmentObject(authViewModel)
                                     
-                                    Spacer().frame(height: 8)
+                                    Spacer().frame(height: 2)
                                     
                                     // Tab-specific action buttons
                                     tabActionButtons
