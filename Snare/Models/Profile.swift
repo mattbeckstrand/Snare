@@ -52,7 +52,9 @@ public struct PrivacySettings: Codable {
 public struct Profile: Identifiable, Codable, Equatable, Hashable {
     public let id: String
     public var username: String?
-    public var display_name: String?
+    public var first_name: String?
+    public var last_name: String?
+    public var display_name: String? // legacy fallback
     public var avatar_url: String?
     public var bio: String?
     public var created_at: String?
@@ -94,6 +96,8 @@ public struct Profile: Identifiable, Codable, Equatable, Hashable {
     public enum CodingKeys: String, CodingKey {
         case id
         case username
+        case first_name
+        case last_name
         case display_name
         case avatar_url
         case bio
@@ -111,17 +115,23 @@ public struct Profile: Identifiable, Codable, Equatable, Hashable {
         case follower_count
     }
 
-    public var displayName: String? { display_name ?? name }
+    public var displayName: String? {
+        if let first = first_name, !first.isEmpty {
+            return "\(first) \(last_name ?? "").trimmingCharacters(in: .whitespaces)"
+        }
+        return display_name ?? name
+    }
     public var avatarURL: String? { avatar_url }
     public var favoriteGenre: String? { nil }
     public var favoriteArtist: String? { nil }
     public var favoriteAlbum: String? { nil }
     public var favoriteSong: String? { nil }
 
-    public init(id: String, username: String?, display_name: String?, avatar_url: String?, bio: String?, created_at: String?, theme_preference: String?, notification_settings: NotificationSettings?, privacy_settings: PrivacySettings?, website_links: [String]?, name: String?, provider: String?, password: String?, onboarding_completed: Bool? = false, is_active: Bool? = true, tastemaker: Bool? = false) {
+    public init(id: String, username: String?, first_name: String?, last_name: String?, avatar_url: String?, bio: String?, created_at: String?, theme_preference: String?, notification_settings: NotificationSettings?, privacy_settings: PrivacySettings?, website_links: [String]?, name: String?, provider: String?, password: String?, onboarding_completed: Bool? = false, is_active: Bool? = true, tastemaker: Bool? = false) {
         self.id = id
         self.username = username
-        self.display_name = display_name
+        self.first_name = first_name
+        self.last_name = last_name
         self.avatar_url = avatar_url
         self.bio = bio
         self.created_at = created_at
@@ -135,5 +145,11 @@ public struct Profile: Identifiable, Codable, Equatable, Hashable {
         self.onboarding_completed = onboarding_completed
         self.is_active = is_active
         self.tastemaker = tastemaker
+    }
+
+    // Legacy initializer keeping display_name for existing call sites
+    public init(id: String, username: String?, display_name: String?, avatar_url: String?, bio: String?, created_at: String?, theme_preference: String?, notification_settings: NotificationSettings?, privacy_settings: PrivacySettings?, website_links: [String]?, name: String?, provider: String?, password: String?, onboarding_completed: Bool? = false, is_active: Bool? = true, tastemaker: Bool? = false) {
+        self.init(id: id, username: username, first_name: display_name, last_name: nil, avatar_url: avatar_url, bio: bio, created_at: created_at, theme_preference: theme_preference, notification_settings: notification_settings, privacy_settings: privacy_settings, website_links: website_links, name: name, provider: provider, password: password, onboarding_completed: onboarding_completed, is_active: is_active, tastemaker: tastemaker)
+        self.display_name = display_name
     }
 } 

@@ -3,7 +3,8 @@ import PhotosUI
 
 struct ProfileCreationView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
-    @State private var displayName: String = ""
+    @State private var firstName: String = ""
+    @State private var lastName: String = ""
     @State private var bio: String = ""
     @State private var websiteLinks: [String] = [""]
     @State private var isSaving = false
@@ -82,7 +83,13 @@ struct ProfileCreationView: View {
                                 .foregroundColor(.red)
                         }
                     }
-                TextField("Display Name", text: $displayName)
+                TextField("First Name", text: $firstName)
+                        .padding()
+                        .background(Color(.systemGray6))
+                        .cornerRadius(12)
+                        .foregroundColor(.primary)
+                        .appTextStyle(.body)
+                TextField("Last Name", text: $lastName)
                         .padding()
                         .background(Color(.systemGray6))
                         .cornerRadius(12)
@@ -141,11 +148,11 @@ struct ProfileCreationView: View {
                                     .foregroundColor(.white)
                                 .frame(maxWidth: .infinity)
                                 .padding()
-                                    .background(displayName.isEmpty || !isUsernameValid(username) || !isUsernameUnique ? Color.gray : Color.black)
+                                    .background((firstName.isEmpty || lastName.isEmpty || !isUsernameValid(username) || !isUsernameUnique) ? Color.gray : Color.black)
                                     .cornerRadius(12)
                         }
                     }
-                        .disabled(displayName.isEmpty || isSaving || !isUsernameValid(username) || !isUsernameUnique)
+                        .disabled(firstName.isEmpty || lastName.isEmpty || isSaving || !isUsernameValid(username) || !isUsernameUnique)
                     Spacer()
                 }
                 .padding(.horizontal, 28)
@@ -154,7 +161,20 @@ struct ProfileCreationView: View {
             .onAppear {
                 if let user = authViewModel.user {
                     self.username = user.username ?? ""
-                    self.displayName = user.display_name ?? ""
+                    if let first = user.first_name, !first.isEmpty {
+                        self.firstName = first
+                        self.lastName = user.last_name ?? ""
+                    } else {
+                        // Parse existing display_name or name into first/last
+                        let full = user.display_name ?? user.name ?? ""
+                        let comps = full.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true)
+                        if comps.count > 0 {
+                            self.firstName = String(comps[0])
+                        }
+                        if comps.count > 1 {
+                            self.lastName = String(comps[1])
+                        }
+                    }
                     self.bio = user.bio ?? ""
                     self.websiteLinks = user.website_links ?? [""]
                     if self.websiteLinks.isEmpty {
@@ -219,7 +239,7 @@ struct ProfileCreationView: View {
             try await ProfileService.shared.completeOnboardingProfile(
                 userId: userId,
                 username: self.username,
-                displayName: self.displayName,
+                displayName: "\(self.firstName) \(self.lastName)".trimmingCharacters(in: .whitespaces),
                 bio: self.bio,
                 avatarUrl: avatarUrlToSave,
                 websiteLinks: self.websiteLinks.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
