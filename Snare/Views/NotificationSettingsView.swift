@@ -26,12 +26,20 @@ struct NotificationSettingsView: View {
         List {
             // Push Notifications Section
             Section {
-                Toggle("Push Notifications", isOn: $pushNotificationsEnabled)
-                    .onChange(of: pushNotificationsEnabled) { newValue in
-                        if hasLoaded {
-                            saveNotificationSettings()
+                HStack {
+                    Toggle("Push Notifications", isOn: $pushNotificationsEnabled)
+                        .onChange(of: pushNotificationsEnabled) { newValue in
+                            if hasLoaded {
+                                saveNotificationSettings()
+                            }
                         }
-                    }
+                    
+                    Spacer()
+                    
+                    Text(PushNotificationService.shared.getNotificationStatusDescription())
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
                 
                 if pushNotificationsEnabled {
                     Group {
@@ -76,6 +84,34 @@ struct NotificationSettingsView: View {
             } footer: {
                 if !pushNotificationsEnabled {
                     Text("Push notifications are disabled. You can enable them in your device settings.")
+                } else if PushNotificationService.shared.authorizationStatus == .denied {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Notifications are currently denied.")
+                        Button("Open Settings") {
+                            PushNotificationService.shared.openNotificationSettings()
+                        }
+                        .foregroundColor(.blue)
+                    }
+                } else if PushNotificationService.shared.authorizationStatus == .notDetermined {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Notifications not yet requested.")
+                        Button("Request Permissions") {
+                            Task {
+                                await PushNotificationService.shared.requestAuthorization()
+                            }
+                        }
+                        .foregroundColor(.blue)
+                    }
+                } else if PushNotificationService.shared.authorizationStatus == .provisional {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Provisional notifications enabled. For full functionality, request full permissions.")
+                        Button("Request Full Permissions") {
+                            Task {
+                                await PushNotificationService.shared.requestFullAuthorization()
+                            }
+                        }
+                        .foregroundColor(.blue)
+                    }
                 } else {
                     Text("Choose which activities you'd like to be notified about.")
                 }
@@ -218,6 +254,21 @@ struct NotificationSettingsView: View {
                     resetToDefaults()
                 }
                 .foregroundColor(.blue)
+                
+                #if DEBUG
+                Button("Send Test Notification") {
+                    PushNotificationService.shared.sendTestNotification()
+                }
+                .foregroundColor(.orange)
+                
+                Button("Check Notification Settings") {
+                    Task {
+                        let settings = await PushNotificationService.shared.getDetailedNotificationSettings()
+                        print("🔔 [NotificationSettingsView] Detailed settings:\n\(settings)")
+                    }
+                }
+                .foregroundColor(.purple)
+                #endif
             } header: {
                 Text("Management")
             }

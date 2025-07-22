@@ -14,14 +14,26 @@ struct SnareApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var didRunInitialSync = false
     @AppStorage("colorSchemePreference") private var colorSchemePreference: String = "system"
+    
+    // Connect AppDelegate for push notifications
+    @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .preferredColorScheme(resolveColorScheme())
                 .task {
+                    print("🚀 App startup task beginning...")
+                    
+                    // Request push notification permissions
+                    print("🔔 Requesting push notification permissions...")
+                    await requestPushNotificationPermissions()
+                    
                     // Perform an initial hard sync once the UI is up.
+                    print("🔄 Running hard sync...")
                     await runHardSyncIfNeeded(reason: "app_launch")
+                    
+                    print("✅ App startup task completed")
                 }
                 .onChange(of: scenePhase, initial: false) { oldPhase, newPhase in
                     if newPhase == .active {
@@ -56,6 +68,18 @@ struct SnareApp: App {
         case "light": return .light
         case "dark": return .dark
         default: return nil // system
+        }
+    }
+    
+    /// Request push notification permissions on app startup
+    private func requestPushNotificationPermissions() async {
+        do {
+            let granted = await PushNotificationService.shared.requestAuthorization()
+            if granted {
+                print("✅ Push notification permissions granted")
+            } else {
+                print("❌ Push notification permissions denied")
+            }
         }
     }
 }

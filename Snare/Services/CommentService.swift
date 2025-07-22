@@ -37,6 +37,10 @@ class ReviewCommentService: ObservableObject {
             .value
         
         notifyCommentAdded()
+        
+        // Send push notification
+        await sendCommentNotification(for: newComment)
+        
         return newComment
     }
     
@@ -318,5 +322,56 @@ class ReviewCommentService: ObservableObject {
             .eq("comment_id", value: commentId.uuidString)
             .eq("user_id", value: userId.uuidString)
             .execute()
+    }
+    
+    // MARK: - Push Notification Helpers
+    
+    private func sendCommentNotification(for comment: ReviewComment) async {
+        do {
+            // Get review details to find the author
+            let review: [UserFavorite] = try await client.database
+                .from("reviews")
+                .select("user_id")
+                .eq("id", value: comment.reviewId)
+                .execute()
+                .value
+            
+            guard let review = review.first else { return }
+            
+            // Don't send notification if commenting on your own review
+            let commenterId = comment.authorId.uuidString
+            if commenterId == review.userId { return }
+            
+            let commenterName = await getCommenterName(userId: commenterId)
+            
+            await SocialNotificationService.shared.sendCommentNotification(
+                to: review.userId,
+                from: commenterName,
+                contentType: "review",
+                contentId: comment.reviewId,
+                commentId: comment.id.uuidString,
+                commentContent: comment.content
+            )
+        } catch {
+            print("❌ [CommentService] Failed to send comment notification: \(error)")
+        }
+    }
+    
+    private func getCommenterName(userId: String) async -> String {
+        do {
+            let profile: [Profile] = try await client.database
+                .from("profiles")
+                .select("display_name, username")
+                .eq("id", value: userId)
+                .execute()
+                .value
+            
+            if let profile = profile.first {
+                return profile.displayName ?? profile.username ?? "Someone"
+            }
+        } catch {
+            print("❌ [CommentService] Failed to get commenter name: \(error)")
+        }
+        return "Someone"
     }
 } 

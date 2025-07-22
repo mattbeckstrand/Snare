@@ -40,6 +40,10 @@ class DiscoveryCommentService: ObservableObject {
         print("[DEBUG] Comment created - notification will be handled by database trigger")
 
         notifyCommentAdded()
+        
+        // Send push notification
+        await sendCommentNotification(for: new)
+        
         return new
     }
     
@@ -153,5 +157,56 @@ class DiscoveryCommentService: ObservableObject {
     }
     private func notifyCommentDeleted() {
         NotificationCenter.default.post(name: NSNotification.Name("DiscoveryCommentDeleted"), object: nil)
+    }
+    
+    // MARK: - Push Notification Helpers
+    
+    private func sendCommentNotification(for comment: DiscoveryComment) async {
+        do {
+            // Get discovery details to find the author
+            let discovery: [Discovery] = try await client.database
+                .from("discoveries")
+                .select("user_id")
+                .eq("id", value: comment.discoveryId)
+                .execute()
+                .value
+            
+            guard let discovery = discovery.first else { return }
+            
+            // Don't send notification if commenting on your own discovery
+            let commenterId = comment.authorId.uuidString
+            if commenterId == discovery.userId { return }
+            
+            let commenterName = await getCommenterName(userId: commenterId)
+            
+            await SocialNotificationService.shared.sendCommentNotification(
+                to: discovery.userId,
+                from: commenterName,
+                contentType: "discovery",
+                contentId: comment.discoveryId,
+                commentId: comment.id.uuidString,
+                commentContent: comment.content
+            )
+        } catch {
+            print("❌ [DiscoveryCommentService] Failed to send comment notification: \(error)")
+        }
+    }
+    
+    private func getCommenterName(userId: String) async -> String {
+        do {
+            let profile: [Profile] = try await client.database
+                .from("profiles")
+                .select("display_name, username")
+                .eq("id", value: userId)
+                .execute()
+                .value
+            
+            if let profile = profile.first {
+                return profile.displayName ?? profile.username ?? "Someone"
+            }
+        } catch {
+            print("❌ [DiscoveryCommentService] Failed to get commenter name: \(error)")
+        }
+        return "Someone"
     }
 } 

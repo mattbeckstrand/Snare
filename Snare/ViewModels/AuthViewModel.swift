@@ -148,6 +148,17 @@ class AuthViewModel: ObservableObject {
                 // Mark that this is the first launch after onboarding completion
                 UserDefaults.standard.set(true, forKey: "isFirstLaunchAfterOnboarding")
                 
+                // Request full notification permissions after onboarding completion
+                Task {
+                    print("🔔 [AuthViewModel] Onboarding complete - requesting full notification permissions")
+                    let granted = await PushNotificationService.shared.requestFullAuthorization()
+                    if granted {
+                        print("✅ [AuthViewModel] Full notification permissions granted after onboarding")
+                    } else {
+                        print("❌ [AuthViewModel] Full notification permissions not granted after onboarding")
+                    }
+                }
+                
                 // Trigger onboarding sync to pull the latest 30 tracks from each platform
                 print("[Onboarding] Triggering onboarding sync to pull latest 30 tracks")
                 Task {

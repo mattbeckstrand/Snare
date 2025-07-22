@@ -123,6 +123,9 @@ class DiscoveryService: ObservableObject {
         
         // Notification is handled by database trigger
         print("[DEBUG] Discovery like created - notification will be handled by database trigger")
+        
+        // Send push notification
+        await sendDiscoveryLikeNotification(discoveryId: discoveryId, from: user.id.uuidString)
     }
     
     /// Unlike a discovery
@@ -232,6 +235,52 @@ class DiscoveryService: ObservableObject {
         print("✅ Popular albums updated: \(finalAlbums.count) albums")
         
         return finalAlbums
+    }
+    
+    // MARK: - Push Notification Helpers
+    
+    private func sendDiscoveryLikeNotification(discoveryId: String, from likerId: String) async {
+        do {
+            // Get discovery details to find the author
+            let discovery: [Discovery] = try await client.database
+                .from("discoveries")
+                .select("user_id")
+                .eq("id", value: discoveryId)
+                .execute()
+                .value
+            
+            guard let discovery = discovery.first else { return }
+            
+            let authorId = discovery.userId
+            let likerName = await getLikerName(userId: likerId)
+            
+            await SocialNotificationService.shared.sendLikeNotification(
+                to: authorId,
+                from: likerName,
+                contentType: "discovery",
+                contentId: discoveryId
+            )
+        } catch {
+            print("❌ [DiscoveryService] Failed to send discovery like notification: \(error)")
+        }
+    }
+    
+    private func getLikerName(userId: String) async -> String {
+        do {
+            let profile: [Profile] = try await client.database
+                .from("profiles")
+                .select("display_name, username")
+                .eq("id", value: userId)
+                .execute()
+                .value
+            
+            if let profile = profile.first {
+                return profile.displayName ?? profile.username ?? "Someone"
+            }
+        } catch {
+            print("❌ [DiscoveryService] Failed to get liker name: \(error)")
+        }
+        return "Someone"
     }
     
     func fetchNewReleases(limit: Int = 20) async throws -> [Album] {

@@ -73,6 +73,17 @@ struct NotificationView: View {
                     .foregroundColor(.primary)
                 Spacer()
                 
+                // Add test button for social notifications
+                Button(action: {
+                    Task {
+                        await testSocialNotification()
+                    }
+                }) {
+                    Image(systemName: "bell.badge")
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundColor(.primary)
+                }
+                
                 // Add settings button like Instagram
                 Button(action: {
                     showNotificationSettings = true
@@ -880,6 +891,28 @@ struct NotificationRowView: View {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .abbreviated
         return formatter.localizedString(for: date, relativeTo: Date())
+    }
+}
+
+// MARK: - Test Functions
+extension NotificationView {
+    private func testSocialNotification() async {
+        guard let currentUser = authViewModel.user else {
+            print("❌ [NotificationView] No current user for testing")
+            return
+        }
+        
+        print("🔔 [NotificationView] Testing social notification...")
+        
+        // Test like notification
+        await SocialNotificationService.shared.sendLikeNotification(
+            to: currentUser.id,
+            from: currentUser.username ?? "Test User",
+            contentType: "review",
+            contentId: "test-review-id"
+        )
+        
+        print("✅ [NotificationView] Test notification sent!")
     }
 }
 

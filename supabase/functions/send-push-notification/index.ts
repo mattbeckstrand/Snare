@@ -42,7 +42,6 @@ serve(async (req) => {
       .from('user_device_tokens')
       .select('device_token')
       .eq('user_id', userId)
-      .eq('is_active', true)
 
     if (tokenError) {
       console.error('Error fetching device tokens:', tokenError)
@@ -133,35 +132,78 @@ async function sendPushNotification(payload: PushNotificationPayload) {
     ...data
   }
 
-  // For development, you'll need to use a service like:
-  // - Apple Push Notification Service (APNs) directly
-  // - Firebase Cloud Messaging (FCM)
-  // - A third-party service like Pushwoosh, OneSignal, etc.
+  // Check if APNs configuration is available
+  const apnsKeyId = Deno.env.get('APNS_KEY_ID')
+  const apnsTeamId = Deno.env.get('APNS_TEAM_ID')
+  const apnsPrivateKey = Deno.env.get('APNS_PRIVATE_KEY')
+  const apnsBundleId = Deno.env.get('APNS_BUNDLE_ID')
 
-  // This is a placeholder implementation
-  // You'll need to replace this with actual APNs or FCM implementation
+  if (apnsKeyId && apnsTeamId && apnsPrivateKey && apnsBundleId) {
+    // Use APNs for production
+    return await sendViaAPNs(deviceToken, notificationPayload)
+  } else {
+    // For development/testing, just log the notification
+    console.log('Sending push notification (development mode):', {
+      deviceToken,
+      payload: notificationPayload
+    })
+    return { success: true, mode: 'development' }
+  }
+}
+
+async function sendViaAPNs(deviceToken: string, payload: any) {
+  try {
+    // This is a simplified APNs implementation
+    // In production, you should use a proper APNs library
+    
+    const apnsUrl = Deno.env.get('APNS_URL') || 'https://api.push.apple.com'
+    const apnsKeyId = Deno.env.get('APNS_KEY_ID')!
+    const apnsTeamId = Deno.env.get('APNS_TEAM_ID')!
+    const apnsPrivateKey = Deno.env.get('APNS_PRIVATE_KEY')!
+    const apnsBundleId = Deno.env.get('APNS_BUNDLE_ID')!
+
+    // Create JWT token for APNs authentication
+    const jwt = await createAPNsJWT(apnsKeyId, apnsTeamId, apnsPrivateKey)
+    
+    const response = await fetch(`${apnsUrl}/3/device/${deviceToken}`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `bearer ${jwt}`,
+        'apns-topic': apnsBundleId,
+        'apns-push-type': 'alert',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(payload)
+    })
+
+    if (response.ok) {
+      return { success: true, mode: 'apns' }
+    } else {
+      const errorText = await response.text()
+      console.error('APNs error:', response.status, errorText)
+      return { success: false, error: errorText }
+    }
+  } catch (error) {
+    console.error('APNs send error:', error)
+    return { success: false, error: error.message }
+  }
+}
+
+async function createAPNsJWT(keyId: string, teamId: string, privateKey: string): Promise<string> {
+  // This is a simplified JWT creation
+  // In production, use a proper JWT library
   
-  console.log('Sending push notification:', {
-    deviceToken,
-    payload: notificationPayload
-  })
-
-  // TODO: Implement actual push notification sending
-  // Example with APNs:
-  /*
-  const apns = new APNS({
-    keyId: Deno.env.get('APNS_KEY_ID'),
-    teamId: Deno.env.get('APNS_TEAM_ID'),
-    privateKey: Deno.env.get('APNS_PRIVATE_KEY'),
-    bundleId: Deno.env.get('APNS_BUNDLE_ID')
-  })
-
-  return await apns.send({
-    deviceToken,
-    payload: notificationPayload
-  })
-  */
-
-  // For now, just return success
-  return { success: true }
+  const header = {
+    alg: 'ES256',
+    kid: keyId
+  }
+  
+  const payload = {
+    iss: teamId,
+    iat: Math.floor(Date.now() / 1000)
+  }
+  
+  // For now, return a placeholder JWT
+  // You'll need to implement proper JWT signing with the private key
+  return 'placeholder-jwt-token'
 } 

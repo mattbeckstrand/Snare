@@ -8,6 +8,7 @@ import UIKit
 struct DiscoverView: View {
     @ObservedObject private var viewModel = DiscoverViewModel.shared
     @EnvironmentObject var authViewModel: AuthViewModel
+    @AppStorage("hasShownNotificationPermissionRequest") private var hasShownNotificationPermissionRequest = false
     
     var body: some View {
         NavigationView {
@@ -48,6 +49,9 @@ struct DiscoverView: View {
                 // Always perform a quick refresh when the Discover tab becomes visible
                 await viewModel.refreshContent(force: true)
             }
+            
+            // Check if we should show notification permission request
+            checkNotificationPermissionRequest()
         }
         // Listen for listening-history sync events (e.g. triggered from Home tab or background sync)
         .onReceive(NotificationCenter.default.publisher(for: .listeningHistorySynced)) { _ in
@@ -55,6 +59,7 @@ struct DiscoverView: View {
                 await viewModel.refreshContent(force: true)
             }
         }
+
     }
     
     private var searchBarSection: some View {
@@ -390,6 +395,33 @@ struct GenreStoryCard: View {
 
 
 // ScrollOffsetPreferenceKey is defined in HomeView.swift and shared across views
+
+// MARK: - Notification Permission Request Logic
+
+extension DiscoverView {
+    private func checkNotificationPermissionRequest() {
+        // Only show if we haven't shown it before and user is authenticated
+        guard !hasShownNotificationPermissionRequest && authViewModel.isAuthenticated else {
+            return
+        }
+        
+        // Check current notification status and request if needed
+        Task {
+            let settings = await PushNotificationService.shared.notificationCenter.notificationSettings()
+            
+            // Show request if not authorized or only provisional
+            if settings.authorizationStatus == .notDetermined || settings.authorizationStatus == .provisional {
+                await MainActor.run {
+                    hasShownNotificationPermissionRequest = true
+                }
+                
+                // Trigger the standard iOS permission request
+                let granted = await PushNotificationService.shared.requestFullAuthorization()
+                print("🔔 [DiscoverView] Permission request result: \(granted)")
+            }
+        }
+    }
+}
 
 #Preview {
     DiscoverView()

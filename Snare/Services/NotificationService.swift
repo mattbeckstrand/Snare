@@ -605,7 +605,88 @@ class NotificationService: ObservableObject {
             .insert([notification])
             .execute()
         
+        // Send push notification if user has device tokens
+        Task {
+            await sendPushNotificationForNotification(
+                userId: userId,
+                type: type,
+                title: title,
+                message: message,
+                data: data,
+                notificationId: notificationId
+            )
+        }
+        
         return notificationId
+    }
+    
+    /// Send push notification for a notification
+    private func sendPushNotificationForNotification(
+        userId: UUID,
+        type: NotificationType,
+        title: String,
+        message: String,
+        data: NotificationData?,
+        notificationId: UUID
+    ) async {
+        do {
+            // Convert NotificationData to dictionary for push notification
+            var pushData: [String: Any] = [
+                "notification_id": notificationId.uuidString,
+                "type": type.rawValue
+            ]
+            
+            // Add relevant data based on notification type
+            if let data = data {
+                if let reviewId = data.reviewId {
+                    pushData["review_id"] = reviewId
+                }
+                if let commentId = data.commentId {
+                    pushData["comment_id"] = commentId.uuidString
+                }
+                if let likerId = data.likerId {
+                    pushData["liker_id"] = likerId.uuidString
+                }
+                if let likerName = data.likerName {
+                    pushData["liker_name"] = likerName
+                }
+                if let commenterId = data.commenterId {
+                    pushData["commenter_id"] = commenterId.uuidString
+                }
+                if let commenterName = data.commenterName {
+                    pushData["commenter_name"] = commenterName
+                }
+                if let reviewTitle = data.reviewTitle {
+                    pushData["review_title"] = reviewTitle
+                }
+                if let reviewType = data.reviewType {
+                    pushData["review_type"] = reviewType
+                }
+                if let commentContent = data.commentContent {
+                    pushData["comment_content"] = commentContent
+                }
+                if let followerId = data.followerId {
+                    pushData["follower_id"] = followerId.uuidString
+                }
+                if let followerName = data.followerName {
+                    pushData["follower_name"] = followerName
+                }
+            }
+            
+            // Send push notification
+            try await SupabaseService.shared.sendPushNotification(
+                userId: userId.uuidString,
+                title: title,
+                body: message,
+                type: type.rawValue,
+                data: pushData,
+                badge: unreadCount + 1
+            )
+            
+            print("✅ Push notification sent for notification: \(notificationId)")
+        } catch {
+            print("❌ Failed to send push notification: \(error.localizedDescription)")
+        }
     }
     
     /// Update grouped notifications (synchronous wrapper for groupNotifications)
