@@ -37,6 +37,9 @@ class RepostService: ObservableObject {
             print("[DEBUG] RepostService: Repost created successfully")
             print("[DEBUG] RepostService: Insert result: \(result)")
             
+            // Send push notification to original content creator
+            await sendRepostNotification(contentType: contentType, contentId: contentId, from: userId.uuidString)
+            
             // Notify that a repost was created
             await MainActor.run {
                 NotificationCenter.default.post(name: .repostCreated, object: nil)
@@ -92,6 +95,102 @@ class RepostService: ObservableObject {
             .execute()
         
         return response.count ?? 0
+    }
+    
+    // MARK: - Push Notification Helpers
+    
+    private func sendRepostNotification(contentType: RepostContentType, contentId: UUID, from reposterId: String) async {
+        do {
+            let reposterName = await getReposterName(userId: reposterId)
+            let originalAuthorId = await getOriginalAuthorId(contentType: contentType, contentId: contentId)
+            
+            guard let authorId = originalAuthorId else {
+                print("❌ [RepostService] Could not find original author for repost")
+                return
+            }
+            
+            // Don't send notification if user is reposting their own content
+            if authorId == reposterId {
+                print("🔔 [RepostService] User reposting their own content, skipping notification")
+                return
+            }
+            
+            await SocialNotificationService.shared.sendRepostNotification(
+                to: authorId,
+                from: reposterName,
+                contentType: contentType.rawValue,
+                contentId: contentId.uuidString
+            )
+        } catch {
+            print("❌ [RepostService] Failed to send repost notification: \(error)")
+        }
+    }
+    
+    private func getReposterName(userId: String) async -> String {
+        do {
+            let profile: [Profile] = try await client.database
+                .from("profiles")
+                .select("display_name, username")
+                .eq("id", value: userId)
+                .execute()
+                .value
+            
+            if let profile = profile.first {
+                return profile.displayName ?? profile.username ?? "Someone"
+            }
+        } catch {
+            print("❌ [RepostService] Failed to get reposter name: \(error)")
+        }
+        return "Someone"
+    }
+    
+    private func getOriginalAuthorId(contentType: RepostContentType, contentId: UUID) async -> String? {
+        do {
+            switch contentType {
+            case .review:
+                let review: [UserFavorite] = try await client.database
+                    .from("user_favorites")
+                    .select("user_id")
+                    .eq("id", value: contentId.uuidString)
+                    .execute()
+                    .value
+                return review.first?.userId
+                
+            case .discovery:
+                let discovery: [Discovery] = try await client.database
+                    .from("discoveries")
+                    .select("user_id")
+                    .eq("id", value: contentId.uuidString)
+                    .execute()
+                    .value
+                return discovery.first?.userId
+                
+            case .comment:
+                // Check both review comments and discovery comments
+                let reviewComment: [ReviewComment] = try await client.database
+                    .from("review_comments")
+                    .select("author_id")
+                    .eq("id", value: contentId.uuidString)
+                    .execute()
+                    .value
+                
+                if let comment = reviewComment.first {
+                    return comment.authorId.uuidString
+                }
+                
+                let discoveryComment: [DiscoveryComment] = try await client.database
+                    .from("discovery_comments")
+                    .select("author_id")
+                    .eq("id", value: contentId.uuidString)
+                    .execute()
+                    .value
+                
+                return discoveryComment.first?.authorId.uuidString
+            }
+        } catch {
+            print("❌ [RepostService] Failed to get original author ID: \(error)")
+        }
+        return nil
     }
     
     /// Get all reposts by a user (for profile replies tab)
