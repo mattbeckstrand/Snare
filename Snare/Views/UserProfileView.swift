@@ -137,7 +137,7 @@ struct UserProfileView: View {
         case "apple music":
             Image(systemName: "applelogo")
                 .appTextStyle(.body)
-                .foregroundColor(.black)
+                .foregroundColor(.primary)
         case "spotify":
             Image(systemName: "dot.radiowaves.left.and.right")
                 .appTextStyle(.body)
@@ -540,10 +540,12 @@ struct UserProfileView: View {
                             Rectangle()
                                 .fill(Color.blue)
                                 .frame(height: 2)
+                                .padding(.top, 2)
                         } else {
                             Rectangle()
                                 .fill(Color.clear)
                                 .frame(height: 2)
+                                .padding(.top, 2)
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -800,44 +802,14 @@ struct UserProfileHeaderView: View {
     
     // MARK: - Profile Image
     private var profileImage: some View {
-        Group {
-            if let avatarURLString = user.avatarURL,
-               let avatarURL = URL(string: avatarURLString) {
-                AsyncImage(url: avatarURL) { phase in
-                    switch phase {
-                    case .empty:
-                        ProgressView()
-                            .frame(width: 72, height: 72)
-                            .background(Color(.systemGray6))
-                            .clipShape(Circle())
-                    case .success(let image):
-                        image
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                            .frame(width: 72, height: 72)
-                            .clipShape(Circle())
-                    case .failure:
-                        Image(systemName: "person.circle.fill")
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
-                            .foregroundColor(.gray)
-                            .frame(width: 72, height: 72)
-                    @unknown default:
-                        Image(systemName: "person.circle.fill")
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
-                            .foregroundColor(.gray)
-                            .frame(width: 72, height: 72)
-                    }
-                }
-            } else {
-                Image(systemName: "person.circle.fill")
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .foregroundColor(.gray)
-                    .frame(width: 72, height: 72)
-            }
-        }
+        ProfileAvatar(
+            avatarUrl: viewModel.user?.avatarURL,
+            size: 72,
+            enablePreview: true,
+            allowEdit: viewModel.relationshipStatus == .isSelf
+        )
+            .environmentObject(viewModel)
+            .environmentObject(authViewModel)
     }
     
     private func handleRelationshipAction(for status: RelationshipStatus) {
@@ -1271,7 +1243,7 @@ struct UserPlaylistsView: View {
                     HStack {
                         Text("Playlists")
                             .font(.system(size: 20, weight: .bold, design: .rounded))
-                            .foregroundColor(.black)
+                            .foregroundColor(.primary)
                         
                         Spacer()
                     }

@@ -147,7 +147,7 @@ struct ProfileView: View {
         case "apple music":
             Image(systemName: "applelogo")
                 .appTextStyle(.body)
-                .foregroundColor(.black)
+                .foregroundColor(.primary)
         case "spotify":
             Image(systemName: "dot.radiowaves.left.and.right")
                 .appTextStyle(.body)
@@ -407,10 +407,12 @@ struct ProfileView: View {
                             Rectangle()
                                 .fill(Color.blue)
                                 .frame(height: 2)
+                                .padding(.top, 2)
                         } else {
                             Rectangle()
                                 .fill(Color.clear)
                                 .frame(height: 2)
+                                .padding(.top, 2)
                         }
                     }
                     .frame(maxWidth: .infinity)

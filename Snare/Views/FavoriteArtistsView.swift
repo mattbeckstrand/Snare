@@ -33,7 +33,7 @@ struct FavoriteArtistsView: View {
                             VStack(spacing: 4) {
                                 Text(artist)
                                     .appTextStyle(.secondary)
-                                    .foregroundColor(.black)
+                                    .foregroundColor(.primary)
                                     .lineLimit(2)
                                     .multilineTextAlignment(.center)
                                 

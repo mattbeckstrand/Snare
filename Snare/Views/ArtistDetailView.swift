@@ -450,6 +450,7 @@ struct PopularSongRow: View {
         }
         .padding(.vertical, 8)
         .padding(.horizontal)
+        .contentShape(Rectangle())
     }
 }
 

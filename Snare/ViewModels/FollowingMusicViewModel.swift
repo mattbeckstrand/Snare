@@ -14,6 +14,13 @@ class FollowingMusicViewModel: ObservableObject {
     private let authService = AuthService.shared
     private let profileService = ProfileService.shared
 
+    init() {
+        // Observe profile updates to refresh following list so avatar changes propagate.
+        NotificationCenter.default.addObserver(forName: .userProfileUpdated, object: nil, queue: .main) { [weak self] _ in
+            Task { await self?.loadFollowing() }
+        }
+    }
+
     func loadFollowing() async {
         isLoading = true
         do {

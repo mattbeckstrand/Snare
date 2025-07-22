@@ -5,22 +5,32 @@ struct ProfileAvatar: View {
     let size: CGFloat
     let borderWidth: CGFloat
     let borderColor: Color
+    /// When true, tapping the avatar will open a full-screen preview.
+    let enablePreview: Bool
+    /// When true (and enablePreview is also true), the full-screen preview shows an Edit button that opens EditProfileView.
+    let allowEdit: Bool
     @State private var imageLoadFailed = false
+    // Controls presentation of the full-screen image viewer
+    @State private var isPreviewPresented = false
     
     init(
         avatarUrl: String?, 
         size: CGFloat = 56,
         borderWidth: CGFloat = 0,
-        borderColor: Color = .clear
+        borderColor: Color = .clear,
+        enablePreview: Bool = false,
+        allowEdit: Bool = false
     ) {
         self.avatarUrl = avatarUrl
         self.size = size
         self.borderWidth = borderWidth
         self.borderColor = borderColor
+        self.enablePreview = enablePreview
+        self.allowEdit = allowEdit
     }
     
     var body: some View {
-        Group {
+        let avatarContent = Group {
             if let avatarUrl = avatarUrl, !avatarUrl.isEmpty, !imageLoadFailed {
                 CachedAsyncImage(urlString: avatarUrl) { image in
                     image
@@ -32,14 +42,12 @@ struct ProfileAvatar: View {
                             Circle()
                                 .stroke(borderColor, lineWidth: borderWidth)
                         )
-                        .allowsHitTesting(true) // Explicitly allow hit testing
+                        .allowsHitTesting(true)
                 } placeholder: {
                     ZStack {
                         Circle()
                             .fill(Color(.systemGray6))
                             .frame(width: size, height: size)
-                        
-                        // Show a subtle loading indicator
                         ProgressView()
                             .scaleEffect(0.6)
                             .progressViewStyle(CircularProgressViewStyle(tint: .gray))
@@ -53,7 +61,24 @@ struct ProfileAvatar: View {
                 avatarPlaceholder
             }
         }
-        .onChange(of: avatarUrl) { newUrl in
+        .id(avatarUrl ?? "placeholder")
+
+        Group {
+            if enablePreview {
+                avatarContent
+                    .onTapGesture {
+                        if let avatarUrl = avatarUrl, !avatarUrl.isEmpty {
+                            isPreviewPresented = true
+                        }
+                    }
+                    .fullScreenCover(isPresented: $isPreviewPresented) {
+                        AvatarFullScreenView(avatarUrl: avatarUrl, allowEdit: allowEdit)
+                    }
+            } else {
+                avatarContent
+            }
+        }
+        .onChange(of: avatarUrl) { _ in
             // Reset failed state when URL changes
             imageLoadFailed = false
         }
@@ -72,6 +97,78 @@ struct ProfileAvatar: View {
                 Circle()
                     .stroke(borderColor, lineWidth: borderWidth)
             )
+    }
+}
+
+// MARK: - Full-Screen Avatar Viewer
+
+private struct AvatarFullScreenView: View {
+    let avatarUrl: String?
+    let allowEdit: Bool
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var profileViewModel: ProfileViewModel
+    @EnvironmentObject private var authViewModel: AuthViewModel
+
+    @State private var isEditProfilePresented = false
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            Color.black.ignoresSafeArea()
+
+            if let avatarUrl = avatarUrl, !avatarUrl.isEmpty {
+                CachedAsyncImage(urlString: avatarUrl) { image in
+                    image
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } placeholder: {
+                    ProgressView()
+                        .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                }
+            }
+
+            Button(action: { dismiss() }) {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 32))
+                    .foregroundColor(.white)
+                    .padding()
+            }
+
+            if allowEdit {
+                VStack {
+                    Spacer()
+                    Button(action: { isEditProfilePresented = true }) {
+                        HStack {
+                            Image(systemName: "pencil")
+                            Text("Edit Photo")
+                        }
+                        .font(.headline)
+                        .padding()
+                        .background(Color.white.opacity(0.8))
+                        .clipShape(Capsule())
+                        .padding(.bottom, 40)
+                    }
+                }
+            }
+        }
+        // Allow swiping up to dismiss in addition to the close button.
+        .gesture(
+            DragGesture()
+                .onEnded { value in
+                    if value.translation.height < -100 {
+                        dismiss()
+                    }
+                }
+        )
+        .sheet(isPresented: $isEditProfilePresented, onDismiss: {
+            Task {
+                await profileViewModel.fetchUserProfile()
+            }
+        }) {
+            EditProfileView()
+                .environmentObject(profileViewModel)
+                .environmentObject(authViewModel)
+        }
     }
 }
 

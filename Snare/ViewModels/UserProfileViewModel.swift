@@ -75,6 +75,31 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
                 await self?.refreshFollowerInfo()
             }
         }
+
+        // Listen for current user's profile updates (e.g., avatar change)
+        NotificationCenter.default.addObserver(forName: .userProfileUpdated, object: nil, queue: .main) { [weak self] _ in
+            guard let self = self else { return }
+            Task {
+                await self.refreshProfileIfNeeded()
+            }
+        }
+    }
+
+    /// Reloads the profile data quickly when notified of an update.
+    private func refreshProfileIfNeeded() async {
+        guard let displayedId = userID else { return }
+        do {
+            let refreshed = try await profileService.fetchUserProfile(userId: displayedId.uuidString)
+            // Update only if something actually changed
+            await MainActor.run {
+                if refreshed != self.user {
+                    self.user = refreshed
+                }
+            }
+        } catch {
+            // Silently ignore errors in background refresh
+            print("[UserProfileViewModel] Failed to refresh profile after update: \(error)")
+        }
     }
     
     func refreshFollowerInfo() async {
@@ -112,6 +137,9 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
             let startTime = Date()
 
             do {
+                // Clear cached profile to ensure we fetch freshest data (handles avatar changes)
+                CacheService.shared.remove(for: "user_profile_\(userID.uuidString)")
+
                 // Convert currentUserID string to UUID for relationship status check
                 guard let currentUserUUID = UUID(uuidString: currentUserID) else {
                     throw NSError(domain: "UserProfileViewModel", code: 400, userInfo: [NSLocalizedDescriptionKey: "Invalid current user ID"])
