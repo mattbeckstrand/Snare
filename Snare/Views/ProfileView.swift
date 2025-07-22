@@ -460,7 +460,7 @@ struct ProfileView: View {
         Group {
             if selectedProfileTab == .listens {
                 ListensWrappedView(viewModel: viewModel)
-                    .padding(.top, 8)
+                    .padding(.top, 2)
             } else if selectedProfileTab == .reviews {
                 UnifiedReviewsView(
                     viewModel: viewModel,

@@ -144,7 +144,7 @@ struct TopMusicSection<T: Identifiable>: View {
                 .padding(.horizontal, 20)
             }
         }
-        .padding(.top, 20) // Added padding between stats banner and top sections
+        .padding(.top, 8) // Reduced padding between stats banner and top sections
         .frame(width: UIScreen.main.bounds.width, height: sectionHeight) // Ensure fixed height
         .background(
             NavigationLink(
