@@ -267,6 +267,7 @@ struct DiscoverView: View {
 
             .sheet(isPresented: $showAllTopSongs) {
                 TopSongsFullListView(songs: topSongsData)
+                    .environmentObject(authViewModel)
             }
         }
     }
