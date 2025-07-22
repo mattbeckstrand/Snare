@@ -36,9 +36,18 @@ struct RepostRowView: View {
                     .font(.system(size: 14, weight: .medium))
                     .foregroundColor(.blue)
                 
-                Text("You reposted")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(.secondary)
+                if let reposter = repost.user {
+                    // Convert the String ID to a UUID for the navigation helper
+                    if let userId = UUID(uuidString: reposter.id) {
+                        NavigationLink(destination: ProfileNavigationHelper.profileView(for: userId)) {
+                            Text(repostHeaderText)
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                } else {
+                    Text(repostHeaderText)
+                }
                 
                 Spacer()
                 
@@ -109,6 +118,18 @@ struct RepostRowView: View {
         .sheet(isPresented: $showShareSheet) {
             shareSheetView
         }
+    }
+    
+    private var repostHeaderText: String {
+        guard let currentUserId = AuthService.shared.session?.user.id else {
+            let name = repost.user?.displayName ?? repost.user?.username ?? "Someone"
+            return "\(name) reposted"
+        }
+        if repost.userId == currentUserId {
+            return "You reposted"
+        }
+        let name = repost.user?.displayName ?? repost.user?.username ?? "Someone"
+        return "\(name) reposted"
     }
     
     // MARK: - Action Buttons

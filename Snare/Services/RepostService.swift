@@ -101,7 +101,7 @@ class RepostService: ObservableObject {
         // First get the basic repost data
         let reposts: [Repost] = try await client.database
             .from("reposts")
-            .select("*")
+            .select("*, user:profiles!user_id(*)")
             .eq("user_id", value: userId.uuidString)
             .order("created_at", ascending: false)
             .range(from: offset, to: offset + limit - 1)
@@ -171,7 +171,8 @@ class RepostService: ObservableObject {
                     content: review,
                     discovery: nil,
                     comment: nil,
-                    discoveryComment: nil
+                    discoveryComment: nil,
+                    user: repost.user
                 )
             } catch {
                 print("[DEBUG] RepostService: Could not fetch review \(repost.contentId): \(error)")
@@ -193,7 +194,8 @@ class RepostService: ObservableObject {
                     content: nil,
                     discovery: discovery,
                     comment: nil,
-                    discoveryComment: nil
+                    discoveryComment: nil,
+                    user: repost.user
                 )
             } catch {
                 print("[DEBUG] RepostService: Could not fetch discovery \(repost.contentId): \(error)")
@@ -221,7 +223,8 @@ class RepostService: ObservableObject {
                         content: nil,
                         discovery: nil,
                         comment: reviewComment,
-                        discoveryComment: nil
+                        discoveryComment: nil,
+                        user: repost.user
                     )
                 }
                 
@@ -243,7 +246,8 @@ class RepostService: ObservableObject {
                         content: nil,
                         discovery: nil,
                         comment: nil,
-                        discoveryComment: discoveryComment
+                        discoveryComment: discoveryComment,
+                        user: repost.user
                     )
                 }
                 
@@ -287,6 +291,7 @@ struct Repost: Codable, Identifiable {
     let content: UserFavorite?
     let discovery: Discovery?
     let comment: ReviewComment?
+    let user: Profile?
     let discoveryComment: DiscoveryComment?
     
     enum CodingKeys: String, CodingKey {
@@ -296,13 +301,14 @@ struct Repost: Codable, Identifiable {
         case contentId = "content_id"
         case createdAt = "created_at"
         case content
+        case user
         case discovery
         case comment
         case discoveryComment = "discovery_comment"
     }
     
     // Custom initializer for creating enriched reposts
-    init(id: UUID, userId: UUID, contentType: RepostContentType, contentId: UUID, createdAt: Date, content: UserFavorite? = nil, discovery: Discovery? = nil, comment: ReviewComment? = nil, discoveryComment: DiscoveryComment? = nil) {
+    init(id: UUID, userId: UUID, contentType: RepostContentType, contentId: UUID, createdAt: Date, content: UserFavorite? = nil, discovery: Discovery? = nil, comment: ReviewComment? = nil, discoveryComment: DiscoveryComment? = nil, user: Profile? = nil) {
         self.id = id
         self.userId = userId
         self.contentType = contentType
@@ -312,5 +318,6 @@ struct Repost: Codable, Identifiable {
         self.discovery = discovery
         self.comment = comment
         self.discoveryComment = discoveryComment
+        self.user = user
     }
 } 
