@@ -268,6 +268,15 @@ struct NotificationSettingsView: View {
                     }
                 }
                 .foregroundColor(.purple)
+                
+                NavigationLink(destination: PushNotificationTestView()) {
+                    HStack {
+                        Image(systemName: "testtube.2")
+                            .foregroundColor(.green)
+                        Text("Comprehensive Testing")
+                            .foregroundColor(.green)
+                    }
+                }
                 #endif
             } header: {
                 Text("Management")
