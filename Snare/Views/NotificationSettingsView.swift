@@ -6,25 +6,21 @@ struct NotificationSettingsView: View {
     @State private var showingAlert = false
     @State private var alertMessage = ""
     
-    // Notification Settings State - initialized from user profile
+    // Only include settings that are actually implemented in the database
     @State private var pushNotificationsEnabled = true
-    @State private var newFollowersEnabled = true
-    @State private var newMessagesEnabled = true
-    @State private var musicRecommendationsEnabled = false
-    @State private var weeklyRecapEnabled = true
-    @State private var friendActivityEnabled = true
-    @State private var emailNotificationsEnabled = false
-    @State private var marketingEmailsEnabled = false
     @State private var likesEnabled = true
     @State private var commentsEnabled = true
+    @State private var messagesEnabled = true
     @State private var listeningActivityEnabled = true
+    @State private var followsEnabled = true
+    @State private var repostsEnabled = true
     
     // Track initial load to prevent saving on first appearance
     @State private var hasLoaded = false
     
     var body: some View {
         List {
-            // Push Notifications Section
+            // System Push Notifications Section
             Section {
                 HStack {
                     Toggle("Push Notifications", isOn: $pushNotificationsEnabled)
@@ -41,83 +37,47 @@ struct NotificationSettingsView: View {
                         .foregroundColor(.secondary)
                 }
                 
-                if pushNotificationsEnabled {
-                    Group {
-                        Toggle("New Followers", isOn: $newFollowersEnabled)
-                            .onChange(of: newFollowersEnabled) { newValue in
-                                if hasLoaded {
-                                    saveNotificationSettings()
-                                }
-                            }
-                        
-                        Toggle("New Messages", isOn: $newMessagesEnabled)
-                            .onChange(of: newMessagesEnabled) { newValue in
-                                if hasLoaded {
-                                    saveNotificationSettings()
-                                }
-                            }
-                        
-                        Toggle("Friend Activity", isOn: $friendActivityEnabled)
-                            .onChange(of: friendActivityEnabled) { newValue in
-                                if hasLoaded {
-                                    saveNotificationSettings()
-                                }
-                            }
-                        
-                        Toggle("Music Recommendations", isOn: $musicRecommendationsEnabled)
-                            .onChange(of: musicRecommendationsEnabled) { newValue in
-                                if hasLoaded {
-                                    saveNotificationSettings()
-                                }
-                            }
-                        
-                        Toggle("Weekly Recap", isOn: $weeklyRecapEnabled)
-                            .onChange(of: weeklyRecapEnabled) { newValue in
-                                if hasLoaded {
-                                    saveNotificationSettings()
-                                }
-                            }
+                if !pushNotificationsEnabled {
+                    Text("All notifications are disabled")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                } else if PushNotificationService.shared.authorizationStatus == .denied {
+                    Button("Open Settings") {
+                        PushNotificationService.shared.openNotificationSettings()
                     }
+                    .foregroundColor(.blue)
+                } else if PushNotificationService.shared.authorizationStatus == .notDetermined {
+                    Button("Request Permissions") {
+                        Task {
+                            await PushNotificationService.shared.requestAuthorization()
+                        }
+                    }
+                    .foregroundColor(.blue)
+                } else if PushNotificationService.shared.authorizationStatus == .provisional {
+                    Button("Request Full Permissions") {
+                        Task {
+                            await PushNotificationService.shared.requestFullAuthorization()
+                        }
+                    }
+                    .foregroundColor(.blue)
                 }
             } header: {
-                Text("Push Notifications")
+                Text("System Settings")
             } footer: {
                 if !pushNotificationsEnabled {
-                    Text("Push notifications are disabled. You can enable them in your device settings.")
+                    Text("Push notifications are turned off. No notifications will be received.")
                 } else if PushNotificationService.shared.authorizationStatus == .denied {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Notifications are currently denied.")
-                        Button("Open Settings") {
-                            PushNotificationService.shared.openNotificationSettings()
-                        }
-                        .foregroundColor(.blue)
-                    }
+                    Text("Notifications are currently denied. Tap 'Open Settings' to enable them.")
                 } else if PushNotificationService.shared.authorizationStatus == .notDetermined {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Notifications not yet requested.")
-                        Button("Request Permissions") {
-                            Task {
-                                await PushNotificationService.shared.requestAuthorization()
-                            }
-                        }
-                        .foregroundColor(.blue)
-                    }
+                    Text("Notifications not yet requested. Tap 'Request Permissions' to enable them.")
                 } else if PushNotificationService.shared.authorizationStatus == .provisional {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Provisional notifications enabled. For full functionality, request full permissions.")
-                        Button("Request Full Permissions") {
-                            Task {
-                                await PushNotificationService.shared.requestFullAuthorization()
-                            }
-                        }
-                        .foregroundColor(.blue)
-                    }
+                    Text("Provisional notifications enabled. For full functionality, request full permissions.")
                 } else {
-                    Text("Choose which activities you'd like to be notified about.")
+                    Text("Push notifications are enabled for this app.")
                 }
             }
             
-            // Core Notifications (from database model)
+            // Core Notifications (from database model - these actually work)
             Section {
                 Toggle("Likes", isOn: $likesEnabled)
                     .onChange(of: likesEnabled) { newValue in
@@ -125,6 +85,7 @@ struct NotificationSettingsView: View {
                             saveNotificationSettings()
                         }
                     }
+                    .disabled(!pushNotificationsEnabled)
                 
                 Toggle("Comments", isOn: $commentsEnabled)
                     .onChange(of: commentsEnabled) { newValue in
@@ -132,6 +93,15 @@ struct NotificationSettingsView: View {
                             saveNotificationSettings()
                         }
                     }
+                    .disabled(!pushNotificationsEnabled)
+                
+                Toggle("Messages", isOn: $messagesEnabled)
+                    .onChange(of: messagesEnabled) { newValue in
+                        if hasLoaded {
+                            saveNotificationSettings()
+                        }
+                    }
+                    .disabled(!pushNotificationsEnabled)
                 
                 Toggle("Listening Activity", isOn: $listeningActivityEnabled)
                     .onChange(of: listeningActivityEnabled) { newValue in
@@ -139,145 +109,39 @@ struct NotificationSettingsView: View {
                             saveNotificationSettings()
                         }
                     }
-            } header: {
-                Text("Activity Notifications")
-            } footer: {
-                Text("Core notifications for interactions with your content and activity.")
-            }
-            
-            // Email Notifications Section
-            Section {
-                Toggle("Email Notifications", isOn: $emailNotificationsEnabled)
-                    .onChange(of: emailNotificationsEnabled) { newValue in
+                    .disabled(!pushNotificationsEnabled)
+                
+                Toggle("Follows", isOn: $followsEnabled)
+                    .onChange(of: followsEnabled) { newValue in
                         if hasLoaded {
                             saveNotificationSettings()
                         }
                     }
+                    .disabled(!pushNotificationsEnabled)
                 
-                if emailNotificationsEnabled {
-                    Group {
-                        HStack {
-                            Text("Notification Frequency")
-                            Spacer()
-                            Text("Weekly")
-                                .foregroundColor(.secondary)
-                            Image(systemName: "chevron.right")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            // TODO: Navigate to frequency settings
-                        }
-                        
-                        Toggle("Weekly Music Summary", isOn: $weeklyRecapEnabled)
-                            .onChange(of: weeklyRecapEnabled) { newValue in
-                                if hasLoaded {
-                                    saveNotificationSettings()
-                                }
-                            }
-                        
-                        Toggle("New Feature Updates", isOn: $marketingEmailsEnabled)
-                            .onChange(of: marketingEmailsEnabled) { newValue in
-                                if hasLoaded {
-                                    saveNotificationSettings()
-                                }
-                            }
-                    }
-                }
-                
-                Toggle("Marketing Emails", isOn: $marketingEmailsEnabled)
-                    .onChange(of: marketingEmailsEnabled) { newValue in
+                Toggle("Reposts", isOn: $repostsEnabled)
+                    .onChange(of: repostsEnabled) { newValue in
                         if hasLoaded {
                             saveNotificationSettings()
                         }
                     }
+                    .disabled(!pushNotificationsEnabled)
             } header: {
-                Text("Email Notifications")
+                Text("Notification Types")
             } footer: {
-                Text("We'll send notifications to \(getCurrentUserEmail())")
-            }
-            
-            // Quiet Hours Section
-            Section {
-                HStack {
-                    Text("Quiet Hours")
-                    Spacer()
-                    Text("10:00 PM - 8:00 AM")
-                        .foregroundColor(.secondary)
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                if !pushNotificationsEnabled {
+                    Text("Enable push notifications above to configure notification types.")
+                } else {
+                    Text("Choose which activities you'd like to be notified about.")
                 }
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    // TODO: Navigate to quiet hours settings
-                }
-                
-                Toggle("Pause Notifications During Quiet Hours", isOn: .constant(true))
-            } header: {
-                Text("Quiet Hours")
-            } footer: {
-                Text("Notifications will be paused during your quiet hours, except for direct messages.")
-            }
-            
-            // Sound & Badges Section
-            Section {
-                HStack {
-                    Text("Notification Sound")
-                    Spacer()
-                    Text("Default")
-                        .foregroundColor(.secondary)
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    // TODO: Navigate to sound settings
-                }
-                
-                Toggle("Show Badge Count", isOn: .constant(true))
-                Toggle("Show Previews", isOn: .constant(true))
-            } header: {
-                Text("Sound & Badges")
             }
             
             // Management Section
             Section {
                 Button("Clear All Notifications") {
-                    // TODO: Clear all notifications
+                    clearAllNotifications()
                 }
                 .foregroundColor(.blue)
-                
-                Button("Reset to Defaults") {
-                    resetToDefaults()
-                }
-                .foregroundColor(.blue)
-                
-                #if DEBUG
-                Button("Send Test Notification") {
-                    PushNotificationService.shared.sendTestNotification()
-                }
-                .foregroundColor(.orange)
-                
-                Button("Check Notification Settings") {
-                    Task {
-                        let settings = await PushNotificationService.shared.getDetailedNotificationSettings()
-                        print("🔔 [NotificationSettingsView] Detailed settings:\n\(settings)")
-                    }
-                }
-                .foregroundColor(.purple)
-                
-                NavigationLink(destination: PushNotificationTestView()) {
-                    HStack {
-                        Image(systemName: "testtube.2")
-                            .foregroundColor(.green)
-                        Text("Comprehensive Testing")
-                            .foregroundColor(.green)
-                    }
-                }
-                #endif
             } header: {
                 Text("Management")
             }
@@ -313,46 +177,39 @@ struct NotificationSettingsView: View {
             return
         }
         
-        // Load existing settings
+        // Load existing settings from database
+        pushNotificationsEnabled = notificationSettings.push_notifications_enabled ?? true
         likesEnabled = notificationSettings.likes ?? true
         commentsEnabled = notificationSettings.comments ?? true
-        newMessagesEnabled = notificationSettings.messages ?? true
+        messagesEnabled = notificationSettings.messages ?? true
         listeningActivityEnabled = notificationSettings.listening_activity ?? true
-        
-        // Set other UI-specific defaults
-        pushNotificationsEnabled = true
-        newFollowersEnabled = true
-        musicRecommendationsEnabled = false
-        weeklyRecapEnabled = true
-        friendActivityEnabled = true
-        emailNotificationsEnabled = false
-        marketingEmailsEnabled = false
+        followsEnabled = notificationSettings.follows ?? true
+        repostsEnabled = notificationSettings.reposts ?? true
         
         hasLoaded = true
     }
     
     private func setDefaultNotificationSettings() {
         pushNotificationsEnabled = true
-        newFollowersEnabled = true
-        newMessagesEnabled = true
-        musicRecommendationsEnabled = false
-        weeklyRecapEnabled = true
-        friendActivityEnabled = true
-        emailNotificationsEnabled = false
-        marketingEmailsEnabled = false
         likesEnabled = true
         commentsEnabled = true
+        messagesEnabled = true
         listeningActivityEnabled = true
+        followsEnabled = true
+        repostsEnabled = true
     }
     
     private func saveNotificationSettings() {
         isLoading = true
         
         let notificationSettings = NotificationSettings(
+            push_notifications_enabled: pushNotificationsEnabled,
             likes: likesEnabled,
             comments: commentsEnabled,
-            messages: newMessagesEnabled,
-            listening_activity: listeningActivityEnabled
+            messages: messagesEnabled,
+            listening_activity: listeningActivityEnabled,
+            follows: followsEnabled,
+            reposts: repostsEnabled
         )
         
         Task {
@@ -364,23 +221,15 @@ struct NotificationSettingsView: View {
                 if profileViewModel.error != nil {
                     alertMessage = "Failed to update notification settings. Please try again."
                     showingAlert = true
-                } else {
-                    // Optional: Show success message
-                    // alertMessage = "Notification settings updated successfully."
-                    // showingAlert = true
                 }
             }
         }
     }
     
-    private func getCurrentUserEmail() -> String {
-        return profileViewModel.user?.name ?? "user@example.com"
-    }
-    
-    private func resetToDefaults() {
-        setDefaultNotificationSettings()
-        if hasLoaded {
-            saveNotificationSettings()
+    private func clearAllNotifications() {
+        Task {
+            await NotificationService.shared.markAllAsRead()
+            PushNotificationService.shared.clearBadge()
         }
     }
 }
@@ -390,4 +239,4 @@ struct NotificationSettingsView: View {
         NotificationSettingsView()
             .environmentObject(ProfileViewModel.shared)
     }
-} 
+}
