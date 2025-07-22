@@ -20,6 +20,10 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
     @State private var selectedAlbumForSharing: Album? = nil
     @State private var selectedArtistForSharing: String? = nil
     @State private var selectedSongForDetail: Song? = nil
+    @State private var showActionDialog = false
+    @State private var showReviewModal = false
+    @State private var showDiscoverySheet = false
+    @State private var selectedSong: Song? = nil
     
     init(viewModel: ViewModel) {
         self.viewModel = viewModel
@@ -100,6 +104,36 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
                     selectedArtistForSharing = nil
                 }
             }
+        }
+        .sheet(isPresented: $showDiscoverySheet) {
+            if let song = selectedSong {
+                ShareDiscoverySheet(song: song) {
+                    showDiscoverySheet = false
+                }
+            }
+        }
+        .sheet(isPresented: $showReviewModal) {
+            if let song = selectedSong {
+                UnifiedReviewView.create(
+                    for: song,
+                    isPresented: $showReviewModal,
+                    onSuccess: {
+                        // Refresh data after review is added
+                        Task {
+                            await loadListeningHistory()
+                        }
+                    }
+                )
+            }
+        }
+        .confirmationDialog("What would you like to do?", isPresented: $showActionDialog, titleVisibility: .visible) {
+            Button("Review Song") {
+                showReviewModal = true
+            }
+            Button("Add to Discovery") {
+                showDiscoverySheet = true
+            }
+            Button("Cancel", role: .cancel) { }
         }
     }
     
@@ -463,114 +497,32 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
     // MARK: - Simplified Card Creators
     @ViewBuilder
     private func createSimplifiedSongCard(_ item: SongDisplayItem, rank: Int) -> some View {
-        HStack(spacing: 16) {
-            // Rank Badge
-            ZStack {
-                Circle()
-                    .fill(rankColor(for: rank).opacity(0.1))
-                    .frame(width: 40, height: 40)
-                
-                Text("\(rank)")
-                    .appTextStyle(.secondary)
-                    .foregroundColor(rankColor(for: rank))
-            }
-            Button(action: {
+        SongRowWithActions(
+            song: item.song,
+            playCount: item.playCount,
+            rank: rank,
+            onAlbumArtTapped: {
                 selectedSongForDetail = item.song
-            }) {
-                MusicArtworkView(song: item.song)
-                    .frame(width: 56, height: 56)
-                    .cornerRadius(12)
-                    .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+            },
+            onRowTapped: {
+                selectedSongForDetail = item.song
+            },
+            onLongPress: {
+                selectedSong = item.song
+                showActionDialog = true
             }
-            .buttonStyle(PlainButtonStyle())
-            
-            // Content
-            VStack(alignment: .leading, spacing: 4) {
-                Text(item.song.title)
-                    .appTextStyle(.body)
-                    .foregroundColor(.primary)
-                    .lineLimit(1)
-                
-                Text(item.song.artist)
-                    .appTextStyle(.secondary)
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-                
-                HStack(spacing: 8) {
-                    Text("\(item.playCount) plays")
-                        .appTextStyle(.caption)
-                        .foregroundColor(.secondary)
-                    
-                    Text("•")
-                        .appTextStyle(.caption)
-                        .foregroundColor(.secondary)
-                    
-                    Text(formatDate(item.lastPlayed))
-                        .appTextStyle(.caption)
-                        .foregroundColor(.secondary)
-                    
-                    Spacer()
-                }
-            }
-            
-            Spacer()
-            
-            // Share Button
-            Button(action: {
-                selectedSongForSharing = item.song
-                showShareSheet = true
-            }) {
-                Image(systemName: "square.and.arrow.up")
-                    .appTextStyle(.body)
-                    .foregroundColor(.secondary)
-                    .padding(8)
-                    .background(
-                        Circle()
-                            .fill(Color(.systemGray6))
-                    )
-            }
-        }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color(.systemBackground))
-                .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
         )
     }
     
     @ViewBuilder
     private func createSimplifiedAlbumCard(_ item: AlbumDisplayItem, rank: Int) -> some View {
-        HStack(spacing: 16) {
-            // Rank Badge
-            ZStack {
-                Circle()
-                    .fill(rankColor(for: rank).opacity(0.1))
-                    .frame(width: 40, height: 40)
-                
-                Text("\(rank)")
-                    .appTextStyle(.secondary)
-                    .foregroundColor(rankColor(for: rank))
-            }
-            
-            // Album Art - Create a Song object from album data for MusicArtworkView
-            let albumSong = Song(
-                id: UUID(),
-                title: item.albumName,
-                artist: item.artistName,
-                album: item.albumName,
-                albumArtUrl: item.albumArtUrl,
-                duration: 0,
-                genre: nil,
-                releaseDate: nil,
-                createdAt: Date(),
-                spotifyId: nil,
-                appleMusicId: nil,
-                previewUrl: nil,
-                externalUrls: nil,
-                playedAt: nil,
-                isrc: nil
-            )
-            Button(action: {
+        AlbumRowWithActions(
+            albumName: item.albumName,
+            artistName: item.artistName,
+            albumArtUrl: item.albumArtUrl,
+            playCount: item.playCount,
+            rank: rank,
+            onAlbumArtTapped: {
                 // Create a Song object from album data for navigation
                 let songForNavigation = Song(
                     id: UUID(),
@@ -590,47 +542,29 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
                     isrc: nil
                 )
                 selectedSongForDetail = songForNavigation
-            }) {
-                MusicArtworkView(song: albumSong)
-                    .frame(width: 56, height: 56)
-                    .cornerRadius(12)
-                    .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
-            }
-            .buttonStyle(PlainButtonStyle())
-            
-            // Content
-            VStack(alignment: .leading, spacing: 4) {
-                Text(item.albumName)
-                    .appTextStyle(.body)
-                    .foregroundColor(.primary)
-                    .lineLimit(1)
-                
-                Text(item.artistName)
-                    .appTextStyle(.secondary)
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-                
-                HStack(spacing: 8) {
-                    Text("\(item.playCount) plays")
-                        .appTextStyle(.caption)
-                        .foregroundColor(.secondary)
-                    
-                    Text("•")
-                        .appTextStyle(.caption)
-                        .foregroundColor(.secondary)
-                    
-                    Text(formatDate(item.lastPlayed))
-                        .appTextStyle(.caption)
-                        .foregroundColor(.secondary)
-                    
-                    Spacer()
-                }
-            }
-            
-            Spacer()
-            
-            // Share Button
-            Button(action: {
+            },
+            onRowTapped: {
+                // Create a Song object from album data for navigation
+                let songForNavigation = Song(
+                    id: UUID(),
+                    title: item.albumName,
+                    artist: item.artistName,
+                    album: item.albumName,
+                    albumArtUrl: item.albumArtUrl,
+                    duration: 0,
+                    genre: nil,
+                    releaseDate: nil,
+                    createdAt: Date(),
+                    spotifyId: nil,
+                    appleMusicId: nil,
+                    previewUrl: nil,
+                    externalUrls: nil,
+                    playedAt: nil,
+                    isrc: nil
+                )
+                selectedSongForDetail = songForNavigation
+            },
+            onLongPress: {
                 let album = Album(
                     id: UUID(),
                     title: item.albumName,
@@ -647,117 +581,63 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
                 )
                 selectedAlbumForSharing = album
                 showShareSheet = true
-            }) {
-                Image(systemName: "square.and.arrow.up")
-                    .appTextStyle(.body)
-                    .foregroundColor(.secondary)
-                    .padding(8)
-                    .background(
-                        Circle()
-                            .fill(Color(.systemGray6))
-                    )
             }
-        }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color(.systemBackground))
-                .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
         )
     }
     
     @ViewBuilder
     private func createSimplifiedArtistCard(_ item: ArtistDisplayItem, rank: Int) -> some View {
-        HStack(spacing: 16) {
-            // Rank Badge
-            ZStack {
-                Circle()
-                    .fill(rankColor(for: rank).opacity(0.1))
-                    .frame(width: 40, height: 40)
-                
-                Text("\(rank)")
-                    .appTextStyle(.secondary)
-                    .foregroundColor(rankColor(for: rank))
-            }
-            
-            // Artist Avatar - Use ArtistArtworkView for consistent artwork handling
-            ArtistArtworkView(artistName: item.artistName)
-                .frame(width: 56, height: 56)
-                .cornerRadius(28) // Make it circular
-                .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
-                .onTapGesture {
-                    // Create a Song object from artist data for navigation
-                    let songForNavigation = Song(
-                        id: UUID(),
-                        title: item.topSong,
-                        artist: item.artistName,
-                        album: "",
-                        albumArtUrl: "",
-                        duration: 0,
-                        genre: nil,
-                        releaseDate: nil,
-                        createdAt: Date(),
-                        spotifyId: nil,
-                        appleMusicId: nil,
-                        previewUrl: nil,
-                        externalUrls: nil,
-                        playedAt: nil,
-                        isrc: nil
-                    )
-                    selectedSongForDetail = songForNavigation
-                }
-            
-            // Content
-            VStack(alignment: .leading, spacing: 4) {
-                Text(item.artistName)
-                    .appTextStyle(.body)
-                    .foregroundColor(.primary)
-                    .lineLimit(1)
-                
-                Text("Top song: \(item.topSong)")
-                    .appTextStyle(.secondary)
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-                
-                HStack(spacing: 8) {
-                    Text("\(item.playCount) plays")
-                        .appTextStyle(.caption)
-                        .foregroundColor(.secondary)
-                    
-                    Text("•")
-                        .appTextStyle(.caption)
-                        .foregroundColor(.secondary)
-                    
-                    Text(formatDate(item.lastPlayed))
-                        .appTextStyle(.caption)
-                        .foregroundColor(.secondary)
-                    
-                    Spacer()
-                }
-            }
-            
-            Spacer()
-            
-            // Share Button
-            Button(action: {
+        ArtistRowWithActions(
+            artistName: item.artistName,
+            topSong: item.topSong,
+            playCount: item.playCount,
+            rank: rank,
+            onArtistArtTapped: {
+                // Create a Song object from artist data for navigation
+                let songForNavigation = Song(
+                    id: UUID(),
+                    title: item.topSong,
+                    artist: item.artistName,
+                    album: "",
+                    albumArtUrl: "",
+                    duration: 0,
+                    genre: nil,
+                    releaseDate: nil,
+                    createdAt: Date(),
+                    spotifyId: nil,
+                    appleMusicId: nil,
+                    previewUrl: nil,
+                    externalUrls: nil,
+                    playedAt: nil,
+                    isrc: nil
+                )
+                selectedSongForDetail = songForNavigation
+            },
+            onRowTapped: {
+                // Create a Song object from artist data for navigation
+                let songForNavigation = Song(
+                    id: UUID(),
+                    title: item.topSong,
+                    artist: item.artistName,
+                    album: "",
+                    albumArtUrl: "",
+                    duration: 0,
+                    genre: nil,
+                    releaseDate: nil,
+                    createdAt: Date(),
+                    spotifyId: nil,
+                    appleMusicId: nil,
+                    previewUrl: nil,
+                    externalUrls: nil,
+                    playedAt: nil,
+                    isrc: nil
+                )
+                selectedSongForDetail = songForNavigation
+            },
+            onLongPress: {
                 selectedArtistForSharing = item.artistName
                 showShareSheet = true
-            }) {
-                Image(systemName: "square.and.arrow.up")
-                    .appTextStyle(.body)
-                    .foregroundColor(.secondary)
-                    .padding(8)
-                    .background(
-                        Circle()
-                            .fill(Color(.systemGray6))
-                    )
             }
-        }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color(.systemBackground))
-                .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
         )
     }
     
@@ -1048,6 +928,237 @@ private struct ContentTypeButton: View {
     }
 }
 
+    // MARK: - Custom Row Components
+    private struct SongRowWithActions: View {
+        let song: Song
+        let playCount: Int
+        let rank: Int
+        let onAlbumArtTapped: (() -> Void)?
+        let onRowTapped: (() -> Void)?
+        let onLongPress: (() -> Void)?
+        
+        private var systemBackground: Color {
+            #if canImport(UIKit)
+            return Color(UIColor.systemBackground)
+            #else
+            return Color(.windowBackgroundColor)
+            #endif
+        }
+        
+        var body: some View {
+            HStack(spacing: 16) {
+                // Rank indicator
+                Text("\(rank)")
+                    .appTextStyle(.secondary)
+                    .foregroundColor(.black)
+                    .frame(width: 22, alignment: .leading)
+                
+                // Album Artwork (with intelligent fallback)
+                MusicArtworkView(song: song)
+                    .frame(width: 50, height: 50)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+                    .onTapGesture {
+                        onAlbumArtTapped?()
+                    }
+                
+                // Song Info
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(song.title)
+                        .appTextStyle(.body)
+                        .appForeground(AppColors.primary)
+                    
+                    Text(song.artist)
+                        .appTextStyle(.secondary)
+                        .appForeground(AppColors.secondary)
+                }
+                
+                Spacer()
+                
+                // Play count
+                HStack(spacing: 3) {
+                    Image(systemName: "headphones")
+                        .appTextStyle(.caption)
+                        .foregroundColor(.gray)
+                    Text("\(playCount)")
+                        .appTextStyle(.caption)
+                        .foregroundColor(.gray)
+                }
+            }
+            .padding(12)
+            .background(systemBackground)
+            .cornerRadius(12)
+            .shadow(color: .black.opacity(0.05), radius: 6, x: 0, y: 2)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                onRowTapped?()
+            }
+            .onLongPressGesture {
+                onLongPress?()
+            }
+        }
+    }
+    
+    private struct AlbumRowWithActions: View {
+        let albumName: String
+        let artistName: String
+        let albumArtUrl: String
+        let playCount: Int
+        let rank: Int
+        let onAlbumArtTapped: (() -> Void)?
+        let onRowTapped: (() -> Void)?
+        let onLongPress: (() -> Void)?
+        
+        private var systemBackground: Color {
+            #if canImport(UIKit)
+            return Color(UIColor.systemBackground)
+            #else
+            return Color(.windowBackgroundColor)
+            #endif
+        }
+        
+        var body: some View {
+            HStack(spacing: 16) {
+                // Rank indicator
+                Text("\(rank)")
+                    .appTextStyle(.secondary)
+                    .foregroundColor(.black)
+                    .frame(width: 22, alignment: .leading)
+                
+                // Album Artwork
+                let albumSong = Song(
+                    id: UUID(),
+                    title: albumName,
+                    artist: artistName,
+                    album: albumName,
+                    albumArtUrl: albumArtUrl,
+                    duration: 0,
+                    genre: nil,
+                    releaseDate: nil,
+                    createdAt: Date(),
+                    spotifyId: nil,
+                    appleMusicId: nil,
+                    previewUrl: nil,
+                    externalUrls: nil,
+                    playedAt: nil,
+                    isrc: nil
+                )
+                MusicArtworkView(song: albumSong)
+                    .frame(width: 50, height: 50)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+                    .onTapGesture {
+                        onAlbumArtTapped?()
+                    }
+                
+                // Album Info
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(albumName)
+                        .appTextStyle(.body)
+                        .appForeground(AppColors.primary)
+                    
+                    Text(artistName)
+                        .appTextStyle(.secondary)
+                        .appForeground(AppColors.secondary)
+                }
+                
+                Spacer()
+                
+                // Play count
+                HStack(spacing: 3) {
+                    Image(systemName: "headphones")
+                        .appTextStyle(.caption)
+                        .foregroundColor(.gray)
+                    Text("\(playCount)")
+                        .appTextStyle(.caption)
+                        .foregroundColor(.gray)
+                }
+            }
+            .padding(12)
+            .background(systemBackground)
+            .cornerRadius(12)
+            .shadow(color: .black.opacity(0.05), radius: 6, x: 0, y: 2)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                onRowTapped?()
+            }
+            .onLongPressGesture {
+                onLongPress?()
+            }
+        }
+    }
+    
+    private struct ArtistRowWithActions: View {
+        let artistName: String
+        let topSong: String
+        let playCount: Int
+        let rank: Int
+        let onArtistArtTapped: (() -> Void)?
+        let onRowTapped: (() -> Void)?
+        let onLongPress: (() -> Void)?
+        
+        private var systemBackground: Color {
+            #if canImport(UIKit)
+            return Color(UIColor.systemBackground)
+            #else
+            return Color(.windowBackgroundColor)
+            #endif
+        }
+        
+        var body: some View {
+            HStack(spacing: 16) {
+                // Rank indicator
+                Text("\(rank)")
+                    .appTextStyle(.secondary)
+                    .foregroundColor(.black)
+                    .frame(width: 22, alignment: .leading)
+                
+                // Artist Avatar
+                ArtistArtworkView(artistName: artistName)
+                    .frame(width: 50, height: 50)
+                    .clipShape(Circle())
+                    .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+                    .onTapGesture {
+                        onArtistArtTapped?()
+                    }
+                
+                // Artist Info
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(artistName)
+                        .appTextStyle(.body)
+                        .appForeground(AppColors.primary)
+                    
+                    Text("Top song: \(topSong)")
+                        .appTextStyle(.secondary)
+                        .appForeground(AppColors.secondary)
+                }
+                
+                Spacer()
+                
+                // Play count
+                HStack(spacing: 3) {
+                    Image(systemName: "headphones")
+                        .appTextStyle(.caption)
+                        .foregroundColor(.gray)
+                    Text("\(playCount)")
+                        .appTextStyle(.caption)
+                        .foregroundColor(.gray)
+                }
+            }
+            .padding(12)
+            .background(systemBackground)
+            .cornerRadius(12)
+            .shadow(color: .black.opacity(0.05), radius: 6, x: 0, y: 2)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                onRowTapped?()
+            }
+            .onLongPressGesture {
+                onLongPress?()
+            }
+        }
+}
+
 #Preview {
     ModernListeningHistoryView(viewModel: ProfileViewModel.shared)
-} 
+}
