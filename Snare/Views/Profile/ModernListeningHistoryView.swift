@@ -672,10 +672,10 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
     
     private func rankColor(for rank: Int) -> Color {
         switch rank {
-        case 1: return .black
+        case 1: return .primary
         case 2: return .gray
         case 3: return .gray
-        default: return .black
+        default: return .primary
         }
     }
     
@@ -1022,7 +1022,7 @@ private struct ContentTypeButton: View {
                 // Rank indicator
                 Text("\(rank)")
                     .appTextStyle(.secondary)
-                    .foregroundColor(.black)
+                    .foregroundColor(.primary)
                     .frame(width: 22, alignment: .leading)
                 
                 // Album Artwork
@@ -1110,7 +1110,7 @@ private struct ContentTypeButton: View {
                 // Rank indicator
                 Text("\(rank)")
                     .appTextStyle(.secondary)
-                    .foregroundColor(.black)
+                    .foregroundColor(.primary)
                     .frame(width: 22, alignment: .leading)
                 
                 // Artist Avatar

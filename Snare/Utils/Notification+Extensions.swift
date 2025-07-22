@@ -4,4 +4,6 @@ extension Notification.Name {
     static let reviewDeleted = Notification.Name("ReviewDeleted")
     static let discoveryDeleted = Notification.Name("DiscoveryDeleted")
     static let repostCreated = Notification.Name("RepostCreated")
+    /// Posted after the current user successfully updates their profile (e.g. avatar, name, bio).
+    static let userProfileUpdated = Notification.Name("userProfileUpdated")
 } 

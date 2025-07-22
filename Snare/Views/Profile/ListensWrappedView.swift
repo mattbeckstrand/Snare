@@ -99,7 +99,9 @@ struct TopMusicSection<T: Identifiable>: View {
     let title: String
     let items: [T]
     let onSeeMore: () -> Void
-    private let sectionHeight: CGFloat = 360 // Fixed height to prevent layout jump
+    @State private var selectedItem: T? = nil
+    
+    private let sectionHeight: CGFloat = 400
     
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -114,7 +116,7 @@ struct TopMusicSection<T: Identifiable>: View {
                 Button(action: onSeeMore) {
                     Text("See All")
                         .appTextStyle(.secondary)
-                        .foregroundColor(.black)
+                        .foregroundColor(.primary)
                 }
             }
             .padding(.horizontal, 20)
@@ -134,10 +136,9 @@ struct TopMusicSection<T: Identifiable>: View {
             } else {
                 VStack(spacing: 8) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                        NavigationLink(destination: destinationView(for: item)) {
-                            TopMusicRow(item: item, rank: index + 1)
+                        TopMusicRow(item: item, rank: index + 1) {
+                            selectedItem = item
                         }
-                        .buttonStyle(PlainButtonStyle())
                     }
                 }
                 .padding(.horizontal, 20)
@@ -145,30 +146,49 @@ struct TopMusicSection<T: Identifiable>: View {
         }
         .padding(.top, 20) // Added padding between stats banner and top sections
         .frame(width: UIScreen.main.bounds.width, height: sectionHeight) // Ensure fixed height
+        .background(
+            NavigationLink(
+                destination: destinationView(for: selectedItem),
+                isActive: Binding(
+                    get: { selectedItem != nil },
+                    set: { isActive in
+                        if !isActive {
+                            selectedItem = nil
+                        }
+                    }
+                ),
+                label: { EmptyView() }
+            )
+            .opacity(0)
+        )
     }
     
     @ViewBuilder
-    private func destinationView(for anyItem: T) -> some View {
-        if let songItem = anyItem as? SongDisplayItem {
-            NewSongDetailView(song: songItem.song)
-        } else if let albumItem = anyItem as? AlbumDisplayItem {
-            let album = Album(
-                id: UUID(),
-                title: albumItem.albumName,
-                artist: albumItem.artistName,
-                artworkUrl: albumItem.albumArtUrl,
-                releaseDate: nil,
-                totalTracks: nil,
-                genres: nil,
-                createdAt: Date(),
-                appleMusicId: nil,
-                spotifyId: nil,
-                previewUrl: nil,
-                externalUrls: nil
-            )
-            AlbumDetailView(album: album)
-        } else if let artistItem = anyItem as? ArtistDisplayItem {
-            ArtistDetailView(artistName: artistItem.artistName)
+    private func destinationView(for anyItem: T?) -> some View {
+        if let anyItem = anyItem {
+            if let songItem = anyItem as? SongDisplayItem {
+                NewSongDetailView(song: songItem.song)
+            } else if let albumItem = anyItem as? AlbumDisplayItem {
+                let album = Album(
+                    id: UUID(),
+                    title: albumItem.albumName,
+                    artist: albumItem.artistName,
+                    artworkUrl: albumItem.albumArtUrl,
+                    releaseDate: nil,
+                    totalTracks: nil,
+                    genres: nil,
+                    createdAt: Date(),
+                    appleMusicId: nil,
+                    spotifyId: nil,
+                    previewUrl: nil,
+                    externalUrls: nil
+                )
+                AlbumDetailView(album: album)
+            } else if let artistItem = anyItem as? ArtistDisplayItem {
+                ArtistDetailView(artistName: artistItem.artistName)
+            } else {
+                EmptyView()
+            }
         } else {
             EmptyView()
         }
@@ -178,6 +198,13 @@ struct TopMusicSection<T: Identifiable>: View {
 struct TopMusicRow<T: Identifiable>: View {
     let item: T
     let rank: Int
+    let onRowTapped: (() -> Void)?
+    
+    init(item: T, rank: Int, onRowTapped: (() -> Void)? = nil) {
+        self.item = item
+        self.rank = rank
+        self.onRowTapped = onRowTapped
+    }
     
     var body: some View {
         // Exact same code as TopSongRowView from discovery page
@@ -185,7 +212,7 @@ struct TopMusicRow<T: Identifiable>: View {
             // Rank indicator
             Text("\(rank)")
                 .appTextStyle(.secondary)
-                .foregroundColor(.black)
+                .foregroundColor(.primary)
                 .frame(width: 22, alignment: .leading)
 
             // Album artwork
@@ -270,6 +297,10 @@ struct TopMusicRow<T: Identifiable>: View {
             }
         }
         .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            onRowTapped?()
+        }
     }
     
     private var playCount: Int {

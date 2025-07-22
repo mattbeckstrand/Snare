@@ -568,10 +568,16 @@ private struct InfoRow: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(song.title)
                     .appTextStyle(.title)
+                    .lineLimit(2)
+                    .truncationMode(.tail)
+                    .minimumScaleFactor(0.6)
                 NavigationLink(destination: ArtistDetailView(artistName: song.artist)) {
                     Text(song.artist)
                         .appTextStyle(.sectionTitle)
                         .foregroundColor(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .minimumScaleFactor(0.7)
                 }
                 NavigationLink(
                     destination: AlbumDetailView(
@@ -594,6 +600,9 @@ private struct InfoRow: View {
                     Text(song.album)
                         .appTextStyle(.headline)
                         .foregroundColor(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .minimumScaleFactor(0.7)
                 }
                 if let date = song.releaseDate {
                     Text(date, formatter: itemFormatter)
@@ -604,7 +613,7 @@ private struct InfoRow: View {
             Spacer()
             ZStack(alignment: .bottomTrailing) {
                 MusicArtworkView(song: song)
-                    .frame(width: 170, height: 170)
+                    .frame(width: 150, height: 150)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .shadow(radius: 6)
                 

@@ -137,7 +137,7 @@ struct TopSongsFullListView: View {
                 // Rank indicator
                 Text("\(rank)")
                     .appTextStyle(.secondary)
-                    .foregroundColor(.black)
+                    .foregroundColor(.primary)
                     .frame(width: 22, alignment: .leading)
                 
                 // Album Artwork (with intelligent fallback)

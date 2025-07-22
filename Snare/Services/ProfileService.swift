@@ -113,12 +113,29 @@ class ProfileService {
             favorite_song: profile.favoriteSong
         )
         
+        #if DEBUG
+        print("🚀 [ProfileService] Updating profile row for id: \(idString)")
+        #endif
+
         _ = try await client.database
             .from("profiles")
             .update(profileData)
             .eq("id", value: idString)
             .execute()
             .value
+
+        // Invalidate the cached current-user profile so subsequent fetches get the latest data
+        cacheService.remove(for: currentUserProfileCacheKey)
+        // Invalidate per-user profile cache (used when viewing profiles by ID)
+        cacheService.remove(for: "user_profile_\(idString)")
+
+        #if DEBUG
+        print("🗑️ [ProfileService] Cleared current user profile cache after update")
+        #endif
+
+        #if DEBUG
+        print("✅ [ProfileService] Profile row updated")
+        #endif
     }
 
     func completeOnboardingProfile(userId: String, username: String, displayName: String, bio: String?, avatarUrl: String?, websiteLinks: [String]?) async throws {
@@ -160,6 +177,10 @@ class ProfileService {
         let fileName = "\(UUID().uuidString).jpg"
         let path = "profile_images/\(fileName)"
         
+        #if DEBUG
+        print("🚀 [ProfileService] Uploading avatar to path: \(path)")
+        #endif
+
         try await client.storage
             .from("profile-images")
             .upload(
@@ -167,10 +188,18 @@ class ProfileService {
                 file: imageData,
                 options: FileOptions(contentType: "image/jpeg")
             )
+
+        #if DEBUG
+        print("✅ [ProfileService] Avatar upload successful")
+        #endif
         
         let url = try client.storage
             .from("profile-images")
             .getPublicURL(path: path)
+
+        #if DEBUG
+        print("🌐 [ProfileService] Public URL: \(url.absoluteString)")
+        #endif
         
         return url.absoluteString
     }

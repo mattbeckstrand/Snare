@@ -82,44 +82,9 @@ struct UnifiedProfileHeaderView: View {
     
     // MARK: - Profile Image
     private var profileImage: some View {
-        Group {
-            if let avatarURLString = user.avatarURL,
-               let avatarURL = URL(string: avatarURLString) {
-                AsyncImage(url: avatarURL) { phase in
-                    switch phase {
-                    case .empty:
-                        ProgressView()
-                            .frame(width: 72, height: 72)
-                            .background(Color(.systemGray6))
-                            .clipShape(Circle())
-                    case .success(let image):
-                        image
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                            .frame(width: 72, height: 72)
-                            .clipShape(Circle())
-                    case .failure:
-                        Image(systemName: "person.circle.fill")
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
-                            .foregroundColor(.gray)
-                            .frame(width: 72, height: 72)
-                    @unknown default:
-                        Image(systemName: "person.circle.fill")
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
-                            .foregroundColor(.gray)
-                            .frame(width: 72, height: 72)
-                    }
-                }
-            } else {
-                Image(systemName: "person.circle.fill")
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .foregroundColor(.gray)
-                    .frame(width: 72, height: 72)
-            }
-        }
+        ProfileAvatar(avatarUrl: user.avatarURL, size: 72, enablePreview: true, allowEdit: isCurrentUser)
+            .environmentObject(viewModel)
+            .environmentObject(authViewModel)
     }
     
     // MARK: - Right Action Button

@@ -117,7 +117,7 @@ public struct Profile: Identifiable, Codable, Equatable, Hashable {
 
     public var displayName: String? {
         if let first = first_name, !first.isEmpty {
-            return "\(first) \(last_name ?? "").trimmingCharacters(in: .whitespaces)"
+            return ("\(first) \(last_name ?? "")").trimmingCharacters(in: .whitespaces)
         }
         return display_name ?? name
     }

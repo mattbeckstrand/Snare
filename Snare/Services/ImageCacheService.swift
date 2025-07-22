@@ -47,6 +47,11 @@ class ImageCacheService: ObservableObject {
         let cost = image.jpegData(compressionQuality: 1.0)?.count ?? 0
         cache.setObject(image, forKey: urlString as NSString, cost: cost)
     }
+
+    /// Remove a single image from the cache (e.g. when the user updates their avatar).
+    func removeImage(for urlString: String) {
+        cache.removeObject(forKey: urlString as NSString)
+    }
     
     func isLoading(urlString: String) -> Bool {
         return loadingTasks[urlString] != nil

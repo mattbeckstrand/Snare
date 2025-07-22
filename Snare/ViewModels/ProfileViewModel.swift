@@ -1294,16 +1294,28 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         isLoading = true
         defer { isLoading = false }
         do {
+            #if DEBUG
+            print("�� [ProfileViewModel] Starting saveProfile...")
+            #endif
+
             var avatarUrl: String? = nil
             if let image = profileImage {
                 avatarUrl = try await profileService.uploadProfileImage(image)
+                #if DEBUG
+                print("🖼️ [ProfileViewModel] Uploaded new avatar URL: \(avatarUrl ?? "nil")")
+                #endif
             }
-            
+
             // Get current profile to preserve existing data
             guard let currentUser = try? await profileService.fetchCurrentUserProfileAsync() else {
                 throw NSError(domain: "Profile", code: 404, userInfo: [NSLocalizedDescriptionKey: "User not found"])
             }
-            
+
+            // Clear old avatar from cache if changed
+            if let oldUrl = currentUser.avatar_url, let newUrl = avatarUrl, oldUrl != newUrl {
+                ImageCacheService.shared.removeImage(for: oldUrl)
+            }
+
             // Create updated profile with all fields
             let updatedProfile = Profile(
                 id: currentUser.id,
@@ -1322,8 +1334,17 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             )
             
             try await profileService.updateProfile(updatedProfile)
+            #if DEBUG
+            print("✅ [ProfileViewModel] Supabase profile updated successfully")
+            #endif
             await fetchUserProfile()
+            #if DEBUG
+            print("🔄 [ProfileViewModel] Refreshed user profile after update")
+            #endif
             await authViewModel.refreshUser()
+
+            // Notify other view models to refresh
+            NotificationCenter.default.post(name: .userProfileUpdated, object: nil)
         } catch {
             self._error = error
         }

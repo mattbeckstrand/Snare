@@ -13,7 +13,9 @@ struct ProfileHeaderView: View {
             // Profile image and name/username - Twitter style layout
             HStack(alignment: .top, spacing: 16) {
                 // Profile image - now uses the cached ProfileAvatar
-                ProfileAvatar(avatarUrl: viewModel.user?.avatarURL, size: 72)
+                ProfileAvatar(avatarUrl: viewModel.user?.avatarURL, size: 72, enablePreview: true, allowEdit: true)
+                    .environmentObject(viewModel)
+                    .environmentObject(authViewModel)
                 
                 VStack(alignment: .leading, spacing: 2) {
                     // Display name and username
@@ -111,8 +113,9 @@ struct ProfileHeaderView: View {
             }
         }
         .onAppear {
-            // Fetch platform connections when view appears
+            // Refresh profile & platform connections whenever header appears
             Task {
+                await viewModel.fetchUserProfile()
                 await viewModel.fetchPlatformConnections()
             }
         }

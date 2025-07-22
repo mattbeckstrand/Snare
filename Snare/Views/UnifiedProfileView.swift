@@ -273,7 +273,7 @@ struct UnifiedProfileView: View {
                         ZStack {
                             Image(systemName: "bell")
                                 .font(.system(size: 18, weight: .medium))
-                                .foregroundColor(.black)
+                                .foregroundColor(.primary)
                                 .frame(width: 32, height: 32)
                                 .background(
                                     Circle()
@@ -296,7 +296,7 @@ struct UnifiedProfileView: View {
                     }) {
                         Image(systemName: "gearshape")
                             .font(.system(size: 18, weight: .medium))
-                            .foregroundColor(.black)
+                            .foregroundColor(.primary)
                             .frame(width: 32, height: 32)
                             .background(
                                 Circle()
@@ -310,7 +310,7 @@ struct UnifiedProfileView: View {
                     }) {
                         Image(systemName: "square.and.arrow.up")
                             .font(.system(size: 18, weight: .medium))
-                            .foregroundColor(.black)
+                            .foregroundColor(.primary)
                             .frame(width: 32, height: 32)
                             .background(
                                 Circle()
@@ -442,7 +442,7 @@ struct UnifiedProfileView: View {
                 HStack(spacing: 4) {
                     Text("\(followers.count)")
                         .appTextStyle(.secondary)
-                        .foregroundColor(.black)
+                        .foregroundColor(.primary)
                     Text("followers")
                         .appTextStyle(.caption)
                         .foregroundColor(.gray)
@@ -454,7 +454,7 @@ struct UnifiedProfileView: View {
                 HStack(spacing: 4) {
                     Text("\(following.count)")
                         .appTextStyle(.secondary)
-                        .foregroundColor(.black)
+                        .foregroundColor(.primary)
                     Text("following")
                         .appTextStyle(.caption)
                         .foregroundColor(.gray)
@@ -492,10 +492,10 @@ struct UnifiedProfileView: View {
                     VStack(spacing: 1) {
                         Text(tabNumber(for: tab))
                             .appTextStyle(.body)
-                            .foregroundColor(selectedProfileTab == tab ? .black : .gray)
+                            .foregroundColor(selectedProfileTab == tab ? .primary : .gray)
                         Text(tab.rawValue)
                             .appTextStyle(.footnote)
-                            .foregroundColor(selectedProfileTab == tab ? .black : .gray)
+                            .foregroundColor(selectedProfileTab == tab ? .primary : .gray)
                         if selectedProfileTab == tab {
                             Rectangle()
                                 .fill(Color.blue)
@@ -590,12 +590,12 @@ struct UnifiedProfileView: View {
                                     VStack(spacing: 0) {
                                         Image(systemName: tab.icon)
                                             .font(.system(size: 24, weight: .medium))
-                                            .foregroundColor(selectedFavoritesTab == tab ? .black : .gray)
+                                            .foregroundColor(selectedFavoritesTab == tab ? .primary : .gray)
                                             .frame(height: 44)
                                         
                                         // Instagram-style underline indicator
                                         Rectangle()
-                                            .fill(selectedFavoritesTab == tab ? Color.black : Color.clear)
+                                            .fill(selectedFavoritesTab == tab ? Color.primary : Color.clear)
                                             .frame(height: 1)
                                     }
                                 }
@@ -777,7 +777,7 @@ struct UnifiedProfileView: View {
         case "apple music":
             Image(systemName: "applelogo")
                 .appTextStyle(.body)
-                .foregroundColor(.black)
+                .foregroundColor(.primary)
         case "spotify":
             Image(systemName: "dot.radiowaves.left.and.right")
                 .appTextStyle(.body)
