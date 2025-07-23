@@ -267,18 +267,59 @@ struct ReviewDetailView: View {
 
     @ViewBuilder
     private var postBody: some View {
-        if let reviewText = favorite.review, !reviewText.isEmpty {
-            Text(reviewText)
-                .appTextStyle(.secondary)
-                .lineSpacing(4)
+        VStack(alignment: .leading, spacing: 8) {
+            // Title / Artist / Album information
+            VStack(alignment: .leading, spacing: 2) {
+                if favorite.itemType == "album" {
+                    // Show album title and artist only
+                    if let albumTitle = favorite.title, !albumTitle.isEmpty {
+                        Text(albumTitle)
+                            .font(.system(size: 20, weight: .semibold))
+                    }
+                    if let artist = favorite.artist, !artist.isEmpty {
+                        Text(artist)
+                            .appTextStyle(.secondary)
+                    }
+                } else if favorite.itemType == "artist" {
+                    // Show only the artist name
+                    if let artistName = favorite.artist ?? favorite.title, !artistName.isEmpty {
+                        Text(artistName)
+                            .font(.system(size: 20, weight: .semibold))
+                    }
+                } else {
+                    // Default (song) – show title, artist, and album
+                    if let title = favorite.title, !title.isEmpty {
+                        Text(title)
+                            .font(.system(size: 20, weight: .semibold))
+                    }
+                    if let artist = favorite.artist, !artist.isEmpty {
+                        Text(artist)
+                            .appTextStyle(.secondary)
+                    }
+                    if let album = favorite.album, !album.isEmpty {
+                        Text(album)
+                            .appTextStyle(.secondary)
+                    }
+                }
+            }
+            
+            // Artwork image
+            artworkView
+            
+            // Rating stars or discovery pill
+            if isDiscovery {
+                ratingRow
+            } else if let rating = favorite.rating, rating > 0 {
+                ratingRow
+            }
+            
+            // Review text
+            if let reviewText = favorite.review, !reviewText.isEmpty {
+                Text(reviewText)
+                    .appTextStyle(.secondary)
+                    .lineSpacing(4)
+            }
         }
-        // Show discovery pill or rating stars
-        if isDiscovery {
-            ratingRow
-        } else if let rating = favorite.rating, rating > 0 {
-            ratingRow
-        }
-        artworkView
     }
 
     private var songInfo: some View {
