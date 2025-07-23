@@ -242,7 +242,15 @@ struct NotificationView: View {
     private func handleGroupedNotificationTap(_ groupedNotification: GroupedNotification) {
         // Use DeepLinkService to handle navigation with the latest notification
         if let latestNotification = groupedNotification.latestNotification {
+            print("🔗 [NotificationView] Tapping notification: \(latestNotification.type)")
+            print("🔗 [NotificationView] Review ID: \(latestNotification.data?.reviewId ?? "nil")")
+            print("🔗 [NotificationView] Comment ID: \(latestNotification.data?.commentId?.uuidString ?? "nil")")
+            print("🔗 [NotificationView] Content Type: \(latestNotification.data?.contentType ?? "nil")")
+            print("🔗 [NotificationView] Follower ID: \(latestNotification.data?.followerId?.uuidString ?? "nil")")
+            
             deepLinkService.navigateToNotification(latestNotification)
+        } else {
+            print("❌ [NotificationView] No latest notification found in group")
         }
         
         // Dismiss the notification view to allow deep link navigation
@@ -904,15 +912,37 @@ extension NotificationView {
         
         print("🔔 [NotificationView] Testing social notification...")
         
+        // Convert string ID to UUID for testing
+        let testUserId = UUID(uuidString: currentUser.id) ?? UUID()
+        
+        // Create a test notification with proper data structure
+        let testData = NotificationData(
+            reviewId: "test-review-123",
+            commentId: UUID(),
+            likerId: testUserId,
+            likerName: "Test User",
+            commenterId: testUserId,
+            commenterName: "Test User",
+            reviewTitle: "Test Review",
+            reviewType: "song",
+            commentContent: "This is a test comment",
+            followerId: testUserId,
+            followerName: "Test User",
+            contentId: UUID(),
+            contentType: "review",
+            contentTitle: "Test Content"
+        )
+        
         // Test like notification
         await SocialNotificationService.shared.sendLikeNotification(
             to: currentUser.id,
-            from: currentUser.username ?? "Test User",
+            from: "Test User",
             contentType: "review",
-            contentId: "test-review-id"
+            contentId: "test-review-123"
         )
         
         print("✅ [NotificationView] Test notification sent!")
+        print("🔗 [NotificationView] Test notification data: \(testData.description)")
     }
 }
 

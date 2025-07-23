@@ -142,6 +142,18 @@ struct NotificationSettingsView: View {
                     clearAllNotifications()
                 }
                 .foregroundColor(.blue)
+                
+                #if DEBUG
+                Button("🧪 Test Local Notification") {
+                    PushNotificationService.shared.sendTestNotification()
+                }
+                .foregroundColor(.orange)
+                
+                Button("🚀 Test Push Notification") {
+                    testPushNotification()
+                }
+                .foregroundColor(.green)
+                #endif
             } header: {
                 Text("Management")
             }
@@ -232,6 +244,36 @@ struct NotificationSettingsView: View {
             PushNotificationService.shared.clearBadge()
         }
     }
+    
+    #if DEBUG
+    private func testPushNotification() {
+        Task {
+            do {
+                let session = try await SupabaseService.shared.client.auth.session
+                let userId = session.user.id.uuidString
+                
+                try await SupabaseService.shared.sendPushNotification(
+                    userId: userId,
+                    title: "🧪 Test Push Notification",
+                    body: "This is a test push notification from the app!",
+                    type: "test",
+                    data: ["source": "swift_test", "timestamp": Date().timeIntervalSince1970],
+                    badge: 1
+                )
+                
+                await MainActor.run {
+                    alertMessage = "✅ Push notification sent successfully!"
+                    showingAlert = true
+                }
+            } catch {
+                await MainActor.run {
+                    alertMessage = "❌ Failed to send push notification: \(error.localizedDescription)"
+                    showingAlert = true
+                }
+            }
+        }
+    }
+    #endif
 }
 
 #Preview {

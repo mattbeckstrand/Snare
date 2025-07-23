@@ -1,8 +1,7 @@
--- Safe database setup for push notifications
--- Run this script in your Supabase SQL editor
--- This version handles existing objects gracefully
+-- Comprehensive Push Notification Database Setup
+-- Run this script in your Supabase SQL editor to ensure all components are properly set up
 
--- Create user_device_tokens table if it doesn't exist
+-- Step 1: Create user_device_tokens table if it doesn't exist
 CREATE TABLE IF NOT EXISTS user_device_tokens (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
@@ -13,19 +12,19 @@ CREATE TABLE IF NOT EXISTS user_device_tokens (
     UNIQUE(user_id, device_token)
 );
 
--- Enable RLS on user_device_tokens (safe to run multiple times)
+-- Step 2: Enable RLS on user_device_tokens
 ALTER TABLE user_device_tokens ENABLE ROW LEVEL SECURITY;
 
--- Drop existing policies if they exist, then create new ones
+-- Step 3: Drop existing policies if they exist, then create new ones
 DROP POLICY IF EXISTS "Users can manage their own device tokens" ON user_device_tokens;
 CREATE POLICY "Users can manage their own device tokens" ON user_device_tokens
     FOR ALL USING (auth.uid() = user_id);
 
--- Create indexes if they don't exist
+-- Step 4: Create indexes if they don't exist
 CREATE INDEX IF NOT EXISTS idx_user_device_tokens_user_id ON user_device_tokens(user_id);
 CREATE INDEX IF NOT EXISTS idx_user_device_tokens_token ON user_device_tokens(device_token);
 
--- Create function to get device tokens for a user (replace if exists)
+-- Step 5: Create function to get device tokens for a user (replace if exists)
 CREATE OR REPLACE FUNCTION get_user_device_tokens(user_uuid UUID)
 RETURNS TABLE(device_token TEXT) AS $$
 BEGIN
@@ -36,7 +35,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
--- Create function to send push notification (replace if exists)
+-- Step 6: Create function to send push notification (replace if exists)
 CREATE OR REPLACE FUNCTION send_push_notification(
     user_uuid UUID,
     title TEXT,
@@ -81,11 +80,11 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
--- Grant necessary permissions (safe to run multiple times)
+-- Step 7: Grant necessary permissions
 GRANT EXECUTE ON FUNCTION get_user_device_tokens(UUID) TO authenticated;
 GRANT EXECUTE ON FUNCTION send_push_notification(UUID, TEXT, TEXT, TEXT, JSONB, INTEGER) TO authenticated;
 
--- Create function to update updated_at timestamp (replace if exists)
+-- Step 8: Create trigger to update updated_at timestamp
 CREATE OR REPLACE FUNCTION update_updated_at_column()
 RETURNS TRIGGER AS $$
 BEGIN
@@ -94,18 +93,34 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- Drop existing trigger if it exists, then create new one
-DROP TRIGGER IF EXISTS update_user_device_tokens_updated_at ON user_device_tokens;
 CREATE TRIGGER update_user_device_tokens_updated_at
     BEFORE UPDATE ON user_device_tokens
     FOR EACH ROW
     EXECUTE FUNCTION update_updated_at_column();
 
--- Verify setup
+-- Step 9: Verify the setup
 DO $$
 BEGIN
-    RAISE NOTICE 'Push notification database setup completed successfully!';
-    RAISE NOTICE 'Tables created/verified: user_device_tokens';
-    RAISE NOTICE 'Functions created/updated: get_user_device_tokens, send_push_notification, update_updated_at_column';
-    RAISE NOTICE 'Triggers created/updated: update_user_device_tokens_updated_at';
+    -- Check if table exists
+    IF EXISTS (SELECT FROM information_schema.tables WHERE table_name = 'user_device_tokens') THEN
+        RAISE NOTICE '✅ user_device_tokens table exists';
+    ELSE
+        RAISE NOTICE '❌ user_device_tokens table does not exist';
+    END IF;
+    
+    -- Check if functions exist
+    IF EXISTS (SELECT FROM information_schema.routines WHERE routine_name = 'get_user_device_tokens') THEN
+        RAISE NOTICE '✅ get_user_device_tokens function exists';
+    ELSE
+        RAISE NOTICE '❌ get_user_device_tokens function does not exist';
+    END IF;
+    
+    IF EXISTS (SELECT FROM information_schema.routines WHERE routine_name = 'send_push_notification') THEN
+        RAISE NOTICE '✅ send_push_notification function exists';
+    ELSE
+        RAISE NOTICE '❌ send_push_notification function does not exist';
+    END IF;
+    
+    -- Check device token count
+    RAISE NOTICE '📱 Total device tokens in database: %', (SELECT COUNT(*) FROM user_device_tokens);
 END $$; 
