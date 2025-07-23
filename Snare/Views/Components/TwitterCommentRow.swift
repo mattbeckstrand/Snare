@@ -26,9 +26,11 @@ struct TwitterCommentRow: View {
     @State private var showShareSheet = false
     @State private var navigateToDetail = false
     @State private var navigateToParentContent = false
+    @State private var navigateToParentComment = false
     @State private var commentCount = 0
     @State private var fetchedReview: UserFavorite?
     @State private var fetchedDiscovery: Discovery?
+    @State private var parentComment: Codable?
 
     @EnvironmentObject private var authViewModel: AuthViewModel
     private var reviewCommentService = ReviewCommentService.shared
@@ -71,6 +73,12 @@ struct TwitterCommentRow: View {
     private var authorId: UUID? {
         if let reviewComment = comment as? ReviewComment { return reviewComment.authorId }
         if let discoveryComment = comment as? DiscoveryComment { return discoveryComment.authorId }
+        return nil
+    }
+    
+    private var parentId: UUID? {
+        if let reviewComment = comment as? ReviewComment { return reviewComment.parentId }
+        if let discoveryComment = comment as? DiscoveryComment { return discoveryComment.parentId }
         return nil
     }
     
@@ -124,6 +132,13 @@ struct TwitterCommentRow: View {
                 EmptyView()
             }
             
+            // Programmatic navigation link for parent comment
+            if let parentComment = parentComment {
+                NavigationLink(destination: CommentDetailView(comment: parentComment, parent: parent), isActive: $navigateToParentComment) {
+                    EmptyView()
+                }
+            }
+            
             HStack(alignment: .top, spacing: 12) {
                 // Profile Avatar
                 if let authorId = authorId {
@@ -157,7 +172,18 @@ struct TwitterCommentRow: View {
                         .contentShape(Rectangle())
                         .onTapGesture {
                             if navigateToParent {
-                                navigateToParentContent = true
+                                if let parentId = parentId {
+                                    // Navigate to parent comment if it exists
+                                    Task {
+                                        await fetchParentComment(parentId: parentId)
+                                        await MainActor.run {
+                                            navigateToParentComment = true
+                                        }
+                                    }
+                                } else {
+                                    // Navigate to original post if no parent comment
+                                    navigateToParentContent = true
+                                }
                             } else {
                                 navigateToDetail = true
                             }
@@ -345,6 +371,33 @@ struct TwitterCommentRow: View {
         }
     }
 
+    private func fetchParentComment(parentId: UUID) async {
+        do {
+            switch parent {
+            case .review:
+                if let reviewComment = comment as? ReviewComment {
+                    let allComments = try await reviewCommentService.fetchComments(for: reviewComment.reviewId)
+                    if let parentComment = allComments.first(where: { $0.id == parentId }) {
+                        await MainActor.run {
+                            self.parentComment = parentComment
+                        }
+                    }
+                }
+            case .discovery:
+                if let discoveryComment = comment as? DiscoveryComment {
+                    let allComments = try await discoveryCommentService.fetchComments(for: discoveryComment.discoveryId)
+                    if let parentComment = allComments.first(where: { $0.id == parentId }) {
+                        await MainActor.run {
+                            self.parentComment = parentComment
+                        }
+                    }
+                }
+            }
+        } catch {
+            print("❌ Error fetching parent comment: \(error.localizedDescription)")
+        }
+    }
+    
     private func toggleRepost() {
         guard !isLoadingRepost else { return }
         isLoadingRepost = true

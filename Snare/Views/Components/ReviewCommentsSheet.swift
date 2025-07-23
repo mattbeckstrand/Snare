@@ -154,7 +154,8 @@ struct ReviewCommentsSheet: View {
                                                             commentCount = max(0, commentCount - 1)
                                                         }
                                                     },
-                                                    isHighlighted: highlightedCommentId == reply.id
+                                                    isHighlighted: highlightedCommentId == reply.id,
+                                                    navigateToParent: true
                                                 )
                                                 .id(reply.id)
                                                 .padding(.leading, 32)

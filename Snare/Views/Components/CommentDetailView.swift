@@ -297,7 +297,8 @@ struct CommentDetailView: View {
                         },
                         onDelete: {
                             Task { await loadReplies() }
-                        }
+                        },
+                        navigateToParent: true
                     )
                     // Replies now align flush left (no indentation or guideline)
                     Divider()
@@ -312,7 +313,8 @@ struct CommentDetailView: View {
                         },
                         onDelete: {
                             Task { await loadReplies() }
-                        }
+                        },
+                        navigateToParent: true
                     )
                     // Flush left alignment
                     Divider()
