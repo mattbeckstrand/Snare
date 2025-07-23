@@ -5,6 +5,7 @@ struct NotificationSettingsView: View {
     @State private var isLoading = false
     @State private var showingAlert = false
     @State private var alertMessage = ""
+    @State private var isTesting = false
     
     // Only include settings that are actually implemented in the database
     @State private var pushNotificationsEnabled = true
@@ -153,6 +154,16 @@ struct NotificationSettingsView: View {
                     testPushNotification()
                 }
                 .foregroundColor(.green)
+                
+                Button("🔔 Test Edge Function") {
+                    testEdgeFunction()
+                }
+                .foregroundColor(.purple)
+                
+                Button("📱 Register Device Token") {
+                    registerDeviceToken()
+                }
+                .foregroundColor(.blue)
                 #endif
             } header: {
                 Text("Management")
@@ -171,8 +182,8 @@ struct NotificationSettingsView: View {
         .disabled(isLoading)
         .overlay(
             Group {
-                if isLoading {
-                    ProgressView()
+                if isLoading || isTesting {
+                    ProgressView(isLoading ? "Loading..." : "Testing...")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(Color.black.opacity(0.1))
                 }
@@ -269,6 +280,54 @@ struct NotificationSettingsView: View {
                 await MainActor.run {
                     alertMessage = "❌ Failed to send push notification: \(error.localizedDescription)"
                     showingAlert = true
+                }
+            }
+        }
+    }
+    
+    private func testEdgeFunction() {
+        Task {
+            await MainActor.run { isTesting = true }
+            
+            do {
+                await PushNotificationService.shared.testEdgeFunction()
+                
+                await MainActor.run {
+                    alertMessage = "✅ Edge function test completed! Check console logs for details."
+                    showingAlert = true
+                    isTesting = false
+                }
+            } catch {
+                await MainActor.run {
+                    alertMessage = "❌ Edge function test failed: \(error.localizedDescription)"
+                    showingAlert = true
+                    isTesting = false
+                }
+            }
+        }
+    }
+    
+    private func registerDeviceToken() {
+        Task {
+            await MainActor.run { isTesting = true }
+            
+            do {
+                let granted = await PushNotificationService.shared.requestAuthorization()
+                
+                await MainActor.run {
+                    if granted {
+                        alertMessage = "✅ Device token registration triggered! Check console logs for token details."
+                    } else {
+                        alertMessage = "❌ Failed to get notification permissions"
+                    }
+                    showingAlert = true
+                    isTesting = false
+                }
+            } catch {
+                await MainActor.run {
+                    alertMessage = "❌ Device token registration failed: \(error.localizedDescription)"
+                    showingAlert = true
+                    isTesting = false
                 }
             }
         }
