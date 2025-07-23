@@ -83,7 +83,7 @@ struct AuthView: View {
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
                         .padding()
-                        .background(Color.primary)
+                        .background(Color.accentColor)
                         .cornerRadius(10)
                 }
                 .padding(.horizontal, 30)
@@ -295,7 +295,7 @@ struct DarkModeTextFieldStyle: TextFieldStyle {
     func _body(configuration: TextField<Self._Label>) -> some View {
         configuration
             .padding()
-            .background(Color(.systemGray6))
+            .background(Color(.secondarySystemBackground))
             .cornerRadius(10)
             .foregroundColor(.primary)
             .accentColor(.primary)

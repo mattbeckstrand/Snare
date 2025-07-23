@@ -57,7 +57,7 @@ struct PopularThisWeekSection: View {
             HStack {
                 Text("Most Listened This Week")
                     .font(.system(size: 20, weight: .bold, design: .rounded))
-                    .foregroundColor(.black)
+                    .foregroundColor(.primary)
                 
                 Spacer()
                 
@@ -65,7 +65,7 @@ struct PopularThisWeekSection: View {
                     // TODO: Navigate to full list
                 }
                 .appTextStyle(.secondary)
-                .foregroundColor(.blue)
+                .foregroundColor(.accentColor)
             }
             .padding(.horizontal, 16)
             
@@ -90,7 +90,7 @@ struct PopularThisWeekSection: View {
             HStack {
                 Text("Most Reviews This Week")
                     .font(.system(size: 20, weight: .bold, design: .rounded))
-                    .foregroundColor(.black)
+                    .foregroundColor(.primary)
                 
                 Spacer()
                 
@@ -98,7 +98,7 @@ struct PopularThisWeekSection: View {
                     // TODO: Navigate to full list
                 }
                 .appTextStyle(.secondary)
-                .foregroundColor(.blue)
+                .foregroundColor(.accentColor)
             }
             .padding(.horizontal, 16)
             
@@ -123,7 +123,7 @@ struct PopularThisWeekSection: View {
             HStack {
                 Text("Review Spotlights")
                     .font(.system(size: 20, weight: .bold, design: .rounded))
-                    .foregroundColor(.black)
+                    .foregroundColor(.primary)
                 
                 Spacer()
                 
@@ -131,7 +131,7 @@ struct PopularThisWeekSection: View {
                     // TODO: Navigate to full list
                 }
                 .appTextStyle(.secondary)
-                .foregroundColor(.blue)
+                .foregroundColor(.accentColor)
             }
             .padding(.horizontal, 16)
             

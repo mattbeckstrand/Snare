@@ -1876,21 +1876,23 @@ extension SupabaseService {
         
         let averageRating = ratingCount > 0 ? Double(ratingSum) / Double(ratingCount) : 0.0
         
-        // Limit listening history to today (UTC) to match daily dashboards
+        // Limit listening history to the current week (UTC) so that these stats line up
+        // with the "Top Songs This Week" section elsewhere in the app.
         var utcCalendarStats = Calendar(identifier: .gregorian)
         utcCalendarStats.timeZone = TimeZone(secondsFromGMT: 0)!
-        let startOfDayUTCStats = utcCalendarStats.startOfDay(for: Date())
+        let startOfWeekUTCStats = utcCalendarStats.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
 
         let history: [ListeningHistory] = try await client.database
             .from("listening_history")
             .select()
             .eq("song_id", value: songId.uuidString)
-            .gte("timestamp", value: startOfDayUTCStats)
+            .gte("timestamp", value: startOfWeekUTCStats)
             .execute()
             .value
         
         // Calculate listen and share counts
-        let listenCount = history.filter { $0.shareType == .routine }.count
+        // Listen count should include every play (any shareType) so it aligns with top-song stats.
+        let listenCount = history.count
         let shareCount = history.filter { $0.isPromoted }.count
         
         
