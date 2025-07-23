@@ -12,6 +12,8 @@ struct FeedDiscoveryCompactCard: View {
     var onDelete: (() -> Void)? = nil
     var onReport: (() -> Void)? = nil
 
+    @Environment(\.colorScheme) private var colorScheme
+
     // MARK: - Derived helpers
     private var song: Song? { discovery.toSong() }
     private var username: String { profile?.displayName ?? profile?.username ?? "Unknown" }
@@ -46,9 +48,9 @@ struct FeedDiscoveryCompactCard: View {
             contentRow
         }
         .padding(12)
-        .background(Color(.systemBackground))
+        .background(cardBackground)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .shadow(color: Color.black.opacity(0.08), radius: 4, x: 0, y: 2)
+        .shadow(color: shadowColor, radius: 4, x: 0, y: 2)
         .onTapGesture { onCardTapped?() }
         .onAppear {
             Task { await loadSocialData() }
@@ -282,6 +284,14 @@ struct FeedDiscoveryCompactCard: View {
         } catch {
             print("[FeedDiscoveryCompactCard] Error loading repost count: \(error)")
         }
+    }
+
+    private var cardBackground: Color {
+        colorScheme == .dark ? Color(.secondarySystemBackground) : Color(.systemBackground)
+    }
+
+    private var shadowColor: Color {
+        colorScheme == .dark ? Color.white.opacity(0.05) : Color.black.opacity(0.08)
     }
 }
 

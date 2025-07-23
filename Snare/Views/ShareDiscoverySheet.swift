@@ -97,13 +97,13 @@ struct ShareDiscoverySheet: View {
                 // Discovery sharing info
                 VStack(alignment: .leading, spacing: 16) {
                     HStack(spacing: 12) {
-                        Image(systemName: "sparkles")
+                        Image(systemName: "person.2.fill")
                             .appTextStyle(.title)
-                            .foregroundColor(.purple)
+                            .foregroundColor(.blue)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Share Discovery")
+                            Text(recommendTitle)
                                 .appTextStyle(.headline)
-                            Text("Share this gem with your friends!")
+                            Text("Let your friends know about this!")
                                 .appTextStyle(.secondary)
                                 .foregroundColor(.secondary)
                         }
@@ -146,20 +146,20 @@ struct ShareDiscoverySheet: View {
                             Image(systemName: "paperplane.fill")
                                 .appTextStyle(.body)
                         }
-                        Text(isSharing ? "Sharing…" : "Share Discovery")
+                        Text(isSharing ? "Sending…" : recommendButtonLabel)
                             .appTextStyle(.body)
                     }
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)
-                    .background(Color.purple)
+                    .background(Color.blue)
                     .cornerRadius(14)
                 }
                 .disabled(isSharing)
                 .padding(.horizontal)
                 .padding(.bottom)
             }
-            .navigationTitle("Share Discovery")
+            .navigationTitle(recommendTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
@@ -295,6 +295,22 @@ struct ShareDiscoverySheet: View {
                     showErrorAlert = true
                 }
             }
+        }
+    }
+
+    private var recommendTitle: String {
+        switch mediaType {
+        case .song: return "Recommend Song"
+        case .album: return "Recommend Album"
+        case .artist: return "Recommend Artist"
+        }
+    }
+
+    private var recommendButtonLabel: String {
+        switch mediaType {
+        case .song: return "Recommend Song"
+        case .album: return "Recommend Album"
+        case .artist: return "Recommend Artist"
         }
     }
 }

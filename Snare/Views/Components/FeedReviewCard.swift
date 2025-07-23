@@ -13,6 +13,8 @@ struct FeedReviewCard: View {
     var onReport: (() -> Void)? = nil
     // Removed options sheet button per design request
 
+    @Environment(\.colorScheme) private var colorScheme
+
     // Extract title/artist
     private var title: String {
         favorite.title ?? "Unknown"
@@ -148,9 +150,9 @@ struct FeedReviewCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(12)
-            .background(Color(.systemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .shadow(color: Color.black.opacity(0.08), radius: 6, x: 0, y: 4)
+            .background(cardBackground)
+            .cornerRadius(16)
+            .shadow(color: shadowColor, radius: 4, x: 0, y: 2)
             .contentShape(Rectangle())
             .onTapGesture { onCardTapped?() }
             .onLongPressGesture(minimumDuration: 0.5) {
@@ -410,6 +412,14 @@ struct FeedReviewCard: View {
         } else {
             return String(format: "%.1f", rounded)
         }
+    }
+
+    private var cardBackground: Color {
+        colorScheme == .dark ? Color(.secondarySystemBackground) : Color(.systemBackground)
+    }
+
+    private var shadowColor: Color {
+        colorScheme == .dark ? Color.white.opacity(0.05) : Color.black.opacity(0.08)
     }
 }
 

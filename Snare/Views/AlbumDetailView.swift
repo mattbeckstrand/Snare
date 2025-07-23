@@ -49,7 +49,7 @@ struct AlbumDetailView: View {
                     .buttonStyle(PlainButtonStyle())
                     .confirmationDialog("What would you like to do?", isPresented: $showActionDialog, titleVisibility: .visible) {
                         Button("Review Album") { showCreateReviewSheet = true }
-                        Button("Add to Discovery") { showShareSheet = true }
+                        Button("Recommend Album") { showShareSheet = true }
                         Button("Cancel", role: .cancel) {}
                     }
                 }

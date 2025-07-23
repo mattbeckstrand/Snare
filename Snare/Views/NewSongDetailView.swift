@@ -50,7 +50,7 @@ struct NewSongDetailView: View {
                     .buttonStyle(PlainButtonStyle())
                     .confirmationDialog("What would you like to do?", isPresented: $showActionDialog, titleVisibility: .visible) {
                         Button("Review Song") { showCreateReviewSheet = true }
-                        Button("Add to Discovery") { showShareSheet = true }
+                        Button("Recommend Song") { showShareSheet = true }
                         Button("Cancel", role: .cancel) {}
                     }
 

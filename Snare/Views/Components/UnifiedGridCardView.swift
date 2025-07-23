@@ -85,7 +85,7 @@ struct UnifiedGridCardView: View {
             Button("Review") {
                 showReviewModal = true
             }
-            Button("Add to Discovery") {
+            Button(recommendLabel) {
                 showDiscoverySheet = true
             }
             Button("Cancel", role: .cancel) { }
@@ -160,6 +160,14 @@ struct UnifiedGridCardView: View {
                     // Review was added successfully
                 }
             )
+        }
+    }
+    
+    private var recommendLabel: String {
+        switch result {
+        case .song: return "Recommend Song"
+        case .album: return "Recommend Album"
+        case .artist: return "Recommend Artist"
         }
     }
 } 

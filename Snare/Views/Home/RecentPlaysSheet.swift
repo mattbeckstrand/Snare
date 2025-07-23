@@ -65,9 +65,7 @@ struct RecentPlaysSheet: View {
             Button("Review Song") {
                 showReviewModal = true
             }
-            Button("Add to Discovery") {
-                showDiscoverySheet = true
-            }
+            Button("Recommend Song") { showDiscoverySheet = true }
             Button("Cancel", role: .cancel) { }
         }
         .fullScreenCover(isPresented: $showUserProfile) {

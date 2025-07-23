@@ -221,7 +221,7 @@ struct CurrentUserRecentlyPlayedView: View {
             Button("Review Song") {
                 showReviewModal = true
             }
-            Button("Add to Discovery") {
+            Button("Recommend Song") {
                 showDiscoverySheet = true
             }
             Button("Cancel", role: .cancel) { }

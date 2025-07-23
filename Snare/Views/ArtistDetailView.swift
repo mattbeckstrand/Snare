@@ -84,7 +84,7 @@ struct ArtistDetailView: View {
                     .buttonStyle(PlainButtonStyle())
                     .confirmationDialog("What would you like to do?", isPresented: $showActionDialog, titleVisibility: .visible) {
                         Button("Review Artist") { showCreateReviewSheet = true }
-                        Button("Add to Discovery") { showShareSheet = true }
+                        Button("Recommend Artist") { showShareSheet = true }
                         Button("Cancel", role: .cancel) {}
                     }
                 }
