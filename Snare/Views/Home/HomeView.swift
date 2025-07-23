@@ -488,13 +488,52 @@ struct HomeView: View {
     }
     
     private func handleAlbumArtTap(for favorite: UserFavorite) {
-        // Navigate to ReviewDetailView instead of media detail views
-        selectedReviewItem = .review(favorite, favorite.user ?? Profile(id: "", username: nil, display_name: nil, avatar_url: nil, bio: nil, created_at: nil, theme_preference: nil, notification_settings: nil, privacy_settings: nil, website_links: nil, name: nil, provider: nil, password: nil))
+        switch favorite.itemType {
+        case "song":
+            if let song = favorite.toSong() {
+                selectedSongForDetail = song
+            }
+        case "album":
+            if let album = favorite.toAlbum() {
+                selectedAlbumForDetail = album
+            }
+        case "artist":
+            if let artist = favorite.artist {
+                selectedArtistForDetail = artist
+            }
+        default:
+            break
+        }
     }
-    
+
     private func handleAlbumArtTap(for discovery: Discovery) {
-        // Navigate to ReviewDetailView for discoveries
-        selectedReviewItem = .discovery(discovery, discovery.user ?? Profile(id: "", username: nil, display_name: nil, avatar_url: nil, bio: nil, created_at: nil, theme_preference: nil, notification_settings: nil, privacy_settings: nil, website_links: nil, name: nil, provider: nil, password: nil))
+        switch discovery.itemType {
+        case "song":
+            if let song = discovery.toSong() {
+                selectedSongForDetail = song
+            }
+        case "album":
+            if let albumTitle = discovery.album, let artist = discovery.artist {
+                let album = Album(
+                    id: UUID(),
+                    title: albumTitle,
+                    artist: artist,
+                    artworkUrl: "",
+                    releaseDate: nil,
+                    totalTracks: nil,
+                    genres: nil,
+                    createdAt: Date(),
+                    appleMusicId: nil,
+                    spotifyId: nil,
+                    previewUrl: nil,
+                    externalUrls: nil)
+                selectedAlbumForDetail = album
+            }
+        case "artist":
+            selectedArtistForDetail = discovery.artist ?? discovery.title ?? ""
+        default:
+            break
+        }
     }
     
     @ViewBuilder

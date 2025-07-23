@@ -32,7 +32,27 @@ struct FeedReviewCard: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
+            // Header row
+            HStack(spacing: 6) {
+                if let url = profile?.avatar_url, let userID = UUID(uuidString: profile?.id ?? "") {
+                    NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID)) {
+                        ProfileAvatar(avatarUrl: url, size: 24)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+                if let name = profile?.displayName ?? profile?.username {
+                    Text(name)
+                        .appTextStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer()
+                Text(favorite.createdAt.smartTimeAgoDisplay())
+                    .appTextStyle(.caption)
+                    .foregroundColor(.secondary)
+            }
+
+            HStack(spacing: 12) {
                 // Artwork with rating overlay
                 ZStack(alignment: .topLeading) {
                     if favorite.itemType == "song", let song = favorite.toSong() {
@@ -82,40 +102,7 @@ struct FeedReviewCard: View {
                 }
                 // Details column
                 VStack(alignment: .leading, spacing: 6) {
-                    // Avatar + username + rating row
-                    HStack(spacing: 6) {
-                        if let url = profile?.avatar_url, let userID = UUID(uuidString: profile?.id ?? "") {
-                            NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID)) {
-                                HStack(spacing: 6) {
-                                    ProfileAvatar(avatarUrl: url, size: 24)
-                                    if let name = profile?.displayName ?? profile?.username {
-                                        Text(name)
-                                            .appTextStyle(.secondary)
-                                            .lineLimit(1)
-                                    }
-                                }
-                            }
-                            .buttonStyle(PlainButtonStyle())
-                        } else {
-                            HStack(spacing: 6) {
-                                if let url = profile?.avatar_url {
-                                    ProfileAvatar(avatarUrl: url, size: 24)
-                                }
-                                if let name = profile?.displayName ?? profile?.username {
-                                    Text(name)
-                                        .appTextStyle(.secondary)
-                                        .lineLimit(1)
-                                }
-                            }
-                        }
-                        
-                        Spacer()
-                        
-                        // Timestamp in top right
-                        Text(favorite.createdAt.smartTimeAgoDisplay())
-                            .appTextStyle(.caption)
-                            .foregroundColor(.secondary)
-                    }
+                    // (username/timestamp moved to headerRow)
 
                     // Title & Artist
                     VStack(alignment: .leading, spacing: 2) {
@@ -135,7 +122,7 @@ struct FeedReviewCard: View {
                         Text("\"" + snippet + "\"")
                             .font(.system(size: 13))
                             .foregroundColor(.primary)
-                            .lineLimit(3)
+                            .lineLimit(2)
                     }
 
                     // Social bar
@@ -149,6 +136,7 @@ struct FeedReviewCard: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+        }
             .padding(12)
             .background(cardBackground)
             .cornerRadius(16)
