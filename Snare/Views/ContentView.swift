@@ -33,6 +33,7 @@ struct ContentView: View {
     @State private var selectedDiscoveryId: String?
     @State private var selectedUserId: String?
     @State private var targetCommentId: UUID?
+    @State private var selectedComment: Codable? // Add this for comment navigation
     
     var body: some View {
         NavigationStack {
@@ -116,21 +117,11 @@ struct ContentView: View {
             }
         }
         .sheet(isPresented: $showComments) {
-            if let commentId = targetCommentId {
-                // We need to create a dummy comment and parent type for CommentDetailView
-                let dummyComment = ReviewComment(
-                    id: commentId,
-                    reviewId: selectedReviewId ?? "",
-                    authorId: UUID(),
-                    content: "",
-                    createdAt: Date(),
-                    parentId: nil,
-                    author: nil
-                )
+            if let comment = selectedComment {
                 let parentType: TwitterCommentRow.ParentType = selectedDiscoveryId != nil ? 
                     .discovery(id: selectedDiscoveryId!) : 
                     .review(id: selectedReviewId ?? "")
-                CommentDetailView(comment: dummyComment, parent: parentType)
+                CommentDetailView(comment: comment, parent: parentType)
             }
         }
     }
@@ -138,6 +129,10 @@ struct ContentView: View {
     // MARK: - Deep Link Navigation Handler
     private func handleDeepLinkNavigation() {
         print("🔗 [ContentView] Handling deep link navigation")
+        print("🔗 [ContentView] Active review: \(deepLinkService.activeReview?.0 ?? "nil")")
+        print("🔗 [ContentView] Active discovery: \(deepLinkService.activeDiscovery?.0 ?? "nil")")
+        print("🔗 [ContentView] Active comment: \(deepLinkService.activeComment?.0 ?? "nil")")
+        print("🔗 [ContentView] Active profile ID: \(deepLinkService.activeProfileID?.uuidString ?? "nil")")
         
         // Handle review navigation
         if let (reviewId, _) = deepLinkService.activeReview {
@@ -168,11 +163,13 @@ struct ContentView: View {
                 selectedReviewId = reviewId
                 Task {
                     await loadReviewData(reviewId: reviewId)
+                    await loadCommentData(commentId: commentId as? UUID ?? UUID(), parentType: parentType)
                 }
             case .discovery(let discoveryId):
                 selectedDiscoveryId = discoveryId
                 Task {
                     await loadDiscoveryData(discoveryId: discoveryId)
+                    await loadCommentData(commentId: commentId as? UUID ?? UUID(), parentType: parentType)
                 }
             }
         }
@@ -193,7 +190,9 @@ struct ContentView: View {
     // MARK: - Data Loading Functions
     
     private func loadReviewData(reviewId: String) async {
+        print("🔗 [ContentView] Loading review data for ID: \(reviewId)")
         do {
+            // Load from reviews table (this is the correct table name)
             let reviews: [UserFavorite] = try await SupabaseService.shared.client.database
                 .from("reviews")
                 .select("*, user:profiles(*)")
@@ -201,12 +200,38 @@ struct ContentView: View {
                 .execute()
                 .value
             
+            print("🔗 [ContentView] Found \(reviews.count) reviews")
+            
             if let review = reviews.first {
+                print("🔗 [ContentView] Loading review: \(review.title ?? "no title")")
                 await MainActor.run {
                     selectedReview = review
                     showReviewDetail = true
                 }
+                return
             }
+            
+            // If not found in reviews, try discoveries table
+            print("🔗 [ContentView] Review not found, trying discoveries table")
+            let discoveries: [Discovery] = try await SupabaseService.shared.client.database
+                .from("discoveries")
+                .select("*, user:profiles(*)")
+                .eq("id", value: reviewId)
+                .execute()
+                .value
+            
+            print("🔗 [ContentView] Found \(discoveries.count) discoveries")
+            
+            if let discovery = discoveries.first {
+                print("🔗 [ContentView] Loading discovery: \(discovery.title ?? "no title")")
+                await MainActor.run {
+                    selectedDiscovery = discovery
+                    showDiscoveryDetail = true
+                }
+                return
+            }
+            
+            print("❌ [ContentView] Could not find review or discovery with ID: \(reviewId)")
         } catch {
             print("❌ [ContentView] Failed to load review data: \(error)")
         }
@@ -226,6 +251,8 @@ struct ContentView: View {
                     selectedDiscovery = discovery
                     showDiscoveryDetail = true
                 }
+            } else {
+                print("❌ [ContentView] Could not find discovery with ID: \(discoveryId)")
             }
         } catch {
             print("❌ [ContentView] Failed to load discovery data: \(error)")
@@ -246,9 +273,66 @@ struct ContentView: View {
                     selectedProfile = profile
                     showUserProfile = true
                 }
+            } else {
+                print("❌ [ContentView] Could not find profile with ID: \(userId)")
             }
         } catch {
             print("❌ [ContentView] Failed to load profile data: \(error)")
+        }
+    }
+    
+    private func loadCommentData(commentId: UUID, parentType: TwitterCommentRow.ParentType) async {
+        print("🔗 [ContentView] Loading comment data for ID: \(commentId)")
+        print("🔗 [ContentView] Parent type: \(parentType)")
+        
+        do {
+            switch parentType {
+            case .review(let reviewId):
+                print("🔗 [ContentView] Loading review comment from review_comments table")
+                // Load review comment
+                let comments: [ReviewComment] = try await SupabaseService.shared.client.database
+                    .from("review_comments")
+                    .select("*, author:profiles(*)")
+                    .eq("id", value: commentId)
+                    .execute()
+                    .value
+                
+                print("🔗 [ContentView] Found \(comments.count) review comments")
+                
+                if let comment = comments.first {
+                    print("🔗 [ContentView] Loading review comment: \(comment.content)")
+                    await MainActor.run {
+                        selectedComment = comment
+                        showComments = true
+                    }
+                } else {
+                    print("❌ [ContentView] Could not find review comment with ID: \(commentId)")
+                }
+                
+            case .discovery(let discoveryId):
+                print("🔗 [ContentView] Loading discovery comment from discovery_comments table")
+                // Load discovery comment
+                let comments: [DiscoveryComment] = try await SupabaseService.shared.client.database
+                    .from("discovery_comments")
+                    .select("*, author:profiles(*)")
+                    .eq("id", value: commentId)
+                    .execute()
+                    .value
+                
+                print("🔗 [ContentView] Found \(comments.count) discovery comments")
+                
+                if let comment = comments.first {
+                    print("🔗 [ContentView] Loading discovery comment: \(comment.content)")
+                    await MainActor.run {
+                        selectedComment = comment
+                        showComments = true
+                    }
+                } else {
+                    print("❌ [ContentView] Could not find discovery comment with ID: \(commentId)")
+                }
+            }
+        } catch {
+            print("❌ [ContentView] Failed to load comment data: \(error)")
         }
     }
 }

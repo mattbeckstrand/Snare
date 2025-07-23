@@ -183,6 +183,8 @@ class DeepLinkService: ObservableObject {
     }
     
     private func handleNotificationDeepLink(_ url: URL) {
+        print("🔗 [DeepLinkService] Processing notification deep link: \(url)")
+        
         guard let deepLink = NotificationDeepLink(url: url) else {
             print("❌ [DeepLinkService] Failed to parse notification deep link: \(url)")
             return
@@ -210,10 +212,13 @@ class DeepLinkService: ObservableObject {
         if let dest = destination {
             switch dest {
             case .reviewDetail(let reviewId):
+                print("🔗 [DeepLinkService] Setting active review: \(reviewId)")
                 activeReview = (reviewId, nil)
             case .discoveryDetail(let discoveryId):
+                print("🔗 [DeepLinkService] Setting active discovery: \(discoveryId)")
                 activeDiscovery = (discoveryId, nil)
             case .commentDetail(let commentId, let parentId, let parentType):
+                print("🔗 [DeepLinkService] Setting active comment: \(commentId) with parent: \(parentId)")
                 activeComment = (commentId, parentType)
                 // Set the parent content (review or discovery)
                 switch parentType {
@@ -223,11 +228,16 @@ class DeepLinkService: ObservableObject {
                     activeReview = (parentId, nil)
                 }
             case .userProfile(let userId):
+                print("🔗 [DeepLinkService] Setting active profile: \(userId)")
                 activeProfileID = UUID(uuidString: userId)
             default:
+                print("🔗 [DeepLinkService] Unhandled destination: \(dest)")
                 break
             }
+        } else {
+            print("❌ [DeepLinkService] No destination determined for deep link")
         }
+        
         shouldNavigate = true
         
         print("🔗 [DeepLinkService] Set destination: \(destination ?? .activityFeed)")
@@ -236,38 +246,56 @@ class DeepLinkService: ObservableObject {
     // MARK: - Destination Determination
     
     private func determineDestination(for deepLink: NotificationDeepLink) -> NavigationDestination? {
+        print("🔗 [DeepLinkService] Determining destination for type: \(deepLink.type)")
+        
         switch deepLink.type {
         case .like:
+            print("🔗 [DeepLinkService] Processing like notification")
             if let commentId = deepLink.data?.commentId,
                let reviewId = deepLink.data?.reviewId {
+                print("🔗 [DeepLinkService] Like on comment - navigating to comment detail")
                 let parentType: TwitterCommentRow.ParentType = deepLink.data?.contentType == "discovery" ? .discovery(id: reviewId) : .review(id: reviewId)
                 return .commentDetail(commentId: commentId, parentId: reviewId, parentType: parentType)
             } else if let reviewId = deepLink.data?.reviewId {
+                print("🔗 [DeepLinkService] Like on review - navigating to review detail")
                 // Check if it's a discovery or review
                 if deepLink.data?.contentType == "discovery" {
                     return .discoveryDetail(discoveryId: reviewId)
                 } else {
                     return .reviewDetail(reviewId: reviewId)
                 }
+            } else {
+                print("❌ [DeepLinkService] Like notification missing reviewId")
             }
         case .comment:
+            print("🔗 [DeepLinkService] Processing comment notification")
             if let reviewId = deepLink.data?.reviewId,
                let commentId = deepLink.data?.commentId {
+                print("🔗 [DeepLinkService] Comment reply - navigating to comment detail")
                 let parentType: TwitterCommentRow.ParentType = deepLink.data?.contentType == "discovery" ? .discovery(id: reviewId) : .review(id: reviewId)
                 return .commentDetail(commentId: commentId, parentId: reviewId, parentType: parentType)
             } else if let reviewId = deepLink.data?.reviewId { // Direct comment on a review
+                print("🔗 [DeepLinkService] Direct comment - navigating to review detail")
                 if deepLink.data?.contentType == "discovery" {
                     return .discoveryDetail(discoveryId: reviewId)
                 } else {
                     return .reviewDetail(reviewId: reviewId)
                 }
+            } else {
+                print("❌ [DeepLinkService] Comment notification missing reviewId")
             }
         case .follow:
+            print("🔗 [DeepLinkService] Processing follow notification")
             if let followerId = deepLink.data?.followerId {
+                print("🔗 [DeepLinkService] Follow notification - navigating to user profile")
                 return .userProfile(userId: followerId.uuidString)
+            } else {
+                print("❌ [DeepLinkService] Follow notification missing followerId")
             }
         case .repost:
+            print("🔗 [DeepLinkService] Processing repost notification")
             if let contentId = deepLink.data?.contentId {
+                print("🔗 [DeepLinkService] Repost notification - navigating to original content")
                 // For reposts, navigate to the original content
                 switch deepLink.data?.contentType {
                 case "review":
@@ -283,14 +311,27 @@ class DeepLinkService: ObservableObject {
                 default:
                     return .activityFeed
                 }
+            } else if let reviewId = deepLink.data?.reviewId {
+                print("🔗 [DeepLinkService] Repost notification fallback - navigating to review")
+                // Fallback: if contentId is not available but reviewId is, navigate to the review
+                if deepLink.data?.contentType == "discovery" {
+                    return .discoveryDetail(discoveryId: reviewId)
+                } else {
+                    return .reviewDetail(reviewId: reviewId)
+                }
+            } else {
+                print("❌ [DeepLinkService] Repost notification missing contentId and reviewId")
             }
         case .message:
+            print("🔗 [DeepLinkService] Processing message notification - navigating to messages")
             return .messages
         case .listeningActivity:
+            print("🔗 [DeepLinkService] Processing listening activity notification - navigating to activity feed")
             return .activityFeed
         }
         
         // Fallback
+        print("❌ [DeepLinkService] No destination determined - returning nil")
         return nil
     }
     
