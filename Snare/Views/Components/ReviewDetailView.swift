@@ -19,6 +19,7 @@ struct ReviewDetailView: View {
     @State private var showShareSheet = false
     @State private var showActionSheet = false
     @State private var showReportSheet = false
+    @State private var showLikersSheet = false
     @State private var isEditing = false
 
     // Inline comments & composer
@@ -89,11 +90,21 @@ struct ReviewDetailView: View {
                     postBody
                     postMetadata
                     socialActionsBar
+
+                    // View Likers
+                    if likeCount > 0 {
+                        Button(action: { showLikersSheet = true }) {
+                            Text("Liked by **\(likeCount)** \(likeCount == 1 ? "person" : "people")")
+                                .font(.footnote)
+                                .foregroundColor(.secondary)
+                        }
+                        .padding(.top, 2)
+                    }
                     Divider()
                     repliesSection
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 8)
+                .padding(.top, 2)
             }
             .safeAreaInset(edge: .bottom, content: {
                 replyComposerView
@@ -191,6 +202,9 @@ struct ReviewDetailView: View {
                     }
                 )
             }
+        }
+        .sheet(isPresented: $showLikersSheet) {
+            ReviewLikersSheet(reviewId: favorite.id)
         }
     }
 
@@ -366,7 +380,6 @@ struct ReviewDetailView: View {
         }
         .font(.system(size: 14))
         .foregroundColor(.secondary)
-        .padding(.top, 8)
     }
 
     private func actionButton(systemName: String, count: Int, isLiked: Bool = false, action: @escaping () -> Void, toggledColor: Color = .red) -> some View {

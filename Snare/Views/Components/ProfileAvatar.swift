@@ -44,18 +44,7 @@ struct ProfileAvatar: View {
                         )
                         .allowsHitTesting(true)
                 } placeholder: {
-                    ZStack {
-                        Circle()
-                            .fill(Color(.systemGray6))
-                            .frame(width: size, height: size)
-                        ProgressView()
-                            .scaleEffect(0.6)
-                            .progressViewStyle(CircularProgressViewStyle(tint: .gray))
-                    }
-                    .overlay(
-                        Circle()
-                            .stroke(borderColor, lineWidth: borderWidth)
-                    )
+                    avatarPlaceholder
                 }
             } else {
                 avatarPlaceholder

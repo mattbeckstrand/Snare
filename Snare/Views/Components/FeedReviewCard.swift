@@ -126,13 +126,18 @@ struct FeedReviewCard: View {
                     }
 
                     // Social bar
-                    HStack(spacing: 20) {
+                    // Align buttons with equal spacing across the full width, matching Discovery layout
+                    HStack {
                         commentButton
+                        Spacer()
                         repostButton
+                        Spacer()
                         likeButton
+                        Spacer()
                         shareButton
                     }
                     .foregroundColor(.secondary)
+                    .padding(.horizontal, 12)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

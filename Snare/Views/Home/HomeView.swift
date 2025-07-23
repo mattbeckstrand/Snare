@@ -125,7 +125,7 @@ struct HomeView: View {
         .sheet(item: $selectedFeedItem) { item in
             switch item {
             case .discovery(let discovery, let profile):
-                ReviewDetailView(discovery: discovery, profile: profile)
+                DiscoveryDetailView(discovery: discovery, profile: profile)
                     .environmentObject(authViewModel)
             default:
                 PostDetailSheet(feedItem: item)
@@ -143,7 +143,7 @@ struct HomeView: View {
                     }
                 case .discovery(let discovery, let profile):
                     NavigationView {
-                        ReviewDetailView(discovery: discovery, profile: profile, autoFocus: autoFocusComposer)
+                        DiscoveryDetailView(discovery: discovery, profile: profile)
                             .environmentObject(authViewModel)
                     }
                 default:

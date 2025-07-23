@@ -33,6 +33,7 @@ struct FeedDiscoveryCompactCard: View {
 
     @State private var showOptionsSheet = false
     @State private var showReportSheet = false
+    @State private var showLikersSheet = false
 
     @StateObject private var discoveryService = DiscoveryService.shared
     @StateObject private var discoveryCommentService = DiscoveryCommentService.shared
@@ -145,13 +146,26 @@ struct FeedDiscoveryCompactCard: View {
 
             Spacer(minLength: 16)
 
-            Button(action: toggleLike) {
-                Image(systemName: isLiked ? "heart.fill" : "heart")
-                    .foregroundColor(isLiked ? .red : .secondary)
-                if likeCount > 0 { Text("\(likeCount)") }
+            HStack(spacing: 8) {
+                // Like / Unlike button
+                Button(action: toggleLike) {
+                    Image(systemName: isLiked ? "heart.fill" : "heart")
+                        .foregroundColor(isLiked ? .red : .secondary)
+                }
+                .buttonStyle(PlainButtonStyle())
+                .disabled(isLoadingLike)
+
+                // Show likers sheet when tapping the count
+                if likeCount > 0 {
+                    Button(action: { showLikersSheet = true }) {
+                        Text("\(likeCount)")
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    .sheet(isPresented: $showLikersSheet) {
+                        DiscoveryLikersSheet(discoveryId: discovery.id)
+                    }
+                }
             }
-            .buttonStyle(PlainButtonStyle())
-            .disabled(isLoadingLike)
 
             Spacer(minLength: 16)
 

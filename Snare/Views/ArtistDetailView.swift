@@ -75,7 +75,7 @@ struct ArtistDetailView: View {
                     Button(action: { showActionDialog = true }) {
                         HStack(spacing: 6) {
                             Image(systemName: "plus.circle")
-                            Text("Add to Discovery or Review")
+                            Text("Review or Recommend Artist")
                                 .font(.subheadline)
                                 .fontWeight(.semibold)
                         }

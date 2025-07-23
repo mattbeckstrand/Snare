@@ -164,11 +164,35 @@ class DiscoveryService: ObservableObject {
                 .eq("discovery_id", value: discoveryId)
                 .execute()
                 .value
-            
+ 
             return likes.count
         } catch {
             throw error
         }
+    }
+
+    /// Fetch profiles of users who liked a discovery
+    func getLikers(for discoveryId: String) async throws -> [Profile] {
+        // Get likes for discovery
+        let likes: [DiscoveryLike] = try await client.database
+            .from("discovery_likes")
+            .select()
+            .eq("discovery_id", value: discoveryId)
+            .execute()
+            .value
+
+        let userIds = likes.map { $0.userId.uuidString }
+        guard !userIds.isEmpty else { return [] }
+
+        // Fetch profiles for those user ids
+        let profiles: [Profile] = try await client.database
+            .from("profiles")
+            .select()
+            .in("id", values: userIds)
+            .execute()
+            .value
+
+        return profiles
     }
     
     func fetchPopularAlbums(limit: Int = 20) async throws -> [Album] {

@@ -14,6 +14,7 @@ struct DiscoveryDetailView: View {
     @State private var isLoadingLike = false
     @State private var showShareSheet = false
     @State private var showOptionsSheet = false
+    @State private var showLikersSheet = false
     
     // Repost state
     @State private var isReposted = false
@@ -62,6 +63,7 @@ struct DiscoveryDetailView: View {
             .padding(.bottom, 8)
             
         ScrollView {
+            let _ = print("🐛 [DiscoveryDetailView] body rendering, likeCount: \(likeCount)")
             VStack(alignment: .leading, spacing: 6) {
                 headerRow
                 // Discovery pill (matches feed style)
@@ -109,6 +111,16 @@ struct DiscoveryDetailView: View {
                 // Social bar - consistent order: Comment, Repost, Like, Share
                 socialActionsBar
                 
+                // View Likers
+                if likeCount > 0 {
+                    Button(action: { showLikersSheet = true }) {
+                        Text("Liked by **\(likeCount)** \(likeCount == 1 ? "person" : "people")")
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(.top, 4)
+                }
+                
                 Divider().padding(.vertical, 4)
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(comments) { comment in
@@ -141,6 +153,9 @@ struct DiscoveryDetailView: View {
                 onDelete: { deleteDiscovery() },
                 onReport: { /* TODO report */ }
             )
+        }
+        .sheet(isPresented: $showLikersSheet) {
+            DiscoveryLikersSheet(discoveryId: discovery.id)
         }
         .onAppear {
             print("🐛 [DiscoveryDetailView] View appeared for discovery: \(discovery.id)")
