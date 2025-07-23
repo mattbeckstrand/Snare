@@ -740,13 +740,6 @@ struct PlaylistSelectorSheet: View {
                         .foregroundColor(.black)
                     
                     Spacer()
-                    
-                    Button(action: { onDone(selectedIds) }) {
-                        Text("Done")
-                            .appTextStyle(.secondary)
-                            .foregroundColor(.blue)
-                    }
-                    .disabled(selectedIds.isEmpty)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
@@ -808,6 +801,11 @@ struct PlaylistSelectorSheet: View {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("Cancel") { onCancel() }
                         .foregroundColor(.blue)
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Done") { onDone(selectedIds) }
+                        .foregroundColor(.blue)
+                        .disabled(selectedIds.isEmpty)
                 }
             })
         }
