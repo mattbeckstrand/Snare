@@ -6,4 +6,6 @@ extension Notification.Name {
     static let repostCreated = Notification.Name("RepostCreated")
     /// Posted after the current user successfully updates their profile (e.g. avatar, name, bio).
     static let userProfileUpdated = Notification.Name("userProfileUpdated")
+    /// Posted when the current user follows or unfollows someone so any friend-related UIs can refresh.
+    static let friendsDataChanged = Notification.Name("friendsDataChanged")
 } 

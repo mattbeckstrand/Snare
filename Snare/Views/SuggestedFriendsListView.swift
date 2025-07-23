@@ -244,7 +244,10 @@ struct SuggestedFriendCard: View {
                 case .notFollowing:
                     let isPrivate = profile.privacy_settings?.is_private_account ?? false
                     try await RelationshipService.shared.follow(userId: targetUUID, isPrivate: isPrivate)
-                    relationshipStatus = isPrivate ? .pending : .following
+                    await MainActor.run {
+                        relationshipStatus = isPrivate ? .pending : .following
+                        FriendsViewModel.shared.removeSuggestedProfile(withId: profile.id)
+                    }
                 case .isSelf:
                     break
                 }

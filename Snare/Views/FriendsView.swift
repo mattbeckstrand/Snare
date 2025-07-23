@@ -232,6 +232,7 @@ struct CompactSuggestedFriendCard: View {
             await MainActor.run {
                 self.relationshipStatus = isPrivate ? .pending : .following
                 self.isLoadingRelationship = false
+                FriendsViewModel.shared.removeSuggestedProfile(withId: profile.id)
             }
         } catch {
             await MainActor.run {

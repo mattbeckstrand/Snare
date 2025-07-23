@@ -411,7 +411,7 @@ struct HomeView: View {
             )
             .buttonStyle(PlainButtonStyle())
         case .discovery(let discovery, let profile):
-            FeedDiscoveryCard(
+            FeedDiscoveryCompactCard(
                 discovery: discovery,
                 profile: profile,
                 onUserTapped: { selectedProfileId = profile.id },

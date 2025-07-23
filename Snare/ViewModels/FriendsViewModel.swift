@@ -3,7 +3,9 @@ import Combine
 
 class FriendsViewModel: ObservableObject {
     static let shared = FriendsViewModel()
-    private init() {}
+    private init() {
+        NotificationCenter.default.addObserver(self, selector: #selector(handleFriendsDataChanged), name: .friendsDataChanged, object: nil)
+    }
 
     // Published properties for UI binding
     @Published var popularProfiles: [Profile] = []
@@ -85,5 +87,19 @@ class FriendsViewModel: ObservableObject {
             }
             errorMessage = error.localizedDescription
         }
+    }
+
+    // MARK: - Notification Handling
+    @objc private func handleFriendsDataChanged() {
+        Task {
+            await self.refreshAll()
+        }
+    }
+
+    // MARK: - Local Helpers
+    /// Remove a profile from `suggestedProfiles` after the current user starts following them so the UI updates immediately.
+    @MainActor
+    func removeSuggestedProfile(withId id: String) {
+        suggestedProfiles.removeAll { $0.id == id }
     }
 } 

@@ -89,6 +89,8 @@ class RelationshipService {
             
             // Send push notification
             await sendFollowNotification(to: userId, from: profile)
+            // Notify UI to refresh friend-related data
+            NotificationCenter.default.post(name: .friendsDataChanged, object: nil)
         }
     }
     
@@ -101,6 +103,9 @@ class RelationshipService {
             .eq("follower_id", value: currentUserId)
             .eq("following_id", value: userId)
             .execute()
+
+        // Notify UI to refresh friend-related data
+        NotificationCenter.default.post(name: .friendsDataChanged, object: nil)
     }
 
     func acceptFollowRequest(from followerId: UUID) async throws {

@@ -1,0 +1,309 @@
+import SwiftUI
+
+/// Compact card for Discovery shares in the feed – small artwork on the left, details on the right.
+struct FeedDiscoveryCompactCard: View {
+    let discovery: Discovery
+    let profile: Profile?
+
+    // Callbacks matching the larger card so HomeView can swap easily.
+    var onUserTapped: (() -> Void)? = nil
+    var onCardTapped: (() -> Void)? = nil
+    var onAlbumArtTapped: (() -> Void)? = nil
+    var onDelete: (() -> Void)? = nil
+    var onReport: (() -> Void)? = nil
+
+    // MARK: - Derived helpers
+    private var song: Song? { discovery.toSong() }
+    private var username: String { profile?.displayName ?? profile?.username ?? "Unknown" }
+    private var avatarUrl: String? { profile?.avatar_url }
+    private var title: String { song?.title ?? discovery.title ?? "Unknown" }
+    private var artist: String { song?.artist ?? discovery.artist ?? "" }
+
+    // Social state (simplified copy from big card)
+    @State private var isLiked = false
+    @State private var likeCount = 0
+    @State private var commentCount = 0
+    @State private var isLoadingLike = false
+
+    @State private var isReposted = false
+    @State private var repostCount = 0
+    @State private var isLoadingRepost = false
+
+    @State private var showOptionsSheet = false
+    @State private var showReportSheet = false
+
+    @StateObject private var discoveryService = DiscoveryService.shared
+    @StateObject private var discoveryCommentService = DiscoveryCommentService.shared
+
+    private var isCurrentUserCreator: Bool {
+        guard let currentUserId = AuthService.shared.session?.user.id else { return false }
+        return discovery.userId.lowercased() == currentUserId.uuidString.lowercased()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            contentRow
+        }
+        .padding(12)
+        .background(Color(.systemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .shadow(color: Color.black.opacity(0.08), radius: 4, x: 0, y: 2)
+        .onTapGesture { onCardTapped?() }
+        .onAppear {
+            Task { await loadSocialData() }
+        }
+        .contextMenu {
+            if isCurrentUserCreator {
+                Button(role: .destructive) { onDelete?() } label: { Label("Delete", systemImage: "trash") }
+            } else {
+                Button { showReportSheet = true } label: { Label("Report", systemImage: "exclamationmark.bubble") }
+            }
+        }
+    }
+
+    // MARK: - Sub views
+    private var header: some View {
+        HStack(spacing: 6) {
+            Text(headerText)
+                .appTextStyle(.secondary)
+                .lineLimit(1)
+            Spacer()
+            Text(discovery.createdAt.smartTimeAgoDisplay())
+                .font(.system(size: 12))
+                .foregroundColor(.secondary)
+        }
+        .onTapGesture { onUserTapped?() }
+    }
+
+    private var headerText: String {
+        isCurrentUserCreator ? "You recommended" : "\(username) recommended"
+    }
+
+    private var contentRow: some View {
+        HStack(alignment: .center, spacing: 12) {
+            if let song = song {
+                Button { onAlbumArtTapped?() } label: {
+                    MusicArtworkView(song: song)
+                        .frame(width: 60, height: 60)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(PlainButtonStyle())
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                // Textual details
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 15, weight: .semibold))
+                        .lineLimit(1)
+                    if !artist.isEmpty {
+                        Text(artist)
+                            .font(.system(size: 13))
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                    }
+                    if let message = discovery.message, !message.isEmpty {
+                        Text(message)
+                            .font(.system(size: 13))
+                            .lineLimit(2)
+                            .truncationMode(.tail)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 2)
+                    }
+                }
+
+                // Social buttons positioned under the text, aligned with this column
+                socialBar
+            }
+            Spacer()
+        }
+        .padding(.top, 8)
+    }
+
+    // Removed discovery pill per design change
+
+    private var socialBar: some View {
+        HStack {
+            Button(action: { onCardTapped?() }) {
+                Image(systemName: "message")
+                if commentCount > 0 { Text("\(commentCount)") }
+            }
+            .buttonStyle(PlainButtonStyle())
+
+            Spacer(minLength: 16)
+
+            Button(action: { toggleRepost() }) {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .foregroundColor(isReposted ? .blue : .secondary)
+                if repostCount > 0 { Text("\(repostCount)") }
+            }
+            .buttonStyle(PlainButtonStyle())
+            .disabled(isLoadingRepost)
+
+            Spacer(minLength: 16)
+
+            Button(action: toggleLike) {
+                Image(systemName: isLiked ? "heart.fill" : "heart")
+                    .foregroundColor(isLiked ? .red : .secondary)
+                if likeCount > 0 { Text("\(likeCount)") }
+            }
+            .buttonStyle(PlainButtonStyle())
+            .disabled(isLoadingLike)
+
+            Spacer(minLength: 16)
+
+            Button(action: { onCardTapped?() }) {
+                Image(systemName: "square.and.arrow.up")
+            }
+            .buttonStyle(PlainButtonStyle())
+        }
+        .font(.system(size: 14, weight: .medium))
+        .foregroundColor(.secondary)
+        .padding(.top, 6)
+    }
+
+    // MARK: - Social actions (stubs similar to big card – they call same service)
+    private func toggleLike() {
+        guard !isLoadingLike else { return }
+        isLoadingLike = true
+
+        let wasLiked = isLiked
+        // Optimistic UI update
+        isLiked.toggle()
+        likeCount += isLiked ? 1 : -1
+
+        Task {
+            do {
+                if wasLiked {
+                    try await discoveryService.unlikeDiscovery(discovery.id.uuidString)
+                } else {
+                    try await discoveryService.likeDiscovery(discovery.id.uuidString)
+                }
+                // Refresh counts
+                await loadLikeStatus()
+                await loadLikeCount()
+                await MainActor.run { isLoadingLike = false }
+            } catch {
+                // Revert
+                await MainActor.run {
+                    isLiked = wasLiked
+                    likeCount += wasLiked ? 1 : -1
+                    isLoadingLike = false
+                }
+                print("[FeedDiscoveryCompactCard] Like error: \(error)")
+            }
+        }
+    }
+
+    private func toggleRepost() {
+        guard !isLoadingRepost else { return }
+        isLoadingRepost = true
+
+        let wasReposted = isReposted
+        // Optimistic update
+        isReposted.toggle()
+        repostCount += isReposted ? 1 : -1
+
+        Task {
+            do {
+                if wasReposted {
+                    try await RepostService.shared.deleteRepost(contentType: .discovery, contentId: discovery.id)
+                } else {
+                    try await RepostService.shared.createRepost(contentType: .discovery, contentId: discovery.id)
+                }
+
+                // Refresh counts
+                let count = try await RepostService.shared.getRepostCount(contentType: .discovery, contentId: discovery.id)
+                await MainActor.run {
+                    self.repostCount = count
+                    self.isLoadingRepost = false
+                }
+            } catch {
+                // Revert on error
+                await MainActor.run {
+                    self.isReposted = wasReposted
+                    self.repostCount += wasReposted ? 1 : -1
+                    self.isLoadingRepost = false
+                }
+                print("[FeedDiscoveryCompactCard] Repost error: \(error)")
+            }
+        }
+    }
+
+    private func loadSocialData() async {
+        await loadLikeStatus()
+        await loadLikeCount()
+        await loadCommentCount()
+        await loadRepostStatus()
+        await loadRepostCount()
+    }
+
+    private func loadLikeStatus() async {
+        do {
+            let liked = try await discoveryService.hasLikedDiscovery(discovery.id.uuidString)
+            await MainActor.run { isLiked = liked }
+        } catch {
+            print("[FeedDiscoveryCompactCard] Error loading like status: \(error)")
+        }
+    }
+
+    private func loadLikeCount() async {
+        do {
+            let count = try await discoveryService.getLikeCount(for: discovery.id.uuidString)
+            await MainActor.run { likeCount = count }
+        } catch {
+            print("[FeedDiscoveryCompactCard] Error loading like count: \(error)")
+        }
+    }
+
+    private func loadCommentCount() async {
+        do {
+            let count = try await discoveryCommentService.getCommentCount(for: discovery.id.uuidString)
+            await MainActor.run { commentCount = count }
+        } catch {
+            print("[FeedDiscoveryCompactCard] Error loading comment count: \(error)")
+        }
+    }
+
+    private func loadRepostStatus() async {
+        do {
+            let reposted = try await RepostService.shared.hasReposted(contentType: .discovery, contentId: discovery.id)
+            await MainActor.run { isReposted = reposted }
+        } catch {
+            print("[FeedDiscoveryCompactCard] Error loading repost status: \(error)")
+        }
+    }
+
+    private func loadRepostCount() async {
+        do {
+            let count = try await RepostService.shared.getRepostCount(contentType: .discovery, contentId: discovery.id)
+            await MainActor.run { repostCount = count }
+        } catch {
+            print("[FeedDiscoveryCompactCard] Error loading repost count: \(error)")
+        }
+    }
+}
+
+#Preview {
+    // Provide simple dummy data for preview
+    let dummySong = Song(id: UUID(), title: "Sample Song", artist: "Sample Artist", album: "Album", albumArtUrl: "", duration: 200, genre: nil, releaseDate: nil, createdAt: Date(), spotifyId: nil, appleMusicId: nil, previewUrl: nil, externalUrls: nil, playedAt: nil, isrc: nil, about: nil)
+    let discoveryId = UUID()
+    let dummyDiscovery = Discovery(
+        id: discoveryId,
+        userId: UUID().uuidString,
+        itemType: "song",
+        itemId: dummySong.id.uuidString,
+        title: dummySong.title,
+        artist: dummySong.artist,
+        album: dummySong.album,
+        message: "Check this out!",
+        metadata: nil,
+        createdAt: Date(),
+        user: nil
+    )
+    let dummyProfile = Profile(id: UUID().uuidString, username: "john", display_name: "John", avatar_url: nil, bio: nil, created_at: nil, theme_preference: nil, notification_settings: nil, privacy_settings: nil, website_links: nil, name: nil, provider: nil, password: nil)
+    FeedDiscoveryCompactCard(discovery: dummyDiscovery, profile: dummyProfile)
+        .previewLayout(.sizeThatFits)
+        .padding()
+} 
