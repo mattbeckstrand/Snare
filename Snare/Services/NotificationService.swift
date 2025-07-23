@@ -616,6 +616,9 @@ class NotificationService: ObservableObject {
         notificationId: UUID
     ) async {
         do {
+            // Get current unread count for badge
+            let unreadCount = await getUnreadNotificationCount(userId: userId.uuidString)
+            
             // Convert NotificationData to dictionary for push notification
             var pushData: [String: Any] = [
                 "notification_id": notificationId.uuidString,
@@ -659,6 +662,11 @@ class NotificationService: ObservableObject {
                 }
             }
             
+            print("🔔 [NotificationService] Sending push notification to user \(userId.uuidString)")
+            print("🔔 [NotificationService] Title: \(title)")
+            print("🔔 [NotificationService] Message: \(message)")
+            print("🔔 [NotificationService] Badge: \(unreadCount + 1)")
+            
             // Send push notification
             try await SupabaseService.shared.sendPushNotification(
                 userId: userId.uuidString,
@@ -669,8 +677,28 @@ class NotificationService: ObservableObject {
                 badge: unreadCount + 1
             )
             
+            print("✅ [NotificationService] Push notification sent successfully")
+            
         } catch {
-            // Handle error silently
+            print("❌ [NotificationService] Failed to send push notification: \(error.localizedDescription)")
+            print("❌ [NotificationService] Error details: \(error)")
+        }
+    }
+    
+    /// Get current unread notification count for badge
+    private func getUnreadNotificationCount(userId: String) async -> Int {
+        do {
+            let response = try await client
+                .from("notifications")
+                .select("id", head: true, count: .exact)
+                .eq("user_id", value: userId)
+                .eq("is_read", value: false)
+                .execute()
+            
+            return response.count ?? 0
+        } catch {
+            print("❌ [NotificationService] Failed to get unread count: \(error)")
+            return 0
         }
     }
     

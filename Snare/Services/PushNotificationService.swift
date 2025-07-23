@@ -556,4 +556,75 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
         // TODO: Implement message creation when messaging is available
         print("📝 [PushNotificationService] Message creation not implemented yet")
     }
+    
+    // MARK: - Direct Edge Function Calls
+    
+    /// Send push notification directly to edge function (bypasses database function)
+    func sendPushNotificationDirectly(
+        userId: String,
+        title: String,
+        body: String,
+        type: String = "default",
+        data: [String: Any] = [:],
+        badge: Int = 1
+    ) async throws {
+        print("🔔 [PushNotificationService] Sending push notification directly to edge function...")
+        
+        let payload: [String: Any] = [
+            "userId": userId,
+            "title": title,
+            "body": body,
+            "type": type,
+            "data": data,
+            "badge": badge
+        ]
+        
+        let url = URL(string: "https://azxbkaquruqaqralmiaz.supabase.co/functions/v1/send-push-notification")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        
+        // Get the current session token
+        let session = try await SupabaseService.shared.client.auth.session
+        request.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
+        // Note: apikey header is optional for edge functions with JWT auth
+        
+        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+        
+        let (data, response) = try await URLSession.shared.data(for: request)
+        
+        if let httpResponse = response as? HTTPURLResponse {
+            print("🔔 [PushNotificationService] Edge function response: \(httpResponse.statusCode)")
+            if let responseString = String(data: data, encoding: .utf8) {
+                print("🔔 [PushNotificationService] Response: \(responseString)")
+            }
+            
+            if httpResponse.statusCode == 200 {
+                print("✅ [PushNotificationService] Push notification sent successfully")
+            } else {
+                print("❌ [PushNotificationService] Push notification failed with status: \(httpResponse.statusCode)")
+            }
+        }
+    }
+    
+    /// Test the edge function directly
+    func testEdgeFunction() async {
+        print("🧪 [PushNotificationService] Testing edge function directly...")
+        
+        do {
+            let session = try await SupabaseService.shared.client.auth.session
+            let userId = session.user.id.uuidString
+            
+            try await sendPushNotificationDirectly(
+                userId: userId,
+                title: "🧪 Edge Function Test",
+                body: "Testing direct edge function call from iOS app",
+                type: "test",
+                data: ["test": "direct_call", "timestamp": Date().timeIntervalSince1970],
+                badge: 1
+            )
+        } catch {
+            print("❌ [PushNotificationService] Edge function test failed: \(error)")
+        }
+    }
 } 
