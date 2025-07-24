@@ -8,4 +8,6 @@ extension Notification.Name {
     static let userProfileUpdated = Notification.Name("userProfileUpdated")
     /// Posted when the current user follows or unfollows someone so any friend-related UIs can refresh.
     static let friendsDataChanged = Notification.Name("friendsDataChanged")
+    /// Posted when review data should be refreshed (e.g. after deep link navigation)
+    static let refreshReviewData = Notification.Name("refreshReviewData")
 } 

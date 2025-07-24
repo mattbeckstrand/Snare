@@ -164,6 +164,12 @@ struct DiscoveryDetailView: View {
                 await loadSocialData()
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .refreshReviewData)) { _ in
+            Task {
+                await loadComments()
+                await loadSocialData()
+            }
+        }
     }
     
     private var headerRow: some View {

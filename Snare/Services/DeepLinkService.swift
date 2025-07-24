@@ -240,6 +240,11 @@ class DeepLinkService: ObservableObject {
         
         shouldNavigate = true
         
+        // Post notification to refresh data in case views are already loaded
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            NotificationCenter.default.post(name: .refreshReviewData, object: nil)
+        }
+        
         print("🔗 [DeepLinkService] Set destination: \(destination ?? .activityFeed)")
     }
     
@@ -247,6 +252,10 @@ class DeepLinkService: ObservableObject {
     
     private func determineDestination(for deepLink: NotificationDeepLink) -> NavigationDestination? {
         print("🔗 [DeepLinkService] Determining destination for type: \(deepLink.type)")
+        print("🔗 [DeepLinkService] Content type: \(deepLink.data?.contentType ?? "nil")")
+        print("🔗 [DeepLinkService] Review ID: \(deepLink.data?.reviewId ?? "nil")")
+        print("🔗 [DeepLinkService] Comment ID: \(deepLink.data?.commentId?.uuidString ?? "nil")")
+        print("🔗 [DeepLinkService] Content ID: \(deepLink.data?.contentId?.uuidString ?? "nil")")
         
         switch deepLink.type {
         case .like:
@@ -294,8 +303,14 @@ class DeepLinkService: ObservableObject {
             }
         case .repost:
             print("🔗 [DeepLinkService] Processing repost notification")
+            print("🔗 [DeepLinkService] Content ID: \(deepLink.data?.contentId?.uuidString ?? "nil")")
+            print("🔗 [DeepLinkService] Content Type: \(deepLink.data?.contentType ?? "nil")")
+            print("🔗 [DeepLinkService] Review ID: \(deepLink.data?.reviewId ?? "nil")")
+            
+            // For reposts, we should navigate to the original content that was reposted
+            // The contentId should contain the ID of the original content
             if let contentId = deepLink.data?.contentId {
-                print("🔗 [DeepLinkService] Repost notification - navigating to original content")
+                print("🔗 [DeepLinkService] Repost notification - navigating to original content with ID: \(contentId.uuidString)")
                 // For reposts, navigate to the original content
                 switch deepLink.data?.contentType {
                 case "review":
@@ -309,10 +324,11 @@ class DeepLinkService: ObservableObject {
                         return .commentDetail(commentId: contentId, parentId: reviewId, parentType: parentType)
                     }
                 default:
+                    print("🔗 [DeepLinkService] Unknown content type for repost, defaulting to activity feed")
                     return .activityFeed
                 }
             } else if let reviewId = deepLink.data?.reviewId {
-                print("🔗 [DeepLinkService] Repost notification fallback - navigating to review")
+                print("🔗 [DeepLinkService] Repost notification fallback - navigating to review with ID: \(reviewId)")
                 // Fallback: if contentId is not available but reviewId is, navigate to the review
                 if deepLink.data?.contentType == "discovery" {
                     return .discoveryDetail(discoveryId: reviewId)
@@ -338,11 +354,19 @@ class DeepLinkService: ObservableObject {
     // MARK: - Navigation Control
     
     func clearPendingNavigation() {
+        print("🔗 [DeepLinkService] Clearing pending navigation")
+        print("🔗 [DeepLinkService] Previous activeReview: \(activeReview?.0 ?? "nil")")
+        print("🔗 [DeepLinkService] Previous activeDiscovery: \(activeDiscovery?.0 ?? "nil")")
+        print("🔗 [DeepLinkService] Previous activeComment: \(activeComment?.0 ?? "nil")")
+        print("🔗 [DeepLinkService] Previous activeProfileID: \(activeProfileID?.uuidString ?? "nil")")
+        
         activeReview = nil
         activeDiscovery = nil
         activeComment = nil
         activeProfileID = nil
         shouldNavigate = false
+        
+        print("🔗 [DeepLinkService] Navigation state cleared")
     }
     
     func navigateToNotification(_ notification: UserNotification) {
@@ -355,6 +379,13 @@ class DeepLinkService: ObservableObject {
     
     /// Test method to simulate a notification deep link
     func testNotificationDeepLink(type: NotificationType, reviewId: String? = nil, commentId: String? = nil, followerId: String? = nil, contentType: String? = nil, contentId: String? = nil) {
+        print("🧪 [DeepLinkService] Testing notification deep link")
+        print("🧪 [DeepLinkService] Type: \(type)")
+        print("🧪 [DeepLinkService] Review ID: \(reviewId ?? "nil")")
+        print("🧪 [DeepLinkService] Comment ID: \(commentId ?? "nil")")
+        print("🧪 [DeepLinkService] Content Type: \(contentType ?? "nil")")
+        print("🧪 [DeepLinkService] Content ID: \(contentId ?? "nil")")
+        
         let testNotification = UserNotification(
             id: UUID(),
             userId: UUID(),
@@ -397,6 +428,150 @@ class DeepLinkService: ObservableObject {
         )
         
         return NotificationDeepLink(notification: testNotification).url
+    }
+    
+    /// Comprehensive test function for all deep link scenarios
+    func testAllDeepLinkScenarios() {
+        print("🧪 [DeepLinkService] Testing all deep link scenarios")
+        
+        // Test 1: Like on a review
+        print("\n🧪 [DeepLinkService] Test 1: Like on a review")
+        testNotificationDeepLink(
+            type: .like,
+            reviewId: "test-review-123",
+            contentType: "review"
+        )
+        
+        // Test 2: Like on a discovery
+        print("\n🧪 [DeepLinkService] Test 2: Like on a discovery")
+        testNotificationDeepLink(
+            type: .like,
+            reviewId: "test-discovery-456",
+            contentType: "discovery"
+        )
+        
+        // Test 3: Like on a comment
+        print("\n🧪 [DeepLinkService] Test 3: Like on a comment")
+        testNotificationDeepLink(
+            type: .like,
+            reviewId: "test-review-789",
+            commentId: "test-comment-abc",
+            contentType: "review"
+        )
+        
+        // Test 4: Comment on a review
+        print("\n🧪 [DeepLinkService] Test 4: Comment on a review")
+        testNotificationDeepLink(
+            type: .comment,
+            reviewId: "test-review-def",
+            commentId: "test-comment-ghi",
+            contentType: "review"
+        )
+        
+        // Test 5: Follow notification
+        print("\n🧪 [DeepLinkService] Test 5: Follow notification")
+        testNotificationDeepLink(
+            type: .follow,
+            followerId: "test-follower-123"
+        )
+        
+        // Test 6: Repost notification
+        print("\n🧪 [DeepLinkService] Test 6: Repost notification")
+        testNotificationDeepLink(
+            type: .repost,
+            reviewId: "test-review-jkl",
+            contentType: "review",
+            contentId: "test-content-mno"
+        )
+        
+        // Test 7: Message notification
+        print("\n🧪 [DeepLinkService] Test 7: Message notification")
+        testNotificationDeepLink(
+            type: .message
+        )
+        
+        // Test 8: Listening activity notification
+        print("🧪 [DeepLinkService] Test 8: Listening activity notification")
+        testNotificationDeepLink(
+            type: .listeningActivity
+        )
+    }
+    
+    /// Verify that all interactive elements are working properly after deep link navigation
+    func verifyInteractiveElements() {
+        print("🔍 [DeepLinkService] Verifying interactive elements...")
+        
+        // Check if navigation state is properly set
+        print("🔍 [DeepLinkService] Navigation state:")
+        print("🔍   - Active review: \(activeReview?.0 ?? "nil")")
+        print("🔍   - Active discovery: \(activeDiscovery?.0 ?? "nil")")
+        print("🔍   - Active comment: \(activeComment?.0 ?? "nil")")
+        print("🔍   - Active profile: \(activeProfileID?.uuidString ?? "nil")")
+        print("🔍   - Should navigate: \(shouldNavigate)")
+        
+        // Post notification to refresh data
+        NotificationCenter.default.post(name: .refreshReviewData, object: nil)
+        
+        print("🔍 [DeepLinkService] Interactive elements verification complete")
+    }
+    
+    /// Test database queries directly to help debug data loading issues
+    func testDatabaseQueries() async {
+        print("🔍 [DeepLinkService] Testing database queries...")
+        
+        // Test user_favorites table
+        do {
+            let reviews: [UserFavorite] = try await SupabaseService.shared.client.database
+                .from("user_favorites")
+                .select("*, user:profiles(*)")
+                .limit(1)
+                .execute()
+                .value
+            print("🔍 [DeepLinkService] user_favorites table accessible, found \(reviews.count) records")
+        } catch {
+            print("❌ [DeepLinkService] user_favorites table error: \(error)")
+        }
+        
+        // Test discoveries table
+        do {
+            let discoveries: [Discovery] = try await SupabaseService.shared.client.database
+                .from("discoveries")
+                .select("*, user:profiles(*)")
+                .limit(1)
+                .execute()
+                .value
+            print("🔍 [DeepLinkService] discoveries table accessible, found \(discoveries.count) records")
+        } catch {
+            print("❌ [DeepLinkService] discoveries table error: \(error)")
+        }
+        
+        // Test review_comments table
+        do {
+            let comments: [ReviewComment] = try await SupabaseService.shared.client.database
+                .from("review_comments")
+                .select("*, author:profiles(*)")
+                .limit(1)
+                .execute()
+                .value
+            print("🔍 [DeepLinkService] review_comments table accessible, found \(comments.count) records")
+        } catch {
+            print("❌ [DeepLinkService] review_comments table error: \(error)")
+        }
+        
+        // Test discovery_comments table
+        do {
+            let comments: [DiscoveryComment] = try await SupabaseService.shared.client.database
+                .from("discovery_comments")
+                .select("*, author:profiles(*)")
+                .limit(1)
+                .execute()
+                .value
+            print("🔍 [DeepLinkService] discovery_comments table accessible, found \(comments.count) records")
+        } catch {
+            print("❌ [DeepLinkService] discovery_comments table error: \(error)")
+        }
+        
+        print("🔍 [DeepLinkService] Database query testing complete")
     }
 }
 

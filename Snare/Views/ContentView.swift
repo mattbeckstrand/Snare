@@ -100,6 +100,12 @@ struct ContentView: View {
                 handleDeepLinkNavigation()
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("SwitchToTab"))) { notification in
+            if let tabIndex = notification.userInfo?["tabIndex"] as? Int {
+                print("🎯 [ContentView] Received notification to switch to tab: \(tabIndex)")
+                selectedTab = tabIndex
+            }
+        }
         // Navigation sheets for deep links
         .sheet(isPresented: $showReviewDetail) {
             if let review = selectedReview {
@@ -123,6 +129,37 @@ struct ContentView: View {
                     .review(id: selectedReviewId ?? "")
                 CommentDetailView(comment: comment, parent: parentType)
             }
+        }
+        // Error handling alerts
+        .alert("Review Not Found", isPresented: $showReviewNotFoundAlert) {
+            Button("OK") { }
+        } message: {
+            Text("The review you're looking for may have been deleted or is no longer available.")
+        }
+        .alert("Discovery Not Found", isPresented: $showDiscoveryNotFoundAlert) {
+            Button("OK") { }
+        } message: {
+            Text("The discovery you're looking for may have been deleted or is no longer available.")
+        }
+        .alert("Comment Not Found", isPresented: $showCommentNotFoundAlert) {
+            Button("OK") { }
+        } message: {
+            Text("The comment you're looking for may have been deleted or is no longer available.")
+        }
+        .alert("Error Loading Review", isPresented: $showReviewLoadErrorAlert) {
+            Button("OK") { }
+        } message: {
+            Text("There was an error loading the review. Please try again.")
+        }
+        .alert("Error Loading Discovery", isPresented: $showDiscoveryLoadErrorAlert) {
+            Button("OK") { }
+        } message: {
+            Text("There was an error loading the discovery. Please try again.")
+        }
+        .alert("Error Loading Comment", isPresented: $showCommentLoadErrorAlert) {
+            Button("OK") { }
+        } message: {
+            Text("There was an error loading the comment. Please try again.")
         }
     }
     
@@ -174,45 +211,56 @@ struct ContentView: View {
             }
         }
         
-        // Handle profile navigation
+        // Handle profile navigation - Let HomeView handle this via fullScreenCover
+        // ContentView will only handle review, discovery, and comment navigation
         if let profileId = deepLinkService.activeProfileID {
-            print("🔗 [ContentView] Navigating to profile: \(profileId)")
-            selectedUserId = profileId.uuidString
-            Task {
-                await loadProfileData(userId: profileId.uuidString)
-            }
+            print("🔗 [ContentView] Profile navigation detected, but HomeView will handle it")
+            // Don't load profile data here - let HomeView handle it
         }
         
-        // Clear the navigation state
-        deepLinkService.clearPendingNavigation()
+        // Clear the navigation state after a short delay to ensure navigation completes
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            deepLinkService.clearPendingNavigation()
+        }
+        
+        // Add debugging information
+        print("🔗 [ContentView] Deep link navigation completed")
+        print("🔗 [ContentView] Selected review ID: \(selectedReviewId ?? "nil")")
+        print("🔗 [ContentView] Selected discovery ID: \(selectedDiscoveryId ?? "nil")")
+        print("🔗 [ContentView] Target comment ID: \(targetCommentId?.uuidString ?? "nil")")
     }
     
     // MARK: - Data Loading Functions
     
-    private func loadReviewData(reviewId: String) async {
+        private func loadReviewData(reviewId: String) async {
         print("🔗 [ContentView] Loading review data for ID: \(reviewId)")
+        
+        // First try to load from user_favorites table
         do {
-            // Load from reviews table (this is the correct table name)
             let reviews: [UserFavorite] = try await SupabaseService.shared.client.database
-                .from("reviews")
+                .from("user_favorites")
                 .select("*, user:profiles(*)")
                 .eq("id", value: reviewId)
                 .execute()
                 .value
             
-            print("🔗 [ContentView] Found \(reviews.count) reviews")
+            print("🔗 [ContentView] Found \(reviews.count) reviews in user_favorites")
             
-            if let review = reviews.first {
-                print("🔗 [ContentView] Loading review: \(review.title ?? "no title")")
+            if let reviewData = reviews.first {
+                print("🔗 [ContentView] Loading review: \(reviewData.title?.prefix(50) ?? "nil")...")
                 await MainActor.run {
-                    selectedReview = review
+                    selectedReview = reviewData
                     showReviewDetail = true
                 }
                 return
             }
-            
-            // If not found in reviews, try discoveries table
-            print("🔗 [ContentView] Review not found, trying discoveries table")
+        } catch {
+            print("❌ [ContentView] Failed to load from user_favorites table: \(error)")
+        }
+        
+        // If not found in user_favorites, try discoveries table
+        print("🔗 [ContentView] Review not found in user_favorites, trying discoveries table")
+        do {
             let discoveries: [Discovery] = try await SupabaseService.shared.client.database
                 .from("discoveries")
                 .select("*, user:profiles(*)")
@@ -223,21 +271,52 @@ struct ContentView: View {
             print("🔗 [ContentView] Found \(discoveries.count) discoveries")
             
             if let discovery = discoveries.first {
-                print("🔗 [ContentView] Loading discovery: \(discovery.title ?? "no title")")
+                print("🔗 [ContentView] Loading discovery: \(discovery.title?.prefix(50) ?? "nil")...")
                 await MainActor.run {
                     selectedDiscovery = discovery
                     showDiscoveryDetail = true
                 }
                 return
             }
-            
-            print("❌ [ContentView] Could not find review or discovery with ID: \(reviewId)")
         } catch {
-            print("❌ [ContentView] Failed to load review data: \(error)")
+            print("❌ [ContentView] Failed to load from discoveries table: \(error)")
+        }
+        
+        // If still not found, try the reviews table (if it exists)
+        print("🔗 [ContentView] Not found in discoveries, trying reviews table")
+        do {
+            let reviews: [UserFavorite] = try await SupabaseService.shared.client.database
+                .from("reviews")
+                .select("*, user:profiles(*)")
+                .eq("id", value: reviewId)
+                .execute()
+                .value
+            
+            print("🔗 [ContentView] Found \(reviews.count) reviews in reviews table")
+            
+            if let reviewData = reviews.first {
+                print("🔗 [ContentView] Loading review: \(reviewData.title?.prefix(50) ?? "nil")...")
+                await MainActor.run {
+                    selectedReview = reviewData
+                    showReviewDetail = true
+                }
+                return
+            }
+        } catch {
+            print("❌ [ContentView] Failed to load from reviews table: \(error)")
+        }
+        
+        print("❌ [ContentView] Could not find review or discovery with ID: \(reviewId) in any table")
+        await MainActor.run {
+            // Show user feedback that the content couldn't be found
+            showReviewNotFoundAlertState()
         }
     }
     
-    private func loadDiscoveryData(discoveryId: String) async {
+        private func loadDiscoveryData(discoveryId: String) async {
+        print("🔗 [ContentView] Loading discovery data for ID: \(discoveryId)")
+        
+        // Try to load from discoveries table
         do {
             let discoveries: [Discovery] = try await SupabaseService.shared.client.database
                 .from("discoveries")
@@ -246,16 +325,48 @@ struct ContentView: View {
                 .execute()
                 .value
             
-            if let discovery = discoveries.first {
+            print("🔗 [ContentView] Found \(discoveries.count) discoveries")
+            
+            if let discoveryData = discoveries.first {
+                print("🔗 [ContentView] Loading discovery: \(discoveryData.title?.prefix(50) ?? "nil")...")
                 await MainActor.run {
-                    selectedDiscovery = discovery
+                    selectedDiscovery = discoveryData
                     showDiscoveryDetail = true
                 }
-            } else {
-                print("❌ [ContentView] Could not find discovery with ID: \(discoveryId)")
+                return
             }
         } catch {
-            print("❌ [ContentView] Failed to load discovery data: \(error)")
+            print("❌ [ContentView] Failed to load from discoveries table: \(error)")
+        }
+        
+        // If not found in discoveries, try user_favorites table (in case it's actually a review)
+        print("🔗 [ContentView] Discovery not found, trying user_favorites table")
+        do {
+            let reviews: [UserFavorite] = try await SupabaseService.shared.client.database
+                .from("user_favorites")
+                .select("*, user:profiles(*)")
+                .eq("id", value: discoveryId)
+                .execute()
+                .value
+            
+            print("🔗 [ContentView] Found \(reviews.count) reviews in user_favorites")
+            
+            if let reviewData = reviews.first {
+                print("🔗 [ContentView] Loading review instead: \(reviewData.title?.prefix(50) ?? "nil")...")
+                await MainActor.run {
+                    selectedReview = reviewData
+                    showReviewDetail = true
+                }
+                return
+            }
+        } catch {
+            print("❌ [ContentView] Failed to load from user_favorites table: \(error)")
+        }
+        
+        print("❌ [ContentView] Could not find discovery with ID: \(discoveryId)")
+        await MainActor.run {
+            // Show user feedback that the discovery couldn't be found
+            showDiscoveryNotFoundAlertState()
         }
     }
     
@@ -283,8 +394,6 @@ struct ContentView: View {
     
     private func loadCommentData(commentId: UUID, parentType: TwitterCommentRow.ParentType) async {
         print("🔗 [ContentView] Loading comment data for ID: \(commentId)")
-        print("🔗 [ContentView] Parent type: \(parentType)")
-        
         do {
             switch parentType {
             case .review(let reviewId):
@@ -300,15 +409,18 @@ struct ContentView: View {
                 print("🔗 [ContentView] Found \(comments.count) review comments")
                 
                 if let comment = comments.first {
-                    print("🔗 [ContentView] Loading review comment: \(comment.content)")
+                    print("🔗 [ContentView] Loading review comment: \(comment.content.prefix(50))...")
                     await MainActor.run {
                         selectedComment = comment
                         showComments = true
                     }
                 } else {
                     print("❌ [ContentView] Could not find review comment with ID: \(commentId)")
+                    await MainActor.run {
+                        // Show user feedback that the comment couldn't be found
+                        showCommentNotFoundAlertState()
+                    }
                 }
-                
             case .discovery(let discoveryId):
                 print("🔗 [ContentView] Loading discovery comment from discovery_comments table")
                 // Load discovery comment
@@ -322,18 +434,59 @@ struct ContentView: View {
                 print("🔗 [ContentView] Found \(comments.count) discovery comments")
                 
                 if let comment = comments.first {
-                    print("🔗 [ContentView] Loading discovery comment: \(comment.content)")
+                    print("🔗 [ContentView] Loading discovery comment: \(comment.content.prefix(50))...")
                     await MainActor.run {
                         selectedComment = comment
                         showComments = true
                     }
                 } else {
                     print("❌ [ContentView] Could not find discovery comment with ID: \(commentId)")
+                    await MainActor.run {
+                        // Show user feedback that the comment couldn't be found
+                        showCommentNotFoundAlertState()
+                    }
                 }
             }
         } catch {
             print("❌ [ContentView] Failed to load comment data: \(error)")
+            await MainActor.run {
+                // Show user feedback that there was an error loading the comment
+                showCommentLoadErrorAlertState()
+            }
         }
+    }
+    
+    // MARK: - Error Handling Alerts
+    
+    @State private var showReviewNotFoundAlert = false
+    @State private var showDiscoveryNotFoundAlert = false
+    @State private var showCommentNotFoundAlert = false
+    @State private var showReviewLoadErrorAlert = false
+    @State private var showDiscoveryLoadErrorAlert = false
+    @State private var showCommentLoadErrorAlert = false
+    
+    private func showReviewNotFoundAlertState() {
+        showReviewNotFoundAlert = true
+    }
+    
+    private func showDiscoveryNotFoundAlertState() {
+        showDiscoveryNotFoundAlert = true
+    }
+    
+    private func showCommentNotFoundAlertState() {
+        showCommentNotFoundAlert = true
+    }
+    
+    private func showReviewLoadErrorAlertState() {
+        showReviewLoadErrorAlert = true
+    }
+    
+    private func showDiscoveryLoadErrorAlertState() {
+        showDiscoveryLoadErrorAlert = true
+    }
+    
+    private func showCommentLoadErrorAlertState() {
+        showCommentLoadErrorAlert = true
     }
 }
 

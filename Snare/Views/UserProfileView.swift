@@ -12,9 +12,12 @@ struct UserProfileView: View {
     /// When the view is pushed inside an existing NavigationStack (e.g. via NavigationLink) this should be set to `false`
     /// to prevent a second navigation bar appearing. Default is `true` so existing call-sites remain unchanged.
     var showCustomNavBar: Bool = true
+    /// The tab index to return to when the back button is tapped (for deep link navigation)
+    var sourceTab: Int? = nil
     @StateObject private var viewModel = UserProfileViewModel()
     @EnvironmentObject var authViewModel: AuthViewModel
     @Environment(\.dismiss) private var dismiss
+    @State private var isDismissing = false
     
     // State for showing various sheets
     @State private var activeSheet: ActiveSheet?
@@ -154,26 +157,21 @@ struct UserProfileView: View {
     }
     
     var body: some View {
-        NavigationView {
-            ZStack {
-                Color(.systemBackground).ignoresSafeArea()
-                
-                if viewModel.isLoading {
-                    ProgressView("Loading...")
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if let user = viewModel.user {
-                    mainContentView(for: user)
-                } else {
-                    errorView
-                }
+        ZStack {
+            Color(.systemBackground).ignoresSafeArea()
+            
+            if viewModel.isLoading {
+                ProgressView("Loading...")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let user = viewModel.user {
+                mainContentView(for: user)
+            } else {
+                errorView
             }
-            .navigationBarHidden(true) // always hide system navigation bar
-            .navigationBarTitleDisplayMode(.inline)
-            .navigationBarBackButtonHidden(true)
         }
-        .navigationViewStyle(StackNavigationViewStyle())
-        // Ensure the outer navigation bar (from parent NavigationStack) is hidden so only custom chevron shows
-        .navigationBarHidden(true)
+        .navigationBarHidden(true) // always hide system navigation bar
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
         .swipeToGoBack()
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
@@ -215,6 +213,12 @@ struct UserProfileView: View {
             }
         }
         .onAppear {
+            print("👤 [UserProfileView] onAppear - userID: \(userID)")
+            print("👤 [UserProfileView] showCustomNavBar: \(showCustomNavBar)")
+            
+            // Reset dismiss state when view appears
+            isDismissing = false
+            
             Task {
                 // Load data in background for faster initial display
                 // If authViewModel.user is nil but we're authenticated, try refreshing user data
@@ -230,9 +234,11 @@ struct UserProfileView: View {
                 }
                 
                 guard let currentUserIDString = authViewModel.user?.id else { 
+                    print("❌ [UserProfileView] No current user ID available")
                     return 
                 }
                 
+                print("👤 [UserProfileView] Loading data for userID: \(userID), currentUserID: \(currentUserIDString)")
                 await viewModel.loadData(for: userID, currentUserID: currentUserIDString)
             }
         }
@@ -286,8 +292,10 @@ struct UserProfileView: View {
     @ViewBuilder
     private func fullProfileView(for user: Profile) -> some View {
         VStack(spacing: 0) {
-            // Always show custom chevron navigation bar
-            customNavigationBar
+            // Always show custom chevron navigation bar for deep link scenarios
+            if showCustomNavBar {
+                customNavigationBar
+            }
             
             ScrollView {
                 LazyVStack(spacing: 0) {
@@ -317,7 +325,27 @@ struct UserProfileView: View {
     @ViewBuilder
     private var customNavigationBar: some View {
         HStack {
-            FrostedIconButton(systemName: "chevron.left", action: { dismiss() })
+            FrostedIconButton(systemName: "chevron.left", action: { 
+                if !isDismissing {
+                    isDismissing = true
+                    print("👤 [UserProfileView] Back button tapped, dismissing view")
+                    
+                    // If we have a source tab, post a notification to switch tabs
+                    if let sourceTab = sourceTab {
+                        print("👤 [UserProfileView] Should navigate back to tab: \(sourceTab)")
+                        NotificationCenter.default.post(
+                            name: NSNotification.Name("SwitchToTab"),
+                            object: nil,
+                            userInfo: ["tabIndex": sourceTab]
+                        )
+                    }
+                    
+                    // Add a small delay to prevent rapid dismissal
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                        dismiss() 
+                    }
+                }
+            })
                 .padding(.leading, 20)
             
             Spacer()
