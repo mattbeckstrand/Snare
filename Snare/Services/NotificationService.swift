@@ -639,11 +639,17 @@ class NotificationService: ObservableObject {
                 if let likerName = data.likerName {
                     pushData["liker_name"] = likerName
                 }
+                if let likerAvatarUrl = data.likerAvatarUrl {
+                    pushData["liker_avatar_url"] = likerAvatarUrl
+                }
                 if let commenterId = data.commenterId {
                     pushData["commenter_id"] = commenterId.uuidString
                 }
                 if let commenterName = data.commenterName {
                     pushData["commenter_name"] = commenterName
+                }
+                if let commenterAvatarUrl = data.commenterAvatarUrl {
+                    pushData["commenter_avatar_url"] = commenterAvatarUrl
                 }
                 if let reviewTitle = data.reviewTitle {
                     pushData["review_title"] = reviewTitle
@@ -659,6 +665,27 @@ class NotificationService: ObservableObject {
                 }
                 if let followerName = data.followerName {
                     pushData["follower_name"] = followerName
+                }
+                if let followerAvatarUrl = data.followerAvatarUrl {
+                    pushData["follower_avatar_url"] = followerAvatarUrl
+                }
+                if let reposterId = data.reposterId {
+                    pushData["reposter_id"] = reposterId.uuidString
+                }
+                if let reposterName = data.reposterName {
+                    pushData["reposter_name"] = reposterName
+                }
+                if let reposterAvatarUrl = data.reposterAvatarUrl {
+                    pushData["reposter_avatar_url"] = reposterAvatarUrl
+                }
+                if let contentId = data.contentId {
+                    pushData["content_id"] = contentId.uuidString
+                }
+                if let contentType = data.contentType {
+                    pushData["content_type"] = contentType
+                }
+                if let contentTitle = data.contentTitle {
+                    pushData["content_title"] = contentTitle
                 }
             }
             

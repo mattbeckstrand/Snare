@@ -10,7 +10,6 @@ class SearchViewModel: ObservableObject {
     @Published var searchResults: [Song] = []
     @Published var isLoading = false
     @Published var error: Error?
-    
     private var cancellables = Set<AnyCancellable>()
     private let appleMusicService = AppleMusicService.shared
     

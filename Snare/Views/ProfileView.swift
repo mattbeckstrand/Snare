@@ -420,6 +420,23 @@ struct ProfileView: View {
             }
         }
         .padding(.top, 6)
+        .gesture(
+            DragGesture()
+                .onEnded { value in
+                    let threshold: CGFloat = 50
+                    let horizontalAmount = value.translation.width
+                    
+                    if abs(horizontalAmount) > threshold {
+                        if horizontalAmount > 0 {
+                            // Swipe right - go to previous tab
+                            navigateToPreviousTab()
+                        } else {
+                            // Swipe left - go to next tab
+                            navigateToNextTab()
+                        }
+                    }
+                }
+        )
     }
     
     private var repliesSearchBar: some View {
@@ -472,6 +489,38 @@ struct ProfileView: View {
             } else if selectedProfileTab == .replies {
                 RepliesView(viewModel: viewModel, searchText: repliesSearchText)
                     .padding(.top, 0)
+            }
+        }
+    }
+    
+    private func navigateToNextTab() {
+        let allTabs = ProfileTab.allCases
+        guard let currentIndex = allTabs.firstIndex(of: selectedProfileTab) else { return }
+        
+        let nextIndex = (currentIndex + 1) % allTabs.count
+        selectedProfileTab = allTabs[nextIndex]
+        
+        // Refresh reply count when switching to replies tab
+        if selectedProfileTab == .replies {
+            Task {
+                await viewModel.forceRefreshReplyCount()
+                print("[DEBUG] ProfileView: Refreshed reply count, current value: \(viewModel.replyCount)")
+            }
+        }
+    }
+    
+    private func navigateToPreviousTab() {
+        let allTabs = ProfileTab.allCases
+        guard let currentIndex = allTabs.firstIndex(of: selectedProfileTab) else { return }
+        
+        let previousIndex = currentIndex == 0 ? allTabs.count - 1 : currentIndex - 1
+        selectedProfileTab = allTabs[previousIndex]
+        
+        // Refresh reply count when switching to replies tab
+        if selectedProfileTab == .replies {
+            Task {
+                await viewModel.forceRefreshReplyCount()
+                print("[DEBUG] ProfileView: Refreshed reply count, current value: \(viewModel.replyCount)")
             }
         }
     }
@@ -2144,9 +2193,30 @@ struct RepliesView: View {
                                             FeedReviewCard(
                                                 favorite: review,
                                                 profile: origProfile,
-                                                onUserTapped: { /* Handle user tap */ },
-                                                onCardTapped: { /* Handle card tap */ },
-                                                onAlbumArtTapped: { /* Handle album art tap */ },
+                                                onUserTapped: {
+                                                    // Navigate to user profile
+                                                    if let userId = UUID(uuidString: origProfile.id) {
+                                                        DeepLinkService.shared.activeProfileID = userId
+                                                        DeepLinkService.shared.shouldNavigate = true
+                                                    }
+                                                },
+                                                onCardTapped: {
+                                                    // Navigate to the original review detail page
+                                                    DeepLinkService.shared.activeReview = (repost.contentId.uuidString, nil)
+                                                    DeepLinkService.shared.shouldNavigate = true
+                                                },
+                                                onAlbumArtTapped: {
+                                                    // Navigate to song/album detail page
+                                                    if review.itemType == "song" {
+                                                        // Navigate to song detail
+                                                        DeepLinkService.shared.activeReview = (repost.contentId.uuidString, nil)
+                                                        DeepLinkService.shared.shouldNavigate = true
+                                                    } else if review.itemType == "album" {
+                                                        // Navigate to album detail
+                                                        DeepLinkService.shared.activeReview = (repost.contentId.uuidString, nil)
+                                                        DeepLinkService.shared.shouldNavigate = true
+                                                    }
+                                                },
                                                 onDelete: { /* Handle delete */ }
                                             )
                                             .buttonStyle(PlainButtonStyle())
@@ -2156,14 +2226,69 @@ struct RepliesView: View {
                                             FeedDiscoveryCompactCard(
                                                 discovery: disc,
                                                 profile: origProfile,
-                                                onUserTapped: { /* Handle user tap */ },
-                                                onCardTapped: { /* Handle card tap */ },
-                                                onAlbumArtTapped: { /* Handle album art tap */ },
+                                                onUserTapped: {
+                                                    // Navigate to user profile
+                                                    if let userId = UUID(uuidString: origProfile.id) {
+                                                        DeepLinkService.shared.activeProfileID = userId
+                                                        DeepLinkService.shared.shouldNavigate = true
+                                                    }
+                                                },
+                                                onCardTapped: {
+                                                    // Navigate to the original discovery detail page
+                                                    DeepLinkService.shared.activeDiscovery = (repost.contentId.uuidString, nil)
+                                                    DeepLinkService.shared.shouldNavigate = true
+                                                },
+                                                onAlbumArtTapped: {
+                                                    // Navigate to discovery detail page (same as card tap)
+                                                    DeepLinkService.shared.activeDiscovery = (repost.contentId.uuidString, nil)
+                                                    DeepLinkService.shared.shouldNavigate = true
+                                                },
                                                 onDelete: { /* Handle delete */ }
                                             )
                                         }
                                     case .comment:
-                                        EmptyView()
+                                        if let comment = repost.comment {
+                                            // For comment reposts, navigate to the comment detail
+                                            // ReviewComment always has reviewId, never discoveryId
+                                            let parentId = comment.reviewId
+                                            let parentType: TwitterCommentRow.ParentType = .review(id: parentId)
+                                            
+                                            VStack(alignment: .leading, spacing: 8) {
+                                                Text("Reposted comment:")
+                                                    .font(.caption)
+                                                    .foregroundColor(.secondary)
+                                                Text(comment.content)
+                                                    .font(.body)
+                                                    .foregroundColor(.primary)
+                                            }
+                                            .padding()
+                                            .background(Color(.systemGray6))
+                                            .cornerRadius(8)
+                                            .onTapGesture {
+                                                DeepLinkService.shared.activeComment = (repost.contentId, parentType)
+                                                DeepLinkService.shared.shouldNavigate = true
+                                            }
+                                        } else if let discoveryComment = repost.discoveryComment {
+                                            // For discovery comment reposts
+                                            let parentId = discoveryComment.discoveryId ?? ""
+                                            let parentType: TwitterCommentRow.ParentType = .discovery(id: parentId)
+                                            
+                                            VStack(alignment: .leading, spacing: 8) {
+                                                Text("Reposted comment:")
+                                                    .font(.caption)
+                                                    .foregroundColor(.secondary)
+                                                Text(discoveryComment.content)
+                                                    .font(.body)
+                                                    .foregroundColor(.primary)
+                                            }
+                                            .padding()
+                                            .background(Color(.systemGray6))
+                                            .cornerRadius(8)
+                                            .onTapGesture {
+                                                DeepLinkService.shared.activeComment = (repost.contentId, parentType)
+                                                DeepLinkService.shared.shouldNavigate = true
+                                            }
+                                        }
                                     }
                                 }
                                 .padding(.horizontal, 16)
@@ -2507,3 +2632,4 @@ struct EmptyRepliesView: View {
         .padding(.vertical, 24)
     }
 } 
+

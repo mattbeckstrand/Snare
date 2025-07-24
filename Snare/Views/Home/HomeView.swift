@@ -185,9 +185,21 @@ struct HomeView: View {
             }
         })
         .fullScreenCover(item: $activeProfileIdForDetail) { userId in
-            NavigationView {
-                UserProfileView(userID: userId, showCustomNavBar: true)
-                    .environmentObject(authViewModel)
+            UserProfileView(
+                userID: userId, 
+                showCustomNavBar: true, 
+                sourceTab: 3 // 3 = Profile/Notifications tab
+            )
+            .environmentObject(authViewModel)
+            .onDisappear {
+                print("👤 [HomeView] Profile view disappeared, clearing active profile ID")
+                // Ensure the profile ID is cleared when the view disappears
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    if self.activeProfileIdForDetail == userId {
+                        print("👤 [HomeView] Clearing active profile ID: \(userId)")
+                        self.activeProfileIdForDetail = nil
+                    }
+                }
             }
         }
         .background(
@@ -258,7 +270,19 @@ struct HomeView: View {
             self.activeCommentForDetail = IdentifiableComment(comment: comment, parent: parent)
         }
         .onReceive(deepLinkService.$activeProfileID) { profileId in
-            self.activeProfileIdForDetail = profileId
+            print("🔗 [HomeView] Received active profile ID: \(profileId?.uuidString ?? "nil")")
+            if let profileId = profileId {
+                // Only set the profile ID if it's a valid UUID and not empty
+                if profileId != UUID() {
+                    print("🔗 [HomeView] Setting active profile ID: \(profileId)")
+                    self.activeProfileIdForDetail = profileId
+                } else {
+                    print("🔗 [HomeView] Ignoring empty UUID for profile navigation")
+                }
+            } else {
+                print("🔗 [HomeView] No profile ID received, clearing active profile")
+                self.activeProfileIdForDetail = nil
+            }
         }
         // Sheet to show a user's recent 25 plays when their avatar is tapped
         .sheet(item: $followingMusicVM.selectedUser) { profile in

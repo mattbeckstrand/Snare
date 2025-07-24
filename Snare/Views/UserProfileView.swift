@@ -12,9 +12,12 @@ struct UserProfileView: View {
     /// When the view is pushed inside an existing NavigationStack (e.g. via NavigationLink) this should be set to `false`
     /// to prevent a second navigation bar appearing. Default is `true` so existing call-sites remain unchanged.
     var showCustomNavBar: Bool = true
+    /// The tab index to return to when the back button is tapped (for deep link navigation)
+    var sourceTab: Int? = nil
     @StateObject private var viewModel = UserProfileViewModel()
     @EnvironmentObject var authViewModel: AuthViewModel
     @Environment(\.dismiss) private var dismiss
+    @State private var isDismissing = false
     
     // State for showing various sheets
     @State private var activeSheet: ActiveSheet?
@@ -154,26 +157,21 @@ struct UserProfileView: View {
     }
     
     var body: some View {
-        NavigationView {
-            ZStack {
-                Color(.systemBackground).ignoresSafeArea()
-                
-                if viewModel.isLoading {
-                    ProgressView("Loading...")
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if let user = viewModel.user {
-                    mainContentView(for: user)
-                } else {
-                    errorView
-                }
+        ZStack {
+            Color(.systemBackground).ignoresSafeArea()
+            
+            if viewModel.isLoading {
+                ProgressView("Loading...")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let user = viewModel.user {
+                mainContentView(for: user)
+            } else {
+                errorView
             }
-            .navigationBarHidden(true) // always hide system navigation bar
-            .navigationBarTitleDisplayMode(.inline)
-            .navigationBarBackButtonHidden(true)
         }
-        .navigationViewStyle(StackNavigationViewStyle())
-        // Ensure the outer navigation bar (from parent NavigationStack) is hidden so only custom chevron shows
-        .navigationBarHidden(true)
+        .navigationBarHidden(true) // always hide system navigation bar
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
         .swipeToGoBack()
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
@@ -215,6 +213,12 @@ struct UserProfileView: View {
             }
         }
         .onAppear {
+            print("👤 [UserProfileView] onAppear - userID: \(userID)")
+            print("👤 [UserProfileView] showCustomNavBar: \(showCustomNavBar)")
+            
+            // Reset dismiss state when view appears
+            isDismissing = false
+            
             Task {
                 // Load data in background for faster initial display
                 // If authViewModel.user is nil but we're authenticated, try refreshing user data
@@ -230,9 +234,11 @@ struct UserProfileView: View {
                 }
                 
                 guard let currentUserIDString = authViewModel.user?.id else { 
+                    print("❌ [UserProfileView] No current user ID available")
                     return 
                 }
                 
+                print("👤 [UserProfileView] Loading data for userID: \(userID), currentUserID: \(currentUserIDString)")
                 await viewModel.loadData(for: userID, currentUserID: currentUserIDString)
             }
         }
@@ -286,8 +292,10 @@ struct UserProfileView: View {
     @ViewBuilder
     private func fullProfileView(for user: Profile) -> some View {
         VStack(spacing: 0) {
-            // Always show custom chevron navigation bar
-            customNavigationBar
+            // Always show custom chevron navigation bar for deep link scenarios
+            if showCustomNavBar {
+                customNavigationBar
+            }
             
             ScrollView {
                 LazyVStack(spacing: 0) {
@@ -317,7 +325,27 @@ struct UserProfileView: View {
     @ViewBuilder
     private var customNavigationBar: some View {
         HStack {
-            FrostedIconButton(systemName: "chevron.left", action: { dismiss() })
+            FrostedIconButton(systemName: "chevron.left", action: { 
+                if !isDismissing {
+                    isDismissing = true
+                    print("👤 [UserProfileView] Back button tapped, dismissing view")
+                    
+                    // If we have a source tab, post a notification to switch tabs
+                    if let sourceTab = sourceTab {
+                        print("👤 [UserProfileView] Should navigate back to tab: \(sourceTab)")
+                        NotificationCenter.default.post(
+                            name: NSNotification.Name("SwitchToTab"),
+                            object: nil,
+                            userInfo: ["tabIndex": sourceTab]
+                        )
+                    }
+                    
+                    // Add a small delay to prevent rapid dismissal
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                        dismiss() 
+                    }
+                }
+            })
                 .padding(.leading, 20)
             
             Spacer()
@@ -548,6 +576,23 @@ struct UserProfileView: View {
             }
         }
         .padding(.top, 2)
+        .gesture(
+            DragGesture()
+                .onEnded { value in
+                    let threshold: CGFloat = 50
+                    let horizontalAmount = value.translation.width
+                    
+                    if abs(horizontalAmount) > threshold {
+                        if horizontalAmount > 0 {
+                            // Swipe right - go to previous tab
+                            navigateToPreviousTab()
+                        } else {
+                            // Swipe left - go to next tab
+                            navigateToNextTab()
+                        }
+                    }
+                }
+        )
     }
     
     @ViewBuilder
@@ -598,6 +643,40 @@ struct UserProfileView: View {
             } else if selectedProfileTab == .replies {
                 UserRepliesView(viewModel: viewModel, searchText: repliesSearchText)
                     .padding(.top, 4)
+            }
+        }
+    }
+    
+    private func navigateToNextTab() {
+        let allTabs = ProfileTab.allCases
+        guard let currentIndex = allTabs.firstIndex(of: selectedProfileTab) else { return }
+        
+        let nextIndex = (currentIndex + 1) % allTabs.count
+        selectedProfileTab = allTabs[nextIndex]
+        
+        // Refresh reply count when switching to replies tab
+        if selectedProfileTab == .replies {
+            Task {
+                if let userID = viewModel.currentUserID {
+                    await viewModel.fetchReplyCount(for: userID)
+                }
+            }
+        }
+    }
+    
+    private func navigateToPreviousTab() {
+        let allTabs = ProfileTab.allCases
+        guard let currentIndex = allTabs.firstIndex(of: selectedProfileTab) else { return }
+        
+        let previousIndex = currentIndex == 0 ? allTabs.count - 1 : currentIndex - 1
+        selectedProfileTab = allTabs[previousIndex]
+        
+        // Refresh reply count when switching to replies tab
+        if selectedProfileTab == .replies {
+            Task {
+                if let userID = viewModel.currentUserID {
+                    await viewModel.fetchReplyCount(for: userID)
+                }
             }
         }
     }
@@ -871,6 +950,9 @@ struct UserListensWrappedView: View {
     @State private var showAlbumsHistory = false
     @State private var showArtistsHistory = false
     @State private var currentPage = 0
+    @State private var selectedSongForDetail: Song? = nil
+    @State private var selectedAlbumForDetail: Album? = nil
+    @State private var selectedArtistForDetail: String? = nil
     
     var body: some View {
         VStack(spacing: 0) {
@@ -944,6 +1026,8 @@ struct UserListensWrappedView: View {
             }
             .padding(.top, 12)
             .padding(.bottom, 4)
+            horizontalScrollContent
+            pageIndicators
         }
         .onAppear {
             Task {
@@ -969,7 +1053,150 @@ struct UserListensWrappedView: View {
                     viewModel.updateSelectedFilters(timePeriod: nil, contentType: ListeningHistoryContentType.artists)
                 }
         }
+        .fullScreenCover(item: $selectedSongForDetail) { song in
+            NavigationView {
+                NewSongDetailView(song: song)
+            }
+        }
+        .fullScreenCover(item: $selectedAlbumForDetail) { album in
+            NavigationView {
+                AlbumDetailView(album: album)
+            }
+        }
+        .fullScreenCover(item: $selectedArtistForDetail) { artist in
+            NavigationView {
+                ArtistDetailView(artistName: artist)
+            }
+        }
     }
+    
+    @ViewBuilder
+    private var horizontalScrollContent: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 0) {
+                    artistsSection
+                    songsSection
+                    albumsSection
+                }
+            }
+            .coordinateSpace(name: "scroll")
+            .scrollTargetBehavior(.paging)
+        }
+    }
+    
+    @ViewBuilder
+    private var artistsSection: some View {
+        Group {
+            if viewModel.artistDisplayItems.isEmpty {
+                LoadingPlaceholderSection(title: "Top Artists")
+            } else {
+                TopMusicSection(
+                    title: "Top Artists",
+                    items: Array(viewModel.artistDisplayItems.prefix(5)),
+                    onSeeMore: { showArtistsHistory = true },
+                    onItemTapped: { item in
+                        print("🎵 [UserListensWrappedView] Artist tapped: \(item)")
+                        if let artistItem = item as? ArtistDisplayItem {
+                            print("🎵 [UserListensWrappedView] Setting selectedArtistForDetail to: \(artistItem.artistName)")
+                            selectedArtistForDetail = artistItem.artistName
+                        } else {
+                            print("❌ [UserListensWrappedView] Failed to cast item to ArtistDisplayItem")
+                        }
+                    }
+                )
+            }
+        }
+        .id("artists")
+        .background(
+            GeometryReader { geometry in
+                Color.clear
+                    .preference(key: ScrollOffsetPreferenceKey.self, value: geometry.frame(in: .named("scroll")).minX)
+                    .onPreferenceChange(ScrollOffsetPreferenceKey.self) { value in
+                        let screenWidth = UIScreen.main.bounds.width
+                        let page = Int(round(-value / screenWidth))
+                        currentPage = max(0, min(2, page))
+                    }
+            }
+        )
+    }
+    
+    @ViewBuilder
+    private var songsSection: some View {
+        TopMusicSection(
+            title: "Top Songs",
+            items: Array(viewModel.songDisplayItems.prefix(5)),
+            onSeeMore: { showSongsHistory = true },
+            onItemTapped: { item in
+                print("🎵 [UserListensWrappedView] Song tapped: \(item)")
+                if let songItem = item as? SongDisplayItem {
+                    print("🎵 [UserListensWrappedView] Setting selectedSongForDetail to: \(songItem.song.title)")
+                    selectedSongForDetail = songItem.song
+                } else {
+                    print("❌ [UserListensWrappedView] Failed to cast item to SongDisplayItem")
+                }
+            }
+        )
+        .id("songs")
+    }
+    
+    @ViewBuilder
+    private var albumsSection: some View {
+        Group {
+            if viewModel.albumDisplayItems.isEmpty {
+                LoadingPlaceholderSection(title: "Top Albums")
+            } else {
+                TopMusicSection(
+                    title: "Top Albums",
+                    items: Array(viewModel.albumDisplayItems.prefix(5)),
+                    onSeeMore: { showAlbumsHistory = true },
+                    onItemTapped: { item in
+                        print("🎵 [UserListensWrappedView] Album tapped: \(item)")
+                        if let albumItem = item as? AlbumDisplayItem {
+                            print("🎵 [UserListensWrappedView] Setting selectedAlbumForDetail to: \(albumItem.albumName)")
+                            let album = Album(
+                                id: UUID(),
+                                title: albumItem.albumName,
+                                artist: albumItem.artistName,
+                                artworkUrl: albumItem.albumArtUrl,
+                                releaseDate: nil,
+                                totalTracks: nil,
+                                genres: nil,
+                                createdAt: Date(),
+                                appleMusicId: nil,
+                                spotifyId: nil,
+                                previewUrl: nil,
+                                externalUrls: nil
+                            )
+                            selectedAlbumForDetail = album
+                        } else {
+                            print("❌ [UserListensWrappedView] Failed to cast item to AlbumDisplayItem")
+                        }
+                    }
+                )
+            }
+        }
+        .id("albums")
+    }
+    
+    @ViewBuilder
+    private var pageIndicators: some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(currentPage == 0 ? Color.blue : Color.secondary.opacity(0.3))
+                .frame(width: 8, height: 8)
+            Circle()
+                .fill(currentPage == 1 ? Color.blue : Color.secondary.opacity(0.3))
+                .frame(width: 8, height: 8)
+            Circle()
+                .fill(currentPage == 2 ? Color.blue : Color.secondary.opacity(0.3))
+                .frame(width: 8, height: 8)
+        }
+        .padding(.top, 8)
+        .padding(.bottom, 4)
+    }
+    
+
 }
 
 struct UserUnifiedReviewsView: View {
@@ -1594,9 +1821,30 @@ struct UserRepliesView: View {
                                             FeedReviewCard(
                                                 favorite: review,
                                                 profile: origProfile,
-                                                onUserTapped: { /* Handle user tap */ },
-                                                onCardTapped: { /* Handle card tap */ },
-                                                onAlbumArtTapped: { /* Handle album art tap */ },
+                                                onUserTapped: {
+                                                    // Navigate to user profile
+                                                    if let userId = UUID(uuidString: origProfile.id) {
+                                                        DeepLinkService.shared.activeProfileID = userId
+                                                        DeepLinkService.shared.shouldNavigate = true
+                                                    }
+                                                },
+                                                onCardTapped: {
+                                                    // Navigate to the original review detail page
+                                                    DeepLinkService.shared.activeReview = (repost.contentId.uuidString, nil)
+                                                    DeepLinkService.shared.shouldNavigate = true
+                                                },
+                                                onAlbumArtTapped: {
+                                                    // Navigate to song/album detail page
+                                                    if review.itemType == "song" {
+                                                        // Navigate to song detail
+                                                        DeepLinkService.shared.activeReview = (repost.contentId.uuidString, nil)
+                                                        DeepLinkService.shared.shouldNavigate = true
+                                                    } else if review.itemType == "album" {
+                                                        // Navigate to album detail
+                                                        DeepLinkService.shared.activeReview = (repost.contentId.uuidString, nil)
+                                                        DeepLinkService.shared.shouldNavigate = true
+                                                    }
+                                                },
                                                 onDelete: { /* Handle delete */ }
                                             )
                                             .buttonStyle(PlainButtonStyle())
@@ -1606,14 +1854,69 @@ struct UserRepliesView: View {
                                             FeedDiscoveryCompactCard(
                                                 discovery: disc,
                                                 profile: origProfile,
-                                                onUserTapped: { /* Handle user tap */ },
-                                                onCardTapped: { /* Handle card tap */ },
-                                                onAlbumArtTapped: { /* Handle album art tap */ },
+                                                onUserTapped: {
+                                                    // Navigate to user profile
+                                                    if let userId = UUID(uuidString: origProfile.id) {
+                                                        DeepLinkService.shared.activeProfileID = userId
+                                                        DeepLinkService.shared.shouldNavigate = true
+                                                    }
+                                                },
+                                                onCardTapped: {
+                                                    // Navigate to the original discovery detail page
+                                                    DeepLinkService.shared.activeDiscovery = (repost.contentId.uuidString, nil)
+                                                    DeepLinkService.shared.shouldNavigate = true
+                                                },
+                                                onAlbumArtTapped: {
+                                                    // Navigate to discovery detail page (same as card tap)
+                                                    DeepLinkService.shared.activeDiscovery = (repost.contentId.uuidString, nil)
+                                                    DeepLinkService.shared.shouldNavigate = true
+                                                },
                                                 onDelete: { /* Handle delete */ }
                                             )
                                         }
                                     case .comment:
-                                        EmptyView()
+                                        if let comment = repost.comment {
+                                            // For comment reposts, navigate to the comment detail
+                                            // ReviewComment always has reviewId, never discoveryId
+                                            let parentId = comment.reviewId
+                                            let parentType: TwitterCommentRow.ParentType = .review(id: parentId)
+                                            
+                                            VStack(alignment: .leading, spacing: 8) {
+                                                Text("Reposted comment:")
+                                                    .font(.caption)
+                                                    .foregroundColor(.secondary)
+                                                Text(comment.content)
+                                                    .font(.body)
+                                                    .foregroundColor(.primary)
+                                            }
+                                            .padding()
+                                            .background(Color(.systemGray6))
+                                            .cornerRadius(8)
+                                            .onTapGesture {
+                                                DeepLinkService.shared.activeComment = (repost.contentId, parentType)
+                                                DeepLinkService.shared.shouldNavigate = true
+                                            }
+                                        } else if let discoveryComment = repost.discoveryComment {
+                                            // For discovery comment reposts
+                                            let parentId = discoveryComment.discoveryId ?? ""
+                                            let parentType: TwitterCommentRow.ParentType = .discovery(id: parentId)
+                                            
+                                            VStack(alignment: .leading, spacing: 8) {
+                                                Text("Reposted comment:")
+                                                    .font(.caption)
+                                                    .foregroundColor(.secondary)
+                                                Text(discoveryComment.content)
+                                                    .font(.body)
+                                                    .foregroundColor(.primary)
+                                            }
+                                            .padding()
+                                            .background(Color(.systemGray6))
+                                            .cornerRadius(8)
+                                            .onTapGesture {
+                                                DeepLinkService.shared.activeComment = (repost.contentId, parentType)
+                                                DeepLinkService.shared.shouldNavigate = true
+                                            }
+                                        }
                                     }
                                 }
                                 .padding(.horizontal, 16)
@@ -2304,3 +2607,4 @@ struct UserProfileView_Previews: PreviewProvider {
             .environmentObject(AuthViewModel())
     }
 }
+

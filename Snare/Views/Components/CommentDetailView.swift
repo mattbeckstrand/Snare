@@ -113,6 +113,12 @@ struct CommentDetailView: View {
                 }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .refreshReviewData)) { _ in
+            Task {
+                await loadReplies()
+                await loadSocialData()
+            }
+        }
         .sheet(isPresented: $showShareSheet) {
             shareSheetView
         }
