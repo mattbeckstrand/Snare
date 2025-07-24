@@ -126,8 +126,13 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
     }
 
     func loadData(for userID: UUID, currentUserID: String) async {
+        print("👤 [UserProfileViewModel] loadData called - userID: \(userID), currentUserID: \(currentUserID)")
+        
         // Prevent multiple simultaneous fetches
-        guard loadDataTask == nil else { return }
+        guard loadDataTask == nil else { 
+            print("👤 [UserProfileViewModel] Load data task already in progress, skipping")
+            return 
+        }
         
         loadDataTask = Task {
             self.userID = userID
@@ -151,6 +156,9 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
 
                 let profile = try await userProfileTask
                 let status = try await relationshipStatusTask
+
+                print("👤 [UserProfileViewModel] Loaded profile: \(profile.display_name ?? profile.username ?? "Unknown") (ID: \(profile.id))")
+                print("👤 [UserProfileViewModel] Relationship status: \(status)")
 
                 // Update published properties from phase 1
                 self.user = profile

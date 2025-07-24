@@ -50,116 +50,69 @@ struct DeepLinkTestView: View {
                         dismiss()
                     }
                     
-                    Button("Test Discovery Comment") {
-                        deepLinkService.testNotificationDeepLink(
-                            type: .comment,
-                            reviewId: "test-discovery-789",
-                            contentType: "discovery"
-                        )
-                        dismiss()
-                    }
-                    
-                    Button("Test Comment Reply") {
-                        deepLinkService.testNotificationDeepLink(
-                            type: .comment,
-                            reviewId: "test-review-456",
-                            commentId: "test-comment-789"
-                        )
-                        dismiss()
-                    }
-                    
-                    Button("Test Follow Notification") {
-                        deepLinkService.testNotificationDeepLink(
-                            type: .follow,
-                            followerId: "550e8400-e29b-41d4-a716-446655440000"
-                        )
-                        dismiss()
-                    }
-                    
-                    Button("Test Review Repost") {
+                    Button("Test Repost Notification") {
                         deepLinkService.testNotificationDeepLink(
                             type: .repost,
+                            reviewId: "test-review-789",
                             contentType: "review",
-                            contentId: "test-review-123"
+                            contentId: "test-content-abc"
                         )
                         dismiss()
                     }
                     
-                    Button("Test Discovery Repost") {
+                    Button("Test Repost Discovery") {
                         deepLinkService.testNotificationDeepLink(
                             type: .repost,
+                            reviewId: "test-discovery-789",
                             contentType: "discovery",
-                            contentId: "test-discovery-456"
+                            contentId: "test-discovery-original-abc"
                         )
-                        dismiss()
-                    }
-                    
-                    Button("Test Comment Repost") {
-                        deepLinkService.testNotificationDeepLink(
-                            type: .repost,
-                            contentType: "comment",
-                            contentId: "test-comment-789"
-                        )
-                        dismiss()
-                    }
-                    
-                    Button("Test Listening Activity") {
-                        deepLinkService.testNotificationDeepLink(type: .listeningActivity)
                         dismiss()
                     }
                     
                     Button("Test Message Notification") {
-                        deepLinkService.testNotificationDeepLink(type: .message)
+                        deepLinkService.testNotificationDeepLink(
+                            type: .message
+                        )
                         dismiss()
                     }
                 }
                 
-                Section("Generated URLs") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Like URL:")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        Text(deepLinkService.generateTestURL(type: .like, reviewId: "test-review-123").absoluteString)
-                            .font(.caption)
-                            .foregroundColor(.blue)
-                    }
-                    .padding(.vertical, 4)
+                Section("Test Interactive Elements") {
+                    Text("After navigating to a deep-linked page, verify:")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
                     
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Discovery Like URL:")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        Text(deepLinkService.generateTestURL(type: .like, reviewId: "test-discovery-456", contentType: "discovery").absoluteString)
-                            .font(.caption)
-                            .foregroundColor(.blue)
+                        Text("✅ Profile pictures are tappable and navigate to user profiles")
+                        Text("✅ Artwork is tappable and navigates to song/album/artist details")
+                        Text("✅ Like buttons work and update counts")
+                        Text("✅ Comment buttons work and show comment interface")
+                        Text("✅ Repost buttons work and update counts")
+                        Text("✅ Share buttons work and show share sheet")
+                        Text("✅ Comment replies work and navigate to comment threads")
+                        Text("✅ Back navigation works properly")
                     }
-                    .padding(.vertical, 4)
-                    
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Follow URL:")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        Text(deepLinkService.generateTestURL(type: .follow, followerId: "550e8400-e29b-41d4-a716-446655440000").absoluteString)
-                            .font(.caption)
-                            .foregroundColor(.blue)
-                    }
-                    .padding(.vertical, 4)
-                    
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Repost URL:")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        Text(deepLinkService.generateTestURL(type: .repost, contentType: "review", contentId: "test-review-123").absoluteString)
-                            .font(.caption)
-                            .foregroundColor(.blue)
-                    }
-                    .padding(.vertical, 4)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
                 }
                 
-                Section("Database Setup") {
-                    Button("Run Database Triggers") {
-                        // This would typically open a web interface or run the SQL
-                        print("🔗 [DeepLinkTestView] Database triggers should be run manually")
+                Section("Test All Scenarios") {
+                    Button("Run All Deep Link Tests") {
+                        deepLinkService.testAllDeepLinkScenarios()
+                        dismiss()
+                    }
+                    .foregroundColor(.blue)
+                    
+                    Button("Verify Interactive Elements") {
+                        deepLinkService.verifyInteractiveElements()
+                    }
+                    .foregroundColor(.green)
+                    
+                    Button("Test Database Queries") {
+                        Task {
+                            await deepLinkService.testDatabaseQueries()
+                        }
                     }
                     .foregroundColor(.orange)
                 }

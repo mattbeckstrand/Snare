@@ -488,6 +488,16 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
     // MARK: - Deep Link Creation
     
     private func createDeepLinkFromUserInfo(_ userInfo: [String: Any]) {
+        print("🔗 [PushNotificationService] Creating deep link from userInfo: \(userInfo)")
+        
+        // Add specific debugging for repost notifications
+        if let typeString = userInfo["type"] as? String, typeString == "repost" {
+            print("🔗 [PushNotificationService] Repost notification detected")
+            print("🔗 [PushNotificationService] Content ID: \(userInfo["content_id"] ?? "nil")")
+            print("🔗 [PushNotificationService] Content Type: \(userInfo["content_type"] ?? "nil")")
+            print("🔗 [PushNotificationService] Review ID: \(userInfo["review_id"] ?? "nil")")
+        }
+        
         guard let notificationId = userInfo["notification_id"] as? String,
               let typeString = userInfo["type"] as? String,
               let type = NotificationType(rawValue: typeString) else {
@@ -495,19 +505,28 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
             return
         }
         
-        // Create notification data using the proper initializer
+        // Create notification data using the proper initializer with all available fields
         let notificationData = NotificationData(
             reviewId: userInfo["review_id"] as? String,
             commentId: (userInfo["comment_id"] as? String).flatMap { UUID(uuidString: $0) },
             likerId: (userInfo["liker_id"] as? String).flatMap { UUID(uuidString: $0) },
             likerName: userInfo["liker_name"] as? String,
+            likerAvatarUrl: userInfo["liker_avatar_url"] as? String,
             commenterId: (userInfo["commenter_id"] as? String).flatMap { UUID(uuidString: $0) },
             commenterName: userInfo["commenter_name"] as? String,
+            commenterAvatarUrl: userInfo["commenter_avatar_url"] as? String,
             reviewTitle: userInfo["review_title"] as? String,
             reviewType: userInfo["review_type"] as? String,
             commentContent: userInfo["comment_content"] as? String,
             followerId: (userInfo["follower_id"] as? String).flatMap { UUID(uuidString: $0) },
-            followerName: userInfo["follower_name"] as? String
+            followerName: userInfo["follower_name"] as? String,
+            followerAvatarUrl: userInfo["follower_avatar_url"] as? String,
+            reposterId: (userInfo["reposter_id"] as? String).flatMap { UUID(uuidString: $0) },
+            reposterName: userInfo["reposter_name"] as? String,
+            reposterAvatarUrl: userInfo["reposter_avatar_url"] as? String,
+            contentId: (userInfo["content_id"] as? String).flatMap { UUID(uuidString: $0) },
+            contentType: userInfo["content_type"] as? String,
+            contentTitle: userInfo["content_title"] as? String
         )
         
         // Create notification object
