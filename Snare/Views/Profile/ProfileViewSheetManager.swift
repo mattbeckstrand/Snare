@@ -26,10 +26,7 @@ struct ProfileSheetManager: View {
         case .followRequests:
             NotificationView()
                 .environmentObject(DeepLinkService.shared)
-        case .followers:
-            FollowListView(profiles: viewModel.followers, listType: .followers)
-        case .following:
-            FollowListView(profiles: viewModel.following, listType: .following)
+
         case .favoriteSongs:
             FavoriteSongsView(
                 favoriteSongs: $viewModel.favoriteSongs,

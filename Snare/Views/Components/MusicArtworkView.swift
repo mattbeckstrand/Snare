@@ -61,17 +61,42 @@ struct MusicArtworkView: View {
                     .resizable()
                     .aspectRatio(contentMode: .fill)
             } else {
+                // Enhanced fallback with better visual design
                 Rectangle()
-                    .fill(Color(.systemGray6))
-                
-                if artworkLoader.isLoading {
-                    ProgressView()
-                        .scaleEffect(0.8)
-                } else {
-                    Image(systemName: "music.note")
-                        .foregroundColor(.secondary)
-                        .font(.largeTitle)
-                }
+                    .fill(
+                        LinearGradient(
+                            gradient: Gradient(colors: [
+                                Color(.systemGray6),
+                                Color(.systemGray5)
+                            ]),
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .overlay(
+                        Group {
+                            if artworkLoader.isLoading {
+                                VStack(spacing: 8) {
+                                    ProgressView()
+                                        .scaleEffect(0.8)
+                                        .progressViewStyle(CircularProgressViewStyle(tint: .gray))
+                                    Text("Loading...")
+                                        .font(.caption2)
+                                        .foregroundColor(.secondary)
+                                }
+                            } else {
+                                VStack(spacing: 4) {
+                                    Image(systemName: "music.note")
+                                        .foregroundColor(.secondary)
+                                        .font(.title2)
+                                    Text(generateFallbackText())
+                                        .font(.caption2)
+                                        .foregroundColor(.secondary)
+                                        .lineLimit(1)
+                                }
+                            }
+                        }
+                    )
             }
         }
         .onAppear {
@@ -79,6 +104,27 @@ struct MusicArtworkView: View {
         }
         .onChange(of: song.albumArtUrl) { _ in
             artworkLoader.loadArtwork(for: song)
+        }
+        .onChange(of: song.title) { _ in
+            artworkLoader.loadArtwork(for: song)
+        }
+        .onChange(of: song.artist) { _ in
+            artworkLoader.loadArtwork(for: song)
+        }
+        .onChange(of: song.album) { _ in
+            artworkLoader.loadArtwork(for: song)
+        }
+    }
+    
+    private func generateFallbackText() -> String {
+        if !song.album.isEmpty {
+            return String(song.album.prefix(8)).uppercased()
+        } else if !song.title.isEmpty {
+            return String(song.title.prefix(8)).uppercased()
+        } else if !song.artist.isEmpty {
+            return String(song.artist.prefix(8)).uppercased()
+        } else {
+            return "MUSIC"
         }
     }
 } 

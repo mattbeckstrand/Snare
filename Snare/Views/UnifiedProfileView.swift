@@ -106,7 +106,7 @@ struct UnifiedProfileView: View {
     }
     
     enum ActiveSheet: Identifiable {
-        case musicHistory, editProfile, followRequests, followers, following
+        case musicHistory, editProfile, followRequests
         case favoriteSongs, favoriteAlbums, favoriteArtists, recentlyPlayed
         
         var id: Self { self }
@@ -357,7 +357,7 @@ struct UnifiedProfileView: View {
                     }
                 }
                 .padding(.horizontal, 16)
-                .padding(.bottom, 6)
+                .padding(.bottom, 8)
             } else if selectedProfileTab == .listens {
                 HStack {
                     followersFollowingCounts
@@ -381,7 +381,7 @@ struct UnifiedProfileView: View {
                     }
                 }
                 .padding(.horizontal, 16)
-                .padding(.bottom, 6)
+                .padding(.bottom, 8)
             } else if selectedProfileTab == .playlists && isCurrentUser {
                 HStack {
                     followersFollowingCounts
@@ -406,7 +406,7 @@ struct UnifiedProfileView: View {
                     }
                 }
                 .padding(.horizontal, 16)
-                .padding(.bottom, 6)
+                .padding(.bottom, 8)
             } else if selectedProfileTab == .replies && isCurrentUser {
                 HStack {
                     followersFollowingCounts
@@ -431,14 +431,14 @@ struct UnifiedProfileView: View {
                     }
                 }
                 .padding(.horizontal, 16)
-                .padding(.bottom, 6)
+                .padding(.bottom, 8)
         }
     }
     
     // MARK: - Followers/Following Counts
     private var followersFollowingCounts: some View {
         HStack(spacing: 16) {
-            Button(action: { activeSheet = .followers }) {
+            NavigationLink(destination: FollowListView(profiles: followers, listType: .followers)) {
                 HStack(spacing: 4) {
                     Text("\(followers.count)")
                         .appTextStyle(.secondary)
@@ -450,7 +450,7 @@ struct UnifiedProfileView: View {
             }
             .buttonStyle(PlainButtonStyle())
             
-            Button(action: { activeSheet = .following }) {
+            NavigationLink(destination: FollowListView(profiles: following, listType: .following)) {
                 HStack(spacing: 4) {
                     Text("\(following.count)")
                         .appTextStyle(.secondary)

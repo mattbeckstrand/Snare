@@ -396,7 +396,7 @@ final class SpotifyService {
         )
     }
     
-    /// Get artwork URL prioritizing Spotify native artwork with MusicBrainz fallback
+    /// Get artwork URL prioritizing Spotify native artwork with iTunes fallback
     private func getSpotifyArtworkUrl(from album: SpotifyAlbumObject, artist: String, album albumName: String) async -> String {
         // Try Spotify's native artwork first (fastest)
         if !album.images.isEmpty {
@@ -406,7 +406,32 @@ final class SpotifyService {
                 return artworkUrl
             }
         }
-        // Fallback: return empty string if no artwork found
+        
+        // Fallback to iTunes search when Spotify doesn't have artwork
+        if !artist.isEmpty && !albumName.isEmpty {
+            let searchTerm = "\(artist) \(albumName)"
+            let itunesUrl = await ItunesArtworkService.shared.lookup(term: searchTerm, entity: "album")
+            if !itunesUrl.isEmpty {
+                return itunesUrl
+            }
+        }
+        
+        // Try with just artist name
+        if !artist.isEmpty {
+            let itunesUrl = await ItunesArtworkService.shared.lookup(term: artist, entity: "album")
+            if !itunesUrl.isEmpty {
+                return itunesUrl
+            }
+        }
+        
+        // Try with just album name
+        if !albumName.isEmpty {
+            let itunesUrl = await ItunesArtworkService.shared.lookup(term: albumName, entity: "album")
+            if !itunesUrl.isEmpty {
+                return itunesUrl
+            }
+        }
+        
         return ""
     }
     

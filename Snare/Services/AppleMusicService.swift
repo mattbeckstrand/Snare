@@ -853,7 +853,31 @@ final class AppleMusicService {
             }
         }
         
-        // Fallback to MusicBrainz only when Apple Music doesn't have artwork
+        // Fallback to iTunes search when Apple Music doesn't have artwork
+        if !artist.isEmpty && !album.isEmpty {
+            let searchTerm = "\(artist) \(album)"
+            let itunesUrl = await ItunesArtworkService.shared.lookup(term: searchTerm, entity: "album")
+            if !itunesUrl.isEmpty {
+                return itunesUrl
+            }
+        }
+        
+        // Try with just artist name
+        if !artist.isEmpty {
+            let itunesUrl = await ItunesArtworkService.shared.lookup(term: artist, entity: "album")
+            if !itunesUrl.isEmpty {
+                return itunesUrl
+            }
+        }
+        
+        // Try with just song title
+        if !song.title.isEmpty {
+            let itunesUrl = await ItunesArtworkService.shared.lookup(term: song.title, entity: "song")
+            if !itunesUrl.isEmpty {
+                return itunesUrl
+            }
+        }
+        
         return ""
     }
     

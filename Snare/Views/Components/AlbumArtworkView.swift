@@ -74,18 +74,60 @@ class AlbumArtworkLoader: ObservableObject {
             return
         }
         
-        // Priority 3: Use AlbumArtworkService for lookup
+        // Priority 3: Use aggressive search strategies
         isLoading = true
         Task {
-            let serviceUrl = await AlbumArtworkService.shared.getArtworkUrl(album: album, artist: artist)
-            if !serviceUrl.isEmpty, let url = URL(string: serviceUrl) {
+            await performAggressiveAlbumSearch(album: album, artist: artist, cacheKey: cacheKey)
+        }
+    }
+    
+    private func performAggressiveAlbumSearch(album: String, artist: String, cacheKey: String) async {
+        // Strategy 1: Use AlbumArtworkService for lookup
+        let serviceUrl = await AlbumArtworkService.shared.getArtworkUrl(album: album, artist: artist)
+        if !serviceUrl.isEmpty, let url = URL(string: serviceUrl) {
+            await MainActor.run {
+                self.loadFromURL(url, cacheKey: cacheKey, fallbackText: self.generateFallbackText(album: album, artist: artist))
+            }
+            return
+        }
+        
+        // Strategy 2: Try iTunes search with artist + album
+        if !artist.isEmpty && !album.isEmpty {
+            let searchTerm = "\(artist) \(album)"
+            let itunesUrl = await ItunesArtworkService.shared.lookup(term: searchTerm, entity: "album")
+            if !itunesUrl.isEmpty, let url = URL(string: itunesUrl) {
                 await MainActor.run {
                     self.loadFromURL(url, cacheKey: cacheKey, fallbackText: self.generateFallbackText(album: album, artist: artist))
                 }
-            } else {
-                // FIX: Call non-async version directly
-                self.generateLocalPlaceholder(text: self.generateFallbackText(album: album, artist: artist))
+                return
             }
+        }
+        
+        // Strategy 3: Try with just album name
+        if !album.isEmpty {
+            let itunesUrl = await ItunesArtworkService.shared.lookup(term: album, entity: "album")
+            if !itunesUrl.isEmpty, let url = URL(string: itunesUrl) {
+                await MainActor.run {
+                    self.loadFromURL(url, cacheKey: cacheKey, fallbackText: self.generateFallbackText(album: album, artist: artist))
+                }
+                return
+            }
+        }
+        
+        // Strategy 4: Try with just artist name
+        if !artist.isEmpty {
+            let itunesUrl = await ItunesArtworkService.shared.lookup(term: artist, entity: "album")
+            if !itunesUrl.isEmpty, let url = URL(string: itunesUrl) {
+                await MainActor.run {
+                    self.loadFromURL(url, cacheKey: cacheKey, fallbackText: self.generateFallbackText(album: album, artist: artist))
+                }
+                return
+            }
+        }
+        
+        // If all strategies fail, generate local placeholder
+        await MainActor.run {
+            self.generateLocalPlaceholder(text: self.generateFallbackText(album: album, artist: artist))
         }
     }
     
@@ -96,26 +138,29 @@ class AlbumArtworkLoader: ObservableObject {
             do {
                 let (data, response) = try await URLSession.shared.data(from: url)
                 
+                // Check if response is valid
                 if let httpResponse = response as? HTTPURLResponse,
                    httpResponse.statusCode != 200 {
-                    generateLocalPlaceholder(text: fallbackText)
+                    await generateLocalPlaceholder(text: fallbackText)
                     return
                 }
                 
                 guard let image = UIImage(data: data) else {
-                    generateLocalPlaceholder(text: fallbackText)
+                    await generateLocalPlaceholder(text: fallbackText)
                     return
                 }
                 
                 await MainActor.run {
                     self.image = image
                     self.isLoading = false
+                    // Cache the successfully loaded image
                     ImageCacheService.shared.cacheImage(image, for: cacheKey)
+                    // Also cache with the URL for future direct lookups
                     ImageCacheService.shared.cacheImage(image, for: url.absoluteString)
                 }
                 
             } catch {
-                generateLocalPlaceholder(text: fallbackText)
+                await generateLocalPlaceholder(text: fallbackText)
             }
         }
     }
@@ -131,25 +176,48 @@ class AlbumArtworkLoader: ObservableObject {
         } else if !artist.isEmpty {
             return String(artist.prefix(2)).uppercased()
         } else {
-            return "AL"
+            return "♪"
         }
     }
     
     private func createPlaceholderImage(text: String) -> UIImage {
         let size = CGSize(width: 300, height: 300)
         let renderer = UIGraphicsImageRenderer(size: size)
-        return renderer.image { ctx in
-            let rect = CGRect(origin: .zero, size: size)
-            UIColor.gray.withAlphaComponent(0.2).setFill()
-            ctx.fill(rect)
-            
-            let attributes: [NSAttributedString.Key: Any] = [
-                .font: UIFont.systemFont(ofSize: 120, weight: .bold),
-                .foregroundColor: UIColor.gray
+        
+        return renderer.image { context in
+            // Background gradient
+            let colors = [
+                UIColor(red: 0.31, green: 0.27, blue: 0.90, alpha: 1.0), // Indigo
+                UIColor(red: 0.49, green: 0.23, blue: 0.93, alpha: 1.0), // Purple
+                UIColor(red: 0.86, green: 0.16, blue: 0.47, alpha: 1.0), // Pink
+                UIColor(red: 0.86, green: 0.15, blue: 0.15, alpha: 1.0), // Red
+                UIColor(red: 0.92, green: 0.35, blue: 0.05, alpha: 1.0), // Orange
+                UIColor(red: 0.02, green: 0.59, blue: 0.41, alpha: 1.0), // Emerald
+                UIColor(red: 0.03, green: 0.57, blue: 0.70, alpha: 1.0), // Cyan
+                UIColor(red: 0.11, green: 0.31, blue: 0.85, alpha: 1.0)  // Blue
             ]
-            let attributedText = NSAttributedString(string: text, attributes: attributes)
-            let textSize = attributedText.size()
-            attributedText.draw(at: CGPoint(x: (size.width - textSize.width) / 2, y: (size.height - textSize.height) / 2))
+            
+            let backgroundColor = colors.randomElement() ?? colors[0]
+            backgroundColor.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            
+            // Text
+            let textColor = UIColor.white
+            let font = UIFont.systemFont(ofSize: 80, weight: .bold)
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: font,
+                .foregroundColor: textColor
+            ]
+            
+            let textSize = text.size(withAttributes: attributes)
+            let textRect = CGRect(
+                x: (size.width - textSize.width) / 2,
+                y: (size.height - textSize.height) / 2,
+                width: textSize.width,
+                height: textSize.height
+            )
+            
+            text.draw(in: textRect, withAttributes: attributes)
         }
     }
 } 

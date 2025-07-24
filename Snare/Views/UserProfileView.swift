@@ -49,7 +49,6 @@ struct UserProfileView: View {
 
     // MARK: - ActiveSheet Enum
     enum ActiveSheet: Identifiable {
-        case followers, following
         case favoriteSongs, favoriteAlbums, favoriteArtists, listeningHistory, recentlyPlayed
         
         var id: Self { self }
@@ -178,10 +177,6 @@ struct UserProfileView: View {
         .swipeToGoBack()
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
-            case .followers:
-                FollowListView(profiles: viewModel.followers, listType: .followers)
-            case .following:
-                FollowListView(profiles: viewModel.following, listType: .following)
             case .listeningHistory:
                 ModernListeningHistoryView(viewModel: viewModel)
             case .recentlyPlayed:
@@ -377,7 +372,7 @@ struct UserProfileView: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, 4)
+        .padding(.bottom, 6)
     }
     
     @ViewBuilder
@@ -411,7 +406,7 @@ struct UserProfileView: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, 4)
+        .padding(.bottom, 6)
     }
     
     @ViewBuilder
@@ -445,7 +440,7 @@ struct UserProfileView: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, 4)
+        .padding(.bottom, 6)
     }
     
     @ViewBuilder
@@ -481,13 +476,13 @@ struct UserProfileView: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, 4)
+        .padding(.bottom, 6)
     }
     
     @ViewBuilder
     private var followersFollowingButtons: some View {
         HStack(spacing: 16) {
-            Button(action: { activeSheet = .followers }) {
+            NavigationLink(destination: FollowListView(profiles: viewModel.followers, listType: .followers)) {
                 HStack(spacing: 4) {
                     Text("\(viewModel.followers.count)")
                         .appTextStyle(.secondary)
@@ -499,7 +494,7 @@ struct UserProfileView: View {
             }
             .buttonStyle(PlainButtonStyle())
             
-            Button(action: { activeSheet = .following }) {
+            NavigationLink(destination: FollowListView(profiles: viewModel.following, listType: .following)) {
                 HStack(spacing: 4) {
                     Text("\(viewModel.following.count)")
                         .appTextStyle(.secondary)
@@ -758,8 +753,8 @@ struct UserProfileHeaderView: View {
             Text("Not Accepting Requests")
                 .appTextStyle(.secondary)
                 .foregroundColor(.primary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
                 .background(
                     RoundedRectangle(cornerRadius: 16)
                         .fill(Color(.systemGray6))
@@ -772,8 +767,8 @@ struct UserProfileHeaderView: View {
                 Text(relationshipButtonText(for: status))
                     .appTextStyle(.secondary)
                     .foregroundColor(relationshipButtonForegroundColor(for: status))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
                     .background(
                         RoundedRectangle(cornerRadius: 16)
                             .fill(relationshipButtonBackgroundColor(for: status))
