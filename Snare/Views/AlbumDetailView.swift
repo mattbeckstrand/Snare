@@ -85,7 +85,7 @@ struct AlbumDetailView: View {
                 }
                 .padding(.horizontal)
                 .padding(.top, 8)
-                .padding(.bottom, 20)
+                .padding(.bottom, 8)
 
                 // Stats Cards (modern style)
                 HStack(spacing: 12) {
@@ -98,7 +98,7 @@ struct AlbumDetailView: View {
                     StatCard(iconName: "sparkles", label: "Discovers", value: stats != nil ? formatCount(stats!.shareCount) : "—", color: .purple)
                 }
                 .padding(.horizontal)
-                .padding(.bottom, 20)
+                .padding(.bottom, 8)
 
                 // 4. Tracklist Section
                 if !tracklist.isEmpty {
@@ -110,7 +110,7 @@ struct AlbumDetailView: View {
                         
                         TracklistView(tracks: tracklist)
                     }
-                    .padding(.bottom, 20)
+                    .padding(.bottom, 8)
                 }
 
                 // 7. Community Reviews Section (Commentary) - moved to end
@@ -143,7 +143,7 @@ struct AlbumDetailView: View {
                 }
                 .padding(.horizontal)
                 .padding(.top, 24)
-                .padding(.bottom, 20)
+                .padding(.bottom, 8)
             }
         }
         .navigationBarTitleDisplayMode(.inline)
