@@ -57,6 +57,9 @@ struct ProfileView: View {
 
     // New: Selected discovery to display in DiscoveryDetailView
     @State private var activeDiscoveryForDetail: Discovery? = nil
+    
+    // Replies tab navigation state (separate from DeepLinkService to avoid conflicts)
+    @State private var repliesNavigationState: RepliesNavigationState? = nil
 
     @State private var showPlaylistSelector = false
     
@@ -80,6 +83,34 @@ struct ProfileView: View {
         case favoriteSongs, favoriteAlbums, favoriteArtists, recentlyPlayed
         
         var id: Self { self }
+    }
+    
+    // MARK: - Replies Navigation State
+    enum RepliesNavigationState: Identifiable, Equatable {
+        case review(String) // reviewId
+        case discovery(String) // discoveryId
+        case comment(UUID, TwitterCommentRow.ParentType) // commentId, parentType
+        
+        var id: String {
+            switch self {
+            case .review(let reviewId): return "review-\(reviewId)"
+            case .discovery(let discoveryId): return "discovery-\(discoveryId)"
+            case .comment(let commentId, let parentType): return "comment-\(commentId)-\(parentType)"
+            }
+        }
+        
+        static func == (lhs: RepliesNavigationState, rhs: RepliesNavigationState) -> Bool {
+            switch (lhs, rhs) {
+            case (.review(let lhsId), .review(let rhsId)):
+                return lhsId == rhsId
+            case (.discovery(let lhsId), .discovery(let rhsId)):
+                return lhsId == rhsId
+            case (.comment(let lhsId, let lhsParent), .comment(let rhsId, let rhsParent)):
+                return lhsId == rhsId && lhsParent == rhsParent
+            default:
+                return false
+            }
+        }
     }
     
     // Helper: rolling 30-day listens count - use the same logic as ModernListeningHistoryView
@@ -473,7 +504,7 @@ struct ProfileView: View {
                 PlaylistsView(viewModel: viewModel)
                     .padding(.top, 0)
             } else if selectedProfileTab == .replies {
-                RepliesView(viewModel: viewModel, searchText: repliesSearchText)
+                RepliesView(viewModel: viewModel, searchText: repliesSearchText, navigationState: $repliesNavigationState)
                     .padding(.top, 0)
             }
         }
@@ -866,10 +897,58 @@ struct ProfileView: View {
                     }
                 }
             }
+            // Handle replies tab navigation state
+            .onChange(of: repliesNavigationState) { newState in
+                if let state = newState {
+                    handleRepliesNavigation(state)
+                }
+            }
     }
     
     var body: some View {
         reviewDetailFullScreenCover
+    }
+    
+    // MARK: - Replies Navigation Handler
+    private func handleRepliesNavigation(_ state: RepliesNavigationState) {
+        Task {
+            switch state {
+            case .review(let reviewId):
+                if let review = await viewModel.fetchReview(byId: reviewId) {
+                    await MainActor.run {
+                        self.selectedReviewForDetail = review
+                        self.repliesNavigationState = nil // Clear the navigation state
+                    }
+                }
+            case .discovery(let discoveryId):
+                if let discoveryIdUUID = UUID(uuidString: discoveryId),
+                   let discovery = try? await DiscoveryService.shared.fetchDiscoveryById(discoveryIdUUID) {
+                    await MainActor.run {
+                        self.activeDiscoveryForDetail = discovery
+                        self.repliesNavigationState = nil // Clear the navigation state
+                    }
+                }
+            case .comment(let commentId, let parentType):
+                // For comments, we need to navigate to the parent content first
+                switch parentType {
+                case .review(let reviewId):
+                    if let review = await viewModel.fetchReview(byId: reviewId) {
+                        await MainActor.run {
+                            self.selectedReviewForDetail = review
+                            self.repliesNavigationState = nil // Clear the navigation state
+                        }
+                    }
+                case .discovery(let discoveryId):
+                    if let discoveryIdUUID = UUID(uuidString: discoveryId),
+                       let discovery = try? await DiscoveryService.shared.fetchDiscoveryById(discoveryIdUUID) {
+                        await MainActor.run {
+                            self.activeDiscoveryForDetail = discovery
+                            self.repliesNavigationState = nil // Clear the navigation state
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -2087,6 +2166,7 @@ struct EmptyFollowersFollowingView: View {
 struct RepliesView: View {
     @ObservedObject var viewModel: ProfileViewModel
     let searchText: String
+    @Binding var navigationState: ProfileView.RepliesNavigationState?
     @State private var replies: [Codable] = []
     @State private var reposts: [Repost] = []
     @State private var reviews: [UserFavorite] = []
@@ -2211,18 +2291,15 @@ struct RepliesView: View {
                     },
                     onCardTapped: {
                         // Navigate to review detail with original author's profile
-                        DeepLinkService.shared.activeReview = (review.id.uuidString, origProfile)
-                        DeepLinkService.shared.shouldNavigate = true
+                        navigationState = .review(review.id.uuidString)
                     },
                     onAlbumArtTapped: {
                         // Navigate to review detail with original author's profile
-                        DeepLinkService.shared.activeReview = (review.id.uuidString, origProfile)
-                        DeepLinkService.shared.shouldNavigate = true
+                        navigationState = .review(review.id.uuidString)
                     },
                     onCommentTapped: {
                         // Navigate to review detail with original author's profile
-                        DeepLinkService.shared.activeReview = (review.id.uuidString, origProfile)
-                        DeepLinkService.shared.shouldNavigate = true
+                        navigationState = .review(review.id.uuidString)
                     }
                 )
                 .background(Color.clear) // Remove card background
@@ -2243,13 +2320,11 @@ struct RepliesView: View {
                     },
                     onCardTapped: {
                         // Navigate to discovery detail with original author's profile
-                        DeepLinkService.shared.activeDiscovery = (disc.id.uuidString, origProfile)
-                        DeepLinkService.shared.shouldNavigate = true
+                        navigationState = .discovery(disc.id.uuidString)
                     },
                     onAlbumArtTapped: {
                         // Navigate to discovery detail with original author's profile
-                        DeepLinkService.shared.activeDiscovery = (disc.id.uuidString, origProfile)
-                        DeepLinkService.shared.shouldNavigate = true
+                        navigationState = .discovery(disc.id.uuidString)
                     }
                 )
                 .background(Color.clear) // Remove card background
@@ -2289,8 +2364,7 @@ struct RepliesView: View {
         .background(Color(.systemGray6))
         .cornerRadius(8)
         .onTapGesture {
-            DeepLinkService.shared.activeComment = (repostId, parentType)
-            DeepLinkService.shared.shouldNavigate = true
+            navigationState = .comment(repostId, parentType)
         }
     }
     
@@ -2306,21 +2380,18 @@ struct RepliesView: View {
                     DeepLinkService.shared.shouldNavigate = true
                 }
             },
-            onCardTapped: {
-                // Navigate to review detail
-                DeepLinkService.shared.activeReview = (review.id.uuidString, nil)
-                DeepLinkService.shared.shouldNavigate = true
-            },
-            onAlbumArtTapped: {
-                // Navigate to review detail (same as card tap for consistency)
-                DeepLinkService.shared.activeReview = (review.id.uuidString, nil)
-                DeepLinkService.shared.shouldNavigate = true
-            },
-            onCommentTapped: {
-                // Navigate to review detail with comment focus
-                DeepLinkService.shared.activeReview = (review.id.uuidString, nil)
-                DeepLinkService.shared.shouldNavigate = true
-            }
+                                onCardTapped: {
+                        // Navigate to review detail
+                        navigationState = .review(review.id.uuidString)
+                    },
+                                onAlbumArtTapped: {
+                        // Navigate to review detail (same as card tap for consistency)
+                        navigationState = .review(review.id.uuidString)
+                    },
+                                onCommentTapped: {
+                        // Navigate to review detail with comment focus
+                        navigationState = .review(review.id.uuidString)
+                    }
         )
         .background(Color.clear) // Remove card background
         .clipShape(Rectangle()) // Remove rounded corners
@@ -2340,16 +2411,14 @@ struct RepliesView: View {
                     DeepLinkService.shared.shouldNavigate = true
                 }
             },
-            onCardTapped: {
-                // Navigate to discovery detail
-                DeepLinkService.shared.activeDiscovery = (discovery.id.uuidString, nil)
-                DeepLinkService.shared.shouldNavigate = true
-            },
-            onAlbumArtTapped: {
-                // Navigate to discovery detail (same as card tap for consistency)
-                DeepLinkService.shared.activeDiscovery = (discovery.id.uuidString, nil)
-                DeepLinkService.shared.shouldNavigate = true
-            }
+                                onCardTapped: {
+                        // Navigate to discovery detail
+                        navigationState = .discovery(discovery.id.uuidString)
+                    },
+                                onAlbumArtTapped: {
+                        // Navigate to discovery detail (same as card tap for consistency)
+                        navigationState = .discovery(discovery.id.uuidString)
+                    }
         )
         .background(Color.clear) // Remove card background
         .clipShape(Rectangle()) // Remove rounded corners

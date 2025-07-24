@@ -28,6 +28,9 @@ struct UnifiedProfileView: View {
     @State private var repliesSearchText = ""
     @State private var showPlaylistSelector = false
     
+    // Replies tab navigation state (separate from DeepLinkService to avoid conflicts)
+    @State private var repliesNavigationState: ProfileView.RepliesNavigationState? = nil
+    
     // Ratings state for the favorite views
     @State private var songRatings: [UUID: Double] = [:]
     @State private var albumRatings: [String: Double] = [:]
@@ -136,6 +139,8 @@ struct UnifiedProfileView: View {
             }
         }
     }
+    
+
     
     var body: some View {
         NavigationView {
@@ -283,6 +288,12 @@ struct UnifiedProfileView: View {
                     // Handle review tap
                 }
             )
+        }
+        // Handle replies tab navigation state
+        .onChange(of: repliesNavigationState) { newState in
+            if let state = newState {
+                handleRepliesNavigation(state)
+            }
         }
     }
     
@@ -686,7 +697,7 @@ struct UnifiedProfileView: View {
             }
         } else if selectedProfileTab == .replies && isCurrentUser {
 
-            RepliesView(viewModel: viewModel, searchText: repliesSearchText)
+            RepliesView(viewModel: viewModel, searchText: repliesSearchText, navigationState: $repliesNavigationState)
                 .padding(.top, 8)
         }
     }
@@ -891,6 +902,56 @@ struct UnifiedProfileView: View {
         if selectedProfileTab == .replies && isCurrentUser {
             Task {
                 await viewModel.forceRefreshReplyCount()
+            }
+        }
+    }
+    
+    // MARK: - Replies Navigation Handler
+    private func handleRepliesNavigation(_ state: ProfileView.RepliesNavigationState) {
+        Task {
+            switch state {
+            case .review(let reviewId):
+                if let review = await viewModel.fetchReview(byId: reviewId) {
+                    await MainActor.run {
+                        // For UnifiedProfileView, we need to handle navigation differently
+                        // since it doesn't have the same sheet presentation as ProfileView
+                        // We'll use DeepLinkService for now to maintain compatibility
+                        DeepLinkService.shared.activeReview = (reviewId, nil)
+                        DeepLinkService.shared.shouldNavigate = true
+                        self.repliesNavigationState = nil // Clear the navigation state
+                    }
+                }
+            case .discovery(let discoveryId):
+                if let discoveryIdUUID = UUID(uuidString: discoveryId),
+                   let discovery = try? await DiscoveryService.shared.fetchDiscoveryById(discoveryIdUUID) {
+                    await MainActor.run {
+                        // Use DeepLinkService for discovery navigation
+                        DeepLinkService.shared.activeDiscovery = (discoveryId, nil)
+                        DeepLinkService.shared.shouldNavigate = true
+                        self.repliesNavigationState = nil // Clear the navigation state
+                    }
+                }
+            case .comment(let commentId, let parentType):
+                // For comments, we need to navigate to the parent content first
+                switch parentType {
+                case .review(let reviewId):
+                    if let review = await viewModel.fetchReview(byId: reviewId) {
+                        await MainActor.run {
+                            DeepLinkService.shared.activeReview = (reviewId, nil)
+                            DeepLinkService.shared.shouldNavigate = true
+                            self.repliesNavigationState = nil // Clear the navigation state
+                        }
+                    }
+                case .discovery(let discoveryId):
+                    if let discoveryIdUUID = UUID(uuidString: discoveryId),
+                       let discovery = try? await DiscoveryService.shared.fetchDiscoveryById(discoveryIdUUID) {
+                        await MainActor.run {
+                            DeepLinkService.shared.activeDiscovery = (discoveryId, nil)
+                            DeepLinkService.shared.shouldNavigate = true
+                            self.repliesNavigationState = nil // Clear the navigation state
+                        }
+                    }
+                }
             }
         }
     }

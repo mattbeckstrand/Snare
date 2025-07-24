@@ -3,9 +3,20 @@ import Foundation
 import Supabase
 
 struct TwitterCommentRow: View {
-    enum ParentType {
+    enum ParentType: Equatable {
         case review(id: String)
         case discovery(id: String)
+        
+        static func == (lhs: ParentType, rhs: ParentType) -> Bool {
+            switch (lhs, rhs) {
+            case (.review(let lhsId), .review(let rhsId)):
+                return lhsId == rhsId
+            case (.discovery(let lhsId), .discovery(let rhsId)):
+                return lhsId == rhsId
+            default:
+                return false
+            }
+        }
     }
     
     let parent: ParentType
