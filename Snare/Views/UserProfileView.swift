@@ -39,6 +39,9 @@ struct UserProfileView: View {
     @State private var showRepliesSearch = false
     @State private var repliesSearchText = ""
     @State private var selectedReviewForDetail: UserFavorite? = nil
+    
+    // New: Selected discovery to display in DiscoveryDetailView
+    @State private var activeDiscoveryForDetail: Discovery? = nil
 
     // New: Interactive stats tab (matching ProfileView)
     enum ProfileTab: String, CaseIterable {
@@ -210,6 +213,25 @@ struct UserProfileView: View {
             NavigationView {
                 ReviewDetailView(favorite: review, profile: viewModel.user)
                     .environmentObject(authViewModel)
+            }
+        }
+        // Present full-screen DiscoveryDetailView when a discovery card is tapped
+        .fullScreenCover(item: $activeDiscoveryForDetail) { discovery in
+            NavigationView {
+                DiscoveryDetailView(discovery: discovery, profile: viewModel.user)
+                    .environmentObject(authViewModel)
+            }
+        }
+        // Listen for deep link discovery navigation
+        .onReceive(DeepLinkService.shared.$activeDiscovery) { discoveryInfo in
+            guard let (discoveryId, _) = discoveryInfo else { return }
+            Task {
+                if let discoveryIdUUID = UUID(uuidString: discoveryId),
+                   let discovery = try? await DiscoveryService.shared.fetchDiscoveryById(discoveryIdUUID) {
+                    await MainActor.run {
+                        self.activeDiscoveryForDetail = discovery
+                    }
+                }
             }
         }
         .onAppear {
@@ -1740,8 +1762,25 @@ struct UserRepliesView: View {
                                             FeedReviewCard(
                                                 favorite: review,
                                                 profile: origProfile,
+                                                onUserTapped: {
+                                                    // Navigate to user profile
+                                                    if let userId = UUID(uuidString: origProfile.id) {
+                                                        DeepLinkService.shared.activeProfileID = userId
+                                                        DeepLinkService.shared.shouldNavigate = true
+                                                    }
+                                                },
                                                 onCardTapped: {
                                                     // Navigate to review detail
+                                                    DeepLinkService.shared.activeReview = (review.id.uuidString, nil)
+                                                    DeepLinkService.shared.shouldNavigate = true
+                                                },
+                                                onAlbumArtTapped: {
+                                                    // Navigate to review detail (same as card tap for consistency)
+                                                    DeepLinkService.shared.activeReview = (review.id.uuidString, nil)
+                                                    DeepLinkService.shared.shouldNavigate = true
+                                                },
+                                                onCommentTapped: {
+                                                    // Navigate to review detail with comment focus
                                                     DeepLinkService.shared.activeReview = (review.id.uuidString, nil)
                                                     DeepLinkService.shared.shouldNavigate = true
                                                 }
@@ -1755,8 +1794,20 @@ struct UserRepliesView: View {
                                             FeedDiscoveryCompactCard(
                                                 discovery: disc,
                                                 profile: origProfile,
+                                                onUserTapped: {
+                                                    // Navigate to user profile
+                                                    if let userId = UUID(uuidString: origProfile.id) {
+                                                        DeepLinkService.shared.activeProfileID = userId
+                                                        DeepLinkService.shared.shouldNavigate = true
+                                                    }
+                                                },
                                                 onCardTapped: {
                                                     // Navigate to discovery detail
+                                                    DeepLinkService.shared.activeDiscovery = (disc.id.uuidString, nil)
+                                                    DeepLinkService.shared.shouldNavigate = true
+                                                },
+                                                onAlbumArtTapped: {
+                                                    // Navigate to discovery detail (same as card tap for consistency)
                                                     DeepLinkService.shared.activeDiscovery = (disc.id.uuidString, nil)
                                                     DeepLinkService.shared.shouldNavigate = true
                                                 }
@@ -1815,8 +1866,25 @@ struct UserRepliesView: View {
                                 FeedReviewCard(
                                     favorite: review, 
                                     profile: viewModel.user,
+                                    onUserTapped: {
+                                        // Navigate to user profile
+                                        if let userId = UUID(uuidString: viewModel.user?.id ?? "") {
+                                            DeepLinkService.shared.activeProfileID = userId
+                                            DeepLinkService.shared.shouldNavigate = true
+                                        }
+                                    },
                                     onCardTapped: {
                                         // Navigate to review detail
+                                        DeepLinkService.shared.activeReview = (review.id.uuidString, nil)
+                                        DeepLinkService.shared.shouldNavigate = true
+                                    },
+                                    onAlbumArtTapped: {
+                                        // Navigate to review detail (same as card tap for consistency)
+                                        DeepLinkService.shared.activeReview = (review.id.uuidString, nil)
+                                        DeepLinkService.shared.shouldNavigate = true
+                                    },
+                                    onCommentTapped: {
+                                        // Navigate to review detail with comment focus
                                         DeepLinkService.shared.activeReview = (review.id.uuidString, nil)
                                         DeepLinkService.shared.shouldNavigate = true
                                     }
@@ -1829,8 +1897,20 @@ struct UserRepliesView: View {
                                 FeedDiscoveryCompactCard(
                                     discovery: discovery, 
                                     profile: viewModel.user,
+                                    onUserTapped: {
+                                        // Navigate to user profile
+                                        if let userId = UUID(uuidString: viewModel.user?.id ?? "") {
+                                            DeepLinkService.shared.activeProfileID = userId
+                                            DeepLinkService.shared.shouldNavigate = true
+                                        }
+                                    },
                                     onCardTapped: {
                                         // Navigate to discovery detail
+                                        DeepLinkService.shared.activeDiscovery = (discovery.id.uuidString, nil)
+                                        DeepLinkService.shared.shouldNavigate = true
+                                    },
+                                    onAlbumArtTapped: {
+                                        // Navigate to discovery detail (same as card tap for consistency)
                                         DeepLinkService.shared.activeDiscovery = (discovery.id.uuidString, nil)
                                         DeepLinkService.shared.shouldNavigate = true
                                     }
