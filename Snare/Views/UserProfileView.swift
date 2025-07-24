@@ -42,6 +42,9 @@ struct UserProfileView: View {
     
     // New: Selected discovery to display in DiscoveryDetailView
     @State private var activeDiscoveryForDetail: Discovery? = nil
+    
+    // Replies tab navigation state (separate from DeepLinkService to avoid conflicts)
+    @State private var repliesNavigationState: ProfileView.RepliesNavigationState? = nil
 
     // New: Interactive stats tab (matching ProfileView)
     enum ProfileTab: String, CaseIterable {
@@ -243,6 +246,12 @@ struct UserProfileView: View {
                         self.selectedReviewForDetail = review
                     }
                 }
+            }
+        }
+        // Handle replies tab navigation state
+        .onChange(of: repliesNavigationState) { newState in
+            if let state = newState {
+                handleRepliesNavigation(state)
             }
         }
         .onAppear {
@@ -660,7 +669,7 @@ struct UserProfileView: View {
                 UserPlaylistsView(viewModel: viewModel)
                     .padding(.top, 4)
             } else if selectedProfileTab == .replies {
-                UserRepliesView(viewModel: viewModel, searchText: repliesSearchText)
+                UserRepliesView(viewModel: viewModel, searchText: repliesSearchText, navigationState: $repliesNavigationState)
                     .padding(.top, 4)
             }
         }
@@ -695,6 +704,48 @@ struct UserProfileView: View {
             Task {
                 if let userID = viewModel.currentUserID {
                     await viewModel.fetchReplyCount(for: userID)
+                }
+            }
+        }
+    }
+    
+    // MARK: - Replies Navigation Handler
+    private func handleRepliesNavigation(_ state: ProfileView.RepliesNavigationState) {
+        Task {
+            switch state {
+            case .review(let reviewId):
+                if let review = await viewModel.fetchReview(byId: reviewId) {
+                    await MainActor.run {
+                        self.selectedReviewForDetail = review
+                        self.repliesNavigationState = nil // Clear the navigation state
+                    }
+                }
+            case .discovery(let discoveryId):
+                if let discoveryIdUUID = UUID(uuidString: discoveryId),
+                   let discovery = try? await DiscoveryService.shared.fetchDiscoveryById(discoveryIdUUID) {
+                    await MainActor.run {
+                        self.activeDiscoveryForDetail = discovery
+                        self.repliesNavigationState = nil // Clear the navigation state
+                    }
+                }
+            case .comment(let commentId, let parentType):
+                // For comments, we need to navigate to the parent content first
+                switch parentType {
+                case .review(let reviewId):
+                    if let review = await viewModel.fetchReview(byId: reviewId) {
+                        await MainActor.run {
+                            self.selectedReviewForDetail = review
+                            self.repliesNavigationState = nil // Clear the navigation state
+                        }
+                    }
+                case .discovery(let discoveryId):
+                    if let discoveryIdUUID = UUID(uuidString: discoveryId),
+                       let discovery = try? await DiscoveryService.shared.fetchDiscoveryById(discoveryIdUUID) {
+                        await MainActor.run {
+                            self.activeDiscoveryForDetail = discovery
+                            self.repliesNavigationState = nil // Clear the navigation state
+                        }
+                    }
                 }
             }
         }
@@ -1633,6 +1684,7 @@ struct UserPlaylistGridCard: View {
 struct UserRepliesView: View {
     @ObservedObject var viewModel: UserProfileViewModel
     let searchText: String
+    @Binding var navigationState: ProfileView.RepliesNavigationState?
     @State private var replies: [Codable] = []
     @State private var reposts: [Repost] = []
     @State private var reviews: [UserFavorite] = []
@@ -1782,18 +1834,15 @@ struct UserRepliesView: View {
                                                 },
                                                 onCardTapped: {
                                                     // Navigate to review detail with original author's profile
-                                                    DeepLinkService.shared.activeReview = (review.id.uuidString, origProfile)
-                                                    DeepLinkService.shared.shouldNavigate = true
+                                                    navigationState = .review(review.id.uuidString)
                                                 },
                                                 onAlbumArtTapped: {
                                                     // Navigate to review detail with original author's profile
-                                                    DeepLinkService.shared.activeReview = (review.id.uuidString, origProfile)
-                                                    DeepLinkService.shared.shouldNavigate = true
+                                                    navigationState = .review(review.id.uuidString)
                                                 },
                                                 onCommentTapped: {
                                                     // Navigate to review detail with original author's profile
-                                                    DeepLinkService.shared.activeReview = (review.id.uuidString, origProfile)
-                                                    DeepLinkService.shared.shouldNavigate = true
+                                                    navigationState = .review(review.id.uuidString)
                                                 }
                                             )
                                             .background(Color.clear) // Remove card background
@@ -1814,13 +1863,11 @@ struct UserRepliesView: View {
                                                 },
                                                 onCardTapped: {
                                                     // Navigate to discovery detail with original author's profile
-                                                    DeepLinkService.shared.activeDiscovery = (disc.id.uuidString, origProfile)
-                                                    DeepLinkService.shared.shouldNavigate = true
+                                                    navigationState = .discovery(disc.id.uuidString)
                                                 },
                                                 onAlbumArtTapped: {
                                                     // Navigate to discovery detail with original author's profile
-                                                    DeepLinkService.shared.activeDiscovery = (disc.id.uuidString, origProfile)
-                                                    DeepLinkService.shared.shouldNavigate = true
+                                                    navigationState = .discovery(disc.id.uuidString)
                                                 }
                                             )
                                             .background(Color.clear) // Remove card background
@@ -1846,8 +1893,7 @@ struct UserRepliesView: View {
                                             .background(Color(.systemGray6))
                                             .cornerRadius(8)
                                             .onTapGesture {
-                                                DeepLinkService.shared.activeComment = (repost.contentId, parentType)
-                                                DeepLinkService.shared.shouldNavigate = true
+                                                navigationState = .comment(repost.contentId, parentType)
                                             }
                                         } else if let discoveryComment = repost.discoveryComment {
                                             // For discovery comment reposts
@@ -1866,8 +1912,7 @@ struct UserRepliesView: View {
                                             .background(Color(.systemGray6))
                                             .cornerRadius(8)
                                             .onTapGesture {
-                                                DeepLinkService.shared.activeComment = (repost.contentId, parentType)
-                                                DeepLinkService.shared.shouldNavigate = true
+                                                navigationState = .comment(repost.contentId, parentType)
                                             }
                                         }
                                     }
@@ -1886,18 +1931,15 @@ struct UserRepliesView: View {
                                     },
                                     onCardTapped: {
                                         // Navigate to review detail
-                                        DeepLinkService.shared.activeReview = (review.id.uuidString, nil)
-                                        DeepLinkService.shared.shouldNavigate = true
+                                        navigationState = .review(review.id.uuidString)
                                     },
                                     onAlbumArtTapped: {
                                         // Navigate to review detail (same as card tap for consistency)
-                                        DeepLinkService.shared.activeReview = (review.id.uuidString, nil)
-                                        DeepLinkService.shared.shouldNavigate = true
+                                        navigationState = .review(review.id.uuidString)
                                     },
                                     onCommentTapped: {
                                         // Navigate to review detail with comment focus
-                                        DeepLinkService.shared.activeReview = (review.id.uuidString, nil)
-                                        DeepLinkService.shared.shouldNavigate = true
+                                        navigationState = .review(review.id.uuidString)
                                     }
                                 )
                                 .background(Color.clear) // Remove card background
@@ -1917,13 +1959,11 @@ struct UserRepliesView: View {
                                     },
                                     onCardTapped: {
                                         // Navigate to discovery detail
-                                        DeepLinkService.shared.activeDiscovery = (discovery.id.uuidString, nil)
-                                        DeepLinkService.shared.shouldNavigate = true
+                                        navigationState = .discovery(discovery.id.uuidString)
                                     },
                                     onAlbumArtTapped: {
                                         // Navigate to discovery detail (same as card tap for consistency)
-                                        DeepLinkService.shared.activeDiscovery = (discovery.id.uuidString, nil)
-                                        DeepLinkService.shared.shouldNavigate = true
+                                        navigationState = .discovery(discovery.id.uuidString)
                                     }
                                 )
                                 .background(Color.clear) // Remove card background
@@ -1934,14 +1974,16 @@ struct UserRepliesView: View {
                                 TwitterCommentRow(
                                     parent: getParentType(for: item),
                                     comment: item,
-                                    onReply: {},
+                                    onReply: { /* Handle reply if needed */ },
                                     onDelete: {
-                                        Task { await loadReplies() }
+                                        Task {
+                                            await loadReplies()
+                                        }
                                     },
                                     navigateToParent: true
                                 )
                                 .padding(.horizontal, 16)
-                                .padding(.top, index == 0 ? 4 : 0)
+                                .padding(.top, index == 0 ? 16 : 0)
                             }
                             
                             if index < filteredItems.count - 1 {
@@ -2387,6 +2429,8 @@ struct ImprovedCommentRow: View {
         }
     }
 }
+
+
 
 // MARK: - Helper Functions
 private func extractArtworkUrlFromMetadata(_ metadata: String?) -> String {
