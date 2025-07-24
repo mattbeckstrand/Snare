@@ -97,7 +97,15 @@ class FollowingMusicViewModel: ObservableObject {
                     return result
                 }
                 
-                // Third priority: most recent activity
+                // Third priority: users with profile pictures
+                let hasAvatar1 = user1.avatar_url != nil && !user1.avatar_url!.isEmpty
+                let hasAvatar2 = user2.avatar_url != nil && !user2.avatar_url!.isEmpty
+                
+                if hasAvatar1 != hasAvatar2 {
+                    return hasAvatar1 && !hasAvatar2
+                }
+                
+                // Final priority: most recent activity
                 let user1RecentActivity = recentActivity.filter { $0.userId.uuidString == user1.id }.max { $0.timestamp < $1.timestamp }
                 let user2RecentActivity = recentActivity.filter { $0.userId.uuidString == user2.id }.max { $0.timestamp < $1.timestamp }
                 

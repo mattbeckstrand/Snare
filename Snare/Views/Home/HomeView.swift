@@ -399,7 +399,7 @@ struct HomeView: View {
                                             await followingMusicVM.selectUser(user)
                                         }
                                     }) {
-                                        VStack {
+                                        VStack(spacing: 4) {
                                             ProfileAvatar(
                                                 avatarUrl: user.avatar_url, 
                                                 size: 70, 
@@ -409,7 +409,10 @@ struct HomeView: View {
                                             Text(user.display_name ?? user.username ?? "Unknown")
                                                 .font(.caption)
                                                 .lineLimit(1)
+                                                .truncationMode(.tail)
+                                                .frame(maxWidth: 70)
                                         }
+                                        .frame(width: 70)
                                     }
                                     .buttonStyle(PlainButtonStyle())
                                 }
