@@ -18,6 +18,9 @@ struct HomeView: View {
     @StateObject private var followingMusicVM = FollowingMusicViewModel()
     @StateObject private var newMusicService = NewMusicIndicatorService.shared
     
+    // Add a state to trigger following list refresh when new music indicators change
+    @State private var shouldRefreshFollowing = false
+    
     @State private var selectedReviewItem: FeedItem? = nil
     @State private var autoFocusComposer = false
     @State private var activeReviewForDetail: UserFavorite? = nil
@@ -57,6 +60,7 @@ struct HomeView: View {
                     await SyncManager.shared.quickSync()
                     await viewModel.refresh(force: true)
                     await NewMusicIndicatorService.shared.updateNewMusicIndicators()
+                    await followingMusicVM.loadFollowing()
                 }
             }
             .navigationBarHidden(true)
@@ -73,6 +77,9 @@ struct HomeView: View {
                     
                     // Update new music indicators
                     await NewMusicIndicatorService.shared.updateNewMusicIndicators()
+                    
+                    // Refresh following list to update sorting based on new music indicators
+                    await followingMusicVM.loadFollowing()
                     
                     // Preload images for better performance
                     preloadCriticalImages()
@@ -276,6 +283,11 @@ struct HomeView: View {
                 .onAppear {
                     // Mark this profile as viewed for new music indicator
                     NewMusicIndicatorService.shared.markProfileAsViewed(for: profile.id)
+                    
+                    // Refresh following list to update sorting after marking as viewed
+                    Task {
+                        await followingMusicVM.loadFollowing()
+                    }
                 }
         }
         .sheet(isPresented: $showReviewModal) {

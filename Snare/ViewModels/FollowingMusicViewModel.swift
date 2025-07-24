@@ -33,10 +33,21 @@ class FollowingMusicViewModel: ObservableObject {
 
             let currentProfile = try await profileService.fetchCurrentUserProfileAsync()
             loadedFollowing.removeAll { $0.id == currentProfile.id }
-            loadedFollowing.insert(currentProfile, at: 0)
 
-            // Sort users by recent activity (most active first)
-            following = await sortUsersByActivity(loadedFollowing)
+            // Sort only the following users (not including current user)
+            let sortedFollowing = await sortUsersByActivity(loadedFollowing)
+            
+            // Always put current user first, then the sorted following users
+            var finalOrder: [Profile] = [currentProfile]
+            finalOrder.append(contentsOf: sortedFollowing)
+            
+            let sortedUsers = finalOrder
+            print("🎵 [FollowingMusicViewModel] Sorted \(sortedUsers.count) users by activity")
+            for (index, user) in sortedUsers.enumerated() {
+                let hasNewMusic = NewMusicIndicatorService.shared.hasNewMusic(for: user.id)
+                print("🎵 [FollowingMusicViewModel] \(index + 1). \(user.display_name ?? user.username ?? "Unknown") - New music: \(hasNewMusic)")
+            }
+            following = sortedUsers
             isLoading = false
         } catch {
             self.error = error.localizedDescription
@@ -64,33 +75,48 @@ class FollowingMusicViewModel: ObservableObject {
                 }
             }
             
-            // Sort users by priority: new music indicators first, then by activity
-            return users.sorted { user1, user2 in
-                // First priority: users with new music indicators
-                let hasNewMusic1 = NewMusicIndicatorService.shared.hasNewMusic(for: user1.id)
-                let hasNewMusic2 = NewMusicIndicatorService.shared.hasNewMusic(for: user2.id)
-                
-                if hasNewMusic1 != hasNewMusic2 {
-                    return hasNewMusic1 && !hasNewMusic2
-                }
-                
-                // Second priority: activity count (most active first)
+            // Sort users by priority: activity first, then new music indicators
+            let sortedUsers = users.sorted { user1, user2 in
+                // First priority: activity count (most active first)
                 let count1 = userActivityCounts[user1.id] ?? 0
                 let count2 = userActivityCounts[user2.id] ?? 0
                 
                 if count1 != count2 {
-                    return count1 > count2
-                } else {
-                    // Third priority: most recent activity
-                    let user1RecentActivity = recentActivity.filter { $0.userId.uuidString == user1.id }.max { $0.timestamp < $1.timestamp }
-                    let user2RecentActivity = recentActivity.filter { $0.userId.uuidString == user2.id }.max { $0.timestamp < $1.timestamp }
-                    
-                    let timestamp1 = user1RecentActivity?.timestamp ?? Date.distantPast
-                    let timestamp2 = user2RecentActivity?.timestamp ?? Date.distantPast
-                    
-                    return timestamp1 > timestamp2
+                    let result = count1 > count2
+                    print("🎵 [Sorting] \(user1.display_name ?? user1.username ?? "Unknown") vs \(user2.display_name ?? user2.username ?? "Unknown"): Activity count - \(count1) vs \(count2) -> \(result)")
+                    return result
                 }
+                
+                // Second priority: users with new music indicators
+                let hasNewMusic1 = NewMusicIndicatorService.shared.hasNewMusic(for: user1.id)
+                let hasNewMusic2 = NewMusicIndicatorService.shared.hasNewMusic(for: user2.id)
+                
+                if hasNewMusic1 != hasNewMusic2 {
+                    let result = hasNewMusic1 && !hasNewMusic2
+                    print("🎵 [Sorting] \(user1.display_name ?? user1.username ?? "Unknown") vs \(user2.display_name ?? user2.username ?? "Unknown"): New music priority - \(result)")
+                    return result
+                }
+                
+                // Third priority: most recent activity
+                let user1RecentActivity = recentActivity.filter { $0.userId.uuidString == user1.id }.max { $0.timestamp < $1.timestamp }
+                let user2RecentActivity = recentActivity.filter { $0.userId.uuidString == user2.id }.max { $0.timestamp < $1.timestamp }
+                
+                let timestamp1 = user1RecentActivity?.timestamp ?? Date.distantPast
+                let timestamp2 = user2RecentActivity?.timestamp ?? Date.distantPast
+                
+                let result = timestamp1 > timestamp2
+                print("🎵 [Sorting] \(user1.display_name ?? user1.username ?? "Unknown") vs \(user2.display_name ?? user2.username ?? "Unknown"): Recent activity - \(timestamp1) vs \(timestamp2) -> \(result)")
+                return result
             }
+            
+            print("🎵 [Sorting] Final order:")
+            for (index, user) in sortedUsers.enumerated() {
+                let hasNewMusic = NewMusicIndicatorService.shared.hasNewMusic(for: user.id)
+                let activityCount = userActivityCounts[user.id] ?? 0
+                print("🎵 [Sorting] \(index + 1). \(user.display_name ?? user.username ?? "Unknown") - New music: \(hasNewMusic), Activity: \(activityCount)")
+            }
+            
+            return sortedUsers
         } catch {
             print("Error sorting users by activity: \(error)")
             return users
@@ -114,3 +140,4 @@ class FollowingMusicViewModel: ObservableObject {
         }
     }
 } 
+
