@@ -39,9 +39,7 @@ struct FeedReviewCard: View {
                     NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID)) {
                         ProfileAvatar(
                             avatarUrl: profile?.avatar_url, 
-                            size: 24, 
-                            showNewMusicIndicator: true, 
-                            userId: profile?.id
+                            size: 24
                         )
                     }
                     .buttonStyle(PlainButtonStyle())
@@ -49,9 +47,7 @@ struct FeedReviewCard: View {
                     // Show avatar placeholder even without valid user ID
                     ProfileAvatar(
                         avatarUrl: profile?.avatar_url, 
-                        size: 24, 
-                        showNewMusicIndicator: true, 
-                        userId: profile?.id
+                        size: 24
                     )
                 }
                 if let name = profile?.displayName ?? profile?.username {

@@ -59,7 +59,7 @@ struct ProfileAvatar: View {
                                    let userId = userId,
                                    newMusicService.hasNewMusic(for: userId) {
                                     Circle()
-                                        .stroke(Color.blue, lineWidth: 3)
+                                        .stroke(Color.blue, lineWidth: 2)
                                         .frame(width: size + 6, height: size + 6)
                                 }
                             }
@@ -123,7 +123,7 @@ struct ProfileAvatar: View {
                        let userId = userId,
                        newMusicService.hasNewMusic(for: userId) {
                         Circle()
-                            .stroke(Color.blue, lineWidth: 3)
+                            .stroke(Color.blue, lineWidth: 2)
                             .frame(width: size + 6, height: size + 6)
                     }
                 }

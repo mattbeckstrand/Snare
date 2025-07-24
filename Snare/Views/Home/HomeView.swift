@@ -403,7 +403,7 @@ struct HomeView: View {
                                             ProfileAvatar(
                                                 avatarUrl: user.avatar_url, 
                                                 size: 70, 
-                                                showNewMusicIndicator: true, 
+                                                showNewMusicIndicator: true,
                                                 userId: user.id
                                             )
                                             Text(user.display_name ?? user.username ?? "Unknown")

@@ -38,9 +38,7 @@ struct FeedDiscoveryCard: View {
                         HStack(spacing: 8) {
                             ProfileAvatar(
                                 avatarUrl: url, 
-                                size: 32, 
-                                showNewMusicIndicator: true, 
-                                userId: profile?.id
+                                size: 32
                             )
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(username)
@@ -58,9 +56,7 @@ struct FeedDiscoveryCard: View {
                         if let url = avatarUrl {
                             ProfileAvatar(
                                 avatarUrl: url, 
-                                size: 32, 
-                                showNewMusicIndicator: true, 
-                                userId: profile?.id
+                                size: 32
                             )
                         } else {
                             Image(systemName: "person.circle.fill")

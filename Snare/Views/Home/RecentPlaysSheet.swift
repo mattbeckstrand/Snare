@@ -82,7 +82,7 @@ struct RecentPlaysSheet: View {
             Button(action: {
                 showUserProfile = true
             }) {
-                ProfileAvatar.large(avatarUrl: profile.avatar_url)
+                ProfileAvatar.large(avatarUrl: profile.avatar_url, userId: profile.id, showNewMusicIndicator: true)
             }
             .buttonStyle(PlainButtonStyle())
             

@@ -182,8 +182,7 @@ struct PriorityFeedCard: View {
                         HStack {
                             ProfileAvatar.medium(
                                 avatarUrl: profile.avatar_url, 
-                                userId: profile.id, 
-                                showNewMusicIndicator: true
+                                userId: profile.id
                             )
                             VStack(alignment: .leading) {
                                 Text(profile.display_name ?? profile.username ?? "Unknown")
@@ -200,8 +199,7 @@ struct PriorityFeedCard: View {
                     HStack {
                         ProfileAvatar.medium(
                             avatarUrl: profile.avatar_url, 
-                            userId: profile.id, 
-                            showNewMusicIndicator: true
+                            userId: profile.id
                         )
                         VStack(alignment: .leading) {
                             Text(profile.display_name ?? profile.username ?? "Unknown")
