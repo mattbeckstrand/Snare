@@ -420,23 +420,6 @@ struct ProfileView: View {
             }
         }
         .padding(.top, 6)
-        .gesture(
-            DragGesture()
-                .onEnded { value in
-                    let threshold: CGFloat = 50
-                    let horizontalAmount = value.translation.width
-                    
-                    if abs(horizontalAmount) > threshold {
-                        if horizontalAmount > 0 {
-                            // Swipe right - go to previous tab
-                            navigateToPreviousTab()
-                        } else {
-                            // Swipe left - go to next tab
-                            navigateToNextTab()
-                        }
-                    }
-                }
-        )
     }
     
     private var repliesSearchBar: some View {
@@ -547,6 +530,27 @@ struct ProfileView: View {
             // Main content for selected tab
             mainContent
         }
+        .gesture(
+            DragGesture()
+                .onEnded { value in
+                    // Only apply main tab swipe gesture when not on listens tab
+                    // The listens tab has its own horizontal scrolling that should take priority
+                    if selectedProfileTab != .listens {
+                        let threshold: CGFloat = 50
+                        let horizontalAmount = value.translation.width
+                        
+                        if abs(horizontalAmount) > threshold {
+                            if horizontalAmount > 0 {
+                                // Swipe right - go to previous tab
+                                navigateToPreviousTab()
+                            } else {
+                                // Swipe left - go to next tab
+                                navigateToNextTab()
+                            }
+                        }
+                    }
+                }
+        )
     }
     
     private var mainScrollView: some View {
