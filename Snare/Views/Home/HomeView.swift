@@ -342,7 +342,7 @@ struct HomeView: View {
             }
         }
         .sheet(isPresented: $showSongSelectionForReview) {
-            ReviewYourMusicView(viewModel: profileViewModel)
+            ReviewYourMusicView(viewModel: ProfileViewModel.shared)
                 .environmentObject(authViewModel)
         }
     }
