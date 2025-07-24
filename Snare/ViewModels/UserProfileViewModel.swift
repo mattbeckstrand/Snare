@@ -398,6 +398,11 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
         }
     }
     
+    func fetchReview(byId reviewId: String) async -> UserFavorite? {
+        guard let reviewIdUUID = UUID(uuidString: reviewId) else { return nil }
+        return try? await unifiedReviewService.fetchReviewById(reviewIdUUID)
+    }
+    
     // MARK: - Data Processing Helpers
     
     func updateDisplayItems() {

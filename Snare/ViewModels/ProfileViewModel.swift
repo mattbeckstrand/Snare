@@ -1169,6 +1169,11 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         await fetchReplyCount()
     }
     
+    func fetchReview(byId reviewId: String) async -> UserFavorite? {
+        guard let reviewIdUUID = UUID(uuidString: reviewId) else { return nil }
+        return try? await UnifiedReviewService.shared.fetchReviewById(reviewIdUUID)
+    }
+    
 
     
     func addFavoriteSong(_ song: Song) async {

@@ -855,6 +855,17 @@ struct ProfileView: View {
                     }
                 }
             }
+            // Listen for deep link review navigation
+            .onReceive(DeepLinkService.shared.$activeReview) { reviewInfo in
+                guard let (reviewId, _) = reviewInfo else { return }
+                Task {
+                    if let review = await viewModel.fetchReview(byId: reviewId) {
+                        await MainActor.run {
+                            self.selectedReviewForDetail = review
+                        }
+                    }
+                }
+            }
     }
     
     var body: some View {
