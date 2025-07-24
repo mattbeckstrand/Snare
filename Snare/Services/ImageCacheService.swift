@@ -16,6 +16,10 @@ class ImageCacheService: ObservableObject {
     private var cacheHits = 0
     private var cacheMisses = 0
     
+    // Preloading configuration
+    private let maxConcurrentPreloads = 3
+    private var activePreloads = 0
+    
     init() {
         // Increase cache limits significantly for better performance
         cache.countLimit = 500 // More images for better UX
@@ -166,30 +170,41 @@ class ImageCacheService: ObservableObject {
         }
     }
     
-    /// Start background preloading task
+    /// Preload artwork for better performance
+    func preloadArtwork(for urls: [String]) {
+        for url in urls {
+            if !preloadQueue.contains(url) && !isLoading(urlString: url) && getImage(from: url) == nil {
+                preloadQueue.insert(url)
+            }
+        }
+        
+        // Trigger preloading if not already running
+        if preloadTask == nil {
+            startPreloadingTask()
+        }
+    }
+    
+    /// Start the preloading task
     private func startPreloadingTask() {
         preloadTask = Task {
             while !Task.isCancelled {
-                if !preloadQueue.isEmpty {
-                    let urlsToPreload = Array(preloadQueue.prefix(5)) // Process 5 at a time
-                    preloadQueue.subtract(urlsToPreload)
+                // Process preload queue
+                while !preloadQueue.isEmpty && activePreloads < maxConcurrentPreloads {
+                    let url = preloadQueue.removeFirst()
+                    activePreloads += 1
                     
-                    // Preload images in parallel
-                    await withTaskGroup(of: Void.self) { group in
-                        for url in urlsToPreload {
-                            group.addTask {
-                                do {
-                                    _ = try await self.loadImage(from: url)
-                                } catch {
-                                    // Silent failure for preloading
-                                }
-                            }
+                    Task {
+                        do {
+                            _ = try await loadImage(from: url)
+                        } catch {
+                            // Silently fail for preloading
                         }
+                        activePreloads -= 1
                     }
                 }
                 
-                // Wait before next batch
-                try? await Task.sleep(nanoseconds: 100_000_000) // 0.1 second
+                // Wait before next iteration
+                try? await Task.sleep(nanoseconds: 100_000_000) // 0.1 seconds
             }
         }
     }

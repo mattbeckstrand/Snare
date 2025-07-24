@@ -9,7 +9,10 @@ extension UserFavorite {
     func toSong() -> Song? {
         guard let title = self.title,
               let artist = self.artist,
-              let album = self.album else { return nil }
+              let album = self.album else { 
+            print("❌ [UserFavorite] Missing required fields - title: \(self.title ?? "nil"), artist: \(self.artist ?? "nil"), album: \(self.album ?? "nil")")
+            return nil 
+        }
         
         // Extract album art URL from metadata if available
         var albumArtUrl = ""
@@ -18,9 +21,12 @@ extension UserFavorite {
            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            let artUrl = json["albumArtUrl"] as? String {
             albumArtUrl = artUrl
+            print("✅ [UserFavorite] Found albumArtUrl in metadata: \(artUrl)")
+        } else {
+            print("❌ [UserFavorite] No albumArtUrl found in metadata for: \(title) by \(artist)")
         }
         
-        return Song(
+        let song = Song(
             id: UUID(uuidString: self.itemId) ?? UUID(),
             title: title,
             artist: artist,
@@ -37,6 +43,9 @@ extension UserFavorite {
             playedAt: nil,
             isrc: nil
         )
+        
+        print("🎵 [UserFavorite] Created song: \(title) by \(artist) (album: \(album), artwork: \(albumArtUrl.isEmpty ? "empty" : "present"))")
+        return song
     }
     
     /// Converts a UserFavorite to an Album object

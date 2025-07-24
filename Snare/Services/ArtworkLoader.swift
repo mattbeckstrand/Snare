@@ -9,6 +9,9 @@ class ArtworkLoader: ObservableObject {
     private let loadingStateManager = LoadingStateManager.shared
     
     func loadArtwork(for song: Song) {
+        print("🎵 [ArtworkLoader] Loading artwork for: \(song.title) by \(song.artist)")
+        print("🎵 [ArtworkLoader] albumArtUrl: '\(song.albumArtUrl)'")
+        
         // Reset state
         image = nil // Clear previously shown image to avoid stale artwork
         isLoading = false
@@ -16,6 +19,7 @@ class ArtworkLoader: ObservableObject {
         // Priority 1: Check cache first
         if !song.albumArtUrl.isEmpty {
             if let cached = ImageCacheService.shared.getImage(from: song.albumArtUrl) {
+                print("✅ [ArtworkLoader] Found cached image")
                 self.image = cached
                 return
             }
@@ -25,46 +29,173 @@ class ArtworkLoader: ObservableObject {
         if let url = song.artworkURL, 
            url.absoluteString.hasPrefix("http") && 
            !url.absoluteString.hasPrefix("musicKit://") {
+            print("🌐 [ArtworkLoader] Loading from HTTP URL: \(url.absoluteString)")
             loadFromURL(url, fallbackText: generateFallbackText(for: song))
             return
         }
         
-        // Priority 3: Try iTunes Search lookup
-        let searchTerm: String = {
-            if !song.artist.isEmpty && !song.album.isEmpty {
-                return "\(song.artist) \(song.album)"
-            } else if !song.artist.isEmpty && !song.title.isEmpty {
-                return "\(song.artist) \(song.title)"
-            } else if !song.title.isEmpty {
-                return song.title
-            } else {
-                return song.artist
-            }
-        }()
-
-        if !searchTerm.isEmpty {
+        // Priority 3: If albumArtUrl is empty or invalid, immediately try aggressive search
+        if song.albumArtUrl.isEmpty || song.artworkURL == nil {
+            print("🔍 [ArtworkLoader] albumArtUrl is empty or invalid, starting aggressive search")
+            isLoading = true
             Task {
-                let remote = await ItunesArtworkService.shared.lookup(term: searchTerm)
-                if let url = URL(string: remote) {
+                await performAggressiveArtworkSearch(for: song)
+            }
+            return
+        }
+        
+        // Priority 4: Try multiple iTunes Search strategies as final fallback
+        print("🔍 [ArtworkLoader] Starting final fallback search")
+        isLoading = true
+        Task {
+            await performAggressiveArtworkSearch(for: song)
+        }
+    }
+    
+    private func performAggressiveArtworkSearch(for song: Song) async {
+        print("🔍 [ArtworkLoader] Starting aggressive search for: \(song.title) by \(song.artist)")
+        print("🔍 [ArtworkLoader] Song details - Title: '\(song.title)', Artist: '\(song.artist)', Album: '\(song.album)'")
+        
+        // Strategy 1: Try with artist + album
+        if !song.artist.isEmpty && !song.album.isEmpty {
+            let searchTerm = "\(song.artist) \(song.album)"
+            print("🔍 [ArtworkLoader] Strategy 1: Searching for '\(searchTerm)' (album)")
+            let artworkUrl = await ItunesArtworkService.shared.lookup(term: searchTerm, entity: "album")
+            if !artworkUrl.isEmpty, let url = URL(string: artworkUrl) {
+                print("✅ [ArtworkLoader] Found artwork with artist + album: \(artworkUrl)")
+                await MainActor.run {
+                    self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song))
+                }
+                return
+            } else {
+                print("❌ [ArtworkLoader] No artwork found with artist + album")
+            }
+        }
+        
+        // Strategy 2: Try with artist + song title
+        if !song.artist.isEmpty && !song.title.isEmpty {
+            let searchTerm = "\(song.artist) \(song.title)"
+            print("🔍 [ArtworkLoader] Strategy 2: Searching for '\(searchTerm)' (song)")
+            let artworkUrl = await ItunesArtworkService.shared.lookup(term: searchTerm, entity: "song")
+            if !artworkUrl.isEmpty, let url = URL(string: artworkUrl) {
+                print("✅ [ArtworkLoader] Found artwork with artist + title: \(artworkUrl)")
+                await MainActor.run {
+                    self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song))
+                }
+                return
+            } else {
+                print("❌ [ArtworkLoader] No artwork found with artist + title")
+            }
+        }
+        
+        // Strategy 3: Try with just song title
+        if !song.title.isEmpty {
+            let searchTerm = song.title
+            print("🔍 [ArtworkLoader] Strategy 3: Searching for '\(searchTerm)' (song)")
+            let artworkUrl = await ItunesArtworkService.shared.lookup(term: searchTerm, entity: "song")
+            if !artworkUrl.isEmpty, let url = URL(string: artworkUrl) {
+                print("✅ [ArtworkLoader] Found artwork with title only: \(artworkUrl)")
+                await MainActor.run {
+                    self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song))
+                }
+                return
+            } else {
+                print("❌ [ArtworkLoader] No artwork found with title only")
+            }
+        }
+        
+        // Strategy 4: Try with just artist name
+        if !song.artist.isEmpty {
+            let searchTerm = song.artist
+            print("🔍 [ArtworkLoader] Strategy 4: Searching for '\(searchTerm)' (album)")
+            let artworkUrl = await ItunesArtworkService.shared.lookup(term: searchTerm, entity: "album")
+            if !artworkUrl.isEmpty, let url = URL(string: artworkUrl) {
+                print("✅ [ArtworkLoader] Found artwork with artist only: \(artworkUrl)")
+                await MainActor.run {
+                    self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song))
+                }
+                return
+            } else {
+                print("❌ [ArtworkLoader] No artwork found with artist only")
+            }
+        }
+        
+        // Strategy 5: Try with album name only
+        if !song.album.isEmpty {
+            let searchTerm = song.album
+            print("🔍 [ArtworkLoader] Strategy 5: Searching for '\(searchTerm)' (album)")
+            let artworkUrl = await ItunesArtworkService.shared.lookup(term: searchTerm, entity: "album")
+            if !artworkUrl.isEmpty, let url = URL(string: artworkUrl) {
+                print("✅ [ArtworkLoader] Found artwork with album only: \(artworkUrl)")
+                await MainActor.run {
+                    self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song))
+                }
+                return
+            } else {
+                print("❌ [ArtworkLoader] No artwork found with album only")
+            }
+        }
+        
+        // Strategy 6: Try with just the first word of the title (for songs with long titles)
+        if !song.title.isEmpty {
+            let words = song.title.components(separatedBy: " ")
+            if words.count > 1, let firstWord = words.first, firstWord.count > 2 {
+                let searchTerm = "\(song.artist) \(firstWord)"
+                print("🔍 [ArtworkLoader] Strategy 6: Searching for '\(searchTerm)' (song)")
+                let artworkUrl = await ItunesArtworkService.shared.lookup(term: searchTerm, entity: "song")
+                if !artworkUrl.isEmpty, let url = URL(string: artworkUrl) {
+                    print("✅ [ArtworkLoader] Found artwork with artist + first word: \(artworkUrl)")
                     await MainActor.run {
                         self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song))
                     }
                     return
                 } else {
-                    await MainActor.run {
-                        self.generateLocalPlaceholder(text: self.generateFallbackText(for: song))
-                    }
-                    return
+                    print("❌ [ArtworkLoader] No artwork found with artist + first word")
                 }
             }
-            return
         }
         
-        // Priority 4: Generate local placeholder immediately
-        generateLocalPlaceholder(text: generateFallbackText(for: song))
+        // Strategy 7: Try with just the artist name and "album" entity (broader search)
+        if !song.artist.isEmpty {
+            let searchTerm = song.artist
+            print("🔍 [ArtworkLoader] Strategy 7: Searching for '\(searchTerm)' (album) - broader search")
+            let artworkUrl = await ItunesArtworkService.shared.lookup(term: searchTerm, entity: "album")
+            if !artworkUrl.isEmpty, let url = URL(string: artworkUrl) {
+                print("✅ [ArtworkLoader] Found artwork with artist only (album): \(artworkUrl)")
+                await MainActor.run {
+                    self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song))
+                }
+                return
+            } else {
+                print("❌ [ArtworkLoader] No artwork found with artist only (album)")
+            }
+        }
+        
+        // Strategy 8: Try with artist name and "song" entity (for single tracks)
+        if !song.artist.isEmpty {
+            let searchTerm = song.artist
+            print("🔍 [ArtworkLoader] Strategy 8: Searching for '\(searchTerm)' (song) - single tracks")
+            let artworkUrl = await ItunesArtworkService.shared.lookup(term: searchTerm, entity: "song")
+            if !artworkUrl.isEmpty, let url = URL(string: artworkUrl) {
+                print("✅ [ArtworkLoader] Found artwork with artist only (song): \(artworkUrl)")
+                await MainActor.run {
+                    self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song))
+                }
+                return
+            } else {
+                print("❌ [ArtworkLoader] No artwork found with artist only (song)")
+            }
+        }
+        
+        // If all strategies fail, generate local placeholder
+        print("❌ [ArtworkLoader] All strategies failed, generating placeholder")
+        await MainActor.run {
+            self.generateLocalPlaceholder(text: self.generateFallbackText(for: song))
+        }
     }
     
     private func loadFromURL(_ url: URL, fallbackText: String) {
+        print("📥 [ArtworkLoader] Loading image from URL: \(url.absoluteString)")
         isLoading = true
         
         Task {
@@ -74,15 +205,18 @@ class ArtworkLoader: ObservableObject {
                 // Check if response is valid
                 if let httpResponse = response as? HTTPURLResponse,
                    httpResponse.statusCode != 200 {
+                    print("❌ [ArtworkLoader] HTTP error: \(httpResponse.statusCode)")
                     await generateLocalPlaceholder(text: fallbackText)
                     return
                 }
                 
                 guard let image = UIImage(data: data) else {
+                    print("❌ [ArtworkLoader] Failed to create image from data")
                     await generateLocalPlaceholder(text: fallbackText)
                     return
                 }
                 
+                print("✅ [ArtworkLoader] Successfully loaded image from URL")
                 await MainActor.run {
                     self.image = image
                     self.isLoading = false
@@ -91,6 +225,7 @@ class ArtworkLoader: ObservableObject {
                 }
                 
             } catch {
+                print("❌ [ArtworkLoader] Network error: \(error.localizedDescription)")
                 await generateLocalPlaceholder(text: fallbackText)
             }
         }
@@ -104,6 +239,7 @@ class ArtworkLoader: ObservableObject {
     }
     
     private func generateLocalPlaceholder(text: String) {
+        print("🎨 [ArtworkLoader] Generating local placeholder with text: '\(text)'")
         self.image = createPlaceholderImage(text: text)
         self.isLoading = false
     }

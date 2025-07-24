@@ -166,7 +166,7 @@ struct TwitterCommentRow: View {
                             Text(content)
                                 .appTextStyle(.secondary)
                                 .foregroundColor(.primary)
-                                .padding(.bottom, 4)
+                                .padding(.bottom, 2)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
@@ -295,7 +295,7 @@ struct TwitterCommentRow: View {
         }
         .appTextStyle(.secondary)
         .foregroundColor(.secondary)
-        .padding(.top, 8)
+        .padding(.top, 4)
     }
 
     private func actionButton(

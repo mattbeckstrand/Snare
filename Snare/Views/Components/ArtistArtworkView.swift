@@ -80,19 +80,44 @@ class ArtistArtworkLoader: ObservableObject {
             return
         }
         
-        // Priority 3: Use ArtistArtworkService for lookup
+        // Priority 3: Use aggressive search strategies
         isLoading = true
         Task {
-            let serviceUrl = await ArtistArtworkService.shared.getArtworkUrl(for: artistName)
-            if !serviceUrl.isEmpty, let url = URL(string: serviceUrl) {
-                await MainActor.run {
-                    self.loadFromURL(url, cacheKey: cacheKey, fallbackText: self.generateFallbackText(for: artistName))
-                }
-            } else {
-                await MainActor.run {
-                    self.generateLocalPlaceholder(text: self.generateFallbackText(for: artistName))
-                }
+            await performAggressiveArtistSearch(for: artistName, cacheKey: cacheKey)
+        }
+    }
+    
+    private func performAggressiveArtistSearch(for artistName: String, cacheKey: String) async {
+        // Strategy 1: Use ArtistArtworkService for lookup
+        let serviceUrl = await ArtistArtworkService.shared.getArtworkUrl(for: artistName)
+        if !serviceUrl.isEmpty, let url = URL(string: serviceUrl) {
+            await MainActor.run {
+                self.loadFromURL(url, cacheKey: cacheKey, fallbackText: self.generateFallbackText(for: artistName))
             }
+            return
+        }
+        
+        // Strategy 2: Try iTunes search for artist
+        let itunesUrl = await ItunesArtworkService.shared.lookup(term: artistName, entity: "album")
+        if !itunesUrl.isEmpty, let url = URL(string: itunesUrl) {
+            await MainActor.run {
+                self.loadFromURL(url, cacheKey: cacheKey, fallbackText: self.generateFallbackText(for: artistName))
+            }
+            return
+        }
+        
+        // Strategy 3: Try with "artist" entity specifically
+        let artistUrl = await ItunesArtworkService.shared.lookup(term: artistName, entity: "artist")
+        if !artistUrl.isEmpty, let url = URL(string: artistUrl) {
+            await MainActor.run {
+                self.loadFromURL(url, cacheKey: cacheKey, fallbackText: self.generateFallbackText(for: artistName))
+            }
+            return
+        }
+        
+        // If all strategies fail, generate local placeholder
+        await MainActor.run {
+            self.generateLocalPlaceholder(text: self.generateFallbackText(for: artistName))
         }
     }
     
@@ -145,31 +170,40 @@ class ArtistArtworkLoader: ObservableObject {
     
     private func createPlaceholderImage(text: String) -> UIImage {
         let size = CGSize(width: 300, height: 300)
-        let colors = ["4f46e5", "7c3aed", "db2777", "dc2626", "ea580c", "059669", "0891b2", "1d4ed8"]
-        let colorIndex = abs(text.hashValue) % colors.count
-        let colorHex = colors[colorIndex]
+        let renderer = UIGraphicsImageRenderer(size: size)
         
-        // Convert hex to UIColor
-        let backgroundColor = UIColor(hexString: colorHex) ?? UIColor.systemBlue
-        
-        return UIGraphicsImageRenderer(size: size).image { context in
-            // Fill background
+        return renderer.image { context in
+            // Background gradient
+            let colors = [
+                UIColor(red: 0.31, green: 0.27, blue: 0.90, alpha: 1.0), // Indigo
+                UIColor(red: 0.49, green: 0.23, blue: 0.93, alpha: 1.0), // Purple
+                UIColor(red: 0.86, green: 0.16, blue: 0.47, alpha: 1.0), // Pink
+                UIColor(red: 0.86, green: 0.15, blue: 0.15, alpha: 1.0), // Red
+                UIColor(red: 0.92, green: 0.35, blue: 0.05, alpha: 1.0), // Orange
+                UIColor(red: 0.02, green: 0.59, blue: 0.41, alpha: 1.0), // Emerald
+                UIColor(red: 0.03, green: 0.57, blue: 0.70, alpha: 1.0), // Cyan
+                UIColor(red: 0.11, green: 0.31, blue: 0.85, alpha: 1.0)  // Blue
+            ]
+            
+            let backgroundColor = colors.randomElement() ?? colors[0]
             backgroundColor.setFill()
             context.fill(CGRect(origin: .zero, size: size))
             
-            // Draw text
-            let font = UIFont.systemFont(ofSize: 48, weight: .bold)
+            // Text
             let textColor = UIColor.white
-            let textRect = CGRect(x: 0, y: size.height/2 - 30, width: size.width, height: 60)
-            
-            let paragraphStyle = NSMutableParagraphStyle()
-            paragraphStyle.alignment = .center
-            
+            let font = UIFont.systemFont(ofSize: 80, weight: .bold)
             let attributes: [NSAttributedString.Key: Any] = [
                 .font: font,
-                .foregroundColor: textColor,
-                .paragraphStyle: paragraphStyle
+                .foregroundColor: textColor
             ]
+            
+            let textSize = text.size(withAttributes: attributes)
+            let textRect = CGRect(
+                x: (size.width - textSize.width) / 2,
+                y: (size.height - textSize.height) / 2,
+                width: textSize.width,
+                height: textSize.height
+            )
             
             text.draw(in: textRect, withAttributes: attributes)
         }

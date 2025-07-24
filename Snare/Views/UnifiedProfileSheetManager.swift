@@ -51,11 +51,7 @@ struct UnifiedProfileSheetManager: View {
                 EmptyView()
             }
             
-        case .followers:
-            FollowListView(profiles: userProfileViewModel.followers, listType: .followers)
-            
-        case .following:
-            FollowListView(profiles: userProfileViewModel.following, listType: .following)
+
             
         case .favoriteSongs:
             if isCurrentUser {

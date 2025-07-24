@@ -73,7 +73,7 @@ struct ProfileView: View {
 
     // MARK: - ActiveSheet Enum
     enum ActiveSheet: Identifiable {
-        case musicHistory, editProfile, followRequests, followers, following
+        case musicHistory, editProfile, followRequests
         case favoriteSongs, favoriteAlbums, favoriteArtists, recentlyPlayed
         
         var id: Self { self }
@@ -231,7 +231,7 @@ struct ProfileView: View {
     
     private var followersFollowingCounts: some View {
         HStack(spacing: 16) {
-            Button(action: { activeSheet = .followers }) {
+            NavigationLink(destination: FollowListView(profiles: viewModel.followers, listType: .followers)) {
                 HStack(spacing: 4) {
                     Text("\(viewModel.followerCount)")
                         .appTextStyle(.secondary)
@@ -243,7 +243,7 @@ struct ProfileView: View {
             }
             .buttonStyle(PlainButtonStyle())
             
-            Button(action: { activeSheet = .following }) {
+            NavigationLink(destination: FollowListView(profiles: viewModel.following, listType: .following)) {
                 HStack(spacing: 4) {
                     Text("\(viewModel.followingCount)")
                         .appTextStyle(.secondary)
@@ -306,7 +306,7 @@ struct ProfileView: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, 6)
+        .padding(.bottom, 8)
     }
     
     private var listensContextButtons: some View {
@@ -317,7 +317,7 @@ struct ProfileView: View {
             Button(action: { activeSheet = .recentlyPlayed }) {
                 HStack(spacing: 6) {
                     Text("Recently Listened")
-                        .appTextStyle(.secondary)
+                    .appTextStyle(.secondary)
                 }
                 .foregroundColor(.white)
                 .padding(.horizontal, 16)
@@ -329,7 +329,7 @@ struct ProfileView: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, 6)
+        .padding(.bottom, 8)
     }
     
     private var playlistsContextButtons: some View {
@@ -354,7 +354,7 @@ struct ProfileView: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, 6)
+        .padding(.bottom, 8)
     }
     
     private var repliesContextButtons: some View {
@@ -379,7 +379,7 @@ struct ProfileView: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, 6)
+        .padding(.bottom, 8)
     }
     
     private var tabBar: some View {
