@@ -781,10 +781,8 @@ class NotificationService: ObservableObject {
             }
         }
         
-        // Convert to array and sort
+        // Convert to array and sort by time (most recent first)
         groupedNotifications = Array(groupedDict.values).sorted { lhs, rhs in
-            if lhs.type == .follow && rhs.type != .follow { return true }
-            if lhs.type != .follow && rhs.type == .follow { return false }
             return lhs.createdAt > rhs.createdAt
         }
         

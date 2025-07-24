@@ -477,7 +477,7 @@ struct ProfileView: View {
         Group {
             if selectedProfileTab == .listens {
                 ListensWrappedView(viewModel: viewModel)
-                    .padding(.top, 0)
+                    .padding(.top, 12)
             } else if selectedProfileTab == .reviews {
                 UnifiedReviewsView(
                     viewModel: viewModel,
@@ -533,7 +533,7 @@ struct ProfileView: View {
                 activeSheet: $activeSheet
             )
 
-            Spacer().frame(height: 0)
+            Spacer().frame(height: 12)
 
             // Context buttons based on selected tab
             contextButtons
@@ -1331,7 +1331,7 @@ struct ReviewCard: View {
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 
                 // Title and Artist
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 0) {
                     Text(review.title ?? "Unknown")
                         .appTextStyle(.body)
                         .foregroundColor(Color(hex: "#007AFF"))
@@ -2068,6 +2068,8 @@ struct RepliesView: View {
     let searchText: String
     @State private var replies: [Codable] = []
     @State private var reposts: [Repost] = []
+    @State private var reviews: [UserFavorite] = []
+    @State private var discoveries: [Discovery] = []
     @State private var isLoading = false
     @State private var hasMoreData = true
     @State private var currentPage = 0
@@ -2083,6 +2085,12 @@ struct RepliesView: View {
         // Add comments
         items.append(contentsOf: replies)
         
+        // Add reviews
+        items.append(contentsOf: reviews)
+        
+        // Add discoveries
+        items.append(contentsOf: discoveries)
+        
         // Sort by creation date (newest first)
         return items.sorted { item1, item2 in
             let date1: Date
@@ -2094,6 +2102,10 @@ struct RepliesView: View {
                 date1 = comment1.createdAt
             } else if let discoveryComment1 = item1 as? DiscoveryComment {
                 date1 = discoveryComment1.createdAt
+            } else if let review1 = item1 as? UserFavorite {
+                date1 = review1.createdAt
+            } else if let discovery1 = item1 as? Discovery {
+                date1 = discovery1.createdAt
             } else {
                 date1 = Date.distantPast
             }
@@ -2104,6 +2116,10 @@ struct RepliesView: View {
                 date2 = comment2.createdAt
             } else if let discoveryComment2 = item2 as? DiscoveryComment {
                 date2 = discoveryComment2.createdAt
+            } else if let review2 = item2 as? UserFavorite {
+                date2 = review2.createdAt
+            } else if let discovery2 = item2 as? Discovery {
+                date2 = discovery2.createdAt
             } else {
                 date2 = Date.distantPast
             }
@@ -2138,6 +2154,12 @@ struct RepliesView: View {
                 } else if let discoveryComment = item as? DiscoveryComment {
                     content = discoveryComment.content.lowercased()
                     authorName = (discoveryComment.author?.display_name ?? discoveryComment.author?.username ?? "").lowercased()
+                } else if let review = item as? UserFavorite {
+                    content = (review.review ?? "").lowercased()
+                    authorName = (viewModel.user?.displayName ?? viewModel.user?.username ?? "").lowercased()
+                } else if let discovery = item as? Discovery {
+                    content = (discovery.message ?? "").lowercased()
+                    authorName = (viewModel.user?.displayName ?? viewModel.user?.username ?? "").lowercased()
                 } else {
                     return false
                 }
@@ -2271,6 +2293,28 @@ struct RepliesView: View {
                                 }
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 8)
+                            } else if let review = item as? UserFavorite {
+                                FeedReviewCard(
+                                    favorite: review,
+                                    profile: viewModel.user,
+                                    onUserTapped: { /* Handle user tap */ },
+                                    onCardTapped: { /* Handle card tap */ },
+                                    onAlbumArtTapped: { /* Handle album art tap */ },
+                                    onDelete: { /* Handle delete */ }
+                                )
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 8)
+                            } else if let discovery = item as? Discovery {
+                                FeedDiscoveryCompactCard(
+                                    discovery: discovery,
+                                    profile: viewModel.user,
+                                    onUserTapped: { /* Handle user tap */ },
+                                    onCardTapped: { /* Handle card tap */ },
+                                    onAlbumArtTapped: { /* Handle album art tap */ },
+                                    onDelete: { /* Handle delete */ }
+                                )
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 8)
                             } else {
                                 TwitterCommentRow(
                                     parent: getParentType(for: item),
@@ -2313,7 +2357,7 @@ struct RepliesView: View {
             }
         }
         .onAppear {
-            if replies.isEmpty && reposts.isEmpty {
+            if replies.isEmpty && reposts.isEmpty && reviews.isEmpty && discoveries.isEmpty {
                 loadReplies()
             }
         }
@@ -2334,7 +2378,7 @@ struct RepliesView: View {
                 guard let session = AuthService.shared.session else { return }
                 let userId = session.user.id
                 
-                // Load both comments and reposts
+                // Load comments, reposts, reviews, and discoveries
                 async let commentsTask = ReviewCommentService.shared.getAllUserComments(
                     userId: userId,
                     limit: pageSize,
@@ -2345,12 +2389,18 @@ struct RepliesView: View {
                     limit: pageSize,
                     offset: 0
                 )
+                async let reviewsTask = viewModel.fetchUserFavorites()
+                async let discoveriesTask = DiscoveryService.shared.fetchDiscoveriesForUser(userId: userId.uuidString)
                 
                 let (newReplies, newReposts) = try await (commentsTask, repostsTask)
+                let _ = await reviewsTask // This updates viewModel.userFavorites
+                let newDiscoveries = try await discoveriesTask
                 
                 await MainActor.run {
                     self.replies = newReplies
                     self.reposts = newReposts
+                    self.reviews = viewModel.userFavorites
+                    self.discoveries = newDiscoveries
                     self.currentPage = 1
                     self.hasMoreData = newReplies.count == pageSize || newReposts.count == pageSize
                     self.isLoading = false
@@ -2565,15 +2615,15 @@ struct ReplyRowView: View {
 struct EmptyRepliesView: View {
     var body: some View {
         VStack(spacing: 12) {
-            Image(systemName: "message")
+            Image(systemName: "square.and.pencil")
                 .font(.system(size: 24, weight: .light))
                 .foregroundColor(.secondary)
             
-            Text("No comments yet")
+            Text("No activity yet")
                 .appTextStyle(.secondary)
                 .foregroundColor(.secondary)
             
-            Text("Your comments on reviews and discoveries will appear here")
+            Text("Your reviews, discoveries, comments, and reposts will appear here")
                 .appTextStyle(.caption)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)

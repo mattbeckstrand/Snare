@@ -105,7 +105,7 @@ struct ProfileHeaderView: View {
 
             }
             .padding(.horizontal, 16)
-            .padding(.top, 8)
+            .padding(.top, 16)
             
             // Debug view (if enabled)
             if showCacheDebug {
