@@ -16,10 +16,12 @@ struct HomeView: View {
     @State private var showSongReviews = false
     @State private var startingSong: Song? = nil
     @StateObject private var followingMusicVM = FollowingMusicViewModel()
+
     @StateObject private var newMusicService = NewMusicIndicatorService.shared
     
     // Add a state to trigger following list refresh when new music indicators change
     @State private var shouldRefreshFollowing = false
+
     
     @State private var selectedReviewItem: FeedItem? = nil
     @State private var autoFocusComposer = false
@@ -35,6 +37,7 @@ struct HomeView: View {
     @State private var showingGhostConfirmation = false
     @State private var showDiscoverySheet = false
     @State private var discoveryToShare: (type: String, song: Song?, album: Album?, artist: String?)? = nil
+    @State private var showSongSelectionForReview = false
     
     var body: some View {
         NavigationView {
@@ -62,6 +65,19 @@ struct HomeView: View {
                     await NewMusicIndicatorService.shared.updateNewMusicIndicators()
                     await followingMusicVM.loadFollowing()
                 }
+                
+                // Floating Review Button
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        FrostedCircleButton(systemName: "plus") {
+                            showSongSelectionForReview = true
+                        }
+                        .padding(.trailing, 16)
+                        .padding(.bottom, 16) // Much closer to bottom corner
+                    }
+                }
             }
             .navigationBarHidden(true)
             .onAppear {
@@ -74,12 +90,13 @@ struct HomeView: View {
                     if SyncManager.shared.needsSync {
                         await SyncManager.shared.quickSync()
                     }
-                    
+
                     // Update new music indicators
                     await NewMusicIndicatorService.shared.updateNewMusicIndicators()
                     
                     // Refresh following list to update sorting based on new music indicators
                     await followingMusicVM.loadFollowing()
+
                     
                     // Preload images for better performance
                     preloadCriticalImages()
@@ -323,6 +340,10 @@ struct HomeView: View {
                     }
                 }
             }
+        }
+        .sheet(isPresented: $showSongSelectionForReview) {
+            ReviewYourMusicView(viewModel: profileViewModel)
+                .environmentObject(authViewModel)
         }
     }
     

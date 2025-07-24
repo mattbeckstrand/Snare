@@ -309,8 +309,8 @@ struct UserProfileView: View {
                         activeSheet: $activeSheet
                     )
 
-                    // Reduced spacing between header and content
-                    Spacer().frame(height: 4)
+                    // Spacing between header and content buttons
+                    Spacer().frame(height: 12)
 
                     contextButtonsView
                     tabBarView
@@ -637,6 +637,7 @@ struct UserProfileView: View {
         Group {
             if selectedProfileTab == .listens {
                 UserListensWrappedView(viewModel: viewModel)
+                    .padding(.top, 12)
             } else if selectedProfileTab == .reviews {
                 UserUnifiedReviewsView(viewModel: viewModel)
             } else if selectedProfileTab == .playlists {
@@ -822,7 +823,7 @@ struct UserProfileHeaderView: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.top, 4)
+            .padding(.top, 16)
         }
     }
     
@@ -958,6 +959,76 @@ struct UserListensWrappedView: View {
     
     var body: some View {
         VStack(spacing: 0) {
+            // Horizontal scrolling sections
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 0) {
+                        // Top Artists Section
+                        Group {
+                            if viewModel.artistDisplayItems.isEmpty {
+                                LoadingPlaceholderSection(title: "Top Artists")
+                            } else {
+                                TopMusicSection(
+                                    title: "Top Artists",
+                                    items: Array(viewModel.artistDisplayItems.prefix(5)),
+                                    onSeeMore: { showArtistsHistory = true }
+                                )
+                            }
+                        }
+                        .id("artists")
+                        .background(
+                            GeometryReader { geometry in
+                                Color.clear
+                                    .preference(key: ScrollOffsetPreferenceKey.self, value: geometry.frame(in: .named("scroll")).minX)
+                                    .onPreferenceChange(ScrollOffsetPreferenceKey.self) { value in
+                                        let screenWidth = UIScreen.main.bounds.width
+                                        let page = Int(round(-value / screenWidth))
+                                        currentPage = max(0, min(2, page))
+                                    }
+                            }
+                        )
+                        
+                        // Top Songs Section
+                        TopMusicSection(
+                            title: "Top Songs",
+                            items: Array(viewModel.songDisplayItems.prefix(5)),
+                            onSeeMore: { showSongsHistory = true }
+                        )
+                        .id("songs")
+                        
+                        // Top Albums Section
+                        Group {
+                            if viewModel.albumDisplayItems.isEmpty {
+                                LoadingPlaceholderSection(title: "Top Albums")
+                            } else {
+                                TopMusicSection(
+                                    title: "Top Albums",
+                                    items: Array(viewModel.albumDisplayItems.prefix(5)),
+                                    onSeeMore: { showAlbumsHistory = true }
+                                )
+                            }
+                        }
+                        .id("albums")
+                    }
+                }
+                .coordinateSpace(name: "scroll")
+                .scrollTargetBehavior(.paging)
+            }
+            
+            // Page indicators - centered
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(currentPage == 0 ? Color.blue : Color.secondary.opacity(0.3))
+                    .frame(width: 8, height: 8)
+                Circle()
+                    .fill(currentPage == 1 ? Color.blue : Color.secondary.opacity(0.3))
+                    .frame(width: 8, height: 8)
+                Circle()
+                    .fill(currentPage == 2 ? Color.blue : Color.secondary.opacity(0.3))
+                    .frame(width: 8, height: 8)
+            }
+            .padding(.top, 12)
+            .padding(.bottom, 4)
             horizontalScrollContent
             pageIndicators
         }
@@ -1618,6 +1689,8 @@ struct UserRepliesView: View {
     let searchText: String
     @State private var replies: [Codable] = []
     @State private var reposts: [Repost] = []
+    @State private var reviews: [UserFavorite] = []
+    @State private var discoveries: [Discovery] = []
     @State private var isLoading = false
     @State private var hasMoreData = true
     @State private var currentPage = 0
@@ -1633,6 +1706,12 @@ struct UserRepliesView: View {
         // Add comments
         items.append(contentsOf: replies)
         
+        // Add reviews
+        items.append(contentsOf: reviews)
+        
+        // Add discoveries
+        items.append(contentsOf: discoveries)
+        
         // Sort by creation date (newest first)
         return items.sorted { item1, item2 in
             let date1: Date
@@ -1644,6 +1723,10 @@ struct UserRepliesView: View {
                 date1 = comment1.createdAt
             } else if let discoveryComment1 = item1 as? DiscoveryComment {
                 date1 = discoveryComment1.createdAt
+            } else if let review1 = item1 as? UserFavorite {
+                date1 = review1.createdAt
+            } else if let discovery1 = item1 as? Discovery {
+                date1 = discovery1.createdAt
             } else {
                 date1 = Date.distantPast
             }
@@ -1654,6 +1737,10 @@ struct UserRepliesView: View {
                 date2 = comment2.createdAt
             } else if let discoveryComment2 = item2 as? DiscoveryComment {
                 date2 = discoveryComment2.createdAt
+            } else if let review2 = item2 as? UserFavorite {
+                date2 = review2.createdAt
+            } else if let discovery2 = item2 as? Discovery {
+                date2 = discovery2.createdAt
             } else {
                 date2 = Date.distantPast
             }
@@ -1836,6 +1923,28 @@ struct UserRepliesView: View {
                                     }
                                 }
                                 .padding(.horizontal, 16)
+                            } else if let review = item as? UserFavorite {
+                                FeedReviewCard(
+                                    favorite: review,
+                                    profile: viewModel.user,
+                                    onUserTapped: { /* Handle user tap */ },
+                                    onCardTapped: { /* Handle card tap */ },
+                                    onAlbumArtTapped: { /* Handle album art tap */ },
+                                    onDelete: { /* Handle delete */ }
+                                )
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 8)
+                            } else if let discovery = item as? Discovery {
+                                FeedDiscoveryCompactCard(
+                                    discovery: discovery,
+                                    profile: viewModel.user,
+                                    onUserTapped: { /* Handle user tap */ },
+                                    onCardTapped: { /* Handle card tap */ },
+                                    onAlbumArtTapped: { /* Handle album art tap */ },
+                                    onDelete: { /* Handle delete */ }
+                                )
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 8)
                             } else {
                                 TwitterCommentRow(
                                     parent: getParentType(for: item),
@@ -1877,7 +1986,7 @@ struct UserRepliesView: View {
             }
         }
         .onAppear {
-            if replies.isEmpty && reposts.isEmpty {
+            if replies.isEmpty && reposts.isEmpty && reviews.isEmpty && discoveries.isEmpty {
                 loadReplies()
             }
         }
@@ -1892,7 +2001,7 @@ struct UserRepliesView: View {
                 guard let userIdString = viewModel.user?.id,
                       let userId = UUID(uuidString: userIdString) else { return }
                 
-                // Load both comments and reposts
+                // Load comments, reposts, reviews, and discoveries
                 async let commentsTask = ReviewCommentService.shared.getAllUserComments(
                     userId: userId,
                     limit: pageSize,
@@ -1903,12 +2012,17 @@ struct UserRepliesView: View {
                     limit: pageSize,
                     offset: 0
                 )
+                async let discoveriesTask = DiscoveryService.shared.fetchDiscoveriesForUser(userId: userId.uuidString)
                 
                 let (newReplies, newReposts) = try await (commentsTask, repostsTask)
+                await viewModel.fetchUserFavorites(for: userId) // This updates viewModel.userFavorites
+                let newDiscoveries = try await discoveriesTask
                 
                 await MainActor.run {
                     self.replies = newReplies
                     self.reposts = newReposts
+                    self.reviews = viewModel.userFavorites // Use the updated property
+                    self.discoveries = newDiscoveries
                     self.currentPage = 1
                     self.hasMoreData = newReplies.count == pageSize || newReposts.count == pageSize
                     self.isLoading = false

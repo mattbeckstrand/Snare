@@ -157,7 +157,7 @@ struct TwitterCommentRow: View {
                 }
                 
                 // Main content
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 2) {
                     // Header with ... menu
                     HStack(alignment: .top) {
                         // Tappable header/content area
@@ -166,7 +166,6 @@ struct TwitterCommentRow: View {
                             Text(content)
                                 .appTextStyle(.secondary)
                                 .foregroundColor(.primary)
-                                .padding(.bottom, 2)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
@@ -203,7 +202,7 @@ struct TwitterCommentRow: View {
                     actionButtons
                 }
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, 2)
             
         }
         
@@ -298,7 +297,6 @@ struct TwitterCommentRow: View {
         }
         .appTextStyle(.secondary)
         .foregroundColor(.secondary)
-        .padding(.top, 2)
     }
 
     private func actionButton(
@@ -324,7 +322,7 @@ struct TwitterCommentRow: View {
             // First button (comment) has no left padding to align with text
             .padding(.leading, isFirst ? 0 : 14)
             .padding(.trailing, 14)
-            .padding(.vertical, 6)
+            .padding(.vertical, 4)
             .background(
                 RoundedRectangle(cornerRadius: 6)
                     .fill(Color.clear)
