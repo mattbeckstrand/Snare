@@ -37,12 +37,22 @@ struct FeedReviewCard: View {
             HStack(spacing: 6) {
                 if let userID = UUID(uuidString: profile?.id ?? "") {
                     NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID)) {
-                        ProfileAvatar(avatarUrl: profile?.avatar_url, size: 24)
+                        ProfileAvatar(
+                            avatarUrl: profile?.avatar_url, 
+                            size: 24, 
+                            showNewMusicIndicator: true, 
+                            userId: profile?.id
+                        )
                     }
                     .buttonStyle(PlainButtonStyle())
                 } else {
                     // Show avatar placeholder even without valid user ID
-                    ProfileAvatar(avatarUrl: profile?.avatar_url, size: 24)
+                    ProfileAvatar(
+                        avatarUrl: profile?.avatar_url, 
+                        size: 24, 
+                        showNewMusicIndicator: true, 
+                        userId: profile?.id
+                    )
                 }
                 if let name = profile?.displayName ?? profile?.username {
                     Text(name)

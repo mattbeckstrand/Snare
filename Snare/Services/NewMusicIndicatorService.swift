@@ -1,0 +1,151 @@
+import Foundation
+import SwiftUI
+
+@MainActor
+class NewMusicIndicatorService: ObservableObject {
+    static let shared = NewMusicIndicatorService()
+    
+    private let userDefaults = UserDefaults.standard
+    private let lastViewedKey = "last_viewed_profile_timestamps"
+    private let listeningHistoryService = ListeningHistoryService.shared
+    
+    // Cache for user IDs that have new music
+    @Published private var usersWithNewMusic: Set<String> = []
+    
+    private init() {}
+    
+    /// Check if a user has new music since the last time their profile was viewed
+    /// - Parameter userId: The user ID to check
+    /// - Returns: True if the user has new music, false otherwise
+    func hasNewMusic(for userId: String) -> Bool {
+        let hasNew = usersWithNewMusic.contains(userId)
+        if hasNew {
+            print("🎵 [NewMusicIndicator] Showing blue circle for user \(userId)")
+        }
+        return hasNew
+    }
+    
+    /// Mark a user's profile as viewed (call this when viewing their profile)
+    /// - Parameter userId: The user ID whose profile was viewed
+    func markProfileAsViewed(for userId: String) {
+        var lastViewed = getLastViewedTimestamps()
+        let now = Date()
+        lastViewed[userId] = now
+        saveLastViewedTimestamps(lastViewed)
+        
+        // Remove from new music cache since we just viewed their profile
+        usersWithNewMusic.remove(userId)
+        
+        print("🎵 [NewMusicIndicator] Marked profile \(userId) as viewed at \(now)")
+    }
+    
+    /// Update the new music indicators for all users
+    /// This should be called periodically or when the app becomes active
+    func updateNewMusicIndicators() async {
+        do {
+            let lastViewed = getLastViewedTimestamps()
+            var newUsersWithNewMusic: Set<String> = []
+            
+            // Get all users that the current user follows
+            guard let currentUserId = try? await ProfileService.shared.getCurrentUserId() else {
+                return
+            }
+            
+            let followingUsers = try await RelationshipService.shared.fetchFollowing(for: currentUserId)
+            let allUserIds = followingUsers.map { $0.id } + [currentUserId.uuidString]
+            
+            // Check each user for new music
+            for userId in allUserIds {
+                if let lastViewedTime = lastViewed[userId] {
+                    // Check if user has listened to music since last viewed
+                    let hasNewMusic = await checkForNewMusic(userId: userId, since: lastViewedTime)
+                    if hasNewMusic {
+                        newUsersWithNewMusic.insert(userId)
+                    }
+                } else {
+                    // First time viewing this user, check if they have any recent music
+                    let hasRecentMusic = await checkForRecentMusic(userId: userId)
+                    if hasRecentMusic {
+                        newUsersWithNewMusic.insert(userId)
+                    }
+                }
+            }
+            
+            usersWithNewMusic = newUsersWithNewMusic
+        } catch {
+            print("Error updating new music indicators: \(error)")
+        }
+    }
+    
+    /// Check if a user has listened to music since a specific time
+    /// - Parameters:
+    ///   - userId: The user ID to check
+    ///   - since: The timestamp to check from
+    /// - Returns: True if the user has new music, false otherwise
+    private func checkForNewMusic(userId: String, since: Date) async -> Bool {
+        do {
+            guard let userUUID = UUID(uuidString: userId) else { return false }
+            
+            // Get the user's most recent listening history
+            let recentHistory = try await ListeningHistoryService.shared.getRecentActivityForUsers(userIds: [userUUID])
+            
+            // Check if any of the recent plays are newer than the last viewed time
+            let hasNewMusic = recentHistory.contains { history in
+                history.timestamp > since
+            }
+            
+            if hasNewMusic {
+                print("🎵 [NewMusicIndicator] User \(userId) has new music since \(since)")
+            }
+            
+            return hasNewMusic
+        } catch {
+            print("Error checking for new music for user \(userId): \(error)")
+            return false
+        }
+    }
+    
+    /// Check if a user has any recent music (for first-time views)
+    /// - Parameter userId: The user ID to check
+    /// - Returns: True if the user has recent music, false otherwise
+    private func checkForRecentMusic(userId: String) async -> Bool {
+        do {
+            guard let userUUID = UUID(uuidString: userId) else { return false }
+            
+            // Check if user has any music in the last 24 hours
+            let recentHistory = try await ListeningHistoryService.shared.getRecentActivityForUsers(userIds: [userUUID])
+            let oneDayAgo = Date().addingTimeInterval(-24 * 60 * 60)
+            
+            return recentHistory.contains { history in
+                history.timestamp > oneDayAgo
+            }
+        } catch {
+            print("Error checking for recent music for user \(userId): \(error)")
+            return false
+        }
+    }
+    
+    /// Get the last viewed timestamps from UserDefaults
+    /// - Returns: Dictionary mapping user IDs to last viewed timestamps
+    private func getLastViewedTimestamps() -> [String: Date] {
+        guard let data = userDefaults.data(forKey: lastViewedKey),
+              let timestamps = try? JSONDecoder().decode([String: Date].self, from: data) else {
+            return [:]
+        }
+        return timestamps
+    }
+    
+    /// Save the last viewed timestamps to UserDefaults
+    /// - Parameter timestamps: Dictionary mapping user IDs to last viewed timestamps
+    private func saveLastViewedTimestamps(_ timestamps: [String: Date]) {
+        if let data = try? JSONEncoder().encode(timestamps) {
+            userDefaults.set(data, forKey: lastViewedKey)
+        }
+    }
+    
+    /// Clear all stored data (useful for testing or logout)
+    func clearAllData() {
+        userDefaults.removeObject(forKey: lastViewedKey)
+        usersWithNewMusic.removeAll()
+    }
+} 

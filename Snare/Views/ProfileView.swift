@@ -598,6 +598,11 @@ struct ProfileView: View {
         mainNavigationView
             .onAppear {
                 Task {
+                    // Mark current user's profile as viewed for new music indicator
+                    if let currentUserId = authViewModel.user?.id {
+                        NewMusicIndicatorService.shared.markProfileAsViewed(for: currentUserId)
+                    }
+                    
                     // Only perform a full fetch if we don't already have profile data
                     if viewModel.user == nil {
                         await viewModel.fetchData()

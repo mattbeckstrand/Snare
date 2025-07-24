@@ -16,6 +16,7 @@ struct HomeView: View {
     @State private var showSongReviews = false
     @State private var startingSong: Song? = nil
     @StateObject private var followingMusicVM = FollowingMusicViewModel()
+    @StateObject private var newMusicService = NewMusicIndicatorService.shared
     
     @State private var selectedReviewItem: FeedItem? = nil
     @State private var autoFocusComposer = false
@@ -55,6 +56,7 @@ struct HomeView: View {
                     // the feed reflects plays from the last few minutes.
                     await SyncManager.shared.quickSync()
                     await viewModel.refresh(force: true)
+                    await NewMusicIndicatorService.shared.updateNewMusicIndicators()
                 }
             }
             .navigationBarHidden(true)
@@ -68,6 +70,9 @@ struct HomeView: View {
                     if SyncManager.shared.needsSync {
                         await SyncManager.shared.quickSync()
                     }
+                    
+                    // Update new music indicators
+                    await NewMusicIndicatorService.shared.updateNewMusicIndicators()
                     
                     // Preload images for better performance
                     preloadCriticalImages()
@@ -268,6 +273,10 @@ struct HomeView: View {
         .sheet(item: $followingMusicVM.selectedUser) { profile in
             RecentPlaysSheet(profile: profile, followingMusicVM: followingMusicVM)
                 .environmentObject(authViewModel)
+                .onAppear {
+                    // Mark this profile as viewed for new music indicator
+                    NewMusicIndicatorService.shared.markProfileAsViewed(for: profile.id)
+                }
         }
         .sheet(isPresented: $showReviewModal) {
             if let song = selectedSongForReview {
@@ -358,7 +367,12 @@ struct HomeView: View {
                                         }
                                     }) {
                                         VStack {
-                                            ProfileAvatar(avatarUrl: user.avatar_url, size: 70)
+                                            ProfileAvatar(
+                                                avatarUrl: user.avatar_url, 
+                                                size: 70, 
+                                                showNewMusicIndicator: true, 
+                                                userId: user.id
+                                            )
                                             Text(user.display_name ?? user.username ?? "Unknown")
                                                 .font(.caption)
                                                 .lineLimit(1)

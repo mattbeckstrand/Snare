@@ -36,7 +36,12 @@ struct FeedDiscoveryCard: View {
                 if let url = avatarUrl, let userID = UUID(uuidString: profile?.id ?? "") {
                     NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID)) {
                         HStack(spacing: 8) {
-                            ProfileAvatar(avatarUrl: url, size: 32)
+                            ProfileAvatar(
+                                avatarUrl: url, 
+                                size: 32, 
+                                showNewMusicIndicator: true, 
+                                userId: profile?.id
+                            )
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(username)
                                     .font(.system(size: 14, weight: .semibold))
@@ -51,7 +56,12 @@ struct FeedDiscoveryCard: View {
                 } else {
                     HStack(spacing: 8) {
                         if let url = avatarUrl {
-                            ProfileAvatar(avatarUrl: url, size: 32)
+                            ProfileAvatar(
+                                avatarUrl: url, 
+                                size: 32, 
+                                showNewMusicIndicator: true, 
+                                userId: profile?.id
+                            )
                         } else {
                             Image(systemName: "person.circle.fill")
                                 .font(.system(size: 32))

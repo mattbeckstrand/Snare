@@ -9,9 +9,15 @@ struct ProfileAvatar: View {
     let enablePreview: Bool
     /// When true (and enablePreview is also true), the full-screen preview shows an Edit button that opens EditProfileView.
     let allowEdit: Bool
+    /// When true, shows a blue circle indicator if the user has new music
+    let showNewMusicIndicator: Bool
+    /// The user ID to check for new music (required if showNewMusicIndicator is true)
+    let userId: String?
+    
     @State private var imageLoadFailed = false
     // Controls presentation of the full-screen image viewer
     @State private var isPreviewPresented = false
+    @StateObject private var newMusicService = NewMusicIndicatorService.shared
     
     init(
         avatarUrl: String?, 
@@ -19,7 +25,9 @@ struct ProfileAvatar: View {
         borderWidth: CGFloat = 0,
         borderColor: Color = .clear,
         enablePreview: Bool = false,
-        allowEdit: Bool = false
+        allowEdit: Bool = false,
+        showNewMusicIndicator: Bool = false,
+        userId: String? = nil
     ) {
         self.avatarUrl = avatarUrl
         self.size = size
@@ -27,6 +35,8 @@ struct ProfileAvatar: View {
         self.borderColor = borderColor
         self.enablePreview = enablePreview
         self.allowEdit = allowEdit
+        self.showNewMusicIndicator = showNewMusicIndicator
+        self.userId = userId
     }
     
     var body: some View {
@@ -41,6 +51,18 @@ struct ProfileAvatar: View {
                         .overlay(
                             Circle()
                                 .stroke(borderColor, lineWidth: borderWidth)
+                        )
+                        .overlay(
+                            // Blue circle indicator for new music
+                            Group {
+                                if showNewMusicIndicator, 
+                                   let userId = userId,
+                                   newMusicService.hasNewMusic(for: userId) {
+                                    Circle()
+                                        .stroke(Color.blue, lineWidth: 3)
+                                        .frame(width: size + 6, height: size + 6)
+                                }
+                            }
                         )
                         .allowsHitTesting(true)
                 } placeholder: {
@@ -71,6 +93,14 @@ struct ProfileAvatar: View {
             // Reset failed state when URL changes
             imageLoadFailed = false
         }
+        .onAppear {
+            // Update new music indicators when avatar appears
+            if showNewMusicIndicator {
+                Task {
+                    await newMusicService.updateNewMusicIndicators()
+                }
+            }
+        }
     }
     
     private var avatarPlaceholder: some View {
@@ -85,6 +115,18 @@ struct ProfileAvatar: View {
             .overlay(
                 Circle()
                     .stroke(borderColor, lineWidth: borderWidth)
+            )
+            .overlay(
+                // Blue circle indicator for new music (placeholder version)
+                Group {
+                    if showNewMusicIndicator, 
+                       let userId = userId,
+                       newMusicService.hasNewMusic(for: userId) {
+                        Circle()
+                            .stroke(Color.blue, lineWidth: 3)
+                            .frame(width: size + 6, height: size + 6)
+                    }
+                }
             )
     }
 }
@@ -163,19 +205,19 @@ private struct AvatarFullScreenView: View {
 
 // Convenience initializers for common sizes
 extension ProfileAvatar {
-    static func small(avatarUrl: String?) -> ProfileAvatar {
-        ProfileAvatar(avatarUrl: avatarUrl, size: 40)
+    static func small(avatarUrl: String?, userId: String? = nil, showNewMusicIndicator: Bool = false) -> ProfileAvatar {
+        ProfileAvatar(avatarUrl: avatarUrl, size: 40, showNewMusicIndicator: showNewMusicIndicator, userId: userId)
     }
     
-    static func medium(avatarUrl: String?) -> ProfileAvatar {
-        ProfileAvatar(avatarUrl: avatarUrl, size: 56)
+    static func medium(avatarUrl: String?, userId: String? = nil, showNewMusicIndicator: Bool = false) -> ProfileAvatar {
+        ProfileAvatar(avatarUrl: avatarUrl, size: 56, showNewMusicIndicator: showNewMusicIndicator, userId: userId)
     }
     
-    static func large(avatarUrl: String?) -> ProfileAvatar {
-        ProfileAvatar(avatarUrl: avatarUrl, size: 110, borderWidth: 2, borderColor: .black)
+    static func large(avatarUrl: String?, userId: String? = nil, showNewMusicIndicator: Bool = false) -> ProfileAvatar {
+        ProfileAvatar(avatarUrl: avatarUrl, size: 110, borderWidth: 2, borderColor: .black, showNewMusicIndicator: showNewMusicIndicator, userId: userId)
     }
     
-    static func extraLarge(avatarUrl: String?) -> ProfileAvatar {
-        ProfileAvatar(avatarUrl: avatarUrl, size: 120, borderWidth: 2, borderColor: .black)
+    static func extraLarge(avatarUrl: String?, userId: String? = nil, showNewMusicIndicator: Bool = false) -> ProfileAvatar {
+        ProfileAvatar(avatarUrl: avatarUrl, size: 120, borderWidth: 2, borderColor: .black, showNewMusicIndicator: showNewMusicIndicator, userId: userId)
     }
 } 
