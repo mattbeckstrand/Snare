@@ -576,23 +576,6 @@ struct UserProfileView: View {
             }
         }
         .padding(.top, 2)
-        .gesture(
-            DragGesture()
-                .onEnded { value in
-                    let threshold: CGFloat = 50
-                    let horizontalAmount = value.translation.width
-                    
-                    if abs(horizontalAmount) > threshold {
-                        if horizontalAmount > 0 {
-                            // Swipe right - go to previous tab
-                            navigateToPreviousTab()
-                        } else {
-                            // Swipe left - go to next tab
-                            navigateToNextTab()
-                        }
-                    }
-                }
-        )
     }
     
     @ViewBuilder
@@ -645,6 +628,27 @@ struct UserProfileView: View {
                     .padding(.top, 4)
             }
         }
+        .gesture(
+            DragGesture()
+                .onEnded { value in
+                    // Only apply main tab swipe gesture when not on listens tab
+                    // The listens tab has its own horizontal scrolling that should take priority
+                    if selectedProfileTab != .listens {
+                        let threshold: CGFloat = 50
+                        let horizontalAmount = value.translation.width
+                        
+                        if abs(horizontalAmount) > threshold {
+                            if horizontalAmount > 0 {
+                                // Swipe right - go to previous tab
+                                navigateToPreviousTab()
+                            } else {
+                                // Swipe left - go to next tab
+                                navigateToNextTab()
+                            }
+                        }
+                    }
+                }
+        )
     }
     
     private func navigateToNextTab() {
@@ -956,76 +960,6 @@ struct UserListensWrappedView: View {
     
     var body: some View {
         VStack(spacing: 0) {
-            // Horizontal scrolling sections
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 0) {
-                        // Top Artists Section
-                        Group {
-                            if viewModel.artistDisplayItems.isEmpty {
-                                LoadingPlaceholderSection(title: "Top Artists")
-                            } else {
-                                TopMusicSection(
-                                    title: "Top Artists",
-                                    items: Array(viewModel.artistDisplayItems.prefix(5)),
-                                    onSeeMore: { showArtistsHistory = true }
-                                )
-                            }
-                        }
-                        .id("artists")
-                        .background(
-                            GeometryReader { geometry in
-                                Color.clear
-                                    .preference(key: ScrollOffsetPreferenceKey.self, value: geometry.frame(in: .named("scroll")).minX)
-                                    .onPreferenceChange(ScrollOffsetPreferenceKey.self) { value in
-                                        let screenWidth = UIScreen.main.bounds.width
-                                        let page = Int(round(-value / screenWidth))
-                                        currentPage = max(0, min(2, page))
-                                    }
-                            }
-                        )
-                        
-                        // Top Songs Section
-                        TopMusicSection(
-                            title: "Top Songs",
-                            items: Array(viewModel.songDisplayItems.prefix(5)),
-                            onSeeMore: { showSongsHistory = true }
-                        )
-                        .id("songs")
-                        
-                        // Top Albums Section
-                        Group {
-                            if viewModel.albumDisplayItems.isEmpty {
-                                LoadingPlaceholderSection(title: "Top Albums")
-                            } else {
-                                TopMusicSection(
-                                    title: "Top Albums",
-                                    items: Array(viewModel.albumDisplayItems.prefix(5)),
-                                    onSeeMore: { showAlbumsHistory = true }
-                                )
-                            }
-                        }
-                        .id("albums")
-                    }
-                }
-                .coordinateSpace(name: "scroll")
-                .scrollTargetBehavior(.paging)
-            }
-            
-            // Page indicators - centered
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(currentPage == 0 ? Color.blue : Color.secondary.opacity(0.3))
-                    .frame(width: 8, height: 8)
-                Circle()
-                    .fill(currentPage == 1 ? Color.blue : Color.secondary.opacity(0.3))
-                    .frame(width: 8, height: 8)
-                Circle()
-                    .fill(currentPage == 2 ? Color.blue : Color.secondary.opacity(0.3))
-                    .frame(width: 8, height: 8)
-            }
-            .padding(.top, 12)
-            .padding(.bottom, 4)
             horizontalScrollContent
             pageIndicators
         }
