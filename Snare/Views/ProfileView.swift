@@ -474,6 +474,55 @@ struct ProfileView: View {
                     .padding(.top, 0)
             }
         }
+        .gesture(
+            DragGesture()
+                .onEnded { value in
+                    let threshold: CGFloat = 50
+                    let horizontalAmount = value.translation.width
+                    
+                    if abs(horizontalAmount) > threshold {
+                        if horizontalAmount > 0 {
+                            // Swipe right - go to previous tab
+                            navigateToPreviousTab()
+                        } else {
+                            // Swipe left - go to next tab
+                            navigateToNextTab()
+                        }
+                    }
+                }
+        )
+    }
+    
+    private func navigateToNextTab() {
+        let allTabs = ProfileTab.allCases
+        guard let currentIndex = allTabs.firstIndex(of: selectedProfileTab) else { return }
+        
+        let nextIndex = (currentIndex + 1) % allTabs.count
+        selectedProfileTab = allTabs[nextIndex]
+        
+        // Refresh reply count when switching to replies tab
+        if selectedProfileTab == .replies {
+            Task {
+                await viewModel.forceRefreshReplyCount()
+                print("[DEBUG] ProfileView: Refreshed reply count, current value: \(viewModel.replyCount)")
+            }
+        }
+    }
+    
+    private func navigateToPreviousTab() {
+        let allTabs = ProfileTab.allCases
+        guard let currentIndex = allTabs.firstIndex(of: selectedProfileTab) else { return }
+        
+        let previousIndex = currentIndex == 0 ? allTabs.count - 1 : currentIndex - 1
+        selectedProfileTab = allTabs[previousIndex]
+        
+        // Refresh reply count when switching to replies tab
+        if selectedProfileTab == .replies {
+            Task {
+                await viewModel.forceRefreshReplyCount()
+                print("[DEBUG] ProfileView: Refreshed reply count, current value: \(viewModel.replyCount)")
+            }
+        }
     }
     
     private var scrollContent: some View {
