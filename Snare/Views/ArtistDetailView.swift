@@ -46,7 +46,7 @@ struct ArtistDetailView: View {
                         
                         TopSongsView(songs: topSongs)
                     }
-                    .padding(.bottom, 20)
+                    .padding(.bottom, 8)
                 }
 
                 // 5. Albums Section (renamed)
@@ -58,7 +58,7 @@ struct ArtistDetailView: View {
                         
                         DiscographyView(albums: discography)
                     }
-                    .padding(.bottom, 20)
+                    .padding(.bottom, 8)
                 }
 
                 // 6. Ratings Section (matches Song Detail layout)
@@ -73,13 +73,43 @@ struct ArtistDetailView: View {
                     )
                     
                     Button(action: { showActionDialog = true }) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "plus.circle")
-                            Text("Review or Recommend Artist")
-                                .font(.subheadline)
-                                .fontWeight(.semibold)
+                        HStack(spacing: 12) {
+                            // Icon with subtle background
+                            ZStack {
+                                Circle()
+                                    .fill(Color.accentColor.opacity(0.15))
+                                    .frame(width: 32, height: 32)
+                                Image(systemName: "plus")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundColor(.accentColor)
+                            }
+                            
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Review or Recommend")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundColor(.primary)
+                                Text("Share your thoughts about this artist")
+                                    .font(.system(size: 12, weight: .regular))
+                                    .foregroundColor(.secondary)
+                            }
+                            
+                            Spacer()
+                            
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundColor(.secondary)
                         }
-                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .background(
+                            RoundedRectangle(cornerRadius: 16)
+                                .fill(Color(.systemBackground))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 16)
+                                        .stroke(Color.accentColor.opacity(0.2), lineWidth: 1.5)
+                                )
+                        )
+                        .shadow(color: Color.black.opacity(0.05), radius: 8, x: 0, y: 2)
                     }
                     .buttonStyle(PlainButtonStyle())
                     .confirmationDialog("What would you like to do?", isPresented: $showActionDialog, titleVisibility: .visible) {
@@ -90,7 +120,7 @@ struct ArtistDetailView: View {
                 }
                 .padding(.horizontal)
                 .padding(.top, 8)
-                .padding(.bottom, 20)
+                .padding(.bottom, 8)
 
                 // 8. Stats Cards (modern style)
                 if let stats = stats {
@@ -135,7 +165,7 @@ struct ArtistDetailView: View {
                 }
                 .padding(.horizontal)
                 .padding(.top, 24)
-                .padding(.bottom, 20)
+                .padding(.bottom, 8)
             }
         }
         .navigationBarTitleDisplayMode(.inline)

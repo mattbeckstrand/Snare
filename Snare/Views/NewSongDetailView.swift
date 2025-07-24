@@ -87,7 +87,7 @@ struct NewSongDetailView: View {
                 }
                 .padding(.horizontal)
                 .padding(.top, 8)
-                .padding(.bottom, 20)
+                .padding(.bottom, 8)
                 
                 // 5. Stat Boxes (Letterboxd-style)
                 if let stats = stats {
@@ -101,7 +101,7 @@ struct NewSongDetailView: View {
                         StatCard(iconName: "sparkles", label: "Discovers", value: formatCount(stats.shareCount), color: .purple)
                     }
                     .padding(.horizontal)
-                    .padding(.bottom, 20) // larger gap before community reviews
+                    .padding(.bottom, 8) // larger gap before community reviews
                 }
 
                 // 6. Community Reviews Section
@@ -136,7 +136,7 @@ struct NewSongDetailView: View {
                 }
                 .padding(.horizontal)
                 .padding(.top, 24)
-                .padding(.bottom, 20)
+                .padding(.bottom, 8)
             }
         }
         .navigationBarTitleDisplayMode(.inline)

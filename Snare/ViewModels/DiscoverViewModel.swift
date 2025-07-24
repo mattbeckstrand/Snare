@@ -58,7 +58,7 @@ class DiscoverViewModel: ObservableObject {
         "tastemakers": 900,      // 15 minutes
         "recentlyPlayed": 300,   // 5 minutes
         "followingActivity": 180, // 3 minutes
-        "popularContent": 600,   // 10 minutes
+        "popularContent": 60,    // 1 minute (reduced for testing)
         "newReleases": 1800      // 30 minutes
     ]
     
@@ -149,12 +149,13 @@ class DiscoverViewModel: ObservableObject {
         
         let startTime = Date()
         await loadCurrentUser()
-        await refreshContentParallel()
+        // Always force refresh on app launch to get latest data
+        await refreshContentParallel(force: true)
         hasLoadedInitialData = true
         
         let loadTime = Date().timeIntervalSince(startTime)
         performanceMetrics["initial_load"] = loadTime
-        print("🚀 [DiscoverViewModel] Initial data loaded in \(loadTime)s")
+        print("🚀 [DiscoverViewModel] Initial data loaded in \(loadTime)s (forced refresh)")
     }
     
     func loadCurrentUser() async {
@@ -425,7 +426,7 @@ class DiscoverViewModel: ObservableObject {
             let (listenedSongCounts, reviewedSongCounts, likedReview) = await withTaskGroup(of: (String, Any?).self) { group in
                 group.addTask {
                     do {
-                        let counts = try await self.supabaseService.fetchMostListenedSongsThisWeek(limit: 10)
+                        let counts = try await self.supabaseService.fetchMostListenedSongsThisWeek(limit: 100)
                         return ("listened", counts)
                     } catch {
                         return ("listened", nil)
