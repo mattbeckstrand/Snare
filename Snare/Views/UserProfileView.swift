@@ -949,79 +949,14 @@ struct UserListensWrappedView: View {
     @State private var showAlbumsHistory = false
     @State private var showArtistsHistory = false
     @State private var currentPage = 0
+    @State private var selectedSongForDetail: Song? = nil
+    @State private var selectedAlbumForDetail: Album? = nil
+    @State private var selectedArtistForDetail: String? = nil
     
     var body: some View {
         VStack(spacing: 0) {
-            // Horizontal scrolling sections
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 0) {
-                        // Top Artists Section
-                        Group {
-                            if viewModel.artistDisplayItems.isEmpty {
-                                LoadingPlaceholderSection(title: "Top Artists")
-                            } else {
-                                TopMusicSection(
-                                    title: "Top Artists",
-                                    items: Array(viewModel.artistDisplayItems.prefix(5)),
-                                    onSeeMore: { showArtistsHistory = true }
-                                )
-                            }
-                        }
-                        .id("artists")
-                        .background(
-                            GeometryReader { geometry in
-                                Color.clear
-                                    .preference(key: ScrollOffsetPreferenceKey.self, value: geometry.frame(in: .named("scroll")).minX)
-                                    .onPreferenceChange(ScrollOffsetPreferenceKey.self) { value in
-                                        let screenWidth = UIScreen.main.bounds.width
-                                        let page = Int(round(-value / screenWidth))
-                                        currentPage = max(0, min(2, page))
-                                    }
-                            }
-                        )
-                        
-                        // Top Songs Section
-                        TopMusicSection(
-                            title: "Top Songs",
-                            items: Array(viewModel.songDisplayItems.prefix(5)),
-                            onSeeMore: { showSongsHistory = true }
-                        )
-                        .id("songs")
-                        
-                        // Top Albums Section
-                        Group {
-                            if viewModel.albumDisplayItems.isEmpty {
-                                LoadingPlaceholderSection(title: "Top Albums")
-                            } else {
-                                TopMusicSection(
-                                    title: "Top Albums",
-                                    items: Array(viewModel.albumDisplayItems.prefix(5)),
-                                    onSeeMore: { showAlbumsHistory = true }
-                                )
-                            }
-                        }
-                        .id("albums")
-                    }
-                }
-                .coordinateSpace(name: "scroll")
-                .scrollTargetBehavior(.paging)
-            }
-            
-            // Page indicators - centered
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(currentPage == 0 ? Color.blue : Color.secondary.opacity(0.3))
-                    .frame(width: 8, height: 8)
-                Circle()
-                    .fill(currentPage == 1 ? Color.blue : Color.secondary.opacity(0.3))
-                    .frame(width: 8, height: 8)
-                Circle()
-                    .fill(currentPage == 2 ? Color.blue : Color.secondary.opacity(0.3))
-                    .frame(width: 8, height: 8)
-            }
-            .padding(.top, 8)
-            .padding(.bottom, 4)
+            horizontalScrollContent
+            pageIndicators
         }
         .onAppear {
             Task {
@@ -1047,7 +982,150 @@ struct UserListensWrappedView: View {
                     viewModel.updateSelectedFilters(timePeriod: nil, contentType: ListeningHistoryContentType.artists)
                 }
         }
+        .fullScreenCover(item: $selectedSongForDetail) { song in
+            NavigationView {
+                NewSongDetailView(song: song)
+            }
+        }
+        .fullScreenCover(item: $selectedAlbumForDetail) { album in
+            NavigationView {
+                AlbumDetailView(album: album)
+            }
+        }
+        .fullScreenCover(item: $selectedArtistForDetail) { artist in
+            NavigationView {
+                ArtistDetailView(artistName: artist)
+            }
+        }
     }
+    
+    @ViewBuilder
+    private var horizontalScrollContent: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 0) {
+                    artistsSection
+                    songsSection
+                    albumsSection
+                }
+            }
+            .coordinateSpace(name: "scroll")
+            .scrollTargetBehavior(.paging)
+        }
+    }
+    
+    @ViewBuilder
+    private var artistsSection: some View {
+        Group {
+            if viewModel.artistDisplayItems.isEmpty {
+                LoadingPlaceholderSection(title: "Top Artists")
+            } else {
+                TopMusicSection(
+                    title: "Top Artists",
+                    items: Array(viewModel.artistDisplayItems.prefix(5)),
+                    onSeeMore: { showArtistsHistory = true },
+                    onItemTapped: { item in
+                        print("🎵 [UserListensWrappedView] Artist tapped: \(item)")
+                        if let artistItem = item as? ArtistDisplayItem {
+                            print("🎵 [UserListensWrappedView] Setting selectedArtistForDetail to: \(artistItem.artistName)")
+                            selectedArtistForDetail = artistItem.artistName
+                        } else {
+                            print("❌ [UserListensWrappedView] Failed to cast item to ArtistDisplayItem")
+                        }
+                    }
+                )
+            }
+        }
+        .id("artists")
+        .background(
+            GeometryReader { geometry in
+                Color.clear
+                    .preference(key: ScrollOffsetPreferenceKey.self, value: geometry.frame(in: .named("scroll")).minX)
+                    .onPreferenceChange(ScrollOffsetPreferenceKey.self) { value in
+                        let screenWidth = UIScreen.main.bounds.width
+                        let page = Int(round(-value / screenWidth))
+                        currentPage = max(0, min(2, page))
+                    }
+            }
+        )
+    }
+    
+    @ViewBuilder
+    private var songsSection: some View {
+        TopMusicSection(
+            title: "Top Songs",
+            items: Array(viewModel.songDisplayItems.prefix(5)),
+            onSeeMore: { showSongsHistory = true },
+            onItemTapped: { item in
+                print("🎵 [UserListensWrappedView] Song tapped: \(item)")
+                if let songItem = item as? SongDisplayItem {
+                    print("🎵 [UserListensWrappedView] Setting selectedSongForDetail to: \(songItem.song.title)")
+                    selectedSongForDetail = songItem.song
+                } else {
+                    print("❌ [UserListensWrappedView] Failed to cast item to SongDisplayItem")
+                }
+            }
+        )
+        .id("songs")
+    }
+    
+    @ViewBuilder
+    private var albumsSection: some View {
+        Group {
+            if viewModel.albumDisplayItems.isEmpty {
+                LoadingPlaceholderSection(title: "Top Albums")
+            } else {
+                TopMusicSection(
+                    title: "Top Albums",
+                    items: Array(viewModel.albumDisplayItems.prefix(5)),
+                    onSeeMore: { showAlbumsHistory = true },
+                    onItemTapped: { item in
+                        print("🎵 [UserListensWrappedView] Album tapped: \(item)")
+                        if let albumItem = item as? AlbumDisplayItem {
+                            print("🎵 [UserListensWrappedView] Setting selectedAlbumForDetail to: \(albumItem.albumName)")
+                            let album = Album(
+                                id: UUID(),
+                                title: albumItem.albumName,
+                                artist: albumItem.artistName,
+                                artworkUrl: albumItem.albumArtUrl,
+                                releaseDate: nil,
+                                totalTracks: nil,
+                                genres: nil,
+                                createdAt: Date(),
+                                appleMusicId: nil,
+                                spotifyId: nil,
+                                previewUrl: nil,
+                                externalUrls: nil
+                            )
+                            selectedAlbumForDetail = album
+                        } else {
+                            print("❌ [UserListensWrappedView] Failed to cast item to AlbumDisplayItem")
+                        }
+                    }
+                )
+            }
+        }
+        .id("albums")
+    }
+    
+    @ViewBuilder
+    private var pageIndicators: some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(currentPage == 0 ? Color.blue : Color.secondary.opacity(0.3))
+                .frame(width: 8, height: 8)
+            Circle()
+                .fill(currentPage == 1 ? Color.blue : Color.secondary.opacity(0.3))
+                .frame(width: 8, height: 8)
+            Circle()
+                .fill(currentPage == 2 ? Color.blue : Color.secondary.opacity(0.3))
+                .frame(width: 8, height: 8)
+        }
+        .padding(.top, 8)
+        .padding(.bottom, 4)
+    }
+    
+
 }
 
 struct UserUnifiedReviewsView: View {

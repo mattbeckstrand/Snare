@@ -992,7 +992,8 @@ struct ListensWrappedViewWrapper: View {
                         TopMusicSection(
                             title: "Top Artists",
                             items: Array(viewModel.artistDisplayItems.prefix(5)),
-                            onSeeMore: { showArtistsHistory = true }
+                            onSeeMore: { showArtistsHistory = true },
+                            onItemTapped: nil
                         )
                         .id("artists")
                         .background(
@@ -1011,7 +1012,8 @@ struct ListensWrappedViewWrapper: View {
                         TopMusicSection(
                             title: "Top Songs",
                             items: Array(viewModel.songDisplayItems.prefix(5)),
-                            onSeeMore: { showSongsHistory = true }
+                            onSeeMore: { showSongsHistory = true },
+                            onItemTapped: nil
                         )
                         .id("songs")
                         
@@ -1019,7 +1021,8 @@ struct ListensWrappedViewWrapper: View {
                         TopMusicSection(
                             title: "Top Albums",
                             items: Array(viewModel.albumDisplayItems.prefix(5)),
-                            onSeeMore: { showAlbumsHistory = true }
+                            onSeeMore: { showAlbumsHistory = true },
+                            onItemTapped: nil
                         )
                         .id("albums")
                     }

@@ -17,7 +17,8 @@ struct ListensWrappedView: View {
                         TopMusicSection(
                             title: "Top Artists",
                             items: viewModel.isLoadingTopArtists ? [] : Array(viewModel.artistDisplayItems.prefix(5)),
-                            onSeeMore: { showArtistsHistory = true }
+                            onSeeMore: { showArtistsHistory = true },
+                            onItemTapped: nil
                         )
                         .id("artists")
                         .background(
@@ -36,7 +37,8 @@ struct ListensWrappedView: View {
                         TopMusicSection(
                             title: "Top Songs",
                             items: Array(viewModel.songDisplayItems.prefix(5)),
-                            onSeeMore: { showSongsHistory = true }
+                            onSeeMore: { showSongsHistory = true },
+                            onItemTapped: nil
                         )
                         .id("songs")
                         
@@ -44,7 +46,8 @@ struct ListensWrappedView: View {
                         TopMusicSection(
                             title: "Top Albums",
                             items: viewModel.isLoadingTopAlbums ? [] : Array(viewModel.albumDisplayItems.prefix(5)),
-                            onSeeMore: { showAlbumsHistory = true }
+                            onSeeMore: { showAlbumsHistory = true },
+                            onItemTapped: nil
                         )
                         .id("albums")
                     }
@@ -99,6 +102,7 @@ struct TopMusicSection<T: Identifiable>: View {
     let title: String
     let items: [T]
     let onSeeMore: () -> Void
+    let onItemTapped: ((T) -> Void)?
     @State private var selectedItem: T? = nil
     
     private let sectionHeight: CGFloat = 400
@@ -137,7 +141,14 @@ struct TopMusicSection<T: Identifiable>: View {
                 VStack(spacing: 8) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         TopMusicRow(item: item, rank: index + 1) {
-                            selectedItem = item
+                            print("🎵 [TopMusicSection] Row tapped for item: \(item)")
+                            if let onItemTapped = onItemTapped {
+                                print("🎵 [TopMusicSection] Calling onItemTapped callback")
+                                onItemTapped(item)
+                            } else {
+                                print("🎵 [TopMusicSection] Setting selectedItem")
+                                selectedItem = item
+                            }
                         }
                     }
                 }
@@ -147,19 +158,25 @@ struct TopMusicSection<T: Identifiable>: View {
         // .padding(.top, 20) // REMOVED: This was causing the large unwanted gap.
         .frame(width: UIScreen.main.bounds.width, height: sectionHeight) // Ensure fixed height
         .background(
-            NavigationLink(
-                destination: destinationView(for: selectedItem),
-                isActive: Binding(
-                    get: { selectedItem != nil },
-                    set: { isActive in
-                        if !isActive {
-                            selectedItem = nil
-                        }
-                    }
-                ),
-                label: { EmptyView() }
-            )
-            .opacity(0)
+            Group {
+                if onItemTapped == nil {
+                    NavigationLink(
+                        destination: destinationView(for: selectedItem),
+                        isActive: Binding(
+                            get: { selectedItem != nil },
+                            set: { isActive in
+                                if !isActive {
+                                    selectedItem = nil
+                                }
+                            }
+                        ),
+                        label: { EmptyView() }
+                    )
+                    .opacity(0)
+                } else {
+                    EmptyView()
+                }
+            }
         )
     }
     
