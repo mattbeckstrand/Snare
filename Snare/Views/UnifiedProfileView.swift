@@ -185,6 +185,27 @@ struct UnifiedProfileView: View {
                                 await refreshData()
                             }
                             .padding(.bottom, 20)
+                            .gesture(
+                                DragGesture()
+                                    .onEnded { value in
+                                        // Only apply tab swipe gesture when not on listens tab
+                                        // The listens tab has its own horizontal scrolling that should take priority
+                                        if selectedProfileTab != .listens {
+                                            let threshold: CGFloat = 50
+                                            let horizontalAmount = value.translation.width
+                                            
+                                            if abs(horizontalAmount) > threshold {
+                                                if horizontalAmount > 0 {
+                                                    // Swipe right - go to previous tab
+                                                    navigateToPreviousTab()
+                                                } else {
+                                                    // Swipe left - go to next tab
+                                                    navigateToNextTab()
+                                                }
+                                            }
+                                        }
+                                    }
+                            )
                         }
                     } else {
                         // Private account view
@@ -841,6 +862,36 @@ struct UnifiedProfileView: View {
         // Load ratings for current user
         if isCurrentUser {
             // Implementation for loading ratings
+        }
+    }
+    
+    private func navigateToNextTab() {
+        let allTabs = availableTabs
+        guard let currentIndex = allTabs.firstIndex(of: selectedProfileTab) else { return }
+        
+        let nextIndex = (currentIndex + 1) % allTabs.count
+        selectedProfileTab = allTabs[nextIndex]
+        
+        // Refresh reply count when switching to replies tab
+        if selectedProfileTab == .replies && isCurrentUser {
+            Task {
+                await viewModel.forceRefreshReplyCount()
+            }
+        }
+    }
+    
+    private func navigateToPreviousTab() {
+        let allTabs = availableTabs
+        guard let currentIndex = allTabs.firstIndex(of: selectedProfileTab) else { return }
+        
+        let previousIndex = currentIndex == 0 ? allTabs.count - 1 : currentIndex - 1
+        selectedProfileTab = allTabs[previousIndex]
+        
+        // Refresh reply count when switching to replies tab
+        if selectedProfileTab == .replies && isCurrentUser {
+            Task {
+                await viewModel.forceRefreshReplyCount()
+            }
         }
     }
 }
