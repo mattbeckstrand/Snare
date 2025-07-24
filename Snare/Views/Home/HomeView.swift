@@ -16,6 +16,7 @@ struct HomeView: View {
     @State private var showSongReviews = false
     @State private var startingSong: Song? = nil
     @StateObject private var followingMusicVM = FollowingMusicViewModel()
+    @StateObject private var profileViewModel = ProfileViewModel.shared
     
     @State private var selectedReviewItem: FeedItem? = nil
     @State private var autoFocusComposer = false
@@ -31,6 +32,7 @@ struct HomeView: View {
     @State private var showingGhostConfirmation = false
     @State private var showDiscoverySheet = false
     @State private var discoveryToShare: (type: String, song: Song?, album: Album?, artist: String?)? = nil
+    @State private var showSongSelectionForReview = false
     
     var body: some View {
         NavigationView {
@@ -56,6 +58,19 @@ struct HomeView: View {
                     await SyncManager.shared.quickSync()
                     await viewModel.refresh(force: true)
                 }
+                
+                // Floating Review Button
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        FrostedCircleButton(systemName: "plus") {
+                            showSongSelectionForReview = true
+                        }
+                        .padding(.trailing, 16)
+                        .padding(.bottom, 16) // Much closer to bottom corner
+                    }
+                }
             }
             .navigationBarHidden(true)
             .onAppear {
@@ -67,6 +82,11 @@ struct HomeView: View {
                     await followingMusicVM.loadFollowing()
                     if SyncManager.shared.needsSync {
                         await SyncManager.shared.quickSync()
+                    }
+                    
+                    // Load profile data for the floating review button
+                    if profileViewModel.listeningHistory.isEmpty {
+                        await profileViewModel.fetchData()
                     }
                     
                     // Preload images for better performance
@@ -278,6 +298,10 @@ struct HomeView: View {
                     }
                 }
             }
+        }
+        .sheet(isPresented: $showSongSelectionForReview) {
+            ReviewYourMusicView(viewModel: profileViewModel)
+                .environmentObject(authViewModel)
         }
     }
     

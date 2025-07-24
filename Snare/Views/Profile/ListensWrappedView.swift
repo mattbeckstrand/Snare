@@ -65,7 +65,7 @@ struct ListensWrappedView: View {
                     .fill(currentPage == 2 ? Color.blue : Color.secondary.opacity(0.3))
                     .frame(width: 8, height: 8)
             }
-            .padding(.top, 12)
+            .padding(.top, 25)
             .padding(.bottom, 4)
         }
         .onAppear {
@@ -145,7 +145,7 @@ struct TopMusicSection<T: Identifiable>: View {
             }
         }
         // .padding(.top, 20) // REMOVED: This was causing the large unwanted gap.
-        .frame(width: UIScreen.main.bounds.width, height: sectionHeight) // Ensure fixed height
+        .frame(width: UIScreen.main.bounds.width, height: sectionHeight, alignment: .top) // Ensure fixed height, top-aligned
         .background(
             NavigationLink(
                 destination: destinationView(for: selectedItem),
