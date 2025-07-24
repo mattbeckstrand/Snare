@@ -147,6 +147,7 @@ struct DiscoveryDetailView: View {
         }
         .navigationBarHidden(true)
         .navigationBarBackButtonHidden(true)
+        .swipeToGoBack()
         .sheet(isPresented: $showOptionsSheet) {
             DiscoveryOptionsSheet(
                 isCurrentUserCreator: isCurrentUserCreator,
