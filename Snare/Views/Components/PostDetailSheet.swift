@@ -99,8 +99,16 @@ struct PostDetailSheet: View {
         case .review(let favorite, let profile):
             UnifiedReviewView.display(favorite: favorite, profile: profile)
         case .discovery:
-            // Discoveries are handled separately in HomeView
             EmptyView()
+        case .repost(let repost):
+            // Show embedded content
+            if let review = repost.content, let origProfile = review.user {
+                UnifiedReviewView.display(favorite: review, profile: origProfile)
+            } else if let disc = repost.discovery, let origProfile = disc.user {
+                FeedDiscoveryCompactCard(discovery: disc, profile: origProfile)
+            } else {
+                EmptyView()
+            }
         }
     }
     
@@ -176,6 +184,8 @@ struct PostDetailSheet: View {
             pillView(text: "Review", color: .orange)
         case .discovery:
             pillView(text: "Discovery", color: .purple)
+        case .repost:
+            pillView(text: "Repost", color: .blue)
         }
     }
     
@@ -214,6 +224,40 @@ struct PostDetailSheet: View {
         case .discovery:
             // No favorite action for discovery
             break
+        case .repost(let repost):
+            if let review = repost.content {
+                switch review.itemType {
+                case "song":
+                    if let song = review.toSong() {
+                        Task { await profileViewModel.addFavoriteSong(song) }
+                    }
+                case "album":
+                    if let album = review.toAlbum() {
+                        Task { await profileViewModel.addFavoriteAlbum(album) }
+                    }
+                case "artist":
+                    if let artist = review.artist {
+                        Task { await profileViewModel.addFavoriteArtist(artist) }
+                    }
+                default: break
+                }
+            } else if let disc = repost.discovery {
+                switch disc.itemType {
+                case "song":
+                    if let song = disc.toSong() {
+                        Task { await profileViewModel.addFavoriteSong(song) }
+                    }
+                case "album":
+                    if let album = disc.toAlbum() {
+                        Task { await profileViewModel.addFavoriteAlbum(album) }
+                    }
+                case "artist":
+                    if let artist = disc.artist {
+                        Task { await profileViewModel.addFavoriteArtist(artist) }
+                    }
+                default: break
+                }
+            }
         }
     }
     
@@ -242,6 +286,42 @@ struct PostDetailSheet: View {
             }
         case .discovery:
             isFavorited = false
+        case .repost(let repost):
+            if let review = repost.content {
+                switch review.itemType {
+                case "song":
+                    if let song = review.toSong() {
+                        isFavorited = profileViewModel.favoriteSongs.contains(where: { $0.id == song.id })
+                    }
+                case "album":
+                    if let album = review.toAlbum() {
+                        isFavorited = profileViewModel.favoriteAlbums.contains(where: { $0.id == album.id })
+                    }
+                case "artist":
+                    if let artist = review.artist {
+                        isFavorited = profileViewModel.favoriteArtists.contains(artist)
+                    }
+                default:
+                    isFavorited = false
+                }
+            } else if let disc = repost.discovery {
+                switch disc.itemType {
+                case "song":
+                    if let song = disc.toSong() {
+                        isFavorited = profileViewModel.favoriteSongs.contains(where: { $0.id == song.id })
+                    }
+                case "album":
+                    if let album = disc.toAlbum() {
+                        isFavorited = profileViewModel.favoriteAlbums.contains(where: { $0.id == album.id })
+                    }
+                case "artist":
+                    if let artist = disc.artist {
+                        isFavorited = profileViewModel.favoriteArtists.contains(artist)
+                    }
+                default:
+                    isFavorited = false
+                }
+            }
         }
     }
 } 

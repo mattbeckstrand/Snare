@@ -1561,14 +1561,45 @@ struct UserRepliesView: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 40)
+                .padding(.vertical, 8)
             } else {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(filteredItems.enumerated()), id: \.offset) { index, item in
                         VStack(spacing: 0) {
                             if let repost = item as? Repost {
-                                RepostRowView(repost: repost)
-                                    .padding(.horizontal, 16)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    if let reposter = repost.user {
+                                        RepostHeader(reposter: reposter)
+                                    }
+                                    switch repost.contentType {
+                                    case .review:
+                                        if let review = repost.content, let origProfile = review.user {
+                                            FeedReviewCard(
+                                                favorite: review,
+                                                profile: origProfile,
+                                                onUserTapped: { /* Handle user tap */ },
+                                                onCardTapped: { /* Handle card tap */ },
+                                                onAlbumArtTapped: { /* Handle album art tap */ },
+                                                onDelete: { /* Handle delete */ }
+                                            )
+                                            .buttonStyle(PlainButtonStyle())
+                                        }
+                                    case .discovery:
+                                        if let disc = repost.discovery, let origProfile = disc.user {
+                                            FeedDiscoveryCompactCard(
+                                                discovery: disc,
+                                                profile: origProfile,
+                                                onUserTapped: { /* Handle user tap */ },
+                                                onCardTapped: { /* Handle card tap */ },
+                                                onAlbumArtTapped: { /* Handle album art tap */ },
+                                                onDelete: { /* Handle delete */ }
+                                            )
+                                        }
+                                    case .comment:
+                                        EmptyView()
+                                    }
+                                }
+                                .padding(.horizontal, 16)
                             } else {
                                 TwitterCommentRow(
                                     parent: getParentType(for: item),
@@ -1580,6 +1611,7 @@ struct UserRepliesView: View {
                                     navigateToParent: true
                                 )
                                 .padding(.horizontal, 16)
+                                .padding(.top, index == 0 ? 4 : 0)
                             }
                             
                             if index < filteredItems.count - 1 {

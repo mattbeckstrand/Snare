@@ -35,11 +35,14 @@ struct FeedReviewCard: View {
         VStack(alignment: .leading, spacing: 8) {
             // Header row
             HStack(spacing: 6) {
-                if let url = profile?.avatar_url, let userID = UUID(uuidString: profile?.id ?? "") {
+                if let userID = UUID(uuidString: profile?.id ?? "") {
                     NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID)) {
-                        ProfileAvatar(avatarUrl: url, size: 24)
+                        ProfileAvatar(avatarUrl: profile?.avatar_url, size: 24)
                     }
                     .buttonStyle(PlainButtonStyle())
+                } else {
+                    // Show avatar placeholder even without valid user ID
+                    ProfileAvatar(avatarUrl: profile?.avatar_url, size: 24)
                 }
                 if let name = profile?.displayName ?? profile?.username {
                     Text(name)
@@ -119,7 +122,7 @@ struct FeedReviewCard: View {
 
                     // Review snippet if available
                     if let snippet = reviewSnippet {
-                        Text("\"" + snippet + "\"")
+                        Text(snippet)
                             .font(.system(size: 13))
                             .foregroundColor(.primary)
                             .lineLimit(2)
@@ -137,7 +140,6 @@ struct FeedReviewCard: View {
                         shareButton
                     }
                     .foregroundColor(.secondary)
-                    .padding(.horizontal, 12)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

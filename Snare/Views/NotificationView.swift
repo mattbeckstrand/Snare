@@ -657,6 +657,7 @@ struct EnhancedNotificationContentView: View {
 // MARK: - Enhanced Avatar Stack
 struct EnhancedAvatarStack: View {
     let groupedNotification: GroupedNotification
+    @State private var fetchedAvatarUrls: [String] = []
     
     private var avatarUrls: [String?] {
         let notifications = groupedNotification.notifications.sorted { $0.createdAt > $1.createdAt }
@@ -677,73 +678,145 @@ struct EnhancedAvatarStack: View {
         return urls
     }
     
-    private var uniqueAvatarUrls: [String?] {
-        // Remove duplicates while preserving order
+    private var userIds: [UUID] {
+        let notifications = groupedNotification.notifications.sorted { $0.createdAt > $1.createdAt }
+        let ids: [UUID?]
+        switch groupedNotification.type {
+        case .like:
+            ids = notifications.map { $0.data?.likerId }
+        case .comment:
+            ids = notifications.map { $0.data?.commenterId }
+        case .follow:
+            ids = notifications.map { $0.data?.followerId }
+        case .repost:
+            ids = notifications.map { $0.data?.reposterId }
+        default:
+            ids = [nil]
+        }
+        
+        return ids.compactMap { $0 }
+    }
+    
+    private var uniqueAvatarUrls: [String] {
+        // First try to use the avatar URLs from notification data
         var seen = Set<String>()
-        return avatarUrls.filter { url in
-            guard let url = url else { return true }
-            if seen.contains(url) {
-                return false
-            } else {
+        var validUrls: [String] = []
+        
+        for url in avatarUrls {
+            guard let url = url, !url.isEmpty else { continue }
+            if !seen.contains(url) {
                 seen.insert(url)
-                return true
+                validUrls.append(url)
             }
         }
+        
+        // If we don't have enough valid URLs, use the fetched ones
+        if validUrls.isEmpty && !fetchedAvatarUrls.isEmpty {
+            seen.removeAll()
+            for url in fetchedAvatarUrls {
+                if !seen.contains(url) {
+                    seen.insert(url)
+                    validUrls.append(url)
+                }
+            }
+        }
+        
+        return validUrls
     }
 
     var body: some View {
         ZStack {
             if uniqueAvatarUrls.count == 1 {
-                ProfileAvatar(avatarUrl: uniqueAvatarUrls.first ?? nil, size: 44)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 22)
-                            .stroke(Color(.systemGray5), lineWidth: 1)
-                    )
+                // Single avatar
+                ProfileAvatar(
+                    avatarUrl: uniqueAvatarUrls[0], 
+                    size: 44,
+                    borderWidth: 1,
+                    borderColor: Color(.systemGray5)
+                )
             } else if uniqueAvatarUrls.count == 2 {
-                // Two overlapping avatars
-                ProfileAvatar(avatarUrl: uniqueAvatarUrls[1], size: 32)
-                    .offset(x: 8, y: 6)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16)
-                            .stroke(Color(.systemGray5), lineWidth: 1)
-                    )
-                ProfileAvatar(avatarUrl: uniqueAvatarUrls[0], size: 32)
-                    .offset(x: -8, y: -6)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16)
-                            .stroke(Color(.systemGray5), lineWidth: 1)
-                    )
-            } else if uniqueAvatarUrls.count > 2 {
-                // Three overlapping avatars
-                ProfileAvatar(avatarUrl: uniqueAvatarUrls[2], size: 28)
-                    .offset(x: 12, y: 10)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14)
-                            .stroke(Color(.systemGray5), lineWidth: 1)
-                    )
-                ProfileAvatar(avatarUrl: uniqueAvatarUrls[1], size: 28)
-                    .offset(x: 0, y: 6)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14)
-                            .stroke(Color(.systemGray5), lineWidth: 1)
-                    )
-                ProfileAvatar(avatarUrl: uniqueAvatarUrls[0], size: 28)
-                    .offset(x: -12, y: 2)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14)
-                            .stroke(Color(.systemGray5), lineWidth: 1)
-                    )
+                // Two overlapping avatars - cleaner positioning
+                ProfileAvatar(
+                    avatarUrl: uniqueAvatarUrls[1], 
+                    size: 30,
+                    borderWidth: 2,
+                    borderColor: Color(.systemBackground)
+                )
+                .offset(x: 7, y: 7)
+                
+                ProfileAvatar(
+                    avatarUrl: uniqueAvatarUrls[0], 
+                    size: 30,
+                    borderWidth: 2,
+                    borderColor: Color(.systemBackground)
+                )
+                .offset(x: -7, y: -7)
+            } else if uniqueAvatarUrls.count >= 3 {
+                // Three overlapping avatars - improved positioning
+                ProfileAvatar(
+                    avatarUrl: uniqueAvatarUrls[2], 
+                    size: 26,
+                    borderWidth: 2,
+                    borderColor: Color(.systemBackground)
+                )
+                .offset(x: 9, y: 9)
+                
+                ProfileAvatar(
+                    avatarUrl: uniqueAvatarUrls[1], 
+                    size: 26,
+                    borderWidth: 2,
+                    borderColor: Color(.systemBackground)
+                )
+                .offset(x: -9, y: 0)
+                
+                ProfileAvatar(
+                    avatarUrl: uniqueAvatarUrls[0], 
+                    size: 26,
+                    borderWidth: 2,
+                    borderColor: Color(.systemBackground)
+                )
+                .offset(x: 0, y: -9)
             } else {
-                // Fallback for no avatars
-                Circle()
-                    .fill(Color(.systemGray5))
-                    .frame(width: 44, height: 44)
-                    .overlay(
-                        Image(systemName: "person.fill")
-                            .foregroundColor(.secondary)
-                            .font(.system(size: 20))
-                    )
+                // Fallback for no valid avatars - use ProfileAvatar for consistency
+                ProfileAvatar(
+                    avatarUrl: nil, 
+                    size: 44,
+                    borderWidth: 1,
+                    borderColor: Color(.systemGray5)
+                )
             }
+        }
+        .frame(width: 44, height: 44)
+        .onAppear {
+            // Fetch avatar URLs if they're missing from notification data
+            if uniqueAvatarUrls.isEmpty && !userIds.isEmpty {
+                Task {
+                    await fetchMissingAvatarUrls()
+                }
+            }
+        }
+    }
+    
+    private func fetchMissingAvatarUrls() async {
+        guard !userIds.isEmpty else { return }
+        
+        do {
+            let client = SupabaseService.shared.client
+            let profiles: [Profile] = try await client
+                .from("profiles")
+                .select("id, avatar_url")
+                .in("id", values: userIds.map { $0.uuidString })
+                .execute()
+                .value
+            
+            await MainActor.run {
+                self.fetchedAvatarUrls = profiles.compactMap { profile in
+                    guard let avatarUrl = profile.avatar_url, !avatarUrl.isEmpty else { return nil }
+                    return avatarUrl
+                }
+            }
+        } catch {
+            print("❌ [EnhancedAvatarStack] Failed to fetch avatar URLs: \(error)")
         }
     }
 }

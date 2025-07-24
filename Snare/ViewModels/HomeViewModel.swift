@@ -104,6 +104,14 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 }
             }
             .store(in: &cancellables)
+
+        // Observe new reposts
+        NotificationCenter.default.publisher(for: .repostCreated)
+            .sink { [weak self] _ in
+                guard let self = self else { return }
+                Task { await self.refresh(force: true) }
+            }
+            .store(in: &cancellables)
     }
     
     /// Preload critical data in background to improve initial load performance
@@ -304,11 +312,17 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 return (history, reviews, discoveries)
             }
 
+            // Fetch reposts in parallel
+            async let repostsTask: [Repost] = fetchRecentReposts(userIds: userIdsToFetch)
+
+            let reposts = await repostsTask
+
             // Process results efficiently
             let processedFeed = await processActivityFeed(
                 history: allHistory,
                 reviews: allReviews,
                 discoveries: discoveries,
+                reposts: reposts,
                 userIdsToFetch: userIdsToFetch
             )
 
@@ -335,6 +349,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         history: [ListeningHistory],
         reviews: [UserFavorite],
         discoveries: [Discovery],
+        reposts: [Repost],
         userIdsToFetch: [String]
     ) async -> [FeedItem] {
         // Filter and process data efficiently
@@ -360,6 +375,8 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         processedFeed.append(contentsOf: followedDiscoveries.compactMap { discovery in
             discovery.user != nil ? FeedItem.discovery(discovery, discovery.user!) : nil
         })
+
+        processedFeed.append(contentsOf: reposts.map { FeedItem.repost($0) })
         
         // Sort by timestamp and return
         return processedFeed.sorted { $0.timestamp > $1.timestamp }
@@ -470,6 +487,43 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             .single()
             .execute()
             .value
+    }
+
+    /// Fetch recent reposts from followed users (and self)
+    private func fetchRecentReposts(userIds: [String]) async -> [Repost] {
+        do {
+            let client = SupabaseService.shared.client
+            let reposts: [Repost] = try await client.database
+                .from("reposts")
+                .select("id, user_id, content_type, content_id, created_at, user:profiles!user_id(*)")
+                .in("user_id", values: userIds)
+                .order("created_at", ascending: false)
+                .limit(50)
+                .execute()
+                .value
+
+            // Enrich with content
+            var enriched: [Repost] = []
+            for repost in reposts {
+                switch repost.contentType {
+                case .review:
+                    if let review = try? await UnifiedReviewService.shared.fetchReviewById(repost.contentId) {
+                        enriched.append(Repost(id: repost.id, userId: repost.userId, contentType: repost.contentType, contentId: repost.contentId, createdAt: repost.createdAt, content: review, discovery: nil, comment: nil, discoveryComment: nil, user: repost.user))
+                    }
+                case .discovery:
+                    if let disc = try? await DiscoveryService.shared.fetchDiscoveryById(repost.contentId) {
+                        enriched.append(Repost(id: repost.id, userId: repost.userId, contentType: repost.contentType, contentId: repost.contentId, createdAt: repost.createdAt, content: nil, discovery: disc, comment: nil, discoveryComment: nil, user: repost.user))
+                    }
+                case .comment:
+                    // Skip comments for home feed for now
+                    continue
+                }
+            }
+            return enriched
+        } catch {
+            print("[HomeViewModel] Error fetching reposts: \(error)")
+            return []
+        }
     }
 }
 

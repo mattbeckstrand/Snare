@@ -203,8 +203,10 @@ struct TwitterCommentRow: View {
                     actionButtons
                 }
             }
-            .padding(.vertical, 12)
+            .padding(.vertical, 6)
+            
         }
+        
         .background(isHighlighted ? Color.blue.opacity(0.1) : Color.clear)
         .onAppear(perform: loadSocialCounts)
         .confirmationDialog("Options", isPresented: $showActionSheet, titleVisibility: .hidden) {
@@ -223,6 +225,7 @@ struct TwitterCommentRow: View {
             shareSheetView
         }
     }
+    
     
     private var shareSheetView: some View {
         NavigationView {
@@ -283,7 +286,7 @@ struct TwitterCommentRow: View {
     
     private var actionButtons: some View {
         HStack(spacing: 0) {
-            actionButton(imageName: "message", count: commentCount, action: onReply)
+            actionButton(imageName: "message", count: commentCount, action: onReply, isFirst: true)
             Spacer()
                             actionButton(imageName: "arrow.triangle.2.circlepath", count: repostCount, isToggled: isReposted, action: toggleRepost, toggledColor: .blue)
             Spacer()
@@ -295,7 +298,7 @@ struct TwitterCommentRow: View {
         }
         .appTextStyle(.secondary)
         .foregroundColor(.secondary)
-        .padding(.top, 4)
+        .padding(.top, 2)
     }
 
     private func actionButton(
@@ -303,7 +306,8 @@ struct TwitterCommentRow: View {
         count: Int?,
         isToggled: Bool = false,
         action: (() -> Void)? = nil,
-        toggledColor: Color = .accentColor
+        toggledColor: Color = .accentColor,
+        isFirst: Bool = false
     ) -> some View {
         Button(action: { action?() }) {
             HStack(spacing: 6) {
@@ -317,8 +321,10 @@ struct TwitterCommentRow: View {
                 }
             }
             // Increase tappable area for easier interaction
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            // First button (comment) has no left padding to align with text
+            .padding(.leading, isFirst ? 0 : 14)
+            .padding(.trailing, 14)
+            .padding(.vertical, 6)
             .background(
                 RoundedRectangle(cornerRadius: 6)
                     .fill(Color.clear)

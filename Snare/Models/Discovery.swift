@@ -58,4 +58,36 @@ extension Discovery {
             about: message
         )
     }
+
+    func toAlbum() -> Album? {
+        guard itemType == "album" else { return nil }
+
+        let albumId = UUID(uuidString: itemId) ?? UUID()
+        // Attempt to extract artworkUrl from metadata
+        var artworkUrl = ""
+        if let metadata = metadata,
+           let data = metadata.data(using: .utf8),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let artUrl = json["albumArtUrl"] as? String {
+            artworkUrl = artUrl
+        }
+
+        let albumTitle = album ?? title ?? ""
+        let albumArtist = artist ?? ""
+
+        return Album(
+            id: albumId,
+            title: albumTitle,
+            artist: albumArtist,
+            artworkUrl: artworkUrl,
+            releaseDate: nil,
+            totalTracks: nil,
+            genres: nil,
+            createdAt: createdAt,
+            appleMusicId: nil,
+            spotifyId: nil,
+            previewUrl: nil,
+            externalUrls: nil
+        )
+    }
 } 

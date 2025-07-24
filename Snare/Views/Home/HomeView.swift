@@ -426,6 +426,53 @@ struct HomeView: View {
                     deleteDiscovery(discovery)
                 }
             )
+        case .repost(let repost):
+            VStack(alignment: .leading, spacing: 2) {
+                if let reposter = repost.user {
+                    RepostHeader(reposter: reposter)
+                }
+                switch repost.contentType {
+                case .review:
+                    if let review = repost.content, let origProfile = review.user {
+                        FeedReviewCard(
+                            favorite: review,
+                            profile: origProfile,
+                            onUserTapped: { selectedProfileId = origProfile.id },
+                            onCardTapped: {
+                                autoFocusComposer = false
+                                selectedReviewItem = .review(review, origProfile)
+                            },
+                            onAlbumArtTapped: {
+                                handleAlbumArtTap(for: review)
+                            },
+                            onDelete: {
+                                deleteReview(review)
+                            }
+                        )
+                        .buttonStyle(PlainButtonStyle())
+                    }
+                case .discovery:
+                    if let disc = repost.discovery, let origProfile = disc.user {
+                        FeedDiscoveryCompactCard(
+                            discovery: disc,
+                            profile: origProfile,
+                            onUserTapped: { selectedProfileId = origProfile.id },
+                            onCardTapped: {
+                                autoFocusComposer = false
+                                selectedReviewItem = .discovery(disc, origProfile)
+                            },
+                            onAlbumArtTapped: {
+                                handleAlbumArtTap(for: disc)
+                            },
+                            onDelete: {
+                                deleteDiscovery(disc)
+                            }
+                        )
+                    }
+                case .comment:
+                    EmptyView()
+                }
+            }
         }
     }
     
@@ -649,6 +696,8 @@ struct HomeView: View {
                 return profile.avatar_url
             case .discovery(_, let profile):
                 return profile.avatar_url
+            case .repost(let repost):
+                return repost.user?.avatar_url
             }
         }.filter { !$0.isEmpty }
         

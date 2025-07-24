@@ -4,6 +4,7 @@ enum FeedItem: Identifiable, Equatable {
     case listening(ListeningHistory)  // Only intentional shares now
     case review(UserFavorite, Profile)
     case discovery(Discovery, Profile)
+    case repost(Repost)
     
     var id: String {
         switch self {
@@ -13,6 +14,8 @@ enum FeedItem: Identifiable, Equatable {
             return favorite.id.uuidString
         case .discovery(let discovery, _):
             return discovery.id.uuidString
+        case .repost(let repost):
+            return repost.id.uuidString
         }
     }
     
@@ -24,6 +27,8 @@ enum FeedItem: Identifiable, Equatable {
             return favorite.createdAt
         case .discovery(let discovery, _):
             return discovery.createdAt
+        case .repost(let repost):
+            return repost.createdAt
         }
     }
     
@@ -35,6 +40,8 @@ enum FeedItem: Identifiable, Equatable {
             return favorite.userId
         case .discovery(let discovery, _):
             return discovery.userId
+        case .repost(let repost):
+            return repost.userId.uuidString
         }
     }
     
@@ -46,6 +53,8 @@ enum FeedItem: Identifiable, Equatable {
             return profile
         case .discovery(_, let profile):
             return profile
+        case .repost(let repost):
+            return repost.user
         }
     }
     
