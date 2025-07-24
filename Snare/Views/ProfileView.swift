@@ -832,20 +832,20 @@ struct ProfileView: View {
             // Present full-screen ReviewDetailView when a review card is tapped
             .fullScreenCover(item: $selectedReviewForDetail) { review in
                 NavigationView {
-                    ReviewDetailView(favorite: review, profile: viewModel.user)
+                    ReviewDetailView(favorite: review, profile: review.user)
                         .environmentObject(authViewModel)
                 }
             }
             // Present full-screen DiscoveryDetailView when a discovery card is tapped
             .fullScreenCover(item: $activeDiscoveryForDetail) { discovery in
                 NavigationView {
-                    DiscoveryDetailView(discovery: discovery, profile: viewModel.user)
+                    DiscoveryDetailView(discovery: discovery, profile: discovery.user)
                         .environmentObject(authViewModel)
                 }
             }
             // Listen for deep link discovery navigation
             .onReceive(DeepLinkService.shared.$activeDiscovery) { discoveryInfo in
-                guard let (discoveryId, _) = discoveryInfo else { return }
+                guard let (discoveryId, profile) = discoveryInfo else { return }
                 Task {
                     if let discoveryIdUUID = UUID(uuidString: discoveryId),
                        let discovery = try? await DiscoveryService.shared.fetchDiscoveryById(discoveryIdUUID) {
@@ -857,7 +857,7 @@ struct ProfileView: View {
             }
             // Listen for deep link review navigation
             .onReceive(DeepLinkService.shared.$activeReview) { reviewInfo in
-                guard let (reviewId, _) = reviewInfo else { return }
+                guard let (reviewId, profile) = reviewInfo else { return }
                 Task {
                     if let review = await viewModel.fetchReview(byId: reviewId) {
                         await MainActor.run {
@@ -1112,7 +1112,7 @@ struct UnifiedReviewsView: View {
         // Present ReviewDetailView full screen for selected review
         .fullScreenCover(item: $selectedReviewForDetail) { review in
             NavigationView {
-                ReviewDetailView(favorite: review, profile: viewModel.user)
+                ReviewDetailView(favorite: review, profile: review.user)
                     .environmentObject(authViewModel)
             }
         }
@@ -2210,18 +2210,18 @@ struct RepliesView: View {
                         }
                     },
                     onCardTapped: {
-                        // Navigate to review detail
-                        DeepLinkService.shared.activeReview = (review.id.uuidString, nil)
+                        // Navigate to review detail with original author's profile
+                        DeepLinkService.shared.activeReview = (review.id.uuidString, origProfile)
                         DeepLinkService.shared.shouldNavigate = true
                     },
                     onAlbumArtTapped: {
-                        // Navigate to review detail (same as card tap for consistency)
-                        DeepLinkService.shared.activeReview = (review.id.uuidString, nil)
+                        // Navigate to review detail with original author's profile
+                        DeepLinkService.shared.activeReview = (review.id.uuidString, origProfile)
                         DeepLinkService.shared.shouldNavigate = true
                     },
                     onCommentTapped: {
-                        // Navigate to review detail with comment focus
-                        DeepLinkService.shared.activeReview = (review.id.uuidString, nil)
+                        // Navigate to review detail with original author's profile
+                        DeepLinkService.shared.activeReview = (review.id.uuidString, origProfile)
                         DeepLinkService.shared.shouldNavigate = true
                     }
                 )
@@ -2242,13 +2242,13 @@ struct RepliesView: View {
                         }
                     },
                     onCardTapped: {
-                        // Navigate to discovery detail
-                        DeepLinkService.shared.activeDiscovery = (disc.id.uuidString, nil)
+                        // Navigate to discovery detail with original author's profile
+                        DeepLinkService.shared.activeDiscovery = (disc.id.uuidString, origProfile)
                         DeepLinkService.shared.shouldNavigate = true
                     },
                     onAlbumArtTapped: {
-                        // Navigate to discovery detail (same as card tap for consistency)
-                        DeepLinkService.shared.activeDiscovery = (disc.id.uuidString, nil)
+                        // Navigate to discovery detail with original author's profile
+                        DeepLinkService.shared.activeDiscovery = (disc.id.uuidString, origProfile)
                         DeepLinkService.shared.shouldNavigate = true
                     }
                 )
