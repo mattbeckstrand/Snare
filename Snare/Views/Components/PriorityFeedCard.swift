@@ -2,9 +2,10 @@ import SwiftUI
 import Foundation
 
 struct PriorityFeedCard: View {
-    // This card can display either a shared song or a review
+    // This card can display either a shared song, review, or repost
     let listeningHistory: ListeningHistory?
     let userFavorite: UserFavorite?
+    let repost: Repost?
     let profile: Profile
     let onProfileTapped: (() -> Void)?
     let onCardTapped: (() -> Void)?
@@ -21,6 +22,11 @@ struct PriorityFeedCard: View {
     
     // Artist review helpers
     private let isArtistReview: Bool
+    
+    // Repost helpers
+    private let isRepost: Bool
+    private let reposterProfile: Profile?
+    private let originalContentType: String?
     
     // Helper to extract artist artwork URL from metadata
     private var artistArtworkUrl: String? {
@@ -48,6 +54,7 @@ struct PriorityFeedCard: View {
     init(listeningHistory: ListeningHistory, onProfileTapped: (() -> Void)? = nil, onCardTapped: (() -> Void)? = nil) {
         self.listeningHistory = listeningHistory
         self.userFavorite = nil
+        self.repost = nil
         self.onProfileTapped = onProfileTapped
         self.onCardTapped = onCardTapped
         
@@ -63,6 +70,9 @@ struct PriorityFeedCard: View {
             self.rating = nil
             self.timestamp = Date()
             self.isArtistReview = false
+            self.isRepost = false
+            self.reposterProfile = nil
+            self.originalContentType = nil
             return
         }
         
@@ -76,11 +86,15 @@ struct PriorityFeedCard: View {
         self.rating = nil
         self.timestamp = listeningHistory.timestamp
         self.isArtistReview = false
+        self.isRepost = false
+        self.reposterProfile = nil
+        self.originalContentType = nil
     }
     
     init(review: UserFavorite, profile: Profile, onProfileTapped: (() -> Void)? = nil, onCardTapped: (() -> Void)? = nil) {
         self.listeningHistory = nil
         self.userFavorite = review
+        self.repost = nil
         self.profile = profile
         self.onProfileTapped = onProfileTapped
         self.onCardTapped = onCardTapped
@@ -115,6 +129,117 @@ struct PriorityFeedCard: View {
         self.reviewText = review.review
         self.rating = review.rating
         self.timestamp = review.createdAt
+        self.isRepost = false
+        self.reposterProfile = nil
+        self.originalContentType = nil
+    }
+    
+    init(repost: Repost, onProfileTapped: (() -> Void)? = nil, onCardTapped: (() -> Void)? = nil) {
+        self.listeningHistory = nil
+        self.userFavorite = nil
+        self.repost = repost
+        self.onProfileTapped = onProfileTapped
+        self.onCardTapped = onCardTapped
+        
+        // For reposts, we need to extract content from the reposted item
+        self.reposterProfile = repost.user
+        self.isRepost = true
+        self.originalContentType = repost.contentType.rawValue
+        
+        // Extract content based on repost type
+        switch repost.contentType {
+        case .review:
+            if let review = repost.content {
+                self.profile = review.user ?? Profile(id: "", username: "Unknown", display_name: "Unknown", avatar_url: nil, bio: nil, created_at: nil, theme_preference: nil, notification_settings: nil, privacy_settings: nil, website_links: nil, name: nil, provider: nil, password: nil)
+                self.isArtistReview = review.itemType == "artist"
+                
+                if let song = review.song {
+                    self.songTitle = song.title
+                    self.artistName = song.artist
+                    self.albumArtUrl = song.albumArtUrl
+                } else if !isArtistReview {
+                    self.songTitle = review.title ?? "Unknown"
+                    self.artistName = review.artist ?? "Unknown"
+                    self.albumArtUrl = ""
+                    if let metadataString = review.itemMetadata,
+                       let metadataData = metadataString.data(using: .utf8),
+                       let metadata = try? JSONDecoder().decode([String: String].self, from: metadataData) {
+                        self.albumArtUrl = metadata["albumArtUrl"] ?? ""
+                    }
+                } else {
+                    self.songTitle = review.title ?? review.artist ?? "Unknown Artist"
+                    self.artistName = ""
+                    self.albumArtUrl = ""
+                }
+                
+                self.shareType = nil
+                self.shareMessage = nil
+                self.reviewText = review.review
+                self.rating = review.rating
+                self.timestamp = review.createdAt
+                
+            } else {
+                // Fallback if review content is not available
+                self.profile = Profile(id: "", username: "Unknown", display_name: "Unknown", avatar_url: nil, bio: nil, created_at: nil, theme_preference: nil, notification_settings: nil, privacy_settings: nil, website_links: nil, name: nil, provider: nil, password: nil)
+                self.songTitle = "Unknown"
+                self.artistName = "Unknown"
+                self.albumArtUrl = ""
+                self.shareType = nil
+                self.shareMessage = nil
+                self.reviewText = nil
+                self.rating = nil
+                self.timestamp = repost.createdAt
+                self.isArtistReview = false
+            }
+            
+        case .discovery:
+            if let discovery = repost.discovery {
+                self.profile = discovery.user ?? Profile(id: "", username: "Unknown", display_name: "Unknown", avatar_url: nil, bio: nil, created_at: nil, theme_preference: nil, notification_settings: nil, privacy_settings: nil, website_links: nil, name: nil, provider: nil, password: nil)
+                self.isArtistReview = false
+                
+                if let song = discovery.toSong() {
+                    self.songTitle = song.title
+                    self.artistName = song.artist
+                    self.albumArtUrl = song.albumArtUrl
+                } else {
+                    self.songTitle = discovery.title ?? "Unknown"
+                    self.artistName = discovery.artist ?? "Unknown"
+                    self.albumArtUrl = ""
+                }
+                
+                self.shareType = nil
+                self.shareMessage = discovery.message
+                self.reviewText = nil
+                self.rating = nil
+                self.timestamp = discovery.createdAt
+                
+            } else {
+                // Fallback if discovery content is not available
+                self.profile = Profile(id: "", username: "Unknown", display_name: "Unknown", avatar_url: nil, bio: nil, created_at: nil, theme_preference: nil, notification_settings: nil, privacy_settings: nil, website_links: nil, name: nil, provider: nil, password: nil)
+                self.songTitle = "Unknown"
+                self.artistName = "Unknown"
+                self.albumArtUrl = ""
+                self.shareType = nil
+                self.shareMessage = nil
+                self.reviewText = nil
+                self.rating = nil
+                self.timestamp = repost.createdAt
+                self.isArtistReview = false
+            }
+            
+        case .comment:
+            // Comments are not supported in priority feed cards
+            self.profile = Profile(id: "", username: "Unknown", display_name: "Unknown", avatar_url: nil, bio: nil, created_at: nil, theme_preference: nil, notification_settings: nil, privacy_settings: nil, website_links: nil, name: nil, provider: nil, password: nil)
+            self.songTitle = "Unknown"
+            self.artistName = "Unknown"
+            self.albumArtUrl = ""
+            self.shareType = nil
+            self.shareMessage = nil
+            self.reviewText = nil
+            self.rating = nil
+            self.timestamp = repost.createdAt
+            self.isArtistReview = false
+        }
     }
     
     var body: some View {
@@ -217,7 +342,11 @@ struct PriorityFeedCard: View {
             .opacity(onProfileTapped != nil ? 1.0 : 1.0)
             
             Spacer()
-            if let shareType = shareType {
+            
+            // Show appropriate pill based on content type
+            if isRepost {
+                repostPill
+            } else if let shareType = shareType {
                 shareTypePill(for: shareType)
             } else if reviewText != nil {
                 reviewPill
@@ -283,7 +412,60 @@ struct PriorityFeedCard: View {
                 MusicArtworkView(song: song)
                     .frame(width: 90, height: 90)
                     .cornerRadius(10)
+            } else if let repost = repost {
+                // Handle repost artwork based on content type
+                switch repost.contentType {
+                case .review:
+                    if let review = repost.content {
+                        if review.itemType == "artist" {
+                            ArtistArtworkView(
+                                artistName: review.title ?? review.artist ?? "Unknown Artist",
+                                artworkUrl: artistArtworkUrl
+                            )
+                            .frame(width: 90, height: 90)
+                            .cornerRadius(10)
+                        } else if let song = review.toSong() {
+                            MusicArtworkView(song: song)
+                                .frame(width: 90, height: 90)
+                                .cornerRadius(10)
+                        } else {
+                            Rectangle().fill(Color.gray.opacity(0.1))
+                                .overlay(
+                                    Image(systemName: "music.note")
+                                        .font(.system(size: 24))
+                                        .foregroundColor(.gray)
+                                )
+                                .frame(width: 90, height: 90)
+                                .cornerRadius(10)
+                        }
+                    }
+                case .discovery:
+                    if let discovery = repost.discovery, let song = discovery.toSong() {
+                        MusicArtworkView(song: song)
+                            .frame(width: 90, height: 90)
+                            .cornerRadius(10)
+                    } else {
+                        Rectangle().fill(Color.gray.opacity(0.1))
+                            .overlay(
+                                Image(systemName: "music.note")
+                                    .font(.system(size: 24))
+                                    .foregroundColor(.gray)
+                            )
+                            .frame(width: 90, height: 90)
+                            .cornerRadius(10)
+                    }
+                case .comment:
+                    Rectangle().fill(Color.gray.opacity(0.1))
+                        .overlay(
+                            Image(systemName: "message")
+                                .font(.system(size: 24))
+                                .foregroundColor(.gray)
+                        )
+                        .frame(width: 90, height: 90)
+                        .cornerRadius(10)
+                }
             }
+            
             // Text layout
             VStack(alignment: .leading, spacing: 4) {
                 if let userFavorite = userFavorite {
@@ -330,6 +512,49 @@ struct PriorityFeedCard: View {
                     Text(song.artist)
                         .appTextStyle(.secondary)
                         .foregroundColor(.secondary)
+                } else if let repost = repost {
+                    // Handle repost text content based on content type
+                    switch repost.contentType {
+                    case .review:
+                        if let review = repost.content {
+                            if review.itemType == "artist" {
+                                Text(review.title ?? review.artist ?? "Unknown Artist")
+                                    .appTextStyle(.headline)
+                                    .lineLimit(2)
+                            } else {
+                                Text(review.title ?? "Unknown")
+                                    .appTextStyle(.headline)
+                                    .lineLimit(2)
+                                if let metadata = review.itemMetadata,
+                                   let data = metadata.data(using: .utf8),
+                                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                                   let albumName = json["album"] as? String, !albumName.isEmpty {
+                                    Text(albumName)
+                                        .appTextStyle(.secondary)
+                                        .foregroundColor(.secondary)
+                                }
+                                Text(review.artist ?? "Unknown Artist")
+                                    .appTextStyle(.secondary)
+                                    .foregroundColor(.secondary)
+                            }
+                            if let rating = review.rating, rating > 0 {
+                                starRating(rating)
+                            }
+                        }
+                    case .discovery:
+                        if let discovery = repost.discovery {
+                            Text(discovery.title ?? "Unknown")
+                                .appTextStyle(.headline)
+                                .lineLimit(2)
+                            Text(discovery.artist ?? "Unknown Artist")
+                                .appTextStyle(.secondary)
+                                .foregroundColor(.secondary)
+                        }
+                    case .comment:
+                        Text("Comment")
+                            .appTextStyle(.headline)
+                            .lineLimit(2)
+                    }
                 }
             }
         }
@@ -400,6 +625,21 @@ struct PriorityFeedCard: View {
         .shadow(color: Color.amber.opacity(0.3), radius: 2, x: 0, y: 1)
     }
     
+    private var repostPill: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "arrow.triangle.2.circlepath")
+                .appTextStyle(.footnote)
+            Text("Repost")
+                .appTextStyle(.footnote)
+        }
+        .foregroundColor(.white)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .background(Color.blue)
+        .clipShape(Capsule())
+        .shadow(color: Color.blue.opacity(0.3), radius: 2, x: 0, y: 1)
+    }
+    
     private func starRating(_ rating: Double) -> some View {
         HStack(spacing: 2) {
             ForEach(0..<5, id: \.self) { index in
@@ -427,6 +667,8 @@ struct PriorityFeedCard: View {
             return .listening(listeningHistory)
         } else if let userFavorite = userFavorite {
             return .review(userFavorite, profile)
+        } else if let repost = repost {
+            return .repost(repost)
         } else {
             // Fallback - shouldn't happen
             return .listening(ListeningHistory(

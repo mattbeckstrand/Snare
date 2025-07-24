@@ -631,27 +631,6 @@ struct UserProfileView: View {
                     .padding(.top, 4)
             }
         }
-        .gesture(
-            DragGesture()
-                .onEnded { value in
-                    // Only apply main tab swipe gesture when not on listens tab
-                    // The listens tab has its own horizontal scrolling that should take priority
-                    if selectedProfileTab != .listens {
-                        let threshold: CGFloat = 50
-                        let horizontalAmount = value.translation.width
-                        
-                        if abs(horizontalAmount) > threshold {
-                            if horizontalAmount > 0 {
-                                // Swipe right - go to previous tab
-                                navigateToPreviousTab()
-                            } else {
-                                // Swipe left - go to next tab
-                                navigateToNextTab()
-                            }
-                        }
-                    }
-                }
-        )
     }
     
     private func navigateToNextTab() {
@@ -1648,38 +1627,23 @@ struct UserRepliesView: View {
         
         // Sort by creation date (newest first)
         return items.sorted { item1, item2 in
-            let date1: Date
-            let date2: Date
-            
-            if let repost1 = item1 as? Repost {
-                date1 = repost1.createdAt
-            } else if let comment1 = item1 as? ReviewComment {
-                date1 = comment1.createdAt
-            } else if let discoveryComment1 = item1 as? DiscoveryComment {
-                date1 = discoveryComment1.createdAt
-            } else if let review1 = item1 as? UserFavorite {
-                date1 = review1.createdAt
-            } else if let discovery1 = item1 as? Discovery {
-                date1 = discovery1.createdAt
-            } else {
-                date1 = Date.distantPast
-            }
-            
-            if let repost2 = item2 as? Repost {
-                date2 = repost2.createdAt
-            } else if let comment2 = item2 as? ReviewComment {
-                date2 = comment2.createdAt
-            } else if let discoveryComment2 = item2 as? DiscoveryComment {
-                date2 = discoveryComment2.createdAt
-            } else if let review2 = item2 as? UserFavorite {
-                date2 = review2.createdAt
-            } else if let discovery2 = item2 as? Discovery {
-                date2 = discovery2.createdAt
-            } else {
-                date2 = Date.distantPast
-            }
-            
-            return date1 > date2
+            getCreationDate(for: item1) > getCreationDate(for: item2)
+        }
+    }
+    
+    private func getCreationDate(for item: Codable) -> Date {
+        if let repost = item as? Repost {
+            return repost.createdAt
+        } else if let comment = item as? ReviewComment {
+            return comment.createdAt
+        } else if let discoveryComment = item as? DiscoveryComment {
+            return discoveryComment.createdAt
+        } else if let review = item as? UserFavorite {
+            return review.createdAt
+        } else if let discovery = item as? Discovery {
+            return discovery.createdAt
+        } else {
+            return Date.distantPast
         }
     }
     
@@ -1688,35 +1652,53 @@ struct UserRepliesView: View {
             return allItems
         } else {
             return allItems.filter { item in
-                let content: String
-                let authorName: String
-                
-                if let repost = item as? Repost {
-                    switch repost.contentType {
-                    case .review:
-                        content = repost.content?.review?.lowercased() ?? ""
-                        authorName = ""
-                    case .discovery:
-                        content = repost.discovery?.message?.lowercased() ?? ""
-                        authorName = ""
-                    case .comment:
-                        content = (repost.comment?.content ?? repost.discoveryComment?.content ?? "").lowercased()
-                        authorName = ""
-                    }
-                } else if let reviewComment = item as? ReviewComment {
-                    content = reviewComment.content.lowercased()
-                    authorName = (reviewComment.author?.display_name ?? reviewComment.author?.username ?? "").lowercased()
-                } else if let discoveryComment = item as? DiscoveryComment {
-                    content = discoveryComment.content.lowercased()
-                    authorName = (discoveryComment.author?.display_name ?? discoveryComment.author?.username ?? "").lowercased()
-                } else {
-                    return false
-                }
-                
-                let searchLower = searchText.lowercased()
-                return content.contains(searchLower) || authorName.contains(searchLower)
+                matchesSearch(item)
             }
         }
+    }
+    
+    private func matchesSearch(_ item: Codable) -> Bool {
+        let searchLower = searchText.lowercased()
+        let (content, authorName) = extractSearchableContent(from: item)
+        return content.contains(searchLower) || authorName.contains(searchLower)
+    }
+    
+    private func extractSearchableContent(from item: Codable) -> (content: String, authorName: String) {
+        if let repost = item as? Repost {
+            return extractContentFromRepost(repost)
+        } else if let reviewComment = item as? ReviewComment {
+            return extractContentFromReviewComment(reviewComment)
+        } else if let discoveryComment = item as? DiscoveryComment {
+            return extractContentFromDiscoveryComment(discoveryComment)
+        } else {
+            return ("", "")
+        }
+    }
+    
+    private func extractContentFromRepost(_ repost: Repost) -> (content: String, authorName: String) {
+        switch repost.contentType {
+        case .review:
+            let content = repost.content?.review?.lowercased() ?? ""
+            return (content, "")
+        case .discovery:
+            let content = repost.discovery?.message?.lowercased() ?? ""
+            return (content, "")
+        case .comment:
+            let content = (repost.comment?.content ?? repost.discoveryComment?.content ?? "").lowercased()
+            return (content, "")
+        }
+    }
+    
+    private func extractContentFromReviewComment(_ comment: ReviewComment) -> (content: String, authorName: String) {
+        let content = comment.content.lowercased()
+        let authorName = (comment.author?.display_name ?? comment.author?.username ?? "").lowercased()
+        return (content, authorName)
+    }
+    
+    private func extractContentFromDiscoveryComment(_ comment: DiscoveryComment) -> (content: String, authorName: String) {
+        let content = comment.content.lowercased()
+        let authorName = (comment.author?.display_name ?? comment.author?.username ?? "").lowercased()
+        return (content, authorName)
     }
     
     var body: some View {
@@ -1755,61 +1737,111 @@ struct UserRepliesView: View {
                                     switch repost.contentType {
                                     case .review:
                                         if let review = repost.content, let origProfile = review.user {
-                                            FeedReviewCard(
-                                                favorite: review,
-                                                profile: origProfile,
-                                                onUserTapped: {
-                                                    // Navigate to user profile
-                                                    if let userId = UUID(uuidString: origProfile.id) {
-                                                        DeepLinkService.shared.activeProfileID = userId
-                                                        DeepLinkService.shared.shouldNavigate = true
+                                            VStack(alignment: .leading, spacing: 8) {
+                                                HStack {
+                                                    Text("Reposted review:")
+                                                        .font(.caption)
+                                                        .foregroundColor(.secondary)
+                                                    Spacer()
+                                                }
+                                                
+                                                VStack(alignment: .leading, spacing: 4) {
+                                                    Text(review.title ?? "Unknown")
+                                                        .font(.body)
+                                                        .fontWeight(.medium)
+                                                        .foregroundColor(.primary)
+                                                    
+                                                    if let artist = review.artist {
+                                                        Text(artist)
+                                                            .font(.subheadline)
+                                                            .foregroundColor(.secondary)
                                                     }
-                                                },
-                                                onCardTapped: {
-                                                    // Navigate to the original review detail page
-                                                    DeepLinkService.shared.activeReview = (repost.contentId.uuidString, nil)
-                                                    DeepLinkService.shared.shouldNavigate = true
-                                                },
-                                                onAlbumArtTapped: {
-                                                    // Navigate to song/album detail page
-                                                    if review.itemType == "song" {
-                                                        // Navigate to song detail
-                                                        DeepLinkService.shared.activeReview = (repost.contentId.uuidString, nil)
-                                                        DeepLinkService.shared.shouldNavigate = true
-                                                    } else if review.itemType == "album" {
-                                                        // Navigate to album detail
-                                                        DeepLinkService.shared.activeReview = (repost.contentId.uuidString, nil)
-                                                        DeepLinkService.shared.shouldNavigate = true
+                                                    
+                                                    if let reviewText = review.review, !reviewText.isEmpty {
+                                                        Text(reviewText)
+                                                            .font(.body)
+                                                            .foregroundColor(.primary)
+                                                            .lineLimit(3)
                                                     }
-                                                },
-                                                onDelete: { /* Handle delete */ }
-                                            )
-                                            .buttonStyle(PlainButtonStyle())
+                                                    
+                                                    if let rating = review.rating, rating > 0 {
+                                                        HStack(spacing: 4) {
+                                                            ForEach(1...5, id: \.self) { index in
+                                                                Image(systemName: index <= Int(round(rating)) ? "star.fill" : "star")
+                                                                    .font(.caption)
+                                                                    .foregroundColor(.yellow)
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            .padding(.horizontal, 16)
+                                            .padding(.vertical, 8)
+                                            .onTapGesture {
+                                                // Navigate to review detail
+                                                DeepLinkService.shared.activeReview = (repost.contentId.uuidString, nil)
+                                                DeepLinkService.shared.shouldNavigate = true
+                                            }
                                         }
                                     case .discovery:
                                         if let disc = repost.discovery, let origProfile = disc.user {
-                                            FeedDiscoveryCompactCard(
-                                                discovery: disc,
-                                                profile: origProfile,
-                                                onUserTapped: {
-                                                    // Navigate to user profile
-                                                    if let userId = UUID(uuidString: origProfile.id) {
-                                                        DeepLinkService.shared.activeProfileID = userId
-                                                        DeepLinkService.shared.shouldNavigate = true
+                                            VStack(alignment: .leading, spacing: 8) {
+                                                HStack {
+                                                    Text("Reposted discovery:")
+                                                        .font(.caption)
+                                                        .foregroundColor(.secondary)
+                                                    Spacer()
+                                                }
+                                                
+                                                VStack(alignment: .leading, spacing: 4) {
+                                                    if let message = disc.message, !message.isEmpty {
+                                                        Text(message)
+                                                            .font(.body)
+                                                            .foregroundColor(.primary)
+                                                            .lineLimit(3)
                                                     }
-                                                },
-                                                onCardTapped: {
-                                                    // Navigate to the original discovery detail page
-                                                    DeepLinkService.shared.activeDiscovery = (repost.contentId.uuidString, nil)
-                                                    DeepLinkService.shared.shouldNavigate = true
-                                                },
-                                                onAlbumArtTapped: {
-                                                    // Navigate to discovery detail page (same as card tap)
-                                                    DeepLinkService.shared.activeDiscovery = (repost.contentId.uuidString, nil)
-                                                    DeepLinkService.shared.shouldNavigate = true
-                                                },
-                                                onDelete: { /* Handle delete */ }
-                                            )
+                                                    
+                                                    if disc.itemType == "song" {
+                                                        if let title = disc.title {
+                                                            Text(title)
+                                                                .font(.body)
+                                                                .fontWeight(.medium)
+                                                                .foregroundColor(.primary)
+                                                        }
+                                                        
+                                                        if let artist = disc.artist {
+                                                            Text(artist)
+                                                                .font(.subheadline)
+                                                                .foregroundColor(.secondary)
+                                                        }
+                                                    } else if disc.itemType == "album" {
+                                                        if let albumTitle = disc.album ?? disc.title {
+                                                            Text(albumTitle)
+                                                                .font(.body)
+                                                                .fontWeight(.medium)
+                                                                .foregroundColor(.primary)
+                                                        }
+                                                        
+                                                        if let artist = disc.artist {
+                                                            Text(artist)
+                                                                .font(.subheadline)
+                                                                .foregroundColor(.secondary)
+                                                        }
+                                                    } else if let artist = disc.artist {
+                                                        Text(artist)
+                                                            .font(.body)
+                                                            .fontWeight(.medium)
+                                                            .foregroundColor(.primary)
+                                                    }
+                                                }
+                                            }
+                                            .padding(.horizontal, 16)
+                                            .padding(.vertical, 8)
+                                            .onTapGesture {
+                                                // Navigate to discovery detail
+                                                DeepLinkService.shared.activeDiscovery = (repost.contentId.uuidString, nil)
+                                                DeepLinkService.shared.shouldNavigate = true
+                                            }
                                         }
                                     case .comment:
                                         if let comment = repost.comment {
@@ -1858,27 +1890,109 @@ struct UserRepliesView: View {
                                 }
                                 .padding(.horizontal, 16)
                             } else if let review = item as? UserFavorite {
-                                FeedReviewCard(
-                                    favorite: review,
-                                    profile: viewModel.user,
-                                    onUserTapped: { /* Handle user tap */ },
-                                    onCardTapped: { /* Handle card tap */ },
-                                    onAlbumArtTapped: { /* Handle album art tap */ },
-                                    onDelete: { /* Handle delete */ }
-                                )
+                                VStack(alignment: .leading, spacing: 8) {
+                                    HStack {
+                                        Text("Review:")
+                                            .font(.caption)
+                                            .foregroundColor(.secondary)
+                                        Spacer()
+                                    }
+                                    
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(review.title ?? "Unknown")
+                                            .font(.body)
+                                            .fontWeight(.medium)
+                                            .foregroundColor(.primary)
+                                        
+                                        if let artist = review.artist {
+                                            Text(artist)
+                                                .font(.subheadline)
+                                                .foregroundColor(.secondary)
+                                        }
+                                        
+                                        if let reviewText = review.review, !reviewText.isEmpty {
+                                            Text(reviewText)
+                                                .font(.body)
+                                                .foregroundColor(.primary)
+                                                .lineLimit(3)
+                                        }
+                                        
+                                        if let rating = review.rating, rating > 0 {
+                                            HStack(spacing: 4) {
+                                                ForEach(1...5, id: \.self) { index in
+                                                    Image(systemName: index <= Int(round(rating)) ? "star.fill" : "star")
+                                                        .font(.caption)
+                                                        .foregroundColor(.yellow)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 8)
+                                .onTapGesture {
+                                    // Navigate to review detail
+                                    DeepLinkService.shared.activeReview = (review.id.uuidString, nil)
+                                    DeepLinkService.shared.shouldNavigate = true
+                                }
                             } else if let discovery = item as? Discovery {
-                                FeedDiscoveryCompactCard(
-                                    discovery: discovery,
-                                    profile: viewModel.user,
-                                    onUserTapped: { /* Handle user tap */ },
-                                    onCardTapped: { /* Handle card tap */ },
-                                    onAlbumArtTapped: { /* Handle album art tap */ },
-                                    onDelete: { /* Handle delete */ }
-                                )
+                                VStack(alignment: .leading, spacing: 8) {
+                                    HStack {
+                                        Text("Discovery:")
+                                            .font(.caption)
+                                            .foregroundColor(.secondary)
+                                        Spacer()
+                                    }
+                                    
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        if let message = discovery.message, !message.isEmpty {
+                                            Text(message)
+                                                .font(.body)
+                                                .foregroundColor(.primary)
+                                                .lineLimit(3)
+                                        }
+                                        
+                                        if discovery.itemType == "song" {
+                                            if let title = discovery.title {
+                                                Text(title)
+                                                    .font(.body)
+                                                    .fontWeight(.medium)
+                                                    .foregroundColor(.primary)
+                                            }
+                                            
+                                            if let artist = discovery.artist {
+                                                Text(artist)
+                                                    .font(.subheadline)
+                                                    .foregroundColor(.secondary)
+                                            }
+                                        } else if discovery.itemType == "album" {
+                                            if let albumTitle = discovery.album ?? discovery.title {
+                                                Text(albumTitle)
+                                                    .font(.body)
+                                                    .fontWeight(.medium)
+                                                    .foregroundColor(.primary)
+                                            }
+                                            
+                                            if let artist = discovery.artist {
+                                                Text(artist)
+                                                    .font(.subheadline)
+                                                    .foregroundColor(.secondary)
+                                            }
+                                        } else if let artist = discovery.artist {
+                                            Text(artist)
+                                                .font(.body)
+                                                .fontWeight(.medium)
+                                                .foregroundColor(.primary)
+                                        }
+                                    }
+                                }
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 8)
+                                .onTapGesture {
+                                    // Navigate to discovery detail
+                                    DeepLinkService.shared.activeDiscovery = (discovery.id.uuidString, nil)
+                                    DeepLinkService.shared.shouldNavigate = true
+                                }
                             } else {
                                 TwitterCommentRow(
                                     parent: getParentType(for: item),

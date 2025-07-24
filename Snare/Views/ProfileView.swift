@@ -530,27 +530,6 @@ struct ProfileView: View {
             // Main content for selected tab
             mainContent
         }
-        .gesture(
-            DragGesture()
-                .onEnded { value in
-                    // Only apply main tab swipe gesture when not on listens tab
-                    // The listens tab has its own horizontal scrolling that should take priority
-                    if selectedProfileTab != .listens {
-                        let threshold: CGFloat = 50
-                        let horizontalAmount = value.translation.width
-                        
-                        if abs(horizontalAmount) > threshold {
-                            if horizontalAmount > 0 {
-                                // Swipe right - go to previous tab
-                                navigateToPreviousTab()
-                            } else {
-                                // Swipe left - go to next tab
-                                navigateToNextTab()
-                            }
-                        }
-                    }
-                }
-        )
     }
     
     private var mainScrollView: some View {
@@ -2087,95 +2066,18 @@ struct RepliesView: View {
     
     private var allItems: [Codable] {
         var items: [Codable] = []
-        
-        // Add reposts
         items.append(contentsOf: reposts)
-        
-        // Add comments
         items.append(contentsOf: replies)
-        
-        // Add reviews
         items.append(contentsOf: reviews)
-        
-        // Add discoveries
         items.append(contentsOf: discoveries)
-        
-        // Sort by creation date (newest first)
-        return items.sorted { item1, item2 in
-            let date1: Date
-            let date2: Date
-            
-            if let repost1 = item1 as? Repost {
-                date1 = repost1.createdAt
-            } else if let comment1 = item1 as? ReviewComment {
-                date1 = comment1.createdAt
-            } else if let discoveryComment1 = item1 as? DiscoveryComment {
-                date1 = discoveryComment1.createdAt
-            } else if let review1 = item1 as? UserFavorite {
-                date1 = review1.createdAt
-            } else if let discovery1 = item1 as? Discovery {
-                date1 = discovery1.createdAt
-            } else {
-                date1 = Date.distantPast
-            }
-            
-            if let repost2 = item2 as? Repost {
-                date2 = repost2.createdAt
-            } else if let comment2 = item2 as? ReviewComment {
-                date2 = comment2.createdAt
-            } else if let discoveryComment2 = item2 as? DiscoveryComment {
-                date2 = discoveryComment2.createdAt
-            } else if let review2 = item2 as? UserFavorite {
-                date2 = review2.createdAt
-            } else if let discovery2 = item2 as? Discovery {
-                date2 = discovery2.createdAt
-            } else {
-                date2 = Date.distantPast
-            }
-            
-            return date1 > date2
-        }
+        return items.sorted { getCreationDate(for: $0) > getCreationDate(for: $1) }
     }
     
     private var filteredItems: [Codable] {
         if searchText.isEmpty {
             return allItems
         } else {
-            return allItems.filter { item in
-                let content: String
-                let authorName: String
-                
-                if let repost = item as? Repost {
-                    switch repost.contentType {
-                    case .review:
-                        content = repost.content?.review?.lowercased() ?? ""
-                        authorName = ""
-                    case .discovery:
-                        content = repost.discovery?.message?.lowercased() ?? ""
-                        authorName = ""
-                    case .comment:
-                        content = (repost.comment?.content ?? repost.discoveryComment?.content ?? "").lowercased()
-                        authorName = ""
-                    }
-                } else if let reviewComment = item as? ReviewComment {
-                    content = reviewComment.content.lowercased()
-                    authorName = (reviewComment.author?.display_name ?? reviewComment.author?.username ?? "").lowercased()
-                } else if let discoveryComment = item as? DiscoveryComment {
-                    content = discoveryComment.content.lowercased()
-                    authorName = (discoveryComment.author?.display_name ?? discoveryComment.author?.username ?? "").lowercased()
-                } else if let review = item as? UserFavorite {
-                    content = (review.review ?? "").lowercased()
-                    authorName = (viewModel.user?.displayName ?? viewModel.user?.username ?? "").lowercased()
-                } else if let discovery = item as? Discovery {
-                    content = (discovery.message ?? "").lowercased()
-                    authorName = (viewModel.user?.displayName ?? viewModel.user?.username ?? "").lowercased()
-                } else {
-                    return false
-                }
-                
-                let searchLower = searchText.lowercased()
-                return content.contains(searchLower) || authorName.contains(searchLower)
-            }
+            return allItems.filter { matchesSearch($0) }
         }
     }
     
@@ -2188,181 +2090,7 @@ struct RepliesView: View {
                 EmptyRepliesView()
                     .padding(.horizontal, 20)
             } else {
-                LazyVStack(spacing: 0) {
-                    ForEach(Array(filteredItems.enumerated()), id: \.offset) { index, item in
-                        VStack(spacing: 0) {
-                            if let repost = item as? Repost {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    if let reposter = repost.user {
-                                        RepostHeader(reposter: reposter)
-                                    }
-                                    switch repost.contentType {
-                                    case .review:
-                                        if let review = repost.content, let origProfile = review.user {
-                                            FeedReviewCard(
-                                                favorite: review,
-                                                profile: origProfile,
-                                                onUserTapped: {
-                                                    // Navigate to user profile
-                                                    if let userId = UUID(uuidString: origProfile.id) {
-                                                        DeepLinkService.shared.activeProfileID = userId
-                                                        DeepLinkService.shared.shouldNavigate = true
-                                                    }
-                                                },
-                                                onCardTapped: {
-                                                    // Navigate to the original review detail page
-                                                    DeepLinkService.shared.activeReview = (repost.contentId.uuidString, nil)
-                                                    DeepLinkService.shared.shouldNavigate = true
-                                                },
-                                                onAlbumArtTapped: {
-                                                    // Navigate to song/album detail page
-                                                    if review.itemType == "song" {
-                                                        // Navigate to song detail
-                                                        DeepLinkService.shared.activeReview = (repost.contentId.uuidString, nil)
-                                                        DeepLinkService.shared.shouldNavigate = true
-                                                    } else if review.itemType == "album" {
-                                                        // Navigate to album detail
-                                                        DeepLinkService.shared.activeReview = (repost.contentId.uuidString, nil)
-                                                        DeepLinkService.shared.shouldNavigate = true
-                                                    }
-                                                },
-                                                onDelete: { /* Handle delete */ }
-                                            )
-                                            .buttonStyle(PlainButtonStyle())
-                                        }
-                                    case .discovery:
-                                        if let disc = repost.discovery, let origProfile = disc.user {
-                                            FeedDiscoveryCompactCard(
-                                                discovery: disc,
-                                                profile: origProfile,
-                                                onUserTapped: {
-                                                    // Navigate to user profile
-                                                    if let userId = UUID(uuidString: origProfile.id) {
-                                                        DeepLinkService.shared.activeProfileID = userId
-                                                        DeepLinkService.shared.shouldNavigate = true
-                                                    }
-                                                },
-                                                onCardTapped: {
-                                                    // Navigate to the original discovery detail page
-                                                    DeepLinkService.shared.activeDiscovery = (repost.contentId.uuidString, nil)
-                                                    DeepLinkService.shared.shouldNavigate = true
-                                                },
-                                                onAlbumArtTapped: {
-                                                    // Navigate to discovery detail page (same as card tap)
-                                                    DeepLinkService.shared.activeDiscovery = (repost.contentId.uuidString, nil)
-                                                    DeepLinkService.shared.shouldNavigate = true
-                                                },
-                                                onDelete: { /* Handle delete */ }
-                                            )
-                                        }
-                                    case .comment:
-                                        if let comment = repost.comment {
-                                            // For comment reposts, navigate to the comment detail
-                                            // ReviewComment always has reviewId, never discoveryId
-                                            let parentId = comment.reviewId
-                                            let parentType: TwitterCommentRow.ParentType = .review(id: parentId)
-                                            
-                                            VStack(alignment: .leading, spacing: 8) {
-                                                Text("Reposted comment:")
-                                                    .font(.caption)
-                                                    .foregroundColor(.secondary)
-                                                Text(comment.content)
-                                                    .font(.body)
-                                                    .foregroundColor(.primary)
-                                            }
-                                            .padding()
-                                            .background(Color(.systemGray6))
-                                            .cornerRadius(8)
-                                            .onTapGesture {
-                                                DeepLinkService.shared.activeComment = (repost.contentId, parentType)
-                                                DeepLinkService.shared.shouldNavigate = true
-                                            }
-                                        } else if let discoveryComment = repost.discoveryComment {
-                                            // For discovery comment reposts
-                                            let parentId = discoveryComment.discoveryId ?? ""
-                                            let parentType: TwitterCommentRow.ParentType = .discovery(id: parentId)
-                                            
-                                            VStack(alignment: .leading, spacing: 8) {
-                                                Text("Reposted comment:")
-                                                    .font(.caption)
-                                                    .foregroundColor(.secondary)
-                                                Text(discoveryComment.content)
-                                                    .font(.body)
-                                                    .foregroundColor(.primary)
-                                            }
-                                            .padding()
-                                            .background(Color(.systemGray6))
-                                            .cornerRadius(8)
-                                            .onTapGesture {
-                                                DeepLinkService.shared.activeComment = (repost.contentId, parentType)
-                                                DeepLinkService.shared.shouldNavigate = true
-                                            }
-                                        }
-                                    }
-                                }
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 8)
-                            } else if let review = item as? UserFavorite {
-                                FeedReviewCard(
-                                    favorite: review,
-                                    profile: viewModel.user,
-                                    onUserTapped: { /* Handle user tap */ },
-                                    onCardTapped: { /* Handle card tap */ },
-                                    onAlbumArtTapped: { /* Handle album art tap */ },
-                                    onDelete: { /* Handle delete */ }
-                                )
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 8)
-                            } else if let discovery = item as? Discovery {
-                                FeedDiscoveryCompactCard(
-                                    discovery: discovery,
-                                    profile: viewModel.user,
-                                    onUserTapped: { /* Handle user tap */ },
-                                    onCardTapped: { /* Handle card tap */ },
-                                    onAlbumArtTapped: { /* Handle album art tap */ },
-                                    onDelete: { /* Handle delete */ }
-                                )
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 8)
-                            } else {
-                                TwitterCommentRow(
-                                    parent: getParentType(for: item),
-                                    comment: item,
-                                    onReply: { /* Handle reply if needed */ },
-                                    onDelete: {
-                                        Task {
-                                            await loadReplies()
-                                        }
-                                    },
-                                    navigateToParent: true
-                                )
-                                .padding(.horizontal, 16)
-                                .padding(.top, index == 0 ? 16 : 0)
-                            }
-                            
-                            if index < filteredItems.count - 1 {
-                                Divider()
-                                    .padding(.horizontal, 32)
-                                    .padding(.vertical, 4)
-                            }
-                        }
-                    }
-                    
-                    if hasMoreData && !isLoading && searchText.isEmpty {
-                        Button(action: loadMoreReplies) {
-                            Text("Load More")
-                                .appTextStyle(.secondary)
-                                .foregroundColor(.blue)
-                                .padding(.vertical, 12)
-                        }
-                        .padding(.horizontal, 16)
-                    }
-                    
-                    if isLoading {
-                        ProgressView()
-                            .padding(.vertical, 12)
-                    }
-                }
+                repliesContent
             }
         }
         .onAppear {
@@ -2371,10 +2099,433 @@ struct RepliesView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .repostCreated)) { _ in
-            // Immediately refresh reposts when a new repost is created
             Task {
                 await refreshReposts()
             }
+        }
+    }
+    
+    @ViewBuilder
+    private var repliesContent: some View {
+        LazyVStack(spacing: 0) {
+            ForEach(Array(filteredItems.enumerated()), id: \.offset) { index, item in
+                replyItemView(for: item, at: index)
+                
+                if index < filteredItems.count - 1 {
+                    Divider()
+                        .padding(.horizontal, 32)
+                        .padding(.vertical, 4)
+                }
+            }
+            
+            if hasMoreData && !isLoading && searchText.isEmpty {
+                Button(action: loadMoreReplies) {
+                    Text("Load More")
+                        .appTextStyle(.secondary)
+                        .foregroundColor(.blue)
+                        .padding(.vertical, 12)
+                }
+                .padding(.horizontal, 16)
+            }
+            
+            if isLoading {
+                ProgressView()
+                    .padding(.vertical, 12)
+            }
+        }
+    }
+    
+    @ViewBuilder
+    private func replyItemView(for item: Codable, at index: Int) -> some View {
+        VStack(spacing: 0) {
+            if let repost = item as? Repost {
+                repostView(repost)
+            } else if let review = item as? UserFavorite {
+                reviewView(review)
+            } else if let discovery = item as? Discovery {
+                discoveryView(discovery)
+            } else {
+                commentView(item, at: index)
+            }
+        }
+    }
+    
+    @ViewBuilder
+    private func repostView(_ repost: Repost) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if let reposter = repost.user {
+                RepostHeader(reposter: reposter)
+            }
+            repostContentView(repost)
+        }
+    }
+    
+    @ViewBuilder
+    private func repostContentView(_ repost: Repost) -> some View {
+        switch repost.contentType {
+        case .review:
+            if let review = repost.content {
+                repostedReviewView(review, repostId: repost.contentId)
+            }
+        case .discovery:
+            if let disc = repost.discovery {
+                repostedDiscoveryView(disc, repostId: repost.contentId)
+            }
+        case .comment:
+            if let comment = repost.comment {
+                repostedCommentView(comment, repostId: repost.contentId, parentType: .review(id: comment.reviewId))
+            } else if let discoveryComment = repost.discoveryComment {
+                let parentId = discoveryComment.discoveryId ?? ""
+                repostedCommentView(discoveryComment, repostId: repost.contentId, parentType: .discovery(id: parentId))
+            }
+        }
+    }
+    
+    @ViewBuilder
+    private func repostedReviewView(_ review: UserFavorite, repostId: UUID) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Reposted review:")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                Spacer()
+            }
+            
+            VStack(alignment: .leading, spacing: 4) {
+                Text(review.title ?? "Unknown")
+                    .font(.body)
+                    .fontWeight(.medium)
+                    .foregroundColor(.primary)
+                
+                if let artist = review.artist {
+                    Text(artist)
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                }
+                
+                if let reviewText = review.review, !reviewText.isEmpty {
+                    Text(reviewText)
+                        .font(.body)
+                        .foregroundColor(.primary)
+                        .lineLimit(3)
+                }
+                
+                if let rating = review.rating, rating > 0 {
+                    HStack(spacing: 4) {
+                        ForEach(1...5, id: \.self) { index in
+                            Image(systemName: index <= Int(round(rating)) ? "star.fill" : "star")
+                                .font(.caption)
+                                .foregroundColor(.yellow)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .onTapGesture {
+            DeepLinkService.shared.activeReview = (repostId.uuidString, nil)
+            DeepLinkService.shared.shouldNavigate = true
+        }
+    }
+    
+    @ViewBuilder
+    private func repostedDiscoveryView(_ disc: Discovery, repostId: UUID) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Reposted discovery:")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                Spacer()
+            }
+            
+            VStack(alignment: .leading, spacing: 4) {
+                if let message = disc.message, !message.isEmpty {
+                    Text(message)
+                        .font(.body)
+                        .foregroundColor(.primary)
+                        .lineLimit(3)
+                }
+                
+                if disc.itemType == "song" {
+                    if let title = disc.title {
+                        Text(title)
+                            .font(.body)
+                            .fontWeight(.medium)
+                            .foregroundColor(.primary)
+                    }
+                    
+                    if let artist = disc.artist {
+                        Text(artist)
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                    }
+                } else if disc.itemType == "album" {
+                    if let albumTitle = disc.album ?? disc.title {
+                        Text(albumTitle)
+                            .font(.body)
+                            .fontWeight(.medium)
+                            .foregroundColor(.primary)
+                    }
+                    
+                    if let artist = disc.artist {
+                        Text(artist)
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                    }
+                } else if let artist = disc.artist {
+                    Text(artist)
+                        .font(.body)
+                        .fontWeight(.medium)
+                        .foregroundColor(.primary)
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .onTapGesture {
+            DeepLinkService.shared.activeDiscovery = (repostId.uuidString, nil)
+            DeepLinkService.shared.shouldNavigate = true
+        }
+    }
+    
+    @ViewBuilder
+    private func repostedCommentView(_ comment: Codable, repostId: UUID, parentType: TwitterCommentRow.ParentType) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Reposted comment:")
+                .font(.caption)
+                .foregroundColor(.secondary)
+            
+            if let reviewComment = comment as? ReviewComment {
+                Text(reviewComment.content)
+                    .font(.body)
+                    .foregroundColor(.primary)
+            } else if let discoveryComment = comment as? DiscoveryComment {
+                Text(discoveryComment.content)
+                    .font(.body)
+                    .foregroundColor(.primary)
+            }
+        }
+        .padding()
+        .background(Color(.systemGray6))
+        .cornerRadius(8)
+        .onTapGesture {
+            DeepLinkService.shared.activeComment = (repostId, parentType)
+            DeepLinkService.shared.shouldNavigate = true
+        }
+    }
+    
+    @ViewBuilder
+    private func reviewView(_ review: UserFavorite) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Review:")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                Spacer()
+            }
+            
+            VStack(alignment: .leading, spacing: 4) {
+                Text(review.title ?? "Unknown")
+                    .font(.body)
+                    .fontWeight(.medium)
+                    .foregroundColor(.primary)
+                
+                if let artist = review.artist {
+                    Text(artist)
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                }
+                
+                if let reviewText = review.review, !reviewText.isEmpty {
+                    Text(reviewText)
+                        .font(.body)
+                        .foregroundColor(.primary)
+                        .lineLimit(3)
+                }
+                
+                if let rating = review.rating, rating > 0 {
+                    HStack(spacing: 4) {
+                        ForEach(1...5, id: \.self) { index in
+                            Image(systemName: index <= Int(round(rating)) ? "star.fill" : "star")
+                                .font(.caption)
+                                .foregroundColor(.yellow)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .onTapGesture {
+            DeepLinkService.shared.activeReview = (review.id.uuidString, nil)
+            DeepLinkService.shared.shouldNavigate = true
+        }
+    }
+    
+    @ViewBuilder
+    private func discoveryView(_ discovery: Discovery) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Discovery:")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                Spacer()
+            }
+            
+            VStack(alignment: .leading, spacing: 4) {
+                if let message = discovery.message, !message.isEmpty {
+                    Text(message)
+                        .font(.body)
+                        .foregroundColor(.primary)
+                        .lineLimit(3)
+                }
+                
+                if discovery.itemType == "song" {
+                    if let title = discovery.title {
+                        Text(title)
+                            .font(.body)
+                            .fontWeight(.medium)
+                            .foregroundColor(.primary)
+                    }
+                    
+                    if let artist = discovery.artist {
+                        Text(artist)
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                    }
+                } else if discovery.itemType == "album" {
+                    if let albumTitle = discovery.album ?? discovery.title {
+                        Text(albumTitle)
+                            .font(.body)
+                            .fontWeight(.medium)
+                            .foregroundColor(.primary)
+                    }
+                    
+                    if let artist = discovery.artist {
+                        Text(artist)
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                    }
+                } else if let artist = discovery.artist {
+                    Text(artist)
+                        .font(.body)
+                        .fontWeight(.medium)
+                        .foregroundColor(.primary)
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .onTapGesture {
+            DeepLinkService.shared.activeDiscovery = (discovery.id.uuidString, nil)
+            DeepLinkService.shared.shouldNavigate = true
+        }
+    }
+    
+    @ViewBuilder
+    private func commentView(_ item: Codable, at index: Int) -> some View {
+        TwitterCommentRow(
+            parent: getParentType(for: item),
+            comment: item,
+            onReply: { /* Handle reply if needed */ },
+            onDelete: {
+                Task {
+                    await loadReplies()
+                }
+            },
+            navigateToParent: true
+        )
+        .padding(.horizontal, 16)
+        .padding(.top, index == 0 ? 16 : 0)
+    }
+    
+    // MARK: - Helper Functions
+    
+    private func getCreationDate(for item: Codable) -> Date {
+        if let repost = item as? Repost {
+            return repost.createdAt
+        } else if let comment = item as? ReviewComment {
+            return comment.createdAt
+        } else if let discoveryComment = item as? DiscoveryComment {
+            return discoveryComment.createdAt
+        } else if let review = item as? UserFavorite {
+            return review.createdAt
+        } else if let discovery = item as? Discovery {
+            return discovery.createdAt
+        } else {
+            return Date.distantPast
+        }
+    }
+    
+    private func matchesSearch(_ item: Codable) -> Bool {
+        let searchLower = searchText.lowercased()
+        let (content, authorName) = extractSearchableContent(from: item)
+        return content.contains(searchLower) || authorName.contains(searchLower)
+    }
+    
+    private func extractSearchableContent(from item: Codable) -> (content: String, authorName: String) {
+        if let repost = item as? Repost {
+            return extractContentFromRepost(repost)
+        } else if let reviewComment = item as? ReviewComment {
+            return extractContentFromReviewComment(reviewComment)
+        } else if let discoveryComment = item as? DiscoveryComment {
+            return extractContentFromDiscoveryComment(discoveryComment)
+        } else if let review = item as? UserFavorite {
+            return extractContentFromReview(review)
+        } else if let discovery = item as? Discovery {
+            return extractContentFromDiscovery(discovery)
+        } else {
+            return ("", "")
+        }
+    }
+    
+    private func extractContentFromRepost(_ repost: Repost) -> (content: String, authorName: String) {
+        switch repost.contentType {
+        case .review:
+            let content = repost.content?.review?.lowercased() ?? ""
+            return (content, "")
+        case .discovery:
+            let content = repost.discovery?.message?.lowercased() ?? ""
+            return (content, "")
+        case .comment:
+            let content = (repost.comment?.content ?? repost.discoveryComment?.content ?? "").lowercased()
+            return (content, "")
+        }
+    }
+    
+    private func extractContentFromReviewComment(_ comment: ReviewComment) -> (content: String, authorName: String) {
+        let content = comment.content.lowercased()
+        let authorName = (comment.author?.display_name ?? comment.author?.username ?? "").lowercased()
+        return (content, authorName)
+    }
+    
+    private func extractContentFromDiscoveryComment(_ comment: DiscoveryComment) -> (content: String, authorName: String) {
+        let content = comment.content.lowercased()
+        let authorName = (comment.author?.display_name ?? comment.author?.username ?? "").lowercased()
+        return (content, authorName)
+    }
+    
+    private func extractContentFromReview(_ review: UserFavorite) -> (content: String, authorName: String) {
+        let content = (review.review ?? "").lowercased()
+        let authorName = (viewModel.user?.displayName ?? viewModel.user?.username ?? "").lowercased()
+        return (content, authorName)
+    }
+    
+    private func extractContentFromDiscovery(_ discovery: Discovery) -> (content: String, authorName: String) {
+        let content = (discovery.message ?? "").lowercased()
+        let authorName = (viewModel.user?.displayName ?? viewModel.user?.username ?? "").lowercased()
+        return (content, authorName)
+    }
+    
+    private func getParentType(for item: Codable) -> TwitterCommentRow.ParentType {
+        if let comment = item as? ReviewComment {
+            return .review(id: comment.reviewId)
+        } else if let discoveryComment = item as? DiscoveryComment {
+            let discoveryId = discoveryComment.discoveryId ?? ""
+            return .discovery(id: discoveryId)
+        } else {
+            return .review(id: "")
         }
     }
     
@@ -2387,7 +2538,6 @@ struct RepliesView: View {
                 guard let session = AuthService.shared.session else { return }
                 let userId = session.user.id
                 
-                // Load comments, reposts, reviews, and discoveries
                 async let commentsTask = ReviewCommentService.shared.getAllUserComments(
                     userId: userId,
                     limit: pageSize,
@@ -2402,7 +2552,7 @@ struct RepliesView: View {
                 async let discoveriesTask = DiscoveryService.shared.fetchDiscoveriesForUser(userId: userId.uuidString)
                 
                 let (newReplies, newReposts) = try await (commentsTask, repostsTask)
-                let _ = await reviewsTask // This updates viewModel.userFavorites
+                let _ = await reviewsTask
                 let newDiscoveries = try await discoveriesTask
                 
                 await MainActor.run {
@@ -2431,17 +2581,26 @@ struct RepliesView: View {
             do {
                 guard let session = AuthService.shared.session else { return }
                 let userId = session.user.id
+                let offset = currentPage * pageSize
                 
-                let newReplies = try await ReviewCommentService.shared.getAllUserComments(
+                async let commentsTask = ReviewCommentService.shared.getAllUserComments(
                     userId: userId,
                     limit: pageSize,
-                    offset: currentPage * pageSize
+                    offset: offset
                 )
+                async let repostsTask = RepostService.shared.getUserReposts(
+                    userId: userId,
+                    limit: pageSize,
+                    offset: offset
+                )
+                
+                let (newReplies, newReposts) = try await (commentsTask, repostsTask)
                 
                 await MainActor.run {
                     self.replies.append(contentsOf: newReplies)
+                    self.reposts.append(contentsOf: newReposts)
                     self.currentPage += 1
-                    self.hasMoreData = newReplies.count == pageSize
+                    self.hasMoreData = newReplies.count == pageSize || newReposts.count == pageSize
                     self.isLoading = false
                 }
             } catch {
@@ -2457,7 +2616,6 @@ struct RepliesView: View {
         do {
             guard let session = AuthService.shared.session else { return }
             let userId = session.user.id
-            
             let newReposts = try await RepostService.shared.getUserReposts(
                 userId: userId,
                 limit: pageSize,
@@ -2466,158 +2624,10 @@ struct RepliesView: View {
             
             await MainActor.run {
                 self.reposts = newReposts
-                // Keep the same page state for comments
-                self.hasMoreData = newReposts.count == pageSize || self.replies.count == pageSize
             }
         } catch {
             print("Error refreshing reposts: \(error)")
         }
-    }
-    
-    private func getParentType(for item: Codable) -> TwitterCommentRow.ParentType {
-        if let reviewComment = item as? ReviewComment {
-            return .review(id: reviewComment.reviewId)
-        } else if let discoveryComment = item as? DiscoveryComment {
-            return .discovery(id: discoveryComment.discoveryId)
-        } else if let repost = item as? Repost {
-            // For reposts, we need to determine the parent type based on content type
-            switch repost.contentType {
-            case .review:
-                return .review(id: repost.contentId.uuidString)
-            case .discovery:
-                return .discovery(id: repost.contentId.uuidString)
-            case .comment:
-                // For comment reposts, we need to check if it's a review comment or discovery comment
-                if repost.comment != nil {
-                    return .review(id: repost.comment?.reviewId ?? "")
-                } else {
-                    return .discovery(id: repost.discoveryComment?.discoveryId ?? "")
-                }
-            }
-        } else {
-            // Fallback - should not happen
-            return .review(id: "")
-        }
-    }
-}
-
-struct ReplyRowView: View {
-    let reply: ReviewComment
-    @State private var showReviewDetail = false
-    @State private var review: UserFavorite?
-    
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 12) {
-                // Profile avatar and name bundled together
-                if let author = reply.author {
-                    NavigationLink(destination: ProfileNavigationHelper.profileView(for: reply.authorId)) {
-                        HStack(alignment: .top, spacing: 12) {
-                            ProfileAvatar(avatarUrl: author.avatar_url, size: 40)
-                                .cornerRadius(20)
-                            
-                            VStack(alignment: .leading, spacing: 4) {
-                                // User info and timestamp
-                                HStack {
-                                    Text(author.display_name ?? author.username ?? "Unknown")
-                                        .appTextStyle(.secondary)
-                                        .foregroundColor(.primary)
-                                    
-                                    Text(timeAgoString(from: reply.createdAt))
-                                        .appTextStyle(.caption)
-                                        .foregroundColor(.secondary)
-                                    
-                                    Spacer()
-                                }
-                            }
-                        }
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                } else {
-                    // Even when author object is nil, we can still navigate using the authorId
-                    NavigationLink(destination: ProfileNavigationHelper.profileView(for: reply.authorId)) {
-                        HStack(alignment: .top, spacing: 12) {
-                            ProfileAvatar(avatarUrl: reply.author?.avatar_url, size: 40)
-                                .cornerRadius(20)
-                            
-                            VStack(alignment: .leading, spacing: 4) {
-                                // User info and timestamp
-                                HStack {
-                                    Text(reply.author?.display_name ?? reply.author?.username ?? "Unknown")
-                                        .appTextStyle(.secondary)
-                                        .foregroundColor(.primary)
-                                    
-                                    Text(timeAgoString(from: reply.createdAt))
-                                        .appTextStyle(.caption)
-                                        .foregroundColor(.secondary)
-                                    
-                                    Spacer()
-                                }
-                            }
-                        }
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                }
-            }
-            
-            // Reply content
-            Text(reply.content)
-                .appTextStyle(.secondary)
-                .foregroundColor(.primary)
-                .lineLimit(3)
-            
-            // Context info (what review this was on)
-            if let review = review {
-                Button(action: { showReviewDetail = true }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "message")
-                            .font(.system(size: 10))
-                            .foregroundColor(.secondary)
-                        Text("on \(review.title ?? "review")")
-                            .appTextStyle(.caption)
-                            .foregroundColor(.blue)
-                    }
-                }
-                .buttonStyle(PlainButtonStyle())
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(Color(.systemGray6))
-        .cornerRadius(12)
-        .onAppear {
-            loadReviewContext()
-        }
-        .sheet(isPresented: $showReviewDetail) {
-            if let review = review {
-                ReviewDetailView(favorite: review, profile: reply.author)
-            }
-        }
-    }
-    
-    private func loadReviewContext() {
-        Task {
-            do {
-                let reviews: [UserFavorite] = try await SupabaseService.shared.client.database
-                    .from("reviews")
-                    .select("*")
-                    .eq("id", value: reply.reviewId)
-                    .execute()
-                    .value
-                
-                await MainActor.run {
-                    self.review = reviews.first
-                }
-            } catch {
-                print("Error loading review context: \(error)")
-            }
-        }
-    }
-    
-    private func timeAgoString(from date: Date) -> String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .abbreviated
-        return formatter.localizedString(for: date, relativeTo: Date())
     }
 }
 
