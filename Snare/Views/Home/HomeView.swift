@@ -16,7 +16,12 @@ struct HomeView: View {
     @State private var showSongReviews = false
     @State private var startingSong: Song? = nil
     @StateObject private var followingMusicVM = FollowingMusicViewModel()
-    @StateObject private var profileViewModel = ProfileViewModel.shared
+
+    @StateObject private var newMusicService = NewMusicIndicatorService.shared
+    
+    // Add a state to trigger following list refresh when new music indicators change
+    @State private var shouldRefreshFollowing = false
+
     
     @State private var selectedReviewItem: FeedItem? = nil
     @State private var autoFocusComposer = false
@@ -57,6 +62,8 @@ struct HomeView: View {
                     // the feed reflects plays from the last few minutes.
                     await SyncManager.shared.quickSync()
                     await viewModel.refresh(force: true)
+                    await NewMusicIndicatorService.shared.updateNewMusicIndicators()
+                    await followingMusicVM.loadFollowing()
                 }
                 
                 // Floating Review Button
@@ -83,11 +90,13 @@ struct HomeView: View {
                     if SyncManager.shared.needsSync {
                         await SyncManager.shared.quickSync()
                     }
+
+                    // Update new music indicators
+                    await NewMusicIndicatorService.shared.updateNewMusicIndicators()
                     
-                    // Load profile data for the floating review button
-                    if profileViewModel.listeningHistory.isEmpty {
-                        await profileViewModel.fetchData()
-                    }
+                    // Refresh following list to update sorting based on new music indicators
+                    await followingMusicVM.loadFollowing()
+
                     
                     // Preload images for better performance
                     preloadCriticalImages()
@@ -288,6 +297,15 @@ struct HomeView: View {
         .sheet(item: $followingMusicVM.selectedUser) { profile in
             RecentPlaysSheet(profile: profile, followingMusicVM: followingMusicVM)
                 .environmentObject(authViewModel)
+                .onAppear {
+                    // Mark this profile as viewed for new music indicator
+                    NewMusicIndicatorService.shared.markProfileAsViewed(for: profile.id)
+                    
+                    // Refresh following list to update sorting after marking as viewed
+                    Task {
+                        await followingMusicVM.loadFollowing()
+                    }
+                }
         }
         .sheet(isPresented: $showReviewModal) {
             if let song = selectedSongForReview {
@@ -382,7 +400,12 @@ struct HomeView: View {
                                         }
                                     }) {
                                         VStack {
-                                            ProfileAvatar(avatarUrl: user.avatar_url, size: 70)
+                                            ProfileAvatar(
+                                                avatarUrl: user.avatar_url, 
+                                                size: 70, 
+                                                showNewMusicIndicator: true, 
+                                                userId: user.id
+                                            )
                                             Text(user.display_name ?? user.username ?? "Unknown")
                                                 .font(.caption)
                                                 .lineLimit(1)

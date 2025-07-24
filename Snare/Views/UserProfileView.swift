@@ -219,6 +219,9 @@ struct UserProfileView: View {
             // Reset dismiss state when view appears
             isDismissing = false
             
+            // Mark this profile as viewed for new music indicator
+            NewMusicIndicatorService.shared.markProfileAsViewed(for: userID.uuidString)
+            
             Task {
                 // Load data in background for faster initial display
                 // If authViewModel.user is nil but we're authenticated, try refreshing user data

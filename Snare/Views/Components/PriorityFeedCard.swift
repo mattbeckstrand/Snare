@@ -180,7 +180,11 @@ struct PriorityFeedCard: View {
                 if let userID = UUID(uuidString: profile.id) {
                     NavigationLink(destination: UserProfileView(userID: userID)) {
                         HStack {
-                            ProfileAvatar.medium(avatarUrl: profile.avatar_url)
+                            ProfileAvatar.medium(
+                                avatarUrl: profile.avatar_url, 
+                                userId: profile.id, 
+                                showNewMusicIndicator: true
+                            )
                             VStack(alignment: .leading) {
                                 Text(profile.display_name ?? profile.username ?? "Unknown")
                                     .appTextStyle(.secondary)
@@ -194,7 +198,11 @@ struct PriorityFeedCard: View {
                     .buttonStyle(PlainButtonStyle())
                 } else {
                     HStack {
-                        ProfileAvatar.medium(avatarUrl: profile.avatar_url)
+                        ProfileAvatar.medium(
+                            avatarUrl: profile.avatar_url, 
+                            userId: profile.id, 
+                            showNewMusicIndicator: true
+                        )
                         VStack(alignment: .leading) {
                             Text(profile.display_name ?? profile.username ?? "Unknown")
                                 .appTextStyle(.secondary)

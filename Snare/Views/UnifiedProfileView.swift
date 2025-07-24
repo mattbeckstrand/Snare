@@ -201,6 +201,11 @@ struct UnifiedProfileView: View {
         .navigationViewStyle(StackNavigationViewStyle())
         .onAppear {
             Task {
+                // Mark this profile as viewed for new music indicator
+                if let profileId = currentProfile?.id {
+                    NewMusicIndicatorService.shared.markProfileAsViewed(for: profileId)
+                }
+                
                 // Load data in background for faster initial display
                 await loadData()
             }

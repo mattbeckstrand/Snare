@@ -19,6 +19,7 @@ class SearchViewModel: ObservableObject {
             return
         }
         
+        
         isLoading = true
         error = nil
         
