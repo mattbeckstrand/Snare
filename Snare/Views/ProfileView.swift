@@ -2152,24 +2152,47 @@ struct RepliesView: View {
     
     @ViewBuilder
     private func repostView(_ repost: Repost) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 8) {
             if let reposter = repost.user {
                 RepostHeader(reposter: reposter)
             }
             repostContentView(repost)
         }
+        .padding(.horizontal, 16)
     }
     
     @ViewBuilder
     private func repostContentView(_ repost: Repost) -> some View {
         switch repost.contentType {
         case .review:
-            if let review = repost.content {
-                repostedReviewView(review, repostId: repost.contentId)
+            if let review = repost.content, let origProfile = review.user {
+                FeedReviewCard(
+                    favorite: review,
+                    profile: origProfile,
+                    onCardTapped: {
+                        // Navigate to review detail
+                        DeepLinkService.shared.activeReview = (review.id.uuidString, nil)
+                        DeepLinkService.shared.shouldNavigate = true
+                    }
+                )
+                .background(Color.clear) // Remove card background
+                .clipShape(Rectangle()) // Remove rounded corners
+                .shadow(radius: 0) // Remove shadow
             }
         case .discovery:
-            if let disc = repost.discovery {
-                repostedDiscoveryView(disc, repostId: repost.contentId)
+            if let disc = repost.discovery, let origProfile = disc.user {
+                FeedDiscoveryCompactCard(
+                    discovery: disc,
+                    profile: origProfile,
+                    onCardTapped: {
+                        // Navigate to discovery detail
+                        DeepLinkService.shared.activeDiscovery = (disc.id.uuidString, nil)
+                        DeepLinkService.shared.shouldNavigate = true
+                    }
+                )
+                .background(Color.clear) // Remove card background
+                .clipShape(Rectangle()) // Remove rounded corners
+                .shadow(radius: 0) // Remove shadow
             }
         case .comment:
             if let comment = repost.comment {
@@ -2181,113 +2204,7 @@ struct RepliesView: View {
         }
     }
     
-    @ViewBuilder
-    private func repostedReviewView(_ review: UserFavorite, repostId: UUID) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Reposted review:")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                Spacer()
-            }
-            
-            VStack(alignment: .leading, spacing: 4) {
-                Text(review.title ?? "Unknown")
-                    .font(.body)
-                    .fontWeight(.medium)
-                    .foregroundColor(.primary)
-                
-                if let artist = review.artist {
-                    Text(artist)
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                }
-                
-                if let reviewText = review.review, !reviewText.isEmpty {
-                    Text(reviewText)
-                        .font(.body)
-                        .foregroundColor(.primary)
-                        .lineLimit(3)
-                }
-                
-                if let rating = review.rating, rating > 0 {
-                    HStack(spacing: 4) {
-                        ForEach(1...5, id: \.self) { index in
-                            Image(systemName: index <= Int(round(rating)) ? "star.fill" : "star")
-                                .font(.caption)
-                                .foregroundColor(.yellow)
-                        }
-                    }
-                }
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .onTapGesture {
-            DeepLinkService.shared.activeReview = (repostId.uuidString, nil)
-            DeepLinkService.shared.shouldNavigate = true
-        }
-    }
     
-    @ViewBuilder
-    private func repostedDiscoveryView(_ disc: Discovery, repostId: UUID) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Reposted discovery:")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                Spacer()
-            }
-            
-            VStack(alignment: .leading, spacing: 4) {
-                if let message = disc.message, !message.isEmpty {
-                    Text(message)
-                        .font(.body)
-                        .foregroundColor(.primary)
-                        .lineLimit(3)
-                }
-                
-                if disc.itemType == "song" {
-                    if let title = disc.title {
-                        Text(title)
-                            .font(.body)
-                            .fontWeight(.medium)
-                            .foregroundColor(.primary)
-                    }
-                    
-                    if let artist = disc.artist {
-                        Text(artist)
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                    }
-                } else if disc.itemType == "album" {
-                    if let albumTitle = disc.album ?? disc.title {
-                        Text(albumTitle)
-                            .font(.body)
-                            .fontWeight(.medium)
-                            .foregroundColor(.primary)
-                    }
-                    
-                    if let artist = disc.artist {
-                        Text(artist)
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                    }
-                } else if let artist = disc.artist {
-                    Text(artist)
-                        .font(.body)
-                        .fontWeight(.medium)
-                        .foregroundColor(.primary)
-                }
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .onTapGesture {
-            DeepLinkService.shared.activeDiscovery = (repostId.uuidString, nil)
-            DeepLinkService.shared.shouldNavigate = true
-        }
-    }
     
     @ViewBuilder
     private func repostedCommentView(_ comment: Codable, repostId: UUID, parentType: TwitterCommentRow.ParentType) -> some View {
@@ -2317,110 +2234,36 @@ struct RepliesView: View {
     
     @ViewBuilder
     private func reviewView(_ review: UserFavorite) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Review:")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                Spacer()
+        FeedReviewCard(
+            favorite: review, 
+            profile: viewModel.user,
+            onCardTapped: {
+                // Navigate to review detail
+                DeepLinkService.shared.activeReview = (review.id.uuidString, nil)
+                DeepLinkService.shared.shouldNavigate = true
             }
-            
-            VStack(alignment: .leading, spacing: 4) {
-                Text(review.title ?? "Unknown")
-                    .font(.body)
-                    .fontWeight(.medium)
-                    .foregroundColor(.primary)
-                
-                if let artist = review.artist {
-                    Text(artist)
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                }
-                
-                if let reviewText = review.review, !reviewText.isEmpty {
-                    Text(reviewText)
-                        .font(.body)
-                        .foregroundColor(.primary)
-                        .lineLimit(3)
-                }
-                
-                if let rating = review.rating, rating > 0 {
-                    HStack(spacing: 4) {
-                        ForEach(1...5, id: \.self) { index in
-                            Image(systemName: index <= Int(round(rating)) ? "star.fill" : "star")
-                                .font(.caption)
-                                .foregroundColor(.yellow)
-                        }
-                    }
-                }
-            }
-        }
+        )
+        .background(Color.clear) // Remove card background
+        .clipShape(Rectangle()) // Remove rounded corners
+        .shadow(radius: 0) // Remove shadow
         .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .onTapGesture {
-            DeepLinkService.shared.activeReview = (review.id.uuidString, nil)
-            DeepLinkService.shared.shouldNavigate = true
-        }
     }
     
     @ViewBuilder
     private func discoveryView(_ discovery: Discovery) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Discovery:")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                Spacer()
+        FeedDiscoveryCompactCard(
+            discovery: discovery, 
+            profile: viewModel.user,
+            onCardTapped: {
+                // Navigate to discovery detail
+                DeepLinkService.shared.activeDiscovery = (discovery.id.uuidString, nil)
+                DeepLinkService.shared.shouldNavigate = true
             }
-            
-            VStack(alignment: .leading, spacing: 4) {
-                if let message = discovery.message, !message.isEmpty {
-                    Text(message)
-                        .font(.body)
-                        .foregroundColor(.primary)
-                        .lineLimit(3)
-                }
-                
-                if discovery.itemType == "song" {
-                    if let title = discovery.title {
-                        Text(title)
-                            .font(.body)
-                            .fontWeight(.medium)
-                            .foregroundColor(.primary)
-                    }
-                    
-                    if let artist = discovery.artist {
-                        Text(artist)
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                    }
-                } else if discovery.itemType == "album" {
-                    if let albumTitle = discovery.album ?? discovery.title {
-                        Text(albumTitle)
-                            .font(.body)
-                            .fontWeight(.medium)
-                            .foregroundColor(.primary)
-                    }
-                    
-                    if let artist = discovery.artist {
-                        Text(artist)
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                    }
-                } else if let artist = discovery.artist {
-                    Text(artist)
-                        .font(.body)
-                        .fontWeight(.medium)
-                        .foregroundColor(.primary)
-                }
-            }
-        }
+        )
+        .background(Color.clear) // Remove card background
+        .clipShape(Rectangle()) // Remove rounded corners
+        .shadow(radius: 0) // Remove shadow
         .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .onTapGesture {
-            DeepLinkService.shared.activeDiscovery = (discovery.id.uuidString, nil)
-            DeepLinkService.shared.shouldNavigate = true
-        }
     }
     
     @ViewBuilder
