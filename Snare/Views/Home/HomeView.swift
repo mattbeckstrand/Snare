@@ -299,19 +299,15 @@ struct HomeView: View {
                 self.activeProfileIdForDetail = nil
             }
         }
-        // Sheet to show a user's recent 25 plays when their avatar is tapped
-        .sheet(item: $followingMusicVM.selectedUser) { profile in
-            RecentPlaysSheet(profile: profile, followingMusicVM: followingMusicVM)
-                .environmentObject(authViewModel)
-                .onAppear {
-                    // Mark this profile as viewed for new music indicator
-                    NewMusicIndicatorService.shared.markProfileAsViewed(for: profile.id)
-                    
-                    // Refresh following list to update sorting after marking as viewed
-                    Task {
-                        await followingMusicVM.loadFollowing()
-                    }
-                }
+        // Full-screen cover for the swipeable Recent Plays "story" experience
+        .fullScreenCover(item: $followingMusicVM.selectedUser) { profile in
+            RecentPlaysStoryView(
+                followingMusicVM: followingMusicVM,
+                initialProfile: profile
+            )
+            .environmentObject(authViewModel)
+            // Prevent accidental pull-down dismissal while swiping horizontally
+            .interactiveDismissDisabled()
         }
         .sheet(isPresented: $showReviewModal) {
             if let song = selectedSongForReview {

@@ -153,5 +153,23 @@ class FollowingMusicViewModel: ObservableObject {
             isLoading = false
         }
     }
+
+    /// Load listening history for a user without modifying `selectedUser`.
+    /// Useful for in-place updates (e.g., paging between users in `RecentPlaysStoryView`).
+    func loadHistory(for user: Profile) async {
+        isLoading = true
+        do {
+            guard let userId = UUID(uuidString: user.id) else {
+                self.error = "Invalid user ID"
+                isLoading = false
+                return
+            }
+            userHistory = try await supabaseService.fetchListeningHistory(userId: userId, limit: 25)
+            isLoading = false
+        } catch {
+            self.error = error.localizedDescription
+            isLoading = false
+        }
+    }
 } 
 
