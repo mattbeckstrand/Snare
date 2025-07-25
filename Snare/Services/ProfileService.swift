@@ -18,10 +18,8 @@ class ProfileService {
     private let userProfileTTL: TimeInterval = 900 // 15 minutes
 
     private init() {
-        guard let supabaseUrl = URL(string: AppConfig.shared.supabaseUrl) else {
-            fatalError("Supabase URL is invalid")
-        }
-        self.client = SupabaseClient(supabaseURL: supabaseUrl, supabaseKey: AppConfig.shared.supabaseAnonKey)
+        // Reuse the global Supabase client so auth sessions are shared app-wide.
+        self.client = SupabaseService.shared.client
     }
 
     // MARK: - Profile Operations

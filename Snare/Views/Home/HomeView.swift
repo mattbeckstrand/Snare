@@ -82,24 +82,30 @@ struct HomeView: View {
             .navigationBarHidden(true)
             .onAppear {
                 Task {
-                    // This will now only run once
-                    await viewModel.loadInitialData()
+                    // Load critical feed data first (non-blocking)
+                    await viewModel.loadCriticalDataFirst()
                     
-                    // These can still run every time the view appears
-                    await followingMusicVM.loadFollowing()
-                    if SyncManager.shared.needsSync {
-                        await SyncManager.shared.quickSync()
+                    // Load enhancement data in background (avatars, new music indicators)
+                    Task.detached(priority: .background) {
+                        await viewModel.loadEnhancementDataInBackground()
+                        await followingMusicVM.loadFollowing()
+                        
+                        // Update new music indicators after everything else
+                        await NewMusicIndicatorService.shared.updateNewMusicIndicators()
+                        await followingMusicVM.loadFollowing() // Refresh with new music indicators
+                        
+                        // Preload images for better performance
+                        await MainActor.run {
+                            preloadCriticalImages()
+                        }
                     }
-
-                    // Update new music indicators
-                    await NewMusicIndicatorService.shared.updateNewMusicIndicators()
                     
-                    // Refresh following list to update sorting based on new music indicators
-                    await followingMusicVM.loadFollowing()
-
-                    
-                    // Preload images for better performance
-                    preloadCriticalImages()
+                    // Quick sync if needed (background)
+                    if SyncManager.shared.needsSync {
+                        Task.detached(priority: .background) {
+                            await SyncManager.shared.quickSync()
+                        }
+                    }
                 }
             }
             // Hidden NavigationLink for programmatic profile navigation
@@ -362,96 +368,151 @@ struct HomeView: View {
     
     private var content: some View {
         VStack(spacing: 16) {
-            // Recently Played Section
-            VStack {
-                // Header removed per design request
-                Spacer()
-                
-                if viewModel.isLoading && viewModel.recentlyPlayed.isEmpty {
-                    // Silently wait; no spinner to keep UI clean
-                    EmptyView()
-                } else if let error = viewModel.error, viewModel.recentlyPlayed.isEmpty {
-                    VStack {
-                        Text(error)
-                        if viewModel.appleMusicAuthStatus != .authorized {
-                            Button("Authorize Apple Music") {
-                                MusicPlatformAuthViewModel.shared.connectAppleMusic()
+            // New loading indicator for home feed
+            if viewModel.isHomeFeedLoading && viewModel.displayedFollowingActivity.isEmpty {
+                VStack {
+                    // Use the skeleton for the feed as well
+                    ForEach(0..<3) { _ in
+                        feedCardSkeleton
+                    }
+                    Spacer()
+                }
+            } else {
+                // Recently Played Section
+                VStack {
+                    // Header removed per design request
+                    Spacer()
+                    
+                    if viewModel.isLoading && viewModel.recentlyPlayed.isEmpty {
+                        // Silently wait; no spinner to keep UI clean
+                        EmptyView()
+                    } else if let error = viewModel.error, viewModel.recentlyPlayed.isEmpty {
+                        VStack {
+                            Text(error)
+                            if viewModel.appleMusicAuthStatus != .authorized {
+                                Button("Authorize Apple Music") {
+                                    MusicPlatformAuthViewModel.shared.connectAppleMusic()
+                                }
+                            }
+                        }
+                    } else {
+                        // Show a carousel of followed users (including current user)
+                        if followingMusicVM.isLoading && followingMusicVM.following.isEmpty {
+                            avatarCarouselSkeleton
+                        } else if followingMusicVM.following.isEmpty {
+                            Text("Follow people to see their recent plays here!")
+                                .appTextStyle(.secondary)
+                                .foregroundColor(.gray)
+                                .padding(.horizontal, 20)
+                                .padding(.top, 8)
+                        } else {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 16) {
+                                    ForEach(followingMusicVM.following) { user in
+                                        Button(action: {
+                                            Task {
+                                                await followingMusicVM.selectUser(user)
+                                            }
+                                        }) {
+                                            VStack(spacing: 4) {
+                                                ProfileAvatar(
+                                                    avatarUrl: user.avatar_url, 
+                                                    size: 70, 
+                                                    showNewMusicIndicator: true,
+                                                    userId: user.id
+                                                )
+                                                Text(user.display_name ?? user.username ?? "Unknown")
+                                                    .font(.caption)
+                                                    .lineLimit(1)
+                                                    .truncationMode(.tail)
+                                                    .frame(maxWidth: 70)
+                                            }
+                                            .frame(width: 70)
+                                        }
+                                        .buttonStyle(PlainButtonStyle())
+                                    }
+                                }
+                                .padding(.horizontal, 20)
+                                .padding(.top, 8)
                             }
                         }
                     }
-                } else {
-                    // Show a carousel of followed users (including current user)
-                    if followingMusicVM.isLoading && followingMusicVM.following.isEmpty {
-                        ProgressView()
-                            .padding(.top, 8)
-                    } else if followingMusicVM.following.isEmpty {
-                        Text("Follow people to see their recent plays here!")
+                }
+                
+                // Following Activity Section
+                VStack(alignment: .leading, spacing: 16) {
+                    if let error = viewModel.error, viewModel.displayedFollowingActivity.isEmpty {
+                        Text(error)
+                    } else if viewModel.displayedFollowingActivity.isEmpty && !viewModel.isHomeFeedLoading {
+                        Text("No activity yet. Follow some people to see what they're listening to!")
                             .appTextStyle(.secondary)
                             .foregroundColor(.gray)
                             .padding(.horizontal, 20)
-                            .padding(.top, 8)
                     } else {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 16) {
-                                ForEach(followingMusicVM.following) { user in
-                                    Button(action: {
-                                        Task {
-                                            await followingMusicVM.selectUser(user)
-                                        }
-                                    }) {
-                                        VStack(spacing: 4) {
-                                            ProfileAvatar(
-                                                avatarUrl: user.avatar_url, 
-                                                size: 70, 
-                                                showNewMusicIndicator: true,
-                                                userId: user.id
-                                            )
-                                            Text(user.display_name ?? user.username ?? "Unknown")
-                                                .font(.caption)
-                                                .lineLimit(1)
-                                                .truncationMode(.tail)
-                                                .frame(maxWidth: 70)
-                                        }
-                                        .frame(width: 70)
+                        LazyVStack(spacing: 4) {
+                            ForEach(viewModel.displayedFollowingActivity) { activity in
+                                followingActivityRow(for: activity)
+                                    .onAppear {
+                                        viewModel.loadMoreFollowingActivityIfNeeded(currentItem: activity)
                                     }
-                                    .buttonStyle(PlainButtonStyle())
-                                }
                             }
-                            .padding(.horizontal, 20)
-                            .padding(.top, 8)
+                            // Footer loader when more content exists
+                            if viewModel.displayedFollowingActivity.count < viewModel.followingActivity.count {
+                                ProgressView()
+                                    .padding()
+                            }
                         }
+                        .padding(.horizontal, 12)
                     }
                 }
+            }
+        }
+    }
+    
+    private var feedCardSkeleton: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                SkeletonView()
+                    .frame(width: 40, height: 40)
+                    .clipShape(Circle())
+                VStack(alignment: .leading) {
+                    SkeletonView()
+                        .frame(width: 120, height: 16)
+                        .cornerRadius(4)
+                    SkeletonView()
+                        .frame(width: 80, height: 12)
+                        .cornerRadius(4)
+                }
+                Spacer()
             }
             
-            // Following Activity Section
-            VStack(alignment: .leading, spacing: 16) {
-                if viewModel.isLoading && viewModel.followingActivity.isEmpty {
-                    EmptyView()
-                } else if let error = viewModel.error, viewModel.followingActivity.isEmpty {
-                    Text(error)
-                } else if viewModel.followingActivity.isEmpty {
-                    Text("No activity yet. Follow some people to see what they're listening to!")
-                        .appTextStyle(.secondary)
-                        .foregroundColor(.gray)
-                        .padding(.horizontal, 20)
-                } else {
-                    LazyVStack(spacing: 4) {
-                        ForEach(viewModel.displayedFollowingActivity) { activity in
-                            followingActivityRow(for: activity)
-                                .onAppear {
-                                    viewModel.loadMoreFollowingActivityIfNeeded(currentItem: activity)
-                                }
-                        }
-                        // Footer loader when more content exists
-                        if viewModel.displayedFollowingActivity.count < viewModel.followingActivity.count {
-                            ProgressView()
-                                .padding()
-                        }
+            SkeletonView()
+                .frame(height: 200)
+                .cornerRadius(8)
+            
+            SkeletonView()
+                .frame(width: 250, height: 18)
+                .cornerRadius(4)
+        }
+        .padding()
+    }
+
+    private var avatarCarouselSkeleton: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 16) {
+                ForEach(0..<5) { _ in
+                    VStack(spacing: 4) {
+                        SkeletonView()
+                            .frame(width: 70, height: 70)
+                            .clipShape(Circle())
+                        SkeletonView()
+                            .frame(width: 60, height: 12)
+                            .cornerRadius(4)
                     }
-                    .padding(.horizontal, 12)
                 }
             }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
         }
     }
     

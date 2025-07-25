@@ -15,7 +15,7 @@ class SupabaseService: ObservableObject {
     private let appleTeamId = AppConfig.shared.appleTeamId
     
     let client: SupabaseClient
-    private let authService = AuthService.shared
+    private lazy var authService = AuthService.shared
     private let musicService = MusicService.shared
     
     public var useMockData: Bool = false
@@ -85,7 +85,21 @@ class SupabaseService: ObservableObject {
         guard let supabaseUrl = URL(string: supabaseUrlString) else {
             fatalError("Supabase configuration missing")
         }
-        self.client = SupabaseClient(supabaseURL: supabaseUrl, supabaseKey: supabaseAnonKey)
+        
+        // Configure a custom URLSession with a 15-second timeout
+        let sessionConfiguration = URLSessionConfiguration.default
+        sessionConfiguration.timeoutIntervalForRequest = 15.0
+        let customSession = URLSession(configuration: sessionConfiguration)
+
+        self.client = SupabaseClient(
+            supabaseURL: supabaseUrl,
+            supabaseKey: supabaseAnonKey,
+            options: .init(
+                global: .init(
+                    session: customSession
+                )
+            )
+        )
     }
     
     // MARK: - Music Listening
@@ -1168,10 +1182,12 @@ class SupabaseService: ObservableObject {
         print("📊 [SupabaseService] Fetching most-listened songs since \(startOfWeekUTC.ISO8601Format())")
         #endif
         
+        // Fetch all listening history for this week
         let response: [ListeningHistory] = try await client.database
             .from("listening_history")
-            .select()
-            .gte("timestamp", value: startOfWeekUTC)
+            .select("*, song:songs(*)")
+            .gte("timestamp", value: startOfWeekUTC.ISO8601Format())
+            .order("timestamp", ascending: false)
             .execute()
             .value
         
@@ -1186,20 +1202,16 @@ class SupabaseService: ObservableObject {
             songPlayCounts[songId, default: 0] += 1
         }
         
-        // Get top song IDs sorted by play count desc
-        let topSongIds = songPlayCounts.sorted { $0.value > $1.value }
-            .prefix(limit)
-            .map { $0.key }
-        
-        guard !topSongIds.isEmpty else {
+        if songPlayCounts.isEmpty {
             #if DEBUG
             print("📊 [SupabaseService] No plays this week – returning empty list")
             #endif
             return []
         }
         
-        // Fetch song records for those IDs
-        let songs: [Song] = try await fetchSongsByIds(ids: topSongIds)
+        // Get song details for top songs
+        let topSongIds = Array(songPlayCounts.keys.prefix(limit))
+        let songs = try await fetchSongsByIds(ids: topSongIds)
         
         #if DEBUG
         print("📊 [SupabaseService] Loaded \(songs.count) song records for weekly top-songs")

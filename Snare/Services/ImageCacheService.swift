@@ -17,7 +17,7 @@ class ImageCacheService: ObservableObject {
     private var cacheMisses = 0
     
     // Preloading configuration
-    private let maxConcurrentPreloads = 3
+    private let maxConcurrentPreloads = 1 // PERFORMANCE: Reduced from 3 to reduce memory pressure
     private var activePreloads = 0
     
     init() {
@@ -149,7 +149,6 @@ class ImageCacheService: ObservableObject {
         
         if !newUrls.isEmpty {
             preloadQueue.formUnion(newUrls)
-            print("🚀 [ImageCache] Added \(newUrls.count) URLs to preload queue")
         }
     }
     

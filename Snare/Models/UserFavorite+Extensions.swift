@@ -44,7 +44,12 @@ extension UserFavorite {
             isrc: nil
         )
         
-        print("🎵 [UserFavorite] Created song: \(title) by \(artist) (album: \(album), artwork: \(albumArtUrl.isEmpty ? "empty" : "present"))")
+        #if DEBUG
+        // Only log in debug and reduce frequency
+        if Bool.random() && albumArtUrl.isEmpty {
+            print("🎵 [UserFavorite] Created song: \(title) by \(artist) (album: \(album), artwork: \(albumArtUrl.isEmpty ? "empty" : "present"))")
+        }
+        #endif
         return song
     }
     

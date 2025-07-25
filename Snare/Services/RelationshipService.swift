@@ -16,6 +16,49 @@ enum RelationshipActionError: Error {
 class RelationshipService {
     static let shared = RelationshipService()
     let client = SupabaseService.shared.client
+    
+    // MARK: - Caching
+    private var relationshipCache: [String: RelationshipStatus] = [:]
+    private var cacheTimestamps: [String: Date] = [:]
+    private let cacheValidityDuration: TimeInterval = 300 // 5 minutes
+    
+    private func cacheKey(currentUserId: UUID, targetUserId: UUID) -> String {
+        return "\(currentUserId.uuidString)_\(targetUserId.uuidString)"
+    }
+    
+    private func isCacheValid(for key: String) -> Bool {
+        guard let timestamp = cacheTimestamps[key] else { return false }
+        return Date().timeIntervalSince(timestamp) < cacheValidityDuration
+    }
+    
+    private func getCachedStatus(for key: String) -> RelationshipStatus? {
+        guard isCacheValid(for: key) else {
+            relationshipCache.removeValue(forKey: key)
+            cacheTimestamps.removeValue(forKey: key)
+            return nil
+        }
+        return relationshipCache[key]
+    }
+    
+    private func cacheStatus(_ status: RelationshipStatus, for key: String) {
+        relationshipCache[key] = status
+        cacheTimestamps[key] = Date()
+    }
+    
+    private func invalidateCache(for key: String) {
+        relationshipCache.removeValue(forKey: key)
+        cacheTimestamps.removeValue(forKey: key)
+    }
+    
+    private func invalidateAllCacheForUser(_ userId: UUID) {
+        let keysToRemove = relationshipCache.keys.filter { key in
+            key.contains(userId.uuidString)
+        }
+        for key in keysToRemove {
+            relationshipCache.removeValue(forKey: key)
+            cacheTimestamps.removeValue(forKey: key)
+        }
+    }
 
     // MARK: - Follow/Unfollow Operations
 
@@ -57,6 +100,10 @@ class RelationshipService {
             .from("user_relationships")
             .insert(relationship)
             .execute()
+
+        // Update cache
+        let cacheKey = self.cacheKey(currentUserId: currentUserId, targetUserId: userId)
+        cacheStatus(status, for: cacheKey)
 
         // Send notification for follow requests (both private and public accounts)
         let followerProfile: [Profile] = try await client.from("profiles").select().eq("id", value: currentUserId).execute().value
@@ -104,6 +151,10 @@ class RelationshipService {
             .eq("following_id", value: userId)
             .execute()
 
+        // Update cache
+        let cacheKey = self.cacheKey(currentUserId: currentUserId, targetUserId: userId)
+        cacheStatus(.notFollowing, for: cacheKey)
+
         // Notify UI to refresh friend-related data
         NotificationCenter.default.post(name: .friendsDataChanged, object: nil)
     }
@@ -119,6 +170,10 @@ class RelationshipService {
             .select()
             .execute()
             .value
+
+        // Update cache for the follower's perspective
+        let cacheKey = self.cacheKey(currentUserId: followerId, targetUserId: currentUserId)
+        cacheStatus(.following, for: cacheKey)
 
         // Send notification for accepted follow request
         let followerProfile: [Profile] = try await client.from("profiles").select().eq("id", value: currentUserId).execute().value
@@ -148,6 +203,10 @@ class RelationshipService {
             .eq("follower_id", value: followerId)
             .eq("following_id", value: currentUserId)
             .execute()
+        
+        // Update cache for the follower's perspective
+        let cacheKey = self.cacheKey(currentUserId: followerId, targetUserId: currentUserId)
+        cacheStatus(.notFollowing, for: cacheKey)
         
         // Optionally, you could add a "rejected_followers" table to track who has been rejected
         // This would prevent them from sending follow requests again
@@ -222,6 +281,12 @@ class RelationshipService {
         let currentUserId = try await client.auth.user().id
         if currentUserId == userId { return .isSelf }
 
+        // Check cache first
+        let cacheKey = self.cacheKey(currentUserId: currentUserId, targetUserId: userId)
+        if let cachedStatus = getCachedStatus(for: cacheKey) {
+            return cachedStatus
+        }
+
         // Check if the current user is following the target user
         let followingResponse: [UserRelationship] = try await client
             .from("user_relationships")
@@ -232,17 +297,29 @@ class RelationshipService {
             .execute()
             .value
 
+        let status: RelationshipStatus
         if let relationship = followingResponse.first {
-            return relationship.status
+            status = relationship.status
         } else {
-            return .notFollowing
+            status = .notFollowing
         }
+        
+        // Cache the result
+        cacheStatus(status, for: cacheKey)
+        
+        return status
     }
     
     /// Get relationship status with explicit current user ID (for viewing other profiles)
     func getRelationshipStatus(for userId: UUID, currentUserId: UUID) async throws -> RelationshipStatus {
         if currentUserId == userId { return .isSelf }
 
+        // Check cache first
+        let cacheKey = self.cacheKey(currentUserId: currentUserId, targetUserId: userId)
+        if let cachedStatus = getCachedStatus(for: cacheKey) {
+            return cachedStatus
+        }
+
         // Check if the current user is following the target user
         let followingResponse: [UserRelationship] = try await client
             .from("user_relationships")
@@ -253,11 +330,70 @@ class RelationshipService {
             .execute()
             .value
 
+        let status: RelationshipStatus
         if let relationship = followingResponse.first {
-            return relationship.status
+            status = relationship.status
         } else {
-            return .notFollowing
+            status = .notFollowing
         }
+        
+        // Cache the result
+        cacheStatus(status, for: cacheKey)
+        
+        return status
+    }
+    
+    /// Batch load relationship statuses for multiple users (optimized for lists)
+    func getRelationshipStatuses(for userIds: [UUID]) async throws -> [UUID: RelationshipStatus] {
+        let currentUserId = try await client.auth.user().id
+        var results: [UUID: RelationshipStatus] = [:]
+        var uncachedUserIds: [UUID] = []
+        
+        // First, check cache for all users
+        for userId in userIds {
+            if currentUserId == userId {
+                results[userId] = .isSelf
+            } else {
+                let cacheKey = self.cacheKey(currentUserId: currentUserId, targetUserId: userId)
+                if let cachedStatus = getCachedStatus(for: cacheKey) {
+                    results[userId] = cachedStatus
+                } else {
+                    uncachedUserIds.append(userId)
+                }
+            }
+        }
+        
+        // If all are cached, return early
+        guard !uncachedUserIds.isEmpty else {
+            return results
+        }
+        
+        // Batch fetch uncached relationships
+        let relationships: [UserRelationship] = try await client
+            .from("user_relationships")
+            .select()
+            .eq("follower_id", value: currentUserId)
+            .in("following_id", values: uncachedUserIds)
+            .execute()
+            .value
+        
+        // Process results and cache them
+        var relationshipMap: [UUID: RelationshipStatus] = [:]
+        for relationship in relationships {
+            relationshipMap[relationship.followingId] = relationship.status
+        }
+        
+        // Set status for all uncached users and cache the results
+        for userId in uncachedUserIds {
+            let status = relationshipMap[userId] ?? .notFollowing
+            results[userId] = status
+            
+            // Cache the result
+            let cacheKey = self.cacheKey(currentUserId: currentUserId, targetUserId: userId)
+            cacheStatus(status, for: cacheKey)
+        }
+        
+        return results
     }
 
     func searchUsers(query: String) async throws -> [Profile] {

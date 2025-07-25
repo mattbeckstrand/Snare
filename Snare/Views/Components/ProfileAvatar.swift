@@ -93,14 +93,6 @@ struct ProfileAvatar: View {
             // Reset failed state when URL changes
             imageLoadFailed = false
         }
-        .onAppear {
-            // Update new music indicators when avatar appears
-            if showNewMusicIndicator {
-                Task {
-                    await newMusicService.updateNewMusicIndicators()
-                }
-            }
-        }
     }
     
     private var avatarPlaceholder: some View {

@@ -248,13 +248,17 @@ struct NotificationView: View {
             print("🔗 [NotificationView] Content Type: \(latestNotification.data?.contentType ?? "nil")")
             print("🔗 [NotificationView] Follower ID: \(latestNotification.data?.followerId?.uuidString ?? "nil")")
             
-            deepLinkService.navigateToNotification(latestNotification)
+            // Dismiss the notification view first, then navigate after a small delay
+            presentationMode.wrappedValue.dismiss()
+            
+            // Add a small delay to ensure the sheet dismissal completes before navigation
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                deepLinkService.navigateToNotification(latestNotification)
+            }
         } else {
             print("❌ [NotificationView] No latest notification found in group")
+            presentationMode.wrappedValue.dismiss()
         }
-        
-        // Dismiss the notification view to allow deep link navigation
-        presentationMode.wrappedValue.dismiss()
     }
     
 
@@ -435,6 +439,8 @@ struct EnhancedNotificationContentView: View {
     @StateObject private var notificationService = NotificationService.shared
     @State private var isAccepting = false
     @State private var isRejecting = false
+    @State private var isFollowingBack = false
+    @State private var followBackStatus: RelationshipStatus = .notFollowing
 
     private var displayMessage: String {
         guard let notification = groupedNotification.latestNotification else { return "Notification" }
@@ -505,8 +511,10 @@ struct EnhancedNotificationContentView: View {
             
             Spacer()
             
-            // Action buttons for follow requests (only for private accounts)
-            if groupedNotification.type == .follow && isFollowRequestForPrivateAccount(groupedNotification) {
+            // Action buttons for follow notifications
+            if groupedNotification.type == .follow {
+                if isFollowRequestForPrivateAccount(groupedNotification) {
+                    // Accept/Reject buttons for private account follow requests
                 HStack(spacing: 12) {
                     Button(action: {
                         let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
@@ -574,7 +582,98 @@ struct EnhancedNotificationContentView: View {
                     .contentShape(Circle())
                     .disabled(isAccepting || isRejecting)
                 }
+                } else {
+                    // Follow back button for regular follow notifications (public accounts)
+                    if followBackStatus == .notFollowing && !isFollowingBack {
+                        Button(action: {
+                            let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
+                            impactFeedback.impactOccurred()
+                            Task {
+                                await handleFollowBack(groupedNotification: groupedNotification)
+                            }
+                        }) {
+                            if isFollowingBack {
+                                ProgressView()
+                                    .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                                    .scaleEffect(0.8)
+                            } else {
+                                Text("Follow Back")
+                                    .font(.system(size: 13, weight: .medium))
+                            }
+                        }
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color.blue)
+                        .cornerRadius(16)
+                        .buttonStyle(PlainButtonStyle())
+                        .scaleEffect(isFollowingBack ? 0.95 : 1.0)
+                        .animation(.easeInOut(duration: 0.1), value: isFollowingBack)
+                        .disabled(isFollowingBack)
+                    } else if followBackStatus == .following {
+                        HStack(spacing: 4) {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 12, weight: .medium))
+                            Text("Following")
+                                .font(.system(size: 13, weight: .medium))
+                        }
+                        .foregroundColor(.secondary)
+                    }
+                }
             }
+        }
+        .onAppear {
+            // Load follow back status for regular follow notifications
+            if groupedNotification.type == .follow && !isFollowRequestForPrivateAccount(groupedNotification) {
+                Task {
+                    await loadFollowBackStatus()
+                }
+            }
+        }
+    }
+
+    private func loadFollowBackStatus() async {
+        guard let followerId = groupedNotification.latestNotification?.data?.followerId else { return }
+
+        do {
+            // Use RelationshipService to check if the current user already follows the follower.
+            let status = try await RelationshipService.shared.getRelationshipStatus(for: followerId)
+            await MainActor.run {
+                self.followBackStatus = status
+            }
+        } catch {
+            print("Failed to load follow back status: \(error)")
+        }
+    }
+    
+    private func handleFollowBack(groupedNotification: GroupedNotification) async {
+        guard let followerId = groupedNotification.latestNotification?.data?.followerId else { return }
+        
+        isFollowingBack = true
+        
+        do {
+            // Check if the follower has a private account
+            let followerProfile = try await SupabaseService.shared.client
+                .from("profiles")
+                .select()
+                .eq("id", value: followerId.uuidString)
+                .single()
+                .execute()
+                .value as Profile
+            
+            let isPrivate = followerProfile.privacy_settings?.is_private_account ?? false
+            
+            try await RelationshipService.shared.follow(userId: followerId, isPrivate: isPrivate)
+            
+            await MainActor.run {
+                self.followBackStatus = isPrivate ? .pending : .following
+                self.isFollowingBack = false
+            }
+        } catch {
+            await MainActor.run {
+                self.isFollowingBack = false
+            }
+            print("Failed to follow back: \(error)")
         }
     }
 
@@ -657,6 +756,8 @@ struct EnhancedNotificationContentView: View {
 // MARK: - Enhanced Avatar Stack
 struct EnhancedAvatarStack: View {
     let groupedNotification: GroupedNotification
+    @EnvironmentObject var deepLinkService: DeepLinkService
+    @Environment(\.presentationMode) private var presentationMode
     @State private var fetchedAvatarUrls: [String] = []
     
     private var avatarUrls: [String?] {
@@ -787,6 +888,19 @@ struct EnhancedAvatarStack: View {
             }
         }
         .frame(width: 44, height: 44)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            // Navigate to the first user profile represented in this avatar stack.
+            if let firstUserId = userIds.first {
+                // Dismiss the notifications view before navigating.
+                presentationMode.wrappedValue.dismiss()
+                // Navigate after a short delay to allow the sheet to close smoothly.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                    deepLinkService.activeProfileID = firstUserId
+                    deepLinkService.shouldNavigate = true
+                }
+            }
+        }
         .onAppear {
             // Fetch avatar URLs if they're missing from notification data
             if uniqueAvatarUrls.isEmpty && !userIds.isEmpty {

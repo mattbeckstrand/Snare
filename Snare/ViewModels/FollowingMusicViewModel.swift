@@ -42,11 +42,14 @@ class FollowingMusicViewModel: ObservableObject {
             finalOrder.append(contentsOf: sortedFollowing)
             
             let sortedUsers = finalOrder
+            #if DEBUG
             print("🎵 [FollowingMusicViewModel] Sorted \(sortedUsers.count) users by activity")
-            for (index, user) in sortedUsers.enumerated() {
+            // Only log first few users to reduce noise
+            for (index, user) in sortedUsers.prefix(3).enumerated() {
                 let hasNewMusic = NewMusicIndicatorService.shared.hasNewMusic(for: user.id)
                 print("🎵 [FollowingMusicViewModel] \(index + 1). \(user.display_name ?? user.username ?? "Unknown") - New music: \(hasNewMusic)")
             }
+            #endif
             following = sortedUsers
             isLoading = false
         } catch {
@@ -93,7 +96,7 @@ class FollowingMusicViewModel: ObservableObject {
                 
                 if hasNewMusic1 != hasNewMusic2 {
                     let result = hasNewMusic1 && !hasNewMusic2
-                    print("🎵 [Sorting] \(user1.display_name ?? user1.username ?? "Unknown") vs \(user2.display_name ?? user2.username ?? "Unknown"): New music priority - \(result)")
+                    // Removed excessive new music priority logging
                     return result
                 }
                 
@@ -113,16 +116,19 @@ class FollowingMusicViewModel: ObservableObject {
                 let timestamp2 = user2RecentActivity?.timestamp ?? Date.distantPast
                 
                 let result = timestamp1 > timestamp2
-                print("🎵 [Sorting] \(user1.display_name ?? user1.username ?? "Unknown") vs \(user2.display_name ?? user2.username ?? "Unknown"): Recent activity - \(timestamp1) vs \(timestamp2) -> \(result)")
+                // Removed excessive sorting comparison logging
                 return result
             }
             
-            print("🎵 [Sorting] Final order:")
-            for (index, user) in sortedUsers.enumerated() {
+            #if DEBUG
+            // Only log final order in debug with limited entries
+            print("🎵 [Sorting] Final order (first 5):")
+            for (index, user) in sortedUsers.prefix(5).enumerated() {
                 let hasNewMusic = NewMusicIndicatorService.shared.hasNewMusic(for: user.id)
                 let activityCount = userActivityCounts[user.id] ?? 0
                 print("🎵 [Sorting] \(index + 1). \(user.display_name ?? user.username ?? "Unknown") - New music: \(hasNewMusic), Activity: \(activityCount)")
             }
+            #endif
             
             return sortedUsers
         } catch {

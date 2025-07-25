@@ -5,6 +5,8 @@ import SwiftUI
 struct FeedReviewCard: View {
     let favorite: UserFavorite
     let profile: Profile?
+    var showShadow: Bool = true // NEW: control whether the card draws its shadow
+    var showBackground: Bool = true // NEW: control whether the card draws background/corners
     var onUserTapped: (() -> Void)? = nil
     var onCardTapped: (() -> Void)? = nil
     var onAlbumArtTapped: (() -> Void)? = nil
@@ -151,9 +153,9 @@ struct FeedReviewCard: View {
             }
         }
             .padding(12)
-            .background(cardBackground)
-            .cornerRadius(16)
-            .shadow(color: shadowColor, radius: 4, x: 0, y: 2)
+            .background(showBackground ? cardBackground : Color.clear)
+            .cornerRadius(showBackground ? 16 : 0)
+            .shadow(color: showShadow ? shadowColor : .clear, radius: showShadow ? 4 : 0, x: 0, y: 2)
             .contentShape(Rectangle())
             .onTapGesture { onCardTapped?() }
             .onLongPressGesture(minimumDuration: 0.5) {

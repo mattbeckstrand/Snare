@@ -4,6 +4,8 @@ import SwiftUI
 struct FeedDiscoveryCompactCard: View {
     let discovery: Discovery
     let profile: Profile?
+    var showShadow: Bool = true // NEW
+    var showBackground: Bool = true // NEW
 
     // Callbacks matching the larger card so HomeView can swap easily.
     var onUserTapped: (() -> Void)? = nil
@@ -49,9 +51,9 @@ struct FeedDiscoveryCompactCard: View {
             contentRow
         }
         .padding(12)
-        .background(cardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .shadow(color: shadowColor, radius: 4, x: 0, y: 2)
+        .background(showBackground ? cardBackground : Color.clear)
+        .clipShape(RoundedRectangle(cornerRadius: showBackground ? 16 : 0, style: .continuous))
+        .shadow(color: showShadow ? shadowColor : .clear, radius: showShadow ? 4 : 0, x: 0, y: 2)
         .onTapGesture { onCardTapped?() }
         .onAppear {
             Task { await loadSocialData() }

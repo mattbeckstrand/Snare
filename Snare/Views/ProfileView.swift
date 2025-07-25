@@ -2282,6 +2282,8 @@ struct RepliesView: View {
                 FeedReviewCard(
                     favorite: review,
                     profile: origProfile,
+                    showShadow: false,
+                    showBackground: false,
                     onUserTapped: {
                         // Navigate to user profile
                         if let userId = UUID(uuidString: origProfile.id) {
@@ -2302,15 +2304,14 @@ struct RepliesView: View {
                         navigationState = .review(review.id.uuidString)
                     }
                 )
-                .background(Color.clear) // Remove card background
-                .clipShape(Rectangle()) // Remove rounded corners
-                .shadow(radius: 0) // Remove shadow
             }
         case .discovery:
             if let disc = repost.discovery, let origProfile = disc.user {
                 FeedDiscoveryCompactCard(
                     discovery: disc,
                     profile: origProfile,
+                    showShadow: false,
+                    showBackground: false,
                     onUserTapped: {
                         // Navigate to user profile
                         if let userId = UUID(uuidString: origProfile.id) {
@@ -2327,9 +2328,6 @@ struct RepliesView: View {
                         navigationState = .discovery(disc.id.uuidString)
                     }
                 )
-                .background(Color.clear) // Remove card background
-                .clipShape(Rectangle()) // Remove rounded corners
-                .shadow(radius: 0) // Remove shadow
             }
         case .comment:
             if let comment = repost.comment {
@@ -2373,6 +2371,8 @@ struct RepliesView: View {
         FeedReviewCard(
             favorite: review, 
             profile: viewModel.user,
+            showShadow: false,
+            showBackground: false,
             onUserTapped: {
                 // Navigate to user profile
                 if let userId = UUID(uuidString: viewModel.user?.id ?? "") {
@@ -2393,10 +2393,6 @@ struct RepliesView: View {
                         navigationState = .review(review.id.uuidString)
                     }
         )
-        .background(Color.clear) // Remove card background
-        .clipShape(Rectangle()) // Remove rounded corners
-        .shadow(radius: 0) // Remove shadow
-        .padding(.horizontal, 16)
     }
     
     @ViewBuilder
@@ -2404,6 +2400,8 @@ struct RepliesView: View {
         FeedDiscoveryCompactCard(
             discovery: discovery, 
             profile: viewModel.user,
+            showShadow: false,
+            showBackground: false,
             onUserTapped: {
                 // Navigate to user profile
                 if let userId = UUID(uuidString: viewModel.user?.id ?? "") {
@@ -2420,10 +2418,6 @@ struct RepliesView: View {
                         navigationState = .discovery(discovery.id.uuidString)
                     }
         )
-        .background(Color.clear) // Remove card background
-        .clipShape(Rectangle()) // Remove rounded corners
-        .shadow(radius: 0) // Remove shadow
-        .padding(.horizontal, 16)
     }
     
     @ViewBuilder

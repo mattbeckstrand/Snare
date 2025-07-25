@@ -331,7 +331,12 @@ struct DiscoverView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 16) {
                     ForEach(viewModel.tastemakers) { tastemaker in
-                        TastemakerCardView(tastemaker: tastemaker)
+                        if let userId = UUID(uuidString: tastemaker.profile.id),
+                           let relationshipStatus = viewModel.tastemakerRelationshipStatuses[userId] {
+                            TastemakerCardView(tastemaker: tastemaker, relationshipStatus: relationshipStatus)
+                        } else {
+                            TastemakerCardView(tastemaker: tastemaker)
+                        }
                     }
                 }
                 .padding(.horizontal, 20)

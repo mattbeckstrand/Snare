@@ -11,7 +11,8 @@ struct AdaptiveColors {
 
 struct TastemakerCardView: View {
     let tastemaker: Tastemaker
-    // Removed unused songToPreview state
+    let preloadedRelationshipStatus: RelationshipStatus?
+    
     // Relationship state for follow button
     @State private var relationshipStatus: RelationshipStatus = .notFollowing
     @State private var isProcessingFollow = false
@@ -22,6 +23,18 @@ struct TastemakerCardView: View {
     @State private var showProfile = false
     @State private var selectedSongForDetail: Song?
     @Environment(\.colorScheme) private var colorScheme
+    
+    // Default initializer for backward compatibility
+    init(tastemaker: Tastemaker) {
+        self.tastemaker = tastemaker
+        self.preloadedRelationshipStatus = nil
+    }
+    
+    // Optimized initializer with preloaded relationship status
+    init(tastemaker: Tastemaker, relationshipStatus: RelationshipStatus) {
+        self.tastemaker = tastemaker
+        self.preloadedRelationshipStatus = relationshipStatus
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -225,7 +238,12 @@ struct TastemakerCardView: View {
             }
         }
         .onAppear {
-            loadRelationshipStatus()
+            // Use preloaded status if available, otherwise load from API
+            if let preloadedStatus = preloadedRelationshipStatus {
+                relationshipStatus = preloadedStatus
+            } else {
+                loadRelationshipStatus()
+            }
             loadReviewCount()
         }
     }
@@ -271,26 +289,46 @@ struct TastemakerCardView: View {
         guard !isProcessingFollow,
               let targetUUID = UUID(uuidString: tastemaker.profile.id) else { return }
 
+        // Determine the next relationship state and update UI immediately (optimistic UI)
+        let isPrivate = tastemaker.profile.privacy_settings?.is_private_account ?? false
+        let originalStatus = relationshipStatus
+        let nextStatus: RelationshipStatus
+
+        switch relationshipStatus {
+        case .following, .pending:
+            nextStatus = .notFollowing
+        case .notFollowing:
+            nextStatus = isPrivate ? .pending : .following
+        case .isSelf:
+            return // No-op for self
+        }
+
+        withAnimation {
+            relationshipStatus = nextStatus
+        }
+
         isProcessingFollow = true
 
         Task {
             do {
-                switch relationshipStatus {
-                case .following, .pending:
-                    try await RelationshipService.shared.unfollow(userId: targetUUID)
-                    relationshipStatus = .notFollowing
+                switch nextStatus {
                 case .notFollowing:
-                    let isPrivate = tastemaker.profile.privacy_settings?.is_private_account ?? false
+                    try await RelationshipService.shared.unfollow(userId: targetUUID)
+                case .following, .pending:
                     try await RelationshipService.shared.follow(userId: targetUUID, isPrivate: isPrivate)
-                    relationshipStatus = isPrivate ? .pending : .following
                 case .isSelf:
                     break
                 }
             } catch {
-                // Basic error handling – could be expanded with alerts
+                // If the network call fails, roll back to the previous state
+                await MainActor.run {
+                    relationshipStatus = originalStatus
+                }
                 print("Follow action error: \(error.localizedDescription)")
             }
-            isProcessingFollow = false
+            await MainActor.run {
+                isProcessingFollow = false
+            }
         }
     }
 

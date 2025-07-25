@@ -159,6 +159,17 @@ struct SettingsView: View {
             .navigationBarItems(
                 trailing: Button("Done") { dismiss() }
             )
+            
+            #if DEBUG
+            Section("Debug") {
+                Button("Print Performance Summary") {
+                    Task { @MainActor in
+                        PerformanceTracker.shared.printSummary()
+                    }
+                }
+                .foregroundColor(.blue)
+            }
+            #endif
         }
         // DeepLinkTestView sheet removed
         .alert("Sign Out", isPresented: $showingSignOutAlert) {

@@ -19,9 +19,7 @@ class NewMusicIndicatorService: ObservableObject {
     /// - Returns: True if the user has new music, false otherwise
     func hasNewMusic(for userId: String) -> Bool {
         let hasNew = usersWithNewMusic.contains(userId)
-        if hasNew {
-            print("🎵 [NewMusicIndicator] Showing blue circle for user \(userId)")
-        }
+        // Removed excessive logging - this gets called for every user in feed scrolling
         return hasNew
     }
     
@@ -36,7 +34,9 @@ class NewMusicIndicatorService: ObservableObject {
         // Remove from new music cache since we just viewed their profile
         usersWithNewMusic.remove(userId)
         
+        #if DEBUG
         print("🎵 [NewMusicIndicator] Marked profile \(userId) as viewed at \(now)")
+        #endif
     }
     
     /// Update the new music indicators for all users
@@ -95,7 +95,9 @@ class NewMusicIndicatorService: ObservableObject {
             }
             
             if hasNewMusic {
+                #if DEBUG
                 print("🎵 [NewMusicIndicator] User \(userId) has new music since \(since)")
+                #endif
             }
             
             return hasNewMusic

@@ -12,6 +12,8 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     @Published var appleMusicAuthStatus: AppleMusicAuthStatus = .notDetermined
     @Published var currentUserID: UUID?
     @Published var displayedFollowingActivity: [FeedItem] = []
+    @Published var isHomeFeedLoading = false
+    @Published var homeFeedError: String? = nil
     
     private let supabaseService = SupabaseService.shared
     private let musicServiceManager = MusicServiceManager.shared
@@ -142,6 +144,52 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         print("🚀 [HomeViewModel] Initial data loaded in \(loadTime)s")
         performanceMetrics["initial_load"] = loadTime
     }
+    
+    /// Load critical data first for immediate display (feed content only)
+    func loadCriticalDataFirst() async {
+        guard !hasLoadedInitialData else { return }
+        hasLoadedInitialData = true
+        
+        isHomeFeedLoading = true
+        let startTime = Date()
+        
+        await PerformanceTracker.time("HomeViewModel.loadCriticalDataFirst") {
+            // Only load the essential data needed to show content immediately
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask {
+                    await PerformanceTracker.time("HomeViewModel.fetchFollowingActivity") {
+                        await self.fetchFollowingActivityOptimized()
+                    }
+                }
+                
+                group.addTask {
+                    await PerformanceTracker.time("HomeViewModel.checkAppleMusicAuth") {
+                        await self.checkAppleMusicAuthStatus()
+                    }
+                }
+            }
+        }
+        
+        let loadTime = Date().timeIntervalSince(startTime)
+        print("🚀 [HomeViewModel] Critical data loaded in \(loadTime)s")
+        performanceMetrics["critical_load"] = loadTime
+        isHomeFeedLoading = false
+    }
+    
+    /// Load enhancement data in background (recently played, avatars, etc.)
+    func loadEnhancementDataInBackground() async {
+        await PerformanceTracker.time("HomeViewModel.loadEnhancementDataInBackground") {
+            // Load non-critical data that enhances the experience
+            await PerformanceTracker.time("HomeViewModel.fetchRecentlyPlayed") {
+                await self.fetchRecentlyPlayedOptimized()
+            }
+        }
+        
+        // Update last fetch times
+        let now = Date()
+        lastRecentlyPlayedFetch = now
+        lastFollowingActivityFetch = now
+    }
 
     /// Optimized parallel data loading for better performance
     func loadAllDataParallel() async {
@@ -151,25 +199,33 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             return
         }
 
-        // Perform lightweight sync if needed (in background)
-        if musicServiceManager.hasAnyConnection && musicServiceManager.needsSync {
-            Task.detached {
-                await self.musicServiceManager.quickSync()
-            }
-        }
-        
-        // Load data in parallel for maximum speed
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask {
-                await self.fetchRecentlyPlayedOptimized()
+        await PerformanceTracker.time("HomeViewModel.loadAllDataParallel") {
+            // Perform lightweight sync if needed (in background)
+            if musicServiceManager.hasAnyConnection && musicServiceManager.needsSync {
+                Task.detached {
+                    await self.musicServiceManager.quickSync()
+                }
             }
             
-            group.addTask {
-                await self.fetchFollowingActivityOptimized()
-            }
-            
-            group.addTask {
-                await self.checkAppleMusicAuthStatus()
+            // Load data in parallel for maximum speed
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask {
+                    await PerformanceTracker.time("HomeViewModel.fetchRecentlyPlayed") {
+                        await self.fetchRecentlyPlayedOptimized()
+                    }
+                }
+                
+                group.addTask {
+                    await PerformanceTracker.time("HomeViewModel.fetchFollowingActivity") {
+                        await self.fetchFollowingActivityOptimized()
+                    }
+                }
+                
+                group.addTask {
+                    await PerformanceTracker.time("HomeViewModel.checkAppleMusicAuth") {
+                        await self.checkAppleMusicAuthStatus()
+                    }
+                }
             }
         }
 
@@ -252,94 +308,115 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     
     /// Optimized following activity with database-level pagination
     private func fetchFollowingActivityOptimized() async {
-        do {
-            let startTime = Date()
-            guard let currentUserId = authService.session?.user.id else {
+        let maxRetries = 1
+        var attempt = 0
+        
+        // Clear previous errors on a new attempt
+        await MainActor.run {
+            self.homeFeedError = nil
+        }
+        
+        while attempt <= maxRetries {
+            do {
+                let startTime = Date()
+                guard let currentUserId = authService.session?.user.id else {
+                    await MainActor.run {
+                        self.followingActivity = []
+                        self.displayedFollowingActivity = []
+                    }
+                    return
+                }
+
+                // Get following users (cached if possible)
+                let followingUsers = try await RelationshipService.shared.fetchFollowing(for: currentUserId)
+                var userIdsToFetch = followingUsers.map { $0.id }
+                userIdsToFetch.append(currentUserId.uuidString)
+
+                // Fetch data in parallel with optimized queries
+                let (allHistory, allReviews, discoveries) = await withTaskGroup(of: (String, Any?).self) { group in
+                    group.addTask {
+                        do {
+                            let history = try await ListeningHistoryService.shared.getRecentActivityForUsers(
+                                userIds: userIdsToFetch.compactMap(UUID.init)
+                            )
+                            return ("history", history)
+                        } catch {
+                            return ("history", nil)
+                        }
+                    }
+                    
+                    group.addTask {
+                        do {
+                            let reviews = try await self.supabaseService.fetchRecentReviewsFromUsers(
+                                userIdsToFetch.compactMap(UUID.init)
+                            )
+                            return ("reviews", reviews)
+                        } catch {
+                            return ("reviews", nil)
+                        }
+                    }
+                    
+                    group.addTask {
+                        do {
+                            let discoveries = try await DiscoveryService.shared.fetchDiscoveries(limit: 50)
+                            return ("discoveries", discoveries)
+                        } catch {
+                            return ("discoveries", nil)
+                        }
+                    }
+                    
+                    var results: [String: Any?] = [:]
+                    for await (key, value) in group {
+                        results[key] = value
+                    }
+                    
+                    let history = results["history"] as? [ListeningHistory] ?? []
+                    let reviews = results["reviews"] as? [UserFavorite] ?? []
+                    let discoveries = results["discoveries"] as? [Discovery] ?? []
+                    
+                    return (history, reviews, discoveries)
+                }
+
+                // Fetch reposts in parallel
+                async let repostsTask: [Repost] = fetchRecentReposts(userIds: userIdsToFetch)
+
+                let reposts = await repostsTask
+
+                // Process results efficiently
+                let processedFeed = await processActivityFeed(
+                    history: allHistory,
+                    reviews: allReviews,
+                    discoveries: discoveries,
+                    reposts: reposts,
+                    userIdsToFetch: userIdsToFetch
+                )
+
                 await MainActor.run {
-                    self.followingActivity = []
-                    self.displayedFollowingActivity = []
+                    self.followingActivity = processedFeed
+                    self.displayedFollowingActivity = Array(processedFeed.prefix(self.pageSize))
+                    self.currentPage = 1
+                    self.hasMoreFollowingActivity = processedFeed.count > self.pageSize
                 }
+
+                let fetchTime = Date().timeIntervalSince(startTime)
+                performanceMetrics["following_activity_fetch"] = fetchTime
+                print("🚀 [HomeViewModel] Following activity fetched in \(fetchTime)s")
+                
+                // If successful, break the loop
                 return
-            }
-
-            // Get following users (cached if possible)
-            let followingUsers = try await RelationshipService.shared.fetchFollowing(for: currentUserId)
-            var userIdsToFetch = followingUsers.map { $0.id }
-            userIdsToFetch.append(currentUserId.uuidString)
-
-            // Fetch data in parallel with optimized queries
-            let (allHistory, allReviews, discoveries) = await withTaskGroup(of: (String, Any?).self) { group in
-                group.addTask {
-                    do {
-                        let history = try await ListeningHistoryService.shared.getRecentActivityForUsers(
-                            userIds: userIdsToFetch.compactMap(UUID.init)
-                        )
-                        return ("history", history)
-                    } catch {
-                        return ("history", nil)
+                
+            } catch {
+                attempt += 1
+                if attempt > maxRetries {
+                    await MainActor.run {
+                        self.homeFeedError = "Failed to load feed. Please check your connection and try again."
+                        self.followingActivity = []
+                        self.displayedFollowingActivity = []
                     }
+                } else {
+                    // Wait before retrying
+                    try? await Task.sleep(nanoseconds: 1_000_000_000) // 1 second
                 }
-                
-                group.addTask {
-                    do {
-                        let reviews = try await self.supabaseService.fetchRecentReviewsFromUsers(
-                            userIdsToFetch.compactMap(UUID.init)
-                        )
-                        return ("reviews", reviews)
-                    } catch {
-                        return ("reviews", nil)
-                    }
-                }
-                
-                group.addTask {
-                    do {
-                        let discoveries = try await DiscoveryService.shared.fetchDiscoveries(limit: 50)
-                        return ("discoveries", discoveries)
-                    } catch {
-                        return ("discoveries", nil)
-                    }
-                }
-                
-                var results: [String: Any?] = [:]
-                for await (key, value) in group {
-                    results[key] = value
-                }
-                
-                let history = results["history"] as? [ListeningHistory] ?? []
-                let reviews = results["reviews"] as? [UserFavorite] ?? []
-                let discoveries = results["discoveries"] as? [Discovery] ?? []
-                
-                return (history, reviews, discoveries)
-            }
-
-            // Fetch reposts in parallel
-            async let repostsTask: [Repost] = fetchRecentReposts(userIds: userIdsToFetch)
-
-            let reposts = await repostsTask
-
-            // Process results efficiently
-            let processedFeed = await processActivityFeed(
-                history: allHistory,
-                reviews: allReviews,
-                discoveries: discoveries,
-                reposts: reposts,
-                userIdsToFetch: userIdsToFetch
-            )
-
-            await MainActor.run {
-                self.followingActivity = processedFeed
-                self.displayedFollowingActivity = Array(processedFeed.prefix(self.pageSize))
-                self.currentPage = 1
-                self.hasMoreFollowingActivity = processedFeed.count > self.pageSize
-            }
-
-            let fetchTime = Date().timeIntervalSince(startTime)
-            performanceMetrics["following_activity_fetch"] = fetchTime
-            print("🚀 [HomeViewModel] Following activity fetched in \(fetchTime)s")
-        } catch {
-            await MainActor.run {
-                self.followingActivity = []
-                self.displayedFollowingActivity = []
             }
         }
     }
@@ -394,6 +471,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         }
         
         let task = Task {
+            isHomeFeedLoading = true
             let startTime = Date()
             
             // If forced, clear caches
@@ -405,6 +483,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             } else {
                 // Check if refresh is needed
                 if canUseCachedData() {
+                    isHomeFeedLoading = false
                     return
                 }
             }
@@ -426,6 +505,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             
             // Mark the refresh as complete
             refreshTask = nil
+            isHomeFeedLoading = false
         }
         
         self.refreshTask = task

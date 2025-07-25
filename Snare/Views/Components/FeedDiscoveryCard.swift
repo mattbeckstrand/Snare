@@ -4,6 +4,8 @@ import SwiftUI
 struct FeedDiscoveryCard: View {
     let discovery: Discovery
     let profile: Profile?
+    var showShadow: Bool = true // NEW
+    var showBackground: Bool = true // NEW
     var onUserTapped: (() -> Void)? = nil
     var onCardTapped: (() -> Void)? = nil
     var onAlbumArtTapped: (() -> Void)? = nil
@@ -218,9 +220,9 @@ struct FeedDiscoveryCard: View {
             .padding(.horizontal, 12)
         }
         .padding(12)
-        .background(Color(.systemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .shadow(color: Color.black.opacity(0.08), radius: 6, x: 0, y: 4)
+        .background(showBackground ? Color(.systemBackground) : Color.clear)
+        .clipShape(RoundedRectangle(cornerRadius: showBackground ? 16 : 0, style: .continuous))
+        .shadow(color: showShadow ? Color.black.opacity(0.08) : .clear, radius: showShadow ? 6 : 0, x: 0, y: 4)
         .contentShape(Rectangle())
         .onTapGesture {
             print("🐛 [FeedDiscoveryCard] Card tap gesture triggered")

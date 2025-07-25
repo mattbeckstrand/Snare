@@ -23,6 +23,7 @@ class DiscoverViewModel: ObservableObject {
     @Published var searchFilter: SearchFilter = .all
     @Published var userSearchResults: [Profile] = []
     @Published var tastemakers: [Tastemaker] = []
+    @Published var tastemakerRelationshipStatuses: [UUID: RelationshipStatus] = [:]
     
     // New: Enhanced search results for songs, albums, and artists
     @Published var albumSearchResults: [Album] = []
@@ -270,10 +271,26 @@ class DiscoverViewModel: ObservableObject {
                 self.lastDataFetch["tastemakers"] = Date()
             }
             
+            // Batch load relationship statuses for all tastemakers
+            await loadTastemakerRelationshipStatuses(tastemakers: tastemakers)
+            
             let fetchTime = Date().timeIntervalSince(startTime)
             performanceMetrics["tastemakers_fetch"] = fetchTime
         } catch {
             print("Error fetching tastemakers: \(error)")
+        }
+    }
+    
+    private func loadTastemakerRelationshipStatuses(tastemakers: [Tastemaker]) async {
+        let userIds = tastemakers.compactMap { UUID(uuidString: $0.profile.id) }
+        
+        do {
+            let statuses = try await relationshipService.getRelationshipStatuses(for: userIds)
+            await MainActor.run {
+                self.tastemakerRelationshipStatuses = statuses
+            }
+        } catch {
+            print("Error loading tastemaker relationship statuses: \(error)")
         }
     }
     

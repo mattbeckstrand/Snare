@@ -97,15 +97,15 @@ struct PostDetailSheet: View {
         case .listening(let history):
             CompactFeedRow(listeningHistory: history)
         case .review(let favorite, let profile):
-            UnifiedReviewView.display(favorite: favorite, profile: profile)
+            UnifiedReviewView.display(favorite: favorite, profile: profile, showShadow: false, showBackground: false) // No shadow/background in sheet
         case .discovery:
             EmptyView()
         case .repost(let repost):
             // Show embedded content
             if let review = repost.content, let origProfile = review.user {
-                UnifiedReviewView.display(favorite: review, profile: origProfile)
+                UnifiedReviewView.display(favorite: review, profile: origProfile, showShadow: false, showBackground: false)
             } else if let disc = repost.discovery, let origProfile = disc.user {
-                FeedDiscoveryCompactCard(discovery: disc, profile: origProfile)
+                FeedDiscoveryCompactCard(discovery: disc, profile: origProfile, showShadow: false, showBackground: false)
             } else {
                 EmptyView()
             }

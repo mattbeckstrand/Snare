@@ -24,6 +24,8 @@ struct UnifiedReviewView: View {
     
     // Optional configurations
     let showUser: Bool
+    let showShadow: Bool // NEW: controls drop-shadow drawing
+    let showBackground: Bool // NEW: controls background and corner radius
     let maxReviewLines: Int?
     let onSuccess: (() -> Void)?
     let onDelete: (() -> Void)?
@@ -50,6 +52,8 @@ struct UnifiedReviewView: View {
         isPresented: Binding<Bool> = .constant(false),
         showUser: Bool = true,
         maxReviewLines: Int? = nil,
+        showShadow: Bool = true, // NEW
+        showBackground: Bool = true, // NEW
         onSuccess: (() -> Void)? = nil,
         onDelete: (() -> Void)? = nil,
         onUserTapped: (() -> Void)? = nil,
@@ -61,6 +65,8 @@ struct UnifiedReviewView: View {
         self._isPresented = isPresented
         self.showUser = showUser
         self.maxReviewLines = maxReviewLines
+        self.showShadow = showShadow // NEW
+        self.showBackground = showBackground // NEW
         self.onSuccess = onSuccess
         self.onDelete = onDelete
         self.onUserTapped = onUserTapped
@@ -147,9 +153,9 @@ struct UnifiedReviewView: View {
     // MARK: - Display View (for read-only display)
     private var displayView: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 18)
-                .fill(Color(.systemBackground))
-                .shadow(color: Color.black.opacity(0.08), radius: 8, x: 0, y: 4)
+            RoundedRectangle(cornerRadius: showBackground ? 18 : 0)
+                .fill(showBackground ? Color(.systemBackground) : Color.clear)
+                .shadow(color: showShadow ? Color.black.opacity(0.08) : .clear, radius: showShadow ? 8 : 0, x: 0, y: 4)
 
             VStack(alignment: .leading, spacing: 12) {
                 // Header (user info)
@@ -865,11 +871,22 @@ extension UnifiedReviewView {
     }
     
     // For displaying existing reviews
-    static func display(favorite: UserFavorite, profile: Profile?, onUserTapped: (() -> Void)? = nil, onCardTapped: (() -> Void)? = nil, onAlbumArtTapped: ((UserFavorite) -> Void)? = nil) -> UnifiedReviewView {
+    static func display(
+        favorite: UserFavorite,
+        profile: Profile?,
+        showShadow: Bool = true, // NEW
+        showBackground: Bool = true, // NEW
+        onUserTapped: (() -> Void)? = nil,
+        onCardTapped: (() -> Void)? = nil,
+        onAlbumArtTapped: ((UserFavorite) -> Void)? = nil
+    ) -> UnifiedReviewView {
         UnifiedReviewView(
             mode: .display,
             contentType: .userFavorite(favorite, profile),
             showUser: true,
+            maxReviewLines: nil,
+            showShadow: showShadow,
+            showBackground: showBackground,
             onUserTapped: onUserTapped,
             onCardTapped: onCardTapped,
             onAlbumArtTapped: onAlbumArtTapped

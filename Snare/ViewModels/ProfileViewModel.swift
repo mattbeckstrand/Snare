@@ -379,29 +379,43 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     
     /// Load additional data in parallel for better performance
     private func loadAdditionalDataParallel() async {
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask {
-                await self.fetchFavoritesOptimized()
-            }
-            
-            group.addTask {
-                await self.fetchFollowerInfoOptimized()
-            }
-            
-            group.addTask {
-                await self.fetchListeningHistoryOptimized()
-            }
-            
-            group.addTask {
-                await self.fetchUserFavoritesOptimized()
-            }
-            
-            group.addTask {
-                await self.fetchPlaylistsOptimized()
-            }
-            
-            group.addTask {
-                await self.fetchReplyCountOptimized()
+        await PerformanceTracker.time("ProfileViewModel.loadAdditionalDataParallel") {
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask {
+                    await PerformanceTracker.time("ProfileViewModel.fetchFavorites") {
+                        await self.fetchFavoritesOptimized()
+                    }
+                }
+                
+                group.addTask {
+                    await PerformanceTracker.time("ProfileViewModel.fetchFollowerInfo") {
+                        await self.fetchFollowerInfoOptimized()
+                    }
+                }
+                
+                group.addTask {
+                    await PerformanceTracker.time("ProfileViewModel.fetchListeningHistory") {
+                        await self.fetchListeningHistoryOptimized()
+                    }
+                }
+                
+                group.addTask {
+                    await PerformanceTracker.time("ProfileViewModel.fetchUserFavorites") {
+                        await self.fetchUserFavoritesOptimized()
+                    }
+                }
+                
+                group.addTask {
+                    await PerformanceTracker.time("ProfileViewModel.fetchPlaylists") {
+                        await self.fetchPlaylistsOptimized()
+                    }
+                }
+                
+                group.addTask {
+                    await PerformanceTracker.time("ProfileViewModel.fetchReplyCount") {
+                        await self.fetchReplyCountOptimized()
+                    }
+                }
             }
         }
     }

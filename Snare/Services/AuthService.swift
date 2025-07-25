@@ -23,20 +23,14 @@ class AuthService {
     }
 
     private init() {
-        // Check if configuration is valid
         guard AppConfig.shared.isConfigurationValid else {
             self.client = nil
             self.initializationError = AppConfig.shared.configurationError
             return
         }
-        
-        guard let supabaseUrl = URL(string: AppConfig.shared.supabaseUrl) else {
-            self.client = nil
-            self.initializationError = "Invalid Supabase URL in configuration"
-            return
-        }
-        
-        self.client = SupabaseClient(supabaseURL: supabaseUrl, supabaseKey: AppConfig.shared.supabaseAnonKey)
+
+        // Reuse global client
+        self.client = SupabaseService.shared.client
         self.initializationError = nil
         
         // Try to restore existing session
