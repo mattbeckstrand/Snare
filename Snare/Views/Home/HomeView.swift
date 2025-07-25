@@ -526,6 +526,12 @@ struct HomeView: View {
                     selectedProfileId = profile.id
                 },
                 onCardTapped: {
+                    // Prefetch comments to speed up detail view (Tip #1)
+                    if case .review(let fav, _) = activity {
+                        Task.detached {
+                            try? await ReviewCommentService.shared.prefetchComments(for: fav.id.uuidString)
+                        }
+                    }
                     autoFocusComposer = false
                     selectedReviewItem = activity
                 },
@@ -547,6 +553,10 @@ struct HomeView: View {
                 profile: profile,
                 onUserTapped: { selectedProfileId = profile.id },
                 onCardTapped: {
+                    // Prefetch discovery comments
+                    Task.detached {
+                        try? await DiscoveryCommentService.shared.prefetchComments(for: discovery.id.uuidString)
+                    }
                     autoFocusComposer = false
                     selectedReviewItem = activity
                 },
@@ -570,6 +580,10 @@ struct HomeView: View {
                             profile: origProfile,
                             onUserTapped: { selectedProfileId = origProfile.id },
                             onCardTapped: {
+                                // Prefetch comments for reposted review
+                                Task.detached {
+                                    try? await ReviewCommentService.shared.prefetchComments(for: review.id.uuidString)
+                                }
                                 autoFocusComposer = false
                                 selectedReviewItem = .review(review, origProfile)
                             },
@@ -589,6 +603,10 @@ struct HomeView: View {
                             profile: origProfile,
                             onUserTapped: { selectedProfileId = origProfile.id },
                             onCardTapped: {
+                                // Prefetch discovery comments for reposted discovery
+                                Task.detached {
+                                    try? await DiscoveryCommentService.shared.prefetchComments(for: disc.id.uuidString)
+                                }
                                 autoFocusComposer = false
                                 selectedReviewItem = .discovery(disc, origProfile)
                             },

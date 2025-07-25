@@ -157,7 +157,13 @@ struct FeedReviewCard: View {
             .cornerRadius(showBackground ? 16 : 0)
             .shadow(color: showShadow ? shadowColor : .clear, radius: showShadow ? 4 : 0, x: 0, y: 2)
             .contentShape(Rectangle())
-            .onTapGesture { onCardTapped?() }
+            .onTapGesture { 
+                // Prefetch comments to speed up detail view
+                Task.detached {
+                    try? await ReviewCommentService.shared.prefetchComments(for: favorite.id.uuidString)
+                }
+                onCardTapped?() 
+            }
             .onLongPressGesture(minimumDuration: 0.5) {
                 print("🐛 [FeedReviewCard] Long press detected")
                 print("🐛   Is current user creator: \(isCurrentUserCreator)")
@@ -253,7 +259,13 @@ struct FeedReviewCard: View {
     }
 
     private var commentButton: some View {
-        Button(action: { onCommentTapped?() ?? onCardTapped?() }) {
+        Button(action: { 
+            // Prefetch comments before opening detail view
+            Task.detached {
+                try? await ReviewCommentService.shared.prefetchComments(for: favorite.id.uuidString)
+            }
+            onCommentTapped?() ?? onCardTapped?() 
+        }) {
             HStack(spacing: 4) {
                 Image(systemName: "message")
                     .font(.system(size: 16, weight: .medium))
