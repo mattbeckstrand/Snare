@@ -1,6 +1,10 @@
 // Shared Release Configuration
-#include "LocalConfig.xcconfig"
 
-// Default values
+// This is the canonical bundle identifier for the app, used for TestFlight and App Store builds.
+// The APNs keys are configured for this bundle identifier.
+// DO NOT override this in local configurations for Release builds.
 PRODUCT_BUNDLE_IDENTIFIER = com.jackqcook.snare
+
+// This should be your team's main Apple Developer account ID.
+// Please verify that this is the correct team ID for your App Store Connect account.
 DEVELOPMENT_TEAM = ACT2996D3M

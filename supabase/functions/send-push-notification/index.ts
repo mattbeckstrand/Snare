@@ -221,11 +221,16 @@ async function sendViaAPNs(deviceToken: string, payload: any) {
   try {
     console.log('🔔 [Edge Function] Sending via APNs...')
     
-    const apnsUrl = Deno.env.get('APNS_URL') || 'https://api.push.apple.com'
+    const apnsEnv = Deno.env.get('APNS_ENVIRONMENT') || 'production';
+    const apnsUrl = apnsEnv === 'sandbox' 
+      ? 'https://api.sandbox.push.apple.com' 
+      : 'https://api.push.apple.com';
     const apnsKeyId = Deno.env.get('APNS_KEY_ID')!
     const apnsTeamId = Deno.env.get('APNS_TEAM_ID')!
     const apnsPrivateKey = Deno.env.get('APNS_PRIVATE_KEY')!
-    const apnsBundleId = Deno.env.get('APNS_BUNDLE_ID')!
+    const apnsBundleId = (apnsEnv === 'sandbox' && Deno.env.get('APNS_BUNDLE_ID_DEBUG')) 
+      ? Deno.env.get('APNS_BUNDLE_ID_DEBUG')!
+      : Deno.env.get('APNS_BUNDLE_ID')!;
 
     console.log('🔔 [Edge Function] Creating JWT for APNs...')
 
@@ -233,15 +238,27 @@ async function sendViaAPNs(deviceToken: string, payload: any) {
     const jwt = await createAPNsJWT(apnsKeyId, apnsTeamId, apnsPrivateKey)
     
     console.log('🔔 [Edge Function] Making APNs request...')
+    console.log('🔔 [Edge Function] APNs URL:', apnsUrl)
+    console.log('🔔 [Edge Function] APNs Bundle ID:', apnsBundleId)
+    console.log('🔔 [Edge Function] Device Token (first 20 chars):', deviceToken.substring(0, 20))
+    
+    const headers = {
+      'Authorization': `bearer ${jwt}`,
+      'apns-topic': apnsBundleId,
+      'apns-push-type': 'alert',
+      'Content-Type': 'application/json'
+    }
+    
+    console.log('🔔 [Edge Function] Request headers:', {
+      'Authorization': `bearer ${jwt.substring(0, 50)}...`,
+      'apns-topic': apnsBundleId,
+      'apns-push-type': 'alert',
+      'Content-Type': 'application/json'
+    })
     
     const response = await fetch(`${apnsUrl}/3/device/${deviceToken}`, {
       method: 'POST',
-      headers: {
-        'Authorization': `bearer ${jwt}`,
-        'apns-topic': apnsBundleId,
-        'apns-push-type': 'alert',
-        'Content-Type': 'application/json'
-      },
+      headers: headers,
       body: JSON.stringify(payload)
     })
 
@@ -269,6 +286,10 @@ async function sendViaAPNs(deviceToken: string, payload: any) {
 async function createAPNsJWT(keyId: string, teamId: string, privateKey: string): Promise<string> {
   try {
     console.log('🔔 [Edge Function] Creating JWT token...')
+    console.log('🔔 [Edge Function] Key ID length:', keyId?.length || 0)
+    console.log('🔔 [Edge Function] Team ID length:', teamId?.length || 0)
+    console.log('🔔 [Edge Function] Private key length:', privateKey?.length || 0)
+    console.log('🔔 [Edge Function] Private key starts with:', privateKey?.substring(0, 50) || 'N/A')
     
     // Convert PEM private key to CryptoKey
     const pemHeader = '-----BEGIN PRIVATE KEY-----'
@@ -278,6 +299,8 @@ async function createAPNsJWT(keyId: string, teamId: string, privateKey: string):
       .replace(pemHeader, '')
       .replace(pemFooter, '')
       .replace(/\s/g, '')
+    
+    console.log('🔔 [Edge Function] Cleaned key length:', cleanKey.length)
     
     const keyData = Uint8Array.from(atob(cleanKey), c => c.charCodeAt(0))
     
@@ -302,14 +325,21 @@ async function createAPNsJWT(keyId: string, teamId: string, privateKey: string):
       iat: Math.floor(Date.now() / 1000)
     }
     
+    console.log('🔔 [Edge Function] JWT header:', header)
+    console.log('🔔 [Edge Function] JWT payload:', payload)
+    
     // Create JWT
     const jwt = await create(header, payload, cryptoKey)
     
     console.log('✅ [Edge Function] JWT created successfully')
+    console.log('🔔 [Edge Function] JWT length:', jwt.length)
+    console.log('🔔 [Edge Function] JWT starts with:', jwt.substring(0, 50))
+    
     return jwt
     
   } catch (error) {
     console.error('❌ [Edge Function] JWT creation error:', error)
+    console.error('❌ [Edge Function] Error details:', error.message)
     
     // Fallback to development mode if JWT creation fails
     console.log('⚠️ [Edge Function] Falling back to development mode due to JWT error')

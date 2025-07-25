@@ -1,8 +1,15 @@
 // Shared Debug Configuration
-// Each developer should create their own LocalConfig.xcconfig file
 
-#include "LocalConfig.xcconfig"
-
-// Default values (can be overridden in LocalConfig.xcconfig)
+// Default values that will be used if not overridden in LocalConfig.xcconfig.
+// For debug builds, it's recommended to use a unique bundle identifier in your
+// personal LocalConfig.xcconfig file (e.g., com.yourname.snare.debug).
 PRODUCT_BUNDLE_IDENTIFIER = com.jackqcook.snare
+
+// This should be a fallback team ID. Override it in LocalConfig.xcconfig with your personal team ID.
 DEVELOPMENT_TEAM = ACT2996D3M
+
+// Each developer should create a LocalConfig.xcconfig file to override
+// the settings above for local debugging. This allows using a personal
+// team and a unique bundle ID for development.
+// The '?' makes the include optional, so the build doesn't fail if the file is missing.
+#include? "LocalConfig.xcconfig"

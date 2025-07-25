@@ -10,6 +10,8 @@ class PushNotificationService: NSObject, ObservableObject {
     @Published var isLoading = false
     @Published var error: String?
     
+    @Published var deviceToken: String?
+    
     let notificationCenter = UNUserNotificationCenter.current()
     
     private override init() {
@@ -390,6 +392,107 @@ class PushNotificationService: NSObject, ObservableObject {
     func clearError() {
         error = nil
     }
+    
+    // MARK: - Token Registration
+    
+    func registerDeviceTokenIfNeeded() async {
+        guard let token = deviceToken else {
+            print("🔔 [PushNotificationService] No device token to register.")
+            return
+        }
+        
+        print("🔔 [PushNotificationService] Attempting to register stored device token...")
+        do {
+            let session = try await SupabaseService.shared.client.auth.session
+            let userId = session.user.id
+            
+            struct DeviceTokenData: Codable {
+                let user_id: String
+                let device_token: String
+                let is_active: Bool
+                let created_at: String
+            }
+            
+            let deviceTokenData = DeviceTokenData(
+                user_id: userId.uuidString,
+                device_token: token,
+                is_active: true,
+                created_at: ISO8601DateFormatter().string(from: Date())
+            )
+            
+            try await SupabaseService.shared.client
+                .from("user_device_tokens")
+                .upsert(deviceTokenData, onConflict: "user_id,device_token")
+                .execute()
+            
+            print("✅ [PushNotificationService] Device token successfully sent to backend: \(token)")
+            
+            // Clear the token so we don't re-register it unnecessarily
+            await MainActor.run {
+                self.deviceToken = nil
+            }
+            
+        } catch {
+            print("❌ [PushNotificationService] Failed to send device token to backend: \(error.localizedDescription)")
+            print("❌ [PushNotificationService] Error details: \(error)")
+        }
+    }
+    
+    /// Check current device token registration status
+    func checkDeviceTokenRegistration() async {
+        print("🔍 [PushNotificationService] Checking device token registration...")
+        
+        do {
+            let session = try await SupabaseService.shared.client.auth.session
+            let userId = session.user.id.uuidString
+            
+            print("🔍 [PushNotificationService] Current user ID: \(userId)")
+            print("🔍 [PushNotificationService] Stored device token: \(deviceToken?.prefix(20).description ?? "None")...")
+            
+            // Check what's in the database for this user
+            let tokens: [DeviceTokenRecord] = try await SupabaseService.shared.client
+                .from("user_device_tokens")
+                .select("user_id, device_token, is_active, created_at")
+                .eq("user_id", value: userId)
+                .execute()
+                .value
+            
+            print("🔍 [PushNotificationService] Found \(tokens.count) device tokens in database for user \(userId):")
+            for token in tokens {
+                print("  - Token: \(token.deviceToken.prefix(20))... (Active: \(token.isActive))")
+            }
+            
+            // Also check if there are any tokens for other users
+            let allTokens: [DeviceTokenRecord] = try await SupabaseService.shared.client
+                .from("user_device_tokens")
+                .select("user_id, device_token, is_active, created_at")
+                .execute()
+                .value
+            
+            print("🔍 [PushNotificationService] Total device tokens in database: \(allTokens.count)")
+            for token in allTokens {
+                print("  - User: \(token.userId) | Token: \(token.deviceToken.prefix(20))... | Active: \(token.isActive)")
+            }
+            
+        } catch {
+            print("❌ [PushNotificationService] Failed to check device token registration: \(error)")
+        }
+    }
+    
+    // Helper struct for device token records
+    private struct DeviceTokenRecord: Codable {
+        let userId: String
+        let deviceToken: String
+        let isActive: Bool
+        let createdAt: String
+        
+        enum CodingKeys: String, CodingKey {
+            case userId = "user_id"
+            case deviceToken = "device_token"
+            case isActive = "is_active"
+            case createdAt = "created_at"
+        }
+    }
 }
 
 // MARK: - Notification Delegate Extension
@@ -644,6 +747,31 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
             )
         } catch {
             print("❌ [PushNotificationService] Edge function test failed: \(error)")
+        }
+    }
+    
+    /// Test push notification to current user
+    func testPushNotificationToCurrentUser() async {
+        print("🧪 [PushNotificationService] Testing push notification to current user...")
+        
+        do {
+            let session = try await SupabaseService.shared.client.auth.session
+            let userId = session.user.id.uuidString
+            
+            print("🧪 [PushNotificationService] Current user ID: \(userId)")
+            
+            try await SupabaseService.shared.sendPushNotification(
+                userId: userId,
+                title: "🧪 Test Notification",
+                body: "This is a test notification to verify push notifications are working!",
+                type: "test",
+                data: ["source": "ios_test", "timestamp": Date().timeIntervalSince1970],
+                badge: 1
+            )
+            
+            print("✅ [PushNotificationService] Test notification sent successfully")
+        } catch {
+            print("❌ [PushNotificationService] Test notification failed: \(error)")
         }
     }
 } 
