@@ -578,9 +578,9 @@ struct UnifiedReviewView: View {
     
     private var submitButtonTitle: String {
         if isSubmitting {
-            return "Saving..."
+            return "Posting..."
         }
-        return hasExistingReview ? "Save" : "Share"
+        return hasExistingReview ? "Save" : "Post Review"
     }
     
     private var canSubmit: Bool {
@@ -783,13 +783,16 @@ struct UnifiedReviewView: View {
             validationMessage = "Please add a rating or write a review."
             return
         }
+        
         Task {
             await MainActor.run {
                 isSubmitting = true
             }
+            
             do {
                 let reviewToSubmit = reviewText.isEmpty ? nil : reviewText
                 let ratingToSubmit = rating > 0 ? rating : nil
+                
                 switch contentType {
                 case .song(let song):
                     try await reviewService.updateReview(for: song, review: reviewToSubmit, rating: ratingToSubmit)
@@ -800,14 +803,22 @@ struct UnifiedReviewView: View {
                 case .userFavorite:
                     break
                 }
+                
                 await MainActor.run {
                     isSubmitting = false
                     isPresented = false
                     onSuccess?()
+
+                    // Navigate user to Home tab so they can see their new review
+                    NotificationCenter.default.post(name: NSNotification.Name("SwitchToTab"), object: nil, userInfo: ["tabIndex": 0])
+
+                    // Ask any RecentPlays sheet / story view to close
+                    NotificationCenter.default.post(name: .dismissRecentPlays, object: nil)
                 }
             } catch {
                 await MainActor.run {
                     isSubmitting = false
+                    validationMessage = "Failed to post review. Please try again."
                 }
             }
         }

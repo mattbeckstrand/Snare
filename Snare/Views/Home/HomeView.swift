@@ -435,6 +435,35 @@ struct HomeView: View {
                     }
                 }
                 
+                // Posting indicator (like Instagram)
+                if viewModel.isPostingContent {
+                    VStack {
+                        HStack(spacing: 12) {
+                            ProgressView()
+                                .progressViewStyle(CircularProgressViewStyle(tint: .blue))
+                                .scaleEffect(0.8)
+                            
+                            Text(viewModel.isPostingReview ? "Posting your review..." : "Sharing your discovery...")
+                                .appTextStyle(.body)
+                                .foregroundColor(.blue)
+                            
+                            Spacer()
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 12)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(Color.blue.opacity(0.05))
+                                .stroke(Color.blue.opacity(0.2), lineWidth: 1)
+                        )
+                        .padding(.horizontal, 20)
+                    }
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .move(edge: .top)),
+                        removal: .opacity.combined(with: .move(edge: .top))
+                    ))
+                }
+                
                 // Following Activity Section
                 VStack(alignment: .leading, spacing: 16) {
                     if let error = viewModel.error, viewModel.displayedFollowingActivity.isEmpty {

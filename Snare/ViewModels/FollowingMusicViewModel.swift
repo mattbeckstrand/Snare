@@ -13,12 +13,18 @@ class FollowingMusicViewModel: ObservableObject {
     private let supabaseService = SupabaseService.shared
     private let authService = AuthService.shared
     private let profileService = ProfileService.shared
+    
+    private var currentTask: Task<Void, Never>?
 
     init() {
         // Observe profile updates to refresh following list so avatar changes propagate.
         NotificationCenter.default.addObserver(forName: .userProfileUpdated, object: nil, queue: .main) { [weak self] _ in
             Task { await self?.loadFollowing() }
         }
+    }
+    
+    deinit {
+        currentTask?.cancel()
     }
 
     func loadFollowing() async {
@@ -32,6 +38,7 @@ class FollowingMusicViewModel: ObservableObject {
             var loadedFollowing = try await relationshipService.fetchFollowing(for: currentUser.id)
 
             let currentProfile = try await profileService.fetchCurrentUserProfileAsync()
+            print("currentProfile: \(currentProfile)")
             loadedFollowing.removeAll { $0.id == currentProfile.id }
 
             // Sort only the following users (not including current user)
@@ -138,7 +145,39 @@ class FollowingMusicViewModel: ObservableObject {
     }
 
     func selectUser(_ user: Profile) async {
-        selectedUser = user
+        // Cancel any existing task to prevent race conditions
+        currentTask?.cancel()
+        
+        currentTask = Task {
+            isLoading = true
+            do {
+                guard let userId = UUID(uuidString: user.id) else {
+                    self.error = "Invalid user ID"
+                    isLoading = false
+                    return
+                }
+                let history = try await supabaseService.fetchListeningHistory(userId: userId, limit: 25)
+                
+                // Only update if task wasn't cancelled
+                guard !Task.isCancelled else { return }
+                
+                // Atomic update - both user and history together
+                selectedUser = user
+                userHistory = history
+                isLoading = false
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.error = error.localizedDescription
+                isLoading = false
+            }
+        }
+        
+        await currentTask?.value
+    }
+
+    /// Load listening history for a user without modifying `selectedUser`.
+    /// Useful for in-place updates (e.g., paging between users in `RecentPlaysStoryView`).
+    func loadHistory(for user: Profile) async {
         isLoading = true
         do {
             guard let userId = UUID(uuidString: user.id) else {
@@ -153,18 +192,30 @@ class FollowingMusicViewModel: ObservableObject {
             isLoading = false
         }
     }
-
-    /// Load listening history for a user without modifying `selectedUser`.
-    /// Useful for in-place updates (e.g., paging between users in `RecentPlaysStoryView`).
-    func loadHistory(for user: Profile) async {
-        isLoading = true
+    
+    /// Load the full listening history with pagination support for settings
+    func loadFullHistory(for user: Profile, reset: Bool = true) async {
+        if reset {
+            isLoading = true
+            userHistory = []
+        }
+        
         do {
             guard let userId = UUID(uuidString: user.id) else {
                 self.error = "Invalid user ID"
                 isLoading = false
                 return
             }
-            userHistory = try await supabaseService.fetchListeningHistory(userId: userId, limit: 25)
+            
+            let offset = reset ? 0 : userHistory.count
+            let newHistory = try await supabaseService.fetchListeningHistory(userId: userId, limit: 100, offset: offset)
+            
+            if reset {
+                userHistory = newHistory
+            } else {
+                userHistory.append(contentsOf: newHistory)
+            }
+            
             isLoading = false
         } catch {
             self.error = error.localizedDescription

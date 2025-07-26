@@ -582,13 +582,14 @@ class SupabaseService: ObservableObject {
             .execute()
     }
     
-    func fetchListeningHistory(userId: UUID, limit: Int = 50) async throws -> [ListeningHistory] {
+    func fetchListeningHistory(userId: UUID, limit: Int = 50, offset: Int = 0) async throws -> [ListeningHistory] {
         let response: [ListeningHistory] = try await client.database
             .from("listening_history")
             .select("*, song:songs(*), user:profiles!user_id(*), music_platforms(*)")
             .eq("user_id", value: userId.uuidString)
             .order("timestamp", ascending: false)
             .limit(limit)
+            .range(from: offset, to: offset + limit - 1)
             .execute()
             .value
         
@@ -603,6 +604,16 @@ class SupabaseService: ObservableObject {
             .eq("user_id", value: userId.uuidString)
             .execute()
         return response.count ?? 0
+    }
+    
+    func deleteListeningHistoryEntry(entryId: UUID) async throws {
+        let userId = try await client.auth.session.user.id
+        try await client.database
+            .from("listening_history")
+            .delete()
+            .eq("id", value: entryId.uuidString)
+            .eq("user_id", value: userId.uuidString) // Ensure user can only delete their own entries
+            .execute()
     }
     
     // PERFORMANCE OPTIMIZATION: Bulk fetch most recent listening history for multiple users
