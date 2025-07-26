@@ -83,6 +83,7 @@ struct ListeningHistoryEditView: View {
     private var header: some View {
         VStack(spacing: 12) {
             HStack {
+                // Frosted Done/Cancel button
                 Button(action: {
                     if isSelectionMode {
                         exitSelectionMode()
@@ -90,10 +91,21 @@ struct ListeningHistoryEditView: View {
                         dismiss()
                     }
                 }) {
-                    Image(systemName: isSelectionMode ? "xmark" : "xmark")
-                        .font(.system(size: 18, weight: .semibold))
+                    Text(isSelectionMode ? "Cancel" : "Done")
+                        .font(.system(size: 16, weight: .semibold))
                         .foregroundColor(.primary)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(
+                            .ultraThinMaterial,
+                            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.15), lineWidth: 0.5)
+                        )
                 }
+                .buttonStyle(PlainButtonStyle())
                 
                 Spacer()
                 
@@ -114,25 +126,49 @@ struct ListeningHistoryEditView: View {
                             }
                         }) {
                             Text(selectedEntries.count == followingMusicVM.userHistory.count ? "Deselect All" : "Select All")
-                                .appTextStyle(.secondary)
-                                .foregroundColor(.blue)
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(.primary)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 8)
+                                .background(
+                                    .ultraThinMaterial,
+                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .strokeBorder(Color.white.opacity(0.15), lineWidth: 0.5)
+                                )
                         }
+                        .buttonStyle(PlainButtonStyle())
                     } else {
                         Button(action: {
                             isSelectionMode = true
                         }) {
                             Text("Select")
-                                .appTextStyle(.secondary)
-                                .foregroundColor(.blue)
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(.primary)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 8)
+                                .background(
+                                    .ultraThinMaterial,
+                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .strokeBorder(Color.white.opacity(0.15), lineWidth: 0.5)
+                                )
                         }
+                        .buttonStyle(PlainButtonStyle())
                     }
                 } else {
                     // Invisible button for balance
                     Button(action: {}) {
                         Text("Select")
-                            .appTextStyle(.secondary)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(.clear)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
                     }
-                    .opacity(0)
                     .disabled(true)
                 }
             }
@@ -156,16 +192,25 @@ struct ListeningHistoryEditView: View {
                 Button(action: {
                     showMultiDeleteConfirmation = true
                 }) {
-                    HStack {
+                    HStack(spacing: 6) {
                         Image(systemName: "trash")
+                            .font(.system(size: 16, weight: .semibold))
                         Text("Delete \(selectedEntries.count) Song\(selectedEntries.count == 1 ? "" : "s")")
+                            .font(.system(size: 16, weight: .semibold))
                     }
                     .foregroundColor(.white)
                     .padding(.horizontal, 20)
                     .padding(.vertical, 12)
-                    .background(Color.red)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .background(
+                        Color.red,
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.15), lineWidth: 0.5)
+                    )
                 }
+                .buttonStyle(PlainButtonStyle())
                 .disabled(isDeleting)
                 .opacity(isDeleting ? 0.5 : 1.0)
             }
