@@ -26,7 +26,7 @@ struct HomeView: View {
     @State private var selectedReviewItem: FeedItem? = nil
     @State private var autoFocusComposer = false
     @State private var activeReviewForDetail: UserFavorite? = nil
-    @State private var activeCommentForDetail: IdentifiableComment? = nil
+
     @State private var activeProfileIdForDetail: UUID? = nil
     @State private var selectedSongForReview: Song? = nil
     @State private var showReviewModal = false
@@ -189,16 +189,11 @@ struct HomeView: View {
         // New deep link handlers
         .fullScreenCover(item: $activeReviewForDetail) { review in
             NavigationView {
-                ReviewDetailView(favorite: review, profile: review.user, targetCommentId: nil)
+                ReviewDetailView(favorite: review, profile: review.user, targetCommentId: deepLinkService.targetCommentId)
                     .environmentObject(authViewModel)
             }
         }
-        .fullScreenCover(item: $activeCommentForDetail, content: { item in
-            NavigationView {
-                CommentDetailView(comment: item.comment, parent: item.parent)
-                    .environmentObject(authViewModel)
-            }
-        })
+
         .fullScreenCover(item: $activeProfileIdForDetail) { userId in
             UserProfileView(
                 userID: userId, 
@@ -280,10 +275,7 @@ struct HomeView: View {
                 }
             }
         }
-        .onReceive(deepLinkService.$activeComment) { commentInfo in
-            guard let (comment, parent) = commentInfo else { return }
-            self.activeCommentForDetail = IdentifiableComment(comment: comment, parent: parent)
-        }
+
         .onReceive(deepLinkService.$activeProfileID) { profileId in
             print("🔗 [HomeView] Received active profile ID: \(profileId?.uuidString ?? "nil")")
             if let profileId = profileId {
@@ -903,22 +895,6 @@ struct HomeView_Previews: PreviewProvider {
     }
 } 
 
-struct IdentifiableComment: Identifiable {
-    let id: UUID
-    let comment: any Codable
-    let parent: TwitterCommentRow.ParentType
 
-    init(comment: any Codable, parent: TwitterCommentRow.ParentType) {
-        self.comment = comment
-        self.parent = parent
-        if let c = comment as? ReviewComment {
-            self.id = c.id
-        } else if let c = comment as? DiscoveryComment {
-            self.id = c.id
-        } else {
-            self.id = UUID() // Fallback, should not happen
-        }
-    }
-}
 
 extension UUID: Identifiable { public var id: UUID { self } } 

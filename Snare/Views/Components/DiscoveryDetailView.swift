@@ -27,6 +27,7 @@ struct DiscoveryDetailView: View {
     @State private var newComment: String = ""
     @State private var replyTarget: DiscoveryComment? = nil
     @FocusState private var isInputFocused: Bool
+    @State private var internalTargetCommentId: UUID? = nil
 
     @StateObject private var discoveryService = DiscoveryService.shared
     @StateObject private var discoveryCommentService = DiscoveryCommentService.shared
@@ -161,54 +162,33 @@ struct DiscoveryDetailView: View {
         }
         // Sheet for comments with target comment highlighting
         .sheet(isPresented: Binding(
-            get: { targetCommentId != nil },
-            set: { if !$0 { /* Reset targetCommentId when sheet is dismissed */ } }
+            get: { internalTargetCommentId != nil },
+            set: { if !$0 { internalTargetCommentId = nil } }
         )) {
-            if let targetId = targetCommentId {
-                // For now, show a simple comments view with highlighting
-                // TODO: Create a proper DiscoveryCommentsSheet similar to ReviewCommentsSheet
-                VStack {
-                    HStack {
-                        Text("Comments")
-                            .font(.headline)
-                        Spacer()
-                        Button("Done") {
-                            // This will dismiss the sheet
-                        }
-                    }
-                    .padding()
-                    
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach(comments) { comment in
-                                TwitterCommentRow(
-                                    parent: .discovery(id: discovery.id.uuidString),
-                                    comment: comment,
-                                    onReply: {
-                                        replyTarget = comment
-                                    },
-                                    onDelete: {
-                                        Task { await loadComments() }
-                                    },
-                                    isHighlighted: comment.id == targetId
-                                )
-                                Divider()
-                            }
-                        }
-                        .padding(.horizontal)
-                    }
-                }
+            if let targetId = internalTargetCommentId {
+                DiscoveryCommentsSheet(
+                    discovery: discovery,
+                    commentCount: $commentCount,
+                    onDismiss: { internalTargetCommentId = nil },
+                    targetCommentId: targetId
+                )
                 .environmentObject(authViewModel)
             }
         }
         .onAppear {
             print("🐛 [DiscoveryDetailView] View appeared for discovery: \(discovery.id)")
+            
+            // Initialize internal target comment ID from parameter
+            if internalTargetCommentId == nil {
+                internalTargetCommentId = targetCommentId
+            }
+            
             Task {
                 await loadComments()
                 await loadSocialData()
                 
                 // If there's a target comment, wait for comments to load then show the sheet
-                if targetCommentId != nil {
+                if internalTargetCommentId != nil {
                     try? await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
                     await MainActor.run {
                         // The sheet will automatically show due to the binding
@@ -598,13 +578,14 @@ struct DiscoveryDetailView: View {
         let content = newComment.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !content.isEmpty else { return }
         do {
-            let _ = try await discoveryCommentService.addComment(discoveryId: discovery.id.uuidString, content: content, parentId: replyTarget?.id)
+            let newCommentObj = try await discoveryCommentService.addComment(discoveryId: discovery.id.uuidString, content: content, parentId: replyTarget?.id)
             await MainActor.run {
+                comments.append(newCommentObj)
+                commentCount += 1
                 newComment = ""
                 replyTarget = nil
                 isInputFocused = false
             }
-            await loadComments()
         } catch {
             print("Error posting comment: \(error)")
         }

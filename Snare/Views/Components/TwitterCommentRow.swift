@@ -354,19 +354,36 @@ struct TwitterCommentRow: View {
             print("[DEBUG] isCurrentUserComment: currentUserId=\(authViewModel.user?.id ?? "nil"), authorId=\(authorId?.uuidString ?? "nil")")
             return false
         }
-        let isOwner = currentUserId.lowercased() == authorId.uuidString.lowercased()
+        // Convert both to lowercase strings for case-insensitive comparison
+        let currentUserIdLower = currentUserId.lowercased()
+        let authorIdLower = authorId.uuidString.lowercased()
+        let isOwner = currentUserIdLower == authorIdLower
         print("[DEBUG] isCurrentUserComment: currentUserId=\(currentUserId), authorId=\(authorId.uuidString), isOwner=\(isOwner)")
+        print("[DEBUG] isCurrentUserComment: currentUserIdLower=\(currentUserIdLower), authorIdLower=\(authorIdLower)")
         return isOwner
     }
 
+    // Use a static set to track comments being deleted to prevent duplicates
+    private static var deletingComments = Set<UUID>()
+    
     private func deleteComment() {
         print("[DEBUG] deleteComment called for commentId: \(commentId?.uuidString ?? "nil")")
+        
+        // Prevent duplicate deletions by checking if we're already deleting
+        guard let commentId = commentId else { 
+            print("[DEBUG] deleteComment: commentId is nil")
+            return 
+        }
+        
+        guard !Self.deletingComments.contains(commentId) else {
+            print("[DEBUG] deleteComment: Comment \(commentId.uuidString) is already being deleted, skipping")
+            return
+        }
+        
+        Self.deletingComments.insert(commentId)
+        
         Task {
             do {
-                guard let commentId = commentId else { 
-                    print("[DEBUG] deleteComment: commentId is nil")
-                    return 
-                }
                 print("[DEBUG] deleteComment: Deleting comment \(commentId.uuidString)")
                 switch parent {
                 case .review:
@@ -379,9 +396,15 @@ struct TwitterCommentRow: View {
                 await MainActor.run { 
                     print("[DEBUG] deleteComment: Calling onDelete callback")
                     onDelete() 
+                    // Remove from deleting set after successful deletion
+                    Self.deletingComments.remove(commentId)
                 }
             } catch {
                 print("[DEBUG] Error deleting comment: \(error)")
+                await MainActor.run {
+                    // Remove from deleting set on error
+                    Self.deletingComments.remove(commentId)
+                }
             }
         }
     }

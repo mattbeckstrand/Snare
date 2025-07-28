@@ -19,6 +19,7 @@ struct ReviewDetailView: View {
     @State private var showShareSheet = false
     @State private var showActionSheet = false
     @State private var targetCommentId: UUID? = nil
+    @State private var internalTargetCommentId: UUID? = nil
     @State private var showReportSheet = false
     @State private var showLikersSheet = false
     @State private var isEditing = false
@@ -116,6 +117,11 @@ struct ReviewDetailView: View {
         .navigationBarHidden(true)
         .navigationBarBackButtonHidden(true)
         .onAppear {
+            // Initialize internal target comment ID from parameter
+            if internalTargetCommentId == nil {
+                internalTargetCommentId = targetCommentId
+            }
+            
             Task {
                 // Tip #2 - run in parallel
                 async let commentsTask = loadComments()
@@ -127,7 +133,7 @@ struct ReviewDetailView: View {
                 }
                 
                 // If there's a target comment, wait for comments to load then show the sheet
-                if targetCommentId != nil {
+                if internalTargetCommentId != nil {
                     try? await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
                     await MainActor.run {
                         // The sheet will automatically show due to the binding
@@ -193,14 +199,14 @@ struct ReviewDetailView: View {
         }
         // Sheet for comments with target comment highlighting
         .sheet(isPresented: Binding(
-            get: { targetCommentId != nil },
-            set: { if !$0 { targetCommentId = nil } }
+            get: { internalTargetCommentId != nil },
+            set: { if !$0 { internalTargetCommentId = nil } }
         )) {
-            if let targetId = targetCommentId {
+            if let targetId = internalTargetCommentId {
                 ReviewCommentsSheet(
                     review: favorite,
                     commentCount: $commentCount,
-                    onDismiss: { targetCommentId = nil },
+                    onDismiss: { internalTargetCommentId = nil },
                     targetCommentId: targetId
                 )
                 .environmentObject(authViewModel)
@@ -914,12 +920,18 @@ struct ReviewDetailView: View {
         Task {
             do {
                 if isDiscovery {
-                    _ = try await discoveryCommentService.addComment(discoveryId: favorite.id.uuidString, content: content, parentId: parentId)
+                    let newCommentObj = try await discoveryCommentService.addComment(discoveryId: favorite.id.uuidString, content: content, parentId: parentId)
+                    await MainActor.run {
+                        discoveryComments.append(newCommentObj)
+                        commentCount += 1
+                    }
                 } else {
-                    _ = try await reviewCommentService.addComment(reviewId: favorite.id.uuidString, content: content, parentId: parentId)
+                    let newCommentObj = try await reviewCommentService.addComment(reviewId: favorite.id.uuidString, content: content, parentId: parentId)
+                    await MainActor.run {
+                        comments.append(newCommentObj)
+                        commentCount += 1
+                    }
                 }
-                await loadComments()
-                await loadCommentCount()
             } catch {
                 print("Error posting comment: \(error)")
             }

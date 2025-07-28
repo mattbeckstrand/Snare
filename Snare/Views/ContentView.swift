@@ -32,7 +32,7 @@ struct ContentView: View {
     @State private var selectedReviewId: String?
     @State private var selectedDiscoveryId: String?
     @State private var selectedUserId: String?
-    @State private var targetCommentId: UUID?
+
     @State private var isNavigating = false // Prevent multiple simultaneous navigation attempts
     
     var body: some View {
@@ -121,7 +121,7 @@ struct ContentView: View {
                 ReviewDetailView(
                     favorite: review, 
                     profile: review.user,
-                    targetCommentId: targetCommentId
+                    targetCommentId: deepLinkService.targetCommentId
                 )
             }
         }
@@ -133,7 +133,7 @@ struct ContentView: View {
                 DiscoveryDetailView(
                     discovery: discovery, 
                     profile: discovery.user,
-                    targetCommentId: targetCommentId
+                    targetCommentId: deepLinkService.targetCommentId
                 )
             }
         }
@@ -204,29 +204,8 @@ struct ContentView: View {
             }
         }
         
-        // Handle comment navigation
-        if let (commentId, parentType) = deepLinkService.activeComment {
-            print("🔗 [ContentView] Navigating to comment: \(commentId)")
-            targetCommentId = commentId as? UUID
-            
-            // Set the parent content based on the parent type
-            switch parentType {
-            case .review(let reviewId):
-                selectedReviewId = reviewId
-                Task {
-                    await loadReviewData(reviewId: reviewId)
-                    // For comment navigation, we want to show the review detail and then open comments
-                    // The targetCommentId will be passed to the ReviewDetailView
-                }
-            case .discovery(let discoveryId):
-                selectedDiscoveryId = discoveryId
-                Task {
-                    await loadDiscoveryData(discoveryId: discoveryId)
-                    // For comment navigation, we want to show the discovery detail and then open comments
-                    // The targetCommentId will be passed to the DiscoveryDetailView
-                }
-            }
-        }
+        // Comment navigation is now handled through review/discovery navigation
+        // The comment ID will be passed as targetCommentId to the detail views
         
         // Handle profile navigation - Let HomeView handle this via fullScreenCover
         // ContentView will only handle review, discovery, and comment navigation
@@ -245,7 +224,7 @@ struct ContentView: View {
         print("🔗 [ContentView] Deep link navigation completed")
         print("🔗 [ContentView] Selected review ID: \(selectedReviewId ?? "nil")")
         print("🔗 [ContentView] Selected discovery ID: \(selectedDiscoveryId ?? "nil")")
-        print("🔗 [ContentView] Target comment ID: \(targetCommentId?.uuidString ?? "nil")")
+        
     }
     
     // MARK: - Data Loading Functions

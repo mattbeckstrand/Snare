@@ -182,6 +182,7 @@ class DeepLinkService: ObservableObject {
     @Published var activeDiscovery: (String, Profile?)? = nil
     @Published var activeComment: (Codable, TwitterCommentRow.ParentType)? = nil
     @Published var activeProfileID: UUID? = nil
+    @Published var targetCommentId: UUID? = nil
 
     @Published var shouldNavigate = false
     
@@ -229,8 +230,16 @@ class DeepLinkService: ObservableObject {
             switch dest {
             case .reviewDetail(let reviewId):
                 activeReview = (reviewId, nil)
+                // Set target comment ID if this is a comment notification
+                if deepLink.type == .comment || deepLink.type == .like {
+                    targetCommentId = deepLink.data?.commentId
+                }
             case .discoveryDetail(let discoveryId):
                 activeDiscovery = (discoveryId, nil)
+                // Set target comment ID if this is a comment notification
+                if deepLink.type == .comment || deepLink.type == .like {
+                    targetCommentId = deepLink.data?.commentId
+                }
             case .commentDetail(let commentId, let parentId, let parentType):
                 // For comment details, set parent first, then comment
                 switch parentType {
@@ -270,8 +279,13 @@ class DeepLinkService: ObservableObject {
         case .like:
             if let commentId = deepLink.data?.commentId,
                let reviewId = deepLink.data?.reviewId {
-                let parentType: TwitterCommentRow.ParentType = deepLink.data?.contentType == "discovery" ? .discovery(id: reviewId) : .review(id: reviewId)
-                return .commentDetail(commentId: commentId, parentId: reviewId, parentType: parentType)
+                // For comment likes, navigate to the parent content with comment highlighted
+                print("🔗 [DeepLinkService] Comment like - navigating to parent content with comment highlight")
+                if deepLink.data?.contentType == "discovery" {
+                    return .discoveryDetail(discoveryId: reviewId)
+                } else {
+                    return .reviewDetail(reviewId: reviewId)
+                }
             } else if let reviewId = deepLink.data?.reviewId {
                 // Check if it's a discovery or review
                 if deepLink.data?.contentType == "discovery" {
@@ -289,9 +303,13 @@ class DeepLinkService: ObservableObject {
             print("🔗 [DeepLinkService] Content Type: \(deepLink.data?.contentType ?? "nil")")
             if let reviewId = deepLink.data?.reviewId,
                let commentId = deepLink.data?.commentId {
-                print("🔗 [DeepLinkService] Comment reply - navigating to comment detail")
-                let parentType: TwitterCommentRow.ParentType = deepLink.data?.contentType == "discovery" ? .discovery(id: reviewId) : .review(id: reviewId)
-                return .commentDetail(commentId: commentId, parentId: reviewId, parentType: parentType)
+                print("🔗 [DeepLinkService] Comment notification - navigating to parent content with comment highlight")
+                // For comment notifications, navigate to the parent content with comment highlighted
+                if deepLink.data?.contentType == "discovery" {
+                    return .discoveryDetail(discoveryId: reviewId)
+                } else {
+                    return .reviewDetail(reviewId: reviewId)
+                }
             } else if let reviewId = deepLink.data?.reviewId { // Direct comment on a review
                 print("🔗 [DeepLinkService] Direct comment - navigating to review detail")
                 if deepLink.data?.contentType == "discovery" {
@@ -350,6 +368,7 @@ class DeepLinkService: ObservableObject {
         activeDiscovery = nil
         activeComment = nil
         activeProfileID = nil
+        targetCommentId = nil
         shouldNavigate = false
     }
     
