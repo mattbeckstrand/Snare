@@ -135,15 +135,17 @@ class ArtistArtworkLoader: ObservableObject {
                     return
                 }
                 
-                guard let image = UIImage(data: data) else {
+                guard let rawImage = UIImage(data: data) else {
                     await generateLocalPlaceholder(text: fallbackText)
                     return
                 }
-                
+                // Ensure the bitmap is a square (centre-crop if needed)
+                let image = rawImage.croppedToSquare()
+
                 await MainActor.run {
                     self.image = image
                     self.isLoading = false
-                    // Cache the successfully loaded image
+                    // Cache the successfully loaded (square) image
                     ImageCacheService.shared.cacheImage(image, for: cacheKey)
                     // Also cache with the URL for future direct lookups
                     ImageCacheService.shared.cacheImage(image, for: url.absoluteString)
@@ -233,5 +235,23 @@ extension UIColor {
             blue: Double(b) / 255,
             alpha: Double(a) / 255
         )
+    }
+} 
+
+// MARK: - UIImage helper
+private extension UIImage {
+    /// Returns a centred square crop of the image (no-op if already square)
+    func croppedToSquare() -> UIImage {
+        if size.width == size.height { return self }
+
+        let side = min(size.width, size.height)
+        let originX = (size.width - side) / 2
+        let originY = (size.height - side) / 2
+        let rect = CGRect(x: originX * scale,
+                          y: originY * scale,
+                          width: side * scale,
+                          height: side * scale)
+        guard let cg = cgImage?.cropping(to: rect) else { return self }
+        return UIImage(cgImage: cg, scale: scale, orientation: imageOrientation)
     }
 } 

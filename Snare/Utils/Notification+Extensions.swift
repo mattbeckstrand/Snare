@@ -19,4 +19,6 @@ extension Notification.Name {
     static let friendsDataChanged = Notification.Name("friendsDataChanged")
     /// Posted when review data should be refreshed (e.g. after deep link navigation)
     static let refreshReviewData = Notification.Name("refreshReviewData")
+    static let followerCountsChanged = Notification.Name("followerCountsChanged")
+    static let sessionRestorationFailed = Notification.Name("sessionRestorationFailed")
 } 

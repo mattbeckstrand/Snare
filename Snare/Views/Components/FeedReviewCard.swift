@@ -15,6 +15,9 @@ struct FeedReviewCard: View {
     var onReport: (() -> Void)? = nil
     // Removed options sheet button per design request
 
+    // Local cache for artist artwork URL so we can reuse CachedAsyncImage like albums
+    @State private var artistArtworkUrl: String = ""
+
     @Environment(\.colorScheme) private var colorScheme
 
     // Extract title/artist
@@ -66,6 +69,7 @@ struct FeedReviewCard: View {
             HStack(spacing: 12) {
                 // Artwork with rating overlay
                 ZStack(alignment: .topLeading) {
+                    // Artwork content
                     if favorite.itemType == "song", let song = favorite.toSong() {
                         MusicArtworkView(song: song)
                             .aspectRatio(contentMode: .fill)
@@ -80,6 +84,25 @@ struct FeedReviewCard: View {
                                     #endif
                                 }
                         }
+                    } else if favorite.itemType == "artist" {
+                        // Artist artwork should use same style as albums for visual consistency
+                        let artistName = favorite.artist ?? favorite.title ?? favorite.itemId
+                        if !artistArtworkUrl.isEmpty {
+                            CachedAsyncImage(urlString: artistArtworkUrl) { img in
+                                img.resizable().aspectRatio(contentMode: .fill)
+                            } placeholder: {
+                                Color(.secondarySystemBackground)
+                            }
+                        } else {
+                            Color(.secondarySystemBackground)
+                                .task {
+                                    // Fetch artwork once when card appears
+                                    let url = await ArtistArtworkService.shared.getArtworkUrl(for: artistName)
+                                    if !url.isEmpty {
+                                        artistArtworkUrl = url
+                                    }
+                                }
+                        }
                     } else {
                         Color(.secondarySystemBackground)
                             .onAppear {
@@ -88,7 +111,6 @@ struct FeedReviewCard: View {
                                 #endif
                             }
                     }
-                    
                     // Star rating overlay
                     if let rating = favorite.rating, rating > 0 {
                         HStack(spacing: 2) {
@@ -103,6 +125,7 @@ struct FeedReviewCard: View {
                         .padding(.vertical, 3)
                         .background(Color.black.opacity(0.7))
                         .cornerRadius(8)
+                        // Consistent 6pt inset now that all artwork is square
                         .padding(6)
                     }
                 }

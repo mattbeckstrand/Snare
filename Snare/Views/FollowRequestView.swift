@@ -1,9 +1,5 @@
 import SwiftUI
 
-extension Notification.Name {
-    static let followerCountsChanged = Notification.Name("followerCountsChanged")
-}
-
 @MainActor
 class FollowRequestViewModel: ObservableObject {
     @Published var followRequests: [Profile] = []

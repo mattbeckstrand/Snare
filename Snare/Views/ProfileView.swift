@@ -2331,40 +2331,37 @@ struct RepliesView: View {
             }
         case .comment:
             if let comment = repost.comment {
-                repostedCommentView(comment, repostId: repost.contentId, parentType: .review(id: comment.reviewId))
+                TwitterCommentRow(
+                    parent: .review(id: comment.reviewId),
+                    comment: comment,
+                    onReply: { /* Handle reply if needed */ },
+                    onDelete: {
+                        Task {
+                            await loadReplies()
+                        }
+                    },
+                    navigateToParent: true
+                )
             } else if let discoveryComment = repost.discoveryComment {
                 let parentId = discoveryComment.discoveryId ?? ""
-                repostedCommentView(discoveryComment, repostId: repost.contentId, parentType: .discovery(id: parentId))
+                TwitterCommentRow(
+                    parent: .discovery(id: parentId),
+                    comment: discoveryComment,
+                    onReply: { /* Handle reply if needed */ },
+                    onDelete: {
+                        Task {
+                            await loadReplies()
+                        }
+                    },
+                    navigateToParent: true
+                )
             }
         }
     }
     
     
     
-    @ViewBuilder
-    private func repostedCommentView(_ comment: Codable, repostId: UUID, parentType: TwitterCommentRow.ParentType) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Reposted comment:")
-                .font(.caption)
-                .foregroundColor(.secondary)
-            
-            if let reviewComment = comment as? ReviewComment {
-                Text(reviewComment.content)
-                    .font(.body)
-                    .foregroundColor(.primary)
-            } else if let discoveryComment = comment as? DiscoveryComment {
-                Text(discoveryComment.content)
-                    .font(.body)
-                    .foregroundColor(.primary)
-            }
-        }
-        .padding()
-        .background(Color(.systemGray6))
-        .cornerRadius(8)
-        .onTapGesture {
-            navigationState = .comment(repostId, parentType)
-        }
-    }
+
     
     @ViewBuilder
     private func reviewView(_ review: UserFavorite) -> some View {

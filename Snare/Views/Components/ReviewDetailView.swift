@@ -21,6 +21,7 @@ struct ReviewDetailView: View {
     @State private var showReportSheet = false
     @State private var showLikersSheet = false
     @State private var isEditing = false
+    @State private var artistArtworkUrl: String = ""
 
     // Inline comments & composer
     // Comments arrays for reviews and discoveries
@@ -563,8 +564,18 @@ struct ReviewDetailView: View {
             }
             .buttonStyle(PlainButtonStyle())
         } else if favorite.itemType == "artist" {
-            NavigationLink(destination: ArtistDetailView(artistName: favorite.title ?? favorite.artist ?? "Unknown Artist")) {
-                ArtistArtworkView(artistName: favorite.title ?? favorite.artist ?? "Unknown Artist")
+            let artistName = favorite.artist ?? favorite.title ?? favorite.itemId
+            NavigationLink(destination: ArtistDetailView(artistName: artistName)) {
+                let artistName = favorite.artist ?? favorite.title ?? favorite.itemId
+                ArtistArtworkView(artistName: artistName, artworkUrl: artistArtworkUrl)
+                    .onAppear {
+                        if artistArtworkUrl.isEmpty {
+                            Task {
+                                let url = await ArtistArtworkService.shared.getArtworkUrl(for: artistName)
+                                await MainActor.run { self.artistArtworkUrl = url }
+                            }
+                        }
+                    }
                     .frame(maxWidth: .infinity)
                     .aspectRatio(1, contentMode: .fit)
                     .clipped()
