@@ -173,12 +173,6 @@ struct ReviewDetailView: View {
                 }
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .refreshReviewData)) { _ in
-            Task {
-                await loadComments()
-                await loadSocialData()
-            }
-        }
         .sheet(item: $commentToReplyInSheet) { comment in
             ThreadedReplySheet(
                 review: favorite,
@@ -513,6 +507,7 @@ struct ReviewDetailView: View {
                             }
                         }
                     )
+                    .padding(.vertical, 8)
                     Divider()
                 }
             } else {
@@ -537,6 +532,7 @@ struct ReviewDetailView: View {
                         isHighlighted: targetCommentId == comment.id
                     )
                     .id(comment.id)
+                    .padding(.vertical, 8)
                     Divider()
                 }
             }

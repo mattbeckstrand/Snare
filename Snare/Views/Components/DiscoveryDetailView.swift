@@ -145,6 +145,7 @@ struct DiscoveryDetailView: View {
                             isHighlighted: targetCommentId == comment.id
                         )
                         .id(comment.id)
+                        .padding(.vertical, 8)
                         Divider()
                     }
                 }
@@ -212,12 +213,7 @@ struct DiscoveryDetailView: View {
                 }
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .refreshReviewData)) { _ in
-            Task {
-                await loadComments()
-                await loadSocialData()
-            }
-        }
+        // Removed refreshReviewData notification listener as it was causing random reviews to appear
     }
     
     private var headerRow: some View {

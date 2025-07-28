@@ -373,6 +373,11 @@ class ProfileService {
             .update(["privacy_settings": privacySettings])
             .eq("id", value: userId.uuidString)
             .execute()
+        
+        // Invalidate the cached current-user profile so subsequent fetches get the latest data
+        cacheService.remove(for: currentUserProfileCacheKey)
+        // Invalidate per-user profile cache (used when viewing profiles by ID)
+        cacheService.remove(for: "user_profile_\(userId.uuidString)")
     }
     
     func updateNotificationSettings(_ notificationSettings: NotificationSettings) async throws {
@@ -390,5 +395,10 @@ class ProfileService {
             .update(updateData)
             .eq("id", value: userId.uuidString)
             .execute()
+        
+        // Invalidate the cached current-user profile so subsequent fetches get the latest data
+        cacheService.remove(for: currentUserProfileCacheKey)
+        // Invalidate per-user profile cache (used when viewing profiles by ID)
+        cacheService.remove(for: "user_profile_\(userId.uuidString)")
     }
 } 

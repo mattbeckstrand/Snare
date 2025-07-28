@@ -14,6 +14,10 @@ struct NotificationView: View {
     @State private var showNotificationSettings = false
     @EnvironmentObject var authViewModel: AuthViewModel
     
+    // State for profile navigation within NotificationView
+    @State private var selectedProfileId: UUID? = nil
+    @State private var showProfileView = false
+    
     var body: some View {
         NavigationView {
             ZStack {
@@ -60,6 +64,19 @@ struct NotificationView: View {
                         }
                     }
                 )
+            }
+            .fullScreenCover(isPresented: $showProfileView) {
+                if let profileId = selectedProfileId {
+                    
+                    UserProfileView(
+                        userID: profileId,
+                        showCustomNavBar: true,
+                        sourceTab: 3 // Profile/Notifications tab
+                    )
+                    .environmentObject(authViewModel)
+                } else {
+                
+                }
             }
         }
     }
@@ -183,6 +200,15 @@ struct NotificationView: View {
             return !displayNames.contains("0 people")
         }
         
+        print("🔔 [NotificationView] Total notifications: \(filteredNotifications.count)")
+        print("🔔 [NotificationView] Valid notifications: \(validNotifications.count)")
+        for (index, notification) in validNotifications.enumerated() {
+            print("🔔 [NotificationView] Notification \(index): type=\(notification.type), key=\(notification.key)")
+            if let latest = notification.latestNotification {
+                print("🔔 [NotificationView]   Latest: \(latest.type), followerId=\(latest.data?.followerId?.uuidString ?? "nil")")
+            }
+        }
+        
         // Wrap everything in a common container to ensure same return type
         return Group {
             if validNotifications.isEmpty {
@@ -247,21 +273,116 @@ struct NotificationView: View {
             print("🔗 [NotificationView] Comment ID: \(latestNotification.data?.commentId?.uuidString ?? "nil")")
             print("🔗 [NotificationView] Content Type: \(latestNotification.data?.contentType ?? "nil")")
             print("🔗 [NotificationView] Follower ID: \(latestNotification.data?.followerId?.uuidString ?? "nil")")
+            print("🔗 [NotificationView] Notification data: \(latestNotification.data?.description ?? "nil")")
             
-            // Dismiss the notification view first, then navigate after a small delay
-            presentationMode.wrappedValue.dismiss()
-            
-            // Add a small delay to ensure the sheet dismissal completes before navigation
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            // Handle follow notifications differently - present profile view directly
+            if latestNotification.type == .follow {
+                print("🔗 [NotificationView] Processing follow notification")
+                if let followerId = latestNotification.data?.followerId {
+                    print("🔗 [NotificationView] Found follower ID: \(followerId)")
+                    print("🔗 [NotificationView] Setting selectedProfileId to: \(followerId)")
+                    selectedProfileId = followerId
+                    print("🔗 [NotificationView] Setting showProfileView to true")
+                    showProfileView = true
+                    print("🔗 [NotificationView] Follow notification handled successfully")
+                } else {
+                    print("❌ [NotificationView] No follower ID found in follow notification")
+                    print("❌ [NotificationView] Notification data: \(latestNotification.data?.description ?? "nil")")
+                }
+            } else if latestNotification.type == .like {
+                // Handle all like notifications - show the detail view
+                if let reviewId = latestNotification.data?.reviewId {
+                    print("🔗 [NotificationView] Like notification - showing detail view: \(reviewId)")
+                    print("🔗 [NotificationView] Content type: \(latestNotification.data?.contentType ?? "unknown")")
+                    print("🔗 [NotificationView] Comment ID: \(latestNotification.data?.commentId?.uuidString ?? "nil")")
+                    
+                    // Switch to appropriate tab before navigating
+                    switchToAppropriateTab(for: latestNotification)
+                    
+                    // Navigate to the detail view (review or discovery)
+                    deepLinkService.navigateToNotification(latestNotification)
+                    
+                    // Don't dismiss the notification view - let it stay open
+                    print("🔗 [NotificationView] Like notification navigation completed - NotificationView remains open")
+                } else {
+                    print("❌ [NotificationView] Like notification missing review ID")
+                }
+            } else if latestNotification.type == .comment {
+                // Handle comment notifications based on whether it's a reply or a comment on content
+                if let commentId = latestNotification.data?.commentId,
+                   let reviewId = latestNotification.data?.reviewId {
+                    // This could be either a direct comment on the review or a reply to a comment
+                    // The DeepLinkService will determine the appropriate navigation based on the comment's parentId
+                    print("🔗 [NotificationView] Comment notification with commentId - letting DeepLinkService determine navigation")
+                    // Switch to appropriate tab before navigating
+                    switchToAppropriateTab(for: latestNotification)
+                    
+                    // Navigate using DeepLinkService which will determine if it's a direct comment or reply
+                    deepLinkService.navigateToNotification(latestNotification)
+                    
+                    // Don't dismiss the notification view - let it stay open
+                    print("🔗 [NotificationView] Comment notification navigation completed - NotificationView remains open")
+                } else if let reviewId = latestNotification.data?.reviewId {
+                    // This is a comment on a review/discovery - show the parent content
+                    print("🔗 [NotificationView] Comment on content - showing parent content: \(reviewId)")
+                    // Switch to appropriate tab before navigating
+                    switchToAppropriateTab(for: latestNotification)
+                    
+                    // Navigate to the parent content
+                    deepLinkService.navigateToNotification(latestNotification)
+                    
+                    // Don't dismiss the notification view - let it stay open
+                    print("🔗 [NotificationView] Comment on content navigation completed - NotificationView remains open")
+                } else {
+                    print("❌ [NotificationView] Comment notification missing required data")
+                }
+            } else {
+                // For all other notifications (repost, message, listeningActivity), use the deep link service
+                // Switch to appropriate tab before navigating (like push notifications do)
+                switchToAppropriateTab(for: latestNotification)
+                
+                // Navigate immediately like push notifications do
                 deepLinkService.navigateToNotification(latestNotification)
+                
+                // Don't dismiss the notification view - let it stay open
+                print("🔗 [NotificationView] Other notification navigation completed - NotificationView remains open")
             }
         } else {
             print("❌ [NotificationView] No latest notification found in group")
-            presentationMode.wrappedValue.dismiss()
         }
     }
     
-
+    // MARK: - Switch to Appropriate Tab
+    private func switchToAppropriateTab(for notification: UserNotification) {
+        // Determine which tab to switch to based on notification type
+        let targetTab: Int
+        
+        switch notification.type {
+        case .like, .comment, .repost:
+            // These notifications typically lead to content (reviews/discoveries)
+            // which are best viewed from the Home tab
+            targetTab = 0 // Home tab
+        case .follow:
+            // Follow notifications lead to user profiles
+            // which can be viewed from any tab, but Home is most appropriate
+            targetTab = 0 // Home tab
+        case .message:
+            // Message notifications should go to Friends tab
+            targetTab = 2 // Friends tab
+        case .listeningActivity:
+            // Listening activity notifications should go to Home tab
+            targetTab = 0 // Home tab
+        }
+        
+        // Switch to the appropriate tab using NotificationCenter
+        NotificationCenter.default.post(
+            name: NSNotification.Name("SwitchToTab"),
+            object: nil,
+            userInfo: ["tabIndex": targetTab]
+        )
+        
+        print("🔗 [NotificationView] Switching to tab \(targetTab) for notification type: \(notification.type)")
+    }
 }
 
 // MARK: - Notification Settings Sheet
@@ -892,13 +1013,11 @@ struct EnhancedAvatarStack: View {
         .onTapGesture {
             // Navigate to the first user profile represented in this avatar stack.
             if let firstUserId = userIds.first {
-                // Dismiss the notifications view before navigating.
-                presentationMode.wrappedValue.dismiss()
-                // Navigate after a short delay to allow the sheet to close smoothly.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                    deepLinkService.activeProfileID = firstUserId
-                    deepLinkService.shouldNavigate = true
-                }
+                // Don't dismiss the notifications view - let it stay open
+                print("🔗 [EnhancedAvatarStack] Navigating to profile: \(firstUserId)")
+                // Navigate immediately without dismissing the NotificationView
+                deepLinkService.activeProfileID = firstUserId
+                deepLinkService.shouldNavigate = true
             }
         }
         .onAppear {

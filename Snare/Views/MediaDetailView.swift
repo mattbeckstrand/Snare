@@ -374,6 +374,7 @@ struct MediaDetailView: View {
                                 }
                             }
                         )
+                        .padding(.vertical, 8)
                     }
                 }
                 .padding(.horizontal, 24)

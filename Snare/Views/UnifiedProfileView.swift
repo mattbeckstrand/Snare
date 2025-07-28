@@ -31,6 +31,10 @@ struct UnifiedProfileView: View {
     // Replies tab navigation state (separate from DeepLinkService to avoid conflicts)
     @State private var repliesNavigationState: ProfileView.RepliesNavigationState? = nil
     
+    // Local navigation state for reviews and discoveries (to avoid DeepLinkService conflicts)
+    @State private var selectedReviewForDetail: UserFavorite? = nil
+    @State private var activeDiscoveryForDetail: Discovery? = nil
+    
     // Ratings state for the favorite views
     @State private var songRatings: [UUID: Double] = [:]
     @State private var albumRatings: [String: Double] = [:]
@@ -227,6 +231,9 @@ struct UnifiedProfileView: View {
         .navigationViewStyle(StackNavigationViewStyle())
         .onAppear {
             Task {
+                // Clear any stale deep link state to prevent random reviews from appearing
+                DeepLinkService.shared.clearPendingNavigation()
+                
                 // Mark this profile as viewed for new music indicator
                 if let profileId = currentProfile?.id {
                     NewMusicIndicatorService.shared.markProfileAsViewed(for: profileId)
@@ -294,6 +301,25 @@ struct UnifiedProfileView: View {
             if let state = newState {
                 handleRepliesNavigation(state)
             }
+        }
+        // Local navigation for reviews and discoveries
+        .fullScreenCover(item: $selectedReviewForDetail) { review in
+            NavigationView {
+                ReviewDetailView(favorite: review, profile: review.user, targetCommentId: nil)
+                    .environmentObject(authViewModel)
+            }
+        }
+        .fullScreenCover(item: $activeDiscoveryForDetail) { discovery in
+            NavigationView {
+                DiscoveryDetailView(discovery: discovery, profile: discovery.user, targetCommentId: nil)
+                    .environmentObject(authViewModel)
+            }
+        }
+        // Listen for clear review state notification
+        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ClearReviewState"))) { _ in
+            selectedReviewForDetail = nil
+            activeDiscoveryForDetail = nil
+            print("🔗 [UnifiedProfileView] Review state cleared via notification")
         }
     }
     
@@ -913,11 +939,8 @@ struct UnifiedProfileView: View {
             case .review(let reviewId):
                 if let review = await viewModel.fetchReview(byId: reviewId) {
                     await MainActor.run {
-                        // For UnifiedProfileView, we need to handle navigation differently
-                        // since it doesn't have the same sheet presentation as ProfileView
-                        // We'll use DeepLinkService for now to maintain compatibility
-                        DeepLinkService.shared.activeReview = (reviewId, nil)
-                        DeepLinkService.shared.shouldNavigate = true
+                        // Use local navigation instead of DeepLinkService to avoid conflicts
+                        self.selectedReviewForDetail = review
                         self.repliesNavigationState = nil // Clear the navigation state
                     }
                 }
@@ -925,9 +948,8 @@ struct UnifiedProfileView: View {
                 if let discoveryIdUUID = UUID(uuidString: discoveryId),
                    let discovery = try? await DiscoveryService.shared.fetchDiscoveryById(discoveryIdUUID) {
                     await MainActor.run {
-                        // Use DeepLinkService for discovery navigation
-                        DeepLinkService.shared.activeDiscovery = (discoveryId, nil)
-                        DeepLinkService.shared.shouldNavigate = true
+                        // Use local navigation instead of DeepLinkService to avoid conflicts
+                        self.activeDiscoveryForDetail = discovery
                         self.repliesNavigationState = nil // Clear the navigation state
                     }
                 }
@@ -937,8 +959,8 @@ struct UnifiedProfileView: View {
                 case .review(let reviewId):
                     if let review = await viewModel.fetchReview(byId: reviewId) {
                         await MainActor.run {
-                            DeepLinkService.shared.activeReview = (reviewId, nil)
-                            DeepLinkService.shared.shouldNavigate = true
+                            // Use local navigation instead of DeepLinkService to avoid conflicts
+                            self.selectedReviewForDetail = review
                             self.repliesNavigationState = nil // Clear the navigation state
                         }
                     }
@@ -946,8 +968,8 @@ struct UnifiedProfileView: View {
                     if let discoveryIdUUID = UUID(uuidString: discoveryId),
                        let discovery = try? await DiscoveryService.shared.fetchDiscoveryById(discoveryIdUUID) {
                         await MainActor.run {
-                            DeepLinkService.shared.activeDiscovery = (discoveryId, nil)
-                            DeepLinkService.shared.shouldNavigate = true
+                            // Use local navigation instead of DeepLinkService to avoid conflicts
+                            self.activeDiscoveryForDetail = discovery
                             self.repliesNavigationState = nil // Clear the navigation state
                         }
                     }

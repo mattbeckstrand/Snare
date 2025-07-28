@@ -124,7 +124,7 @@ struct ReviewCommentsSheet: View {
                                             isHighlighted: highlightedCommentId == comment.id
                                         )
                                         .id(comment.id)
-                                        .padding(.vertical, 4)
+                                        .padding(.vertical, 8)
                                         
                                         Divider()
 
@@ -160,7 +160,7 @@ struct ReviewCommentsSheet: View {
                                                 )
                                                 .id(reply.id)
                                                 .padding(.leading, 32)
-                                                .padding(.vertical, 4)
+                                                .padding(.vertical, 8)
                                                 
                                                 Divider().padding(.leading, 32)
                                             }
