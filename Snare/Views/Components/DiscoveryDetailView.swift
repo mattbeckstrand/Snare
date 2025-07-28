@@ -27,7 +27,7 @@ struct DiscoveryDetailView: View {
     @State private var newComment: String = ""
     @State private var replyTarget: DiscoveryComment? = nil
     @FocusState private var isInputFocused: Bool
-    @State private var internalTargetCommentId: UUID? = nil
+
 
     @StateObject private var discoveryService = DiscoveryService.shared
     @StateObject private var discoveryCommentService = DiscoveryCommentService.shared
@@ -64,9 +64,10 @@ struct DiscoveryDetailView: View {
             .padding(.top, 8)
             .padding(.bottom, 8)
             
-        ScrollView {
-            let _ = print("🐛 [DiscoveryDetailView] body rendering, likeCount: \(likeCount)")
-            VStack(alignment: .leading, spacing: 6) {
+        ScrollViewReader { scrollProxy in
+            ScrollView {
+                let _ = print("🐛 [DiscoveryDetailView] body rendering, likeCount: \(likeCount)")
+                VStack(alignment: .leading, spacing: 6) {
                 headerRow
                 // Discovery pill (matches feed style)
                 discoveryPill
@@ -133,14 +134,32 @@ struct DiscoveryDetailView: View {
                                 replyTarget = comment
                             },
                             onDelete: {
+                                // Immediately remove comment from UI for instant feedback
+                                if let index = comments.firstIndex(where: { $0.id == comment.id }) {
+                                    comments.remove(at: index)
+                                    commentCount = max(0, commentCount - 1)
+                                }
+                                // Also refresh from server to ensure consistency
                                 Task { await loadComments() }
-                            }
+                            },
+                            isHighlighted: targetCommentId == comment.id
                         )
+                        .id(comment.id)
                         Divider()
                     }
                 }
             }
             .padding()
+            .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ScrollToComment"))) { notification in
+                if let commentId = notification.object as? UUID {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                        withAnimation {
+                            scrollProxy.scrollTo(commentId, anchor: .center)
+                        }
+                    }
+                }
+            }
+        }
         }
         .background(Color(.systemBackground))
         .safeAreaInset(edge: .bottom) {
@@ -160,38 +179,25 @@ struct DiscoveryDetailView: View {
         .sheet(isPresented: $showLikersSheet) {
             DiscoveryLikersSheet(discoveryId: discovery.id)
         }
-        // Sheet for comments with target comment highlighting
-        .sheet(isPresented: Binding(
-            get: { internalTargetCommentId != nil },
-            set: { if !$0 { internalTargetCommentId = nil } }
-        )) {
-            if let targetId = internalTargetCommentId {
-                DiscoveryCommentsSheet(
-                    discovery: discovery,
-                    commentCount: $commentCount,
-                    onDismiss: { internalTargetCommentId = nil },
-                    targetCommentId: targetId
-                )
-                .environmentObject(authViewModel)
-            }
-        }
+        // Comments are now shown inline in the main view
         .onAppear {
             print("🐛 [DiscoveryDetailView] View appeared for discovery: \(discovery.id)")
-            
-            // Initialize internal target comment ID from parameter
-            if internalTargetCommentId == nil {
-                internalTargetCommentId = targetCommentId
-            }
             
             Task {
                 await loadComments()
                 await loadSocialData()
                 
-                // If there's a target comment, wait for comments to load then show the sheet
-                if internalTargetCommentId != nil {
-                    try? await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
+                // Handle target comment ID for inline scrolling
+                if targetCommentId != nil {
+                    // Add a small delay to ensure the view is stable and comments are loaded
+                    try? await Task.sleep(nanoseconds: 300_000_000) // 0.3 seconds
                     await MainActor.run {
-                        // The sheet will automatically show due to the binding
+                        // Scroll to the target comment in the inline view
+                        NotificationCenter.default.post(name: NSNotification.Name("ScrollToComment"), object: targetCommentId)
+                        // Remove highlight after 2 seconds
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                            // The highlighting will be handled by the isHighlighted parameter
+                        }
                     }
                 }
             }

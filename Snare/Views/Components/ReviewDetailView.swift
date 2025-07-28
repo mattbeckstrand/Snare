@@ -19,7 +19,6 @@ struct ReviewDetailView: View {
     @State private var showShareSheet = false
     @State private var showActionSheet = false
     @State private var targetCommentId: UUID? = nil
-    @State private var internalTargetCommentId: UUID? = nil
     @State private var showReportSheet = false
     @State private var showLikersSheet = false
     @State private var isEditing = false
@@ -87,27 +86,38 @@ struct ReviewDetailView: View {
             .padding(.top, 8)
             .padding(.bottom, 8)
             
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    postHeader
-                    postBody
-                    postMetadata
-                    socialActionsBar
+            ScrollViewReader { scrollProxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        postHeader
+                        postBody
+                        postMetadata
+                        socialActionsBar
 
-                    // View Likers
-                    if likeCount > 0 {
-                        Button(action: { showLikersSheet = true }) {
-                            Text("Liked by **\(likeCount)** \(likeCount == 1 ? "person" : "people")")
-                                .font(.footnote)
-                                .foregroundColor(.secondary)
+                        // View Likers
+                        if likeCount > 0 {
+                            Button(action: { showLikersSheet = true }) {
+                                Text("Liked by **\(likeCount)** \(likeCount == 1 ? "person" : "people")")
+                                    .font(.footnote)
+                                    .foregroundColor(.secondary)
+                            }
+                            .padding(.top, 2)
                         }
-                        .padding(.top, 2)
+                        Divider()
+                        repliesSection
                     }
-                    Divider()
-                    repliesSection
+                    .padding(.horizontal, 16)
+                    .padding(.top, 2)
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 2)
+                .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ScrollToComment"))) { notification in
+                    if let commentId = notification.object as? UUID {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                            withAnimation {
+                                scrollProxy.scrollTo(commentId, anchor: .center)
+                            }
+                        }
+                    }
+                }
             }
             .safeAreaInset(edge: .bottom, content: {
                 replyComposerView
@@ -117,11 +127,6 @@ struct ReviewDetailView: View {
         .navigationBarHidden(true)
         .navigationBarBackButtonHidden(true)
         .onAppear {
-            // Initialize internal target comment ID from parameter
-            if internalTargetCommentId == nil {
-                internalTargetCommentId = targetCommentId
-            }
-            
             Task {
                 // Tip #2 - run in parallel
                 async let commentsTask = loadComments()
@@ -132,11 +137,17 @@ struct ReviewDetailView: View {
                     await MainActor.run { isInputFocused = true }
                 }
                 
-                // If there's a target comment, wait for comments to load then show the sheet
-                if internalTargetCommentId != nil {
-                    try? await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
+                // Handle target comment ID for inline scrolling
+                if targetCommentId != nil {
+                    // Add a small delay to ensure the view is stable and comments are loaded
+                    try? await Task.sleep(nanoseconds: 300_000_000) // 0.3 seconds
                     await MainActor.run {
-                        // The sheet will automatically show due to the binding
+                        // Scroll to the target comment in the inline view
+                        NotificationCenter.default.post(name: NSNotification.Name("ScrollToComment"), object: targetCommentId)
+                        // Remove highlight after 2 seconds
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                            // The highlighting will be handled by the isHighlighted parameter
+                        }
                     }
                 }
             }
@@ -197,21 +208,7 @@ struct ReviewDetailView: View {
             CommentDetailView(comment: com, parent: .discovery(id: favorite.id.uuidString), autoFocus: true)
                 .environmentObject(authViewModel)
         }
-        // Sheet for comments with target comment highlighting
-        .sheet(isPresented: Binding(
-            get: { internalTargetCommentId != nil },
-            set: { if !$0 { internalTargetCommentId = nil } }
-        )) {
-            if let targetId = internalTargetCommentId {
-                ReviewCommentsSheet(
-                    review: favorite,
-                    commentCount: $commentCount,
-                    onDismiss: { internalTargetCommentId = nil },
-                    targetCommentId: targetId
-                )
-                .environmentObject(authViewModel)
-            }
-        }
+        // Comments are now shown inline in the repliesSection
         .sheet(isPresented: $showReportSheet) {
             if isDiscovery {
                 // Convert the fake favorite back to a Discovery for reporting
@@ -484,6 +481,12 @@ struct ReviewDetailView: View {
                             selectedDiscoveryComment = comment
                         },
                         onDelete: {
+                            // Immediately remove comment from UI for instant feedback
+                            if let index = discoveryComments.firstIndex(where: { $0.id == comment.id }) {
+                                discoveryComments.remove(at: index)
+                                commentCount = max(0, commentCount - 1)
+                            }
+                            // Also refresh from server to ensure consistency
                             Task {
                                 await loadComments()
                             }
@@ -500,11 +503,19 @@ struct ReviewDetailView: View {
                             selectedReviewComment = comment
                         },
                         onDelete: {
+                            // Immediately remove comment from UI for instant feedback
+                            if let index = comments.firstIndex(where: { $0.id == comment.id }) {
+                                comments.remove(at: index)
+                                commentCount = max(0, commentCount - 1)
+                            }
+                            // Also refresh from server to ensure consistency
                             Task {
                                 await loadComments()
                             }
-                        }
+                        },
+                        isHighlighted: targetCommentId == comment.id
                     )
+                    .id(comment.id)
                     Divider()
                 }
             }

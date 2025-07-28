@@ -34,6 +34,8 @@ struct ContentView: View {
     @State private var selectedUserId: String?
 
     @State private var isNavigating = false // Prevent multiple simultaneous navigation attempts
+    @State private var pendingReview: UserFavorite? = nil // Store review to present after current view is dismissed
+    @State private var pendingDiscovery: Discovery? = nil // Store discovery to present after current view is dismissed
     
     var body: some View {
         NavigationStack {
@@ -106,35 +108,94 @@ struct ContentView: View {
                 selectedTab = tabIndex
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .dismissAllSheets)) { _ in
-            print("🔗 [ContentView] Dismissing all sheets for deep link navigation")
-            showReviewDetail = false
-            showDiscoveryDetail = false
-            showUserProfile = false
-        }
-        // Navigation sheets for deep links - only show when data is available
-        .sheet(isPresented: Binding(
-            get: { showReviewDetail && selectedReview != nil },
-            set: { showReviewDetail = $0 }
+
+        // Navigation full-screen covers for deep links - only show when data is available
+        .fullScreenCover(isPresented: Binding(
+            get: { 
+                let shouldShow = showReviewDetail && selectedReview != nil
+                if shouldShow {
+                    print("🔗 [ContentView] FullScreenCover should show - showReviewDetail: \(showReviewDetail), selectedReview: \(selectedReview?.id ?? UUID())")
+                } else {
+                    print("🔗 [ContentView] FullScreenCover should NOT show - showReviewDetail: \(showReviewDetail), selectedReview: \(selectedReview?.id.uuidString ?? "nil")")
+                }
+                return shouldShow
+            },
+            set: { 
+                showReviewDetail = $0
+                if !$0 {
+                    print("🔗 [ContentView] ReviewDetailView dismissed, clearing navigation state")
+                    // Clear navigation state when user manually dismisses the view
+                    // Add a longer delay to ensure the view is fully dismissed before clearing state
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                        deepLinkService.targetCommentId = nil
+                        deepLinkService.clearPendingNavigation()
+                        isNavigating = false
+                        print("🔗 [ContentView] Navigation state cleared, isNavigating = false")
+                        print("🔗 [ContentView] Final navigation state - isNavigating: \(isNavigating)")
+                        
+                        // Check if there are pending items to present
+                        if let pendingReview = self.pendingReview {
+                            print("🔗 [ContentView] Presenting pending review: \(pendingReview.id)")
+                            self.selectedReview = pendingReview
+                            self.showReviewDetail = true
+                            self.pendingReview = nil
+                        } else if let pendingDiscovery = self.pendingDiscovery {
+                            print("🔗 [ContentView] Presenting pending discovery: \(pendingDiscovery.id)")
+                            self.selectedDiscovery = pendingDiscovery
+                            self.showDiscoveryDetail = true
+                            self.pendingDiscovery = nil
+                        }
+                    }
+                }
+            }
         )) {
             if let review = selectedReview {
-                ReviewDetailView(
-                    favorite: review, 
-                    profile: review.user,
-                    targetCommentId: deepLinkService.targetCommentId
-                )
+                NavigationView {
+                    ReviewDetailView(
+                        favorite: review, 
+                        profile: review.user,
+                        targetCommentId: deepLinkService.targetCommentId
+                    )
+                    .environmentObject(authViewModel)
+                    .onAppear {
+                        print("🔗 [ContentView] ReviewDetailView appeared for review: \(review.id)")
+                        print("🔗 [ContentView] Target comment ID: \(deepLinkService.targetCommentId?.uuidString ?? "nil")")
+                        print("🔗 [ContentView] Review user: \(review.user?.displayName ?? "nil")")
+                    }
+                }
             }
         }
-        .sheet(isPresented: Binding(
+        .fullScreenCover(isPresented: Binding(
             get: { showDiscoveryDetail && selectedDiscovery != nil },
-            set: { showDiscoveryDetail = $0 }
+            set: { 
+                showDiscoveryDetail = $0
+                if !$0 {
+                    print("🔗 [ContentView] DiscoveryDetailView dismissed, clearing navigation state")
+                    // Clear navigation state when user manually dismisses the view
+                    // Add a small delay to ensure the view is fully dismissed before clearing state
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                        deepLinkService.targetCommentId = nil
+                        deepLinkService.clearPendingNavigation()
+                        isNavigating = false
+                        print("🔗 [ContentView] DiscoveryDetailView navigation state cleared, isNavigating = false")
+                    }
+                }
+            }
         )) {
             if let discovery = selectedDiscovery {
-                DiscoveryDetailView(
-                    discovery: discovery, 
-                    profile: discovery.user,
-                    targetCommentId: deepLinkService.targetCommentId
-                )
+                NavigationView {
+                    DiscoveryDetailView(
+                        discovery: discovery, 
+                        profile: discovery.user,
+                        targetCommentId: deepLinkService.targetCommentId
+                    )
+                    .environmentObject(authViewModel)
+                    .onAppear {
+                        print("🔗 [ContentView] DiscoveryDetailView appeared for discovery: \(discovery.id)")
+                        print("🔗 [ContentView] Target comment ID: \(deepLinkService.targetCommentId?.uuidString ?? "nil")")
+                        print("🔗 [ContentView] Discovery user: \(discovery.user?.displayName ?? "nil")")
+                    }
+                }
             }
         }
         .sheet(isPresented: Binding(
@@ -178,7 +239,15 @@ struct ContentView: View {
             return
         }
         
+        // Additional check: don't start navigation if a view is already showing
+        guard !showReviewDetail && !showDiscoveryDetail else {
+            print("🔗 [ContentView] View already showing, skipping navigation")
+            return
+        }
+        
+        print("🔗 [ContentView] Starting navigation, setting isNavigating = true")
         isNavigating = true
+        print("🔗 [ContentView] Navigation state - isNavigating: \(isNavigating)")
         
         print("🔗 [ContentView] Handling deep link navigation")
         print("🔗 [ContentView] Active review: \(deepLinkService.activeReview?.0 ?? "nil")")
@@ -214,11 +283,8 @@ struct ContentView: View {
             // Don't load profile data here - let HomeView handle it
         }
         
-        // Clear the navigation state after a longer delay to ensure navigation completes
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-            deepLinkService.clearPendingNavigation()
-            isNavigating = false
-        }
+        // Don't clear navigation state automatically - let it persist until view is dismissed
+        // The navigation state will be cleared when the user manually dismisses the view
         
         // Add debugging information
         print("🔗 [ContentView] Deep link navigation completed")
@@ -232,63 +298,32 @@ struct ContentView: View {
         private func loadReviewData(reviewId: String) async {
         print("🔗 [ContentView] Loading review data for ID: \(reviewId)")
         
-        // Reset state first
+        // Always reset state to ensure clean navigation
         await MainActor.run {
-            selectedReview = nil
-            selectedDiscovery = nil
-            showReviewDetail = false
-            showDiscoveryDetail = false
-        }
-        
-        // First try to load from user_favorites table
-        do {
-            let reviews: [UserFavorite] = try await SupabaseService.shared.client.database
-                .from("user_favorites")
-                .select("*, user:profiles(*)")
-                .eq("id", value: reviewId)
-                .execute()
-                .value
-            
-            print("🔗 [ContentView] Found \(reviews.count) reviews in user_favorites")
-            
-            if let reviewData = reviews.first {
-                print("🔗 [ContentView] Loading review: \(reviewData.title?.prefix(50) ?? "nil")...")
-                await MainActor.run {
-                    selectedReview = reviewData
-                    showReviewDetail = true
+            // Dismiss any existing presentations first
+            if showReviewDetail || showDiscoveryDetail {
+                print("🔗 [ContentView] Dismissing existing presentations before navigation")
+                showReviewDetail = false
+                showDiscoveryDetail = false
+                // Add a longer delay to ensure dismissal completes
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    self.selectedReview = nil
+                    self.selectedDiscovery = nil
+                    print("🔗 [ContentView] Existing presentations dismissed")
                 }
-                return
+            } else {
+                selectedReview = nil
+                selectedDiscovery = nil
+                print("🔗 [ContentView] Reset state before loading new data")
             }
-        } catch {
-            print("❌ [ContentView] Failed to load from user_favorites table: \(error)")
         }
         
-        // If not found in user_favorites, try discoveries table
-        print("🔗 [ContentView] Review not found in user_favorites, trying discoveries table")
-        do {
-            let discoveries: [Discovery] = try await SupabaseService.shared.client.database
-                .from("discoveries")
-                .select("*, user:profiles(*)")
-                .eq("id", value: reviewId)
-                .execute()
-                .value
-            
-            print("🔗 [ContentView] Found \(discoveries.count) discoveries")
-            
-            if let discovery = discoveries.first {
-                print("🔗 [ContentView] Loading discovery: \(discovery.title?.prefix(50) ?? "nil")...")
-                await MainActor.run {
-                    selectedDiscovery = discovery
-                    showDiscoveryDetail = true
-                }
-                return
-            }
-        } catch {
-            print("❌ [ContentView] Failed to load from discoveries table: \(error)")
+        // Wait a bit longer if we had to dismiss existing presentations
+        if showReviewDetail || showDiscoveryDetail {
+            try? await Task.sleep(nanoseconds: 400_000_000) // 0.4 seconds
         }
         
-        // If still not found, try the reviews table (if it exists)
-        print("🔗 [ContentView] Not found in discoveries, trying reviews table")
+        // First try to load from reviews table (where reviews are actually stored)
         do {
             let reviews: [UserFavorite] = try await SupabaseService.shared.client.database
                 .from("reviews")
@@ -301,14 +336,52 @@ struct ContentView: View {
             
             if let reviewData = reviews.first {
                 print("🔗 [ContentView] Loading review: \(reviewData.title?.prefix(50) ?? "nil")...")
+                // Add a small delay to ensure data is fully loaded
+                try? await Task.sleep(nanoseconds: 100_000_000) // 0.1 seconds
                 await MainActor.run {
-                    selectedReview = reviewData
-                    showReviewDetail = true
+                    // Double-check that we're not already showing a view to prevent presentation conflicts
+                    if !showReviewDetail && !showDiscoveryDetail {
+                        selectedReview = reviewData
+                        showReviewDetail = true
+                        print("🔗 [ContentView] Set showReviewDetail = true for review: \(reviewData.id)")
+                        print("🔗 [ContentView] Review data - title: \(reviewData.title ?? "nil"), user: \(reviewData.user?.displayName ?? "nil")")
+                        print("🔗 [ContentView] Navigation state - isNavigating: \(isNavigating), targetCommentId: \(deepLinkService.targetCommentId?.uuidString ?? "nil")")
+                    } else {
+                        print("🔗 [ContentView] Skipping presentation - another view is already showing, storing as pending")
+                        // Store the review to present after the current view is dismissed
+                        pendingReview = reviewData
+                    }
                 }
                 return
             }
         } catch {
             print("❌ [ContentView] Failed to load from reviews table: \(error)")
+        }
+        
+        // If not found in reviews, try discoveries table
+        print("🔗 [ContentView] Review not found in reviews table, trying discoveries table")
+        do {
+            let discoveries: [Discovery] = try await SupabaseService.shared.client.database
+                .from("discoveries")
+                .select("*, user:profiles(*)")
+                .eq("id", value: reviewId)
+                .execute()
+                .value
+            
+            print("🔗 [ContentView] Found \(discoveries.count) discoveries")
+            
+            if let discovery = discoveries.first {
+                print("🔗 [ContentView] Loading discovery: \(discovery.title?.prefix(50) ?? "nil")...")
+                // Add a small delay to ensure data is fully loaded
+                try? await Task.sleep(nanoseconds: 100_000_000) // 0.1 seconds
+                await MainActor.run {
+                    selectedDiscovery = discovery
+                    showDiscoveryDetail = true
+                }
+                return
+            }
+        } catch {
+            print("❌ [ContentView] Failed to load from discoveries table: \(error)")
         }
         
         print("❌ [ContentView] Could not find review or discovery with ID: \(reviewId) in any table")
@@ -317,6 +390,7 @@ struct ContentView: View {
             showReviewNotFoundAlertState()
             // Reset navigation state since we couldn't load the data
             deepLinkService.clearPendingNavigation()
+            deepLinkService.targetCommentId = nil
             isNavigating = false
         }
     }
@@ -324,12 +398,29 @@ struct ContentView: View {
         private func loadDiscoveryData(discoveryId: String) async {
         print("🔗 [ContentView] Loading discovery data for ID: \(discoveryId)")
         
-        // Reset state first
+        // Always reset state to ensure clean navigation
         await MainActor.run {
-            selectedReview = nil
-            selectedDiscovery = nil
-            showReviewDetail = false
-            showDiscoveryDetail = false
+            // Dismiss any existing presentations first
+            if showReviewDetail || showDiscoveryDetail {
+                print("🔗 [ContentView] Dismissing existing presentations before discovery navigation")
+                showReviewDetail = false
+                showDiscoveryDetail = false
+                // Add a longer delay to ensure dismissal completes
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    self.selectedReview = nil
+                    self.selectedDiscovery = nil
+                    print("🔗 [ContentView] Existing presentations dismissed for discovery")
+                }
+            } else {
+                selectedReview = nil
+                selectedDiscovery = nil
+                print("🔗 [ContentView] Reset state before loading discovery data")
+            }
+        }
+        
+        // Wait a bit longer if we had to dismiss existing presentations
+        if showReviewDetail || showDiscoveryDetail {
+            try? await Task.sleep(nanoseconds: 400_000_000) // 0.4 seconds
         }
         
         // Try to load from discoveries table
@@ -346,8 +437,16 @@ struct ContentView: View {
             if let discoveryData = discoveries.first {
                 print("🔗 [ContentView] Loading discovery: \(discoveryData.title?.prefix(50) ?? "nil")...")
                 await MainActor.run {
-                    selectedDiscovery = discoveryData
-                    showDiscoveryDetail = true
+                    // Double-check that we're not already showing a view to prevent presentation conflicts
+                    if !showReviewDetail && !showDiscoveryDetail {
+                        selectedDiscovery = discoveryData
+                        showDiscoveryDetail = true
+                        print("🔗 [ContentView] Set showDiscoveryDetail = true for discovery: \(discoveryData.id)")
+                    } else {
+                        print("🔗 [ContentView] Skipping discovery presentation - another view is already showing, storing as pending")
+                        // Store the discovery to present after the current view is dismissed
+                        pendingDiscovery = discoveryData
+                    }
                 }
                 return
             }
@@ -385,6 +484,7 @@ struct ContentView: View {
             showDiscoveryNotFoundAlertState()
             // Reset navigation state since we couldn't load the data
             deepLinkService.clearPendingNavigation()
+            deepLinkService.targetCommentId = nil
             isNavigating = false
         }
     }

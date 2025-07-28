@@ -260,16 +260,6 @@ class DeepLinkService: ObservableObject {
         }
         
         shouldNavigate = true
-        
-        // Post notification to dismiss any existing sheets first
-        DispatchQueue.main.async {
-            NotificationCenter.default.post(name: .dismissAllSheets, object: nil)
-        }
-        
-        // Add a longer delay to ensure any existing sheets are dismissed
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-            NotificationCenter.default.post(name: .refreshReviewData, object: nil)
-        }
     }
     
     // MARK: - Destination Determination
@@ -368,7 +358,7 @@ class DeepLinkService: ObservableObject {
         activeDiscovery = nil
         activeComment = nil
         activeProfileID = nil
-        targetCommentId = nil
+        // Don't clear targetCommentId here - let the detail views handle it when the sheet is dismissed
         shouldNavigate = false
     }
     

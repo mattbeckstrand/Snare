@@ -25,7 +25,8 @@ struct HomeView: View {
     
     @State private var selectedReviewItem: FeedItem? = nil
     @State private var autoFocusComposer = false
-    @State private var activeReviewForDetail: UserFavorite? = nil
+    // Removed to avoid presentation conflicts with ContentView
+    // @State private var activeReviewForDetail: UserFavorite? = nil
 
     @State private var activeProfileIdForDetail: UUID? = nil
     @State private var selectedSongForReview: Song? = nil
@@ -186,13 +187,13 @@ struct HomeView: View {
                 }
             }
         }
-        // New deep link handlers
-        .fullScreenCover(item: $activeReviewForDetail) { review in
-            NavigationView {
-                ReviewDetailView(favorite: review, profile: review.user, targetCommentId: deepLinkService.targetCommentId)
-                    .environmentObject(authViewModel)
-            }
-        }
+        // Profile navigation only - let ContentView handle review/discovery navigation
+        // .fullScreenCover(item: $activeReviewForDetail) { review in
+        //     NavigationView {
+        //         ReviewDetailView(favorite: review, profile: review.user, targetCommentId: deepLinkService.targetCommentId)
+        //         .environmentObject(authViewModel)
+        //     }
+        // }
 
         .fullScreenCover(item: $activeProfileIdForDetail) { userId in
             UserProfileView(
@@ -267,14 +268,15 @@ struct HomeView: View {
             }
             .hidden()
         )
-        .onReceive(deepLinkService.$activeReview) { reviewInfo in
-            guard let (reviewId, profile) = reviewInfo else { return }
-            Task {
-                if let review = await viewModel.fetchReview(byId: reviewId) {
-                    self.activeReviewForDetail = review
-                }
-            }
-        }
+        // Let ContentView handle review navigation to avoid presentation conflicts
+        // .onReceive(deepLinkService.$activeReview) { reviewInfo in
+        //     guard let (reviewId, profile) = reviewInfo else { return }
+        //     Task {
+        //         if let review = await viewModel.fetchReview(byId: reviewId) {
+        //             self.activeReviewForDetail = review
+        //         }
+        //     }
+        // }
 
         .onReceive(deepLinkService.$activeProfileID) { profileId in
             print("🔗 [HomeView] Received active profile ID: \(profileId?.uuidString ?? "nil")")
