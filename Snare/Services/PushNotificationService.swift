@@ -532,6 +532,8 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
         let userInfoAny = response.notification.request.content.userInfo
         let userInfo = userInfoAny as? [String: Any] ?? [:]
         
+        print("🔔 [PushNotificationService] User info received: \(userInfo)")
+        
         // Handle notification actions
         switch response.actionIdentifier {
         case "LIKE_ACTION":
@@ -605,8 +607,12 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
               let typeString = userInfo["type"] as? String,
               let type = NotificationType(rawValue: typeString) else {
             print("❌ [PushNotificationService] Invalid userInfo for deep link creation")
+            print("❌ [PushNotificationService] notification_id: \(userInfo["notification_id"] ?? "nil")")
+            print("❌ [PushNotificationService] type: \(userInfo["type"] ?? "nil")")
             return
         }
+        
+        print("🔗 [PushNotificationService] Creating notification data with enhanced fields")
         
         // Create notification data using the proper initializer with all available fields
         let notificationData = NotificationData(
@@ -632,6 +638,8 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
             contentTitle: userInfo["content_title"] as? String
         )
         
+        print("🔗 [PushNotificationService] Notification data created: \(notificationData.description)")
+        
         // Create notification object
         let notification = UserNotification(
             id: UUID(uuidString: notificationId) ?? UUID(),
@@ -644,6 +652,8 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
             createdAt: Date(),
             expiresAt: Date().addingTimeInterval(86400)
         )
+        
+        print("🔗 [PushNotificationService] Notification created, navigating...")
         
         // Use DeepLinkService to handle navigation on main actor
         DispatchQueue.main.async {
