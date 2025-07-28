@@ -1124,6 +1124,7 @@ extension NotificationView {
         await SocialNotificationService.shared.sendLikeNotification(
             to: currentUser.id,
             from: "Test User",
+            likerId: currentUser.id,
             contentType: "review",
             contentId: "test-review-123"
         )

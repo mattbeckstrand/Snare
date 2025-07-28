@@ -1561,6 +1561,7 @@ class SupabaseService: ObservableObject {
             await SocialNotificationService.shared.sendLikeNotification(
                 to: authorId,
                 from: likerName,
+                likerId: likerId,
                 contentType: "review",
                 contentId: reviewId
             )

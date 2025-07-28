@@ -18,6 +18,7 @@ struct ReviewDetailView: View {
     @State private var showComments = false
     @State private var showShareSheet = false
     @State private var showActionSheet = false
+    @State private var targetCommentId: UUID? = nil
     @State private var showReportSheet = false
     @State private var showLikersSheet = false
     @State private var isEditing = false
@@ -43,14 +44,15 @@ struct ReviewDetailView: View {
 
     private let isDiscovery: Bool
 
-    init(favorite: UserFavorite, profile: Profile?, autoFocus: Bool = false) {
+    init(favorite: UserFavorite, profile: Profile?, autoFocus: Bool = false, targetCommentId: UUID? = nil) {
         self._favorite = State(initialValue: favorite)
         self.profile = profile
         self.autoFocus = autoFocus
         self.isDiscovery = false
+        self._targetCommentId = State(initialValue: targetCommentId)
     }
 
-    init(discovery: Discovery, profile: Profile?, autoFocus: Bool = false) {
+    init(discovery: Discovery, profile: Profile?, autoFocus: Bool = false, targetCommentId: UUID? = nil) {
         let fakeFavorite = UserFavorite(
             id: discovery.id,
             userId: discovery.userId,
@@ -120,6 +122,14 @@ struct ReviewDetailView: View {
                 if autoFocus {
                     await MainActor.run { isInputFocused = true }
                 }
+                
+                // If there's a target comment, wait for comments to load then show the sheet
+                if targetCommentId != nil {
+                    try? await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
+                    await MainActor.run {
+                        // The sheet will automatically show due to the binding
+                    }
+                }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .refreshReviewData)) { _ in
@@ -177,6 +187,21 @@ struct ReviewDetailView: View {
         .fullScreenCover(item: $selectedDiscoveryComment) { com in
             CommentDetailView(comment: com, parent: .discovery(id: favorite.id.uuidString), autoFocus: true)
                 .environmentObject(authViewModel)
+        }
+        // Sheet for comments with target comment highlighting
+        .sheet(isPresented: Binding(
+            get: { targetCommentId != nil },
+            set: { if !$0 { targetCommentId = nil } }
+        )) {
+            if let targetId = targetCommentId {
+                ReviewCommentsSheet(
+                    review: favorite,
+                    commentCount: $commentCount,
+                    onDismiss: { targetCommentId = nil },
+                    targetCommentId: targetId
+                )
+                .environmentObject(authViewModel)
+            }
         }
         .sheet(isPresented: $showReportSheet) {
             if isDiscovery {

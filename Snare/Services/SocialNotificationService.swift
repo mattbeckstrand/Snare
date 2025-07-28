@@ -12,6 +12,7 @@ class SocialNotificationService: ObservableObject {
     func sendLikeNotification(
         to userId: String,
         from likerName: String,
+        likerId: String? = nil,
         contentType: String, // "review", "discovery", "comment"
         contentId: String,
         commentId: String? = nil
@@ -25,6 +26,10 @@ class SocialNotificationService: ObservableObject {
             "contentId": contentId,
             "likerName": likerName
         ]
+        
+        if let likerId = likerId {
+            data["likerId"] = likerId
+        }
         
         if let commentId = commentId {
             data["commentId"] = commentId
@@ -43,6 +48,7 @@ class SocialNotificationService: ObservableObject {
     func sendCommentNotification(
         to userId: String,
         from commenterName: String,
+        commenterId: String? = nil,
         contentType: String, // "review", "discovery"
         contentId: String,
         commentId: String,
@@ -59,6 +65,10 @@ class SocialNotificationService: ObservableObject {
             "commenterName": commenterName,
             "commentContent": commentContent
         ]
+        
+        if let commenterId = commenterId {
+            data["commenterId"] = commenterId
+        }
         
         await sendNotificationToUser(
             userId: userId,

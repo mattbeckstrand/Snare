@@ -214,14 +214,14 @@ struct UserProfileView: View {
         )
         .fullScreenCover(item: $selectedReviewForDetail) { review in
             NavigationView {
-                ReviewDetailView(favorite: review, profile: review.user)
+                ReviewDetailView(favorite: review, profile: review.user, targetCommentId: nil)
                     .environmentObject(authViewModel)
             }
         }
         // Present full-screen DiscoveryDetailView when a discovery card is tapped
         .fullScreenCover(item: $activeDiscoveryForDetail) { discovery in
             NavigationView {
-                DiscoveryDetailView(discovery: discovery, profile: discovery.user)
+                DiscoveryDetailView(discovery: discovery, profile: discovery.user, targetCommentId: nil)
                     .environmentObject(authViewModel)
             }
         }
@@ -1265,7 +1265,7 @@ struct UserUnifiedReviewsView: View {
         )
         .fullScreenCover(item: $selectedReviewForDetail) { review in
             NavigationView {
-                ReviewDetailView(favorite: review, profile: review.user)
+                ReviewDetailView(favorite: review, profile: review.user, targetCommentId: nil)
                     .environmentObject(authViewModel)
             }
         }

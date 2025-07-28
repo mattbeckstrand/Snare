@@ -35,16 +35,12 @@ class PushNotificationService: NSObject, ObservableObject {
     
     /// Request push notification permissions
     func requestAuthorization() async -> Bool {
-        print("🔔 [PushNotificationService] Starting authorization request...")
         await MainActor.run { self.isLoading = true; self.error = nil }
         
         do {
-            print("🔔 [PushNotificationService] Requesting authorization from system...")
             let granted = try await notificationCenter.requestAuthorization(
                 options: [.alert, .badge, .sound, .provisional]
             )
-            
-            print("🔔 [PushNotificationService] Authorization result: \(granted)")
             
             await MainActor.run {
                 self.isAuthorized = granted
@@ -53,22 +49,7 @@ class PushNotificationService: NSObject, ObservableObject {
             }
             
             if granted {
-                print("🔔 [PushNotificationService] Authorization granted, registering for remote notifications...")
                 await registerForRemoteNotifications()
-                
-                // Check if we're already registered
-                await MainActor.run {
-                    let isRegistered = UIApplication.shared.isRegisteredForRemoteNotifications
-                    print("🔔 [PushNotificationService] App registered for remote notifications: \(isRegistered)")
-                    
-                    // Also check current notification settings
-                    notificationCenter.getNotificationSettings { settings in
-                        print("🔔 [PushNotificationService] Current settings - Authorization: \(settings.authorizationStatus.rawValue)")
-                        print("🔔 [PushNotificationService] Current settings - Alert: \(settings.alertSetting.rawValue)")
-                        print("🔔 [PushNotificationService] Current settings - Badge: \(settings.badgeSetting.rawValue)")
-                        print("🔔 [PushNotificationService] Current settings - Sound: \(settings.soundSetting.rawValue)")
-                    }
-                }
             }
             
             return granted
@@ -98,16 +79,12 @@ class PushNotificationService: NSObject, ObservableObject {
     
     /// Request full authorization (not provisional)
     func requestFullAuthorization() async -> Bool {
-        print("🔔 [PushNotificationService] Requesting full authorization...")
         await MainActor.run { self.isLoading = true; self.error = nil }
         
         do {
-            print("🔔 [PushNotificationService] Requesting full authorization from system...")
             let granted = try await notificationCenter.requestAuthorization(
                 options: [.alert, .badge, .sound] // Remove .provisional
             )
-            
-            print("🔔 [PushNotificationService] Full authorization result: \(granted)")
             
             await MainActor.run {
                 self.isAuthorized = granted
@@ -116,7 +93,6 @@ class PushNotificationService: NSObject, ObservableObject {
             }
             
             if granted {
-                print("🔔 [PushNotificationService] Full authorization granted, registering for remote notifications...")
                 await registerForRemoteNotifications()
             }
             
@@ -133,17 +109,8 @@ class PushNotificationService: NSObject, ObservableObject {
     
     /// Register for remote notifications
     private func registerForRemoteNotifications() async {
-        print("🔔 [PushNotificationService] Registering for remote notifications...")
         await MainActor.run {
-            let app = UIApplication.shared
-            print("🔔 [PushNotificationService] Current registration status: \(app.isRegisteredForRemoteNotifications)")
-            app.registerForRemoteNotifications()
-            print("🔔 [PushNotificationService] registerForRemoteNotifications() called")
-            
-            // Check again after a short delay
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                print("🔔 [PushNotificationService] Registration status after 1s: \(app.isRegisteredForRemoteNotifications)")
-            }
+            UIApplication.shared.registerForRemoteNotifications()
         }
     }
     
@@ -158,8 +125,6 @@ class PushNotificationService: NSObject, ObservableObject {
     
     /// Setup notification categories with custom actions
     func setupNotificationCategories() {
-        print("🔔 [PushNotificationService] Setting up notification categories...")
-        
         // Like notification category
         let likeAction = UNNotificationAction(
             identifier: "LIKE_ACTION",
@@ -223,8 +188,6 @@ class PushNotificationService: NSObject, ObservableObject {
             followCategory,
             messageCategory
         ])
-        
-        print("🔔 [PushNotificationService] Notification categories set up successfully")
     }
     
     // MARK: - Local Notifications
@@ -237,8 +200,6 @@ class PushNotificationService: NSObject, ObservableObject {
         userInfo: [String: Any] = [:],
         timeInterval: TimeInterval = 0
     ) {
-        print("🔔 [PushNotificationService] Scheduling local notification: \(title)")
-        
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
@@ -440,14 +401,9 @@ class PushNotificationService: NSObject, ObservableObject {
     
     /// Check current device token registration status
     func checkDeviceTokenRegistration() async {
-        print("🔍 [PushNotificationService] Checking device token registration...")
-        
         do {
             let session = try await SupabaseService.shared.client.auth.session
             let userId = session.user.id.uuidString
-            
-            print("🔍 [PushNotificationService] Current user ID: \(userId)")
-            print("🔍 [PushNotificationService] Stored device token: \(deviceToken?.prefix(20).description ?? "None")...")
             
             // Check what's in the database for this user
             let tokens: [DeviceTokenRecord] = try await SupabaseService.shared.client
@@ -457,22 +413,7 @@ class PushNotificationService: NSObject, ObservableObject {
                 .execute()
                 .value
             
-            print("🔍 [PushNotificationService] Found \(tokens.count) device tokens in database for user \(userId):")
-            for token in tokens {
-                print("  - Token: \(token.deviceToken.prefix(20))... (Active: \(token.isActive))")
-            }
-            
-            // Also check if there are any tokens for other users
-            let allTokens: [DeviceTokenRecord] = try await SupabaseService.shared.client
-                .from("user_device_tokens")
-                .select("user_id, device_token, is_active, created_at")
-                .execute()
-                .value
-            
-            print("🔍 [PushNotificationService] Total device tokens in database: \(allTokens.count)")
-            for token in allTokens {
-                print("  - User: \(token.userId) | Token: \(token.deviceToken.prefix(20))... | Active: \(token.isActive)")
-            }
+            print("🔍 [PushNotificationService] Found \(tokens.count) device tokens for user \(userId)")
             
         } catch {
             print("❌ [PushNotificationService] Failed to check device token registration: \(error)")
@@ -503,23 +444,11 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        print("🔔 [PushNotificationService] willPresent notification: \(notification.request.content.title)")
-        
-        // Get app state on main thread to avoid threading issues
-        DispatchQueue.main.async {
-            let appState = UIApplication.shared.applicationState.rawValue
-            print("🔔 [PushNotificationService] App state: \(appState)")
-        }
-        
         // Show notification even when app is in foreground
         if #available(iOS 14.0, *) {
-            let options: UNNotificationPresentationOptions = [.banner, .sound, .badge]
-            print("🔔 [PushNotificationService] Using iOS 14+ options: \(options)")
-            completionHandler(options)
+            completionHandler([.banner, .sound, .badge])
         } else {
-            let options: UNNotificationPresentationOptions = [.alert, .sound, .badge]
-            print("🔔 [PushNotificationService] Using iOS 13 options: \(options)")
-            completionHandler(options)
+            completionHandler([.alert, .sound, .badge])
         }
     }
     
@@ -528,11 +457,8 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        print("🔔 [PushNotificationService] didReceive notification response: \(response.actionIdentifier)")
         let userInfoAny = response.notification.request.content.userInfo
         let userInfo = userInfoAny as? [String: Any] ?? [:]
-        
-        print("🔔 [PushNotificationService] User info received: \(userInfo)")
         
         // Handle notification actions
         switch response.actionIdentifier {
@@ -593,30 +519,16 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
     // MARK: - Deep Link Creation
     
     private func createDeepLinkFromUserInfo(_ userInfo: [String: Any]) {
-        print("🔗 [PushNotificationService] Creating deep link from userInfo: \(userInfo)")
-        
-        // Add specific debugging for repost notifications
-        if let typeString = userInfo["type"] as? String, typeString == "repost" {
-            print("🔗 [PushNotificationService] Repost notification detected")
-            print("🔗 [PushNotificationService] Content ID: \(userInfo["content_id"] ?? "nil")")
-            print("🔗 [PushNotificationService] Content Type: \(userInfo["content_type"] ?? "nil")")
-            print("🔗 [PushNotificationService] Review ID: \(userInfo["review_id"] ?? "nil")")
-        }
-        
         guard let notificationId = userInfo["notification_id"] as? String,
               let typeString = userInfo["type"] as? String,
               let type = NotificationType(rawValue: typeString) else {
             print("❌ [PushNotificationService] Invalid userInfo for deep link creation")
-            print("❌ [PushNotificationService] notification_id: \(userInfo["notification_id"] ?? "nil")")
-            print("❌ [PushNotificationService] type: \(userInfo["type"] ?? "nil")")
             return
         }
         
-        print("🔗 [PushNotificationService] Creating notification data with enhanced fields")
-        
         // Create notification data using the proper initializer with all available fields
         let notificationData = NotificationData(
-            reviewId: userInfo["review_id"] as? String,
+            reviewId: userInfo["review_id"] as? String ?? userInfo["content_id"] as? String,
             commentId: (userInfo["comment_id"] as? String).flatMap { UUID(uuidString: $0) },
             likerId: (userInfo["liker_id"] as? String).flatMap { UUID(uuidString: $0) },
             likerName: userInfo["liker_name"] as? String,

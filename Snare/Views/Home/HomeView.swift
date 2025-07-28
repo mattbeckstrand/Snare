@@ -160,7 +160,7 @@ struct HomeView: View {
         .sheet(item: $selectedFeedItem) { item in
             switch item {
             case .discovery(let discovery, let profile):
-                DiscoveryDetailView(discovery: discovery, profile: profile)
+                DiscoveryDetailView(discovery: discovery, profile: profile, targetCommentId: nil)
                     .environmentObject(authViewModel)
             default:
                 PostDetailSheet(feedItem: item)
@@ -173,12 +173,12 @@ struct HomeView: View {
                 switch item {
                 case .review(let review, let profile):
                     NavigationView {
-                        ReviewDetailView(favorite: review, profile: profile, autoFocus: autoFocusComposer)
+                        ReviewDetailView(favorite: review, profile: profile, autoFocus: autoFocusComposer, targetCommentId: nil)
                             .environmentObject(authViewModel)
                     }
                 case .discovery(let discovery, let profile):
                     NavigationView {
-                        DiscoveryDetailView(discovery: discovery, profile: profile)
+                        DiscoveryDetailView(discovery: discovery, profile: profile, targetCommentId: nil)
                             .environmentObject(authViewModel)
                     }
                 default:
@@ -189,7 +189,7 @@ struct HomeView: View {
         // New deep link handlers
         .fullScreenCover(item: $activeReviewForDetail) { review in
             NavigationView {
-                ReviewDetailView(favorite: review, profile: review.user)
+                ReviewDetailView(favorite: review, profile: review.user, targetCommentId: nil)
                     .environmentObject(authViewModel)
             }
         }

@@ -182,6 +182,7 @@ class DiscoveryCommentService: ObservableObject {
             await SocialNotificationService.shared.sendCommentNotification(
                 to: discovery.userId,
                 from: commenterName,
+                commenterId: commenterId,
                 contentType: "discovery",
                 contentId: comment.discoveryId,
                 commentId: comment.id.uuidString,

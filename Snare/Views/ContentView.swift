@@ -33,7 +33,7 @@ struct ContentView: View {
     @State private var selectedDiscoveryId: String?
     @State private var selectedUserId: String?
     @State private var targetCommentId: UUID?
-    @State private var selectedComment: Codable? // Add this for comment navigation
+    @State private var isNavigating = false // Prevent multiple simultaneous navigation attempts
     
     var body: some View {
         NavigationStack {
@@ -106,30 +106,47 @@ struct ContentView: View {
                 selectedTab = tabIndex
             }
         }
-        // Navigation sheets for deep links
-        .sheet(isPresented: $showReviewDetail) {
+        .onReceive(NotificationCenter.default.publisher(for: .dismissAllSheets)) { _ in
+            print("🔗 [ContentView] Dismissing all sheets for deep link navigation")
+            showReviewDetail = false
+            showDiscoveryDetail = false
+            showUserProfile = false
+        }
+        // Navigation sheets for deep links - only show when data is available
+        .sheet(isPresented: Binding(
+            get: { showReviewDetail && selectedReview != nil },
+            set: { showReviewDetail = $0 }
+        )) {
             if let review = selectedReview {
-                ReviewDetailView(favorite: review, profile: review.user)
+                ReviewDetailView(
+                    favorite: review, 
+                    profile: review.user,
+                    targetCommentId: targetCommentId
+                )
             }
         }
-        .sheet(isPresented: $showDiscoveryDetail) {
+        .sheet(isPresented: Binding(
+            get: { showDiscoveryDetail && selectedDiscovery != nil },
+            set: { showDiscoveryDetail = $0 }
+        )) {
             if let discovery = selectedDiscovery {
-                DiscoveryDetailView(discovery: discovery, profile: discovery.user)
+                DiscoveryDetailView(
+                    discovery: discovery, 
+                    profile: discovery.user,
+                    targetCommentId: targetCommentId
+                )
             }
         }
-        .sheet(isPresented: $showUserProfile) {
+        .sheet(isPresented: Binding(
+            get: { showUserProfile && selectedProfile != nil },
+            set: { showUserProfile = $0 }
+        )) {
             if let profile = selectedProfile {
                 UserProfileView(userID: UUID(uuidString: profile.id) ?? UUID())
             }
         }
-        .sheet(isPresented: $showComments) {
-            if let comment = selectedComment {
-                let parentType: TwitterCommentRow.ParentType = selectedDiscoveryId != nil ? 
-                    .discovery(id: selectedDiscoveryId!) : 
-                    .review(id: selectedReviewId ?? "")
-                CommentDetailView(comment: comment, parent: parentType)
-            }
-        }
+        // Comment navigation is now handled through ReviewDetailView and DiscoveryDetailView
+        // which show the comments sheet with target comment highlighting
         // Error handling alerts
         .alert("Review Not Found", isPresented: $showReviewNotFoundAlert) {
             Button("OK") { }
@@ -141,11 +158,6 @@ struct ContentView: View {
         } message: {
             Text("The discovery you're looking for may have been deleted or is no longer available.")
         }
-        .alert("Comment Not Found", isPresented: $showCommentNotFoundAlert) {
-            Button("OK") { }
-        } message: {
-            Text("The comment you're looking for may have been deleted or is no longer available.")
-        }
         .alert("Error Loading Review", isPresented: $showReviewLoadErrorAlert) {
             Button("OK") { }
         } message: {
@@ -156,15 +168,18 @@ struct ContentView: View {
         } message: {
             Text("There was an error loading the discovery. Please try again.")
         }
-        .alert("Error Loading Comment", isPresented: $showCommentLoadErrorAlert) {
-            Button("OK") { }
-        } message: {
-            Text("There was an error loading the comment. Please try again.")
-        }
     }
     
     // MARK: - Deep Link Navigation Handler
     private func handleDeepLinkNavigation() {
+        // Prevent multiple simultaneous navigation attempts
+        guard !isNavigating else {
+            print("🔗 [ContentView] Navigation already in progress, skipping")
+            return
+        }
+        
+        isNavigating = true
+        
         print("🔗 [ContentView] Handling deep link navigation")
         print("🔗 [ContentView] Active review: \(deepLinkService.activeReview?.0 ?? "nil")")
         print("🔗 [ContentView] Active discovery: \(deepLinkService.activeDiscovery?.0 ?? "nil")")
@@ -200,13 +215,15 @@ struct ContentView: View {
                 selectedReviewId = reviewId
                 Task {
                     await loadReviewData(reviewId: reviewId)
-                    await loadCommentData(commentId: commentId as? UUID ?? UUID(), parentType: parentType)
+                    // For comment navigation, we want to show the review detail and then open comments
+                    // The targetCommentId will be passed to the ReviewDetailView
                 }
             case .discovery(let discoveryId):
                 selectedDiscoveryId = discoveryId
                 Task {
                     await loadDiscoveryData(discoveryId: discoveryId)
-                    await loadCommentData(commentId: commentId as? UUID ?? UUID(), parentType: parentType)
+                    // For comment navigation, we want to show the discovery detail and then open comments
+                    // The targetCommentId will be passed to the DiscoveryDetailView
                 }
             }
         }
@@ -218,9 +235,10 @@ struct ContentView: View {
             // Don't load profile data here - let HomeView handle it
         }
         
-        // Clear the navigation state after a short delay to ensure navigation completes
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+        // Clear the navigation state after a longer delay to ensure navigation completes
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             deepLinkService.clearPendingNavigation()
+            isNavigating = false
         }
         
         // Add debugging information
@@ -234,6 +252,14 @@ struct ContentView: View {
     
         private func loadReviewData(reviewId: String) async {
         print("🔗 [ContentView] Loading review data for ID: \(reviewId)")
+        
+        // Reset state first
+        await MainActor.run {
+            selectedReview = nil
+            selectedDiscovery = nil
+            showReviewDetail = false
+            showDiscoveryDetail = false
+        }
         
         // First try to load from user_favorites table
         do {
@@ -310,11 +336,22 @@ struct ContentView: View {
         await MainActor.run {
             // Show user feedback that the content couldn't be found
             showReviewNotFoundAlertState()
+            // Reset navigation state since we couldn't load the data
+            deepLinkService.clearPendingNavigation()
+            isNavigating = false
         }
     }
     
         private func loadDiscoveryData(discoveryId: String) async {
         print("🔗 [ContentView] Loading discovery data for ID: \(discoveryId)")
+        
+        // Reset state first
+        await MainActor.run {
+            selectedReview = nil
+            selectedDiscovery = nil
+            showReviewDetail = false
+            showDiscoveryDetail = false
+        }
         
         // Try to load from discoveries table
         do {
@@ -367,6 +404,9 @@ struct ContentView: View {
         await MainActor.run {
             // Show user feedback that the discovery couldn't be found
             showDiscoveryNotFoundAlertState()
+            // Reset navigation state since we couldn't load the data
+            deepLinkService.clearPendingNavigation()
+            isNavigating = false
         }
     }
     
@@ -392,78 +432,15 @@ struct ContentView: View {
         }
     }
     
-    private func loadCommentData(commentId: UUID, parentType: TwitterCommentRow.ParentType) async {
-        print("🔗 [ContentView] Loading comment data for ID: \(commentId)")
-        do {
-            switch parentType {
-            case .review(let reviewId):
-                print("🔗 [ContentView] Loading review comment from review_comments table")
-                // Load review comment
-                let comments: [ReviewComment] = try await SupabaseService.shared.client.database
-                    .from("review_comments")
-                    .select("*, author:profiles(*)")
-                    .eq("id", value: commentId)
-                    .execute()
-                    .value
-                
-                print("🔗 [ContentView] Found \(comments.count) review comments")
-                
-                if let comment = comments.first {
-                    print("🔗 [ContentView] Loading review comment: \(comment.content.prefix(50))...")
-                    await MainActor.run {
-                        selectedComment = comment
-                        showComments = true
-                    }
-                } else {
-                    print("❌ [ContentView] Could not find review comment with ID: \(commentId)")
-                    await MainActor.run {
-                        // Show user feedback that the comment couldn't be found
-                        showCommentNotFoundAlertState()
-                    }
-                }
-            case .discovery(let discoveryId):
-                print("🔗 [ContentView] Loading discovery comment from discovery_comments table")
-                // Load discovery comment
-                let comments: [DiscoveryComment] = try await SupabaseService.shared.client.database
-                    .from("discovery_comments")
-                    .select("*, author:profiles(*)")
-                    .eq("id", value: commentId)
-                    .execute()
-                    .value
-                
-                print("🔗 [ContentView] Found \(comments.count) discovery comments")
-                
-                if let comment = comments.first {
-                    print("🔗 [ContentView] Loading discovery comment: \(comment.content.prefix(50))...")
-                    await MainActor.run {
-                        selectedComment = comment
-                        showComments = true
-                    }
-                } else {
-                    print("❌ [ContentView] Could not find discovery comment with ID: \(commentId)")
-                    await MainActor.run {
-                        // Show user feedback that the comment couldn't be found
-                        showCommentNotFoundAlertState()
-                    }
-                }
-            }
-        } catch {
-            print("❌ [ContentView] Failed to load comment data: \(error)")
-            await MainActor.run {
-                // Show user feedback that there was an error loading the comment
-                showCommentLoadErrorAlertState()
-            }
-        }
-    }
+    // Comment navigation is now handled through ReviewDetailView and DiscoveryDetailView
+    // which show the comments sheet with target comment highlighting
     
     // MARK: - Error Handling Alerts
     
     @State private var showReviewNotFoundAlert = false
     @State private var showDiscoveryNotFoundAlert = false
-    @State private var showCommentNotFoundAlert = false
     @State private var showReviewLoadErrorAlert = false
     @State private var showDiscoveryLoadErrorAlert = false
-    @State private var showCommentLoadErrorAlert = false
     
     private func showReviewNotFoundAlertState() {
         showReviewNotFoundAlert = true
@@ -473,20 +450,12 @@ struct ContentView: View {
         showDiscoveryNotFoundAlert = true
     }
     
-    private func showCommentNotFoundAlertState() {
-        showCommentNotFoundAlert = true
-    }
-    
     private func showReviewLoadErrorAlertState() {
         showReviewLoadErrorAlert = true
     }
     
     private func showDiscoveryLoadErrorAlertState() {
         showDiscoveryLoadErrorAlert = true
-    }
-    
-    private func showCommentLoadErrorAlertState() {
-        showCommentLoadErrorAlert = true
     }
 }
 

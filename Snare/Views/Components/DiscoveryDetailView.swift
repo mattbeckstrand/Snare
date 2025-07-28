@@ -4,6 +4,7 @@ import SwiftUI
 struct DiscoveryDetailView: View {
     let discovery: Discovery
     let profile: Profile?
+    let targetCommentId: UUID?
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var authViewModel: AuthViewModel
     
@@ -158,11 +159,61 @@ struct DiscoveryDetailView: View {
         .sheet(isPresented: $showLikersSheet) {
             DiscoveryLikersSheet(discoveryId: discovery.id)
         }
+        // Sheet for comments with target comment highlighting
+        .sheet(isPresented: Binding(
+            get: { targetCommentId != nil },
+            set: { if !$0 { /* Reset targetCommentId when sheet is dismissed */ } }
+        )) {
+            if let targetId = targetCommentId {
+                // For now, show a simple comments view with highlighting
+                // TODO: Create a proper DiscoveryCommentsSheet similar to ReviewCommentsSheet
+                VStack {
+                    HStack {
+                        Text("Comments")
+                            .font(.headline)
+                        Spacer()
+                        Button("Done") {
+                            // This will dismiss the sheet
+                        }
+                    }
+                    .padding()
+                    
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(comments) { comment in
+                                TwitterCommentRow(
+                                    parent: .discovery(id: discovery.id.uuidString),
+                                    comment: comment,
+                                    onReply: {
+                                        replyTarget = comment
+                                    },
+                                    onDelete: {
+                                        Task { await loadComments() }
+                                    },
+                                    isHighlighted: comment.id == targetId
+                                )
+                                Divider()
+                            }
+                        }
+                        .padding(.horizontal)
+                    }
+                }
+                .environmentObject(authViewModel)
+            }
+        }
         .onAppear {
             print("🐛 [DiscoveryDetailView] View appeared for discovery: \(discovery.id)")
             Task {
                 await loadComments()
                 await loadSocialData()
+                
+                // If there's a target comment, wait for comments to load then show the sheet
+                if targetCommentId != nil {
+                    try? await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
+                    await MainActor.run {
+                        // The sheet will automatically show due to the binding
+                    }
+                }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .refreshReviewData)) { _ in
@@ -576,7 +627,7 @@ struct DiscoveryDetailView_Previews: PreviewProvider {
             createdAt: Date(),
             user: nil
         )
-        DiscoveryDetailView(discovery: dummy, profile: nil)
+        DiscoveryDetailView(discovery: dummy, profile: nil, targetCommentId: nil)
     }
 }
 #endif 

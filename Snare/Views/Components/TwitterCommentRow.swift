@@ -98,7 +98,7 @@ struct TwitterCommentRow: View {
         switch parent {
         case .review(let reviewId):
             if let review = fetchedReview {
-                ReviewDetailView(favorite: review, profile: review.user)
+                ReviewDetailView(favorite: review, profile: review.user, targetCommentId: nil)
             } else {
                 VStack {
                     ProgressView()
@@ -114,7 +114,7 @@ struct TwitterCommentRow: View {
             }
         case .discovery(let discoveryId):
             if let discovery = fetchedDiscovery {
-                DiscoveryDetailView(discovery: discovery, profile: discovery.user)
+                DiscoveryDetailView(discovery: discovery, profile: discovery.user, targetCommentId: nil)
             } else {
                 VStack {
                     ProgressView()
