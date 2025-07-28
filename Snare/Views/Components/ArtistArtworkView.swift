@@ -139,8 +139,35 @@ class ArtistArtworkLoader: ObservableObject {
                     await generateLocalPlaceholder(text: fallbackText)
                     return
                 }
-                // Ensure the bitmap is a square (centre-crop if needed)
-                let image = rawImage.croppedToSquare()
+                #if DEBUG
+                print("🎨 [ArtworkLoader] raw size: \(rawImage.size)")
+                #endif
+
+                // 1️⃣ Remove transparent border
+                let step1 = rawImage.trimmedTransparentBorders()
+                #if DEBUG
+                if step1.size != rawImage.size {
+                    print("🎨 [ArtworkLoader] trimmed transparent ⇒ \(step1.size)")
+                } else {
+                    print("🎨 [ArtworkLoader] no transparent border detected")
+                }
+                #endif
+
+                // 2️⃣ Remove solid-colour padding rows/columns (common in logo images)
+                let step2 = step1.trimmedUniformColorBorders()
+                #if DEBUG
+                if step2.size != step1.size {
+                    print("🎨 [ArtworkLoader] trimmed uniform colour ⇒ \(step2.size)")
+                } else {
+                    print("🎨 [ArtworkLoader] no uniform colour border detected")
+                }
+                #endif
+
+                // 3️⃣ Centre-crop to square
+                let image = step2.croppedToSquare()
+                #if DEBUG
+                print("🎨 [ArtworkLoader] final square size: \(image.size)\n——————")
+                #endif
 
                 await MainActor.run {
                     self.image = image
@@ -253,5 +280,136 @@ private extension UIImage {
                           height: side * scale)
         guard let cg = cgImage?.cropping(to: rect) else { return self }
         return UIImage(cgImage: cg, scale: scale, orientation: imageOrientation)
+    }
+
+    /// Trims fully-transparent rows/columns from the image edges (no-op if no alpha channel or no transparent border).
+    func trimmedTransparentBorders(alphaThreshold: UInt8 = 5) -> UIImage {
+        guard let cg = self.cgImage else { return self }
+        let alphaInfo = cg.alphaInfo
+        // Skip if image has no alpha channel
+        if alphaInfo == .none || alphaInfo == .noneSkipFirst || alphaInfo == .noneSkipLast {
+            return self
+        }
+
+        let width = cg.width
+        let height = cg.height
+        let bytesPerPixel = 4
+        let bytesPerRow = bytesPerPixel * width
+
+        guard let dataProvider = cg.dataProvider,
+              let data = dataProvider.data,
+              let ptr = CFDataGetBytePtr(data) else { return self }
+
+        var minX = width
+        var minY = height
+        var maxX = 0
+        var maxY = 0
+
+        for y in 0..<height {
+            for x in 0..<width {
+                let index = y * bytesPerRow + x * bytesPerPixel
+                let alpha = ptr[index + 3]
+                if alpha > alphaThreshold {
+                    if x < minX { minX = x }
+                    if x > maxX { maxX = x }
+                    if y < minY { minY = y }
+                    if y > maxY { maxY = y }
+                }
+            }
+        }
+
+        // If no non-transparent pixel found, return self
+        if maxX < minX || maxY < minY { return self }
+
+        // Already no transparent border
+        if minX == 0 && minY == 0 && maxX == width - 1 && maxY == height - 1 {
+            return self
+        }
+
+        let rect = CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1)
+        guard let cropped = cg.cropping(to: rect) else { return self }
+        return UIImage(cgImage: cropped, scale: scale, orientation: imageOrientation)
+    }
+
+    /// Trims continuous rows/columns from each edge where all pixels are within a colour tolerance of the edge pixel (handles solid-colour padding).
+    func trimmedUniformColorBorders(colorTolerance: Int = 10, sampleStride: Int = 4) -> UIImage {
+        guard let cg = self.cgImage else { return self }
+
+        let width = cg.width
+        let height = cg.height
+
+        guard let dataProvider = cg.dataProvider,
+              let data = dataProvider.data,
+              let ptr = CFDataGetBytePtr(data) else { return self }
+
+        let bytesPerPixel = 4
+        let bytesPerRow = bytesPerPixel * width
+
+        func color(atX x: Int, y: Int) -> (r: UInt8, g: UInt8, b: UInt8) {
+            let idx = y * bytesPerRow + x * bytesPerPixel
+            return (ptr[idx], ptr[idx+1], ptr[idx+2])
+        }
+
+        func isSimilar(_ c1: (UInt8,UInt8,UInt8), _ c2: (UInt8,UInt8,UInt8)) -> Bool {
+            let dr = Int(c1.0) - Int(c2.0)
+            let dg = Int(c1.1) - Int(c2.1)
+            let db = Int(c1.2) - Int(c2.2)
+            return (dr*dr + dg*dg + db*db) <= colorTolerance*colorTolerance
+        }
+
+        // Determine uniform rows/cols
+        var top = 0
+        let edgeColorTop = color(atX: 0, y: 0)
+        outerTop: for y in 0..<height {
+            for x in stride(from: 0, to: width, by: sampleStride) {
+                if !isSimilar(edgeColorTop, color(atX: x, y: y)) {
+                    break outerTop
+                }
+            }
+            top += 1
+        }
+
+        var bottom = height - 1
+        let edgeColorBottom = color(atX: 0, y: height - 1)
+        outerBottom: for y in stride(from: height - 1, through: 0, by: -1) {
+            for x in stride(from: 0, to: width, by: sampleStride) {
+                if !isSimilar(edgeColorBottom, color(atX: x, y: y)) {
+                    break outerBottom
+                }
+            }
+            bottom -= 1
+        }
+
+        var left = 0
+        let edgeColorLeft = color(atX: 0, y: 0)
+        outerLeft: for x in 0..<width {
+            for y in stride(from: 0, to: height, by: sampleStride) {
+                if !isSimilar(edgeColorLeft, color(atX: x, y: y)) {
+                    break outerLeft
+                }
+            }
+            left += 1
+        }
+
+        var right = width - 1
+        let edgeColorRight = color(atX: width - 1, y: 0)
+        outerRight: for x in stride(from: width - 1, through: 0, by: -1) {
+            for y in stride(from: 0, to: height, by: sampleStride) {
+                if !isSimilar(edgeColorRight, color(atX: x, y: y)) {
+                    break outerRight
+                }
+            }
+            right -= 1
+        }
+
+        // Ensure valid crop rectangle
+        if right <= left || bottom <= top { return self }
+
+        // If borders negligible (<1px) skip
+        if left == 0 && top == 0 && right == width - 1 && bottom == height - 1 { return self }
+
+        let rect = CGRect(x: left, y: top, width: right - left + 1, height: bottom - top + 1)
+        guard let cropped = cg.cropping(to: rect) else { return self }
+        return UIImage(cgImage: cropped, scale: scale, orientation: imageOrientation)
     }
 } 
