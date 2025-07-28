@@ -145,6 +145,7 @@ struct DiscoveryDetailView: View {
                             isHighlighted: targetCommentId == comment.id
                         )
                         .id(comment.id)
+                        .padding(.vertical, 8)
                         Divider()
                     }
                 }

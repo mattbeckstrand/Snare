@@ -1580,6 +1580,10 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
                 await MainActor.run {
                     self.user = updatedUser
                 }
+                
+                // Clear profile cache to ensure fresh data on next fetch
+                cacheService.remove(for: profileCacheKey)
+                cacheService.remove(for: "current_user_profile")
             }
         } catch {
             await MainActor.run {
@@ -1597,6 +1601,10 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
                 await MainActor.run {
                     self.user = updatedUser
                 }
+                
+                // Clear profile cache to ensure fresh data on next fetch
+                cacheService.remove(for: profileCacheKey)
+                cacheService.remove(for: "current_user_profile")
             }
         } catch {
             await MainActor.run {

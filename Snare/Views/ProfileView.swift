@@ -2418,6 +2418,7 @@ struct RepliesView: View {
             navigateToParent: true
         )
         .padding(.horizontal, 16)
+        .padding(.vertical, 8)
         .padding(.top, index == 0 ? 16 : 0)
     }
     

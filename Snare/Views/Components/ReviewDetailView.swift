@@ -507,6 +507,7 @@ struct ReviewDetailView: View {
                             }
                         }
                     )
+                    .padding(.vertical, 8)
                     Divider()
                 }
             } else {
@@ -531,6 +532,7 @@ struct ReviewDetailView: View {
                         isHighlighted: targetCommentId == comment.id
                     )
                     .id(comment.id)
+                    .padding(.vertical, 8)
                     Divider()
                 }
             }

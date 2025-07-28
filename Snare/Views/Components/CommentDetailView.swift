@@ -313,6 +313,7 @@ struct CommentDetailView: View {
                         },
                         navigateToParent: true
                     )
+                    .padding(.vertical, 8)
                     // Replies now align flush left (no indentation or guideline)
                     Divider()
                 }
@@ -329,6 +330,7 @@ struct CommentDetailView: View {
                         },
                         navigateToParent: true
                     )
+                    .padding(.vertical, 8)
                     // Flush left alignment
                     Divider()
                 }
