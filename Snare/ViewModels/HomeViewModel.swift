@@ -7,6 +7,7 @@ import UIKit
 
 @MainActor
 class HomeViewModel: ObservableObject, @unchecked Sendable {
+    // MARK: - State
     @Published var recentlyPlayed: [Song] = []
     @Published var followingActivity: [FeedItem] = []
     @Published var appleMusicAuthStatus: AppleMusicAuthStatus = .notDetermined
@@ -14,6 +15,10 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     @Published var displayedFollowingActivity: [FeedItem] = []
     @Published var isHomeFeedLoading = false
     @Published var homeFeedError: String? = nil
+    @Published var isPostingReview = false // NEW: Track when a review is being posted
+    @Published var isPostingDiscovery = false // NEW: Track when a discovery is being posted
+    @Published var pendingReviewId: String? = nil // NEW: Track pending review ID for loading state
+    @Published var pendingDiscoveryId: String? = nil // NEW: Track pending discovery ID for loading state
     
     private let supabaseService = SupabaseService.shared
     private let musicServiceManager = MusicServiceManager.shared
@@ -44,6 +49,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     var isLoading: Bool { loadingStateManager.isLoading }
     var error: String? { loadingStateManager.error }
     var isSyncing: Bool { musicServiceManager.isSyncing }
+    var isPostingContent: Bool { isPostingReview || isPostingDiscovery }
     
     // Performance tracking
     private var performanceMetrics: [String: TimeInterval] = [:]
@@ -114,6 +120,155 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 Task { await self.refresh(force: true) }
             }
             .store(in: &cancellables)
+
+        // Observe when a review starts being posted
+        NotificationCenter.default.publisher(for: .reviewPostingStarted)
+            .sink { [weak self] notif in
+                guard let self = self else { return }
+                Task { @MainActor in
+                    self.isPostingReview = true
+                    if let reviewId = notif.object as? String {
+                        self.pendingReviewId = reviewId
+                    }
+                }
+            }
+            .store(in: &cancellables)
+
+        // Observe when a review posting fails
+        NotificationCenter.default.publisher(for: .reviewPostingFailed)
+            .sink { [weak self] notif in
+                guard let self = self else { return }
+                Task { @MainActor in
+                    self.isPostingReview = false
+                    self.pendingReviewId = nil
+                }
+            }
+            .store(in: &cancellables)
+
+        // Observe when a discovery starts being posted
+        NotificationCenter.default.publisher(for: .discoveryPostingStarted)
+            .sink { [weak self] notif in
+                guard let self = self else { return }
+                Task { @MainActor in
+                    self.isPostingDiscovery = true
+                    if let discoveryId = notif.object as? String {
+                        self.pendingDiscoveryId = discoveryId
+                    }
+                }
+            }
+            .store(in: &cancellables)
+
+        // Observe when a discovery posting fails
+        NotificationCenter.default.publisher(for: .discoveryPostingFailed)
+            .sink { [weak self] notif in
+                guard let self = self else { return }
+                Task { @MainActor in
+                    self.isPostingDiscovery = false
+                    self.pendingDiscoveryId = nil
+                }
+            }
+            .store(in: &cancellables)
+
+        // Observe when a review creation completes (immediate feedback)
+        NotificationCenter.default.publisher(for: .reviewCreated)
+            .sink { [weak self] notif in
+                guard let self = self else { return }
+                Task { @MainActor in
+                    print("🎯 [HomeViewModel] Review creation completed, clearing posting state")
+                    // Clear posting state immediately for UI feedback
+                    self.isPostingReview = false
+                    self.pendingReviewId = nil
+                    
+                    // Trigger a refresh to get the latest data
+                    Task {
+                        try? await Task.sleep(nanoseconds: 1_000_000_000) // 1 second
+                        await self.refresh(force: true)
+                    }
+                }
+            }
+            .store(in: &cancellables)
+
+        // Observe review updates with actual data to insert into feed
+        NotificationCenter.default.publisher(for: .reviewUpdated)
+            .sink { [weak self] notif in
+                guard let self = self else { return }
+                Task { @MainActor in
+                    guard let fav = notif.object as? UserFavorite else { return }
+                    print("🎯 [HomeViewModel] Received updated review data, adding to feed")
+                    
+                    // Ensure we have a profile attached
+                    let profile: Profile
+                    if let userProfile = fav.user {
+                        profile = userProfile
+                    } else if let current = try? await ProfileService.shared.fetchCurrentUserProfileAsync() {
+                        profile = current
+                    } else { return }
+                    var favWithUser = fav
+                    favWithUser.user = profile
+                    let newItem: FeedItem = .review(favWithUser, profile)
+                    
+                    // Remove any existing item with same ID
+                    self.followingActivity.removeAll { $0.id == newItem.id }
+                    self.displayedFollowingActivity.removeAll { $0.id == newItem.id }
+                    
+                    // Insert at the top
+                    self.followingActivity.insert(newItem, at: 0)
+                    self.displayedFollowingActivity.insert(newItem, at: 0)
+                    
+                    print("🎯 [HomeViewModel] Review added to feed, total items: \(self.followingActivity.count)")
+                }
+            }
+            .store(in: &cancellables)
+
+        // Observe when a discovery creation completes (immediate feedback)
+        NotificationCenter.default.publisher(for: .discoveryCreated)
+            .sink { [weak self] notif in
+                guard let self = self else { return }
+                Task { @MainActor in
+                    print("🎯 [HomeViewModel] Discovery creation completed, clearing posting state")
+                    // Clear posting state immediately for UI feedback
+                    self.isPostingDiscovery = false
+                    self.pendingDiscoveryId = nil
+                    
+                    // Trigger a refresh to get the latest data
+                    Task {
+                        try? await Task.sleep(nanoseconds: 1_000_000_000) // 1 second
+                        await self.refresh(force: true)
+                    }
+                }
+            }
+            .store(in: &cancellables)
+
+        // Observe discovery updates with actual data to insert into feed
+        NotificationCenter.default.publisher(for: .discoveryUpdated)
+            .sink { [weak self] notif in
+                guard let self = self else { return }
+                Task { @MainActor in
+                    guard let disc = notif.object as? Discovery else { return }
+                    print("🎯 [HomeViewModel] Received updated discovery data, adding to feed")
+                    
+                    let profile: Profile
+                    if let userProfile = disc.user {
+                        profile = userProfile
+                    } else if let current = try? await ProfileService.shared.fetchCurrentUserProfileAsync() {
+                        profile = current
+                    } else { return }
+                    var discWithUser = disc
+                    discWithUser.user = profile
+                    let item: FeedItem = .discovery(discWithUser, profile)
+                    
+                    // Remove any existing item with same ID
+                    self.followingActivity.removeAll { $0.id == item.id }
+                    self.displayedFollowingActivity.removeAll { $0.id == item.id }
+                    
+                    // Insert at the top
+                    self.followingActivity.insert(item, at: 0)
+                    self.displayedFollowingActivity.insert(item, at: 0)
+                    
+                    print("🎯 [HomeViewModel] Discovery added to feed, total items: \(self.followingActivity.count)")
+                }
+            }
+            .store(in: &cancellables)
     }
     
     /// Preload critical data in background to improve initial load performance
@@ -136,6 +291,14 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     func loadInitialData() async {
         guard !hasLoadedInitialData else { return }
         hasLoadedInitialData = true
+        
+        // Clear any stale posting states on initial load
+        await MainActor.run {
+            self.isPostingReview = false
+            self.isPostingDiscovery = false
+            self.pendingReviewId = nil
+            self.pendingDiscoveryId = nil
+        }
         
         let startTime = Date()
         await loadAllDataParallel()
@@ -474,6 +637,14 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             isHomeFeedLoading = true
             let startTime = Date()
             
+            // Clear any stale posting states when refreshing
+            await MainActor.run {
+                self.isPostingReview = false
+                self.isPostingDiscovery = false
+                self.pendingReviewId = nil
+                self.pendingDiscoveryId = nil
+            }
+            
             // If forced, clear caches
             if force {
                 lastRecentlyPlayedFetch = nil
@@ -506,6 +677,57 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             // Mark the refresh as complete
             refreshTask = nil
             isHomeFeedLoading = false
+        }
+        
+        self.refreshTask = task
+        await task.value
+    }
+    
+    /// Special refresh after posting that preserves recently posted content at the top
+    private func refreshAfterPost() async {
+        guard refreshTask == nil else { return }
+        
+        let task = Task {
+            let startTime = Date()
+            
+            // Store the current top items (likely just posted)
+            let currentTopItems = Array(followingActivity.prefix(3))
+            
+            // Refresh content but don't show loading since we want seamless UX
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { await self.fetchFollowingActivityOptimized() }
+                group.addTask { await self.fetchRecentlyPlayedOptimized() }
+            }
+            
+            // Ensure any recently posted items remain at the top
+            let now = Date()
+            let recentTimeThreshold = now.addingTimeInterval(-30) // 30 seconds
+            
+            await MainActor.run {
+                // Filter out items that were recently posted and should stay at top
+                var refreshedItems = self.followingActivity
+                let recentItems = currentTopItems.filter { item in
+                    item.timestamp >= recentTimeThreshold
+                }
+                
+                if !recentItems.isEmpty {
+                    // Remove recent items from refreshed data to avoid duplicates
+                    for recentItem in recentItems {
+                        refreshedItems.removeAll { $0.id == recentItem.id }
+                    }
+                    
+                    // Put recent items back at the top
+                    refreshedItems = recentItems + refreshedItems
+                    
+                    self.followingActivity = refreshedItems
+                    self.displayedFollowingActivity = Array(refreshedItems.prefix(self.pageSize))
+                }
+            }
+            
+            let refreshTime = Date().timeIntervalSince(startTime)
+            print("🚀 [HomeViewModel] Post-creation refresh completed in \(refreshTime)s")
+            
+            refreshTask = nil
         }
         
         self.refreshTask = task

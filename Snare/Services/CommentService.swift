@@ -13,6 +13,24 @@ class ReviewCommentService: ObservableObject {
         }
         self.client = SupabaseClient(supabaseURL: supabaseUrl, supabaseKey: AppConfig.shared.supabaseAnonKey)
     }
+
+    // MARK: - Lightweight in-memory cache  (Tip #1)
+    private var commentCache: [String: [ReviewComment]] = [:]
+
+    /// Prefetch comments for a review and keep them in memory so they are ready when the user opens the detail view.
+    @discardableResult
+    func prefetchComments(for reviewId: String) async throws -> [ReviewComment] {
+        // If cached already, return immediately to avoid duplicate network work
+        if let cached = commentCache[reviewId] { return cached }
+        let fetched = try await fetchComments(for: reviewId)
+        commentCache[reviewId] = fetched
+        return fetched
+    }
+
+    /// Return cached comments if they exist (nil otherwise)
+    func cachedComments(for reviewId: String) -> [ReviewComment]? {
+        commentCache[reviewId]
+    }
     
     // MARK: - Review Comment Operations
     

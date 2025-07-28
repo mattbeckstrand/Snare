@@ -232,6 +232,11 @@ struct ShareDiscoverySheet: View {
     
     private func shareDiscovery() {
         isSharing = true
+        
+        // Post notification that discovery posting has started
+        let discoveryId = UUID().uuidString
+        NotificationCenter.default.post(name: .discoveryPostingStarted, object: discoveryId)
+        
         Task {
             do {
                 guard let userId = AuthService.shared.session?.user.id else {
@@ -287,12 +292,35 @@ struct ShareDiscoverySheet: View {
                 await MainActor.run {
                     dismiss()
                     onShare?()
+                    // Navigate to Home tab to show the new discovery immediately
+                    NotificationCenter.default.post(name: NSNotification.Name("SwitchToTab"), object: nil, userInfo: ["tabIndex": 0])
+                    NotificationCenter.default.post(name: .dismissRecentPlays, object: nil)
+                    // Post immediate notification for UI feedback
+                    NotificationCenter.default.post(name: .discoveryCreated, object: nil)
+                }
+                
+                // Fetch the discovery we just created in background and post detailed notification
+                Task.detached(priority: .background) {
+                    // Wait a moment for database consistency
+                    try? await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
+                    let latest = await DiscoveryService.shared.fetchLatestDiscovery(for: userId.uuidString)
+                    if let disc = latest {
+                        await MainActor.run {
+                            NotificationCenter.default.post(name: .discoveryUpdated, object: disc)
+                        }
+                        print("✅ [ShareDiscoverySheet] Posted detailed discovery notification with data")
+                    } else {
+                        print("⚠️ [ShareDiscoverySheet] Could not find newly created discovery")
+                    }
                 }
             } catch {
                 await MainActor.run {
                     isSharing = false
                     errorMessage = error.localizedDescription
                     showErrorAlert = true
+                    
+                    // Post notification that discovery posting failed
+                    NotificationCenter.default.post(name: .discoveryPostingFailed, object: error)
                 }
             }
         }

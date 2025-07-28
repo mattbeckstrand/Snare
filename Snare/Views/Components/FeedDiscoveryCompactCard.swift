@@ -54,7 +54,13 @@ struct FeedDiscoveryCompactCard: View {
         .background(showBackground ? cardBackground : Color.clear)
         .clipShape(RoundedRectangle(cornerRadius: showBackground ? 16 : 0, style: .continuous))
         .shadow(color: showShadow ? shadowColor : .clear, radius: showShadow ? 4 : 0, x: 0, y: 2)
-        .onTapGesture { onCardTapped?() }
+        .onTapGesture { 
+            // Prefetch discovery comments to speed up detail view
+            Task.detached {
+                try? await DiscoveryCommentService.shared.prefetchComments(for: discovery.id.uuidString)
+            }
+            onCardTapped?() 
+        }
         .onAppear {
             Task { await loadSocialData() }
         }
