@@ -197,7 +197,13 @@ struct ArtistDetailView: View {
         }
         .sheet(isPresented: $showCreateReviewSheet) {
             UnifiedReviewView.create(for: artistName, isPresented: $showCreateReviewSheet) {
+                // Refresh local state
                 loadUserReviewAndRating()
+
+                // Close artist detail and jump to Home feed
+                dismiss()
+                NotificationCenter.default.post(name: NSNotification.Name("SwitchToTab"), object: nil, userInfo: ["tabIndex": 0])
+                NotificationCenter.default.post(name: .dismissRecentPlays, object: nil)
             }
         }
         .sheet(isPresented: $showShareSheet) {
@@ -293,9 +299,17 @@ struct ArtistDetailView: View {
                     rating: userRating == 0 ? nil : userRating
                 )
 
-                // Refresh data after save
+                // Refresh data after save and navigate to Home feed
                 await MainActor.run {
                     self.userReview = trimmedReview
+
+                    // Close the artist detail view so Home feed is visible
+                    dismiss()
+                    // 🔄 Switch to Home tab to show the new review just like songs/albums
+                    NotificationCenter.default.post(name: NSNotification.Name("SwitchToTab"), object: nil, userInfo: ["tabIndex": 0])
+
+                    // Ask any RecentPlays sheet / story view to close
+                    NotificationCenter.default.post(name: .dismissRecentPlays, object: nil)
                 }
             } catch {
                 // Error handling could be added later

@@ -3,8 +3,8 @@ import Supabase
 
 // MARK: - Album Detail
 struct AlbumDetailView: View {
-    let album: Album
     @Environment(\.dismiss) private var dismiss
+    let album: Album
     @State private var userRating: Double = 0
     @State private var userReview: String = ""
     @State private var showCreateReviewSheet = false
@@ -174,6 +174,10 @@ struct AlbumDetailView: View {
         .sheet(isPresented: $showCreateReviewSheet) {
             UnifiedReviewView.create(for: album, isPresented: $showCreateReviewSheet) {
                 loadUserReviewAndRating()
+
+                dismiss()
+                NotificationCenter.default.post(name: NSNotification.Name("SwitchToTab"), object: nil, userInfo: ["tabIndex": 0])
+                NotificationCenter.default.post(name: .dismissRecentPlays, object: nil)
             }
         }
         .sheet(isPresented: $showShareSheet) {
@@ -287,9 +291,12 @@ struct AlbumDetailView: View {
                     rating: userRating == 0 ? nil : userRating
                 )
 
-                // Refresh data after save
                 await MainActor.run {
                     self.userReview = trimmedReview
+
+                    dismiss()
+                    NotificationCenter.default.post(name: NSNotification.Name("SwitchToTab"), object: nil, userInfo: ["tabIndex": 0])
+                    NotificationCenter.default.post(name: .dismissRecentPlays, object: nil)
                 }
             } catch {
                 // Error handling could be added later

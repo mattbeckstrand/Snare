@@ -85,24 +85,18 @@ struct FeedReviewCard: View {
                                 }
                         }
                     } else if favorite.itemType == "artist" {
-                        // Artist artwork should use same style as albums for visual consistency
-                        let artistName = favorite.artist ?? favorite.title ?? favorite.itemId
-                        if !artistArtworkUrl.isEmpty {
-                            CachedAsyncImage(urlString: artistArtworkUrl) { img in
-                                img.resizable().aspectRatio(contentMode: .fill)
-                            } placeholder: {
-                                Color(.secondarySystemBackground)
-                            }
-                        } else {
-                            Color(.secondarySystemBackground)
-                                .task {
-                                    // Fetch artwork once when card appears
-                                    let url = await ArtistArtworkService.shared.getArtworkUrl(for: artistName)
+                        // Always use ArtistArtworkView to ensure trimming/cropping logic runs
+                        ArtistArtworkView(artistName: favorite.artist ?? favorite.title ?? favorite.itemId, artworkUrl: artistArtworkUrl.isEmpty ? nil : artistArtworkUrl)
+                            .aspectRatio(contentMode: .fill)
+                            .task {
+                                // Fetch artwork URL once and store for cache hit on re-render
+                                if artistArtworkUrl.isEmpty {
+                                    let url = await ArtistArtworkService.shared.getArtworkUrl(for: favorite.artist ?? favorite.title ?? favorite.itemId)
                                     if !url.isEmpty {
                                         artistArtworkUrl = url
                                     }
                                 }
-                        }
+                            }
                     } else {
                         Color(.secondarySystemBackground)
                             .onAppear {
