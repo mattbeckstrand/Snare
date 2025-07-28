@@ -603,14 +603,19 @@ struct DiscoveryDetailView: View {
     private func postComment() async {
         let content = newComment.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !content.isEmpty else { return }
+        
+        // Optimistically clear input and dismiss keyboard immediately
+        await MainActor.run {
+            newComment = ""
+            replyTarget = nil
+            isInputFocused = false
+        }
+        
         do {
             let newCommentObj = try await discoveryCommentService.addComment(discoveryId: discovery.id.uuidString, content: content, parentId: replyTarget?.id)
             await MainActor.run {
                 comments.append(newCommentObj)
                 commentCount += 1
-                newComment = ""
-                replyTarget = nil
-                isInputFocused = false
             }
             // Force refresh to ensure cache consistency
             await forceRefreshComments()
