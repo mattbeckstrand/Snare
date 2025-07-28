@@ -244,9 +244,14 @@ class DiscoveryService: ObservableObject {
                 .execute()
                 .value
             
-            guard let discovery = discovery.first else { return }
+            guard let discovery = discovery.first else { 
+                print("❌ [DiscoveryService] Discovery not found for ID: \(discoveryId)")
+                return 
+            }
             
             let authorId = discovery.userId
+            print("🔔 [DiscoveryService] Sending like notification to author: \(authorId) for discovery: \(discoveryId)")
+            
             let likerName = await getLikerName(userId: likerId)
             
             await SocialNotificationService.shared.sendLikeNotification(

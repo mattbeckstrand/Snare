@@ -79,6 +79,7 @@ struct NotificationDeepLink {
               url.host == "notification",
               let notificationIdString = url.pathComponents.last,
               let notificationId = UUID(uuidString: notificationIdString) else {
+            print("❌ [DeepLinkService] Failed to parse notification ID from URL: \(url)")
             return nil
         }
         
@@ -88,32 +89,61 @@ struct NotificationDeepLink {
         let components = URLComponents(url: url, resolvingAgainstBaseURL: true)
         let queryItems = components?.queryItems ?? []
         
+        print("🔗 [DeepLinkService] Parsing query items: \(queryItems)")
+        
         // Parse type
         guard let typeString = queryItems.first(where: { $0.name == "type" })?.value,
               let type = NotificationType(rawValue: typeString) else {
+            print("❌ [DeepLinkService] Failed to parse notification type from URL: \(url)")
             return nil
         }
         self.type = type
         
-        // Parse data
-        var data = NotificationData(
-            reviewId: queryItems.first(where: { $0.name == "reviewId" })?.value,
-            commentId: queryItems.first(where: { $0.name == "commentId" })?.value.flatMap { UUID(uuidString: $0) },
-            likerId: queryItems.first(where: { $0.name == "likerId" })?.value.flatMap { UUID(uuidString: $0) },
-            likerName: nil,
-            commenterId: queryItems.first(where: { $0.name == "commenterId" })?.value.flatMap { UUID(uuidString: $0) },
-            commenterName: nil,
-            reviewTitle: nil,
-            reviewType: nil,
-            commentContent: nil,
-            followerId: queryItems.first(where: { $0.name == "followerId" })?.value.flatMap { UUID(uuidString: $0) },
-            followerName: nil,
-            reposterId: queryItems.first(where: { $0.name == "reposterId" })?.value.flatMap { UUID(uuidString: $0) },
-            reposterName: nil,
-            contentId: queryItems.first(where: { $0.name == "contentId" })?.value.flatMap { UUID(uuidString: $0) },
-            contentType: queryItems.first(where: { $0.name == "contentType" })?.value,
-            contentTitle: queryItems.first(where: { $0.name == "contentTitle" })?.value
+        // Parse data with enhanced field mapping
+        let data = NotificationData(
+            reviewId: queryItems.first(where: { $0.name == "reviewId" })?.value ?? 
+                     queryItems.first(where: { $0.name == "review_id" })?.value,
+            commentId: (queryItems.first(where: { $0.name == "commentId" })?.value ?? 
+                       queryItems.first(where: { $0.name == "comment_id" })?.value).flatMap { UUID(uuidString: $0) },
+            likerId: (queryItems.first(where: { $0.name == "likerId" })?.value ?? 
+                     queryItems.first(where: { $0.name == "liker_id" })?.value).flatMap { UUID(uuidString: $0) },
+            likerName: queryItems.first(where: { $0.name == "likerName" })?.value ?? 
+                      queryItems.first(where: { $0.name == "liker_name" })?.value,
+            likerAvatarUrl: queryItems.first(where: { $0.name == "likerAvatarUrl" })?.value ?? 
+                          queryItems.first(where: { $0.name == "liker_avatar_url" })?.value,
+            commenterId: (queryItems.first(where: { $0.name == "commenterId" })?.value ?? 
+                         queryItems.first(where: { $0.name == "commenter_id" })?.value).flatMap { UUID(uuidString: $0) },
+            commenterName: queryItems.first(where: { $0.name == "commenterName" })?.value ?? 
+                          queryItems.first(where: { $0.name == "commenter_name" })?.value,
+            commenterAvatarUrl: queryItems.first(where: { $0.name == "commenterAvatarUrl" })?.value ?? 
+                               queryItems.first(where: { $0.name == "commenter_avatar_url" })?.value,
+            reviewTitle: queryItems.first(where: { $0.name == "reviewTitle" })?.value ?? 
+                        queryItems.first(where: { $0.name == "review_title" })?.value,
+            reviewType: queryItems.first(where: { $0.name == "reviewType" })?.value ?? 
+                       queryItems.first(where: { $0.name == "review_type" })?.value,
+            commentContent: queryItems.first(where: { $0.name == "commentContent" })?.value ?? 
+                           queryItems.first(where: { $0.name == "comment_content" })?.value,
+            followerId: (queryItems.first(where: { $0.name == "followerId" })?.value ?? 
+                        queryItems.first(where: { $0.name == "follower_id" })?.value).flatMap { UUID(uuidString: $0) },
+            followerName: queryItems.first(where: { $0.name == "followerName" })?.value ?? 
+                         queryItems.first(where: { $0.name == "follower_name" })?.value,
+            followerAvatarUrl: queryItems.first(where: { $0.name == "followerAvatarUrl" })?.value ?? 
+                              queryItems.first(where: { $0.name == "follower_avatar_url" })?.value,
+            reposterId: (queryItems.first(where: { $0.name == "reposterId" })?.value ?? 
+                        queryItems.first(where: { $0.name == "reposter_id" })?.value).flatMap { UUID(uuidString: $0) },
+            reposterName: queryItems.first(where: { $0.name == "reposterName" })?.value ?? 
+                         queryItems.first(where: { $0.name == "reposter_name" })?.value,
+            reposterAvatarUrl: queryItems.first(where: { $0.name == "reposterAvatarUrl" })?.value ?? 
+                              queryItems.first(where: { $0.name == "reposter_avatar_url" })?.value,
+            contentId: (queryItems.first(where: { $0.name == "contentId" })?.value ?? 
+                       queryItems.first(where: { $0.name == "content_id" })?.value).flatMap { UUID(uuidString: $0) },
+            contentType: queryItems.first(where: { $0.name == "contentType" })?.value ?? 
+                        queryItems.first(where: { $0.name == "content_type" })?.value,
+            contentTitle: queryItems.first(where: { $0.name == "contentTitle" })?.value ?? 
+                         queryItems.first(where: { $0.name == "content_title" })?.value
         )
+        
+        print("🔗 [DeepLinkService] Parsed notification data: \(data.description)")
         
         self.data = data
     }
@@ -256,6 +286,8 @@ class DeepLinkService: ObservableObject {
         print("🔗 [DeepLinkService] Review ID: \(deepLink.data?.reviewId ?? "nil")")
         print("🔗 [DeepLinkService] Comment ID: \(deepLink.data?.commentId?.uuidString ?? "nil")")
         print("🔗 [DeepLinkService] Content ID: \(deepLink.data?.contentId?.uuidString ?? "nil")")
+        print("🔗 [DeepLinkService] Follower ID: \(deepLink.data?.followerId?.uuidString ?? "nil")")
+        print("🔗 [DeepLinkService] Reposter ID: \(deepLink.data?.reposterId?.uuidString ?? "nil")")
         
         switch deepLink.type {
         case .like:

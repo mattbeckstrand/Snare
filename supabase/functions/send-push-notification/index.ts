@@ -21,9 +21,13 @@ serve(async (req) => {
     
     // Create Supabase client
     const supabaseUrl = Deno.env.get('SUPABASE_URL')
-    const supabaseKey = Deno.env.get('SUPABASE_ANON_KEY')
+    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
     
-    if (!supabaseUrl || !supabaseKey) {
+    console.log('🔔 [Edge Function] Environment check:')
+    console.log('  SUPABASE_URL:', supabaseUrl ? 'SET' : 'NOT SET')
+    console.log('  SUPABASE_SERVICE_ROLE_KEY:', supabaseServiceKey ? 'SET' : 'NOT SET')
+    
+    if (!supabaseUrl || !supabaseServiceKey) {
       console.error('❌ [Edge Function] Missing Supabase environment variables')
       return new Response(
         JSON.stringify({ error: 'Missing Supabase configuration' }),
@@ -34,11 +38,8 @@ serve(async (req) => {
       )
     }
     
-    const supabaseClient = createClient(supabaseUrl, supabaseKey, {
-      global: {
-        headers: { Authorization: req.headers.get('Authorization')! },
-      },
-    })
+    // Use service role key for database operations to bypass RLS
+    const supabaseClient = createClient(supabaseUrl, supabaseServiceKey)
 
     console.log('🔔 [Edge Function] Parsing request body...')
     const { userId, title, body, type, data, badge } = await req.json()
@@ -59,16 +60,36 @@ serve(async (req) => {
 
     console.log('🔔 [Edge Function] Fetching device tokens for user:', userId)
     
-    // Get user's device tokens from the database
-    const { data: userTokens, error: tokenError } = await supabaseClient
-      .from('user_device_tokens')
-      .select('device_token')
-      .eq('user_id', userId)
+    let userTokens: any[] = []
+    
+    try {
+      // Get user's device tokens from the database
+      const { data, error: tokenError } = await supabaseClient
+        .from('user_device_tokens')
+        .select('device_token')
+        .eq('user_id', userId)
 
-    if (tokenError) {
-      console.error('❌ [Edge Function] Error fetching device tokens:', tokenError)
+      console.log('🔔 [Edge Function] Database query result:')
+      console.log('  Data:', data)
+      console.log('  Error:', tokenError)
+
+      if (tokenError) {
+        console.error('❌ [Edge Function] Error fetching device tokens:', tokenError)
+        return new Response(
+          JSON.stringify({ error: 'Failed to fetch device tokens', details: tokenError.message }),
+          { 
+            status: 500, 
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
+          }
+        )
+      }
+      
+      userTokens = data || []
+      
+    } catch (error) {
+      console.error('❌ [Edge Function] Exception during database query:', error)
       return new Response(
-        JSON.stringify({ error: 'Failed to fetch device tokens' }),
+        JSON.stringify({ error: 'Database query exception', details: error.message }),
         { 
           status: 500, 
           headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
@@ -172,7 +193,15 @@ async function sendPushNotification(payload: PushNotificationPayload) {
 
   console.log('🔔 [Edge Function] Constructing notification payload...')
 
-  // Construct the notification payload
+  // Generate a unique notification ID for deep linking
+  const notificationId = crypto.randomUUID()
+  
+  // Prepare deep link data based on notification type
+  const deepLinkData = prepareDeepLinkData(type, data, notificationId)
+  
+  console.log('🔔 [Edge Function] Deep link data prepared:', deepLinkData)
+
+  // Construct the notification payload with deep link data
   const notificationPayload = {
     aps: {
       alert: {
@@ -181,9 +210,12 @@ async function sendPushNotification(payload: PushNotificationPayload) {
       },
       badge: badge || 1,
       sound: 'default',
-      category: type ? `${type.toUpperCase()}_CATEGORY` : 'DEFAULT'
+      category: type ? `${type.toUpperCase()}_CATEGORY` : 'DEFAULT',
+      // Add deep link URL to the notification
+      'url-args': [deepLinkData.deepLinkUrl]
     },
-    ...data
+    // Include all the data needed for deep linking
+    ...deepLinkData
   }
 
   console.log('🔔 [Edge Function] Checking APNs configuration...')
@@ -217,15 +249,88 @@ async function sendPushNotification(payload: PushNotificationPayload) {
   }
 }
 
+// Function to prepare deep link data based on notification type
+function prepareDeepLinkData(type: string | undefined, data: Record<string, any> | undefined, notificationId: string) {
+  const baseData = {
+    notification_id: notificationId,
+    type: type || 'unknown'
+  }
+  
+  if (!data) {
+    return {
+      ...baseData,
+      deepLinkUrl: `snare://notification/${notificationId}?type=${type || 'unknown'}`
+    }
+  }
+  
+  // Add all the data fields that might be needed for deep linking
+  const deepLinkData = {
+    ...baseData,
+    // Review/Discovery data
+    review_id: data.review_id || data.reviewId,
+    content_type: data.content_type || data.contentType,
+    content_id: data.content_id || data.contentId,
+    content_title: data.content_title || data.contentTitle,
+    
+    // Comment data
+    comment_id: data.comment_id || data.commentId,
+    comment_content: data.comment_content || data.commentContent,
+    
+    // User data
+    liker_id: data.liker_id || data.likerId,
+    liker_name: data.liker_name || data.likerName,
+    liker_avatar_url: data.liker_avatar_url || data.likerAvatarUrl,
+    
+    commenter_id: data.commenter_id || data.commenterId,
+    commenter_name: data.commenter_name || data.commenterName,
+    commenter_avatar_url: data.commenter_avatar_url || data.commenterAvatarUrl,
+    
+    follower_id: data.follower_id || data.followerId,
+    follower_name: data.follower_name || data.followerName,
+    follower_avatar_url: data.follower_avatar_url || data.followerAvatarUrl,
+    
+    reposter_id: data.reposter_id || data.reposterId,
+    reposter_name: data.reposter_name || data.reposterName,
+    reposter_avatar_url: data.reposter_avatar_url || data.reposterAvatarUrl,
+    
+    // Review metadata
+    review_title: data.review_title || data.reviewTitle,
+    review_type: data.review_type || data.reviewType
+  }
+  
+  // Build the deep link URL with all relevant parameters
+  const urlParams = new URLSearchParams()
+  urlParams.append('type', type || 'unknown')
+  
+  // Add all non-null data to the URL parameters
+  Object.entries(deepLinkData).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && key !== 'notification_id' && key !== 'type') {
+      urlParams.append(key, String(value))
+    }
+  })
+  
+  const deepLinkUrl = `snare://notification/${notificationId}?${urlParams.toString()}`
+  
+  return {
+    ...deepLinkData,
+    deepLinkUrl
+  }
+}
+
 async function sendViaAPNs(deviceToken: string, payload: any) {
   try {
     console.log('🔔 [Edge Function] Sending via APNs...')
     
-    const apnsUrl = Deno.env.get('APNS_URL') || 'https://api.push.apple.com'
+    const apnsEnv = Deno.env.get('APNS_ENVIRONMENT') || 'production';
+    const apnsUrl = apnsEnv === 'sandbox' 
+      ? 'https://api.sandbox.push.apple.com' 
+      : 'https://api.push.apple.com';
     const apnsKeyId = Deno.env.get('APNS_KEY_ID')!
     const apnsTeamId = Deno.env.get('APNS_TEAM_ID')!
     const apnsPrivateKey = Deno.env.get('APNS_PRIVATE_KEY')!
-    const apnsBundleId = Deno.env.get('APNS_BUNDLE_ID')!
+    const apnsBundleId = (apnsEnv === 'sandbox' && Deno.env.get('APNS_BUNDLE_ID_DEBUG')) 
+      ? Deno.env.get('APNS_BUNDLE_ID_DEBUG')!
+      : Deno.env.get('APNS_BUNDLE_ID')!;
 
     console.log('🔔 [Edge Function] Creating JWT for APNs...')
 
@@ -233,15 +338,27 @@ async function sendViaAPNs(deviceToken: string, payload: any) {
     const jwt = await createAPNsJWT(apnsKeyId, apnsTeamId, apnsPrivateKey)
     
     console.log('🔔 [Edge Function] Making APNs request...')
+    console.log('🔔 [Edge Function] APNs URL:', apnsUrl)
+    console.log('🔔 [Edge Function] APNs Bundle ID:', apnsBundleId)
+    console.log('🔔 [Edge Function] Device Token (first 20 chars):', deviceToken.substring(0, 20))
+    
+    const headers = {
+      'Authorization': `bearer ${jwt}`,
+      'apns-topic': apnsBundleId,
+      'apns-push-type': 'alert',
+      'Content-Type': 'application/json'
+    }
+    
+    console.log('🔔 [Edge Function] Request headers:', {
+      'Authorization': `bearer ${jwt.substring(0, 50)}...`,
+      'apns-topic': apnsBundleId,
+      'apns-push-type': 'alert',
+      'Content-Type': 'application/json'
+    })
     
     const response = await fetch(`${apnsUrl}/3/device/${deviceToken}`, {
       method: 'POST',
-      headers: {
-        'Authorization': `bearer ${jwt}`,
-        'apns-topic': apnsBundleId,
-        'apns-push-type': 'alert',
-        'Content-Type': 'application/json'
-      },
+      headers: headers,
       body: JSON.stringify(payload)
     })
 
@@ -269,6 +386,10 @@ async function sendViaAPNs(deviceToken: string, payload: any) {
 async function createAPNsJWT(keyId: string, teamId: string, privateKey: string): Promise<string> {
   try {
     console.log('🔔 [Edge Function] Creating JWT token...')
+    console.log('🔔 [Edge Function] Key ID length:', keyId?.length || 0)
+    console.log('🔔 [Edge Function] Team ID length:', teamId?.length || 0)
+    console.log('🔔 [Edge Function] Private key length:', privateKey?.length || 0)
+    console.log('🔔 [Edge Function] Private key starts with:', privateKey?.substring(0, 50) || 'N/A')
     
     // Convert PEM private key to CryptoKey
     const pemHeader = '-----BEGIN PRIVATE KEY-----'
@@ -278,6 +399,8 @@ async function createAPNsJWT(keyId: string, teamId: string, privateKey: string):
       .replace(pemHeader, '')
       .replace(pemFooter, '')
       .replace(/\s/g, '')
+    
+    console.log('🔔 [Edge Function] Cleaned key length:', cleanKey.length)
     
     const keyData = Uint8Array.from(atob(cleanKey), c => c.charCodeAt(0))
     
@@ -302,14 +425,21 @@ async function createAPNsJWT(keyId: string, teamId: string, privateKey: string):
       iat: Math.floor(Date.now() / 1000)
     }
     
+    console.log('🔔 [Edge Function] JWT header:', header)
+    console.log('🔔 [Edge Function] JWT payload:', payload)
+    
     // Create JWT
     const jwt = await create(header, payload, cryptoKey)
     
     console.log('✅ [Edge Function] JWT created successfully')
+    console.log('🔔 [Edge Function] JWT length:', jwt.length)
+    console.log('🔔 [Edge Function] JWT starts with:', jwt.substring(0, 50))
+    
     return jwt
     
   } catch (error) {
     console.error('❌ [Edge Function] JWT creation error:', error)
+    console.error('❌ [Edge Function] Error details:', error.message)
     
     // Fallback to development mode if JWT creation fails
     console.log('⚠️ [Edge Function] Falling back to development mode due to JWT error')

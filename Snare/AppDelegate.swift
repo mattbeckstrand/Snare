@@ -33,51 +33,20 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         let tokenString = deviceToken.map { String(format: "%02.2hhx", $0) }.joined()
-        print("✅ [AppDelegate] Device Token received: \(tokenString)")
+        print("✅ [AppDelegate] Device Token received and stored: \(tokenString)")
         
-        // Send device token to backend
+        // Store the device token in the PushNotificationService
+        PushNotificationService.shared.deviceToken = tokenString
+        
+        // Attempt to register the token immediately in case the user is already logged in
         Task {
-            await sendDeviceTokenToBackend(tokenString)
+            await PushNotificationService.shared.registerDeviceTokenIfNeeded()
         }
     }
     
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
         print("❌ [AppDelegate] Failed to register for remote notifications: \(error.localizedDescription)")
         print("❌ [AppDelegate] Error details: \(error)")
-    }
-    
-    private func sendDeviceTokenToBackend(_ token: String) async {
-        print("🔔 [AppDelegate] Attempting to send device token to backend...")
-        do {
-            let session = try await SupabaseService.shared.client.auth.session
-            let userId = session.user.id
-            print("🔔 [AppDelegate] User ID for device token: \(userId.uuidString)")
-            
-            // Create device token data struct
-            struct DeviceTokenData: Codable {
-                let user_id: String
-                let device_token: String
-                let is_active: Bool
-                let created_at: String
-            }
-            
-            let deviceTokenData = DeviceTokenData(
-                user_id: userId.uuidString,
-                device_token: token,
-                is_active: true,
-                created_at: ISO8601DateFormatter().string(from: Date())
-            )
-            
-            try await SupabaseService.shared.client
-                .from("user_device_tokens")
-                .upsert(deviceTokenData, onConflict: "user_id,device_token")
-                .execute()
-            
-            print("✅ Device token successfully sent to backend: \(token)")
-        } catch {
-            print("❌ Failed to send device token to backend: \(error.localizedDescription)")
-            print("❌ Error details: \(error)")
-        }
     }
 }
     

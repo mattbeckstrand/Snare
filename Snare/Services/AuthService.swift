@@ -50,9 +50,18 @@ class AuthService {
             throw NSError(domain: "AuthService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
         }
         
-        let session = try await client.auth.signIn(email: email, password: password)
-        self.session = session
-        return session
+        do {
+            let session = try await SupabaseService.shared.client.auth.signIn(email: email, password: password)
+            print("✅ Sign in successful for user: \(session.user.id)")
+            
+            // Register device token after sign in
+            await PushNotificationService.shared.registerDeviceTokenIfNeeded()
+            
+            return session
+        } catch {
+            print("❌ Sign in failed: \(error.localizedDescription)")
+            throw error
+        }
     }
 
     func signUp(email: String, password: String, username: String) async throws -> Session {
@@ -60,18 +69,27 @@ class AuthService {
             throw NSError(domain: "AuthService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
         }
         
-        let response = try await client.auth.signUp(
-            email: email,
-            password: password,
-            data: ["username": AnyJSON.string(username)]
-        )
-        
-        guard let session = response.session else {
-            throw NSError(domain: "AuthService", code: -1, userInfo: [NSLocalizedDescriptionKey: "User registration successful, but session is missing. Email confirmation might be required."])
+        do {
+            let response = try await SupabaseService.shared.client.auth.signUp(
+                email: email,
+                password: password,
+                data: ["username": AnyJSON.string(username)]
+            )
+            
+            guard let session = response.session else {
+                throw NSError(domain: "AuthService", code: -1, userInfo: [NSLocalizedDescriptionKey: "User registration successful, but session is missing. Email confirmation might be required."])
+            }
+            
+            print("✅ Sign up successful for user: \(session.user.id)")
+            
+            // Register device token after sign up
+            await PushNotificationService.shared.registerDeviceTokenIfNeeded()
+            
+            return session
+        } catch {
+            print("❌ Sign up failed: \(error.localizedDescription)")
+            throw error
         }
-        
-        self.session = session
-        return session
     }
 
     func signOut() async throws {
@@ -113,6 +131,45 @@ class AuthService {
         }
     }
 
+    func refreshSession() async throws -> Session {
+        do {
+            let session = try await SupabaseService.shared.client.auth.refreshSession()
+            print("✅ Session refreshed for user: \(session.user.id)")
+            
+            // Register device token after session refresh
+            await PushNotificationService.shared.registerDeviceTokenIfNeeded()
+            
+            return session
+        } catch {
+            print("❌ Session refresh failed: \(error.localizedDescription)")
+            throw error
+        }
+    }
+    
+    /// Sign in with Apple
+    func signInWithApple() async throws -> Session {
+        guard let client = client else {
+            throw NSError(domain: "AuthService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
+        
+        do {
+            let session = try await client.auth.signInWithOAuth(
+                provider: .apple,
+                redirectTo: URL(string: "snare://apple-callback")!
+            )
+            
+            print("✅ Sign in with Apple successful for user: \(session.user.id)")
+            
+            // Register device token after sign in with Apple
+            await PushNotificationService.shared.registerDeviceTokenIfNeeded()
+            
+            return session
+        } catch {
+            print("❌ Sign in with Apple failed: \(error.localizedDescription)")
+            throw error
+        }
+    }
+    
     // MARK: - Account Deletion
 
     /// Permanently delete the currently authenticated account.

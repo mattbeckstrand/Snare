@@ -1,110 +1,176 @@
 import SwiftUI
 
 struct PushNotificationTestView: View {
-    @StateObject private var pushService = PushNotificationService.shared
-    @State private var isTesting = false
-    @State private var testResult: String = ""
+    @StateObject private var pushNotificationService = PushNotificationService.shared
+    @State private var isLoading = false
+    @State private var testResults: [String] = []
     
     var body: some View {
-        VStack(spacing: 20) {
-            Text("Push Notification Testing")
-                .font(.title2)
-                .fontWeight(.bold)
-            
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Status: \(pushService.getNotificationStatusDescription())")
-                    .foregroundColor(pushService.isAuthorized ? .green : .red)
-                
-                Text("Authorization: \(pushService.authorizationStatus.rawValue)")
-                    .font(.caption)
-            }
-            .padding()
-            .background(Color.gray.opacity(0.1))
-            .cornerRadius(8)
-            
-            VStack(spacing: 15) {
-                Button("Test Local Notification") {
-                    pushService.sendTestNotification()
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(!pushService.isAuthorized)
-                
-                Button("Test Edge Function") {
-                    Task {
-                        await testEdgeFunction()
+        NavigationView {
+            ScrollView {
+                VStack(spacing: 20) {
+                    // Status Section
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Push Notification Status")
+                            .font(.headline)
+                        
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("Authorization: \(pushNotificationService.getNotificationStatusDescription())")
+                            Text("Device Token: \(pushNotificationService.deviceToken?.prefix(20).description ?? "None")...")
+                            Text("Is Authorized: \(pushNotificationService.isAuthorized ? "Yes" : "No")")
+                        }
+                        .font(.caption)
+                        .foregroundColor(.secondary)
                     }
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(isTesting)
-                
-                Button("Register Device Token") {
-                    Task {
-                        await registerDeviceToken()
+                    .padding()
+                    .background(Color.gray.opacity(0.1))
+                    .cornerRadius(10)
+                    
+                    // Test Buttons
+                    VStack(spacing: 15) {
+                        Button("Test Notification to Current User") {
+                            testCurrentUserNotification()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(isLoading)
+                        
+                        Button("Test Edge Function Directly") {
+                            testEdgeFunction()
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(isLoading)
+                        
+                        Button("Request Full Authorization") {
+                            requestFullAuthorization()
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(isLoading)
+                        
+                        Button("Send Local Test Notification") {
+                            sendLocalTestNotification()
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(isLoading)
+                        
+                        Button("Check Device Token Registration") {
+                            checkDeviceTokenRegistration()
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(isLoading)
                     }
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(isTesting)
-                
-                if isTesting {
-                    ProgressView("Testing...")
-                }
-                
-                if !testResult.isEmpty {
-                    Text(testResult)
+                    
+                    // Results
+                    if !testResults.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Test Results")
+                                .font(.headline)
+                            
+                            ForEach(testResults, id: \.self) { result in
+                                Text(result)
+                                    .font(.caption)
+                                    .padding(.vertical, 2)
+                            }
+                        }
                         .padding()
-                        .background(Color.gray.opacity(0.1))
-                        .cornerRadius(8)
+                        .background(Color.blue.opacity(0.1))
+                        .cornerRadius(10)
+                    }
+                    
+                    Spacer()
                 }
+                .padding()
             }
-            
-            Spacer()
-        }
-        .padding()
-    }
-    
-    private func testEdgeFunction() async {
-        isTesting = true
-        testResult = ""
-        
-        do {
-            await pushService.testEdgeFunction()
-            await MainActor.run {
-                testResult = "✅ Edge function test completed. Check console logs for details."
-            }
-        } catch {
-            await MainActor.run {
-                testResult = "❌ Edge function test failed: \(error.localizedDescription)"
-            }
-        }
-        
-        await MainActor.run {
-            isTesting = false
+            .navigationTitle("Push Notification Test")
+            .overlay(
+                Group {
+                    if isLoading {
+                        ProgressView("Testing...")
+                            .padding()
+                            .background(Color.white)
+                            .cornerRadius(10)
+                            .shadow(radius: 5)
+                    }
+                }
+            )
         }
     }
     
-    private func registerDeviceToken() async {
-        isTesting = true
-        testResult = ""
+    private func testCurrentUserNotification() {
+        isLoading = true
+        addResult("🧪 Testing notification to current user...")
         
-        do {
-            // Force re-registration of device token
-            let granted = await pushService.requestAuthorization()
+        Task {
+            await pushNotificationService.testPushNotificationToCurrentUser()
             
             await MainActor.run {
-                if granted {
-                    testResult = "✅ Device token registration triggered. Check console logs for token details."
-                } else {
-                    testResult = "❌ Failed to get notification permissions"
-                }
-            }
-        } catch {
-            await MainActor.run {
-                testResult = "❌ Device token registration failed: \(error.localizedDescription)"
+                isLoading = false
+                addResult("✅ Test completed - check logs for details")
             }
         }
+    }
+    
+    private func testEdgeFunction() {
+        isLoading = true
+        addResult("🧪 Testing edge function directly...")
         
-        await MainActor.run {
-            isTesting = false
+        Task {
+            await pushNotificationService.testEdgeFunction()
+            
+            await MainActor.run {
+                isLoading = false
+                addResult("✅ Edge function test completed - check logs for details")
+            }
+        }
+    }
+    
+    private func requestFullAuthorization() {
+        isLoading = true
+        addResult("🔔 Requesting full authorization...")
+        
+        Task {
+            let granted = await pushNotificationService.requestFullAuthorization()
+            
+            await MainActor.run {
+                isLoading = false
+                addResult("✅ Full authorization result: \(granted ? "Granted" : "Denied")")
+            }
+        }
+    }
+    
+    private func sendLocalTestNotification() {
+        addResult("🔔 Sending local test notification...")
+        
+        pushNotificationService.scheduleLocalNotification(
+            title: "Local Test",
+            body: "This is a local test notification",
+            category: "DEFAULT",
+            userInfo: ["type": "local_test"],
+            timeInterval: 1
+        )
+        
+        addResult("✅ Local notification scheduled")
+    }
+    
+    private func checkDeviceTokenRegistration() {
+        isLoading = true
+        addResult("🔍 Checking device token registration...")
+        
+        Task {
+            await pushNotificationService.checkDeviceTokenRegistration()
+            
+            await MainActor.run {
+                isLoading = false
+                addResult("✅ Device token check completed - check logs for details")
+            }
+        }
+    }
+    
+    private func addResult(_ result: String) {
+        testResults.insert("\(Date().formatted(date: .omitted, time: .standard)): \(result)", at: 0)
+        
+        // Keep only last 10 results
+        if testResults.count > 10 {
+            testResults = Array(testResults.prefix(10))
         }
     }
 }

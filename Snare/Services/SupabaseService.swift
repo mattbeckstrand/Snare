@@ -1559,9 +1559,14 @@ class SupabaseService: ObservableObject {
                 .execute()
                 .value
             
-            guard let review = review.first else { return }
+            guard let review = review.first else { 
+                print("❌ [SupabaseService] Review not found for ID: \(reviewId)")
+                return 
+            }
             
             let authorId = review.userId
+            print("🔔 [SupabaseService] Sending like notification to author: \(authorId) for review: \(reviewId)")
+            
             let likerName = await getLikerName(userId: likerId)
             
             await SocialNotificationService.shared.sendLikeNotification(

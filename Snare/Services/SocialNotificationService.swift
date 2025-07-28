@@ -186,6 +186,10 @@ class SocialNotificationService: ObservableObject {
         data: [String: Any]
     ) async {
         do {
+            print("🔔 [SocialNotificationService] Attempting to send notification to user: \(userId)")
+            print("🔔 [SocialNotificationService] Title: \(title)")
+            print("🔔 [SocialNotificationService] Type: \(type)")
+            
             // First check if user has notifications enabled for this type
             let shouldSend = await checkNotificationPreference(userId: userId, type: type)
             guard shouldSend else {

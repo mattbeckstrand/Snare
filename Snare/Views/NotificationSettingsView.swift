@@ -168,6 +168,24 @@ struct NotificationSettingsView: View {
             } header: {
                 Text("Management")
             }
+            
+            // Debug Section (only in DEBUG builds)
+            #if DEBUG
+            Section {
+                NavigationLink(destination: PushNotificationTestView()) {
+                    SettingsRow(
+                        icon: "ladybug",
+                        title: "Push Notification Debug",
+                        subtitle: "Test device tokens and notifications",
+                        hasDisclosure: true
+                    )
+                }
+            } header: {
+                Text("Debug Tools")
+            } footer: {
+                Text("Debug tools for testing push notifications and device token registration.")
+            }
+            #endif
         }
         .navigationTitle("Notifications")
         .navigationBarTitleDisplayMode(.large)
