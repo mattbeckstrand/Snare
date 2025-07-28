@@ -23,6 +23,10 @@ struct AuthView: View {
                 loginSignupView
             }
         }
+        .sheet(isPresented: $authViewModel.showingPasswordReset) {
+            PasswordResetView()
+                .environmentObject(authViewModel)
+        }
     }
     
     var loginSignupView: some View {
@@ -44,9 +48,6 @@ struct AuthView: View {
                     .appTextStyle(.display)
                     .foregroundColor(.primary)
                     .tracking(1.5)
-                Text("Catch the beat with friends")
-                    .appTextStyle(.body)
-                    .foregroundColor(.secondary)
                     .padding(.bottom, 20)
                 // Auth form
                 VStack(spacing: 20) {
@@ -75,7 +76,28 @@ struct AuthView: View {
                         .font(.caption)
                         .foregroundColor(.red)
                         .padding(.horizontal)
+                    
+                    // Show retry button for session expiration errors
+                    if error.contains("session has expired") || error.contains("backgrounded") {
+                        Button("Try to Restore Session") {
+                            authViewModel.retrySessionRestoration()
+                        }
+                        .font(.caption)
+                        .foregroundColor(.blue)
+                        .padding(.top, 8)
+                    }
                 }
+                
+                // Forgot password link (only show on login screen)
+                if !isSignUp {
+                    Button("Forgot your password?") {
+                        authViewModel.showingPasswordReset = true
+                    }
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .padding(.bottom, 16)
+                }
+                
                 // Action button
                 Button(action: performAuth) {
                     Text(isSignUp ? "Sign Up" : "Log In")
@@ -162,6 +184,16 @@ struct MusicPlatformSelectionView: View {
                         .font(.caption)
                         .foregroundColor(.red)
                         .padding(.horizontal)
+                    
+                    // Show retry button for session expiration errors
+                    if error.contains("session has expired") || error.contains("backgrounded") {
+                        Button("Try to Restore Session") {
+                            authViewModel.retrySessionRestoration()
+                        }
+                        .font(.caption)
+                        .foregroundColor(.blue)
+                        .padding(.top, 8)
+                    }
                 }
                 
                 // Continue button

@@ -1876,44 +1876,30 @@ struct UserRepliesView: View {
                                         }
                                     case .comment:
                                         if let comment = repost.comment {
-                                            // For comment reposts, navigate to the comment detail
-                                            // ReviewComment always has reviewId, never discoveryId
-                                            let parentId = comment.reviewId
-                                            let parentType: TwitterCommentRow.ParentType = .review(id: parentId)
-                                            
-                                            VStack(alignment: .leading, spacing: 8) {
-                                                Text("Reposted comment:")
-                                                    .font(.caption)
-                                                    .foregroundColor(.secondary)
-                                                Text(comment.content)
-                                                    .font(.body)
-                                                    .foregroundColor(.primary)
-                                            }
-                                            .padding()
-                                            .background(Color(.systemGray6))
-                                            .cornerRadius(8)
-                                            .onTapGesture {
-                                                navigationState = .comment(repost.contentId, parentType)
-                                            }
+                                            TwitterCommentRow(
+                                                parent: .review(id: comment.reviewId),
+                                                comment: comment,
+                                                onReply: { /* Handle reply if needed */ },
+                                                onDelete: {
+                                                    Task {
+                                                        await loadReplies()
+                                                    }
+                                                },
+                                                navigateToParent: true
+                                            )
                                         } else if let discoveryComment = repost.discoveryComment {
-                                            // For discovery comment reposts
                                             let parentId = discoveryComment.discoveryId ?? ""
-                                            let parentType: TwitterCommentRow.ParentType = .discovery(id: parentId)
-                                            
-                                            VStack(alignment: .leading, spacing: 8) {
-                                                Text("Reposted comment:")
-                                                    .font(.caption)
-                                                    .foregroundColor(.secondary)
-                                                Text(discoveryComment.content)
-                                                    .font(.body)
-                                                    .foregroundColor(.primary)
-                                            }
-                                            .padding()
-                                            .background(Color(.systemGray6))
-                                            .cornerRadius(8)
-                                            .onTapGesture {
-                                                navigationState = .comment(repost.contentId, parentType)
-                                            }
+                                            TwitterCommentRow(
+                                                parent: .discovery(id: parentId),
+                                                comment: discoveryComment,
+                                                onReply: { /* Handle reply if needed */ },
+                                                onDelete: {
+                                                    Task {
+                                                        await loadReplies()
+                                                    }
+                                                },
+                                                navigateToParent: true
+                                            )
                                         }
                                     }
                                 }

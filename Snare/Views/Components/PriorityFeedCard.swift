@@ -27,19 +27,8 @@ struct PriorityFeedCard: View {
     private let isRepost: Bool
     private let reposterProfile: Profile?
     private let originalContentType: String?
-    
-    // Helper to extract artist artwork URL from metadata
-    private var artistArtworkUrl: String? {
-        if let userFavorite = userFavorite, userFavorite.itemType == "artist" {
-            if let metadata = userFavorite.itemMetadata,
-               let data = metadata.data(using: .utf8),
-               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let artUrl = json["artistArtUrl"] as? String, !artUrl.isEmpty {
-                return artUrl
-            }
-        }
-        return nil
-    }
+
+    @State private var artistArtworkUrl: String = ""
     
     // Display helper for truncated review preview
     private var previewReviewText: String? {
@@ -359,13 +348,19 @@ struct PriorityFeedCard: View {
             // Artwork
             if let userFavorite = userFavorite {
                 if userFavorite.itemType == "artist" {
-                    // Artist review: use unified ArtistArtworkView with metadata URL
-                    ArtistArtworkView(
-                        artistName: userFavorite.title ?? userFavorite.artist ?? "Unknown Artist",
-                        artworkUrl: artistArtworkUrl
-                    )
-                    .frame(width: 90, height: 90)
-                    .cornerRadius(10)
+                    // Artist review: use simple artist name approach like working profile views
+                    let artistName = userFavorite.artist ?? userFavorite.title ?? userFavorite.itemId
+                    ArtistArtworkView(artistName: artistName, artworkUrl: artistArtworkUrl)
+                        .onAppear {
+                            if artistArtworkUrl.isEmpty {
+                                Task {
+                                    let url = await ArtistArtworkService.shared.getArtworkUrl(for: artistName)
+                                    await MainActor.run { self.artistArtworkUrl = url }
+                                }
+                            }
+                        }
+                        .frame(width: 90, height: 90)
+                        .cornerRadius(10)
                 } else if userFavorite.itemType == "album" {
                     // Album review: use toAlbum() method for consistent loading
                     if let album = userFavorite.toAlbum() {
@@ -418,12 +413,18 @@ struct PriorityFeedCard: View {
                 case .review:
                     if let review = repost.content {
                         if review.itemType == "artist" {
-                            ArtistArtworkView(
-                                artistName: review.title ?? review.artist ?? "Unknown Artist",
-                                artworkUrl: artistArtworkUrl
-                            )
-                            .frame(width: 90, height: 90)
-                            .cornerRadius(10)
+                            let artistName = review.artist ?? review.title ?? review.itemId
+                            ArtistArtworkView(artistName: artistName, artworkUrl: artistArtworkUrl)
+                                .onAppear {
+                                    if artistArtworkUrl.isEmpty {
+                                        Task {
+                                            let url = await ArtistArtworkService.shared.getArtworkUrl(for: artistName)
+                                            await MainActor.run { self.artistArtworkUrl = url }
+                                        }
+                                    }
+                                }
+                                .frame(width: 90, height: 90)
+                                .cornerRadius(10)
                         } else if let song = review.toSong() {
                             MusicArtworkView(song: song)
                                 .frame(width: 90, height: 90)

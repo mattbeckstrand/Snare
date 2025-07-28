@@ -22,6 +22,7 @@ struct VerticalReviewCard: View {
     @State private var isReviewTruncated = false
     @State private var showMoreOptions = false
     @State private var showReportSheet = false
+    @State private var artistArtworkUrl: String = ""
 
     @StateObject private var supabaseService = SupabaseService.shared
     @StateObject private var reviewCommentService = ReviewCommentService.shared
@@ -140,19 +141,18 @@ struct VerticalReviewCard: View {
                     }
                 }
             } else if review.itemType == "artist" {
-                // Extract artist artwork URL from metadata
-                let artistArtworkUrl: String? = {
-                    if let metadata = review.itemMetadata,
-                       let data = metadata.data(using: .utf8),
-                       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                       let artUrl = json["artistArtUrl"] as? String, !artUrl.isEmpty {
-                        return artUrl
+                // Use simple artist name approach like working profile views
+                let artistName = review.artist ?? review.title ?? review.itemId
+                ArtistArtworkView(artistName: artistName, artworkUrl: artistArtworkUrl)
+                    .onAppear {
+                        imageLoaded = true
+                        if artistArtworkUrl.isEmpty {
+                            Task {
+                                let url = await ArtistArtworkService.shared.getArtworkUrl(for: artistName)
+                                await MainActor.run { self.artistArtworkUrl = url }
+                            }
+                        }
                     }
-                    return nil
-                }()
-                
-                ArtistArtworkView(artistName: review.title ?? review.artist ?? "Unknown Artist", artworkUrl: artistArtworkUrl)
-                    .onAppear { imageLoaded = true }
             } else {
                 if isBackground {
                     Rectangle().fill(Color.gray)

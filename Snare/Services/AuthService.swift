@@ -93,22 +93,51 @@ class AuthService {
         
         try await client.auth.update(user: UserAttributes(password: newPassword))
     }
+    
+    func resetPassword(email: String) async throws {
+        guard let client = client else {
+            throw NSError(domain: "AuthService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
+        
+        try await client.auth.resetPasswordForEmail(email)
+    }
 
     func restoreSession() async {
         guard let client = client else { return }
         
-        do {
-            let session = try await client.auth.session
-            await MainActor.run {
-                self.session = session
-                print("[AuthService] restored session for user: \(session.user.id)")
-                // Now that we have a session, refresh platform authorizations so UI reflects connections
-                MusicPlatformAuthViewModel.shared.refreshAuthorizations()
-            }
-        } catch {
-            // Session restoration failed - user needs to sign in again
-            await MainActor.run {
-                self.session = nil
+        // Try up to 3 times with exponential backoff
+        var attempts = 0
+        let maxAttempts = 3
+        
+        while attempts < maxAttempts {
+            do {
+                let session = try await client.auth.session
+                await MainActor.run {
+                    self.session = session
+                    print("[AuthService] restored session for user: \(session.user.id)")
+                    // Now that we have a session, refresh platform authorizations so UI reflects connections
+                    MusicPlatformAuthViewModel.shared.refreshAuthorizations()
+                }
+                return // Success!
+                
+            } catch {
+                attempts += 1
+                print("[AuthService] Session restore attempt \(attempts) failed: \(error.localizedDescription)")
+                
+                if attempts < maxAttempts {
+                    // Wait before retry: 1s, 2s, 4s
+                    let delay = UInt64(1_000_000_000 * Int(pow(2.0, Double(attempts - 1))))
+                    try? await Task.sleep(nanoseconds: delay)
+                } else {
+                    // All retries failed - notify instead of silent logout
+                    await MainActor.run {
+                        self.session = nil
+                        NotificationCenter.default.post(
+                            name: .sessionRestorationFailed, 
+                            object: error.localizedDescription
+                        )
+                    }
+                }
             }
         }
     }
