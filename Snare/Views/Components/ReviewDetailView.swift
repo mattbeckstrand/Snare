@@ -173,12 +173,6 @@ struct ReviewDetailView: View {
                 }
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .refreshReviewData)) { _ in
-            Task {
-                await loadComments()
-                await loadSocialData()
-            }
-        }
         .sheet(item: $commentToReplyInSheet) { comment in
             ThreadedReplySheet(
                 review: favorite,

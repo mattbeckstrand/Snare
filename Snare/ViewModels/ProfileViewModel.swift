@@ -151,8 +151,32 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
                 return
             }
 
-            // Update timestamps but do not clear current UI state
-            await loadAdditionalDataParallel()
+            // Only refresh essential data, skip user favorites if already loaded
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask {
+                    await self.fetchFollowerInfoOptimized()
+                }
+                
+                group.addTask {
+                    await self.fetchListeningHistoryOptimized()
+                }
+                
+                group.addTask {
+                    await self.fetchPlaylistsOptimized()
+                }
+                
+                group.addTask {
+                    await self.fetchReplyCountOptimized()
+                }
+                
+                // Only fetch user favorites if not already loaded
+                if !self.hasLoadedUserFavorites {
+                    group.addTask {
+                        await self.fetchUserFavoritesOptimized()
+                    }
+                }
+            }
+            
             self.lastDataFetch["profile"] = Date()
         }
 
@@ -347,6 +371,19 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     
     func fetchUserFavorites() async {
         await fetchUserFavoritesOptimized()
+    }
+    
+    /// Force refresh user favorites (useful when a new review is added)
+    func forceRefreshUserFavorites() async {
+        hasLoadedUserFavorites = false
+        userFavoritesCache.removeAll()
+        await fetchUserFavoritesOptimized()
+    }
+    
+    /// Clear user favorites cache
+    func clearUserFavoritesCache() {
+        hasLoadedUserFavorites = false
+        userFavoritesCache.removeAll()
     }
     
     /// Optimized user profile fetching with enhanced caching
@@ -657,6 +694,11 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             return
         }
         
+        // Skip if we already have user favorites loaded
+        guard !hasLoadedUserFavorites else {
+            return
+        }
+        
         let userId = session.user.id
         
         do {
@@ -668,7 +710,10 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             
             await MainActor.run {
                 // Sort by creation date (newest first)
-                self.userFavorites = userReviews.sorted { $0.createdAt > $1.createdAt }
+                let sortedReviews = userReviews.sorted { $0.createdAt > $1.createdAt }
+                self.userFavorites = sortedReviews
+                self.userFavoritesCache = sortedReviews
+                self.hasLoadedUserFavorites = true
             }
         } catch {
             await MainActor.run {
@@ -857,6 +902,17 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         ) { [weak self] _ in
             Task {
                 await self?.forceRefreshFollowerInfo()
+            }
+        }
+        
+        // Listen for review creation to refresh user favorites
+        NotificationCenter.default.addObserver(
+            forName: NSNotification.Name("reviewCreated"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task {
+                await self?.forceRefreshUserFavorites()
             }
         }
     }
@@ -1610,5 +1666,12 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         // Reload top artists
         await loadTopArtistsFromDBOptimized()
     }
+    
+    // MARK: - Lightweight in-memory cache
+    private var commentCache: [String: [ReviewComment]] = [:]
+    
+    // Cache for user favorites to prevent unnecessary refetching
+    private var userFavoritesCache: [UserFavorite] = []
+    private var hasLoadedUserFavorites = false
 } 
 

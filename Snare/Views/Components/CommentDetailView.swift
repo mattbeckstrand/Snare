@@ -113,11 +113,22 @@ struct CommentDetailView: View {
                 }
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .refreshReviewData)) { _ in
-            Task {
-                await loadReplies()
-                await loadSocialData()
+        .swipeToGoBack()
+        .confirmationDialog("Options", isPresented: $showActionSheet, titleVisibility: .hidden) {
+            if isCurrentUserComment {
+                Button("Delete", role: .destructive, action: deleteComment)
+            } else {
+                Button("Report", action: reportComment)
             }
+            Button("Cancel", role: .cancel) {}
+        }
+        .fullScreenCover(item: $selectedReviewReply) { com in
+            CommentDetailView(comment: com, parent: parent, autoFocus: true)
+                .environmentObject(authViewModel)
+        }
+        .fullScreenCover(item: $selectedDiscoveryReply) { com in
+            CommentDetailView(comment: com, parent: parent, autoFocus: true)
+                .environmentObject(authViewModel)
         }
         .sheet(isPresented: $showShareSheet) {
             shareSheetView
@@ -154,23 +165,6 @@ struct CommentDetailView: View {
                     }
                 }
             )
-        }
-        .swipeToGoBack()
-        .confirmationDialog("Options", isPresented: $showActionSheet, titleVisibility: .hidden) {
-            if isCurrentUserComment {
-                Button("Delete", role: .destructive, action: deleteComment)
-            } else {
-                Button("Report", action: reportComment)
-            }
-            Button("Cancel", role: .cancel) {}
-        }
-        .fullScreenCover(item: $selectedReviewReply) { com in
-            CommentDetailView(comment: com, parent: parent, autoFocus: true)
-                .environmentObject(authViewModel)
-        }
-        .fullScreenCover(item: $selectedDiscoveryReply) { com in
-            CommentDetailView(comment: com, parent: parent, autoFocus: true)
-                .environmentObject(authViewModel)
         }
     }
     

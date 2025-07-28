@@ -212,12 +212,7 @@ struct DiscoveryDetailView: View {
                 }
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .refreshReviewData)) { _ in
-            Task {
-                await loadComments()
-                await loadSocialData()
-            }
-        }
+        // Removed refreshReviewData notification listener as it was causing random reviews to appear
     }
     
     private var headerRow: some View {

@@ -225,34 +225,18 @@ struct UserProfileView: View {
                     .environmentObject(authViewModel)
             }
         }
-        // Listen for deep link discovery navigation
-        .onReceive(DeepLinkService.shared.$activeDiscovery) { discoveryInfo in
-            guard let (discoveryId, profile) = discoveryInfo else { return }
-            Task {
-                if let discoveryIdUUID = UUID(uuidString: discoveryId),
-                   let discovery = try? await DiscoveryService.shared.fetchDiscoveryById(discoveryIdUUID) {
-                    await MainActor.run {
-                        self.activeDiscoveryForDetail = discovery
-                    }
-                }
-            }
-        }
-        // Listen for deep link review navigation
-        .onReceive(DeepLinkService.shared.$activeReview) { reviewInfo in
-            guard let (reviewId, profile) = reviewInfo else { return }
-            Task {
-                if let review = await viewModel.fetchReview(byId: reviewId) {
-                    await MainActor.run {
-                        self.selectedReviewForDetail = review
-                    }
-                }
-            }
-        }
+        // Removed deep link listeners to prevent conflicts with ContentView navigation
         // Handle replies tab navigation state
         .onChange(of: repliesNavigationState) { newState in
             if let state = newState {
                 handleRepliesNavigation(state)
             }
+        }
+        // Listen for clear review state notification
+        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ClearReviewState"))) { _ in
+            selectedReviewForDetail = nil
+            activeDiscoveryForDetail = nil
+            print("🔗 [UserProfileView] Review state cleared via notification")
         }
         .onAppear {
             print("👤 [UserProfileView] onAppear - userID: \(userID)")

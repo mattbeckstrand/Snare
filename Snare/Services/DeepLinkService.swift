@@ -362,6 +362,17 @@ class DeepLinkService: ObservableObject {
         shouldNavigate = false
     }
     
+    /// Completely reset all deep link state to prevent any stale navigation
+    func resetAllState() {
+        activeReview = nil
+        activeDiscovery = nil
+        activeComment = nil
+        activeProfileID = nil
+        targetCommentId = nil
+        shouldNavigate = false
+        print("🔗 [DeepLinkService] All state reset")
+    }
+    
     func navigateToNotification(_ notification: UserNotification) {
         let deepLink = NotificationDeepLink(notification: notification)
         let url = deepLink.url
@@ -477,8 +488,8 @@ class DeepLinkService: ObservableObject {
     
     /// Verify that all interactive elements are working properly after deep link navigation
     func verifyInteractiveElements() {
-        // Post notification to refresh data
-        NotificationCenter.default.post(name: .refreshReviewData, object: nil)
+        // Removed the refreshReviewData notification as it was causing random reviews to appear
+        // The views should handle their own data loading without this global notification
     }
     
     /// Test database queries directly to help debug data loading issues
