@@ -19,6 +19,7 @@ extension Notification.Name {
     static let friendsDataChanged = Notification.Name("friendsDataChanged")
     /// Posted when review data should be refreshed (e.g. after deep link navigation)
     static let refreshReviewData = Notification.Name("refreshReviewData")
-    static let followerCountsChanged = Notification.Name("followerCountsChanged")
-    static let sessionRestorationFailed = Notification.Name("sessionRestorationFailed")
+    /// Posted to dismiss all currently presented sheets before deep link navigation
+    static let dismissAllSheets = Notification.Name("dismissAllSheets")
+
 } 

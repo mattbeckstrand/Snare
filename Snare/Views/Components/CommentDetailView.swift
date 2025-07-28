@@ -405,22 +405,44 @@ struct CommentDetailView: View {
     // MARK: - Action Helpers
     private var isCurrentUserComment: Bool {
         guard let currentUserId = authViewModel.user?.id, let authorId = authorId else { return false }
-        return currentUserId.lowercased() == authorId.uuidString.lowercased()
+        // Convert both to lowercase strings for case-insensitive comparison
+        let currentUserIdLower = currentUserId.lowercased()
+        let authorIdLower = authorId.uuidString.lowercased()
+        return currentUserIdLower == authorIdLower
     }
     
+    // Use a static set to track comments being deleted to prevent duplicates
+    private static var deletingComments = Set<UUID>()
+    
     private func deleteComment() {
+        guard let commentId = commentId else { return }
+        
+        guard !Self.deletingComments.contains(commentId) else {
+            print("[DEBUG] CommentDetailView: Comment \(commentId.uuidString) is already being deleted, skipping")
+            return
+        }
+        
+        Self.deletingComments.insert(commentId)
+        
         Task {
             do {
-                guard let commentId = commentId else { return }
                 switch parent {
                 case .review:
                     try await reviewCommentService.deleteComment(commentId: commentId)
                 case .discovery:
                     try await discoveryCommentService.deleteComment(commentId: commentId)
                 }
-                await MainActor.run { dismiss() }
+                await MainActor.run { 
+                    dismiss() 
+                    // Remove from deleting set after successful deletion
+                    Self.deletingComments.remove(commentId)
+                }
             } catch {
                 print("Error deleting comment: \(error)")
+                await MainActor.run {
+                    // Remove from deleting set on error
+                    Self.deletingComments.remove(commentId)
+                }
             }
         }
     }
@@ -630,8 +652,10 @@ struct CommentDetailView: View {
                             content: content,
                             parentId: commentId
                         )
-                        await loadReplies()
-                        await loadCommentCount()
+                        await MainActor.run {
+                            reviewReplies.append(reply)
+                            commentCount += 1
+                        }
                     }
                 case .discovery:
                     // Get the discovery ID from the comment and add a reply
@@ -641,8 +665,10 @@ struct CommentDetailView: View {
                             content: content,
                             parentId: commentId
                         )
-                        await loadReplies()
-                        await loadCommentCount()
+                        await MainActor.run {
+                            discoveryReplies.append(discoveryReply)
+                            commentCount += 1
+                        }
                     }
                 }
             } catch {}

@@ -4,6 +4,7 @@ import SwiftUI
 struct DiscoveryDetailView: View {
     let discovery: Discovery
     let profile: Profile?
+    let targetCommentId: UUID?
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var authViewModel: AuthViewModel
     
@@ -26,6 +27,7 @@ struct DiscoveryDetailView: View {
     @State private var newComment: String = ""
     @State private var replyTarget: DiscoveryComment? = nil
     @FocusState private var isInputFocused: Bool
+
 
     @StateObject private var discoveryService = DiscoveryService.shared
     @StateObject private var discoveryCommentService = DiscoveryCommentService.shared
@@ -62,9 +64,10 @@ struct DiscoveryDetailView: View {
             .padding(.top, 8)
             .padding(.bottom, 8)
             
-        ScrollView {
-            let _ = print("🐛 [DiscoveryDetailView] body rendering, likeCount: \(likeCount)")
-            VStack(alignment: .leading, spacing: 6) {
+        ScrollViewReader { scrollProxy in
+            ScrollView {
+                let _ = print("🐛 [DiscoveryDetailView] body rendering, likeCount: \(likeCount)")
+                VStack(alignment: .leading, spacing: 6) {
                 headerRow
                 // Discovery pill (matches feed style)
                 discoveryPill
@@ -131,14 +134,32 @@ struct DiscoveryDetailView: View {
                                 replyTarget = comment
                             },
                             onDelete: {
+                                // Immediately remove comment from UI for instant feedback
+                                if let index = comments.firstIndex(where: { $0.id == comment.id }) {
+                                    comments.remove(at: index)
+                                    commentCount = max(0, commentCount - 1)
+                                }
+                                // Also refresh from server to ensure consistency
                                 Task { await loadComments() }
-                            }
+                            },
+                            isHighlighted: targetCommentId == comment.id
                         )
+                        .id(comment.id)
                         Divider()
                     }
                 }
             }
             .padding()
+            .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ScrollToComment"))) { notification in
+                if let commentId = notification.object as? UUID {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                        withAnimation {
+                            scrollProxy.scrollTo(commentId, anchor: .center)
+                        }
+                    }
+                }
+            }
+        }
         }
         .background(Color(.systemBackground))
         .safeAreaInset(edge: .bottom) {
@@ -158,11 +179,27 @@ struct DiscoveryDetailView: View {
         .sheet(isPresented: $showLikersSheet) {
             DiscoveryLikersSheet(discoveryId: discovery.id)
         }
+        // Comments are now shown inline in the main view
         .onAppear {
             print("🐛 [DiscoveryDetailView] View appeared for discovery: \(discovery.id)")
+            
             Task {
                 await loadComments()
                 await loadSocialData()
+                
+                // Handle target comment ID for inline scrolling
+                if targetCommentId != nil {
+                    // Add a small delay to ensure the view is stable and comments are loaded
+                    try? await Task.sleep(nanoseconds: 300_000_000) // 0.3 seconds
+                    await MainActor.run {
+                        // Scroll to the target comment in the inline view
+                        NotificationCenter.default.post(name: NSNotification.Name("ScrollToComment"), object: targetCommentId)
+                        // Remove highlight after 2 seconds
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                            // The highlighting will be handled by the isHighlighted parameter
+                        }
+                    }
+                }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .refreshReviewData)) { _ in
@@ -547,13 +584,14 @@ struct DiscoveryDetailView: View {
         let content = newComment.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !content.isEmpty else { return }
         do {
-            let _ = try await discoveryCommentService.addComment(discoveryId: discovery.id.uuidString, content: content, parentId: replyTarget?.id)
+            let newCommentObj = try await discoveryCommentService.addComment(discoveryId: discovery.id.uuidString, content: content, parentId: replyTarget?.id)
             await MainActor.run {
+                comments.append(newCommentObj)
+                commentCount += 1
                 newComment = ""
                 replyTarget = nil
                 isInputFocused = false
             }
-            await loadComments()
         } catch {
             print("Error posting comment: \(error)")
         }
@@ -576,7 +614,7 @@ struct DiscoveryDetailView_Previews: PreviewProvider {
             createdAt: Date(),
             user: nil
         )
-        DiscoveryDetailView(discovery: dummy, profile: nil)
+        DiscoveryDetailView(discovery: dummy, profile: nil, targetCommentId: nil)
     }
 }
 #endif 

@@ -214,14 +214,14 @@ struct UserProfileView: View {
         )
         .fullScreenCover(item: $selectedReviewForDetail) { review in
             NavigationView {
-                ReviewDetailView(favorite: review, profile: review.user)
+                ReviewDetailView(favorite: review, profile: review.user, targetCommentId: nil)
                     .environmentObject(authViewModel)
             }
         }
         // Present full-screen DiscoveryDetailView when a discovery card is tapped
         .fullScreenCover(item: $activeDiscoveryForDetail) { discovery in
             NavigationView {
-                DiscoveryDetailView(discovery: discovery, profile: discovery.user)
+                DiscoveryDetailView(discovery: discovery, profile: discovery.user, targetCommentId: nil)
                     .environmentObject(authViewModel)
             }
         }
@@ -1265,7 +1265,7 @@ struct UserUnifiedReviewsView: View {
         )
         .fullScreenCover(item: $selectedReviewForDetail) { review in
             NavigationView {
-                ReviewDetailView(favorite: review, profile: review.user)
+                ReviewDetailView(favorite: review, profile: review.user, targetCommentId: nil)
                     .environmentObject(authViewModel)
             }
         }
@@ -2281,13 +2281,27 @@ struct ImprovedCommentRow: View {
         guard let currentUserId = authViewModel.user?.id, let authorId = authorId else {
             return false
         }
-        return currentUserId.lowercased() == authorId.uuidString.lowercased()
+        // Convert both to lowercase strings for case-insensitive comparison
+        let currentUserIdLower = currentUserId.lowercased()
+        let authorIdLower = authorId.uuidString.lowercased()
+        return currentUserIdLower == authorIdLower
     }
     
+    // Use a static set to track comments being deleted to prevent duplicates
+    private static var deletingComments = Set<UUID>()
+    
     private func deleteComment() {
+        guard let commentId = commentId else { return }
+        
+        guard !Self.deletingComments.contains(commentId) else {
+            print("[DEBUG] UserProfileView: Comment \(commentId.uuidString) is already being deleted, skipping")
+            return
+        }
+        
+        Self.deletingComments.insert(commentId)
+        
         Task {
             do {
-                guard let commentId = commentId else { return }
                 switch parent {
                 case .review:
                     try await reviewCommentService.deleteComment(commentId: commentId)
@@ -2296,9 +2310,15 @@ struct ImprovedCommentRow: View {
                 }
                 await MainActor.run {
                     onDelete()
+                    // Remove from deleting set after successful deletion
+                    Self.deletingComments.remove(commentId)
                 }
             } catch {
                 print("Error deleting comment: \(error)")
+                await MainActor.run {
+                    // Remove from deleting set on error
+                    Self.deletingComments.remove(commentId)
+                }
             }
         }
     }

@@ -21,6 +21,7 @@ struct ReviewCommentsSheet: View {
     @State private var repliesShown: [UUID: Int] = [:] // Track how many replies are shown per comment
     @State private var inputBarHeight: CGFloat = 44 // Approximate height of input bar only
     @State private var highlightedCommentId: UUID? = nil // NEW: for highlight
+    @FocusState private var isInputFocused: Bool // NEW: for keyboard dismissal
 
     @StateObject private var reviewCommentService = ReviewCommentService.shared
     @EnvironmentObject private var authViewModel: AuthViewModel
@@ -202,8 +203,7 @@ struct ReviewCommentsSheet: View {
                         if let targetId = notif.object as? UUID {
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                                 withAnimation {
-                                    // Use scrollProxy to scroll to the comment
-                                    // (Assume scrollProxy is in scope, or refactor to pass it)
+                                    scrollProxy.scrollTo(targetId, anchor: .center)
                                 }
                             }
                         }
@@ -267,6 +267,7 @@ struct ReviewCommentsSheet: View {
                         .padding(.horizontal, 14)
                         .background(Color(.systemGray6))
                         .cornerRadius(20)
+                        .focused($isInputFocused)
                 }
                 .frame(maxWidth: .infinity)
                 Button(action: postComment) {
@@ -303,12 +304,15 @@ struct ReviewCommentsSheet: View {
             if let targetId = targetCommentId {
                 // Wait for comments to load
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    if let reply = comments.first(where: { $0.id == targetId }), let parentId = reply.parentId {
-                        expandedComments.insert(parentId)
-                        let replies = comments.filter { $0.parentId == parentId }
-                        if let idx = replies.firstIndex(where: { $0.id == targetId }) {
-                            // Show enough replies to include the target
-                            repliesShown[parentId] = min(((idx / 9) + 1) * 9, replies.count)
+                    if let targetComment = comments.first(where: { $0.id == targetId }) {
+                        // If it's a reply, expand the parent comment
+                        if let parentId = targetComment.parentId {
+                            expandedComments.insert(parentId)
+                            let replies = comments.filter { $0.parentId == parentId }
+                            if let idx = replies.firstIndex(where: { $0.id == targetId }) {
+                                // Show enough replies to include the target
+                                repliesShown[parentId] = min(((idx / 9) + 1) * 9, replies.count)
+                            }
                         }
                         // Highlight and scroll
                         highlightedCommentId = targetId
@@ -320,6 +324,10 @@ struct ReviewCommentsSheet: View {
                     }
                 }
             }
+        }
+        .onTapGesture {
+            // Dismiss keyboard when tapping outside the text field
+            isInputFocused = false
         }
         .onAppear(perform: subscribeToKeyboardNotifications)
         .onDisappear(perform: unsubscribeFromKeyboardNotifications)
@@ -353,6 +361,7 @@ struct ReviewCommentsSheet: View {
         newComment = ""
         replyingTo = nil
         replyParent = nil
+        isInputFocused = false // Dismiss keyboard
 
         Task {
             do {

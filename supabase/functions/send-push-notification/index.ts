@@ -8,24 +8,15 @@ const corsHeaders = {
 }
 
 serve(async (req) => {
-  console.log('🔔 [Edge Function] Request received:', req.method, req.url)
-  
   // Handle CORS preflight requests
   if (req.method === 'OPTIONS') {
-    console.log('🔔 [Edge Function] Handling CORS preflight request')
     return new Response('ok', { headers: corsHeaders })
   }
 
   try {
-    console.log('🔔 [Edge Function] Creating Supabase client...')
-    
     // Create Supabase client
     const supabaseUrl = Deno.env.get('SUPABASE_URL')
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
-    
-    console.log('🔔 [Edge Function] Environment check:')
-    console.log('  SUPABASE_URL:', supabaseUrl ? 'SET' : 'NOT SET')
-    console.log('  SUPABASE_SERVICE_ROLE_KEY:', supabaseServiceKey ? 'SET' : 'NOT SET')
     
     if (!supabaseUrl || !supabaseServiceKey) {
       console.error('❌ [Edge Function] Missing Supabase environment variables')
@@ -41,10 +32,7 @@ serve(async (req) => {
     // Use service role key for database operations to bypass RLS
     const supabaseClient = createClient(supabaseUrl, supabaseServiceKey)
 
-    console.log('🔔 [Edge Function] Parsing request body...')
     const { userId, title, body, type, data, badge } = await req.json()
-    
-    console.log('🔔 [Edge Function] Request data:', { userId, title, body, type, badge })
 
     // Validate required fields
     if (!userId || !title || !body) {
@@ -58,8 +46,6 @@ serve(async (req) => {
       )
     }
 
-    console.log('🔔 [Edge Function] Fetching device tokens for user:', userId)
-    
     let userTokens: any[] = []
     
     try {
@@ -68,10 +54,6 @@ serve(async (req) => {
         .from('user_device_tokens')
         .select('device_token')
         .eq('user_id', userId)
-
-      console.log('🔔 [Edge Function] Database query result:')
-      console.log('  Data:', data)
-      console.log('  Error:', tokenError)
 
       if (tokenError) {
         console.error('❌ [Edge Function] Error fetching device tokens:', tokenError)
@@ -96,8 +78,6 @@ serve(async (req) => {
         }
       )
     }
-
-    console.log('🔔 [Edge Function] Found device tokens:', userTokens?.length || 0)
 
     if (!userTokens || userTokens.length === 0) {
       console.log('⚠️ [Edge Function] No device tokens found for user:', userId)
@@ -337,24 +317,12 @@ async function sendViaAPNs(deviceToken: string, payload: any) {
     // Create JWT token for APNs authentication
     const jwt = await createAPNsJWT(apnsKeyId, apnsTeamId, apnsPrivateKey)
     
-    console.log('🔔 [Edge Function] Making APNs request...')
-    console.log('🔔 [Edge Function] APNs URL:', apnsUrl)
-    console.log('🔔 [Edge Function] APNs Bundle ID:', apnsBundleId)
-    console.log('🔔 [Edge Function] Device Token (first 20 chars):', deviceToken.substring(0, 20))
-    
     const headers = {
       'Authorization': `bearer ${jwt}`,
       'apns-topic': apnsBundleId,
       'apns-push-type': 'alert',
       'Content-Type': 'application/json'
     }
-    
-    console.log('🔔 [Edge Function] Request headers:', {
-      'Authorization': `bearer ${jwt.substring(0, 50)}...`,
-      'apns-topic': apnsBundleId,
-      'apns-push-type': 'alert',
-      'Content-Type': 'application/json'
-    })
     
     const response = await fetch(`${apnsUrl}/3/device/${deviceToken}`, {
       method: 'POST',
@@ -363,7 +331,6 @@ async function sendViaAPNs(deviceToken: string, payload: any) {
     })
 
     if (response.ok) {
-      console.log('✅ [Edge Function] APNs request successful')
       return { success: true, mode: 'apns' }
     } else {
       const errorText = await response.text()
@@ -385,12 +352,6 @@ async function sendViaAPNs(deviceToken: string, payload: any) {
 
 async function createAPNsJWT(keyId: string, teamId: string, privateKey: string): Promise<string> {
   try {
-    console.log('🔔 [Edge Function] Creating JWT token...')
-    console.log('🔔 [Edge Function] Key ID length:', keyId?.length || 0)
-    console.log('🔔 [Edge Function] Team ID length:', teamId?.length || 0)
-    console.log('🔔 [Edge Function] Private key length:', privateKey?.length || 0)
-    console.log('🔔 [Edge Function] Private key starts with:', privateKey?.substring(0, 50) || 'N/A')
-    
     // Convert PEM private key to CryptoKey
     const pemHeader = '-----BEGIN PRIVATE KEY-----'
     const pemFooter = '-----END PRIVATE KEY-----'
@@ -399,8 +360,6 @@ async function createAPNsJWT(keyId: string, teamId: string, privateKey: string):
       .replace(pemHeader, '')
       .replace(pemFooter, '')
       .replace(/\s/g, '')
-    
-    console.log('🔔 [Edge Function] Cleaned key length:', cleanKey.length)
     
     const keyData = Uint8Array.from(atob(cleanKey), c => c.charCodeAt(0))
     
@@ -425,15 +384,8 @@ async function createAPNsJWT(keyId: string, teamId: string, privateKey: string):
       iat: Math.floor(Date.now() / 1000)
     }
     
-    console.log('🔔 [Edge Function] JWT header:', header)
-    console.log('🔔 [Edge Function] JWT payload:', payload)
-    
     // Create JWT
     const jwt = await create(header, payload, cryptoKey)
-    
-    console.log('✅ [Edge Function] JWT created successfully')
-    console.log('🔔 [Edge Function] JWT length:', jwt.length)
-    console.log('🔔 [Edge Function] JWT starts with:', jwt.substring(0, 50))
     
     return jwt
     

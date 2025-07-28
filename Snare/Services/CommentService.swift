@@ -340,6 +340,7 @@ class ReviewCommentService: ObservableObject {
             await SocialNotificationService.shared.sendCommentNotification(
                 to: review.userId,
                 from: commenterName,
+                commenterId: commenterId,
                 contentType: "review",
                 contentId: comment.reviewId,
                 commentId: comment.id.uuidString,

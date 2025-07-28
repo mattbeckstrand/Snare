@@ -25,8 +25,9 @@ struct HomeView: View {
     
     @State private var selectedReviewItem: FeedItem? = nil
     @State private var autoFocusComposer = false
-    @State private var activeReviewForDetail: UserFavorite? = nil
-    @State private var activeCommentForDetail: IdentifiableComment? = nil
+    // Removed to avoid presentation conflicts with ContentView
+    // @State private var activeReviewForDetail: UserFavorite? = nil
+
     @State private var activeProfileIdForDetail: UUID? = nil
     @State private var selectedSongForReview: Song? = nil
     @State private var showReviewModal = false
@@ -160,7 +161,7 @@ struct HomeView: View {
         .sheet(item: $selectedFeedItem) { item in
             switch item {
             case .discovery(let discovery, let profile):
-                DiscoveryDetailView(discovery: discovery, profile: profile)
+                DiscoveryDetailView(discovery: discovery, profile: profile, targetCommentId: nil)
                     .environmentObject(authViewModel)
             default:
                 PostDetailSheet(feedItem: item)
@@ -173,12 +174,12 @@ struct HomeView: View {
                 switch item {
                 case .review(let review, let profile):
                     NavigationView {
-                        ReviewDetailView(favorite: review, profile: profile, autoFocus: autoFocusComposer)
+                        ReviewDetailView(favorite: review, profile: profile, autoFocus: autoFocusComposer, targetCommentId: nil)
                             .environmentObject(authViewModel)
                     }
                 case .discovery(let discovery, let profile):
                     NavigationView {
-                        DiscoveryDetailView(discovery: discovery, profile: profile)
+                        DiscoveryDetailView(discovery: discovery, profile: profile, targetCommentId: nil)
                             .environmentObject(authViewModel)
                     }
                 default:
@@ -186,19 +187,14 @@ struct HomeView: View {
                 }
             }
         }
-        // New deep link handlers
-        .fullScreenCover(item: $activeReviewForDetail) { review in
-            NavigationView {
-                ReviewDetailView(favorite: review, profile: review.user)
-                    .environmentObject(authViewModel)
-            }
-        }
-        .fullScreenCover(item: $activeCommentForDetail, content: { item in
-            NavigationView {
-                CommentDetailView(comment: item.comment, parent: item.parent)
-                    .environmentObject(authViewModel)
-            }
-        })
+        // Profile navigation only - let ContentView handle review/discovery navigation
+        // .fullScreenCover(item: $activeReviewForDetail) { review in
+        //     NavigationView {
+        //         ReviewDetailView(favorite: review, profile: review.user, targetCommentId: deepLinkService.targetCommentId)
+        //         .environmentObject(authViewModel)
+        //     }
+        // }
+
         .fullScreenCover(item: $activeProfileIdForDetail) { userId in
             UserProfileView(
                 userID: userId, 
@@ -272,18 +268,16 @@ struct HomeView: View {
             }
             .hidden()
         )
-        .onReceive(deepLinkService.$activeReview) { reviewInfo in
-            guard let (reviewId, profile) = reviewInfo else { return }
-            Task {
-                if let review = await viewModel.fetchReview(byId: reviewId) {
-                    self.activeReviewForDetail = review
-                }
-            }
-        }
-        .onReceive(deepLinkService.$activeComment) { commentInfo in
-            guard let (comment, parent) = commentInfo else { return }
-            self.activeCommentForDetail = IdentifiableComment(comment: comment, parent: parent)
-        }
+        // Let ContentView handle review navigation to avoid presentation conflicts
+        // .onReceive(deepLinkService.$activeReview) { reviewInfo in
+        //     guard let (reviewId, profile) = reviewInfo else { return }
+        //     Task {
+        //         if let review = await viewModel.fetchReview(byId: reviewId) {
+        //             self.activeReviewForDetail = review
+        //         }
+        //     }
+        // }
+
         .onReceive(deepLinkService.$activeProfileID) { profileId in
             print("🔗 [HomeView] Received active profile ID: \(profileId?.uuidString ?? "nil")")
             if let profileId = profileId {
@@ -903,22 +897,6 @@ struct HomeView_Previews: PreviewProvider {
     }
 } 
 
-struct IdentifiableComment: Identifiable {
-    let id: UUID
-    let comment: any Codable
-    let parent: TwitterCommentRow.ParentType
 
-    init(comment: any Codable, parent: TwitterCommentRow.ParentType) {
-        self.comment = comment
-        self.parent = parent
-        if let c = comment as? ReviewComment {
-            self.id = c.id
-        } else if let c = comment as? DiscoveryComment {
-            self.id = c.id
-        } else {
-            self.id = UUID() // Fallback, should not happen
-        }
-    }
-}
 
 extension UUID: Identifiable { public var id: UUID { self } } 
