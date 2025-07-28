@@ -11,6 +11,24 @@ class DiscoveryCommentService: ObservableObject {
         }
         self.client = SupabaseClient(supabaseURL: supabaseUrl, supabaseKey: AppConfig.shared.supabaseAnonKey)
     }
+
+    // MARK: - Lightweight in-memory cache
+    private var commentCache: [String: [DiscoveryComment]] = [:]
+
+    /// Prefetch comments for a discovery and keep them in memory so they are ready when the user opens the detail view.
+    @discardableResult
+    func prefetchComments(for discoveryId: String) async throws -> [DiscoveryComment] {
+        // If cached already, return immediately to avoid duplicate network work
+        if let cached = commentCache[discoveryId] { return cached }
+        let fetched = try await fetchComments(for: discoveryId)
+        commentCache[discoveryId] = fetched
+        return fetched
+    }
+
+    /// Return cached comments if they exist (nil otherwise)
+    func cachedComments(for discoveryId: String) -> [DiscoveryComment]? {
+        commentCache[discoveryId]
+    }
     
     // MARK: - CRUD
     func addComment(discoveryId: String, content: String, parentId: UUID? = nil) async throws -> DiscoveryComment {

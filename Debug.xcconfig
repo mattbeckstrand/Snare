@@ -1,5 +1,6 @@
 // Shared Debug Configuration
 
+
 // Default values that will be used if not overridden in LocalConfig.xcconfig.
 // For debug builds, it's recommended to use a unique bundle identifier in your
 // personal LocalConfig.xcconfig file (e.g., com.yourname.snare.debug).

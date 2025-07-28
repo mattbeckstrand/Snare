@@ -58,7 +58,8 @@ struct SettingsView: View {
                         )
                     }
                     
-                    NavigationLink(destination: ListeningHistorySettingsView()) {
+                    NavigationLink(destination: ListeningHistorySettingsView()
+                        .environmentObject(authViewModel)) {
                         SettingsRow(
                             icon: "chart.line.uptrend.xyaxis",
                             title: "Listening History",

@@ -299,19 +299,15 @@ struct HomeView: View {
                 self.activeProfileIdForDetail = nil
             }
         }
-        // Sheet to show a user's recent 25 plays when their avatar is tapped
-        .sheet(item: $followingMusicVM.selectedUser) { profile in
-            RecentPlaysSheet(profile: profile, followingMusicVM: followingMusicVM)
-                .environmentObject(authViewModel)
-                .onAppear {
-                    // Mark this profile as viewed for new music indicator
-                    NewMusicIndicatorService.shared.markProfileAsViewed(for: profile.id)
-                    
-                    // Refresh following list to update sorting after marking as viewed
-                    Task {
-                        await followingMusicVM.loadFollowing()
-                    }
-                }
+        // Full-screen cover for the swipeable Recent Plays "story" experience
+        .fullScreenCover(item: $followingMusicVM.selectedUser) { profile in
+            RecentPlaysStoryView(
+                followingMusicVM: followingMusicVM,
+                initialProfile: profile
+            )
+            .environmentObject(authViewModel)
+            // Prevent accidental pull-down dismissal while swiping horizontally
+            .interactiveDismissDisabled()
         }
         .sheet(isPresented: $showReviewModal) {
             if let song = selectedSongForReview {
@@ -439,6 +435,35 @@ struct HomeView: View {
                     }
                 }
                 
+                // Posting indicator (like Instagram)
+                if viewModel.isPostingContent {
+                    VStack {
+                        HStack(spacing: 12) {
+                            ProgressView()
+                                .progressViewStyle(CircularProgressViewStyle(tint: .blue))
+                                .scaleEffect(0.8)
+                            
+                            Text(viewModel.isPostingReview ? "Posting your review..." : "Sharing your discovery...")
+                                .appTextStyle(.body)
+                                .foregroundColor(.blue)
+                            
+                            Spacer()
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 12)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(Color.blue.opacity(0.05))
+                                .stroke(Color.blue.opacity(0.2), lineWidth: 1)
+                        )
+                        .padding(.horizontal, 20)
+                    }
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .move(edge: .top)),
+                        removal: .opacity.combined(with: .move(edge: .top))
+                    ))
+                }
+                
                 // Following Activity Section
                 VStack(alignment: .leading, spacing: 16) {
                     if let error = viewModel.error, viewModel.displayedFollowingActivity.isEmpty {
@@ -530,6 +555,12 @@ struct HomeView: View {
                     selectedProfileId = profile.id
                 },
                 onCardTapped: {
+                    // Prefetch comments to speed up detail view (Tip #1)
+                    if case .review(let fav, _) = activity {
+                        Task.detached {
+                            try? await ReviewCommentService.shared.prefetchComments(for: fav.id.uuidString)
+                        }
+                    }
                     autoFocusComposer = false
                     selectedReviewItem = activity
                 },
@@ -551,6 +582,10 @@ struct HomeView: View {
                 profile: profile,
                 onUserTapped: { selectedProfileId = profile.id },
                 onCardTapped: {
+                    // Prefetch discovery comments
+                    Task.detached {
+                        try? await DiscoveryCommentService.shared.prefetchComments(for: discovery.id.uuidString)
+                    }
                     autoFocusComposer = false
                     selectedReviewItem = activity
                 },
@@ -574,6 +609,10 @@ struct HomeView: View {
                             profile: origProfile,
                             onUserTapped: { selectedProfileId = origProfile.id },
                             onCardTapped: {
+                                // Prefetch comments for reposted review
+                                Task.detached {
+                                    try? await ReviewCommentService.shared.prefetchComments(for: review.id.uuidString)
+                                }
                                 autoFocusComposer = false
                                 selectedReviewItem = .review(review, origProfile)
                             },
@@ -593,6 +632,10 @@ struct HomeView: View {
                             profile: origProfile,
                             onUserTapped: { selectedProfileId = origProfile.id },
                             onCardTapped: {
+                                // Prefetch discovery comments for reposted discovery
+                                Task.detached {
+                                    try? await DiscoveryCommentService.shared.prefetchComments(for: disc.id.uuidString)
+                                }
                                 autoFocusComposer = false
                                 selectedReviewItem = .discovery(disc, origProfile)
                             },

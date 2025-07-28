@@ -117,8 +117,11 @@ struct ReviewDetailView: View {
         .navigationBarBackButtonHidden(true)
         .onAppear {
             Task {
-                await loadComments()
-                await loadSocialData()
+                // Tip #2 - run in parallel
+                async let commentsTask = loadComments()
+                async let socialTask = loadSocialData()
+                await commentsTask
+                await socialTask
                 if autoFocus {
                     await MainActor.run { isInputFocused = true }
                 }
@@ -702,13 +705,26 @@ struct ReviewDetailView: View {
     private func loadComments() async {
         do {
             if isDiscovery {
-                let fetched = try await discoveryCommentService.fetchComments(for: favorite.id.uuidString)
-                // Show only top-level comments (those without a parent)
-                let roots = fetched.filter { $0.parentId == nil }
+                // Use cache first for discovery comments too
+                let discoveryId = favorite.id.uuidString
+                let rawComments: [DiscoveryComment]
+                if let cached = discoveryCommentService.cachedComments(for: discoveryId) {
+                    rawComments = cached
+                } else {
+                    rawComments = try await discoveryCommentService.fetchComments(for: discoveryId)
+                }
+                let roots = rawComments.filter { $0.parentId == nil }
                 await MainActor.run { discoveryComments = roots }
             } else {
-                let fetched = try await reviewCommentService.fetchComments(for: favorite.id.uuidString)
-                let roots = fetched.filter { $0.parentId == nil }
+                // Tip #1 - use cache first
+                let reviewId = favorite.id.uuidString
+                let rawComments: [ReviewComment]
+                if let cached = reviewCommentService.cachedComments(for: reviewId) {
+                    rawComments = cached
+                } else {
+                    rawComments = try await reviewCommentService.fetchComments(for: reviewId)
+                }
+                let roots = rawComments.filter { $0.parentId == nil }
                 await MainActor.run { comments = roots }
             }
         } catch {

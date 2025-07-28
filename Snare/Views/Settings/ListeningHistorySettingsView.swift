@@ -6,6 +6,10 @@ struct ListeningHistorySettingsView: View {
     @AppStorage("shareListeningWithFriends") private var shareWithFriends = true
     @AppStorage("includeSkippedSongs") private var includeSkipped = false
     
+    @EnvironmentObject var authViewModel: AuthViewModel
+    @StateObject private var followingMusicVM = FollowingMusicViewModel()
+    @State private var showEditHistoryView = false
+    
     var body: some View {
         List {
             Section("History Tracking") {
@@ -14,9 +18,15 @@ struct ListeningHistorySettingsView: View {
                 Toggle("Include Skipped Songs", isOn: $includeSkipped)
             }
             
-            /*
-            // Data Management – currently disabled until backend hooks are ready
             Section("Data Management") {
+                Button(action: {
+                    showEditHistoryView = true
+                }) {
+                    Label("Edit Listening History", systemImage: "pencil")
+                        .foregroundColor(.primary)
+                }
+                
+                /*
                 HStack {
                     Text("Total Tracked")
                     Spacer()
@@ -33,10 +43,20 @@ struct ListeningHistorySettingsView: View {
                     // TODO: Clear functionality
                 }
                 .foregroundColor(.red)
+                */
             }
-            */
         }
         .navigationTitle("Listening History")
         .navigationBarTitleDisplayMode(.large)
+        .fullScreenCover(isPresented: $showEditHistoryView) {
+            if let currentUser = authViewModel.user {
+                ListeningHistoryEditView(
+                    profile: currentUser,
+                    followingMusicVM: followingMusicVM,
+                    mode: .full
+                )
+                .environmentObject(authViewModel)
+            }
+        }
     }
 } 

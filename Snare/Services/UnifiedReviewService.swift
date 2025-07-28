@@ -49,6 +49,12 @@ class UnifiedReviewService: ObservableObject {
         print("🔄 [UnifiedReviewService] Starting updateReview")
         print("📊 [UnifiedReviewService] Parameters - review: \(review?.prefix(50) ?? "nil"), rating: \(rating ?? 0)")
         
+        // Post notification that review posting has started
+        let reviewId = UUID().uuidString
+        await MainActor.run {
+            NotificationCenter.default.post(name: .reviewPostingStarted, object: reviewId)
+        }
+        
         isLoading = true
         defer { 
             isLoading = false 
@@ -73,12 +79,55 @@ class UnifiedReviewService: ObservableObject {
             
             print("✅ [UnifiedReviewService] Review updated successfully")
             self.error = nil
+
+            // Post success notification immediately - we'll fetch the full review in the background
+            print("✅ [UnifiedReviewService] Review saved successfully, posting notification")
+            await MainActor.run {
+                NotificationCenter.default.post(name: .reviewCreated, object: nil)
+            }
+            
+            // Fetch the newly updated/created review in background and post detailed notification
+            Task.detached(priority: .background) {
+                do {
+                    // Wait a moment for database consistency
+                    try await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
+                    
+                    let currentUserId = try await client.auth.session.user.id.uuidString
+                    let latestReview: UserFavorite?
+                    switch item {
+                    case let song as Song:
+                        latestReview = try await self.fetchReviewsForSong(song, limit: 10).first { $0.userId == currentUserId }
+                    case let album as Album:
+                        latestReview = try await self.fetchReviewsForAlbum(album, limit: 10).first { $0.userId == currentUserId }
+                    case let artist as String:
+                        latestReview = try await self.fetchReviewsForArtist(artist, limit: 10).first { $0.userId == currentUserId }
+                    default:
+                        latestReview = nil
+                    }
+                    if let fav = latestReview {
+                        await MainActor.run {
+                            NotificationCenter.default.post(name: .reviewUpdated, object: fav)
+                        }
+                        print("✅ [UnifiedReviewService] Posted detailed review notification with data")
+                    } else {
+                        print("⚠️ [UnifiedReviewService] Could not find newly created review")
+                    }
+                } catch {
+                    print("⚠️ [UnifiedReviewService] Could not fetch newly created review for detailed notification: \(error)")
+                }
+            }
             
         } catch {
             let errorMessage = "Failed to update review: \(error.localizedDescription)"
             print("❌ [UnifiedReviewService] ERROR: \(errorMessage)")
             print("🔍 [UnifiedReviewService] Full error: \(error)")
             self.error = errorMessage
+            
+            // Post notification that review posting failed
+            await MainActor.run {
+                NotificationCenter.default.post(name: .reviewPostingFailed, object: error)
+            }
+            
             throw error
         }
     }
