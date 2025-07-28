@@ -139,8 +139,8 @@ struct DiscoveryDetailView: View {
                                     comments.remove(at: index)
                                     commentCount = max(0, commentCount - 1)
                                 }
-                                // Also refresh from server to ensure consistency
-                                Task { await loadComments() }
+                                // Force refresh from server to ensure consistency
+                                Task { await forceRefreshComments() }
                             },
                             isHighlighted: targetCommentId == comment.id
                         )
@@ -157,6 +157,16 @@ struct DiscoveryDetailView: View {
                             scrollProxy.scrollTo(commentId, anchor: .center)
                         }
                     }
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("DiscoveryCommentAdded"))) { _ in
+                Task {
+                    await forceRefreshComments()
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("DiscoveryCommentDeleted"))) { _ in
+                Task {
+                    await forceRefreshComments()
                 }
             }
         }
@@ -571,13 +581,23 @@ struct DiscoveryDetailView: View {
     // MARK: - Load & Post Comments
     private func loadComments() async {
         do {
-            let loaded = try await discoveryCommentService.fetchComments(for: discovery.id.uuidString)
-            await MainActor.run {
-                comments = loaded
-                commentCount = loaded.count
-            }
+            let rawComments = try await discoveryCommentService.fetchComments(for: discovery.id.uuidString)
+            let roots = rawComments.filter { $0.parentId == nil }
+            await MainActor.run { comments = roots }
         } catch {
             print("Error loading comments: \(error)")
+        }
+    }
+    
+    /// Force refresh comments by clearing cache and fetching fresh data
+    private func forceRefreshComments() async {
+        do {
+            discoveryCommentService.clearCache(for: discovery.id.uuidString)
+            let rawComments = try await discoveryCommentService.fetchComments(for: discovery.id.uuidString)
+            let roots = rawComments.filter { $0.parentId == nil }
+            await MainActor.run { comments = roots }
+        } catch {
+            print("Error force refreshing comments: \(error)")
         }
     }
     private func postComment() async {
@@ -592,6 +612,8 @@ struct DiscoveryDetailView: View {
                 replyTarget = nil
                 isInputFocused = false
             }
+            // Force refresh to ensure cache consistency
+            await forceRefreshComments()
         } catch {
             print("Error posting comment: \(error)")
         }

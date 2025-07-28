@@ -30,6 +30,16 @@ class DiscoveryCommentService: ObservableObject {
         commentCache[discoveryId]
     }
     
+    /// Clear cache for a specific discovery (useful for ensuring fresh data)
+    func clearCache(for discoveryId: String) {
+        commentCache.removeValue(forKey: discoveryId)
+    }
+    
+    /// Clear all cache
+    func clearAllCache() {
+        commentCache.removeAll()
+    }
+    
     // MARK: - CRUD
     func addComment(discoveryId: String, content: String, parentId: UUID? = nil) async throws -> DiscoveryComment {
         let userId = try await client.auth.session.user.id
@@ -47,6 +57,12 @@ class DiscoveryCommentService: ObservableObject {
             .value
         guard let new = response.first else {
             throw NSError(domain: "DiscoveryCommentService", code: 500, userInfo: [NSLocalizedDescriptionKey: "Failed to add comment"])
+        }
+        
+        // Update cache with new comment
+        if var cachedComments = commentCache[discoveryId] {
+            cachedComments.append(new)
+            commentCache[discoveryId] = cachedComments
         }
         
         // Notification Logic
@@ -78,12 +94,29 @@ class DiscoveryCommentService: ObservableObject {
     func deleteComment(commentId: UUID) async throws {
         let userId = try await client.auth.session.user.id
         
+        // Get the comment details before deletion to update cache
+        let commentToDelete: [DiscoveryComment] = try await client.database
+            .from("discovery_comments")
+            .select("*, author:profiles(*)")
+            .eq("id", value: commentId.uuidString)
+            .execute()
+            .value
+        
         try await client.database
             .from("discovery_comments")
             .delete()
             .eq("id", value: commentId.uuidString)
             .eq("author_id", value: userId.uuidString) // Ensure user can only delete their own comments
             .execute()
+        
+        // Update cache by removing the deleted comment
+        if let comment = commentToDelete.first {
+            if var cachedComments = commentCache[comment.discoveryId] {
+                cachedComments.removeAll { $0.id == commentId }
+                commentCache[comment.discoveryId] = cachedComments
+            }
+        }
+        
         notifyCommentDeleted()
     }
     

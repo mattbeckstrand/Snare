@@ -119,6 +119,26 @@ struct ReviewDetailView: View {
                         }
                     }
                 }
+                .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("CommentAdded"))) { _ in
+                    Task {
+                        await forceRefreshComments()
+                    }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("CommentDeleted"))) { _ in
+                    Task {
+                        await forceRefreshComments()
+                    }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("DiscoveryCommentAdded"))) { _ in
+                    Task {
+                        await forceRefreshComments()
+                    }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("DiscoveryCommentDeleted"))) { _ in
+                    Task {
+                        await forceRefreshComments()
+                    }
+                }
             }
             .safeAreaInset(edge: .bottom, content: {
                 replyComposerView
@@ -487,9 +507,9 @@ struct ReviewDetailView: View {
                                 discoveryComments.remove(at: index)
                                 commentCount = max(0, commentCount - 1)
                             }
-                            // Also refresh from server to ensure consistency
+                            // Force refresh from server to ensure consistency
                             Task {
-                                await loadComments()
+                                await forceRefreshComments()
                             }
                         }
                     )
@@ -509,9 +529,9 @@ struct ReviewDetailView: View {
                                 comments.remove(at: index)
                                 commentCount = max(0, commentCount - 1)
                             }
-                            // Also refresh from server to ensure consistency
+                            // Force refresh from server to ensure consistency
                             Task {
-                                await loadComments()
+                                await forceRefreshComments()
                             }
                         },
                         isHighlighted: targetCommentId == comment.id
@@ -759,6 +779,27 @@ struct ReviewDetailView: View {
             print("Error loading comments: \(error)")
         }
     }
+    
+    /// Force refresh comments by clearing cache and fetching fresh data
+    private func forceRefreshComments() async {
+        do {
+            if isDiscovery {
+                let discoveryId = favorite.id.uuidString
+                discoveryCommentService.clearCache(for: discoveryId)
+                let rawComments = try await discoveryCommentService.fetchComments(for: discoveryId)
+                let roots = rawComments.filter { $0.parentId == nil }
+                await MainActor.run { discoveryComments = roots }
+            } else {
+                let reviewId = favorite.id.uuidString
+                reviewCommentService.clearCache(for: reviewId)
+                let rawComments = try await reviewCommentService.fetchComments(for: reviewId)
+                let roots = rawComments.filter { $0.parentId == nil }
+                await MainActor.run { comments = roots }
+            }
+        } catch {
+            print("Error force refreshing comments: \(error)")
+        }
+    }
     private func loadLikeStatus() async {
         do {
             let liked = try await (isDiscovery ? DiscoveryService.shared.hasLikedDiscovery(favorite.id.uuidString) : supabaseService.hasLikedReview(favorite.id.uuidString))
@@ -954,6 +995,8 @@ struct ReviewDetailView: View {
                         commentCount += 1
                     }
                 }
+                // Force refresh to ensure cache consistency
+                await forceRefreshComments()
             } catch {
                 print("Error posting comment: \(error)")
             }
