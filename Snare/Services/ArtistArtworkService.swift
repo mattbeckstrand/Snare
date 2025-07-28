@@ -54,8 +54,15 @@ actor ArtistArtworkService {
             let (data, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { return nil }
             let decoded = try JSONDecoder().decode(SpotifyArtistSearchResponse.self, from: data)
-            if let artistItem = decoded.artists.items.first, let imageUrl = artistItem.images.max(by: { ($0.width ?? 0) < ($1.width ?? 0) })?.url {
-                return imageUrl
+            if let artistItem = decoded.artists.items.first {
+                // 1️⃣ Prefer a square image if one exists (width == height)
+                if let squareUrl = artistItem.images.first(where: { ($0.width ?? 0) == ($0.height ?? 0) })?.url {
+                    return squareUrl
+                }
+                // 2️⃣ Otherwise fall back to the largest image as before
+                if let largestUrl = artistItem.images.max(by: { ($0.width ?? 0) < ($1.width ?? 0) })?.url {
+                    return largestUrl
+                }
             }
         } catch {
         }

@@ -36,8 +36,13 @@ struct SnareApp: App {
                     print("✅ App startup task completed")
                 }
                 .onChange(of: scenePhase, initial: false) { oldPhase, newPhase in
-                    if newPhase == .active {
+                    switch newPhase {
+                    case .active:
                         Task { await runHardSyncIfNeeded(reason: "became_active") }
+                    case .background:
+                        Task { await refreshSessionBeforeBackground() }
+                    default:
+                        break
                     }
                 }
         }
@@ -80,6 +85,23 @@ struct SnareApp: App {
             } else {
                 print("❌ Push notification permissions denied")
             }
+        }
+    }
+    
+    /// Proactively refresh session before app goes to background to prevent token expiration
+    @MainActor
+    private func refreshSessionBeforeBackground() async {
+        print("🔄 [App] Checking if session needs refresh before backgrounding...")
+        
+        guard let session = AuthService.shared.getCurrentSession() else { return }
+        
+        // Check if token will expire in the next 10 minutes
+        let tenMinutesFromNow = Date().addingTimeInterval(600)
+        let expirationDate = Date(timeIntervalSince1970: TimeInterval(session.expiresAt))
+        
+        if expirationDate < tenMinutesFromNow {
+            print("🔄 [App] Token expires soon, refreshing proactively...")
+            await AuthService.shared.restoreSession()
         }
     }
 }

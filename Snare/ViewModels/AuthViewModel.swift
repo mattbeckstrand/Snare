@@ -13,6 +13,9 @@ class AuthViewModel: ObservableObject {
     @Published var isConnectingPlatform = false
     @Published var isLoading = false
     @Published var isLoadingOnboarding = false
+    @Published var showingPasswordReset = false
+    @Published var passwordResetEmail = ""
+    @Published var passwordResetSent = false
     
     enum AuthState {
         case signedOut
@@ -31,6 +34,17 @@ class AuthViewModel: ObservableObject {
     
     init() {
         listenToAuthState()
+        
+        // Listen for session restoration failures
+        NotificationCenter.default.addObserver(
+            forName: .sessionRestorationFailed,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            if let errorMessage = notification.object as? String {
+                self?.handleSessionRestorationFailure(errorMessage)
+            }
+        }
         
         // Check for existing session on startup
         Task {
@@ -168,21 +182,44 @@ class AuthViewModel: ObservableObject {
             } catch {
                 let nsError = error as NSError
                 if nsError.domain == "ProfileService" && nsError.code == 404 {
-                    // This can happen if the auth session is stale and the user has been deleted,
-                    // or if the trigger failed. Signing out is the safest recovery.
+                    // Profile not found - try refreshing session first
+                    print("🔄 [AuthViewModel] Profile not found, attempting session refresh...")
+                    
+                    do {
+                        await authService.restoreSession()
+                        
+                        if let _ = authService.getCurrentSession() {
+                            // Session restored, retry profile fetch
+                            let profile = try await profileService.fetchCurrentUserProfileAsync()
+                            await MainActor.run {
+                                self.user = profile
+                                self.isLoadingOnboarding = false
+                                self.authState = .complete
+                            }
+                            return
+                        }
+                    } catch {
+                        print("❌ [AuthViewModel] Session refresh failed: \(error)")
+                    }
+                    
+                    // Only logout after retry fails
                     await MainActor.run {
-                        self.error = "Your profile could not be found. Please sign in again."
+                        self.error = "Your session has expired. Please sign in again."
                     }
                     signOut()
                 } else {
                     await MainActor.run {
-                        self.error = "Failed to check your account status: \(error.localizedDescription)"
+                        self.error = "Failed to check your account status. Please try again."
+                        // Don't logout for non-404 errors
                     }
                 }
-                // In case of any error, we reset the state.
+                // In case of any error, we reset the loading state
                 await MainActor.run {
                     self.isLoadingOnboarding = false
-                    self.authState = .signedOut
+                    // Only set to signedOut if we actually signed out above
+                    if nsError.domain == "ProfileService" && nsError.code == 404 {
+                        self.authState = .signedOut
+                    }
                 }
             }
         }
@@ -524,5 +561,74 @@ class AuthViewModel: ObservableObject {
                 }
             }
         }
+    }
+    
+    // MARK: - Session Restoration Handling
+    
+    private func handleSessionRestorationFailure(_ errorMessage: String) {
+        // Only show session restoration error if user was previously authenticated
+        guard isAuthenticated || authState != .signedOut else {
+            print("🔄 [AuthViewModel] Session restoration failed but user not authenticated, skipping error message")
+            return
+        }
+        
+        print("🔄 [AuthViewModel] Session restoration failed, offering retry option")
+        self.error = "Your session has expired. This often happens when the app is backgrounded for a while."
+        // Don't immediately logout - user can retry or manually sign in
+    }
+    
+    func retrySessionRestoration() {
+        error = nil
+        Task {
+            await authService.restoreSession()
+            
+            // Check if restoration worked
+            if authService.getCurrentSession() != nil {
+                await MainActor.run {
+                    self.isAuthenticated = true
+                    self.error = nil
+                }
+                checkOnboardingState()
+            } else {
+                await MainActor.run {
+                    self.error = "Unable to restore your session. Please sign in again."
+                }
+            }
+        }
+    }
+    
+    // MARK: - Password Reset
+    
+    func resetPassword() {
+        guard !passwordResetEmail.isEmpty else {
+            error = "Please enter your email address"
+            return
+        }
+        
+        isLoading = true
+        error = nil
+        
+        Task {
+            do {
+                try await authService.resetPassword(email: passwordResetEmail)
+                await MainActor.run {
+                    self.isLoading = false
+                    self.passwordResetSent = true
+                    self.error = nil
+                }
+            } catch {
+                await MainActor.run {
+                    self.isLoading = false
+                    self.error = "Failed to send reset email: \(error.localizedDescription)"
+                }
+            }
+        }
+    }
+    
+    func dismissPasswordReset() {
+        showingPasswordReset = false
+        passwordResetEmail = ""
+        passwordResetSent = false
+        error = nil
     }
 } 

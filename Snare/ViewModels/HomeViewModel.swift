@@ -175,9 +175,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 guard let self = self else { return }
                 Task { @MainActor in
                     print("🎯 [HomeViewModel] Review creation completed, clearing posting state")
-                    // Clear posting state immediately for UI feedback
-                    self.isPostingReview = false
-                    self.pendingReviewId = nil
                     
                     // Trigger a refresh to get the latest data
                     Task {
@@ -214,6 +211,10 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                     // Insert at the top
                     self.followingActivity.insert(newItem, at: 0)
                     self.displayedFollowingActivity.insert(newItem, at: 0)
+                    
+                    // Posting complete – clear indicator
+                    self.isPostingReview = false
+                    self.pendingReviewId = nil
                     
                     print("🎯 [HomeViewModel] Review added to feed, total items: \(self.followingActivity.count)")
                 }
