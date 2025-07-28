@@ -10,6 +10,7 @@ struct AlbumDetailView: View {
     @State private var showCreateReviewSheet = false
     @State private var artistImageURL: String = ""
     @State private var stats: AlbumStats?
+    @State private var coverArtUrl: String = ""
     @State private var isLoadingStats = false
     @State private var showListenersSheet = false
     @State private var showReviewsSheet = false
@@ -248,6 +249,13 @@ struct AlbumDetailView: View {
                 }
                 await MainActor.run {
                     self.tracklist = tracks
+
+                    // Quick fix: if album artwork URL missing, cache artwork from first track so hero header shows image.
+                    if self.coverArtUrl.isEmpty,
+                       self.album.artworkUrl.isEmpty,
+                       let first = tracks.first, !first.albumArtUrl.isEmpty {
+                        self.coverArtUrl = first.albumArtUrl
+                    }
                     self.isLoadingTracklist = false
                 }
             } catch {
@@ -382,32 +390,31 @@ struct AlbumRatingsView: View {
 // MARK: - Album Hero Header
 struct AlbumHeroHeaderView: View {
     let album: Album
+    let overrideArtworkUrl: String?
     @State private var artistImageURL: String = ""
     
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            Group {
-                if !artistImageURL.isEmpty {
-                    CachedAsyncImage(urlString: artistImageURL) { image in
-                        image.resizable().aspectRatio(contentMode: .fill)
-                    } placeholder: {
-                        AlbumArtworkView(albumName: album.title, artistName: album.artist, artworkUrl: album.artworkUrl)
-                    }
-                } else {
-                    AlbumArtworkView(albumName: album.title, artistName: album.artist, artworkUrl: album.artworkUrl)
-                }
+            // Base layer: artist backdrop (if available) for a nice fallback
+            if !artistImageURL.isEmpty {
+                CachedAsyncImage(urlString: artistImageURL) { image in
+                    image.resizable().aspectRatio(contentMode: .fill)
+                } placeholder: { Color(.systemGray5) }
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: 300)
-            .clipped()
-            .overlay(
-                LinearGradient(
-                    gradient: Gradient(colors: [.clear, Color(.systemBackground)]),
-                    startPoint: .center,
-                    endPoint: .bottom
-                )
-            )
+
+            // Foreground: album artwork view – replaces backdrop once it resolves/caches
+            AlbumArtworkView(albumName: album.title, artistName: album.artist, artworkUrl: overrideArtworkUrl?.isEmpty == false ? overrideArtworkUrl : album.artworkUrl)
         }
+        .frame(maxWidth: .infinity)
+        .frame(height: 300)
+        .clipped()
+        .overlay(
+            LinearGradient(
+                gradient: Gradient(colors: [.clear, Color(.systemBackground)]),
+                startPoint: .center,
+                endPoint: .bottom
+            )
+        )
         .frame(height: 300)
         .onAppear {
             Task {
@@ -555,12 +562,69 @@ struct TrackRow: View {
 // MARK: - Placeholder Sheet Views
 struct AlbumListenersSheet: View {
     let album: Album
+    @Environment(\.dismiss) private var dismiss
+    @State private var listeners: [Profile] = []
+    @State private var isLoading = true
+    @State private var errorMessage: String? = nil
     
     var body: some View {
         NavigationView {
-            Text("Album Listeners - Coming Soon")
-                .navigationTitle("Listeners")
-                .navigationBarTitleDisplayMode(.inline)
+            Group {
+                if isLoading {
+                    ProgressView("Loading listeners…")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                } else if let errorMessage = errorMessage {
+                    Text(errorMessage)
+                        .foregroundColor(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                } else if listeners.isEmpty {
+                    Text("No listeners yet")
+                        .foregroundColor(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                } else {
+                    List(listeners) { profile in
+                        if let userID = UUID(uuidString: profile.id) {
+                            NavigationLink(destination: UserProfileView(userID: userID)) {
+                                HStack {
+                                    ProfileAvatar.small(avatarUrl: profile.avatar_url)
+                                    Text(profile.display_name ?? profile.username ?? "Unknown")
+                                }
+                            }
+                        } else {
+                            HStack {
+                                ProfileAvatar.small(avatarUrl: profile.avatar_url)
+                                Text(profile.display_name ?? profile.username ?? "Unknown")
+                            }
+                        }
+                    }
+                    .listStyle(.plain)
+                }
+            }
+            .navigationTitle("Listeners")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .onAppear(perform: loadListeners)
+    }
+    
+    private func loadListeners() {
+        Task {
+            do {
+                let fetched = try await SupabaseService.shared.fetchListenersForAlbum(albumTitle: album.title, albumArtist: album.artist, limit: 100)
+                await MainActor.run {
+                    self.listeners = fetched
+                    self.isLoading = false
+                }
+            } catch {
+                await MainActor.run {
+                    self.errorMessage = error.localizedDescription
+                    self.isLoading = false
+                }
+            }
         }
     }
 }

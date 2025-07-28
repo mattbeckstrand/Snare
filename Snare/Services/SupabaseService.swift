@@ -1184,64 +1184,29 @@ class SupabaseService: ObservableObject {
     
     /// Fetch songs with the most plays this week
     func fetchMostListenedSongsThisWeek(limit: Int = 10) async throws -> [SongCount] {
-        // Calendar week start in UTC to avoid timezone skew
-        var utcCalendar = Calendar(identifier: .gregorian)
-        utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        let startOfWeekUTC = utcCalendar.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
+        // Call the Postgres RPC for efficiency and deterministic ordering
+        struct RPCParams: Encodable { let p_limit: Int }
+        struct RPCRow: Decodable { let song_id: UUID; let play_count: Int }
 
-        #if DEBUG
-        print("📊 [SupabaseService] Fetching most-listened songs since \(startOfWeekUTC.ISO8601Format())")
-        #endif
-        
-        // Fetch all listening history for this week
-        let response: [ListeningHistory] = try await client.database
-            .from("listening_history")
-            .select("*, song:songs(*)")
-            .gte("timestamp", value: startOfWeekUTC.ISO8601Format())
-            .order("timestamp", ascending: false)
+        let rows: [RPCRow] = try await client
+            .rpc("get_top_songs_this_week", params: RPCParams(p_limit: limit))
             .execute()
             .value
-        
-        #if DEBUG
-        print("📊 [SupabaseService] Fetched \(response.count) listening_history rows for weekly top-songs calc")
-        #endif
-        
-        // Aggregate play counts by song_id (String)
-        var songPlayCounts: [String: Int] = [:]
-        for entry in response {
-            let songId = entry.songId.uuidString
-            songPlayCounts[songId, default: 0] += 1
+
+        // Early exit if nothing returned
+        guard !rows.isEmpty else { return [] }
+
+        // Fetch Song records and build lookup
+        let songIds = rows.map { $0.song_id.uuidString }
+        let songs = try await fetchSongsByIds(ids: songIds)
+        let songLookup = Dictionary(uniqueKeysWithValues: songs.map { ($0.id, $0) })
+
+        // Preserve RPC ordering
+        let songCounts: [SongCount] = rows.compactMap { row in
+            guard let song = songLookup[row.song_id] else { return nil }
+            return SongCount(song: song, count: row.play_count)
         }
-        
-        if songPlayCounts.isEmpty {
-            #if DEBUG
-            print("📊 [SupabaseService] No plays this week – returning empty list")
-            #endif
-            return []
-        }
-        
-        // Get song details for top songs
-        let topSongIds = Array(songPlayCounts.keys.prefix(limit))
-        let songs = try await fetchSongsByIds(ids: topSongIds)
-        
-        #if DEBUG
-        print("📊 [SupabaseService] Loaded \(songs.count) song records for weekly top-songs")
-        #endif
-        
-        // Build lookup and sort songs to preserve order by play count
-        var playCountLookup: [String: Int] = [:]
-        for (id, count) in songPlayCounts {
-            playCountLookup[id] = count
-        }
-        let sortedSongs = songs.sorted { first, second in
-            let firstCount = playCountLookup[first.id.uuidString] ?? 0
-            let secondCount = playCountLookup[second.id.uuidString] ?? 0
-            return firstCount > secondCount
-        }
-        
-        let songCounts = sortedSongs.map { song in
-            SongCount(song: song, count: playCountLookup[song.id.uuidString] ?? 0)
-        }
+
         return songCounts
     }
     
@@ -1904,17 +1869,11 @@ extension SupabaseService {
         
         let averageRating = ratingCount > 0 ? Double(ratingSum) / Double(ratingCount) : 0.0
         
-        // Limit listening history to the current week (UTC) so that these stats line up
-        // with the "Top Songs This Week" section elsewhere in the app.
-        var utcCalendarStats = Calendar(identifier: .gregorian)
-        utcCalendarStats.timeZone = TimeZone(secondsFromGMT: 0)!
-        let startOfWeekUTCStats = utcCalendarStats.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
-
+        // Fetch complete listening history for the song (no date filter)
         let history: [ListeningHistory] = try await client.database
             .from("listening_history")
             .select()
             .eq("song_id", value: songId.uuidString)
-            .gte("timestamp", value: startOfWeekUTCStats)
             .execute()
             .value
         
@@ -1963,6 +1922,35 @@ extension SupabaseService {
 
         return listeners
     }
+
+    /// Fetch a list of users who have listened to any song by the given artist recently.
+    /// - Parameters:
+    ///   - artistName: The artist name (case-insensitive, substring match).
+    ///   - limit: Maximum number of listening history rows to inspect (default 100).
+    /// - Returns: Unique `Profile`s who listened, most-recent first.
+    func fetchListenersForArtist(artistName: String, limit: Int = 100) async throws -> [Profile] {
+        // Simplified: use RPC which handles query and de-duplication server-side
+        struct RPCParams: Encodable { let p_artist: String; let p_limit: Int }
+        let listeners: [Profile] = try await client
+            .rpc("artist_recent_listeners", params: RPCParams(p_artist: artistName, p_limit: limit))
+            .execute()
+            .value
+
+        return listeners
+    }
+
+    /// Fetch a list of users who have listened to an album recently.
+    /// - Parameters:
+    ///   - albumId: Album UUID.
+    ///   - limit: Max users to return.
+    func fetchListenersForAlbum(albumTitle: String, albumArtist: String, limit: Int = 100) async throws -> [Profile] {
+        struct RPCParams: Encodable { let p_album: String; let p_artist: String; let p_limit: Int }
+        let listeners: [Profile] = try await client
+            .rpc("album_recent_listeners", params: RPCParams(p_album: albumTitle, p_artist: albumArtist, p_limit: limit))
+            .execute()
+            .value
+        return listeners
+    }
 }
 
 public struct SongCount {
@@ -2002,21 +1990,15 @@ extension SupabaseService {
         
         let averageRating = ratingCount > 0 ? Double(ratingSum) / Double(ratingCount) : 0.0
         
-        // Get listening history for songs by this artist
-        let history: [ListeningHistory] = try await client.database
-            .from("listening_history")
-            .select("*, song:songs(*)")
+        // ------ Listen & Share counts via RPC for efficiency ------
+        struct ArtistCounts: Decodable { let listen_count: Int; let share_count: Int }
+        let rows: [ArtistCounts] = try await client
+            .rpc("artist_listen_stats", params: ["p_artist": artistName])
             .execute()
             .value
-        
-        // Filter listening history to only include songs by the artist
-        let artistHistory = history.filter { entry in
-            entry.song?.artist.lowercased() == artistName.lowercased()
-        }
-        
-        // Calculate listen and share counts
-        let listenCount = artistHistory.filter { $0.shareType == .routine }.count
-        let shareCount = artistHistory.filter { $0.isPromoted }.count
+
+        let listenCount = rows.first?.listen_count ?? 0
+        let shareCount  = rows.first?.share_count ?? 0
         
         return ArtistStats(
             listenCount: listenCount,
