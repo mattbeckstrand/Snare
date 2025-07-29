@@ -207,7 +207,7 @@ struct FeedDiscoveryCard: View {
                 Spacer()
 
                 // Share button
-                Button(action: { onCardTapped?() }) {
+                Button(action: { showShareSheet = true }) {
                     Image(systemName: "square.and.arrow.up")
                         .font(.system(size: 16, weight: .medium))
                         .foregroundColor(.secondary)
@@ -277,6 +277,14 @@ struct FeedDiscoveryCard: View {
                 }
             )
         }
+        .sheet(isPresented: $showShareSheet) {
+            DiscoveryShareSheet(
+                discovery: discovery,
+                onDismiss: {
+                    showShareSheet = false
+                }
+            )
+        }
     }
 
     // MARK: - Subviews
@@ -304,6 +312,7 @@ struct FeedDiscoveryCard: View {
     @State private var isLoadingLike = false
     @State private var showOptionsSheet = false
     @State private var showReportSheet = false
+    @State private var showShareSheet = false
     
     // Repost state
     @State private var isReposted = false

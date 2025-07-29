@@ -116,7 +116,43 @@ struct RepostRowView: View {
             }
         }
         .sheet(isPresented: $showShareSheet) {
-            shareSheetView
+            Group {
+                switch repost.contentType {
+                case .review:
+                    if let content = repost.content {
+                        ReviewShareSheet(
+                            review: content,
+                            onDismiss: {
+                                showShareSheet = false
+                            }
+                        )
+                    }
+                case .discovery:
+                    if let discovery = repost.discovery {
+                        DiscoveryShareSheet(
+                            discovery: discovery,
+                            onDismiss: {
+                                showShareSheet = false
+                            }
+                        )
+                    }
+                case .comment:
+                    // For comments, we'll use a simple share sheet for now
+                    NavigationView {
+                        VStack {
+                            Text("Share Comment")
+                                .font(.headline)
+                                .padding()
+                            
+                            shareButton
+                            
+                            Spacer()
+                        }
+                        .navigationTitle("Share")
+                        .navigationBarTitleDisplayMode(.inline)
+                    }
+                }
+            }
         }
     }
     

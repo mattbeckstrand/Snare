@@ -217,11 +217,12 @@ struct FeedReviewCard: View {
                 )
             }
             .sheet(isPresented: $showShareSheet) {
-                let url = URL(string: "https://trysnare.com/review/\(favorite.id)")!
-                ShareLink(item: url) {
-                    Text("Share")
-                }
-                .padding()
+                ReviewShareSheet(
+                    review: favorite,
+                    onDismiss: {
+                        showShareSheet = false
+                    }
+                )
             }
     }
 
