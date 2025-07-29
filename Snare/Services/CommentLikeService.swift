@@ -101,6 +101,7 @@ class CommentLikeService: ObservableObject {
                 await SocialNotificationService.shared.sendLikeNotification(
                     to: authorId,
                     from: likerName,
+                    likerId: likerId,
                     contentType: "comment",
                     contentId: reviewComment.reviewId,
                     commentId: commentId.uuidString
@@ -122,6 +123,7 @@ class CommentLikeService: ObservableObject {
                     await SocialNotificationService.shared.sendLikeNotification(
                         to: authorId,
                         from: likerName,
+                        likerId: likerId,
                         contentType: "comment",
                         contentId: discoveryComment.discoveryId,
                         commentId: commentId.uuidString

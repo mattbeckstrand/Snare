@@ -104,14 +104,14 @@ struct RepostRowView: View {
         .fullScreenCover(isPresented: $showReviewDetail) {
             NavigationView {
                 if let content = repost.content {
-                    ReviewDetailView(favorite: content, profile: content.user)
+                    ReviewDetailView(favorite: content, profile: content.user, targetCommentId: nil)
                 }
             }
         }
         .fullScreenCover(isPresented: $showDiscoveryDetail) {
             NavigationView {
                 if let discovery = repost.discovery {
-                    DiscoveryDetailView(discovery: discovery, profile: discovery.user)
+                    DiscoveryDetailView(discovery: discovery, profile: discovery.user, targetCommentId: nil)
                 }
             }
         }

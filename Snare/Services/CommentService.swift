@@ -32,6 +32,16 @@ class ReviewCommentService: ObservableObject {
         commentCache[reviewId]
     }
     
+    /// Clear cache for a specific review (useful for ensuring fresh data)
+    func clearCache(for reviewId: String) {
+        commentCache.removeValue(forKey: reviewId)
+    }
+    
+    /// Clear all cache
+    func clearAllCache() {
+        commentCache.removeAll()
+    }
+    
     // MARK: - Review Comment Operations
     
     /// Add a comment to a review
@@ -53,6 +63,12 @@ class ReviewCommentService: ObservableObject {
             .single()
             .execute()
             .value
+        
+        // Update cache with new comment
+        if var cachedComments = commentCache[reviewId] {
+            cachedComments.append(newComment)
+            commentCache[reviewId] = cachedComments
+        }
         
         notifyCommentAdded()
         
@@ -222,12 +238,28 @@ class ReviewCommentService: ObservableObject {
     func deleteComment(commentId: UUID) async throws {
         let userId = try await client.auth.session.user.id
         
+        // Get the comment details before deletion to update cache
+        let commentToDelete: [ReviewComment] = try await client.database
+            .from("review_comments")
+            .select("*, author:profiles(*)")
+            .eq("id", value: commentId.uuidString)
+            .execute()
+            .value
+        
         try await client.database
             .from("review_comments")
             .delete()
             .eq("id", value: commentId.uuidString)
             .eq("author_id", value: userId.uuidString) // Ensure user can only delete their own comments
             .execute()
+        
+        // Update cache by removing the deleted comment
+        if let comment = commentToDelete.first {
+            if var cachedComments = commentCache[comment.reviewId] {
+                cachedComments.removeAll { $0.id == commentId }
+                commentCache[comment.reviewId] = cachedComments
+            }
+        }
         
         // Notify UI to update comment count
         notifyCommentDeleted()
@@ -340,6 +372,7 @@ class ReviewCommentService: ObservableObject {
             await SocialNotificationService.shared.sendCommentNotification(
                 to: review.userId,
                 from: commenterName,
+                commenterId: commenterId,
                 contentType: "review",
                 contentId: comment.reviewId,
                 commentId: comment.id.uuidString,

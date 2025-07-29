@@ -88,7 +88,7 @@ struct NotificationDeepLink {
         let components = URLComponents(url: url, resolvingAgainstBaseURL: true)
         let queryItems = components?.queryItems ?? []
         
-        
+
         // Parse type
         guard let typeString = queryItems.first(where: { $0.name == "type" })?.value,
               let type = NotificationType(rawValue: typeString) else {
@@ -181,6 +181,7 @@ class DeepLinkService: ObservableObject {
     @Published var activeDiscovery: (String, Profile?)? = nil
     @Published var activeComment: (Codable, TwitterCommentRow.ParentType)? = nil
     @Published var activeProfileID: UUID? = nil
+    @Published var targetCommentId: UUID? = nil
 
     @Published var shouldNavigate = false
     
@@ -213,37 +214,202 @@ class DeepLinkService: ObservableObject {
         // Determine navigation destination
         let destination = determineDestination(for: deepLink)
         
-        // Set navigation state
+
+        // Clear existing navigation state first
+        clearPendingNavigation()
+        
+
         if let dest = destination {
             switch dest {
             case .reviewDetail(let reviewId):
                 activeReview = (reviewId, nil)
+                // Set target comment ID if this is a comment notification
+                if deepLink.type == .comment || deepLink.type == .like {
+                    targetCommentId = deepLink.data?.commentId
+                }
             case .discoveryDetail(let discoveryId):
                 activeDiscovery = (discoveryId, nil)
-            case .commentDetail(let commentId, let parentId, let parentType):
-                activeComment = (commentId, parentType)
-                // Set the parent content (review or discovery)
-                switch parentType {
-                case .discovery:
-                    activeDiscovery = (parentId, nil)
-                case .review:
-                    activeReview = (parentId, nil)
+                // Set target comment ID if this is a comment notification
+                if deepLink.type == .comment || deepLink.type == .like {
+                    targetCommentId = deepLink.data?.commentId
                 }
+            case .commentDetail(let commentId, let parentId, let parentType):
+
+                // For comment details, fetch the comment data first, then set navigation
+                print("🔗 [DeepLinkService] Starting comment detail navigation")
+                print("🔗 [DeepLinkService] Comment ID: \(commentId)")
+                print("🔗 [DeepLinkService] Parent ID: \(parentId)")
+                print("🔗 [DeepLinkService] Parent Type: \(parentType)")
+                
+                Task {
+                    do {
+                        let comment: Codable?
+                        let targetCommentId: UUID
+                        
+                        switch parentType {
+                        case .review:
+                            print("🔗 [DeepLinkService] Fetching review comments for parent: \(parentId)")
+                            // Fetch review comment
+                            let comments = try await ReviewCommentService.shared.fetchComments(for: parentId)
+                            print("🔗 [DeepLinkService] Found \(comments.count) review comments")
+                            
+                            // First, find the comment that was notified about
+                            let notifiedComment = comments.first { $0.id == commentId }
+                            
+                            if let notifiedComment = notifiedComment {
+                                print("🔗 [DeepLinkService] Found notified comment: \(notifiedComment)")
+                                
+                                // Check if this is a reply (has parentId)
+                                if let replyParentId = notifiedComment.parentId {
+                                    print("🔗 [DeepLinkService] Comment is a reply, navigating to parent comment: \(replyParentId)")
+                                    // Find the parent comment
+                                    let parentComment = comments.first { $0.id == replyParentId }
+                                    if let parentComment = parentComment {
+                                        print("🔗 [DeepLinkService] Found parent comment: \(parentComment)")
+                                        comment = parentComment
+                                        targetCommentId = replyParentId
+                                    } else {
+                                        print("❌ [DeepLinkService] Parent comment not found: \(replyParentId)")
+                                        comment = notifiedComment
+                                        targetCommentId = commentId
+                                    }
+                                } else {
+                                    print("🔗 [DeepLinkService] Comment is not a reply, using as-is")
+                                    comment = notifiedComment
+                                    targetCommentId = commentId
+                                }
+                            } else {
+                                print("❌ [DeepLinkService] Review comment not found with ID: \(commentId)")
+                                print("🔗 [DeepLinkService] Available comment IDs: \(comments.map { $0.id })")
+                                comment = nil
+                                targetCommentId = commentId
+                            }
+                            
+                        case .discovery:
+                            print("🔗 [DeepLinkService] Fetching discovery comments for parent: \(parentId)")
+                            // Fetch discovery comment
+                            let comments = try await DiscoveryCommentService.shared.fetchComments(for: parentId)
+                            print("🔗 [DeepLinkService] Found \(comments.count) discovery comments")
+                            
+                            // First, find the comment that was notified about
+                            let notifiedComment = comments.first { $0.id == commentId }
+                            
+                            if let notifiedComment = notifiedComment {
+                                print("🔗 [DeepLinkService] Found notified comment: \(notifiedComment)")
+                                
+                                // Check if this is a reply (has parentId)
+                                if let replyParentId = notifiedComment.parentId {
+                                    print("🔗 [DeepLinkService] Comment is a reply, navigating to parent comment: \(replyParentId)")
+                                    // Find the parent comment
+                                    let parentComment = comments.first { $0.id == replyParentId }
+                                    if let parentComment = parentComment {
+                                        print("🔗 [DeepLinkService] Found parent comment: \(parentComment)")
+                                        comment = parentComment
+                                        targetCommentId = replyParentId
+                                    } else {
+                                        print("❌ [DeepLinkService] Parent comment not found: \(replyParentId)")
+                                        comment = notifiedComment
+                                        targetCommentId = commentId
+                                    }
+                                } else {
+                                    print("🔗 [DeepLinkService] Comment is not a reply, using as-is")
+                                    comment = notifiedComment
+                                    targetCommentId = commentId
+                                }
+                            } else {
+                                print("❌ [DeepLinkService] Discovery comment not found with ID: \(commentId)")
+                                print("🔗 [DeepLinkService] Available comment IDs: \(comments.map { $0.id })")
+                                comment = nil
+                                targetCommentId = commentId
+                            }
+                        }
+                        
+                        if let comment = comment {
+                            print("🔗 [DeepLinkService] Comment found, checking if it's a direct comment or reply")
+                            
+                            // Check if this is a direct comment on the review (no parentId) or a reply
+                            if let reviewComment = comment as? ReviewComment {
+                                if reviewComment.parentId == nil {
+                                    // This is a direct comment on the review - navigate to review detail with comment highlighted
+                                    print("🔗 [DeepLinkService] Direct comment on review - navigating to ReviewDetailView with comment highlighted")
+                                    await MainActor.run {
+                                        self.activeReview = (parentId, nil)
+                                        self.targetCommentId = commentId
+                                        self.shouldNavigate = true
+                                    }
+                                } else {
+                                    // This is a reply to a comment - show CommentDetailView
+                                    print("🔗 [DeepLinkService] Reply to comment - showing CommentDetailView")
+                                    await MainActor.run {
+                                        self.activeComment = (comment, parentType)
+                                        self.shouldNavigate = true
+                                    }
+                                }
+                            } else if let discoveryComment = comment as? DiscoveryComment {
+                                if discoveryComment.parentId == nil {
+                                    // This is a direct comment on the discovery - navigate to discovery detail with comment highlighted
+                                    print("🔗 [DeepLinkService] Direct comment on discovery - navigating to DiscoveryDetailView with comment highlighted")
+                                    await MainActor.run {
+                                        self.activeDiscovery = (parentId, nil)
+                                        self.targetCommentId = commentId
+                                        self.shouldNavigate = true
+                                    }
+                                } else {
+                                    // This is a reply to a comment - show CommentDetailView
+                                    print("🔗 [DeepLinkService] Reply to comment - showing CommentDetailView")
+                                    await MainActor.run {
+                                        self.activeComment = (comment, parentType)
+                                        self.shouldNavigate = true
+                                    }
+                                }
+                            } else {
+                                // Fallback - show CommentDetailView
+                                print("🔗 [DeepLinkService] Unknown comment type - showing CommentDetailView")
+                                await MainActor.run {
+                                    self.activeComment = (comment, parentType)
+                                    self.shouldNavigate = true
+                                }
+                            }
+                        } else {
+                            print("❌ [DeepLinkService] Comment not found: \(commentId)")
+                            // Fallback to parent content navigation
+                            print("🔗 [DeepLinkService] Falling back to parent content navigation")
+                            await MainActor.run {
+                                switch parentType {
+                                case .review:
+                                    self.activeReview = (parentId, nil)
+                                case .discovery:
+                                    self.activeDiscovery = (parentId, nil)
+                                }
+                                self.shouldNavigate = true
+                            }
+                        }
+                    } catch {
+                        print("❌ [DeepLinkService] Error fetching comment: \(error)")
+                        // Fallback to parent content navigation
+                        await MainActor.run {
+                            switch parentType {
+                            case .review:
+                                self.activeReview = (parentId, nil)
+                            case .discovery:
+                                self.activeDiscovery = (parentId, nil)
+                            }
+                            self.shouldNavigate = true
+                        }
+                    }
+
+                }
+                return // Don't set shouldNavigate here, it will be set after comment is fetched
             case .userProfile(let userId):
                 activeProfileID = UUID(uuidString: userId)
             default:
                 break
             }
-        } else {
+
         }
         
         shouldNavigate = true
-        
-        // Post notification to refresh data in case views are already loaded
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-            NotificationCenter.default.post(name: .refreshReviewData, object: nil)
-        }
-        
+
     }
     
     // MARK: - Destination Determination
@@ -251,36 +417,70 @@ class DeepLinkService: ObservableObject {
     private func determineDestination(for deepLink: NotificationDeepLink) -> NavigationDestination? {
         switch deepLink.type {
         case .like:
+
+            print("🔗 [DeepLinkService] Processing like notification")
+            print("🔗 [DeepLinkService] Review ID: \(deepLink.data?.reviewId ?? "nil")")
+            print("🔗 [DeepLinkService] Comment ID: \(deepLink.data?.commentId?.uuidString ?? "nil")")
+            print("🔗 [DeepLinkService] Content Type: \(deepLink.data?.contentType ?? "nil")")
+            
             if let commentId = deepLink.data?.commentId,
                let reviewId = deepLink.data?.reviewId {
-                let parentType: TwitterCommentRow.ParentType = deepLink.data?.contentType == "discovery" ? .discovery(id: reviewId) : .review(id: reviewId)
-                return .commentDetail(commentId: commentId, parentId: reviewId, parentType: parentType)
-            } else if let reviewId = deepLink.data?.reviewId {
-                // Check if it's a discovery or review
+                // For comment likes, navigate to the parent content with comment highlighted
+                print("🔗 [DeepLinkService] Comment like - navigating to parent content with comment highlight")
                 if deepLink.data?.contentType == "discovery" {
                     return .discoveryDetail(discoveryId: reviewId)
                 } else {
+                    return .reviewDetail(reviewId: reviewId)
+                }
+            } else if let reviewId = deepLink.data?.reviewId {
+                // Like on review or discovery content
+                print("🔗 [DeepLinkService] Content like - navigating to detail view")
+
+                if deepLink.data?.contentType == "discovery" {
+                    print("🔗 [DeepLinkService] Navigating to discovery detail: \(reviewId)")
+                    return .discoveryDetail(discoveryId: reviewId)
+                } else {
+                    print("🔗 [DeepLinkService] Navigating to review detail: \(reviewId)")
                     return .reviewDetail(reviewId: reviewId)
                 }
             } else {
             }
         case .comment:
-            if let reviewId = deepLink.data?.reviewId,
-               let commentId = deepLink.data?.commentId {
+
+            print("🔗 [DeepLinkService] Processing comment notification")
+            print("🔗 [DeepLinkService] Review ID: \(deepLink.data?.reviewId ?? "nil")")
+            print("🔗 [DeepLinkService] Comment ID: \(deepLink.data?.commentId?.uuidString ?? "nil")")
+            print("🔗 [DeepLinkService] Content Type: \(deepLink.data?.contentType ?? "nil")")
+            
+            if let commentId = deepLink.data?.commentId,
+               let reviewId = deepLink.data?.reviewId {
+                // Check if this is a direct comment on the review or a reply to another comment
+                // We need to fetch the comment to see if it has a parentId
+                print("🔗 [DeepLinkService] Comment notification with commentId - checking if it's a reply")
+                
+                // For now, we'll assume it's a reply and show CommentDetailView
+                // The actual logic to check if it's a direct comment vs reply will be handled
+                // in the commentDetail navigation case where we fetch the comment data
                 let parentType: TwitterCommentRow.ParentType = deepLink.data?.contentType == "discovery" ? .discovery(id: reviewId) : .review(id: reviewId)
                 return .commentDetail(commentId: commentId, parentId: reviewId, parentType: parentType)
-            } else if let reviewId = deepLink.data?.reviewId { // Direct comment on a review
+            } else if let reviewId = deepLink.data?.reviewId {
+                // This is a comment on a review/discovery - show the parent content
+                print("🔗 [DeepLinkService] Comment on content - navigating to parent content")
                 if deepLink.data?.contentType == "discovery" {
                     return .discoveryDetail(discoveryId: reviewId)
                 } else {
                     return .reviewDetail(reviewId: reviewId)
                 }
             } else {
+
+                print("❌ [DeepLinkService] Comment notification missing required data")
+
             }
         case .follow:
             if let followerId = deepLink.data?.followerId {
                 return .userProfile(userId: followerId.uuidString)
-            } else {
+
+
             }
         case .repost:
             // For reposts, we should navigate to the original content that was reposted
@@ -308,7 +508,7 @@ class DeepLinkService: ObservableObject {
                 } else {
                     return .reviewDetail(reviewId: reviewId)
                 }
-            } else {
+
             }
         case .message:
             return .messages
@@ -327,8 +527,21 @@ class DeepLinkService: ObservableObject {
         activeDiscovery = nil
         activeComment = nil
         activeProfileID = nil
+        // Don't clear targetCommentId here - let the detail views handle it when the sheet is dismissed
         shouldNavigate = false
-        
+
+    }
+    
+    /// Completely reset all deep link state to prevent any stale navigation
+    func resetAllState() {
+        activeReview = nil
+        activeDiscovery = nil
+        activeComment = nil
+        activeProfileID = nil
+        targetCommentId = nil
+        shouldNavigate = false
+        print("🔗 [DeepLinkService] All state reset")
+
     }
     
     func navigateToNotification(_ notification: UserNotification) {
@@ -341,6 +554,7 @@ class DeepLinkService: ObservableObject {
     
     /// Test method to simulate a notification deep link
     func testNotificationDeepLink(type: NotificationType, reviewId: String? = nil, commentId: String? = nil, followerId: String? = nil, contentType: String? = nil, contentId: String? = nil) {
+
         let testNotification = UserNotification(
             id: UUID(),
             userId: UUID(),
@@ -444,16 +658,15 @@ class DeepLinkService: ObservableObject {
     
     /// Verify that all interactive elements are working properly after deep link navigation
     func verifyInteractiveElements() {
-        // Check if navigation state is properly set
-        
-        // Post notification to refresh data
-        NotificationCenter.default.post(name: .refreshReviewData, object: nil)
-        
+
+        // Removed the refreshReviewData notification as it was causing random reviews to appear
+        // The views should handle their own data loading without this global notification
+
     }
     
     /// Test database queries directly to help debug data loading issues
     func testDatabaseQueries() async {
-        
+
         // Test user_favorites table
         do {
             let reviews: [UserFavorite] = try await SupabaseService.shared.client.database
@@ -497,7 +710,7 @@ class DeepLinkService: ObservableObject {
                 .value
         } catch {
         }
-        
+
     }
 }
 

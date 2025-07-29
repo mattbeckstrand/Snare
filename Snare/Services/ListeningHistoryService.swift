@@ -3,11 +3,6 @@ import Combine
 import MusicKit
 import Supabase
 
-// Add notification name extension
-extension Notification.Name {
-    static let listeningHistorySynced = Notification.Name("listeningHistorySynced")
-}
-
 @MainActor
 final class ListeningHistoryService: ObservableObject {
     static let shared = ListeningHistoryService()

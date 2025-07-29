@@ -257,6 +257,7 @@ class DiscoveryService: ObservableObject {
             await SocialNotificationService.shared.sendLikeNotification(
                 to: authorId,
                 from: likerName,
+                likerId: likerId,
                 contentType: "discovery",
                 contentId: discoveryId
             )

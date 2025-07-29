@@ -102,6 +102,19 @@ struct CommentDetailView: View {
             isInputFocused = false
         }
         .onAppear {
+            print("🔗 [CommentDetailView] onAppear")
+            print("🔗 [CommentDetailView] Comment type: \(type(of: comment))")
+            print("🔗 [CommentDetailView] Parent type: \(parent)")
+            print("🔗 [CommentDetailView] Auto focus: \(autoFocus)")
+            
+            if let reviewComment = comment as? ReviewComment {
+                print("🔗 [CommentDetailView] Review comment - ID: \(reviewComment.id), content: \(reviewComment.content.prefix(50))")
+            } else if let discoveryComment = comment as? DiscoveryComment {
+                print("🔗 [CommentDetailView] Discovery comment - ID: \(discoveryComment.id), content: \(discoveryComment.content.prefix(50))")
+            } else {
+                print("❌ [CommentDetailView] Unknown comment type: \(type(of: comment))")
+            }
+            
             Task {
                 await loadReplies()
                 await loadSocialData()
@@ -113,11 +126,22 @@ struct CommentDetailView: View {
                 }
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .refreshReviewData)) { _ in
-            Task {
-                await loadReplies()
-                await loadSocialData()
+        .swipeToGoBack()
+        .confirmationDialog("Options", isPresented: $showActionSheet, titleVisibility: .hidden) {
+            if isCurrentUserComment {
+                Button("Delete", role: .destructive, action: deleteComment)
+            } else {
+                Button("Report", action: reportComment)
             }
+            Button("Cancel", role: .cancel) {}
+        }
+        .fullScreenCover(item: $selectedReviewReply) { com in
+            CommentDetailView(comment: com, parent: parent, autoFocus: true)
+                .environmentObject(authViewModel)
+        }
+        .fullScreenCover(item: $selectedDiscoveryReply) { com in
+            CommentDetailView(comment: com, parent: parent, autoFocus: true)
+                .environmentObject(authViewModel)
         }
         .sheet(isPresented: $showShareSheet) {
             shareSheetView
@@ -154,23 +178,6 @@ struct CommentDetailView: View {
                     }
                 }
             )
-        }
-        .swipeToGoBack()
-        .confirmationDialog("Options", isPresented: $showActionSheet, titleVisibility: .hidden) {
-            if isCurrentUserComment {
-                Button("Delete", role: .destructive, action: deleteComment)
-            } else {
-                Button("Report", action: reportComment)
-            }
-            Button("Cancel", role: .cancel) {}
-        }
-        .fullScreenCover(item: $selectedReviewReply) { com in
-            CommentDetailView(comment: com, parent: parent, autoFocus: true)
-                .environmentObject(authViewModel)
-        }
-        .fullScreenCover(item: $selectedDiscoveryReply) { com in
-            CommentDetailView(comment: com, parent: parent, autoFocus: true)
-                .environmentObject(authViewModel)
         }
     }
     
@@ -306,6 +313,7 @@ struct CommentDetailView: View {
                         },
                         navigateToParent: true
                     )
+                    .padding(.vertical, 8)
                     // Replies now align flush left (no indentation or guideline)
                     Divider()
                 }
@@ -322,6 +330,7 @@ struct CommentDetailView: View {
                         },
                         navigateToParent: true
                     )
+                    .padding(.vertical, 8)
                     // Flush left alignment
                     Divider()
                 }
@@ -405,22 +414,44 @@ struct CommentDetailView: View {
     // MARK: - Action Helpers
     private var isCurrentUserComment: Bool {
         guard let currentUserId = authViewModel.user?.id, let authorId = authorId else { return false }
-        return currentUserId.lowercased() == authorId.uuidString.lowercased()
+        // Convert both to lowercase strings for case-insensitive comparison
+        let currentUserIdLower = currentUserId.lowercased()
+        let authorIdLower = authorId.uuidString.lowercased()
+        return currentUserIdLower == authorIdLower
     }
     
+    // Use a static set to track comments being deleted to prevent duplicates
+    private static var deletingComments = Set<UUID>()
+    
     private func deleteComment() {
+        guard let commentId = commentId else { return }
+        
+        guard !Self.deletingComments.contains(commentId) else {
+            print("[DEBUG] CommentDetailView: Comment \(commentId.uuidString) is already being deleted, skipping")
+            return
+        }
+        
+        Self.deletingComments.insert(commentId)
+        
         Task {
             do {
-                guard let commentId = commentId else { return }
                 switch parent {
                 case .review:
                     try await reviewCommentService.deleteComment(commentId: commentId)
                 case .discovery:
                     try await discoveryCommentService.deleteComment(commentId: commentId)
                 }
-                await MainActor.run { dismiss() }
+                await MainActor.run { 
+                    dismiss() 
+                    // Remove from deleting set after successful deletion
+                    Self.deletingComments.remove(commentId)
+                }
             } catch {
                 print("Error deleting comment: \(error)")
+                await MainActor.run {
+                    // Remove from deleting set on error
+                    Self.deletingComments.remove(commentId)
+                }
             }
         }
     }
@@ -630,8 +661,10 @@ struct CommentDetailView: View {
                             content: content,
                             parentId: commentId
                         )
-                        await loadReplies()
-                        await loadCommentCount()
+                        await MainActor.run {
+                            reviewReplies.append(reply)
+                            commentCount += 1
+                        }
                     }
                 case .discovery:
                     // Get the discovery ID from the comment and add a reply
@@ -641,8 +674,10 @@ struct CommentDetailView: View {
                             content: content,
                             parentId: commentId
                         )
-                        await loadReplies()
-                        await loadCommentCount()
+                        await MainActor.run {
+                            discoveryReplies.append(discoveryReply)
+                            commentCount += 1
+                        }
                     }
                 }
             } catch {}
