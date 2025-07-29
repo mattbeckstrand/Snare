@@ -186,14 +186,9 @@ class SocialNotificationService: ObservableObject {
         data: [String: Any]
     ) async {
         do {
-            print("🔔 [SocialNotificationService] Attempting to send notification to user: \(userId)")
-            print("🔔 [SocialNotificationService] Title: \(title)")
-            print("🔔 [SocialNotificationService] Type: \(type)")
-            
             // First check if user has notifications enabled for this type
             let shouldSend = await checkNotificationPreference(userId: userId, type: type)
             guard shouldSend else {
-                print("🔔 [SocialNotificationService] Notifications disabled for user \(userId), type \(type)")
                 return
             }
             
@@ -210,9 +205,7 @@ class SocialNotificationService: ObservableObject {
                 badge: unreadCount + 1
             )
             
-            print("✅ [SocialNotificationService] Push notification sent: \(title)")
         } catch {
-            print("❌ [SocialNotificationService] Failed to send push notification: \(error.localizedDescription)")
         }
     }
     
@@ -241,7 +234,6 @@ class SocialNotificationService: ObservableObject {
                 return true
             }
         } catch {
-            print("❌ [SocialNotificationService] Failed to check notification preferences: \(error)")
             return true // Default to enabled on error
         }
     }
@@ -258,7 +250,6 @@ class SocialNotificationService: ObservableObject {
             
             return response.count ?? 0
         } catch {
-            print("❌ [SocialNotificationService] Failed to get unread count: \(error)")
             return 0
         }
     }

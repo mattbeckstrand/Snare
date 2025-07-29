@@ -115,26 +115,20 @@ struct UserProfileView: View {
     private func getConnectedPlatforms() -> [String] {
         var platforms: [String] = []
         
-        print("[DEBUG] UserProfileView: Processing \(viewModel.platformConnections.count) platform connections")
-        
         for connection in viewModel.platformConnections {
             // Platform connections are already filtered for active in ViewModel
             if let platform = connection.platform {
                 platforms.append(platform.name)
-                print("[DEBUG] UserProfileView: Added platform from platform object: \(platform.name)")
             } else {
                 // Fallback to platform ID matching
                 if connection.platformId.uuidString == "b715612c-4085-45a6-9894-83c77448d6e5" {
                     platforms.append("Spotify")
-                    print("[DEBUG] UserProfileView: Added Spotify from platform ID")
                 } else if connection.platformId.uuidString == "245d86e8-4d9a-4e6b-8c6c-551b3830f4af" {
                     platforms.append("Apple Music")
-                    print("[DEBUG] UserProfileView: Added Apple Music from platform ID")
                 }
             }
         }
         
-        print("[DEBUG] UserProfileView: Final platforms array: \(platforms)")
         return platforms
     }
     
@@ -255,9 +249,6 @@ struct UserProfileView: View {
             }
         }
         .onAppear {
-            print("👤 [UserProfileView] onAppear - userID: \(userID)")
-            print("👤 [UserProfileView] showCustomNavBar: \(showCustomNavBar)")
-            
             // Reset dismiss state when view appears
             isDismissing = false
             
@@ -279,11 +270,9 @@ struct UserProfileView: View {
                 }
                 
                 guard let currentUserIDString = authViewModel.user?.id else { 
-                    print("❌ [UserProfileView] No current user ID available")
                     return 
                 }
                 
-                print("👤 [UserProfileView] Loading data for userID: \(userID), currentUserID: \(currentUserIDString)")
                 await viewModel.loadData(for: userID, currentUserID: currentUserIDString)
             }
         }
@@ -373,11 +362,9 @@ struct UserProfileView: View {
             FrostedIconButton(systemName: "chevron.left", action: { 
                 if !isDismissing {
                     isDismissing = true
-                    print("👤 [UserProfileView] Back button tapped, dismissing view")
                     
                     // If we have a source tab, post a notification to switch tabs
                     if let sourceTab = sourceTab {
-                        print("👤 [UserProfileView] Should navigate back to tab: \(sourceTab)")
                         NotificationCenter.default.post(
                             name: NSNotification.Name("SwitchToTab"),
                             object: nil,
@@ -1096,12 +1083,9 @@ struct UserListensWrappedView: View {
                     items: Array(viewModel.artistDisplayItems.prefix(5)),
                     onSeeMore: { showArtistsHistory = true },
                     onItemTapped: { item in
-                        print("🎵 [UserListensWrappedView] Artist tapped: \(item)")
                         if let artistItem = item as? ArtistDisplayItem {
-                            print("🎵 [UserListensWrappedView] Setting selectedArtistForDetail to: \(artistItem.artistName)")
                             selectedArtistForDetail = artistItem.artistName
                         } else {
-                            print("❌ [UserListensWrappedView] Failed to cast item to ArtistDisplayItem")
                         }
                     }
                 )
@@ -1128,12 +1112,9 @@ struct UserListensWrappedView: View {
             items: Array(viewModel.songDisplayItems.prefix(5)),
             onSeeMore: { showSongsHistory = true },
             onItemTapped: { item in
-                print("🎵 [UserListensWrappedView] Song tapped: \(item)")
                 if let songItem = item as? SongDisplayItem {
-                    print("🎵 [UserListensWrappedView] Setting selectedSongForDetail to: \(songItem.song.title)")
                     selectedSongForDetail = songItem.song
                 } else {
-                    print("❌ [UserListensWrappedView] Failed to cast item to SongDisplayItem")
                 }
             }
         )
@@ -1151,9 +1132,7 @@ struct UserListensWrappedView: View {
                     items: Array(viewModel.albumDisplayItems.prefix(5)),
                     onSeeMore: { showAlbumsHistory = true },
                     onItemTapped: { item in
-                        print("🎵 [UserListensWrappedView] Album tapped: \(item)")
                         if let albumItem = item as? AlbumDisplayItem {
-                            print("🎵 [UserListensWrappedView] Setting selectedAlbumForDetail to: \(albumItem.albumName)")
                             let album = Album(
                                 id: UUID(),
                                 title: albumItem.albumName,
@@ -1170,7 +1149,6 @@ struct UserListensWrappedView: View {
                             )
                             selectedAlbumForDetail = album
                         } else {
-                            print("❌ [UserListensWrappedView] Failed to cast item to AlbumDisplayItem")
                         }
                     }
                 )
@@ -1522,23 +1500,10 @@ struct UserPlaylistsView: View {
             }
         }
         .onAppear {
-            print("🔍 UserPlaylistsView: Appeared with \(viewModel.playlists.count) playlists")
-            for (index, playlist) in viewModel.playlists.enumerated() {
-                print("   Playlist \(index + 1): \(playlist.name)")
-                print("     Platform: \(playlist.platform)")
-                print("     Platform ID: \(playlist.platformId)")
-                print("     Is Public: \(playlist.isPublic)")
-                print("     Owner: \(playlist.owner ?? "Unknown")")
-                print("     Track Count: \(playlist.trackCount)")
-            }
         }
     }
     
     private func loadPlaylistSongs(playlist: Playlist) {
-        print("🔍 UserPlaylistsView: Starting to load songs for playlist: \(playlist.name)")
-        print("   Platform: \(playlist.platform), ID: \(playlist.platformId)")
-        print("   Is Public: \(playlist.isPublic), Owner: \(playlist.owner ?? "Unknown")")
-        
         isLoadingPlaylistSongs = true
         playlistSongs = []
         
@@ -1546,9 +1511,7 @@ struct UserPlaylistsView: View {
             do {
                 let musicServiceManager = MusicServiceManager.shared
                 // Use the public playlist method for other users' playlists
-                print("🔍 UserPlaylistsView: Calling getPublicPlaylistTracks...")
                 let songs = try await musicServiceManager.getPublicPlaylistTracks(playlist)
-                print("✅ UserPlaylistsView: Successfully loaded \(songs.count) songs")
                 
                 // If zero songs returned (or private), fall back to cached copy
                 var finalSongs = songs
@@ -1563,10 +1526,8 @@ struct UserPlaylistsView: View {
                 await MainActor.run {
                     self.playlistSongs = finalSongs
                     self.isLoadingPlaylistSongs = false
-                    print("✅ UserPlaylistsView: Updated UI with \(finalSongs.count) songs")
                 }
             } catch {
-                print("❌ UserPlaylistsView: Error loading playlist songs: \(error.localizedDescription)")
                 // Try cached tracks first (await outside MainActor)
                 let cached = try? await UserPlaylistService.shared.fetchCachedTracks(for: playlist.id)
                 await MainActor.run {
@@ -1596,9 +1557,6 @@ struct UserPlaylistsView: View {
                         errorMessage = "Unable to load playlist tracks. Please try again later."
                     }
                     
-                    print("❌ Failed to load playlist songs for \(playlist.name): \(errorMessage)")
-                    print("   Platform: \(playlist.platform), ID: \(playlist.platformId)")
-                    print("   Original error: \(error.localizedDescription)")
                     
                     // Set an empty array to trigger the "Unable to load songs" UI
                     self.playlistSongs = []
@@ -2044,7 +2002,6 @@ struct UserRepliesView: View {
                 await MainActor.run {
                     self.isLoading = false
                 }
-                print("Error loading replies: \(error)")
             }
         }
     }
@@ -2074,7 +2031,6 @@ struct UserRepliesView: View {
                 await MainActor.run {
                     self.isLoading = false
                 }
-                print("Error loading more replies: \(error)")
             }
         }
     }

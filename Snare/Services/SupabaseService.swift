@@ -146,8 +146,7 @@ class SupabaseService: ObservableObject {
     }
     
     func fetchFriendsListeningActivity() -> AnyPublisher<[ListeningHistory], Error> {
-        // TODO: Implement this once the correct session type is known
-        guard AuthService.shared.session != nil else {
+        guard let session = AuthService.shared.session else {
             return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
                 .eraseToAnyPublisher()
         }
@@ -160,7 +159,7 @@ class SupabaseService: ObservableObject {
         request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
         request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
         
-        let body: [String: Any] = ["user_id": "TODO_USER_ID"]
+        let body: [String: Any] = ["user_id": session.user.id.uuidString]
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         
         return URLSession.shared.dataTaskPublisher(for: request)
@@ -300,13 +299,13 @@ class SupabaseService: ObservableObject {
     }
     
     func createOrGetConversation(withUserID otherUserID: String) -> AnyPublisher<Conversation, Error> {
-        guard AuthService.shared.session != nil else {
+        guard let session = AuthService.shared.session else {
             return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
                 .eraseToAnyPublisher()
         }
         
         // First check if conversation exists
-        let checkUrl = URL(string: "\(supabaseUrl)/rest/v1/conversations?participant_ids=cs.{\(AuthService.shared.session?.user.id.uuidString ?? ""),\(otherUserID)}")!
+        let checkUrl = URL(string: "\(supabaseUrl)/rest/v1/conversations?participant_ids=cs.{\(session.user.id.uuidString),\(otherUserID)}")!
         var checkRequest = URLRequest(url: checkUrl)
         checkRequest.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
         checkRequest.addValue(supabaseKey, forHTTPHeaderField: "apikey")
@@ -330,7 +329,7 @@ class SupabaseService: ObservableObject {
                     
                     let now = ISO8601DateFormatter().string(from: Date())
                     let body: [String: Any] = [
-                        "participant_ids": ["TODO_PARTICIPANT_ID", otherUserID],
+                        "participant_ids": [session.user.id.uuidString, otherUserID],
                         "updated_at": now,
                         "created_at": now
                     ]
@@ -1525,12 +1524,10 @@ class SupabaseService: ObservableObject {
                 .value
             
             guard let review = review.first else { 
-                print("❌ [SupabaseService] Review not found for ID: \(reviewId)")
                 return 
             }
             
             let authorId = review.userId
-            print("🔔 [SupabaseService] Sending like notification to author: \(authorId) for review: \(reviewId)")
             
             let likerName = await getLikerName(userId: likerId)
             
@@ -1541,7 +1538,6 @@ class SupabaseService: ObservableObject {
                 contentId: reviewId
             )
         } catch {
-            print("❌ [SupabaseService] Failed to send review like notification: \(error)")
         }
     }
     
@@ -1558,7 +1554,6 @@ class SupabaseService: ObservableObject {
                 return profile.displayName ?? profile.username ?? "Someone"
             }
         } catch {
-            print("❌ [SupabaseService] Failed to get liker name: \(error)")
         }
         return "Someone"
     }
@@ -1785,6 +1780,11 @@ struct AnyEncodable: Encodable {
     func encode(to encoder: Encoder) throws {
         try _encode(encoder)
     }
+}
+
+enum DataExportError: Error {
+    case notAuthenticated
+    case exportFailed(Error)
 }
 
 enum DatabaseError: Error {
@@ -2169,6 +2169,33 @@ extension SupabaseService {
                 data: data,
                 badge: badge
             )
+        }
+    }
+}
+
+// MARK: - User Data Export
+extension SupabaseService {
+    func exportUserData() async throws -> Data {
+        guard let user = authService.session?.user else {
+            throw DataExportError.notAuthenticated
+        }
+
+        // Build REST RPC request to fetch raw JSON
+        let url = URL(string: "\(supabaseUrl)/rest/v1/rpc/export_user_data")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
+
+        let body: [String: Any] = ["p_user_id": user.id.uuidString]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        do {
+            let (data, _) = try await URLSession.shared.data(for: request)
+            return data
+        } catch {
+            throw DataExportError.exportFailed(error)
         }
     }
 }

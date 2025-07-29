@@ -17,20 +17,14 @@ class MusicPlatformAuthViewModel: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     private var isHandlingCallback = false
 
-    private func debugPrint(_ message: String) {
-        print("[MusicPlatformAuth] " + message)
-    }
-    
     private func checkExistingAuthorizations() async {
         // Check Spotify
         if let _ = try? await spotifyService.getTokens() {
             isSpotifyAuthorized = true
-            debugPrint("Spotify tokens found – isSpotifyAuthorized = true")
         }
         
         // Check Apple Music
         isAppleMusicAuthorized = await appleMusicService.isAuthorized()
-        debugPrint("Apple Music authorization status: \(isAppleMusicAuthorized)")
         
         // Mark as initialized
         await MainActor.run {
@@ -100,13 +94,11 @@ class MusicPlatformAuthViewModel: ObservableObject {
                 
                 await MainActor.run {
                     self.isSpotifyAuthorized = true
-                    self.debugPrint("Spotify callback success – isSpotifyAuthorized = true")
                 }
                 
             } catch {
                 await MainActor.run {
                     self.error = "Failed to authenticate with Spotify: \(error.localizedDescription)"
-                    self.debugPrint("Spotify authentication error: \(error.localizedDescription)")
                 }
             }
             

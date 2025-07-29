@@ -52,14 +52,12 @@ class AuthService {
         
         do {
             let session = try await SupabaseService.shared.client.auth.signIn(email: email, password: password)
-            print("✅ Sign in successful for user: \(session.user.id)")
             
             // Register device token after sign in
             await PushNotificationService.shared.registerDeviceTokenIfNeeded()
             
             return session
         } catch {
-            print("❌ Sign in failed: \(error.localizedDescription)")
             throw error
         }
     }
@@ -80,14 +78,11 @@ class AuthService {
                 throw NSError(domain: "AuthService", code: -1, userInfo: [NSLocalizedDescriptionKey: "User registration successful, but session is missing. Email confirmation might be required."])
             }
             
-            print("✅ Sign up successful for user: \(session.user.id)")
-            
             // Register device token after sign up
             await PushNotificationService.shared.registerDeviceTokenIfNeeded()
             
             return session
         } catch {
-            print("❌ Sign up failed: \(error.localizedDescription)")
             throw error
         }
     }
@@ -132,7 +127,6 @@ class AuthService {
                 let session = try await client.auth.session
                 await MainActor.run {
                     self.session = session
-                    print("[AuthService] restored session for user: \(session.user.id)")
                     // Now that we have a session, refresh platform authorizations so UI reflects connections
                     MusicPlatformAuthViewModel.shared.refreshAuthorizations()
                 }
@@ -140,7 +134,6 @@ class AuthService {
                 
             } catch {
                 attempts += 1
-                print("[AuthService] Session restore attempt \(attempts) failed: \(error.localizedDescription)")
                 
                 if attempts < maxAttempts {
                     // Wait before retry: 1s, 2s, 4s
@@ -163,14 +156,12 @@ class AuthService {
     func refreshSession() async throws -> Session {
         do {
             let session = try await SupabaseService.shared.client.auth.refreshSession()
-            print("✅ Session refreshed for user: \(session.user.id)")
             
             // Register device token after session refresh
             await PushNotificationService.shared.registerDeviceTokenIfNeeded()
             
             return session
         } catch {
-            print("❌ Session refresh failed: \(error.localizedDescription)")
             throw error
         }
     }
@@ -187,14 +178,11 @@ class AuthService {
                 redirectTo: URL(string: "snare://apple-callback")!
             )
             
-            print("✅ Sign in with Apple successful for user: \(session.user.id)")
-            
             // Register device token after sign in with Apple
             await PushNotificationService.shared.registerDeviceTokenIfNeeded()
             
             return session
         } catch {
-            print("❌ Sign in with Apple failed: \(error.localizedDescription)")
             throw error
         }
     }

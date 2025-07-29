@@ -79,9 +79,6 @@ struct FeedReviewCard: View {
                         } placeholder: {
                             Color(.secondarySystemBackground)
                                 .onAppear {
-                                    #if DEBUG
-                                    print("🖼️ No artwork available for: \(title)")
-                                    #endif
                                 }
                         }
                     } else if favorite.itemType == "artist" {
@@ -100,9 +97,6 @@ struct FeedReviewCard: View {
                     } else {
                         Color(.secondarySystemBackground)
                             .onAppear {
-                                #if DEBUG
-                                print("🖼️ No artwork available for: \(title)")
-                                #endif
                             }
                     }
                     // Star rating overlay
@@ -182,13 +176,9 @@ struct FeedReviewCard: View {
                 onCardTapped?() 
             }
             .onLongPressGesture(minimumDuration: 0.5) {
-                print("🐛 [FeedReviewCard] Long press detected")
-                print("🐛   Is current user creator: \(isCurrentUserCreator)")
                 if isCurrentUserCreator {
-                    print("🐛   Showing options sheet")
                     showOptionsSheet = true
                 } else {
-                    print("🐛   Not showing options sheet - user is not creator")
                 }
             }
             .contextMenu {
@@ -357,7 +347,6 @@ struct FeedReviewCard: View {
             let reposted = try await RepostService.shared.hasReposted(contentType: .review, contentId: favorite.id)
             await MainActor.run { isReposted = reposted }
         } catch {
-            print("❌ Error loading repost status: \(error.localizedDescription)")
         }
     }
     
@@ -366,7 +355,6 @@ struct FeedReviewCard: View {
             let count = try await RepostService.shared.getRepostCount(contentType: .review, contentId: favorite.id)
             await MainActor.run { repostCount = count }
         } catch {
-            print("❌ Error loading repost count: \(error.localizedDescription)")
         }
     }
 
@@ -418,7 +406,6 @@ struct FeedReviewCard: View {
                 
                 await MainActor.run { isLoadingRepost = false }
             } catch {
-                print("❌ Error toggling repost: \(error.localizedDescription)")
                 // Revert on error
                 await MainActor.run {
                     isReposted = wasReposted
