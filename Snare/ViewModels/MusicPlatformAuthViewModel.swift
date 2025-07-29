@@ -11,6 +11,7 @@ class MusicPlatformAuthViewModel: ObservableObject {
     @Published var isInitialized = false
     @Published var isLoading = false
     @Published var isLoadingOnboarding = false
+    @Published var showSpotifyWaitlist = false
     
     private let spotifyService = SpotifyAuthService.shared
     private let appleMusicService = AppleMusicAuthService.shared
@@ -53,7 +54,24 @@ class MusicPlatformAuthViewModel: ObservableObject {
     }
     
     func connectSpotify() {
-        spotifyService.authorize()
+        Task {
+            do {
+                isLoading = true
+                let result = await spotifyService.authorize()
+                
+                switch result {
+                case .fullAccess:
+                    print("[MusicPlatformAuth] Spotify quota available - OAuth started")
+                    // OAuth flow will continue via handleSpotifyCallback
+                case .waitlisted:
+                    print("[MusicPlatformAuth] Spotify quota full - showing waitlist")
+                    showSpotifyWaitlist = true
+                }
+            } catch {
+                self.error = "Failed to connect to Spotify: \(error.localizedDescription)"
+            }
+            isLoading = false
+        }
     }
     
     func connectAppleMusic() {
@@ -108,6 +126,21 @@ class MusicPlatformAuthViewModel: ObservableObject {
         }
     }
     
+    func joinSpotifyWaitlist() {
+        Task {
+            do {
+                isLoading = true
+                try await spotifyService.saveWaitlistUser()
+                showSpotifyWaitlist = false
+                isSpotifyAuthorized = true // They have limited access
+                print("[MusicPlatformAuth] User joined Spotify waitlist")
+            } catch {
+                self.error = "Failed to join waitlist: \(error.localizedDescription)"
+            }
+            isLoading = false
+        }
+    }
+    
     func disconnectSpotify() {
         Task {
             try? await spotifyService.deleteTokens()
@@ -151,7 +184,7 @@ class MusicPlatformAuthViewModel: ObservableObject {
     // New: Async OAuth sign-in for Spotify
     func signInWithSpotify() async throws {
         // Start the Spotify OAuth flow by opening the login page
-        spotifyService.authorize()
+        _ = await spotifyService.authorize()
         // The rest of the flow (handling the callback and exchanging the code for tokens)
         // should be handled in your app's URL handler (e.g., onOpenURL in SwiftUI or AppDelegate)
         // This method only initiates the flow and does not complete the authorization.

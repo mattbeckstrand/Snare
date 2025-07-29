@@ -150,6 +150,36 @@ struct PlatformConnectionRow: View {
     @State private var showingDisconnectAlert = false
     @EnvironmentObject var profileViewModel: ProfileViewModel
     
+    private var connectionStatusText: String {
+        if !connection.isActive {
+            return "Disconnected"
+        }
+        
+        switch connection.status {
+        case "waitlisted":
+            return "Waitlisted (Limited Access)"
+        case "active":
+            return "Connected"
+        default:
+            return "Connected"
+        }
+    }
+    
+    private var connectionStatusColor: Color {
+        if !connection.isActive {
+            return .red
+        }
+        
+        switch connection.status {
+        case "waitlisted":
+            return .orange
+        case "active":
+            return .green
+        default:
+            return .green
+        }
+    }
+    
     var body: some View {
         HStack(spacing: 12) {
             // Platform icon
@@ -162,18 +192,26 @@ struct PlatformConnectionRow: View {
                 Text(platformName)
                     .appTextStyle(.body)
                 
-                Text(connection.isActive ? "Connected" : "Disconnected")
+                Text(connectionStatusText)
                     .appTextStyle(.secondary)
-                    .appForeground(connection.isActive ? .green : .red)
+                    .appForeground(connectionStatusColor)
             }
             
             Spacer()
             
-            Button("Disconnect") {
-                showingDisconnectAlert = true
+            if connection.status == "waitlisted" {
+                Button("Info") {
+                    // Show waitlist info
+                }
+                .appTextStyle(.secondary)
+                .appForeground(.blue)
+            } else {
+                Button("Disconnect") {
+                    showingDisconnectAlert = true
+                }
+                .appTextStyle(.secondary)
+                .appForeground(.red)
             }
-            .appTextStyle(.secondary)
-            .appForeground(.red)
         }
         .padding(.vertical, 4)
         .alert("Disconnect \(platformName)?", isPresented: $showingDisconnectAlert) {

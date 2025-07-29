@@ -8,6 +8,7 @@ struct PlatformConnection: Identifiable, Codable {
     let refreshToken: String?
     let tokenExpiresAt: Date?
     let isActive: Bool
+    let status: String
     let createdAt: Date
     let updatedAt: Date
     
@@ -22,6 +23,7 @@ struct PlatformConnection: Identifiable, Codable {
         case refreshToken = "refresh_token"
         case tokenExpiresAt = "token_expires_at"
         case isActive = "is_active"
+        case status
         case createdAt = "created_at"
         case updatedAt = "updated_at"
         case platform = "music_platforms"

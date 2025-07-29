@@ -113,6 +113,9 @@ struct MusicPlatformConnectView: View {
                     .ignoresSafeArea()
             }
         }
+        .sheet(isPresented: $viewModel.showSpotifyWaitlist) {
+            SpotifyWaitlistView(authViewModel: viewModel)
+        }
         .onReceive(viewModel.$isSpotifyAuthorized) { isAuthorized in
             if isAuthorized && showingSpotifyAuth {
                 showingSpotifyAuth = false
@@ -139,14 +142,19 @@ struct MusicPlatformConnectView: View {
         isConnecting = true
         errorMessage = nil
         
-        do {
-            let url = try await SpotifyAuthService.shared.getAuthorizationURL()
-            self.spotifyAuthURL = url
-            self.showingSpotifyAuth = true
-        } catch {
-            self.errorMessage = "Could not get Spotify authorization URL."
-            self.isConnecting = false
+        let result = await SpotifyAuthService.shared.authorize()
+        
+        switch result {
+        case .fullAccess:
+            // OAuth flow started, user will be redirected to Safari
+            // The connection will be handled by the existing callback logic
+            break
+        case .waitlisted:
+            // Show waitlist sheet
+            viewModel.showSpotifyWaitlist = true
         }
+        
+        isConnecting = false
     }
     
     private func handleSuccessfulConnection(platform: String) async {

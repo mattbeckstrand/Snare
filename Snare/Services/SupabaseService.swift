@@ -2146,7 +2146,38 @@ extension SupabaseService {
         #if DEBUG
         print("[SupabaseService] fetchAlbumStats(title) listenCount=", listenCount, albumTitle)
         #endif
-        return AlbumStats(listenCount: listenCount, reviewCount: reviewCount, shareCount: shareCount, averageRating: averageRating, ratingDistribution: ratingDistribution)
+        
+        return AlbumStats(
+            listenCount: listenCount,
+            reviewCount: reviewCount,
+            shareCount: shareCount,
+            averageRating: averageRating,
+            ratingDistribution: ratingDistribution
+        )
+    }
+    
+    // MARK: - User Content Counts
+    
+    /// Get total count of user favorites/reviews
+    func getUserFavoriteCount(userId: UUID) async throws -> Int {
+        let response = try await client.database
+            .from("reviews")
+            .select("*", head: true, count: .exact)
+            .eq("user_id", value: userId.uuidString)
+            .execute()
+        
+        return response.count ?? 0
+    }
+    
+    /// Get total count of user discoveries
+    func getUserDiscoveryCount(userId: UUID) async throws -> Int {
+        let response = try await client.database
+            .from("discoveries")
+            .select("*", head: true, count: .exact)
+            .eq("user_id", value: userId.uuidString)
+            .execute()
+        
+        return response.count ?? 0
     }
 }
 

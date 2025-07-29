@@ -164,9 +164,14 @@ final class ListeningHistoryService: ObservableObject {
                 print("🎯 ListeningHistoryService: Syncing platform: \(platformName)")
                 
                 if platformId == "b715612c-4085-45a6-9894-83c77448d6e5" { // Spotify
-                    let spotifyCount = await performSpotifySyncOnboarding()
-                    totalNewSongs += spotifyCount
-                    print("🎯 ListeningHistoryService: Spotify onboarding sync completed with \(spotifyCount) tracks")
+                    // Check if user has full access (not waitlisted)
+                    if connection.status == "waitlisted" {
+                        print("🎯 ListeningHistoryService: Spotify user is on waitlist - skipping onboarding sync")
+                    } else {
+                        let spotifyCount = await performSpotifySyncOnboarding()
+                        totalNewSongs += spotifyCount
+                        print("🎯 ListeningHistoryService: Spotify onboarding sync completed with \(spotifyCount) tracks")
+                    }
                 } else if platformId == "245d86e8-4d9a-4e6b-8c6c-551b3830f4af" { // Apple Music
                     let appleMusicCount = await performAppleMusicSyncOnboarding()
                     totalNewSongs += appleMusicCount
@@ -425,8 +430,14 @@ final class ListeningHistoryService: ObservableObject {
         }
         
         do {
-            if let _ = try await SpotifyAuthService.shared.getTokens() {
-                print("🎧 Spotify: tokens found, starting sync")
+            if let connection = try await SpotifyAuthService.shared.getTokens() {
+                // Check if user has full access (not waitlisted)
+                if connection.status == "waitlisted" {
+                    print("🎧 Spotify: User is on waitlist - skipping automatic sync")
+                    return 0
+                }
+                
+                print("🎧 Spotify: tokens found and user has active status, starting sync")
                 let spotifyPlays = try await syncSpotify()
                 print("🎧 Spotify: sync completed with \(spotifyPlays) new plays")
                 return spotifyPlays

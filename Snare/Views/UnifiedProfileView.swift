@@ -1007,34 +1007,37 @@ struct UserFavoriteRow: View {
     
     var body: some View {
         HStack(spacing: 16) {
-            // Artwork
-            let artworkUrl = extractArtworkUrlFromMetadata(favorite.itemMetadata)
-            
+            // MARK: - Artwork
             Group {
-                if !artworkUrl.isEmpty {
-                    AsyncImage(url: URL(string: artworkUrl)) { phase in
-                        switch phase {
-                        case .empty:
-                            placeholderView
-                        case .success(let image):
+                // If it's an artist review, use the dedicated ArtistArtworkView
+                if favorite.itemType == "artist", let artistName = favorite.artist {
+                    let _ = print("🎨 [UserFavoriteRow] Using ArtistArtworkView for artist: '\(artistName)'")
+                    ArtistArtworkView(artistName: artistName)
+                        .frame(width: 56, height: 56)
+                        .cornerRadius(12)
+                        .clipped()
+                } else {
+                    let _ = print("🎨 [UserFavoriteRow] Using fallback for item: '\(favorite.title ?? "N/A")' with type '\(favorite.itemType)'")
+                    // For songs and albums, use the existing metadata URL
+                    let artworkUrl = extractArtworkUrlFromMetadata(favorite.itemMetadata)
+                    if !artworkUrl.isEmpty {
+                        CachedAsyncImage(urlString: artworkUrl) { image in
                             image
                                 .resizable()
                                 .aspectRatio(contentMode: .fill)
-                        case .failure:
-                            placeholderView
-                        @unknown default:
+                        } placeholder: {
                             placeholderView
                         }
+                        .frame(width: 56, height: 56)
+                        .cornerRadius(12)
+                        .clipped()
+                    } else {
+                        placeholderView
                     }
-                    .frame(width: 56, height: 56)
-                    .cornerRadius(12)
-                    .clipped()
-                } else {
-                    placeholderView
                 }
             }
             
-            // Content info
+            // MARK: - Content Info
             VStack(alignment: .leading, spacing: 4) {
                 Text(favorite.title ?? "Unknown")
                     .appTextStyle(.body)

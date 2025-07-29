@@ -744,10 +744,17 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         let userId = session.user.id
         
         do {
-            let count = try await ReviewCommentService.shared.getUserCommentCount(userId: userId)
+            // Get all 4 types of content shown in RepliesView (same as full fetchReplyCount)
+            async let commentCount = ReviewCommentService.shared.getAllUserCommentCount(userId: userId)
+            async let repostCount = RepostService.shared.getUserRepostCount(userId: userId)
+            async let reviewCount = SupabaseService.shared.getUserFavoriteCount(userId: userId)
+            async let discoveryCount = SupabaseService.shared.getUserDiscoveryCount(userId: userId)
+            
+            let (comments, reposts, reviews, discoveries) = try await (commentCount, repostCount, reviewCount, discoveryCount)
+            let totalCount = comments + reposts + reviews + discoveries
             
             await MainActor.run {
-                self.replyCount = count
+                self.replyCount = totalCount
             }
         } catch {
             await MainActor.run {
@@ -1218,12 +1225,14 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             }
             let userId = session.user.id
             
-            // Get both comment count and repost count
+            // Get all 4 types of content shown in RepliesView
             async let commentCount = ReviewCommentService.shared.getAllUserCommentCount(userId: userId)
             async let repostCount = RepostService.shared.getUserRepostCount(userId: userId)
+            async let reviewCount = SupabaseService.shared.getUserFavoriteCount(userId: userId)
+            async let discoveryCount = SupabaseService.shared.getUserDiscoveryCount(userId: userId)
             
-            let (comments, reposts) = try await (commentCount, repostCount)
-            let totalCount = comments + reposts
+            let (comments, reposts, reviews, discoveries) = try await (commentCount, repostCount, reviewCount, discoveryCount)
+            let totalCount = comments + reposts + reviews + discoveries
             
             await MainActor.run {
                 self.replyCount = totalCount
