@@ -191,20 +191,27 @@ struct NotificationView: View {
             notificationService.groupedNotifications.filter { $0.type == .follow } : 
             notificationService.groupedNotifications
         
+        // Filter out notifications with no valid data (0 people notifications)
+        let validNotifications = filteredNotifications.filter { groupedNotification in
+            let displayNames = NotificationService.shared.getDisplayNames(for: groupedNotification)
+            
+            // Only filter out notifications that explicitly show "0 people"
+            // Allow notifications with "Someone" as they might have valid data but no names
+            return !displayNames.contains("0 people")
+        }
+        
         print("🔔 [NotificationView] Total notifications: \(filteredNotifications.count)")
-        for (index, notification) in filteredNotifications.enumerated() {
+        print("🔔 [NotificationView] Valid notifications: \(validNotifications.count)")
+        for (index, notification) in validNotifications.enumerated() {
             print("🔔 [NotificationView] Notification \(index): type=\(notification.type), key=\(notification.key)")
             if let latest = notification.latestNotification {
                 print("🔔 [NotificationView]   Latest: \(latest.type), followerId=\(latest.data?.followerId?.uuidString ?? "nil")")
-                print("🔔 [NotificationView]   Review Title: \(latest.data?.reviewTitle ?? "nil")")
-                print("🔔 [NotificationView]   Comment Content: \(latest.data?.commentContent ?? "nil")")
-                print("🔔 [NotificationView]   Content Title: \(latest.data?.contentTitle ?? "nil")")
             }
         }
         
         // Wrap everything in a common container to ensure same return type
         return Group {
-            if filteredNotifications.isEmpty {
+            if validNotifications.isEmpty {
                 // Show empty state if no valid notifications after filtering
                 VStack(spacing: 24) {
                     Image(systemName: "bell.slash")
@@ -212,13 +219,13 @@ struct NotificationView: View {
                         .foregroundColor(.secondary.opacity(0.6))
                     
                     VStack(spacing: 12) {
-                        Text(showOnlyFollowRequests ? "No Follow Requests" : "No Notifications")
+                        Text(showOnlyFollowRequests ? "No Follow Requests" : "No Valid Notifications")
                             .font(.system(size: 24, weight: .bold))
                             .foregroundColor(.primary)
                         
                         Text(showOnlyFollowRequests ? 
                              "You don't have any pending follow requests." : 
-                             "You're all caught up! New notifications will appear here.")
+                             "All notifications have been cleared or are invalid.")
                             .font(.system(size: 16, weight: .medium))
                             .foregroundColor(.secondary)
                             .multilineTextAlignment(.center)
@@ -229,7 +236,7 @@ struct NotificationView: View {
             } else {
                 // Show notifications list
                 List {
-                    ForEach(filteredNotifications) { groupedNotification in
+                    ForEach(validNotifications) { groupedNotification in
                         EnhancedGroupedNotificationRowView(
                             groupedNotification: groupedNotification,
                             onTap: {

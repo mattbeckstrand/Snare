@@ -1580,6 +1580,12 @@ class SupabaseService: ObservableObject {
             let badge: Int
         }
         
+        struct PushNotificationResponse: Decodable {
+            let success: Bool
+            let message: String?
+        }
+        
+        // Create the notification payload
         let payload = PushNotificationPayload(
             userId: userId,
             title: title,
@@ -1589,8 +1595,11 @@ class SupabaseService: ObservableObject {
             badge: badge
         )
         
+        // Send via edge function
         try await client.functions
             .invoke("send-push-notification", options: .init(body: payload))
+        
+        print("✅ [SupabaseService] Push notification sent successfully")
     }
     
     /// Get like count for a review
@@ -1603,6 +1612,92 @@ class SupabaseService: ObservableObject {
             .value
         
         return likes.count
+    }
+    
+    // MARK: - Notification Content Helpers
+    
+    /// Fetch review details for notification content
+    func fetchReviewAsync(reviewId: String) async throws -> UserFavorite {
+        let reviews: [UserFavorite] = try await client.database
+            .from("reviews")
+            .select("id, user_id, item_type, item_id, display_order, created_at, item_metadata, title, artist, album, review, rating")
+            .eq("id", value: reviewId)
+            .execute()
+            .value
+        
+        guard let review = reviews.first else {
+            throw NSError(domain: "SupabaseService", code: 404, userInfo: [NSLocalizedDescriptionKey: "Review not found"])
+        }
+        
+        return review
+    }
+    
+    /// Fetch comment details for notification content
+    func fetchCommentAsync(commentId: String) async throws -> ReviewComment {
+        let comments: [ReviewComment] = try await client.database
+            .from("review_comments")
+            .select("id, review_id, author_id, content, parent_id, created_at")
+            .eq("id", value: commentId)
+            .execute()
+            .value
+        
+        guard let comment = comments.first else {
+            throw NSError(domain: "SupabaseService", code: 404, userInfo: [NSLocalizedDescriptionKey: "Comment not found"])
+        }
+        
+        return comment
+    }
+    
+    /// Check if a notification already exists to prevent duplicates
+    func checkNotificationExists(
+        userId: String,
+        type: String,
+        data: [String: Any]
+    ) async throws -> Bool {
+        // Create a query to check for existing notifications
+        var query = client.database
+            .from("notifications")
+            .select("id")
+            .eq("user_id", value: userId)
+            .eq("type", value: type)
+        
+        // Add specific data checks based on notification type
+        switch type {
+        case "like":
+            if let contentId = data["contentId"] as? String {
+                query = query.eq("data->>'contentId'", value: contentId)
+            }
+            if let likerId = data["likerId"] as? String {
+                query = query.eq("data->>'likerId'", value: likerId)
+            }
+        case "comment":
+            if let contentId = data["contentId"] as? String {
+                query = query.eq("data->>'contentId'", value: contentId)
+            }
+            if let commenterId = data["commenterId"] as? String {
+                query = query.eq("data->>'commenterId'", value: commenterId)
+            }
+        case "follow":
+            if let followerId = data["followerId"] as? String {
+                query = query.eq("data->>'followerId'", value: followerId)
+            }
+        case "repost":
+            if let contentId = data["contentId"] as? String {
+                query = query.eq("data->>'contentId'", value: contentId)
+            }
+            if let reposterId = data["reposterId"] as? String {
+                query = query.eq("data->>'reposterId'", value: reposterId)
+            }
+        default:
+            break
+        }
+        
+        // Check for notifications created in the last 5 minutes to prevent duplicates
+        let fiveMinutesAgo = Date().addingTimeInterval(-300).iso8601String
+        query = query.gte("created_at", value: fiveMinutesAgo)
+        
+        let existingNotifications: [UserNotification] = try await query.execute().value
+        return !existingNotifications.isEmpty
     }
 
     // DISCOVERY SHARES: Create discovery shares for homepage feed only
@@ -2200,3 +2295,5 @@ extension SupabaseService {
         }
     }
 }
+
+
