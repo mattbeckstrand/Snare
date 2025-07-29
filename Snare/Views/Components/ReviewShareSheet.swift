@@ -1,74 +1,131 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Review Share Sheet
-struct ReviewShareSheet: View {
-    let review: UserFavorite
+// MARK: - Unified Share Sheet
+struct UnifiedShareSheet: View {
+    enum ShareContent {
+        case review(UserFavorite)
+        case discovery(Discovery)
+        
+        var title: String {
+            switch self {
+            case .review(let review): return review.title ?? "Unknown"
+            case .discovery(let discovery): return discovery.title ?? "Unknown"
+            }
+        }
+        
+        var artist: String {
+            switch self {
+            case .review(let review): return review.artist ?? "Unknown Artist"
+            case .discovery(let discovery): return discovery.artist ?? "Unknown Artist"
+            }
+        }
+        
+        var message: String? {
+            switch self {
+            case .review(let review): return review.review
+            case .discovery(let discovery): return discovery.message
+            }
+        }
+        
+        var rating: Double? {
+            switch self {
+            case .review(let review): return review.rating
+            case .discovery: return nil
+            }
+        }
+        
+        var id: UUID {
+            switch self {
+            case .review(let review): return review.id
+            case .discovery(let discovery): return discovery.id
+            }
+        }
+        
+        var type: String {
+            switch self {
+            case .review: return "review"
+            case .discovery: return "discovery"
+            }
+        }
+    }
+    
+    let content: ShareContent
     let onDismiss: () -> Void
     
     var body: some View {
-        NavigationView {
-            VStack(spacing: 24) {
-                // Header
-                HStack {
-                    Button("Cancel") {
-                        onDismiss()
-                    }
-                    .appForeground(AppColors.secondary)
-                    
-                    Spacer()
-                    
-                    Text("Share Review")
-                        .appTextStyle(.secondary)
-                    
-                    Spacer()
-                    
-                    // Placeholder for balance
-                    Text("Cancel")
-                        .appForeground(Color.clear)
-                }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
+        VStack(spacing: 0) {
+            // Header
+            VStack(spacing: 16) {
+                // Handle bar
+                RoundedRectangle(cornerRadius: 2.5)
+                    .fill(Color(.systemGray4))
+                    .frame(width: 36, height: 5)
+                    .padding(.top, 8)
                 
-                Divider()
-                
-                // Share options
-                VStack(spacing: 20) {
-                    ShareOption(
-                        icon: "square.and.arrow.up",
-                        title: "Share via System Sheet",
-                        subtitle: "Share using iOS share sheet"
-                    ) {
-                        shareViaSystemSheet()
-                    }
-                    
-                    ShareOption(
-                        icon: "link",
-                        title: "Copy Link",
-                        subtitle: "Copy review link to clipboard"
-                    ) {
-                        copyReviewLink()
-                    }
-                    
-                    ShareOption(
-                        icon: "message",
-                        title: "Share via Messages",
-                        subtitle: "Send to friends via Messages"
-                    ) {
-                        shareViaMessages()
-                    }
-                }
-                .padding(.horizontal, 20)
-                
-                Spacer()
+                // Title
+                Text("Share")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(.primary)
             }
-            .navigationBarHidden(true)
+            .padding(.bottom, 24)
+            
+            // Share options grid
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 4), spacing: 24) {
+                // System Share Sheet
+                ShareOption(
+                    icon: "square.and.arrow.up",
+                    title: "Share via...",
+                    backgroundColor: Color(.systemGray5)
+                ) {
+                    shareViaSystemSheet()
+                }
+                
+                // Copy Link
+                ShareOption(
+                    icon: "link",
+                    title: "Copy Link",
+                    backgroundColor: Color(.systemGray5)
+                ) {
+                    copyLink()
+                }
+                
+                // Messages
+                ShareOption(
+                    icon: "message.fill",
+                    title: "Messages",
+                    backgroundColor: Color.green
+                ) {
+                    shareViaMessages()
+                }
+            }
+            .padding(.horizontal, 20)
+            
+            Spacer()
         }
+        .background(Color(.systemBackground))
+        .cornerRadius(16, corners: [.topLeft, .topRight])
+        .shadow(color: Color.black.opacity(0.1), radius: 10, x: 0, y: -5)
+        .presentationDetents([.medium])
+        .presentationDragIndicator(.visible)
     }
     
     private func shareViaSystemSheet() {
         let shareText = generateShareText()
-        let activityVC = UIActivityViewController(activityItems: [shareText], applicationActivities: nil)
+        let appLink = "https://trysnare.com/\(content.type)/\(content.id)"
+        
+        // Create activity items array with both text and URL
+        let activityItems: [Any] = [shareText, URL(string: appLink)!]
+        
+        let activityVC = UIActivityViewController(activityItems: activityItems, applicationActivities: nil)
+        
+        // Exclude some activity types that don't make sense
+        activityVC.excludedActivityTypes = [
+            .assignToContact,
+            .addToReadingList,
+            .openInIBooks,
+            .markupAsPDF
+        ]
         
         if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
            let window = windowScene.windows.first {
@@ -78,9 +135,9 @@ struct ReviewShareSheet: View {
         onDismiss()
     }
     
-    private func copyReviewLink() {
-        let shareText = generateShareText()
-        UIPasteboard.general.string = shareText
+    private func copyLink() {
+        let appLink = "https://trysnare.com/\(content.type)/\(content.id)"
+        UIPasteboard.general.string = appLink
         onDismiss()
     }
     
@@ -93,12 +150,30 @@ struct ReviewShareSheet: View {
     }
     
     private func generateShareText() -> String {
-        let title = review.title ?? "Unknown"
-        let artist = review.artist ?? "Unknown Artist"
-        let reviewText = review.review ?? ""
-        let ratingText = review.rating != nil ? " (\(formatRating(review.rating!))/5 ⭐)" : ""
+        let title = content.title
+        let artist = content.artist
+        let message = content.message ?? ""
+        let ratingText = content.rating != nil ? " (\(formatRating(content.rating!))/5 ⭐)" : ""
+        let appLink = "https://trysnare.com/\(content.type)/\(content.id)"
         
-        return "Check out this review of \"\(title)\" by \(artist)\(ratingText): \(reviewText)"
+        var shareText = "Check out this \(content.type) of \"\(title)\" by \(artist)\(ratingText)"
+        
+        if !message.isEmpty {
+            shareText += ": \(message)"
+        }
+        
+        shareText += "\n\nListen on Snare: \(appLink)"
+        
+        return shareText
+    }
+    
+    private func formatRating(_ rating: Double) -> String {
+        let rounded = round(rating * 10) / 10 // Round to 1 decimal place
+        if rounded.truncatingRemainder(dividingBy: 1) == 0 {
+            return "\(Int(rounded))"
+        } else {
+            return String(format: "%.1f", rounded)
+        }
     }
 }
 
@@ -106,38 +181,59 @@ struct ReviewShareSheet: View {
 struct ShareOption: View {
     let icon: String
     let title: String
-    let subtitle: String
+    let backgroundColor: Color
     let action: () -> Void
     
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 16) {
-                Image(systemName: icon)
-                    .font(.system(size: 20, weight: .medium))
-                    .foregroundColor(.blue)
-                    .frame(width: 32, height: 32)
-                
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .appTextStyle(.body)
-                        .appForeground(AppColors.primary)
+            VStack(spacing: 8) {
+                // Circular icon
+                ZStack {
+                    Circle()
+                        .fill(backgroundColor)
+                        .frame(width: 60, height: 60)
                     
-                    Text(subtitle)
-                        .appTextStyle(.secondary)
-                        .appForeground(AppColors.secondary)
+                    Image(systemName: icon)
+                        .font(.system(size: 24, weight: .medium))
+                        .foregroundColor(backgroundColor == Color.green ? .white : .primary)
                 }
                 
-                Spacer()
-                
-                Image(systemName: "chevron.right")
-                    .appTextStyle(.secondary)
-                    .foregroundColor(.secondary)
+                // Title
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(.primary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .background(Color(.systemGray6))
-            .cornerRadius(12)
         }
         .buttonStyle(PlainButtonStyle())
     }
-} 
+}
+
+// MARK: - Review Share Sheet (for backward compatibility)
+struct ReviewShareSheet: View {
+    let review: UserFavorite
+    let onDismiss: () -> Void
+    
+    var body: some View {
+        UnifiedShareSheet(
+            content: .review(review),
+            onDismiss: onDismiss
+        )
+    }
+}
+
+// MARK: - Discovery Share Sheet
+struct DiscoveryShareSheet: View {
+    let discovery: Discovery
+    let onDismiss: () -> Void
+    
+    var body: some View {
+        UnifiedShareSheet(
+            content: .discovery(discovery),
+            onDismiss: onDismiss
+        )
+    }
+}
+
+ 

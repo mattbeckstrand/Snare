@@ -14,7 +14,7 @@ struct SectionHeaderView: View {
                 Button(action: onSeeAll) {
                     Text("See All")
                         .appTextStyle(.secondary)
-                        .foregroundColor(.black)
+                        .foregroundColor(.primary)
                 }
                 .buttonStyle(PlainButtonStyle())
             }

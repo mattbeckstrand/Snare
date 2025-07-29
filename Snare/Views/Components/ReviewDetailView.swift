@@ -258,6 +258,14 @@ struct ReviewDetailView: View {
         .sheet(isPresented: $showLikersSheet) {
             ReviewLikersSheet(reviewId: favorite.id)
         }
+        .sheet(isPresented: $showShareSheet) {
+            ReviewShareSheet(
+                review: favorite,
+                onDismiss: {
+                    showShareSheet = false
+                }
+            )
+        }
     }
 
     private func refreshFavorite() {

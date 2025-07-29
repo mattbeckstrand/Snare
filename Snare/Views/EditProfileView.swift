@@ -3,6 +3,7 @@ import PhotosUI
 
 struct EditProfileView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject var profileViewModel: ProfileViewModel
     @EnvironmentObject var authViewModel: AuthViewModel
     
@@ -20,7 +21,7 @@ struct EditProfileView: View {
     var body: some View {
         NavigationView {
             ZStack {
-                Color.white.ignoresSafeArea()
+                Color(colorScheme == .dark ? .black : .white).ignoresSafeArea()
                 
                 ScrollView {
                     VStack(spacing: 32) {
@@ -32,9 +33,6 @@ struct EditProfileView: View {
                         
                         // Website Links
                         websiteLinksSection
-                        
-                        // Save Button
-                        saveButton
                     }
                     .padding(.horizontal, 24)
                     .padding(.top, 20)
@@ -43,9 +41,24 @@ struct EditProfileView: View {
             }
             .navigationTitle("Edit Profile")
             .navigationBarTitleDisplayMode(.inline)
-            .navigationBarBackButtonHidden(true)
+            .navigationBarBackButtonHidden(false)
             .toolbar {
-
+                ToolbarItem(placement: .primaryAction) {
+                    Button(action: saveProfile) {
+                        HStack {
+                            if isSaving {
+                                ProgressView()
+                                    .progressViewStyle(CircularProgressViewStyle(tint: .blue))
+                                    .scaleEffect(0.8)
+                            } else {
+                                Text("Save")
+                                    .appTextStyle(.body)
+                                    .foregroundColor(.blue)
+                            }
+                        }
+                    }
+                    .disabled(isSaving || displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
             }
         }
         .photosPicker(
@@ -87,7 +100,7 @@ struct EditProfileView: View {
                             .clipShape(Circle())
                             .overlay(
                                 Circle()
-                                    .stroke(Color.black, lineWidth: 3)
+                                    .stroke(Color.primary, lineWidth: 3)
                             )
                     } else {
                         ProfileAvatar.extraLarge(avatarUrl: profileViewModel.user?.avatarURL)
@@ -99,12 +112,12 @@ struct EditProfileView: View {
                         HStack {
                             Spacer()
                             Circle()
-                                .fill(Color.black)
+                                .fill(Color.primary)
                                 .frame(width: 36, height: 36)
                                 .overlay(
                                     Image(systemName: "camera.fill")
                                         .appTextStyle(.body)
-                                        .foregroundColor(.white)
+                                        .foregroundColor(Color.primary == .black ? .white : .black)
                                 )
                                 .offset(x: -8, y: -8)
                         }
@@ -115,7 +128,7 @@ struct EditProfileView: View {
             
             Text("Tap to change photo")
                 .appTextStyle(.secondary)
-                .foregroundColor(.gray)
+                .foregroundColor(.secondary)
         }
     }
     
@@ -125,7 +138,7 @@ struct EditProfileView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Display Name")
                     .appTextStyle(.body)
-                    .foregroundColor(.black)
+                    .foregroundColor(.primary)
                 
                 TextField("Enter your display name", text: $displayName)
                     .appTextStyle(.body)
@@ -133,33 +146,33 @@ struct EditProfileView: View {
                     .padding(.vertical, 14)
                     .background(
                         RoundedRectangle(cornerRadius: 12)
-                            .fill(Color.gray.opacity(0.08))
+                            .fill(Color(.systemGray6))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 12)
-                                    .stroke(Color.gray.opacity(0.2), lineWidth: 1)
+                                    .stroke(Color(.systemGray4), lineWidth: 1)
                             )
                     )
-                    .foregroundColor(.black)
+                    .foregroundColor(.primary)
             }
             
             // Bio Field
             VStack(alignment: .leading, spacing: 8) {
                 Text("Bio")
                     .appTextStyle(.body)
-                    .foregroundColor(.black)
+                    .foregroundColor(.primary)
                 
                 ZStack(alignment: .topLeading) {
                     RoundedRectangle(cornerRadius: 12)
-                        .fill(Color.gray.opacity(0.08))
+                        .fill(Color(.systemGray6))
                         .overlay(
                             RoundedRectangle(cornerRadius: 12)
-                                .stroke(Color.gray.opacity(0.2), lineWidth: 1)
+                                .stroke(Color(.systemGray4), lineWidth: 1)
                         )
                         .frame(minHeight: 100)
                     
                     TextEditor(text: $bio)
                         .appTextStyle(.body)
-                        .foregroundColor(.black)
+                        .foregroundColor(.primary)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
                         .background(Color.clear)
@@ -173,7 +186,7 @@ struct EditProfileView: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Website Links")
                 .appTextStyle(.body)
-                .foregroundColor(.black)
+                .foregroundColor(.primary)
             
             ForEach(websiteLinks.indices, id: \.self) { index in
                 HStack(spacing: 12) {
@@ -183,13 +196,13 @@ struct EditProfileView: View {
                         .padding(.vertical, 14)
                         .background(
                             RoundedRectangle(cornerRadius: 12)
-                                .fill(Color.gray.opacity(0.08))
+                                .fill(Color(.systemGray6))
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 12)
-                                        .stroke(Color.gray.opacity(0.2), lineWidth: 1)
+                                        .stroke(Color(.systemGray4), lineWidth: 1)
                                 )
                         )
-                        .foregroundColor(.black)
+                        .foregroundColor(.primary)
                         .keyboardType(.URL)
                         .autocapitalization(.none)
                         .autocorrectionDisabled()
@@ -209,46 +222,24 @@ struct EditProfileView: View {
                     HStack(spacing: 8) {
                         Image(systemName: "plus.circle.fill")
                             .font(.system(size: 20))
-                            .foregroundColor(.black)
+                            .foregroundColor(.primary)
                         
                         Text("Add Website Link")
                             .appTextStyle(.body)
-                            .foregroundColor(.black)
+                            .foregroundColor(.primary)
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
                     .background(
                         RoundedRectangle(cornerRadius: 12)
-                            .stroke(Color.gray.opacity(0.3), lineWidth: 1.5)
+                            .stroke(Color(.systemGray3), lineWidth: 1.5)
                     )
                 }
             }
         }
     }
     
-    private var saveButton: some View {
-        Button(action: saveProfile) {
-            HStack {
-                if isSaving {
-                    ProgressView()
-                        .progressViewStyle(CircularProgressViewStyle(tint: .white))
-                        .scaleEffect(0.8)
-                } else {
-                    Text("Save Changes")
-                        .appTextStyle(.body)
-                }
-            }
-            .foregroundColor(.white)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 16)
-            .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(isSaving || displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.gray.opacity(0.6) : Color.black)
-            )
-        }
-        .disabled(isSaving || displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        .padding(.top, 20)
-    }
+
     
     // MARK: - Helper Methods
     

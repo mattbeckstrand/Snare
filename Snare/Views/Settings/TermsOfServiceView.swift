@@ -5,11 +5,11 @@ struct TermsOfServiceView: View {
     Terms of Service
     =================
     
-    Last updated: July 17, 2025
+    Last updated: July 29, 2025
     
     1. Acceptance of Terms
     ----------------------
-    By accessing or using Snare (the “App”), you agree to be bound by these Terms of Service ("Terms"). If you do not agree to these Terms, please do not use the App.
+    By accessing or using Snare (the "App"), you agree to be bound by these Terms of Service ("Terms"). If you do not agree to these Terms, please do not use the App.
     
     2. Eligibility
     --------------
@@ -21,45 +21,81 @@ struct TermsOfServiceView: View {
     
     4. User Content
     ---------------
-    (a) Ownership – You retain ownership of the content you submit (“User Content”). By posting User Content, you grant Snare a worldwide, non-exclusive, royalty-free license to use, display, reproduce, modify, and distribute your User Content solely for the purpose of operating and improving the App.
+    (a) Ownership – You retain ownership of the content you submit ("User Content"), including reviews, comments, ratings, and profile information. By posting User Content, you grant Snare a worldwide, non-exclusive, royalty-free license to use, display, reproduce, modify, and distribute your User Content solely for the purpose of operating and improving the App, including for machine learning and recommendation systems.
     
-    (b) Prohibited Content – You agree not to post content that is illegal, infringing, defamatory, hateful, or otherwise objectionable. We reserve the right to remove any User Content that violates these Terms or applicable law.
+    (b) Prohibited Content – You agree not to post content that is:
+    • Illegal, infringing, defamatory, hateful, or otherwise objectionable
+    • Violates copyright, trademark, or other intellectual property rights
+    • Contains personal information of others without consent
+    • Promotes violence, harassment, or discrimination
+    • Contains spam, malware, or other harmful content
+    • Violates any applicable laws or regulations
     
-    5. Acceptable Use
+    We reserve the right to remove any User Content that violates these Terms or applicable law.
+    
+    5. Music Platform Integration
+    -----------------------------
+    (a) Third-Party Services – The App integrates with third-party music platforms (e.g., Spotify, Apple Music). Your use of these integrations is subject to the respective platform's terms of service and privacy policies.
+    
+    (b) Music Data – We may collect and process your music listening data from connected platforms to provide personalized features, recommendations, and social features. This includes play counts, listening history, and music preferences.
+    
+    (c) Platform Permissions – You authorize us to access your music platform data according to the permissions you grant. You can revoke these permissions at any time through your device settings or the respective music platform.
+    
+    6. Machine Learning and Recommendations
+    ---------------------------------------
+    (a) Data Processing – We use machine learning algorithms to analyze your music preferences, listening patterns, and social interactions to provide personalized recommendations, discover new music, and improve your experience.
+    
+    (b) Training Data – Your anonymized and aggregated data may be used to train and improve our recommendation systems, content moderation tools, and other AI-powered features.
+    
+    (c) Transparency – While we use ML to enhance your experience, all recommendations are suggestions only. You maintain full control over your music choices and can opt out of certain personalized features in settings.
+    
+    7. Acceptable Use
     ----------------
-    You agree not to (i) misuse the App; (ii) access or use the App using automated means; (iii) reverse engineer or otherwise attempt to discover the source code; or (iv) interfere with the proper working of the App.
+    You agree not to:
+    • Misuse the App or attempt to gain unauthorized access
+    • Use automated means to access or interact with the App
+    • Reverse engineer, decompile, or attempt to discover the source code
+    • Interfere with the proper working of the App or servers
+    • Attempt to manipulate ratings, reviews, or recommendation systems
+    • Create multiple accounts to artificially inflate engagement
+    • Use the App for commercial purposes without authorization
     
-    6. Intellectual Property
+    8. Intellectual Property
     ------------------------
     Snare and its licensors own all right, title, and interest in and to the App and its content, excluding User Content. All trademarks, logos, and service marks displayed in the App are the property of their respective owners.
     
-    7. Termination
+    9. Termination
     --------------
-    We may suspend or terminate your access to the App at any time, with or without notice, for conduct that we believe violates these Terms or is harmful to other users or the App.
+    We may suspend or terminate your access to the App at any time, with or without notice, for conduct that we believe violates these Terms or is harmful to other users or the App. Upon termination, your right to use the App ceases immediately.
     
-    8. Disclaimer of Warranties
+    10. Disclaimer of Warranties
+    ----------------------------
+    The App is provided "as-is" and "as available". We disclaim all warranties, express or implied, including warranties of merchantability, fitness for a particular purpose, and non-infringement. We do not warrant that the App will be uninterrupted, error-free, or secure.
+    
+    11. Limitation of Liability
     ---------------------------
-    The App is provided “as-is” and “as available”. We disclaim all warranties, express or implied, including warranties of merchantability, fitness for a particular purpose, and non-infringement. We do not warrant that the App will be uninterrupted or error-free.
+    To the fullest extent permitted by law, Snare shall not be liable for any indirect, incidental, consequential, special, or punitive damages, or any loss of profits or revenues, arising out of or related to your use of the App, including but not limited to:
+    • Loss of data or content
+    • Interruption of service
+    • Inaccurate recommendations or content
+    • Third-party platform issues
+    • Security breaches or data incidents
     
-    9. Limitation of Liability
-    --------------------------
-    To the fullest extent permitted by law, Snare shall not be liable for any indirect, incidental, consequential, special, or punitive damages, or any loss of profits or revenues, arising out of or related to your use of the App.
-    
-    10. Indemnification
+    12. Indemnification
     -------------------
-    You agree to indemnify and hold Snare, its affiliates, and their officers, directors, employees, and agents harmless from any claims, damages, or expenses arising from your use of the App or violation of these Terms.
+    You agree to indemnify and hold Snare, its affiliates, and their officers, directors, employees, and agents harmless from any claims, damages, or expenses arising from your use of the App, violation of these Terms, or infringement of any third-party rights.
     
-    11. Governing Law
-    ----------------
+    13. Governing Law and Dispute Resolution
+    ----------------------------------------
     These Terms shall be governed by and construed in accordance with the laws of the State of California, without regard to its conflict-of-law principles. You agree that any dispute arising under these Terms will be resolved exclusively in the state or federal courts located in San Francisco County, California.
     
-    12. Changes to These Terms
-    -------------------------
-    We may update these Terms from time to time. If we make material changes, we will notify you via the App or other means. Your continued use of the App after the effective date of any changes constitutes acceptance of the new Terms.
+    14. Changes to These Terms
+    --------------------------
+    We may update these Terms from time to time. If we make material changes, we will notify you via the App, email, or other means. Your continued use of the App after the effective date of any changes constitutes acceptance of the new Terms.
     
-    13. Contact Us
+    15. Contact Us
     --------------
-    If you have any questions about these Terms, please email support@snareapp.com.
+    If you have any questions about these Terms, please email snaretestflight@gmail.com.
     """
     var body: some View {
         ScrollView {

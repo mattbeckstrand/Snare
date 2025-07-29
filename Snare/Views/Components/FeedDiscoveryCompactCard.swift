@@ -36,6 +36,7 @@ struct FeedDiscoveryCompactCard: View {
     @State private var showOptionsSheet = false
     @State private var showReportSheet = false
     @State private var showLikersSheet = false
+    @State private var showShareSheet = false
 
     @StateObject private var discoveryService = DiscoveryService.shared
     @StateObject private var discoveryCommentService = DiscoveryCommentService.shared
@@ -70,6 +71,14 @@ struct FeedDiscoveryCompactCard: View {
             } else {
                 Button { showReportSheet = true } label: { Label("Report", systemImage: "exclamationmark.bubble") }
             }
+        }
+        .sheet(isPresented: $showShareSheet) {
+            DiscoveryShareSheet(
+                discovery: discovery,
+                onDismiss: {
+                    showShareSheet = false
+                }
+            )
         }
     }
 
@@ -177,7 +186,7 @@ struct FeedDiscoveryCompactCard: View {
 
             Spacer(minLength: 16)
 
-            Button(action: { onCardTapped?() }) {
+            Button(action: { showShareSheet = true }) {
                 Image(systemName: "square.and.arrow.up")
             }
             .buttonStyle(PlainButtonStyle())

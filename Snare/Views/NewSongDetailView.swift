@@ -178,7 +178,29 @@ struct NewSongDetailView: View {
             }
         }
         .sheet(isPresented: $showShareSheet) {
-            ShareDiscoverySheet(song: song)
+            // Create a UserFavorite from the song for sharing
+            let songFavorite = UserFavorite(
+                id: UUID(),
+                userId: "",
+                itemType: "song",
+                itemId: song.id.uuidString,
+                displayOrder: 0,
+                createdAt: Date(),
+                itemMetadata: nil,
+                title: song.title,
+                artist: song.artist,
+                album: song.album,
+                review: nil,
+                rating: nil,
+                user: nil,
+                song: song
+            )
+            ReviewShareSheet(
+                review: songFavorite,
+                onDismiss: {
+                    showShareSheet = false
+                }
+            )
         }
     }
     

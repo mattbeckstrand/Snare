@@ -24,6 +24,7 @@ class SocialNotificationService: ObservableObject {
             "type": "like",
             "contentType": contentType,
             "contentId": contentId,
+            "reviewId": contentId, // Map contentId to reviewId for deep linking
             "likerName": likerName
         ]
         
@@ -61,6 +62,7 @@ class SocialNotificationService: ObservableObject {
             "type": "comment",
             "contentType": contentType,
             "contentId": contentId,
+            "reviewId": contentId, // Map contentId to reviewId for deep linking
             "commentId": commentId,
             "commenterName": commenterName,
             "commentContent": commentContent
@@ -117,6 +119,7 @@ class SocialNotificationService: ObservableObject {
             "type": "repost",
             "contentType": contentType,
             "contentId": contentId,
+            "reviewId": contentId, // Map contentId to reviewId for deep linking
             "reposterName": reposterName
         ]
         
@@ -171,6 +174,7 @@ class SocialNotificationService: ObservableObject {
             "type": "mention",
             "contentType": contentType,
             "contentId": contentId,
+            "reviewId": contentId, // Map contentId to reviewId for deep linking
             "commentId": commentId,
             "mentionerName": mentionerName,
             "commentContent": commentContent

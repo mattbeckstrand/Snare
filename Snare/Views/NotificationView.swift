@@ -191,13 +191,9 @@ struct NotificationView: View {
             notificationService.groupedNotifications.filter { $0.type == .follow } : 
             notificationService.groupedNotifications
         
-        // Filter out notifications with no valid data (0 people notifications)
+        // Filter out notifications with no meaningful content
         let validNotifications = filteredNotifications.filter { groupedNotification in
-            let displayNames = NotificationService.shared.getDisplayNames(for: groupedNotification)
-            
-            // Only filter out notifications that explicitly show "0 people"
-            // Allow notifications with "Someone" as they might have valid data but no names
-            return !displayNames.contains("0 people")
+            return hasMeaningfulContent(groupedNotification)
         }
         
         print("🔔 [NotificationView] Total notifications: \(filteredNotifications.count)")
@@ -261,6 +257,57 @@ struct NotificationView: View {
                 .listStyle(PlainListStyle())
                 .background(Color(.systemGroupedBackground))
             }
+        }
+    }
+    
+    // MARK: - Check for Meaningful Content
+    private func hasMeaningfulContent(_ groupedNotification: GroupedNotification) -> Bool {
+        guard let latestNotification = groupedNotification.latestNotification else {
+            return false
+        }
+        
+        // Check if we have valid user names (not "Someone")
+        let displayNames = NotificationService.shared.getDisplayNames(for: groupedNotification)
+        if displayNames == "Someone" {
+            return false
+        }
+        
+        // Check for meaningful content based on notification type
+        switch groupedNotification.type {
+        case .like:
+            // For likes, check if we have review title or comment content
+            if let reviewTitle = latestNotification.data?.reviewTitle, !reviewTitle.isEmpty {
+                return true
+            }
+            if let commentContent = latestNotification.data?.commentContent, !commentContent.isEmpty {
+                return true
+            }
+            return false
+            
+        case .comment:
+            // For comments, check if we have comment content or review title
+            if let commentContent = latestNotification.data?.commentContent, !commentContent.isEmpty {
+                return true
+            }
+            if let reviewTitle = latestNotification.data?.reviewTitle, !reviewTitle.isEmpty {
+                return true
+            }
+            return false
+            
+        case .follow:
+            // Follow notifications are always meaningful if we have valid names
+            return displayNames != "Someone"
+            
+        case .repost:
+            // For reposts, check if we have content title
+            if let contentTitle = latestNotification.data?.contentTitle, !contentTitle.isEmpty {
+                return true
+            }
+            return false
+            
+        case .message, .listeningActivity:
+            // These are always meaningful if we have valid names
+            return displayNames != "Someone"
         }
     }
     

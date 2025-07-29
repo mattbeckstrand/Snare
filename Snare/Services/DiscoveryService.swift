@@ -112,8 +112,8 @@ class DiscoveryService: ObservableObject {
         // Notification is handled by database trigger
         print("[DEBUG] Discovery like created - notification will be handled by database trigger")
         
-        // Send push notification
-        await sendDiscoveryLikeNotification(discoveryId: discoveryId, from: user.id.uuidString)
+        // Remove manual notification creation to prevent duplicates
+        // await sendDiscoveryLikeNotification(discoveryId: discoveryId, from: user.id.uuidString)
     }
     
     /// Unlike a discovery

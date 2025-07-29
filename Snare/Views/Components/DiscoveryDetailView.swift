@@ -190,6 +190,14 @@ struct DiscoveryDetailView: View {
         .sheet(isPresented: $showLikersSheet) {
             DiscoveryLikersSheet(discoveryId: discovery.id)
         }
+        .sheet(isPresented: $showShareSheet) {
+            DiscoveryShareSheet(
+                discovery: discovery,
+                onDismiss: {
+                    showShareSheet = false
+                }
+            )
+        }
         // Comments are now shown inline in the main view
         .onAppear {
             print("🐛 [DiscoveryDetailView] View appeared for discovery: \(discovery.id)")

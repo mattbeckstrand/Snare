@@ -1475,8 +1475,8 @@ class SupabaseService: ObservableObject {
         // Notification is handled by database trigger
         print("[DEBUG] Review like created - notification will be handled by database trigger")
         
-        // Send push notification
-        await sendReviewLikeNotification(reviewId: reviewId, from: user.id.uuidString)
+        // Remove manual notification creation to prevent duplicates
+        // await sendReviewLikeNotification(reviewId: reviewId, from: user.id.uuidString)
     }
     
     /// Unlike a review
