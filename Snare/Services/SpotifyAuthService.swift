@@ -21,7 +21,6 @@ final class SpotifyAuthService: @unchecked Sendable {
     
     private let clientId = AppConfig.shared.spotifyClientId
     private let redirectUri = AppConfig.shared.spotifyRedirectUri
-    private let clientSecret = AppConfig.shared.spotifyClientSecret
     // Added playlist scopes so users (including Free accounts) can create playlists
     private let scopes = "user-read-private user-read-email user-top-read user-read-recently-played user-modify-playback-state user-read-playback-state playlist-modify-private playlist-modify-public"
     private let connectionService = PlatformConnectionService.shared
@@ -115,48 +114,19 @@ final class SpotifyAuthService: @unchecked Sendable {
     }
     
     func exchangeCodeForTokenAsync(code: String) async throws -> SpotifyTokenResponse {
-        let url = URL(string: "https://accounts.spotify.com/api/token")!
+        let url = URL(string: "https://azxbkaquruqaqralmiaz.supabase.co/functions/v1/spotify-token")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        
-        let authString = "\(clientId):\(clientSecret)".data(using: .utf8)!.base64EncodedString()
-        request.addValue("Basic \(authString)", forHTTPHeaderField: "Authorization")
-        
-        let body = [
+        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.addValue("Bearer \(AppConfig.shared.supabaseAnonKey)", forHTTPHeaderField: "Authorization")
+        let body: [String: Any] = [
             "grant_type": "authorization_code",
             "code": code,
             "redirect_uri": redirectUri
         ]
-        
-        request.httpBody = body.map { key, value in
-            "\(key)=\(value)"
-        }.joined(separator: "&").data(using: .utf8)
-        
-        request.addValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        
-        do {
-            let (data, response) = try await URLSession.shared.data(for: request)
-            
-            guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
-                if let data = try? JSONSerialization.jsonObject(with: data, options: []) {
-        
-                }
-                throw SpotifyAuthError.tokenRefreshFailed
-            }
-            
-            let tokenResponse = try JSONDecoder().decode(SpotifyTokenResponse.self, from: data)
-            
-            // Save tokens after successful exchange
-            try await saveTokens(
-                accessToken: tokenResponse.accessToken,
-                refreshToken: tokenResponse.refreshToken ?? "", // Handle optional refresh token
-                expiresIn: tokenResponse.expiresIn
-            )
-            
-            return tokenResponse
-        } catch {
-            throw SpotifyAuthError.tokenRefreshFailed
-        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, _) = try await URLSession.shared.data(for: request)
+        return try JSONDecoder().decode(SpotifyTokenResponse.self, from: data)
     }
     
     func getAccessToken() async -> String? {
@@ -206,40 +176,26 @@ final class SpotifyAuthService: @unchecked Sendable {
     }
     
     private func refreshAccessToken(refreshToken: String) async throws -> SpotifyTokenResponse {
-        let url = URL(string: "https://accounts.spotify.com/api/token")!
+        let url = URL(string: "https://azxbkaquruqaqralmiaz.supabase.co/functions/v1/spotify-token")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        
-        let authString = "\(clientId):\(clientSecret)".data(using: .utf8)!.base64EncodedString()
-        request.addValue("Basic \(authString)", forHTTPHeaderField: "Authorization")
-        
-        let body = [
+        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.addValue("Bearer \(AppConfig.shared.supabaseAnonKey)", forHTTPHeaderField: "Authorization")
+        let body: [String: Any] = [
             "grant_type": "refresh_token",
             "refresh_token": refreshToken
         ]
-        
-        request.httpBody = body.map { key, value in
-            "\(key)=\(value)"
-        }.joined(separator: "&").data(using: .utf8)
-        
-        request.addValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await URLSession.shared.data(for: request)
-        
         guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
             throw SpotifyAuthError.tokenRefreshFailed
         }
-        
         let tokenResponse = try JSONDecoder().decode(SpotifyTokenResponse.self, from: data)
-        
-        // Save the new tokens. Note: Spotify might not return a new refresh token.
-        // If not, we use the old one.
         try await saveTokens(
             accessToken: tokenResponse.accessToken,
             refreshToken: tokenResponse.refreshToken ?? refreshToken,
             expiresIn: tokenResponse.expiresIn
         )
-        
         return tokenResponse
     }
     
@@ -294,24 +250,42 @@ final class SpotifyAuthService: @unchecked Sendable {
     func getAppAccessToken() async -> String? {
         // If we have a valid, non-expired token, return it
         if let token = appAccessToken, let expiration = appTokenExpiration, expiration > Date() {
+            print("[SpotifyAuth] Using cached app token, expires: \(expiration)")
             return token
         }
-        // Request a new token
-        let url = URL(string: "https://accounts.spotify.com/api/token")!
+        
+        print("[SpotifyAuth] Requesting new app access token...")
+        // Request a new token via edge function
+        let url = URL(string: "https://azxbkaquruqaqralmiaz.supabase.co/functions/v1/spotify-token")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        let authString = "\(clientId):\(clientSecret)".data(using: .utf8)!.base64EncodedString()
-        request.addValue("Basic \(authString)", forHTTPHeaderField: "Authorization")
-        let body = "grant_type=client_credentials"
-        request.httpBody = body.data(using: .utf8)
-        request.addValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.addValue("Bearer \(AppConfig.shared.supabaseAnonKey)", forHTTPHeaderField: "Authorization")
+        
         do {
-            let (data, _) = try await URLSession.shared.data(for: request)
-            let response = try JSONDecoder().decode(SpotifyAppTokenResponse.self, from: data)
-            self.appAccessToken = response.accessToken
-            self.appTokenExpiration = Date().addingTimeInterval(TimeInterval(response.expiresIn - 60)) // 60s buffer
-            return response.accessToken
+            // Use proper JSON serialization instead of raw string
+            let body = ["grant_type": "client_credentials"]
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+            
+            // Debug: Log what we're sending
+            if let bodyString = String(data: request.httpBody ?? Data(), encoding: .utf8) {
+                print("[SpotifyAuth] Sending JSON: \(bodyString)")
+            }
+            
+            let (data, response) = try await URLSession.shared.data(for: request)
+            if let httpResponse = response as? HTTPURLResponse {
+                print("[SpotifyAuth] Edge function response status: \(httpResponse.statusCode)")
+            }
+            if let responseString = String(data: data, encoding: .utf8) {
+                print("[SpotifyAuth] Edge function response: \(responseString)")
+            }
+            let tokenResponse = try JSONDecoder().decode(SpotifyAppTokenResponse.self, from: data)
+            self.appAccessToken = tokenResponse.accessToken
+            self.appTokenExpiration = Date().addingTimeInterval(TimeInterval(tokenResponse.expiresIn - 60)) // 60s buffer
+            print("[SpotifyAuth] ✅ Successfully got app token, expires in \(tokenResponse.expiresIn)s")
+            return tokenResponse.accessToken
         } catch {
+            print("[SpotifyAuth] ❌ Failed to get app token: \(error)")
             return nil
         }
     }

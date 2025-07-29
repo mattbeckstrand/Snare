@@ -17,7 +17,6 @@ required_vars=(
     "SUPABASE_URL"
     "SUPABASE_ANON_KEY"
     "SPOTIFY_CLIENT_ID"
-    "SPOTIFY_CLIENT_SECRET"
     "APPLE_TEAM_ID"
 )
 
@@ -35,7 +34,6 @@ cp Info.plist.template Info.plist
 sed -i '' "s|YOUR_SUPABASE_URL|$SUPABASE_URL|g" Info.plist
 sed -i '' "s|YOUR_SUPABASE_ANON_KEY|$SUPABASE_ANON_KEY|g" Info.plist
 sed -i '' "s|YOUR_SPOTIFY_CLIENT_ID|$SPOTIFY_CLIENT_ID|g" Info.plist
-sed -i '' "s|YOUR_SPOTIFY_CLIENT_SECRET|$SPOTIFY_CLIENT_SECRET|g" Info.plist
 sed -i '' "s|YOUR_APPLE_TEAM_ID|$APPLE_TEAM_ID|g" Info.plist
 
 echo "Info.plist generated successfully!" 

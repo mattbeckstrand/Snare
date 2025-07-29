@@ -124,6 +124,26 @@ class ArtistArtworkLoader: ObservableObject {
     private func loadFromURL(_ url: URL, cacheKey: String, fallbackText: String) {
         isLoading = true
         
+        // Handle inline SVG placeholders without a network fetch
+        if url.absoluteString.hasPrefix("data:image/svg+xml;base64,") {
+            Task {
+                do {
+                    let image = try await ImageCacheService.shared.loadImage(from: url.absoluteString)
+                    await MainActor.run {
+                        self.image = image
+                        self.isLoading = false
+                        // Cache under artist key as well
+                        ImageCacheService.shared.cacheImage(image, for: cacheKey)
+                    }
+                } catch {
+                    await MainActor.run {
+                        self.generateLocalPlaceholder(text: fallbackText)
+                    }
+                }
+            }
+            return
+        }
+        
         Task {
             do {
                 let (data, response) = try await URLSession.shared.data(from: url)

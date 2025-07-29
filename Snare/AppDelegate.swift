@@ -1,5 +1,6 @@
 import UIKit
 import UserNotifications
+import Supabase
 
 class AppDelegate: NSObject, UIApplicationDelegate {
     

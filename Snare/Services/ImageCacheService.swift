@@ -7,8 +7,20 @@ class ImageCacheService: ObservableObject {
     
     private var cache = NSCache<NSString, UIImage>()
     private var loadingTasks: [String: Task<UIImage, Error>] = [:]
-    // Limit concurrent downloads to match iOS per-host connection limit
-    private let downloadSemaphore = DispatchSemaphore(value: 6)
+    // MARK: - Async download limiter (non-blocking)
+
+    actor DownloadLimiter {
+        private let maxConcurrent: Int
+        private var current: Int = 0
+        init(maxConcurrent: Int = 8) { self.maxConcurrent = maxConcurrent }
+        func acquire() async {
+            while current >= maxConcurrent { await Task.yield() }
+            current += 1
+        }
+        func release() { current -= 1 }
+    }
+
+    private let downloadLimiter = DownloadLimiter(maxConcurrent: 8)
     
     // Enhanced preloading queue
     private var preloadQueue: Set<String> = []
@@ -79,8 +91,11 @@ class ImageCacheService: ObservableObject {
             return try await existingTask.value
         }
         
-        // Create new loading task with timeout
-        let loadingTask = Task<UIImage, Error> {
+        // Create new loading task on a background executor
+        let loadingTask = Task.detached(priority: .utility) { () -> UIImage in
+            if Thread.isMainThread {
+                print("[ImageCacheService] ⚠️ performImageLoad starting on MAIN thread despite detached – will continue but prefer background")
+            }
             return try await withTimeout(seconds: 10) {
                 return try await self.performImageLoad(urlString: urlString)
             }
@@ -101,6 +116,7 @@ class ImageCacheService: ObservableObject {
     
     /// Optimized image loading with better error handling
     private func performImageLoad(urlString: String) async throws -> UIImage {
+        print("[ImageCacheService] 🚚 performImageLoad BEGIN url=\(urlString) | main? \(Thread.isMainThread)")
         // Handle SVG data URLs
         if urlString.hasPrefix("data:image/svg+xml;base64,") {
             let base64String = String(urlString.dropFirst("data:image/svg+xml;base64,".count))
@@ -121,11 +137,13 @@ class ImageCacheService: ObservableObject {
             throw URLError(.badURL)
         }
         
-        // Throttle concurrent downloads
-        downloadSemaphore.wait()
-        defer { downloadSemaphore.signal() }
+        // Throttle concurrently with async limiter (does NOT block the main thread)
+        await downloadLimiter.acquire()
+        defer { Task { await downloadLimiter.release() } }
+        print("[ImageCacheService] 🔓 Limiter acquired url=\(urlString) | main? \(Thread.isMainThread)")
 
         let (data, response) = try await URLSession.shared.data(from: url)
+        print("[ImageCacheService] 📡 HTTP response for url=\(urlString) received | size=\(data.count) bytes")
         
         // Check HTTP response status
         if let httpResponse = response as? HTTPURLResponse {
@@ -135,6 +153,7 @@ class ImageCacheService: ObservableObject {
         }
         
         guard let image = UIImage(data: data) else {
+            print("[ImageCacheService] ❌ Failed to decode image data url=\(urlString)")
             throw URLError(.badServerResponse)
         }
         
@@ -143,6 +162,7 @@ class ImageCacheService: ObservableObject {
         
         // Cache the image
         await MainActor.run {
+            print("[ImageCacheService] 💾 Caching image & exit url=\(urlString)")
             self.cache.setObject(image, forKey: urlString as NSString, cost: cost)
         }
         
@@ -402,37 +422,44 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
         
         isLoading = true
         
-        loadingTask = Task { @MainActor in
-            defer { isLoading = false }
-            
+        loadingTask = Task.detached(priority: .utility) {
+            let logPrefix = "[CachedAsyncImage]"
+            print("\(logPrefix) ⏳ Start load for URL: \(urlString) | thread main? \(Thread.isMainThread)")
+            // Ensure loading flag reset on completion (without async in defer)
+            defer {
+                Task { @MainActor in
+                    print("\(logPrefix) ✅ Finished load for URL: \(urlString) | thread main? \(Thread.isMainThread)")
+                    isLoading = false
+                }
+            }
+
             var retryCount = 0
             let maxRetries = 3
-            
-            while retryCount < maxRetries {
+
+            while retryCount < maxRetries && !Task.isCancelled {
                 do {
-                    // Try to load the image
+                    // Heavy work off the main thread
                     let loadedImage = try await ImageCacheService.shared.loadImage(from: urlString)
-                    
-                    // Only update if this view still exists and URL hasn't changed
-                    guard !Task.isCancelled, self.urlString == urlString else { return }
-                    
-                    self.image = loadedImage
+                    print("\(logPrefix) 📥 Image data downloaded for URL: \(urlString)")
+
+                    // Switch back to the main actor for UI update & identity checks
+                    try Task.checkCancellation()
+                    await MainActor.run {
+                        print("\(logPrefix) 🎨 Applying image to UI for URL: \(urlString) | thread main? \(Thread.isMainThread)")
+                        guard self.urlString == urlString else { return }
+                        self.image = loadedImage
+                    }
                     return
-                    
+
+                } catch is CancellationError {
+                    return   // Task was cancelled; just exit
                 } catch {
+                    print("\(logPrefix) ⚠️ Error loading URL: \(urlString) – retry \(retryCount + 1)")
                     retryCount += 1
-                    
                     if retryCount < maxRetries {
-                        // Wait before retry with exponential backoff
+                        // Exponential back-off
                         let delay = Double(retryCount) * 0.5
                         try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-                    } else {
-                        // Final attempt failed, check cache one more time
-                        guard !Task.isCancelled, self.urlString == urlString else { return }
-                        
-                        if let cachedImage = ImageCacheService.shared.getImage(from: urlString) {
-                            self.image = cachedImage
-                        }
                     }
                 }
             }

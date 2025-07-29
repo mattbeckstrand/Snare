@@ -9,7 +9,6 @@ final class AppConfig: ObservableObject {
     
     // Spotify configuration
     let spotifyClientId: String
-    let spotifyClientSecret: String
     let spotifyRedirectUri: String
     
     // Apple Music configuration
@@ -28,7 +27,6 @@ final class AppConfig: ObservableObject {
             supabaseUrl = ""
             supabaseAnonKey = ""
             spotifyClientId = ""
-            spotifyClientSecret = ""
             spotifyRedirectUri = ""
             appleTeamId = ""
             appleMusicDeveloperToken = ""
@@ -43,7 +41,6 @@ final class AppConfig: ObservableObject {
         
         // Load Spotify configuration
         spotifyClientId = plist["SPOTIFY_CLIENT_ID"] as? String ?? ""
-        spotifyClientSecret = plist["SPOTIFY_CLIENT_SECRET"] as? String ?? ""
         spotifyRedirectUri = plist["SPOTIFY_REDIRECT_URI"] as? String ?? ""
         
         // Load Apple Music configuration

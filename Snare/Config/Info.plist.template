@@ -11,8 +11,6 @@
     <!-- Spotify Configuration -->
     <key>SPOTIFY_CLIENT_ID</key>
     <string>YOUR_SPOTIFY_CLIENT_ID</string>
-    <key>SPOTIFY_CLIENT_SECRET</key>
-    <string>YOUR_SPOTIFY_CLIENT_SECRET</string>
     <key>SPOTIFY_REDIRECT_URI</key>
     <string>snare://callback</string>
     
