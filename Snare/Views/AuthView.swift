@@ -6,6 +6,11 @@ struct AuthView: View {
     @State private var email = ""
     @State private var password = ""
     @State private var username = ""
+    // Username validation state
+    @State private var usernameValidationError: UsernameValidationError? = nil
+    @State private var isUsernameUnique: Bool = true
+    @State private var isCheckingUsername: Bool = false
+    @State private var attemptedSubmit: Bool = false
     
     var body: some View {
         Group {
@@ -53,9 +58,34 @@ struct AuthView: View {
                 VStack(spacing: 20) {
                     if isSignUp {
                         TextField("Username", text: $username)
+                            .autocapitalization(.none)
+                            .disableAutocorrection(true)
                             .textFieldStyle(DarkModeTextFieldStyle())
                             .submitLabel(.done)
                             .onSubmit { hideKeyboard() }
+                            .onChange(of: username) { newValue in
+                                validateUsernameInput(newValue)
+                            }
+                        // Validation / uniqueness feedback
+                        VStack(alignment: .leading, spacing: 4) {
+                            if let validationError = usernameValidationError,
+                               shouldShowValidationError(for: validationError) {
+                                Text(validationError.errorDescription ?? "Invalid username")
+                                    .font(.caption)
+                                    .foregroundColor(.red)
+                            } else if isCheckingUsername {
+                                HStack(spacing: 6) {
+                                    ProgressView().scaleEffect(0.6)
+                                    Text("Checking username…")
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                }
+                            } else if !isUsernameUnique {
+                                Text("This username is already taken.")
+                                    .font(.caption)
+                                    .foregroundColor(.red)
+                            }
+                        }
                     }
                     TextField("Email", text: $email)
                         .textFieldStyle(DarkModeTextFieldStyle())
@@ -109,7 +139,7 @@ struct AuthView: View {
                         .cornerRadius(10)
                 }
                 .padding(.horizontal, 30)
-                .disabled(email.isEmpty || password.isEmpty || (isSignUp && username.isEmpty))
+                .disabled(disableActionButton)
                 // Toggle auth mode
                 Button(action: { isSignUp.toggle() }) {
                     Text(isSignUp ? "Already have an account? Log In" : "Don't have an account? Sign Up")
@@ -124,10 +154,89 @@ struct AuthView: View {
     
     private func performAuth() {
         if isSignUp {
+            attemptedSubmit = true
+            // Guard against invalid username (extra safety)
+            guard usernameValidationError == nil && isUsernameUnique else { return }
             authViewModel.signUp(email: email, password: password, username: username)
         } else {
             authViewModel.signIn(email: email, password: password)
         }
+    }
+
+    // MARK: - Validation Helpers
+
+    private var disableActionButton: Bool {
+        if email.isEmpty || password.isEmpty { return true }
+        if isSignUp {
+            return username.isEmpty || usernameValidationError != nil || !isUsernameUnique || isCheckingUsername
+        }
+        return false
+    }
+
+    private func checkUsernameUniqueness(_ name: String) async {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard UsernameValidator.isValid(trimmed) else {
+            // If not valid, don't bother checking uniqueness
+            await MainActor.run {
+                isUsernameUnique = true
+                isCheckingUsername = false
+            }
+            return
+        }
+
+        await MainActor.run {
+            isCheckingUsername = true
+        }
+
+        do {
+            let exists = try await ProfileService.shared.isUsernameTaken(trimmed, excludingUserId: nil)
+            await MainActor.run {
+                isUsernameUnique = !exists
+                isCheckingUsername = false
+            }
+        } catch {
+            // Fail open (assume unique) but stop spinner
+            await MainActor.run {
+                isUsernameUnique = true
+                isCheckingUsername = false
+            }
+        }
+    }
+
+    // Validate username input and trigger uniqueness check
+    private func validateUsernameInput(_ input: String) {
+        // Reset attempted submit flag when user types
+        attemptedSubmit = false
+        switch UsernameValidator.validate(input) {
+        case .success:
+            usernameValidationError = nil
+        case .failure(let error):
+            if error == .isEmpty {
+                // Only assign if we actually want to show it later
+                usernameValidationError = .isEmpty
+            } else {
+                usernameValidationError = error
+            }
+        }
+
+        // Uniqueness check only if passes basic validation (and not empty)
+        if UsernameValidator.isValid(input) {
+            Task { await checkUsernameUniqueness(input) }
+        } else {
+            // Reset uniqueness state
+            isUsernameUnique = true
+            isCheckingUsername = false
+        }
+    }
+
+    // Determine if we should show 'username required' error
+    private func shouldShowValidationError(for error: UsernameValidationError) -> Bool {
+        if error != .isEmpty { return true }
+        // Show 'required' only if user attempted to submit
+        if attemptedSubmit { return true }
+        // Or if other fields are filled (user is likely ready)
+        if !email.isEmpty && !password.isEmpty { return true }
+        return false
     }
 }
 

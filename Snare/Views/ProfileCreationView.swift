@@ -7,6 +7,8 @@ struct ProfileCreationView: View {
     @State private var lastName: String = ""
     @State private var bio: String = ""
     @State private var websiteLinks: [String] = [""]
+    // Local validation state
+    @State private var usernameValidationError: String? = nil
     @State private var isSaving = false
     @State private var error: String?
     @State private var profileImage: UIImage? = nil
@@ -66,18 +68,26 @@ struct ProfileCreationView: View {
                             .foregroundColor(.primary)
                             .appTextStyle(.body)
                             .onChange(of: username) { newValue in
+                                // Validate immediately
+                                usernameValidationError = UsernameValidator.getValidationError(newValue)
                                 Task {
                                     await checkUsernameUniqueness(newValue)
                                 }
                             }
-                        if isCheckingUsername {
+                        
+                        // Show validation errors
+                        if let validationError = usernameValidationError {
+                            Text(validationError)
+                                .font(.caption)
+                                .foregroundColor(.red)
+                        } else if isCheckingUsername {
                             HStack(spacing: 6) {
                                 ProgressView().scaleEffect(0.7)
                                 Text("Checking username...")
                                     .font(.caption)
                                     .foregroundColor(.gray)
                             }
-                        } else if !isUsernameUnique && isUsernameValid(username) {
+                        } else if !isUsernameUnique && usernameValidationError == nil {
                             Text("This username is already taken.")
                                 .font(.caption)
                                 .foregroundColor(.red)
@@ -148,11 +158,11 @@ struct ProfileCreationView: View {
                                     .foregroundColor(.white)
                                 .frame(maxWidth: .infinity)
                                 .padding()
-                                    .background((firstName.isEmpty || lastName.isEmpty || !isUsernameValid(username) || !isUsernameUnique) ? Color.gray : Color.black)
+                                    .background((firstName.isEmpty || lastName.isEmpty || !UsernameValidator.isValid(username) || !isUsernameUnique) ? Color.gray : Color.black)
                                     .cornerRadius(12)
                         }
                     }
-                        .disabled(firstName.isEmpty || lastName.isEmpty || isSaving || !isUsernameValid(username) || !isUsernameUnique)
+                        .disabled(firstName.isEmpty || lastName.isEmpty || isSaving || !UsernameValidator.isValid(username) || !isUsernameUnique)
                     Spacer()
                 }
                 .padding(.horizontal, 28)
@@ -187,20 +197,13 @@ struct ProfileCreationView: View {
     }
 
 
-    private func isUsernameValid(_ username: String) -> Bool {
-        let trimmed = username.trimmingCharacters(in: .whitespacesAndNewlines)
-        let regex = "^[A-Za-z0-9_]{3,20}$"
-        let isPlaceholder = ["commit", "diff", "fixme", "username", "user_"].contains { trimmed.lowercased().contains($0) }
-        let matches = trimmed.range(of: regex, options: .regularExpression) != nil
-        return !trimmed.isEmpty && matches && !isPlaceholder
-    }
-
     private func checkUsernameUniqueness(_ username: String) async {
         let trimmed = username.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard isUsernameValid(trimmed) else {
+        guard UsernameValidator.isValid(trimmed) else {
             self.isUsernameUnique = true // Don't show uniqueness error for invalid usernames
             return
         }
+
         self.isCheckingUsername = true
         self.isUsernameUnique = true
         do {
@@ -220,11 +223,17 @@ struct ProfileCreationView: View {
     private func saveProfile() async {
         self.isSaving = true
         self.error = nil
-        guard isUsernameValid(username) else {
-            self.error = "Please enter a valid username (3-20 letters, numbers, or underscores, no placeholders)."
+        
+        // Validate username using the new validator
+        switch UsernameValidator.validate(username) {
+        case .success(let validUsername):
+            self.username = validUsername // Use the trimmed version
+        case .failure(let validationError):
+            self.error = validationError.localizedDescription
             self.isSaving = false
             return
         }
+
         guard let userId = authViewModel.user?.id else {
             self.error = "Could not find user ID. Please try again."
             self.isSaving = false
