@@ -82,8 +82,10 @@ class AuthViewModel: ObservableObject {
             self.isLoadingOnboarding = true
         }
         
-        // Give the AuthService a moment to restore session
-        try? await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
+        // Give the AuthService enough time to restore session with retries
+        // AuthService does up to 3 retries with exponential backoff (1s + 2s + 4s = 7s total)
+        // We'll wait up to 8 seconds to account for network delays
+        try? await Task.sleep(nanoseconds: 8_000_000_000) // 8 seconds
         
         if let _ = authService.session {
             await MainActor.run {
@@ -202,11 +204,12 @@ class AuthViewModel: ObservableObject {
                         print("❌ [AuthViewModel] Session refresh failed: \(error)")
                     }
                     
-                    // Only logout after retry fails
+                    // Show error but don't immediately logout - let user retry
                     await MainActor.run {
-                        self.error = "Your session has expired. Please sign in again."
+                        self.error = "Unable to load your profile. Please check your connection and try again."
+                        self.isLoadingOnboarding = false
+                        // Keep current auth state instead of logging out
                     }
-                    signOut()
                 } else {
                     await MainActor.run {
                         self.error = "Failed to check your account status. Please try again."
