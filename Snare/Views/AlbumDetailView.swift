@@ -182,7 +182,29 @@ struct AlbumDetailView: View {
             }
         }
         .sheet(isPresented: $showShareSheet) {
-            ShareDiscoverySheet(album: album)
+            // Create a UserFavorite from the album for sharing
+            let albumFavorite = UserFavorite(
+                id: UUID(),
+                userId: "",
+                itemType: "album",
+                itemId: album.id.uuidString,
+                displayOrder: 0,
+                createdAt: Date(),
+                itemMetadata: nil,
+                title: album.title,
+                artist: album.artist,
+                album: album.title,
+                review: nil,
+                rating: nil,
+                user: nil,
+                song: nil
+            )
+            ReviewShareSheet(
+                review: albumFavorite,
+                onDismiss: {
+                    showShareSheet = false
+                }
+            )
         }
         .onReceive(NotificationCenter.default.publisher(for: .listeningHistorySynced)) { _ in
             loadStats()
