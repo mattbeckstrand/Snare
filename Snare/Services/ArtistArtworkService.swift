@@ -12,25 +12,31 @@ actor ArtistArtworkService {
     /// - Parameter artist: The human-readable artist name
     /// - Returns: URL string for an image that can safely be loaded cross-user
     func getArtworkUrl(for artist: String) async -> String {
+        print("[ArtistArtwork] getArtworkUrl called for: '\(artist)'")
         // Return cached value if we already looked this artist up this session
         if let cached = cache[artist] {
+            print("[ArtistArtwork] Using cached result for: \(artist)")
             return cached
         }
         
         // 1️⃣ Try Spotify Web API (fast, reliable, high-quality)
         if let spotifyUrl = await getSpotifyArtwork(artist: artist) {
+            print("[ArtistArtwork] ✅ Got Spotify URL, caching: \(spotifyUrl)")
             cache[artist] = spotifyUrl
             return spotifyUrl
         }
         
         // 2️⃣ Fallback to iTunes Search (shared helper, no auth required)
+        print("[ArtistArtwork] Trying iTunes for: \(artist)")
         let itunesUrl = await ItunesArtworkService.shared.lookup(term: artist, entity: "musicArtist")
         if !itunesUrl.isEmpty {
+            print("[ArtistArtwork] ✅ Got iTunes URL, caching: \(itunesUrl)")
             cache[artist] = itunesUrl
             return itunesUrl
         }
         
         // 3️⃣ Ultimate fallback – generate a local placeholder so UI always has something
+        print("[ArtistArtwork] Using placeholder for: \(artist)")
         let placeholder = createLocalPlaceholder(artist: artist)
         cache[artist] = placeholder
         return placeholder
@@ -39,7 +45,12 @@ actor ArtistArtworkService {
     // MARK: - Private helpers
     
     private func getSpotifyArtwork(artist: String) async -> String? {
-        guard let accessToken = await spotifyAuthService.getAppAccessToken() else { return nil }
+        print("[ArtistArtwork] Trying Spotify for: \(artist)")
+        guard let accessToken = await spotifyAuthService.getAppAccessToken() else { 
+            print("[ArtistArtwork] ❌ No app access token available")
+            return nil 
+        }
+        print("[ArtistArtwork] ✅ Got app access token, searching...")
         var components = URLComponents(string: "https://api.spotify.com/v1/search")!
         components.queryItems = [
             URLQueryItem(name: "q", value: artist),
@@ -52,19 +63,28 @@ actor ArtistArtworkService {
         request.timeoutInterval = 10
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
-            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { return nil }
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { 
+                print("[ArtistArtwork] ❌ Spotify API error: \((response as? HTTPURLResponse)?.statusCode ?? -1)")
+                return nil 
+            }
             let decoded = try JSONDecoder().decode(SpotifyArtistSearchResponse.self, from: data)
             if let artistItem = decoded.artists.items.first {
+                print("[ArtistArtwork] ✅ Found Spotify artist with \(artistItem.images.count) images")
                 // 1️⃣ Prefer a square image if one exists (width == height)
                 if let squareUrl = artistItem.images.first(where: { ($0.width ?? 0) == ($0.height ?? 0) })?.url {
+                    print("[ArtistArtwork] Using square image: \(squareUrl)")
                     return squareUrl
                 }
                 // 2️⃣ Otherwise fall back to the largest image as before
                 if let largestUrl = artistItem.images.max(by: { ($0.width ?? 0) < ($1.width ?? 0) })?.url {
+                    print("[ArtistArtwork] Using largest image: \(largestUrl)")
                     return largestUrl
                 }
+            } else {
+                print("[ArtistArtwork] ❌ No Spotify results for: \(artist)")
             }
         } catch {
+            print("[ArtistArtwork] ❌ Spotify search error: \(error)")
         }
         return nil
     }

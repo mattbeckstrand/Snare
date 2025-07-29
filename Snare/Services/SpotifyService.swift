@@ -740,57 +740,17 @@ final class SpotifyService {
     // MARK: - Client Credentials Flow
     
     private func getClientCredentialsToken() async throws -> String {
-        let clientId = AppConfig.shared.spotifyClientId
-        let clientSecret = AppConfig.shared.spotifyClientSecret
-        
-        print("🔑 Spotify: Getting client credentials token...")
-        print("🔑 Client ID: \(clientId.isEmpty ? "❌ EMPTY" : "✅ Present")")
-        print("🔑 Client Secret: \(clientSecret.isEmpty ? "❌ EMPTY" : "✅ Present")")
-        
-        guard !clientId.isEmpty && !clientSecret.isEmpty else {
-            print("❌ Spotify credentials not configured")
-            throw SpotifyError.notAuthorized
-        }
-        
-        let url = URL(string: "https://accounts.spotify.com/api/token")!
+        let url = URL(string: "https://azxbkaquruqaqralmiaz.supabase.co/functions/v1/spotify-token")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        
-        let authString = "\(clientId):\(clientSecret)".data(using: .utf8)!.base64EncodedString()
-        request.addValue("Basic \(authString)", forHTTPHeaderField: "Authorization")
-        
-        let body = ["grant_type": "client_credentials"]
-        request.httpBody = body.map { key, value in
-            "\(key)=\(value)"
-        }.joined(separator: "&").data(using: .utf8)
-        
-        request.addValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        
+        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = #"{\"grant_type\":\"client_credentials\"}"#.data(using: .utf8)
         let (data, response) = try await URLSession.shared.data(for: request)
-        
-        guard let httpResponse = response as? HTTPURLResponse else {
-            print("❌ No HTTP response")
-            throw SpotifyError.networkError
-        }
-        
-        print("🌐 Spotify token response: \(httpResponse.statusCode)")
-        
-        if httpResponse.statusCode != 200 {
-            if let errorString = String(data: data, encoding: .utf8) {
-                print("❌ Spotify token error: \(errorString)")
-            }
+        guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
             throw SpotifyError.notAuthorized
         }
-        
-        struct ClientCredentialsResponse: Codable {
-            let access_token: String
-            let token_type: String
-            let expires_in: Int
-        }
-        
-        let tokenResponse = try JSONDecoder().decode(ClientCredentialsResponse.self, from: data)
-        print("✅ Spotify: Got access token (expires in \(tokenResponse.expires_in) seconds)")
-        return tokenResponse.access_token
+        struct Response: Decodable { let access_token: String }
+        return try JSONDecoder().decode(Response.self, from: data).access_token
     }
     
     // MARK: - Playlists
