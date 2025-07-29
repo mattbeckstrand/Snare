@@ -32,9 +32,6 @@ struct EditProfileView: View {
                         
                         // Website Links
                         websiteLinksSection
-                        
-                        // Save Button
-                        saveButton
                     }
                     .padding(.horizontal, 24)
                     .padding(.top, 20)
@@ -43,9 +40,24 @@ struct EditProfileView: View {
             }
             .navigationTitle("Edit Profile")
             .navigationBarTitleDisplayMode(.inline)
-            .navigationBarBackButtonHidden(true)
+            .navigationBarBackButtonHidden(false)
             .toolbar {
-
+                ToolbarItem(placement: .primaryAction) {
+                    Button(action: saveProfile) {
+                        HStack {
+                            if isSaving {
+                                ProgressView()
+                                    .progressViewStyle(CircularProgressViewStyle(tint: .blue))
+                                    .scaleEffect(0.8)
+                            } else {
+                                Text("Save")
+                                    .appTextStyle(.body)
+                                    .foregroundColor(.blue)
+                            }
+                        }
+                    }
+                    .disabled(isSaving || displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
             }
         }
         .photosPicker(
@@ -226,29 +238,7 @@ struct EditProfileView: View {
         }
     }
     
-    private var saveButton: some View {
-        Button(action: saveProfile) {
-            HStack {
-                if isSaving {
-                    ProgressView()
-                        .progressViewStyle(CircularProgressViewStyle(tint: .white))
-                        .scaleEffect(0.8)
-                } else {
-                    Text("Save Changes")
-                        .appTextStyle(.body)
-                }
-            }
-            .foregroundColor(.white)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 16)
-            .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(isSaving || displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.gray.opacity(0.6) : Color.black)
-            )
-        }
-        .disabled(isSaving || displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        .padding(.top, 20)
-    }
+
     
     // MARK: - Helper Methods
     
