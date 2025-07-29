@@ -1013,6 +1013,31 @@ class SupabaseService: ObservableObject {
         return filteredReviews
     }
     
+    /// Filter out profiles from users who have blocked the current user
+    private func filterUsersWhoBlockedMe(from profiles: [Profile]) async -> [Profile] {
+        var filteredProfiles = profiles
+        
+        // Get current user ID
+        guard let currentUser = authService.session?.user else { return profiles }
+        
+        do {
+            let usersWhoBlockedMe = try await BlockService.shared.getUsersWhoBlockedMe(userId: currentUser.id)
+            let usersWhoBlockedMeSet = Set(usersWhoBlockedMe)
+            
+            // Filter out profiles from users who have blocked the current user
+            filteredProfiles = profiles.filter { profile in
+                guard let profileUserId = UUID(uuidString: profile.id) else { return true }
+                return !usersWhoBlockedMeSet.contains(profileUserId)
+            }
+        } catch {
+            print("[SupabaseService] Error filtering users who blocked me: \(error)")
+            // If filtering fails, return original profiles
+            return profiles
+        }
+        
+        return filteredProfiles
+    }
+    
     // MARK: - Genre and Trending
     
     func fetchTrendingGenres() async throws -> [Genre] {
@@ -1953,7 +1978,10 @@ extension SupabaseService {
             }
         }
 
-        return listeners
+        // Filter out users who have blocked the current user
+        let filteredListeners = await filterUsersWhoBlockedMe(from: listeners)
+
+        return filteredListeners
     }
 
     /// Fetch a list of users who have listened to any song by the given artist recently.
@@ -1969,7 +1997,10 @@ extension SupabaseService {
             .execute()
             .value
 
-        return listeners
+        // Filter out users who have blocked the current user
+        let filteredListeners = await filterUsersWhoBlockedMe(from: listeners)
+
+        return filteredListeners
     }
 
     /// Fetch a list of users who have listened to an album recently.
@@ -1982,7 +2013,11 @@ extension SupabaseService {
             .rpc("album_recent_listeners", params: RPCParams(p_album: albumTitle, p_artist: albumArtist, p_limit: limit))
             .execute()
             .value
-        return listeners
+        
+        // Filter out users who have blocked the current user
+        let filteredListeners = await filterUsersWhoBlockedMe(from: listeners)
+        
+        return filteredListeners
     }
 }
 

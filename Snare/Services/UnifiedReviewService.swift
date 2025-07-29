@@ -289,7 +289,7 @@ class UnifiedReviewService: ObservableObject {
             throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
         }
         let canonicalSongId = try await MusicService.shared.getCanonicalSongId(for: song)
-        return try await client.from("reviews")
+        let reviews: [UserFavorite] = try await client.from("reviews")
             .select("*, user:profiles(*)")
             .eq("item_type", value: "song")
             .eq("item_id", value: canonicalSongId.uuidString)
@@ -297,6 +297,11 @@ class UnifiedReviewService: ObservableObject {
             .limit(limit)
             .execute()
             .value
+        
+        // Filter out reviews from users who have blocked the current user
+        let filteredReviews = await filterUsersWhoBlockedMe(from: reviews)
+        
+        return filteredReviews
     }
     
     func fetchReviewsForAlbum(_ album: Album, limit: Int = 20) async throws -> [UserFavorite] {
@@ -304,7 +309,7 @@ class UnifiedReviewService: ObservableObject {
             throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
         }
         let albumId = album.id.uuidString
-        return try await client.from("reviews")
+        let reviews: [UserFavorite] = try await client.from("reviews")
             .select("*, user:profiles(*)")
             .eq("item_type", value: "album")
             .eq("item_id", value: albumId)
@@ -312,13 +317,18 @@ class UnifiedReviewService: ObservableObject {
             .limit(limit)
             .execute()
             .value
+        
+        // Filter out reviews from users who have blocked the current user
+        let filteredReviews = await filterUsersWhoBlockedMe(from: reviews)
+        
+        return filteredReviews
     }
     
     func fetchReviewsForArtist(_ artist: String, limit: Int = 20) async throws -> [UserFavorite] {
         guard let client = client else {
             throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
         }
-        return try await client.from("reviews")
+        let reviews: [UserFavorite] = try await client.from("reviews")
             .select("*, user:profiles(*)")
             .eq("item_type", value: "artist")
             .eq("item_id", value: artist)
@@ -326,6 +336,11 @@ class UnifiedReviewService: ObservableObject {
             .limit(limit)
             .execute()
             .value
+        
+        // Filter out reviews from users who have blocked the current user
+        let filteredReviews = await filterUsersWhoBlockedMe(from: reviews)
+        
+        return filteredReviews
     }
     
     func fetchAllReviews(limit: Int = 50, offset: Int = 0) async throws -> [UserFavorite] {
@@ -394,6 +409,32 @@ class UnifiedReviewService: ObservableObject {
             }
         } catch {
             print("[UnifiedReviewService] Error filtering blocked users: \(error)")
+            // If filtering fails, return original reviews
+            return reviews
+        }
+        
+        return filteredReviews
+    }
+    
+    /// Filter out reviews from users who have blocked the current user
+    private func filterUsersWhoBlockedMe(from reviews: [UserFavorite]) async -> [UserFavorite] {
+        var filteredReviews = reviews
+        
+        // Get current user ID
+        guard let client = client else { return reviews }
+        
+        do {
+            let currentUserId = try await client.auth.user().id
+            let usersWhoBlockedMe = try await BlockService.shared.getUsersWhoBlockedMe(userId: currentUserId)
+            let usersWhoBlockedMeSet = Set(usersWhoBlockedMe)
+            
+            // Filter out reviews from users who have blocked the current user
+            filteredReviews = reviews.filter { review in
+                guard let reviewUserId = UUID(uuidString: review.userId) else { return true }
+                return !usersWhoBlockedMeSet.contains(reviewUserId)
+            }
+        } catch {
+            print("[UnifiedReviewService] Error filtering users who blocked me: \(error)")
             // If filtering fails, return original reviews
             return reviews
         }

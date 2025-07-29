@@ -896,8 +896,6 @@ struct UserProfileHeaderView: View {
                 // Follow/Unfollow button or Share Profile button
                 if viewModel.relationshipStatus != .isSelf {
                     HStack(spacing: 8) {
-                        relationshipButton
-                        
                         // Three-dot menu for block/unblock
                         Button(action: onBlockAction) {
                             Image(systemName: "ellipsis")
@@ -909,6 +907,8 @@ struct UserProfileHeaderView: View {
                                         .fill(Color(.systemGray6))
                                 )
                         }
+                        
+                        relationshipButton
                     }
                 } else {
                     shareProfileButton
