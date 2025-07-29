@@ -1,0 +1,56 @@
+#!/bin/bash
+
+echo "🔧 Fixing Bad Device Token Issue"
+echo "================================"
+echo ""
+
+echo "🎯 The Problem:"
+echo "You have old device tokens from sandbox APNs"
+echo "But now you're using production APNs"
+echo "Device tokens are environment-specific"
+echo ""
+
+echo "✅ The Solution:"
+echo "Clear old tokens and regenerate new ones"
+echo ""
+
+echo "📋 Step 1: Clear Old Device Tokens"
+echo "=================================="
+echo "Run this SQL in your Supabase dashboard:"
+echo ""
+echo "DELETE FROM user_device_tokens;"
+echo ""
+
+echo "📋 Step 2: Regenerate Device Tokens"
+echo "==================================="
+echo "1. Delete the Snare app from your iPhone"
+echo "2. In Xcode, build and run the app again"
+echo "3. Grant notification permissions when prompted"
+echo "4. Log in to the app"
+echo "5. Check Xcode console for new device token"
+echo ""
+
+echo "📋 Step 3: Test Production Notifications"
+echo "======================================="
+echo "After completing steps 1-2, test with:"
+echo ""
+echo "./test_production_notifications.sh"
+echo ""
+
+echo "🎯 Expected Results:"
+echo "=================="
+echo "After clearing old tokens and regenerating:"
+echo "• No more BadDeviceToken errors"
+echo "• Edge function logs should show: { successful: 1, failed: 0 }"
+echo "• Notifications should appear on your device"
+echo ""
+
+echo "⚠️ Important Notes:"
+echo "=================="
+echo "• Device tokens are environment-specific (sandbox vs production)"
+echo "• You'll need new device tokens after switching environments"
+echo "• Your APNs configuration is working correctly"
+echo "• The issue is just the old tokens"
+echo ""
+
+echo "🚀 Ready to fix? Let me know when you've completed Step 1!" 
