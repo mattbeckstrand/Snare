@@ -20,7 +20,14 @@ class FriendsService {
         let currentUserIdString = currentUserId.uuidString
 
         // Filter out current user and sort by follower count
-        let filtered = profiles.filter { $0.id != currentUserIdString }
+        var filtered = profiles.filter { $0.id != currentUserIdString }
+        
+        // Filter out blocked users
+        filtered = await filterBlockedUsers(from: filtered, currentUserId: currentUserId)
+        
+        // Filter out users who have blocked the current user
+        filtered = await filterUsersWhoBlockedMe(from: filtered, currentUserId: currentUserId)
+        
         let sorted = filtered.sorted { ($0.followerCount ?? 0) > ($1.followerCount ?? 0) }
         return sorted
     }
@@ -98,6 +105,60 @@ class FriendsService {
             }
         }
 
+        // Filter out blocked users from suggestions
+        suggestions = await filterBlockedUsers(from: suggestions, currentUserId: currentUserId)
+        
+        // Filter out users who have blocked the current user
+        suggestions = await filterUsersWhoBlockedMe(from: suggestions, currentUserId: currentUserId)
+
         return suggestions
+    }
+    
+    // MARK: - Block Filtering
+    
+    /// Filter out profiles from users that the current user has blocked
+    private func filterBlockedUsers(from profiles: [Profile], currentUserId: UUID) async -> [Profile] {
+        var filteredProfiles = profiles
+        
+        // Get all users that the current user has blocked
+        do {
+            let blockedProfiles = try await BlockService.shared.getBlockedUsers(for: currentUserId)
+            let blockedUserIds = Set(blockedProfiles.compactMap { UUID(uuidString: $0.id) })
+            
+            // Filter out profiles from blocked users
+            filteredProfiles = profiles.filter { profile in
+                guard let profileUserId = UUID(uuidString: profile.id) else { return true }
+                return !blockedUserIds.contains(profileUserId)
+            }
+        } catch {
+            print("[FriendsService] Error filtering blocked users: \(error)")
+            // If filtering fails, return original profiles
+            return profiles
+        }
+        
+        return filteredProfiles
+    }
+    
+    /// Filter out profiles from users who have blocked the current user
+    private func filterUsersWhoBlockedMe(from profiles: [Profile], currentUserId: UUID) async -> [Profile] {
+        var filteredProfiles = profiles
+        
+        // Get all users who have blocked the current user
+        do {
+            let usersWhoBlockedMe = try await BlockService.shared.getUsersWhoBlockedMe(userId: currentUserId)
+            let usersWhoBlockedMeSet = Set(usersWhoBlockedMe)
+            
+            // Filter out profiles from users who have blocked the current user
+            filteredProfiles = profiles.filter { profile in
+                guard let profileUserId = UUID(uuidString: profile.id) else { return true }
+                return !usersWhoBlockedMeSet.contains(profileUserId)
+            }
+        } catch {
+            print("[FriendsService] Error filtering users who blocked me: \(error)")
+            // If filtering fails, return original profiles
+            return profiles
+        }
+        
+        return filteredProfiles
     }
 } 

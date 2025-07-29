@@ -152,7 +152,7 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
                     }
 
                     // Phase 1 – minimal data needed to calculate privacy / relationship
-                    async let userProfileTask = profileService.fetchUserProfile(userId: userID.uuidString)
+                    async let userProfileTask = profileService.fetchUserProfile(userId: userID.uuidString, currentUserId: currentUserUUID)
                     async let relationshipStatusTask = relationshipService.getRelationshipStatus(for: userID, currentUserId: currentUserUUID)
 
                     let profile = try await userProfileTask
@@ -171,8 +171,8 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
                     let canViewProfile = !isPrivate || status == .following || status == .isSelf
 
                     // Phase 2 – data that is always safe to expose (followers / following counts)
-                    async let followersListTask = relationshipService.fetchFollowers(for: userID)
-                    async let followingListTask = relationshipService.fetchFollowing(for: userID)
+                    async let followersListTask = profileService.getFollowers(userId: userID, currentUserId: currentUserUUID)
+                    async let followingListTask = profileService.getFollowing(userId: userID, currentUserId: currentUserUUID)
 
                     self.followers = try await followersListTask
                     self.following = try await followingListTask

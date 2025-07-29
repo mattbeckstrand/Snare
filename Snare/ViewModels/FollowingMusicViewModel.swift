@@ -35,7 +35,7 @@ class FollowingMusicViewModel: ObservableObject {
                 isLoading = false
                 return
             }
-            var loadedFollowing = try await relationshipService.fetchFollowing(for: currentUser.id)
+            var loadedFollowing = try await relationshipService.fetchFollowing(for: currentUser.id, currentUserId: currentUser.id)
 
             let currentProfile = try await profileService.fetchCurrentUserProfileAsync()
             print("currentProfile: \(currentProfile)")

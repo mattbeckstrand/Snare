@@ -234,7 +234,7 @@ class RelationshipService {
             .value
     }
 
-    func fetchFollowers(for userId: UUID) async throws -> [Profile] {
+    func fetchFollowers(for userId: UUID, currentUserId: UUID? = nil) async throws -> [Profile] {
         let followerIds: [UserRelationship] = try await client
             .from("user_relationships")
             .select("*")
@@ -246,15 +246,23 @@ class RelationshipService {
         let ids = followerIds.map { $0.followerId }
         if ids.isEmpty { return [] }
 
-        return try await client
+        var profiles: [Profile] = try await client
             .from("profiles")
             .select()
             .in("id", values: ids)
             .execute()
             .value
+        
+        // Filter out blocked users if currentUserId is provided
+        if let currentUserId = currentUserId {
+            profiles = await filterBlockedUsers(from: profiles, currentUserId: currentUserId)
+            profiles = await filterUsersWhoBlockedMe(from: profiles, currentUserId: currentUserId)
+        }
+        
+        return profiles
     }
     
-    func fetchFollowing(for userId: UUID) async throws -> [Profile] {
+    func fetchFollowing(for userId: UUID, currentUserId: UUID? = nil) async throws -> [Profile] {
         let followingIds: [UserRelationship] = try await client
             .from("user_relationships")
             .select("*")
@@ -266,12 +274,20 @@ class RelationshipService {
         let ids = followingIds.map { $0.followingId }
         if ids.isEmpty { return [] }
 
-        return try await client
+        var profiles: [Profile] = try await client
             .from("profiles")
             .select()
             .in("id", values: ids)
             .execute()
             .value
+        
+        // Filter out blocked users if currentUserId is provided
+        if let currentUserId = currentUserId {
+            profiles = await filterBlockedUsers(from: profiles, currentUserId: currentUserId)
+            profiles = await filterUsersWhoBlockedMe(from: profiles, currentUserId: currentUserId)
+        }
+        
+        return profiles
     }
     
     func getRelationshipStatus(for userId: UUID) async throws -> RelationshipStatus {
@@ -392,13 +408,44 @@ class RelationshipService {
         
         return results
     }
+    
+    // MARK: - Blocking Filtering
+    
+    private func filterBlockedUsers(from profiles: [Profile], currentUserId: UUID) async -> [Profile] {
+        do {
+            let blockedUsers = try await BlockService.shared.getBlockedUsers(for: currentUserId)
+            let blockedUserIds = Set(blockedUsers.map { $0.id })
+            
+            return profiles.filter { profile in
+                return !blockedUserIds.contains(profile.id)
+            }
+        } catch {
+            // If filtering fails, return original profiles
+            return profiles
+        }
+    }
+    
+    private func filterUsersWhoBlockedMe(from profiles: [Profile], currentUserId: UUID) async -> [Profile] {
+        do {
+            let usersWhoBlockedMe = try await BlockService.shared.getUsersWhoBlockedMe(userId: currentUserId)
+            let usersWhoBlockedMeSet = Set(usersWhoBlockedMe)
+            
+            return profiles.filter { profile in
+                guard let profileUserId = UUID(uuidString: profile.id) else { return true }
+                return !usersWhoBlockedMeSet.contains(profileUserId)
+            }
+        } catch {
+            // If filtering fails, return original profiles
+            return profiles
+        }
+    }
 
-    func searchUsers(query: String) async throws -> [Profile] {
+    func searchUsers(query: String, currentUserId: UUID? = nil) async throws -> [Profile] {
         guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
         
         // Fetch profiles where username matches and discovery is enabled.
         // The ->> operator casts the JSONB value to text.
-        return try await client
+        var profiles: [Profile] = try await client
             .from("profiles")
             .select()
             .ilike("username", value: "%\(query)%")
@@ -406,6 +453,14 @@ class RelationshipService {
             .limit(10)
             .execute()
             .value
+        
+        // Filter out blocked users if currentUserId is provided
+        if let currentUserId = currentUserId {
+            profiles = await filterBlockedUsers(from: profiles, currentUserId: currentUserId)
+            profiles = await filterUsersWhoBlockedMe(from: profiles, currentUserId: currentUserId)
+        }
+        
+        return profiles
     }
 }
 

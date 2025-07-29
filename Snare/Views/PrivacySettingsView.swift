@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct PrivacySettingsView: View {
     @EnvironmentObject var profileViewModel: ProfileViewModel
+    @EnvironmentObject var authViewModel: AuthViewModel
     @State private var isLoading = false
     @State private var showingAlert = false
     @State private var alertMessage = ""
@@ -75,6 +76,18 @@ struct PrivacySettingsView: View {
                 Text(allowMessagesFromEveryone ? "Anyone can send you messages." : "Only people you follow can send you messages.")
             }
             */
+            
+            // Blocking Section
+            Section {
+                NavigationLink(destination: BlockedUsersView()
+                    .environmentObject(authViewModel)) {
+                    Text("Blocked Users")
+                }
+            } header: {
+                Text("Blocking").appTextStyle(.sectionTitle).textCase(nil)
+            } footer: {
+                Text("Manage users you've blocked. Blocked users cannot see your profile or interact with you.")
+            }
             
             // Data & Downloads Section
             Section {
@@ -191,18 +204,7 @@ struct UserDataTransferable: Transferable {
     }
 }
 
-// Placeholder views for blocked/muted users
-struct BlockedUsersView: View {
-    var body: some View {
-        List {
-            Text("No blocked users")
-                .foregroundColor(.secondary)
-        }
-        .navigationTitle("Blocked Users")
-        .navigationBarTitleDisplayMode(.large)
-    }
-}
-
+// Placeholder view for muted users
 struct MutedUsersView: View {
     var body: some View {
         List {

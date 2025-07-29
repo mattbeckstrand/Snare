@@ -512,7 +512,8 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                     group.addTask {
                         do {
                             let reviews = try await self.supabaseService.fetchRecentReviewsFromUsers(
-                                userIdsToFetch.compactMap(UUID.init)
+                                userIdsToFetch.compactMap(UUID.init),
+                                currentUserId: self.currentUserID
                             )
                             return ("reviews", reviews)
                         } catch {
@@ -522,7 +523,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                     
                     group.addTask {
                         do {
-                            let discoveries = try await DiscoveryService.shared.fetchDiscoveries(limit: 50)
+                            let discoveries = try await DiscoveryService.shared.fetchDiscoveries(limit: 50, currentUserId: self.currentUserID)
                             return ("discoveries", discoveries)
                         } catch {
                             return ("discoveries", nil)

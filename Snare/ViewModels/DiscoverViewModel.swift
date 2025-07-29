@@ -783,7 +783,7 @@ class DiscoverViewModel: ObservableObject {
     
     private func searchUsers(query: String) async {
         do {
-            let users = try await relationshipService.searchUsers(query: query)
+            let users = try await relationshipService.searchUsers(query: query, currentUserId: currentUserID)
             await MainActor.run {
                 self.userSearchResults = users
             }

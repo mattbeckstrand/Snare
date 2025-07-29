@@ -355,11 +355,11 @@ class UnifiedReviewService: ObservableObject {
             .value
     }
     
-    func fetchUserReviews(userId: String, limit: Int = 50, offset: Int = 0) async throws -> [UserFavorite] {
+    func fetchUserReviews(userId: String, limit: Int = 50, offset: Int = 0, currentUserId: UUID? = nil) async throws -> [UserFavorite] {
         guard let client = client else {
             throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
         }
-        return try await client.from("reviews")
+        let reviews: [UserFavorite] = try await client.from("reviews")
             .select("*, user:profiles(*)")
             .eq("user_id", value: userId)
             .or("review.not.is.null,rating.not.is.null")
@@ -367,6 +367,38 @@ class UnifiedReviewService: ObservableObject {
             .range(from: offset, to: offset + limit - 1)
             .execute()
             .value
+        
+        // Filter out reviews from blocked users if currentUserId is provided
+        if let currentUserId = currentUserId {
+            return await filterBlockedUsers(from: reviews, currentUserId: currentUserId)
+        }
+        
+        return reviews
+    }
+    
+    // MARK: - Block Filtering
+    
+    /// Filter out reviews from users that the current user has blocked
+    private func filterBlockedUsers(from reviews: [UserFavorite], currentUserId: UUID) async -> [UserFavorite] {
+        var filteredReviews = reviews
+        
+        // Get all users that the current user has blocked
+        do {
+            let blockedProfiles = try await BlockService.shared.getBlockedUsers(for: currentUserId)
+            let blockedUserIds = Set(blockedProfiles.compactMap { UUID(uuidString: $0.id) })
+            
+            // Filter out reviews from blocked users
+            filteredReviews = reviews.filter { review in
+                guard let reviewUserId = UUID(uuidString: review.userId) else { return true }
+                return !blockedUserIds.contains(reviewUserId)
+            }
+        } catch {
+            print("[UnifiedReviewService] Error filtering blocked users: \(error)")
+            // If filtering fails, return original reviews
+            return reviews
+        }
+        
+        return filteredReviews
     }
     
     // Fetch user reviews excluding discovery shares (for profile pages)

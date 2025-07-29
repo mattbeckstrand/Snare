@@ -43,6 +43,12 @@ struct UserProfileView: View {
     // New: Selected discovery to display in DiscoveryDetailView
     @State private var activeDiscoveryForDetail: Discovery? = nil
     
+    // Block functionality
+    @State private var showingBlockMenu = false
+    @State private var showingBlockAlert = false
+    @State private var showingUnblockAlert = false
+    @State private var isUserBlocked = false
+    
     // Replies tab navigation state (separate from DeepLinkService to avoid conflicts)
     @State private var repliesNavigationState: ProfileView.RepliesNavigationState? = nil
 
@@ -232,6 +238,27 @@ struct UserProfileView: View {
             activeDiscoveryForDetail = nil
             print("🔗 [UserProfileView] Review state cleared via notification")
         }
+        // Block alerts
+        .alert("Block User", isPresented: $showingBlockAlert) {
+            Button("Cancel", role: .cancel) { }
+            Button("Block", role: .destructive) {
+                Task {
+                    await blockUser()
+                }
+            }
+        } message: {
+            Text("Are you sure you want to block this user? They won't be able to see your profile or interact with you, and you won't see their content.")
+        }
+        .alert("Unblock User", isPresented: $showingUnblockAlert) {
+            Button("Cancel", role: .cancel) { }
+            Button("Unblock", role: .destructive) {
+                Task {
+                    await unblockUser()
+                }
+            }
+        } message: {
+            Text("Are you sure you want to unblock this user? They will be able to see your profile and interact with you again.")
+        }
         .onAppear {
             // Reset dismiss state when view appears
             isDismissing = false
@@ -257,7 +284,19 @@ struct UserProfileView: View {
                     return 
                 }
                 
-                await viewModel.loadData(for: userID, currentUserID: currentUserIDString)
+                do {
+                    await viewModel.loadData(for: userID, currentUserID: currentUserIDString)
+                    
+                    // Check if current user has blocked this user
+                    if let currentUserId = UUID(uuidString: currentUserIDString) {
+                        isUserBlocked = (try? await BlockService.shared.isUserBlocked(by: currentUserId, blockedId: userID)) ?? false
+                    }
+                } catch {
+                    // If profile is not found (possibly due to blocking), dismiss the view
+                    await MainActor.run {
+                        dismiss()
+                    }
+                }
             }
         }
         // Remove forced light mode to allow dark mode
@@ -282,7 +321,15 @@ struct UserProfileView: View {
                 user: user,
                 viewModel: viewModel,
                 userID: userID,
-                activeSheet: $activeSheet
+                activeSheet: $activeSheet,
+                isUserBlocked: isUserBlocked,
+                onBlockAction: {
+                    if isUserBlocked {
+                        showingUnblockAlert = true
+                    } else {
+                        showingBlockAlert = true
+                    }
+                }
             )
             .padding(.bottom, 16)
             
@@ -321,7 +368,15 @@ struct UserProfileView: View {
                         user: user,
                         viewModel: viewModel,
                         userID: userID,
-                        activeSheet: $activeSheet
+                        activeSheet: $activeSheet,
+                        isUserBlocked: isUserBlocked,
+                        onBlockAction: {
+                            if isUserBlocked {
+                                showingUnblockAlert = true
+                            } else {
+                                showingBlockAlert = true
+                            }
+                        }
                     )
 
                     // Spacing between header and content buttons
@@ -680,6 +735,41 @@ struct UserProfileView: View {
         }
     }
     
+    // MARK: - Block Functions
+    private func blockUser() async {
+        guard let currentUserId = authViewModel.user?.id,
+              let blockerId = UUID(uuidString: currentUserId) else {
+            return
+        }
+        
+        do {
+            try await BlockService.shared.blockUser(blockerId: blockerId, blockedId: userID)
+            await MainActor.run {
+                isUserBlocked = true
+                showingBlockAlert = false
+            }
+        } catch {
+            print("[UserProfileView] Error blocking user: \(error)")
+        }
+    }
+    
+    private func unblockUser() async {
+        guard let currentUserId = authViewModel.user?.id,
+              let blockerId = UUID(uuidString: currentUserId) else {
+            return
+        }
+        
+        do {
+            try await BlockService.shared.unblockUser(blockerId: blockerId, blockedId: userID)
+            await MainActor.run {
+                isUserBlocked = false
+                showingUnblockAlert = false
+            }
+        } catch {
+            print("[UserProfileView] Error unblocking user: \(error)")
+        }
+    }
+    
     // MARK: - Replies Navigation Handler
     private func handleRepliesNavigation(_ state: ProfileView.RepliesNavigationState) {
         Task {
@@ -773,6 +863,8 @@ struct UserProfileHeaderView: View {
     let userID: UUID
     @Binding var activeSheet: UserProfileView.ActiveSheet?
     @EnvironmentObject var authViewModel: AuthViewModel
+    let isUserBlocked: Bool
+    let onBlockAction: () -> Void
     
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -803,7 +895,21 @@ struct UserProfileHeaderView: View {
                 
                 // Follow/Unfollow button or Share Profile button
                 if viewModel.relationshipStatus != .isSelf {
-                    relationshipButton
+                    HStack(spacing: 8) {
+                        relationshipButton
+                        
+                        // Three-dot menu for block/unblock
+                        Button(action: onBlockAction) {
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundColor(.secondary)
+                                .padding(8)
+                                .background(
+                                    Circle()
+                                        .fill(Color(.systemGray6))
+                                )
+                        }
+                    }
                 } else {
                     shareProfileButton
                 }

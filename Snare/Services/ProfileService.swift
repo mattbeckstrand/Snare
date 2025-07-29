@@ -52,11 +52,18 @@ class ProfileService {
         return profile
     }
 
-    func fetchUserProfile(userId: String) async throws -> Profile {
+    func fetchUserProfile(userId: String, currentUserId: UUID? = nil) async throws -> Profile {
         let cacheKey = "\(userProfileCacheKey)\(userId)"
         
         // Try cache first for instant response
         if let cachedProfile: Profile = cacheService.load(type: Profile.self, for: cacheKey) {
+            // Check if current user is blocked by the profile owner
+            if let currentUserId = currentUserId {
+                let isBlocked = (try? await BlockService.shared.isUserBlocked(by: UUID(uuidString: userId)!, blockedId: currentUserId)) ?? false
+                if isBlocked {
+                    throw AuthError.profileNotFound // Return same error as if profile doesn't exist
+                }
+            }
             return cachedProfile
         }
         
@@ -69,6 +76,14 @@ class ProfileService {
         
         guard let profile = response.first else {
             throw AuthError.profileNotFound
+        }
+        
+        // Check if current user is blocked by the profile owner
+        if let currentUserId = currentUserId {
+            let isBlocked = (try? await BlockService.shared.isUserBlocked(by: UUID(uuidString: userId)!, blockedId: currentUserId)) ?? false
+            if isBlocked {
+                throw AuthError.profileNotFound // Return same error as if profile doesn't exist
+            }
         }
         
         // Cache the profile
@@ -201,6 +216,22 @@ class ProfileService {
         
         return url.absoluteString
     }
+    
+    // MARK: - Blocking Filtering
+    
+    private func filterBlockedUsers(from profiles: [Profile], currentUserId: UUID) async -> [Profile] {
+        do {
+            let blockedUsers = try await BlockService.shared.getBlockedUsers(for: currentUserId)
+            let blockedUserIds = Set(blockedUsers.map { $0.id })
+            
+            return profiles.filter { profile in
+                return !blockedUserIds.contains(profile.id)
+            }
+        } catch {
+            // If filtering fails, return original profiles
+            return profiles
+        }
+    }
 
     func isUsernameTaken(_ username: String, excludingUserId: String? = nil) async throws -> Bool {
         var query = client.database
@@ -261,7 +292,7 @@ class ProfileService {
     
     // MARK: - Followers
 
-    func getFollowers(userId: UUID) async throws -> [Profile] {
+    func getFollowers(userId: UUID, currentUserId: UUID? = nil) async throws -> [Profile] {
         struct FollowerWithProfile: Codable {
             let follower: Profile
         }
@@ -272,10 +303,18 @@ class ProfileService {
             .eq("status", value: "following")
             .execute()
             .value
-        return response.map { $0.follower }
+        
+        var profiles = response.map { $0.follower }
+        
+        // Filter out blocked users if currentUserId is provided
+        if let currentUserId = currentUserId {
+            profiles = await filterBlockedUsers(from: profiles, currentUserId: currentUserId)
+        }
+        
+        return profiles
     }
 
-    func getFollowing(userId: UUID) async throws -> [Profile] {
+    func getFollowing(userId: UUID, currentUserId: UUID? = nil) async throws -> [Profile] {
         struct FollowingWithProfile: Codable {
             let following: Profile
         }
@@ -286,7 +325,15 @@ class ProfileService {
             .eq("status", value: "following")
             .execute()
             .value
-        return response.map { $0.following }
+        
+        var profiles = response.map { $0.following }
+        
+        // Filter out blocked users if currentUserId is provided
+        if let currentUserId = currentUserId {
+            profiles = await filterBlockedUsers(from: profiles, currentUserId: currentUserId)
+        }
+        
+        return profiles
     }
     
     // Fetch tastemakers

@@ -42,7 +42,7 @@ class NotificationService: ObservableObject {
                 .value
             
             // Filter out self-likes and self-comments
-            let filteredNotifications = fetchedNotifications.filter { notification in
+            var filteredNotifications = fetchedNotifications.filter { notification in
                 // For like notifications, check if the liker is the same as the current user
                 if notification.type == .like {
                     if let likerId = notification.data?.likerId {
@@ -66,6 +66,12 @@ class NotificationService: ObservableObject {
                 // Keep all other notification types
                 return true
             }
+            
+            // Filter out notifications from blocked users
+            filteredNotifications = await filterBlockedUsers(from: filteredNotifications, currentUserId: userId)
+            
+            // Filter out notifications from users who have blocked the current user
+            filteredNotifications = await filterUsersWhoBlockedMe(from: filteredNotifications, currentUserId: userId)
             
             await MainActor.run {
                 self.notifications = filteredNotifications
@@ -604,6 +610,102 @@ class NotificationService: ObservableObject {
         }
         
         return notificationId
+    }
+    
+    // MARK: - Block Filtering
+    
+    /// Filter out notifications from users that the current user has blocked
+    private func filterBlockedUsers(from notifications: [UserNotification], currentUserId: UUID) async -> [UserNotification] {
+        var filteredNotifications = notifications
+        
+        // Get all users that the current user has blocked
+        do {
+            let blockedProfiles = try await BlockService.shared.getBlockedUsers(for: currentUserId)
+            let blockedUserIds = Set(blockedProfiles.compactMap { UUID(uuidString: $0.id) })
+            
+            // Filter out notifications from blocked users
+            filteredNotifications = notifications.filter { notification in
+                var shouldFilter = false
+                
+                switch notification.type {
+                case .like:
+                    if let likerId = notification.data?.likerId {
+                        shouldFilter = blockedUserIds.contains(likerId)
+                    }
+                case .comment:
+                    if let commenterId = notification.data?.commenterId {
+                        shouldFilter = blockedUserIds.contains(commenterId)
+                    }
+                case .follow:
+                    if let followerId = notification.data?.followerId {
+                        shouldFilter = blockedUserIds.contains(followerId)
+                    }
+                case .repost:
+                    if let reposterId = notification.data?.reposterId {
+                        shouldFilter = blockedUserIds.contains(reposterId)
+                    }
+                case .message, .listeningActivity:
+                    if let commenterId = notification.data?.commenterId {
+                        shouldFilter = blockedUserIds.contains(commenterId)
+                    }
+                }
+                
+                return !shouldFilter
+            }
+        } catch {
+            print("[NotificationService] Error filtering blocked users: \(error)")
+            // If filtering fails, return original notifications
+            return notifications
+        }
+        
+        return filteredNotifications
+    }
+    
+    /// Filter out notifications from users who have blocked the current user
+    private func filterUsersWhoBlockedMe(from notifications: [UserNotification], currentUserId: UUID) async -> [UserNotification] {
+        var filteredNotifications = notifications
+        
+        // Get all users who have blocked the current user
+        do {
+            let usersWhoBlockedMe = try await BlockService.shared.getUsersWhoBlockedMe(userId: currentUserId)
+            let usersWhoBlockedMeSet = Set(usersWhoBlockedMe)
+            
+            // Filter out notifications from users who have blocked the current user
+            filteredNotifications = notifications.filter { notification in
+                var shouldFilter = false
+                
+                switch notification.type {
+                case .like:
+                    if let likerId = notification.data?.likerId {
+                        shouldFilter = usersWhoBlockedMeSet.contains(likerId)
+                    }
+                case .comment:
+                    if let commenterId = notification.data?.commenterId {
+                        shouldFilter = usersWhoBlockedMeSet.contains(commenterId)
+                    }
+                case .follow:
+                    if let followerId = notification.data?.followerId {
+                        shouldFilter = usersWhoBlockedMeSet.contains(followerId)
+                    }
+                case .repost:
+                    if let reposterId = notification.data?.reposterId {
+                        shouldFilter = usersWhoBlockedMeSet.contains(reposterId)
+                    }
+                case .message, .listeningActivity:
+                    if let commenterId = notification.data?.commenterId {
+                        shouldFilter = usersWhoBlockedMeSet.contains(commenterId)
+                    }
+                }
+                
+                return !shouldFilter
+            }
+        } catch {
+            print("[NotificationService] Error filtering users who blocked me: \(error)")
+            // If filtering fails, return original notifications
+            return notifications
+        }
+        
+        return filteredNotifications
     }
     
     /// Send push notification for a notification

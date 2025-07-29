@@ -955,12 +955,12 @@ class SupabaseService: ObservableObject {
             .value
     }
     
-    func fetchRecentReviewsFromUsers(_ userIds: [UUID]) async throws -> [UserFavorite] {
+    func fetchRecentReviewsFromUsers(_ userIds: [UUID], currentUserId: UUID? = nil) async throws -> [UserFavorite] {
         guard !userIds.isEmpty else { return [] }
         
         let userIdStrings = userIds.map { $0.uuidString }
         
-        let reviews: [UserFavorite] = try await client.database
+        var reviews: [UserFavorite] = try await client.database
             .from("reviews")
             .select("*, user:profiles!user_id(*)")
             .in("user_id", values: userIdStrings)
@@ -970,7 +970,7 @@ class SupabaseService: ObservableObject {
             .value
         
         // Filter out discovery shares since they're handled separately
-        return reviews.filter { review in
+        reviews = reviews.filter { review in
             if let metadata = review.itemMetadata,
                let data = metadata.data(using: .utf8),
                let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -979,6 +979,38 @@ class SupabaseService: ObservableObject {
             }
             return true // Keep reviews without share_type metadata
         }
+        
+        // Filter out reviews from blocked users if currentUserId is provided
+        if let currentUserId = currentUserId {
+            reviews = await filterBlockedUsers(from: reviews, currentUserId: currentUserId)
+        }
+        
+        return reviews
+    }
+    
+    // MARK: - Block Filtering
+    
+    /// Filter out reviews from users that the current user has blocked
+    private func filterBlockedUsers(from reviews: [UserFavorite], currentUserId: UUID) async -> [UserFavorite] {
+        var filteredReviews = reviews
+        
+        // Get all users that the current user has blocked
+        do {
+            let blockedProfiles = try await BlockService.shared.getBlockedUsers(for: currentUserId)
+            let blockedUserIds = Set(blockedProfiles.compactMap { UUID(uuidString: $0.id) })
+            
+            // Filter out reviews from blocked users
+            filteredReviews = reviews.filter { review in
+                guard let reviewUserId = UUID(uuidString: review.userId) else { return true }
+                return !blockedUserIds.contains(reviewUserId)
+            }
+        } catch {
+            print("[SupabaseService] Error filtering blocked users: \(error)")
+            // If filtering fails, return original reviews
+            return reviews
+        }
+        
+        return filteredReviews
     }
     
     // MARK: - Genre and Trending

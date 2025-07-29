@@ -130,6 +130,20 @@ struct ModernUserRowView: View {
                     ProfileAvatar(avatarUrl: user.avatar_url, size: 54)
                 }
                 .buttonStyle(PlainButtonStyle())
+                .onAppear {
+                    // Check if current user is blocked by this user
+                    Task {
+                        if let currentUserId = try? await ProfileService.shared.getCurrentUserId() {
+                            let isBlocked = (try? await BlockService.shared.isUserBlocked(by: userID, blockedId: currentUserId)) ?? false
+                            if isBlocked {
+                                // Dismiss the navigation if blocked
+                                DispatchQueue.main.async {
+                                    // This will be handled by the UserProfileView dismissal
+                                }
+                            }
+                        }
+                    }
+                }
             } else {
                 ProfileAvatar(avatarUrl: user.avatar_url, size: 54)
             }
