@@ -247,7 +247,7 @@ function prepareDeepLinkData(type: string | undefined, data: Record<string, any>
   const deepLinkData = {
     ...baseData,
     // Review/Discovery data
-    review_id: data.review_id || data.reviewId,
+    review_id: data.review_id || data.reviewId || data.content_id || data.contentId,
     content_type: data.content_type || data.contentType,
     content_id: data.content_id || data.contentId,
     content_title: data.content_title || data.contentTitle,

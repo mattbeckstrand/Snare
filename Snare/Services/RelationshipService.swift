@@ -133,9 +133,6 @@ class RelationshipService {
                     data: data
                 )
             }
-            
-            // Send push notification
-            await sendFollowNotification(to: userId, from: profile)
             // Notify UI to refresh friend-related data
             NotificationCenter.default.post(name: .friendsDataChanged, object: nil)
         }
@@ -424,20 +421,3 @@ struct UserRelationship: Codable {
     }
 }
 
-// MARK: - Push Notification Helpers
-
-extension RelationshipService {
-    private func sendFollowNotification(to userId: UUID, from followerProfile: Profile) async {
-        do {
-            let followerName = followerProfile.displayName ?? followerProfile.username ?? "Someone"
-            
-            await SocialNotificationService.shared.sendFollowNotification(
-                to: userId.uuidString,
-                from: followerName,
-                followerId: followerProfile.id
-            )
-        } catch {
-            print("❌ [RelationshipService] Failed to send follow notification: \(error)")
-        }
-    }
-}
