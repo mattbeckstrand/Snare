@@ -34,9 +34,6 @@ class NewMusicIndicatorService: ObservableObject {
         // Remove from new music cache since we just viewed their profile
         usersWithNewMusic.remove(userId)
         
-        #if DEBUG
-        print("🎵 [NewMusicIndicator] Marked profile \(userId) as viewed at \(now)")
-        #endif
     }
     
     /// Update the new music indicators for all users
@@ -73,7 +70,6 @@ class NewMusicIndicatorService: ObservableObject {
             
             usersWithNewMusic = newUsersWithNewMusic
         } catch {
-            print("Error updating new music indicators: \(error)")
         }
     }
     
@@ -95,14 +91,10 @@ class NewMusicIndicatorService: ObservableObject {
             }
             
             if hasNewMusic {
-                #if DEBUG
-                print("🎵 [NewMusicIndicator] User \(userId) has new music since \(since)")
-                #endif
             }
             
             return hasNewMusic
         } catch {
-            print("Error checking for new music for user \(userId): \(error)")
             return false
         }
     }
@@ -122,7 +114,6 @@ class NewMusicIndicatorService: ObservableObject {
                 history.timestamp > oneDayAgo
             }
         } catch {
-            print("Error checking for recent music for user \(userId): \(error)")
             return false
         }
     }

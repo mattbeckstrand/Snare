@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct PrivacySettingsView: View {
     @EnvironmentObject var profileViewModel: ProfileViewModel
@@ -75,8 +76,7 @@ struct PrivacySettingsView: View {
             }
             */
             
-            /*
-            // Data & Downloads Section (temporarily removed)
+            // Data & Downloads Section
             Section {
                 NavigationLink(destination: DataDownloadView()) {
                     Text("Download Your Data")
@@ -91,7 +91,6 @@ struct PrivacySettingsView: View {
             } footer: {
                 Text("You can request a copy of your data or ask us to delete your account and all associated data.")
             }
-            */
         }
         .navigationTitle("Privacy & Security")
         .navigationBarTitleDisplayMode(.large)
@@ -177,6 +176,21 @@ struct PrivacySettingsView: View {
     }
 }
 
+// MARK: - Transferable for ShareLink
+struct UserDataTransferable: Transferable {
+    let data: Data
+    let filename: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .json) { item in
+            item.data
+        }
+        .suggestedFileName { item in
+            item.filename
+        }
+    }
+}
+
 // Placeholder views for blocked/muted users
 struct BlockedUsersView: View {
     var body: some View {
@@ -204,6 +218,7 @@ struct DataDownloadView: View {
     @State private var isRequestingDownload = false
     @State private var showingAlert = false
     @State private var alertMessage = ""
+    @State private var userExportData: UserDataTransferable?
     
     var body: some View {
         VStack(spacing: 20) {
@@ -219,12 +234,26 @@ struct DataDownloadView: View {
                 .multilineTextAlignment(.center)
                 .appForeground(AppColors.secondary)
                 .padding(.horizontal)
-            
-            Button("Request Data Download") {
-                requestDataDownload()
+
+            if let exportData = userExportData {
+                ShareLink(
+                    item: exportData,
+                    subject: Text("Your Snare Data"),
+                    message: Text("Here is your exported Snare data."),
+                    preview: SharePreview("Your Snare Data", icon: Image(systemName: "doc.text"))
+                ) {
+                    Label("Save Your Data", systemImage: "square.and.arrow.down")
+                }
+                .buttonStyle(.borderedProminent)
+            } else {
+                Button("Request Data Download") {
+                    Task {
+                        await requestDataDownload()
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(isRequestingDownload)
             }
-            .buttonStyle(.borderedProminent)
-            .disabled(isRequestingDownload)
             
             if isRequestingDownload {
                 ProgressView()
@@ -236,21 +265,36 @@ struct DataDownloadView: View {
         .padding()
         .navigationTitle("Download Data")
         .navigationBarTitleDisplayMode(.inline)
-        .alert("Data Download", isPresented: $showingAlert) {
+        .alert("Data Download Failed", isPresented: $showingAlert) {
             Button("OK") { }
         } message: {
             Text(alertMessage)
         }
     }
     
-    private func requestDataDownload() {
+    private func requestDataDownload() async {
         isRequestingDownload = true
         
-        // TODO: Implement actual data download request to backend
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+        do {
+            let data = try await SupabaseService.shared.exportUserData()
+            let dateFormatter = ISO8601DateFormatter()
+            dateFormatter.formatOptions = [.withFullDate]
+            let dateString = dateFormatter.string(from: Date())
+            let filename = "snare-data-\(dateString).json"
+            
+            await MainActor.run {
+                self.userExportData = UserDataTransferable(data: data, filename: filename)
+            }
+            
+        } catch {
+            await MainActor.run {
+                alertMessage = "Failed to download your data. Please try again.\n\nError: \(error.localizedDescription)"
+                showingAlert = true
+            }
+        }
+        
+        await MainActor.run {
             isRequestingDownload = false
-            alertMessage = "Your data download request has been submitted. You'll receive an email when it's ready."
-            showingAlert = true
         }
     }
 }

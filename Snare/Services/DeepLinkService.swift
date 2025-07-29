@@ -88,6 +88,7 @@ struct NotificationDeepLink {
         let components = URLComponents(url: url, resolvingAgainstBaseURL: true)
         let queryItems = components?.queryItems ?? []
         
+
         // Parse type
         guard let typeString = queryItems.first(where: { $0.name == "type" })?.value,
               let type = NotificationType(rawValue: typeString) else {
@@ -139,8 +140,6 @@ struct NotificationDeepLink {
                          queryItems.first(where: { $0.name == "content_title" })?.value
         )
         
-        print("🔗 [DeepLinkService] Parsed notification data: \(data.description)")
-        
         self.data = data
     }
 }
@@ -191,22 +190,15 @@ class DeepLinkService: ObservableObject {
     // MARK: - URL Handling
     
     func handleURL(_ url: URL) {
-        print("🔗 [DeepLinkService] Handling URL: \(url)")
-        
         if url.scheme == "snare" {
             if url.host == "callback" {
                 // Handle OAuth callback (existing functionality)
-                handleOAuthCallback(url)
+                MusicPlatformAuthViewModel.shared.handleSpotifyCallback(url: url)
             } else if url.host == "notification" {
                 // Handle notification deep link
                 handleNotificationDeepLink(url)
             }
         }
-    }
-    
-    private func handleOAuthCallback(_ url: URL) {
-        // This is handled by the existing OAuth flow
-        MusicPlatformAuthViewModel.shared.handleSpotifyCallback(url: url)
     }
     
     private func handleNotificationDeepLink(_ url: URL) {
@@ -222,10 +214,11 @@ class DeepLinkService: ObservableObject {
         // Determine navigation destination
         let destination = determineDestination(for: deepLink)
         
+
         // Clear existing navigation state first
         clearPendingNavigation()
         
-        // Set navigation state with proper sequencing
+
         if let dest = destination {
             switch dest {
             case .reviewDetail(let reviewId):
@@ -241,6 +234,7 @@ class DeepLinkService: ObservableObject {
                     targetCommentId = deepLink.data?.commentId
                 }
             case .commentDetail(let commentId, let parentId, let parentType):
+
                 // For comment details, fetch the comment data first, then set navigation
                 print("🔗 [DeepLinkService] Starting comment detail navigation")
                 print("🔗 [DeepLinkService] Comment ID: \(commentId)")
@@ -403,6 +397,7 @@ class DeepLinkService: ObservableObject {
                             self.shouldNavigate = true
                         }
                     }
+
                 }
                 return // Don't set shouldNavigate here, it will be set after comment is fetched
             case .userProfile(let userId):
@@ -410,9 +405,11 @@ class DeepLinkService: ObservableObject {
             default:
                 break
             }
+
         }
         
         shouldNavigate = true
+
     }
     
     // MARK: - Destination Determination
@@ -420,6 +417,7 @@ class DeepLinkService: ObservableObject {
     private func determineDestination(for deepLink: NotificationDeepLink) -> NavigationDestination? {
         switch deepLink.type {
         case .like:
+
             print("🔗 [DeepLinkService] Processing like notification")
             print("🔗 [DeepLinkService] Review ID: \(deepLink.data?.reviewId ?? "nil")")
             print("🔗 [DeepLinkService] Comment ID: \(deepLink.data?.commentId?.uuidString ?? "nil")")
@@ -437,6 +435,7 @@ class DeepLinkService: ObservableObject {
             } else if let reviewId = deepLink.data?.reviewId {
                 // Like on review or discovery content
                 print("🔗 [DeepLinkService] Content like - navigating to detail view")
+
                 if deepLink.data?.contentType == "discovery" {
                     print("🔗 [DeepLinkService] Navigating to discovery detail: \(reviewId)")
                     return .discoveryDetail(discoveryId: reviewId)
@@ -445,9 +444,9 @@ class DeepLinkService: ObservableObject {
                     return .reviewDetail(reviewId: reviewId)
                 }
             } else {
-                print("❌ [DeepLinkService] Like notification missing reviewId")
             }
         case .comment:
+
             print("🔗 [DeepLinkService] Processing comment notification")
             print("🔗 [DeepLinkService] Review ID: \(deepLink.data?.reviewId ?? "nil")")
             print("🔗 [DeepLinkService] Comment ID: \(deepLink.data?.commentId?.uuidString ?? "nil")")
@@ -473,11 +472,15 @@ class DeepLinkService: ObservableObject {
                     return .reviewDetail(reviewId: reviewId)
                 }
             } else {
+
                 print("❌ [DeepLinkService] Comment notification missing required data")
+
             }
         case .follow:
             if let followerId = deepLink.data?.followerId {
                 return .userProfile(userId: followerId.uuidString)
+
+
             }
         case .repost:
             // For reposts, we should navigate to the original content that was reposted
@@ -505,6 +508,7 @@ class DeepLinkService: ObservableObject {
                 } else {
                     return .reviewDetail(reviewId: reviewId)
                 }
+
             }
         case .message:
             return .messages
@@ -525,6 +529,7 @@ class DeepLinkService: ObservableObject {
         activeProfileID = nil
         // Don't clear targetCommentId here - let the detail views handle it when the sheet is dismissed
         shouldNavigate = false
+
     }
     
     /// Completely reset all deep link state to prevent any stale navigation
@@ -536,6 +541,7 @@ class DeepLinkService: ObservableObject {
         targetCommentId = nil
         shouldNavigate = false
         print("🔗 [DeepLinkService] All state reset")
+
     }
     
     func navigateToNotification(_ notification: UserNotification) {
@@ -549,7 +555,6 @@ class DeepLinkService: ObservableObject {
     /// Test method to simulate a notification deep link
     func testNotificationDeepLink(type: NotificationType, reviewId: String? = nil, commentId: String? = nil, followerId: String? = nil, contentType: String? = nil, contentId: String? = nil) {
 
-        
         let testNotification = UserNotification(
             id: UUID(),
             userId: UUID(),
@@ -653,12 +658,15 @@ class DeepLinkService: ObservableObject {
     
     /// Verify that all interactive elements are working properly after deep link navigation
     func verifyInteractiveElements() {
+
         // Removed the refreshReviewData notification as it was causing random reviews to appear
         // The views should handle their own data loading without this global notification
+
     }
     
     /// Test database queries directly to help debug data loading issues
     func testDatabaseQueries() async {
+
         // Test user_favorites table
         do {
             let reviews: [UserFavorite] = try await SupabaseService.shared.client.database
@@ -668,7 +676,6 @@ class DeepLinkService: ObservableObject {
                 .execute()
                 .value
         } catch {
-            print("❌ [DeepLinkService] user_favorites table error: \(error)")
         }
         
         // Test discoveries table
@@ -680,7 +687,6 @@ class DeepLinkService: ObservableObject {
                 .execute()
                 .value
         } catch {
-            print("❌ [DeepLinkService] discoveries table error: \(error)")
         }
         
         // Test review_comments table
@@ -692,7 +698,6 @@ class DeepLinkService: ObservableObject {
                 .execute()
                 .value
         } catch {
-            print("❌ [DeepLinkService] review_comments table error: \(error)")
         }
         
         // Test discovery_comments table
@@ -704,8 +709,8 @@ class DeepLinkService: ObservableObject {
                 .execute()
                 .value
         } catch {
-            print("❌ [DeepLinkService] discovery_comments table error: \(error)")
         }
+
     }
 }
 

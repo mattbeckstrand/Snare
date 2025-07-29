@@ -7,8 +7,9 @@ class ArtworkLoader: ObservableObject {
     @Published var isLoading: Bool = false
     
     private let loadingStateManager = LoadingStateManager.shared
-    
+
     func loadArtwork(for song: Song) {
+
         
         // Reset state
         image = nil // Clear previously shown image to avoid stale artwork
@@ -19,6 +20,7 @@ class ArtworkLoader: ObservableObject {
             if let cached = ImageCacheService.shared.getImage(from: song.albumArtUrl) {
                 self.image = cached
                 return
+            } else {
             }
         }
         
@@ -26,7 +28,7 @@ class ArtworkLoader: ObservableObject {
         if let url = song.artworkURL, 
            url.absoluteString.hasPrefix("http") && 
            !url.absoluteString.hasPrefix("musicKit://") {
-            loadFromURL(url, fallbackText: generateFallbackText(for: song))
+            loadFromURL(url, fallbackText: generateFallbackText(for: song), retrySong: song)
             return
         }
         
@@ -47,6 +49,7 @@ class ArtworkLoader: ObservableObject {
     }
     
     private func performAggressiveArtworkSearch(for song: Song) async {
+
         
         // Strategy 1: Try with artist + album
         if !song.artist.isEmpty && !song.album.isEmpty {
@@ -153,21 +156,37 @@ class ArtworkLoader: ObservableObject {
         }
     }
     
-    private func loadFromURL(_ url: URL, fallbackText: String) {
+    // Attempt to load an image from a concrete URL.
+    // If this fails (e.g. 404/403), optionally retry using the aggressive
+    // iTunes search strategies. We only trigger the retry for the *initial*
+    // attempt that came from `song.albumArtUrl`; follow-up attempts that
+    // already originated from an aggressive search should not recurse.
+    private func loadFromURL(_ url: URL,
+                            fallbackText: String,
+                            retrySong: Song? = nil) {
         
         Task {
             do {
                 let (data, response) = try await URLSession.shared.data(from: url)
+
                 
                 // Check if response is valid
                 if let httpResponse = response as? HTTPURLResponse,
                    httpResponse.statusCode != 200 {
-                    await generateLocalPlaceholder(text: fallbackText)
+                    if let retrySong = retrySong {
+                        await performAggressiveArtworkSearch(for: retrySong)
+                    } else {
+                        await generateLocalPlaceholder(text: fallbackText)
+                    }
                     return
                 }
                 
                 guard let image = UIImage(data: data) else {
-                    await generateLocalPlaceholder(text: fallbackText)
+                    if let retrySong = retrySong {
+                        await performAggressiveArtworkSearch(for: retrySong)
+                    } else {
+                        await generateLocalPlaceholder(text: fallbackText)
+                    }
                     return
                 }
                 
@@ -179,7 +198,11 @@ class ArtworkLoader: ObservableObject {
                 }
                 
             } catch {
-                await generateLocalPlaceholder(text: fallbackText)
+                if let retrySong = retrySong {
+                    await performAggressiveArtworkSearch(for: retrySong)
+                } else {
+                    await generateLocalPlaceholder(text: fallbackText)
+                }
             }
         }
     }
@@ -198,15 +221,17 @@ class ArtworkLoader: ObservableObject {
     
     private func generateFallbackText(for song: Song) -> String {
         // Use album name if available, otherwise song title, otherwise artist
+        let result: String
         if !song.album.isEmpty {
-            return String(song.album.prefix(2)).uppercased()
+            result = String(song.album.prefix(2)).uppercased()
         } else if !song.title.isEmpty {
-            return String(song.title.prefix(2)).uppercased()
+            result = String(song.title.prefix(2)).uppercased()
         } else if !song.artist.isEmpty {
-            return String(song.artist.prefix(2)).uppercased()
+            result = String(song.artist.prefix(2)).uppercased()
         } else {
-            return "♪"
+            result = "♪"
         }
+        return result
     }
     
     private func createPlaceholderImage(text: String) -> UIImage {

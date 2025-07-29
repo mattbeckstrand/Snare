@@ -146,8 +146,7 @@ class SupabaseService: ObservableObject {
     }
     
     func fetchFriendsListeningActivity() -> AnyPublisher<[ListeningHistory], Error> {
-        // TODO: Implement this once the correct session type is known
-        guard AuthService.shared.session != nil else {
+        guard let session = AuthService.shared.session else {
             return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
                 .eraseToAnyPublisher()
         }
@@ -160,7 +159,7 @@ class SupabaseService: ObservableObject {
         request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
         request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
         
-        let body: [String: Any] = ["user_id": "TODO_USER_ID"]
+        let body: [String: Any] = ["user_id": session.user.id.uuidString]
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         
         return URLSession.shared.dataTaskPublisher(for: request)
@@ -300,13 +299,13 @@ class SupabaseService: ObservableObject {
     }
     
     func createOrGetConversation(withUserID otherUserID: String) -> AnyPublisher<Conversation, Error> {
-        guard AuthService.shared.session != nil else {
+        guard let session = AuthService.shared.session else {
             return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
                 .eraseToAnyPublisher()
         }
         
         // First check if conversation exists
-        let checkUrl = URL(string: "\(supabaseUrl)/rest/v1/conversations?participant_ids=cs.{\(AuthService.shared.session?.user.id.uuidString ?? ""),\(otherUserID)}")!
+        let checkUrl = URL(string: "\(supabaseUrl)/rest/v1/conversations?participant_ids=cs.{\(session.user.id.uuidString),\(otherUserID)}")!
         var checkRequest = URLRequest(url: checkUrl)
         checkRequest.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
         checkRequest.addValue(supabaseKey, forHTTPHeaderField: "apikey")
@@ -330,7 +329,7 @@ class SupabaseService: ObservableObject {
                     
                     let now = ISO8601DateFormatter().string(from: Date())
                     let body: [String: Any] = [
-                        "participant_ids": ["TODO_PARTICIPANT_ID", otherUserID],
+                        "participant_ids": [session.user.id.uuidString, otherUserID],
                         "updated_at": now,
                         "created_at": now
                     ]
@@ -1184,64 +1183,29 @@ class SupabaseService: ObservableObject {
     
     /// Fetch songs with the most plays this week
     func fetchMostListenedSongsThisWeek(limit: Int = 10) async throws -> [SongCount] {
-        // Calendar week start in UTC to avoid timezone skew
-        var utcCalendar = Calendar(identifier: .gregorian)
-        utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        let startOfWeekUTC = utcCalendar.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
+        // Call the Postgres RPC for efficiency and deterministic ordering
+        struct RPCParams: Encodable { let p_limit: Int }
+        struct RPCRow: Decodable { let song_id: UUID; let play_count: Int }
 
-        #if DEBUG
-        print("📊 [SupabaseService] Fetching most-listened songs since \(startOfWeekUTC.ISO8601Format())")
-        #endif
-        
-        // Fetch all listening history for this week
-        let response: [ListeningHistory] = try await client.database
-            .from("listening_history")
-            .select("*, song:songs(*)")
-            .gte("timestamp", value: startOfWeekUTC.ISO8601Format())
-            .order("timestamp", ascending: false)
+        let rows: [RPCRow] = try await client
+            .rpc("get_top_songs_this_week", params: RPCParams(p_limit: limit))
             .execute()
             .value
-        
-        #if DEBUG
-        print("📊 [SupabaseService] Fetched \(response.count) listening_history rows for weekly top-songs calc")
-        #endif
-        
-        // Aggregate play counts by song_id (String)
-        var songPlayCounts: [String: Int] = [:]
-        for entry in response {
-            let songId = entry.songId.uuidString
-            songPlayCounts[songId, default: 0] += 1
+
+        // Early exit if nothing returned
+        guard !rows.isEmpty else { return [] }
+
+        // Fetch Song records and build lookup
+        let songIds = rows.map { $0.song_id.uuidString }
+        let songs = try await fetchSongsByIds(ids: songIds)
+        let songLookup = Dictionary(uniqueKeysWithValues: songs.map { ($0.id, $0) })
+
+        // Preserve RPC ordering
+        let songCounts: [SongCount] = rows.compactMap { row in
+            guard let song = songLookup[row.song_id] else { return nil }
+            return SongCount(song: song, count: row.play_count)
         }
-        
-        if songPlayCounts.isEmpty {
-            #if DEBUG
-            print("📊 [SupabaseService] No plays this week – returning empty list")
-            #endif
-            return []
-        }
-        
-        // Get song details for top songs
-        let topSongIds = Array(songPlayCounts.keys.prefix(limit))
-        let songs = try await fetchSongsByIds(ids: topSongIds)
-        
-        #if DEBUG
-        print("📊 [SupabaseService] Loaded \(songs.count) song records for weekly top-songs")
-        #endif
-        
-        // Build lookup and sort songs to preserve order by play count
-        var playCountLookup: [String: Int] = [:]
-        for (id, count) in songPlayCounts {
-            playCountLookup[id] = count
-        }
-        let sortedSongs = songs.sorted { first, second in
-            let firstCount = playCountLookup[first.id.uuidString] ?? 0
-            let secondCount = playCountLookup[second.id.uuidString] ?? 0
-            return firstCount > secondCount
-        }
-        
-        let songCounts = sortedSongs.map { song in
-            SongCount(song: song, count: playCountLookup[song.id.uuidString] ?? 0)
-        }
+
         return songCounts
     }
     
@@ -1560,12 +1524,10 @@ class SupabaseService: ObservableObject {
                 .value
             
             guard let review = review.first else { 
-                print("❌ [SupabaseService] Review not found for ID: \(reviewId)")
                 return 
             }
             
             let authorId = review.userId
-            print("🔔 [SupabaseService] Sending like notification to author: \(authorId) for review: \(reviewId)")
             
             let likerName = await getLikerName(userId: likerId)
             
@@ -1577,7 +1539,6 @@ class SupabaseService: ObservableObject {
                 contentId: reviewId
             )
         } catch {
-            print("❌ [SupabaseService] Failed to send review like notification: \(error)")
         }
     }
     
@@ -1594,7 +1555,6 @@ class SupabaseService: ObservableObject {
                 return profile.displayName ?? profile.username ?? "Someone"
             }
         } catch {
-            print("❌ [SupabaseService] Failed to get liker name: \(error)")
         }
         return "Someone"
     }
@@ -1823,6 +1783,11 @@ struct AnyEncodable: Encodable {
     }
 }
 
+enum DataExportError: Error {
+    case notAuthenticated
+    case exportFailed(Error)
+}
+
 enum DatabaseError: Error {
     case updateFailed(String)
 }
@@ -1905,17 +1870,11 @@ extension SupabaseService {
         
         let averageRating = ratingCount > 0 ? Double(ratingSum) / Double(ratingCount) : 0.0
         
-        // Limit listening history to the current week (UTC) so that these stats line up
-        // with the "Top Songs This Week" section elsewhere in the app.
-        var utcCalendarStats = Calendar(identifier: .gregorian)
-        utcCalendarStats.timeZone = TimeZone(secondsFromGMT: 0)!
-        let startOfWeekUTCStats = utcCalendarStats.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
-
+        // Fetch complete listening history for the song (no date filter)
         let history: [ListeningHistory] = try await client.database
             .from("listening_history")
             .select()
             .eq("song_id", value: songId.uuidString)
-            .gte("timestamp", value: startOfWeekUTCStats)
             .execute()
             .value
         
@@ -1964,6 +1923,35 @@ extension SupabaseService {
 
         return listeners
     }
+
+    /// Fetch a list of users who have listened to any song by the given artist recently.
+    /// - Parameters:
+    ///   - artistName: The artist name (case-insensitive, substring match).
+    ///   - limit: Maximum number of listening history rows to inspect (default 100).
+    /// - Returns: Unique `Profile`s who listened, most-recent first.
+    func fetchListenersForArtist(artistName: String, limit: Int = 100) async throws -> [Profile] {
+        // Simplified: use RPC which handles query and de-duplication server-side
+        struct RPCParams: Encodable { let p_artist: String; let p_limit: Int }
+        let listeners: [Profile] = try await client
+            .rpc("artist_recent_listeners", params: RPCParams(p_artist: artistName, p_limit: limit))
+            .execute()
+            .value
+
+        return listeners
+    }
+
+    /// Fetch a list of users who have listened to an album recently.
+    /// - Parameters:
+    ///   - albumId: Album UUID.
+    ///   - limit: Max users to return.
+    func fetchListenersForAlbum(albumTitle: String, albumArtist: String, limit: Int = 100) async throws -> [Profile] {
+        struct RPCParams: Encodable { let p_album: String; let p_artist: String; let p_limit: Int }
+        let listeners: [Profile] = try await client
+            .rpc("album_recent_listeners", params: RPCParams(p_album: albumTitle, p_artist: albumArtist, p_limit: limit))
+            .execute()
+            .value
+        return listeners
+    }
 }
 
 public struct SongCount {
@@ -2003,21 +1991,15 @@ extension SupabaseService {
         
         let averageRating = ratingCount > 0 ? Double(ratingSum) / Double(ratingCount) : 0.0
         
-        // Get listening history for songs by this artist
-        let history: [ListeningHistory] = try await client.database
-            .from("listening_history")
-            .select("*, song:songs(*)")
+        // ------ Listen & Share counts via RPC for efficiency ------
+        struct ArtistCounts: Decodable { let listen_count: Int; let share_count: Int }
+        let rows: [ArtistCounts] = try await client
+            .rpc("artist_listen_stats", params: ["p_artist": artistName])
             .execute()
             .value
-        
-        // Filter listening history to only include songs by the artist
-        let artistHistory = history.filter { entry in
-            entry.song?.artist.lowercased() == artistName.lowercased()
-        }
-        
-        // Calculate listen and share counts
-        let listenCount = artistHistory.filter { $0.shareType == .routine }.count
-        let shareCount = artistHistory.filter { $0.isPromoted }.count
+
+        let listenCount = rows.first?.listen_count ?? 0
+        let shareCount  = rows.first?.share_count ?? 0
         
         return ArtistStats(
             listenCount: listenCount,
@@ -2188,6 +2170,33 @@ extension SupabaseService {
                 data: data,
                 badge: badge
             )
+        }
+    }
+}
+
+// MARK: - User Data Export
+extension SupabaseService {
+    func exportUserData() async throws -> Data {
+        guard let user = authService.session?.user else {
+            throw DataExportError.notAuthenticated
+        }
+
+        // Build REST RPC request to fetch raw JSON
+        let url = URL(string: "\(supabaseUrl)/rest/v1/rpc/export_user_data")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
+
+        let body: [String: Any] = ["p_user_id": user.id.uuidString]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        do {
+            let (data, _) = try await URLSession.shared.data(for: request)
+            return data
+        } catch {
+            throw DataExportError.exportFailed(error)
         }
     }
 }

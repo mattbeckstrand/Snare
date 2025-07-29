@@ -104,7 +104,22 @@ struct SettingsView: View {
                 } header: {
                     Text("Preferences").appTextStyle(.sectionTitle).textCase(nil)
                 }
-                
+
+                // Privacy & Security Section
+                Section {
+                    NavigationLink(destination: PrivacySettingsView()
+                        .environmentObject(profileViewModel)) {
+                        SettingsRow(
+                            icon: "lock.shield",
+                            title: "Privacy & Security",
+                            subtitle: "Account privacy, data export",
+                            hasDisclosure: false
+                        )
+                    }
+                } header: {
+                    Text("Privacy & Security").appTextStyle(.sectionTitle).textCase(nil)
+                }
+
                 // Development Section removed per requirements
                 
                 // Support Section
