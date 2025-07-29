@@ -112,6 +112,7 @@ class RepostService: ObservableObject {
             await SocialNotificationService.shared.sendRepostNotification(
                 to: authorId,
                 from: reposterName,
+                reposterId: reposterId,
                 contentType: contentType.rawValue,
                 contentId: contentId.uuidString
             )

@@ -104,7 +104,8 @@ class CommentLikeService: ObservableObject {
                     likerId: likerId,
                     contentType: "comment",
                     contentId: reviewComment.reviewId,
-                    commentId: commentId.uuidString
+                    commentId: commentId.uuidString,
+                    commentContent: reviewComment.content
                 )
             } else {
                 // Check if it's a discovery comment
@@ -126,7 +127,8 @@ class CommentLikeService: ObservableObject {
                         likerId: likerId,
                         contentType: "comment",
                         contentId: discoveryComment.discoveryId,
-                        commentId: commentId.uuidString
+                        commentId: commentId.uuidString,
+                        commentContent: discoveryComment.content
                     )
                 }
             }

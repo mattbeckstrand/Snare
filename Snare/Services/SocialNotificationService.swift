@@ -15,10 +15,14 @@ class SocialNotificationService: ObservableObject {
         likerId: String? = nil,
         contentType: String, // "review", "discovery", "comment"
         contentId: String,
-        commentId: String? = nil
+        commentId: String? = nil,
+        commentContent: String? = nil
     ) async {
         let title = "\(likerName) liked your \(contentType)"
         let body = "Tap to see what they liked"
+        
+        // Fetch the content title for meaningful notifications
+        let contentTitle = await fetchContentTitle(contentType: contentType, contentId: contentId)
         
         var data: [String: Any] = [
             "type": "like",
@@ -34,6 +38,16 @@ class SocialNotificationService: ObservableObject {
         
         if let commentId = commentId {
             data["commentId"] = commentId
+        }
+        
+        if let commentContent = commentContent {
+            data["commentContent"] = commentContent
+        }
+        
+        // Add content title for meaningful notifications
+        if let contentTitle = contentTitle {
+            data["reviewTitle"] = contentTitle
+            data["contentTitle"] = contentTitle
         }
         
         await sendNotificationToUser(
@@ -58,6 +72,9 @@ class SocialNotificationService: ObservableObject {
         let title = "\(commenterName) commented on your \(contentType)"
         let body = commentContent.count > 50 ? String(commentContent.prefix(50)) + "..." : commentContent
         
+        // Fetch the content title for meaningful notifications
+        let contentTitle = await fetchContentTitle(contentType: contentType, contentId: contentId)
+        
         var data: [String: Any] = [
             "type": "comment",
             "contentType": contentType,
@@ -70,6 +87,12 @@ class SocialNotificationService: ObservableObject {
         
         if let commenterId = commenterId {
             data["commenterId"] = commenterId
+        }
+        
+        // Add content title for meaningful notifications
+        if let contentTitle = contentTitle {
+            data["reviewTitle"] = contentTitle
+            data["contentTitle"] = contentTitle
         }
         
         await sendNotificationToUser(
@@ -109,11 +132,15 @@ class SocialNotificationService: ObservableObject {
     func sendRepostNotification(
         to userId: String,
         from reposterName: String,
+        reposterId: String? = nil,
         contentType: String, // "review", "discovery"
         contentId: String
     ) async {
         let title = "\(reposterName) reposted your \(contentType)"
         let body = "Your content is getting shared!"
+        
+        // Fetch the content title for meaningful notifications
+        let contentTitle = await fetchContentTitle(contentType: contentType, contentId: contentId)
         
         var data: [String: Any] = [
             "type": "repost",
@@ -122,6 +149,15 @@ class SocialNotificationService: ObservableObject {
             "reviewId": contentId, // Map contentId to reviewId for deep linking
             "reposterName": reposterName
         ]
+        
+        if let reposterId = reposterId {
+            data["reposterId"] = reposterId
+        }
+        
+        // Add content title for meaningful notifications
+        if let contentTitle = contentTitle {
+            data["contentTitle"] = contentTitle
+        }
         
         await sendNotificationToUser(
             userId: userId,
@@ -190,6 +226,89 @@ class SocialNotificationService: ObservableObject {
     }
     
     // MARK: - Helper Methods
+    
+    /// Fetch content title from database for meaningful notifications
+    private func fetchContentTitle(contentType: String, contentId: String) async -> String? {
+        print("🔍 [SocialNotificationService] Fetching content title for type: \(contentType), id: \(contentId)")
+        
+        do {
+            switch contentType {
+            case "review":
+                // Fetch review title from reviews table
+                let reviews: [UserFavorite] = try await SupabaseService.shared.client.database
+                    .from("reviews")
+                    .select("title, artist, album")
+                    .eq("id", value: contentId)
+                    .execute()
+                    .value
+                
+                if let review = reviews.first {
+                    // Create a meaningful title like "Song Name by Artist" or "Album Name by Artist"
+                    if let title = review.title, !title.isEmpty {
+                        if let artist = review.artist, !artist.isEmpty {
+                            let contentTitle = "\(title) by \(artist)"
+                            print("🔍 [SocialNotificationService] Review title: \(contentTitle)")
+                            return contentTitle
+                        } else {
+                            print("🔍 [SocialNotificationService] Review title: \(title)")
+                            return title
+                        }
+                    } else if let album = review.album, !album.isEmpty {
+                        if let artist = review.artist, !artist.isEmpty {
+                            let contentTitle = "\(album) by \(artist)"
+                            print("🔍 [SocialNotificationService] Review album: \(contentTitle)")
+                            return contentTitle
+                        } else {
+                            print("🔍 [SocialNotificationService] Review album: \(album)")
+                            return album
+                        }
+                    }
+                }
+                print("🔍 [SocialNotificationService] No review found or no title/album data")
+                
+            case "discovery":
+                // Fetch discovery title from discoveries table
+                let discoveries: [Discovery] = try await SupabaseService.shared.client.database
+                    .from("discoveries")
+                    .select("title, artist, album")
+                    .eq("id", value: contentId)
+                    .execute()
+                    .value
+                
+                if let discovery = discoveries.first {
+                    // Create a meaningful title like "Song Name by Artist" or "Album Name by Artist"
+                    if let title = discovery.title, !title.isEmpty {
+                        if let artist = discovery.artist, !artist.isEmpty {
+                            let contentTitle = "\(title) by \(artist)"
+                            print("🔍 [SocialNotificationService] Discovery title: \(contentTitle)")
+                            return contentTitle
+                        } else {
+                            print("🔍 [SocialNotificationService] Discovery title: \(title)")
+                            return title
+                        }
+                    } else if let album = discovery.album, !album.isEmpty {
+                        if let artist = discovery.artist, !artist.isEmpty {
+                            let contentTitle = "\(album) by \(artist)"
+                            print("🔍 [SocialNotificationService] Discovery album: \(contentTitle)")
+                            return contentTitle
+                        } else {
+                            print("🔍 [SocialNotificationService] Discovery album: \(album)")
+                            return album
+                        }
+                    }
+                }
+                print("🔍 [SocialNotificationService] No discovery found or no title/album data")
+                
+            default:
+                print("🔍 [SocialNotificationService] Unknown content type: \(contentType)")
+                break
+            }
+        } catch {
+            print("❌ [SocialNotificationService] Failed to fetch content title: \(error)")
+        }
+        
+        return nil
+    }
     
     /// Send push notification via Supabase
     private func sendNotificationToUser(

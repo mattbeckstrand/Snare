@@ -740,20 +740,27 @@ class NotificationService: ObservableObject {
     private func groupNotifications() async {
         var groupedDict: [String: GroupedNotification] = [:]
         
-        // Filter out notifications with missing user data before grouping
+        // Filter out notifications with missing user data AND missing meaningful content before grouping
         let validNotifications = notifications.filter { notification in
+            // First check if user data is valid
+            let hasValidUserData: Bool
             switch notification.type {
             case .like:
-                return notification.data?.likerName?.isEmpty == false && notification.data?.likerName != "Someone"
+                hasValidUserData = notification.data?.likerName?.isEmpty == false && notification.data?.likerName != "Someone"
             case .comment:
-                return notification.data?.commenterName?.isEmpty == false && notification.data?.commenterName != "Someone"
+                hasValidUserData = notification.data?.commenterName?.isEmpty == false && notification.data?.commenterName != "Someone"
             case .follow:
-                return notification.data?.followerName?.isEmpty == false && notification.data?.followerName != "Someone"
+                hasValidUserData = notification.data?.followerName?.isEmpty == false && notification.data?.followerName != "Someone"
             case .repost:
-                return notification.data?.reposterName?.isEmpty == false && notification.data?.reposterName != "Someone"
+                hasValidUserData = notification.data?.reposterName?.isEmpty == false && notification.data?.reposterName != "Someone"
             case .message, .listeningActivity:
-                return notification.data?.commenterName?.isEmpty == false && notification.data?.commenterName != "Someone"
+                hasValidUserData = notification.data?.commenterName?.isEmpty == false && notification.data?.commenterName != "Someone"
             }
+            
+            // Then check if the notification has meaningful content
+            let hasMeaningfulContent = hasMeaningfulContent(for: notification)
+            
+            return hasValidUserData && hasMeaningfulContent
         }
         
         for notification in validNotifications {
@@ -788,6 +795,65 @@ class NotificationService: ObservableObject {
         
         // Update unread count based on grouped notifications
         unreadCount = groupedNotifications.filter { !$0.isRead }.count
+    }
+    
+    /// Check if a notification has meaningful content that users can interact with
+    private func hasMeaningfulContent(for notification: UserNotification) -> Bool {
+        guard let data = notification.data else { 
+            print("🔍 [NotificationService] No notification data found")
+            return false 
+        }
+        
+        switch notification.type {
+        case .like:
+            // For likes, we need either a review title (for review likes) or comment content (for comment likes)
+            if let commentId = data.commentId {
+                // Like on a comment - need comment content
+                let hasContent = data.commentContent?.isEmpty == false
+                print("🔍 [NotificationService] Like on comment: hasContent=\(hasContent), commentContent=\(data.commentContent ?? "nil")")
+                return hasContent
+            } else if let reviewId = data.reviewId {
+                // Like on a review - need review title
+                let hasContent = data.reviewTitle?.isEmpty == false
+                print("🔍 [NotificationService] Like on review: hasContent=\(hasContent), reviewTitle=\(data.reviewTitle ?? "nil")")
+                return hasContent
+            }
+            print("🔍 [NotificationService] Like notification missing both commentId and reviewId")
+            return false
+            
+        case .comment:
+            // For comments, we need either comment content (for replies) or review title (for comments on reviews)
+            if let commentId = data.commentId {
+                // Reply to a comment - need comment content
+                let hasContent = data.commentContent?.isEmpty == false
+                print("🔍 [NotificationService] Comment reply: hasContent=\(hasContent), commentContent=\(data.commentContent ?? "nil")")
+                return hasContent
+            } else if let reviewId = data.reviewId {
+                // Comment on a review - need review title
+                let hasContent = data.reviewTitle?.isEmpty == false
+                print("🔍 [NotificationService] Comment on review: hasContent=\(hasContent), reviewTitle=\(data.reviewTitle ?? "nil")")
+                return hasContent
+            }
+            print("🔍 [NotificationService] Comment notification missing both commentId and reviewId")
+            return false
+            
+        case .follow:
+            // Follow notifications are always meaningful (they lead to user profiles)
+            print("🔍 [NotificationService] Follow notification: always meaningful")
+            return true
+            
+        case .repost:
+            // For reposts, we need content title
+            let hasContent = data.contentTitle?.isEmpty == false
+            print("🔍 [NotificationService] Repost: hasContent=\(hasContent), contentTitle=\(data.contentTitle ?? "nil")")
+            return hasContent
+            
+        case .message, .listeningActivity:
+            // For messages and listening activity, we need comment content
+            let hasContent = data.commentContent?.isEmpty == false
+            print("🔍 [NotificationService] Message/ListeningActivity: hasContent=\(hasContent), commentContent=\(data.commentContent ?? "nil")")
+            return hasContent
+        }
     }
     
     /// Create a unique key for grouping notifications
