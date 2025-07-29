@@ -45,35 +45,34 @@ class ReviewCommentService: ObservableObject {
     // MARK: - Review Comment Operations
     
     /// Add a comment to a review
-    func addComment(reviewId: String, content: String, parentId: UUID?) async throws -> ReviewComment {
-        let userId = try await client.auth.session.user.id
+    func addComment(reviewId: String, content: String, parentId: UUID? = nil) async throws -> ReviewComment {
+        guard let user = AuthService.shared.session?.user else {
+            throw NSError(domain: "CommentService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
+        }
         
-        // Create a proper insert struct for the database
-        let commentData = ReviewCommentInsert(
+        let comment = ReviewCommentInsert(
             review_id: reviewId,
-            author_id: userId.uuidString,
+            author_id: user.id.uuidString,
             content: content,
             parent_id: parentId?.uuidString
         )
         
-        let newComment: ReviewComment = try await client.database
+        let result: [ReviewComment] = try await client.database
             .from("review_comments")
-            .insert(commentData)
-            .select("*, author:profiles(*)")
-            .single()
+            .insert(comment)
+            .select()
             .execute()
             .value
         
-        // Update cache with new comment
-        if var cachedComments = commentCache[reviewId] {
-            cachedComments.append(newComment)
-            commentCache[reviewId] = cachedComments
+        guard let newComment = result.first else {
+            throw NSError(domain: "CommentService", code: 500, userInfo: [NSLocalizedDescriptionKey: "Failed to create comment"])
         }
         
-        notifyCommentAdded()
+        // Notification is handled by database trigger
+        print("[DEBUG] Comment created - notification will be handled by database trigger")
         
-        // Send push notification
-        await sendCommentNotification(for: newComment)
+        // Remove manual notification creation to prevent duplicates
+        // await sendCommentNotification(for: newComment)
         
         return newComment
     }

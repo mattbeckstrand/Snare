@@ -75,8 +75,8 @@ class DiscoveryCommentService: ObservableObject {
 
         notifyCommentAdded()
         
-        // Send push notification
-        await sendCommentNotification(for: new)
+        // Remove manual notification creation to prevent duplicates
+        // await sendCommentNotification(for: new)
         
         return new
     }

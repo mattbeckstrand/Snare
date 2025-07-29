@@ -378,7 +378,7 @@ class NotificationService: ObservableObject {
         }
     }
     
-    /// Clear notifications with missing user data (causing "Someone" notifications)
+    /// Clear all notifications with missing user data (causing "Someone" notifications)
     func clearNotificationsWithMissingData() async {
         do {
             let session = try await client.auth.session
@@ -458,78 +458,6 @@ class NotificationService: ObservableObject {
             
         } catch {
             self.error = "Failed to clear notifications with missing data: \(error.localizedDescription)"
-        }
-    }
-    
-    /// Clear notifications without meaningful content (no song/album/artist titles)
-    func clearNotificationsWithoutContent() async {
-        do {
-            let session = try await client.auth.session
-            let userId = session.user.id
-            
-            // Get all notifications for the user
-            let allNotifications: [UserNotification] = try await client
-                .from("notifications")
-                .select()
-                .eq("user_id", value: userId.uuidString)
-                .execute()
-                .value
-            
-            // Find notifications without meaningful content
-            var notificationsToDelete: [UUID] = []
-            
-            for notification in allNotifications {
-                var shouldDelete = false
-                
-                switch notification.type {
-                case .like:
-                    // For likes, require either review title or comment content
-                    if let commentId = notification.data?.commentId {
-                        // Like on a comment - require comment content
-                        shouldDelete = notification.data?.commentContent?.isEmpty != false
-                    } else {
-                        // Like on a review - require review title
-                        shouldDelete = notification.data?.reviewTitle?.isEmpty != false
-                    }
-                case .comment:
-                    // For comments, require comment content
-                    shouldDelete = notification.data?.commentContent?.isEmpty != false
-                case .follow:
-                    // For follows, require valid follower name
-                    if let followerName = notification.data?.followerName {
-                        shouldDelete = followerName.isEmpty || followerName == "Someone"
-                    } else {
-                        shouldDelete = true
-                    }
-                case .repost:
-                    // For reposts, require content title
-                    shouldDelete = notification.data?.contentTitle?.isEmpty != false
-                case .message, .listeningActivity:
-                    // For messages and listening activity, require message content
-                    shouldDelete = notification.message.isEmpty
-                }
-                
-                if shouldDelete {
-                    notificationsToDelete.append(notification.id)
-                }
-            }
-            
-            print("🧹 [NotificationService] Found \(notificationsToDelete.count) notifications without meaningful content to delete")
-            
-            // Delete notifications without meaningful content
-            for notificationId in notificationsToDelete {
-                try await client
-                    .from("notifications")
-                    .delete()
-                    .eq("id", value: notificationId.uuidString)
-                    .execute()
-            }
-            
-            // Refresh notifications
-            await fetchNotifications()
-            
-        } catch {
-            self.error = "Failed to clear notifications without content: \(error.localizedDescription)"
         }
     }
     

@@ -27,8 +27,8 @@ class CommentLikeService: ObservableObject {
                 .insert(likeData)
                 .execute()
             
-            // Send push notification
-            await sendLikeNotification(for: commentId, from: userId.uuidString)
+            // Remove manual notification creation to prevent duplicates
+            // await sendLikeNotification(for: commentId, from: userId.uuidString)
         } catch let error as PostgrestError {
             if error.code == "23505" {
                 // Duplicate like, ignore
