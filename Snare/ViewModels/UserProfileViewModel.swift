@@ -291,12 +291,37 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
             
             print("[DEBUG] UserProfileViewModel: Total listening history count: \(totalCount), Recent history items: \(history.count)")
             
-            // Create enhanced display items
-            updateDisplayItems()
+            // Create song display items only (artists now come from RPC)
+            updateSongDisplayItems()
+            
+            // Use the same RPC function as ProfileViewModel for top artists
+            await fetchTopArtistsFromRPC(for: userID)
             await fetchAggregatedTopAlbums(for: userID)
         } catch {
             self.error = "Failed to load listening history: \(error.localizedDescription)"
             print("[DEBUG] UserProfileViewModel: Error fetching listening history: \(error)")
+        }
+    }
+    
+    private func fetchTopArtistsFromRPC(for userID: UUID) async {
+        do {
+            // Use the same RPC function as ProfileViewModel
+            let topArtists = try await ListeningStatsService.shared.getTopArtists(userId: userID.uuidString, limit: 50)
+            
+            await MainActor.run {
+                self.artistDisplayItems = topArtists.map { artistWithPlays in
+                    ArtistDisplayItem(
+                        id: UUID(),
+                        artistName: artistWithPlays.artistDisplay,
+                        playCount: artistWithPlays.playCount,
+                        lastPlayed: Date(), // Placeholder, as this data is not available from RPC
+                        topSong: "", // Placeholder, as this data is not available from RPC
+                        sources: [] // Placeholder, as this data is not available from RPC
+                    )
+                }
+            }
+        } catch {
+            print("[UserProfileViewModel] Error fetching top artists from RPC: \(error.localizedDescription)")
         }
     }
     
@@ -411,7 +436,11 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
         let filteredHistory = filterHistoryByTimePeriod(listeningHistory, period: selectedTimePeriod)
         
         songDisplayItems = createSongDisplayItems(from: filteredHistory)
-        artistDisplayItems = createArtistDisplayItems(from: filteredHistory)
+        // Don't update artistDisplayItems here anymore - they come from RPC
+    }
+    
+    private func updateSongDisplayItems() {
+        songDisplayItems = createSongDisplayItems(from: listeningHistory)
     }
 
     func updateSelectedFilters(timePeriod: ListeningHistoryTimePeriod?, contentType: ListeningHistoryContentType?) {

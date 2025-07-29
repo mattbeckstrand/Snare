@@ -65,6 +65,10 @@ struct HomeView: View {
                     await viewModel.refresh(force: true)
                     await NewMusicIndicatorService.shared.updateNewMusicIndicators()
                     await followingMusicVM.loadFollowing()
+                    // Preload images for the newly loaded data so avatars show immediately
+                    await MainActor.run {
+                        preloadCriticalImages()
+                    }
                 }
                 
                 // Floating Review Button
@@ -397,7 +401,7 @@ struct HomeView: View {
                                 .padding(.top, 8)
                         } else {
                             ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 16) {
+                                LazyHStack(spacing: 16) {
                                     ForEach(followingMusicVM.following) { user in
                                         Button(action: {
                                             Task {

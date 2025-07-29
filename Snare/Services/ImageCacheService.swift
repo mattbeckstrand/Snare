@@ -7,6 +7,8 @@ class ImageCacheService: ObservableObject {
     
     private var cache = NSCache<NSString, UIImage>()
     private var loadingTasks: [String: Task<UIImage, Error>] = [:]
+    // Limit concurrent downloads to match iOS per-host connection limit
+    private let downloadSemaphore = DispatchSemaphore(value: 6)
     
     // Enhanced preloading queue
     private var preloadQueue: Set<String> = []
@@ -119,6 +121,10 @@ class ImageCacheService: ObservableObject {
             throw URLError(.badURL)
         }
         
+        // Throttle concurrent downloads
+        downloadSemaphore.wait()
+        defer { downloadSemaphore.signal() }
+
         let (data, response) = try await URLSession.shared.data(from: url)
         
         // Check HTTP response status
