@@ -70,8 +70,8 @@ class FriendsService {
             }
         }
 
-        // Exclude already-following and self
-        let firstDegreeIds = Set(firstDegree.map { $0.id })
+        // Get all users the current user is following (to exclude them from suggestions)
+        let followingIds = Set(firstDegree.map { $0.id })
         let currentUserIdString = currentUserId.uuidString
         var suggestions: [Profile] = []
 
@@ -79,7 +79,7 @@ class FriendsService {
             // Fetch profile data for candidate ids sorted by count
             let sortedIds = secondDegreeMap.sorted { $0.value > $1.value }
                 .compactMap { $0.key }
-                .filter { $0 != currentUserIdString && !firstDegreeIds.contains($0) }
+                .filter { $0 != currentUserIdString && !followingIds.contains($0) }
                 .prefix(limit)
 
             if !sortedIds.isEmpty {
@@ -90,8 +90,8 @@ class FriendsService {
                     .execute()
                     .value
                 
-                // Double-check to filter out self from final results
-                suggestions = suggestions.filter { $0.id != currentUserIdString }
+                // Double-check to filter out self and already-following users from final results
+                suggestions = suggestions.filter { $0.id != currentUserIdString && !followingIds.contains($0.id) }
             }
         }
 
@@ -99,11 +99,14 @@ class FriendsService {
         if suggestions.count < limit {
             let popularExtras: [Profile] = try await fetchPopularUsers(limit: limit * 2)
             for p in popularExtras where suggestions.count < limit {
-                if p.id != currentUserIdString && !firstDegreeIds.contains(p.id) && !suggestions.contains(where: { $0.id == p.id }) {
+                if p.id != currentUserIdString && !followingIds.contains(p.id) && !suggestions.contains(where: { $0.id == p.id }) {
                     suggestions.append(p)
                 }
             }
         }
+        
+        // Filter out users with pending follow requests
+        suggestions = await filterPendingFollowRequests(from: suggestions, currentUserId: currentUserId)
 
         // Filter out blocked users from suggestions
         suggestions = await filterBlockedUsers(from: suggestions, currentUserId: currentUserId)
@@ -155,6 +158,36 @@ class FriendsService {
             }
         } catch {
             print("[FriendsService] Error filtering users who blocked me: \(error)")
+            // If filtering fails, return original profiles
+            return profiles
+        }
+        
+        return filteredProfiles
+    }
+    
+    /// Filter out profiles from users with pending follow requests
+    private func filterPendingFollowRequests(from profiles: [Profile], currentUserId: UUID) async -> [Profile] {
+        var filteredProfiles = profiles
+        
+        do {
+            // Get all users with pending follow requests from the current user
+            let pendingRequests: [UserRelationship] = try await SupabaseService.shared.client
+                .from("user_relationships")
+                .select("following_id")
+                .eq("follower_id", value: currentUserId.uuidString)
+                .eq("status", value: "pending")
+                .execute()
+                .value
+            
+            let pendingUserIds = Set(pendingRequests.map { $0.followingId })
+            
+            // Filter out profiles from users with pending follow requests
+            filteredProfiles = profiles.filter { profile in
+                guard let profileUserId = UUID(uuidString: profile.id) else { return true }
+                return !pendingUserIds.contains(profileUserId)
+            }
+        } catch {
+            print("[FriendsService] Error filtering pending follow requests: \(error)")
             // If filtering fails, return original profiles
             return profiles
         }

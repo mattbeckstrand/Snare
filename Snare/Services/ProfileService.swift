@@ -232,6 +232,21 @@ class ProfileService {
             return profiles
         }
     }
+    
+    private func filterUsersWhoBlockedMe(from profiles: [Profile], currentUserId: UUID) async -> [Profile] {
+        do {
+            let usersWhoBlockedMe = try await BlockService.shared.getUsersWhoBlockedMe(userId: currentUserId)
+            let usersWhoBlockedMeSet = Set(usersWhoBlockedMe)
+            
+            return profiles.filter { profile in
+                guard let profileUserId = UUID(uuidString: profile.id) else { return true }
+                return !usersWhoBlockedMeSet.contains(profileUserId)
+            }
+        } catch {
+            // If filtering fails, return original profiles
+            return profiles
+        }
+    }
 
     func isUsernameTaken(_ username: String, excludingUserId: String? = nil) async throws -> Bool {
         var query = client.database
@@ -338,12 +353,20 @@ class ProfileService {
     
     // Fetch tastemakers
     func fetchTastemakers() async throws -> [Profile] {
-        return try await client.database
+        let profiles: [Profile] = try await client
             .from("profiles")
             .select("*, follower_count:user_relationships!following_id(count)")
             .eq("tastemaker", value: true)
             .execute()
             .value
+        
+        // Get current user ID to filter out users who have blocked them
+        guard let currentUserId = try? await client.auth.user().id else { return profiles }
+        
+        // Filter out users who have blocked the current user
+        let filteredProfiles = await filterUsersWhoBlockedMe(from: profiles, currentUserId: currentUserId)
+        
+        return filteredProfiles
     }
 
     // MARK: - Additional Profile Operations
