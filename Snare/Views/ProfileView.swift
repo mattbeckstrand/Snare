@@ -961,6 +961,25 @@ private func extractArtworkUrlFromMetadata(_ metadata: String?) -> String {
     return ""
 }
 
+private func extractArtistArtworkUrlFromMetadata(_ metadata: String?) -> String {
+    guard let metadataString = metadata,
+          let metadataData = metadataString.data(using: .utf8),
+          let metadata = try? JSONSerialization.jsonObject(with: metadataData) as? [String: Any] else {
+        return ""
+    }
+    
+    // Try multiple possible keys for artist artwork URL
+    let possibleKeys = ["artistArtUrl", "artworkUrl", "imageUrl", "image_url", "artwork_url"]
+    
+    for key in possibleKeys {
+        if let url = metadata[key] as? String, !url.isEmpty {
+            return url
+        }
+    }
+    
+    return ""
+}
+
 private func extractAlbumArtUrlFromMetadata(_ metadata: String?, itemType: String) -> String? {
     guard let metadataString = metadata,
           let metadataData = metadataString.data(using: .utf8),
@@ -1253,6 +1272,9 @@ struct ReviewGridCard: View {
     let review: UserFavorite
     @EnvironmentObject var authViewModel: AuthViewModel
     
+    // State for artist artwork
+    @State private var artistArtworkUrl: String = ""
+    
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             artworkSection
@@ -1261,29 +1283,58 @@ struct ReviewGridCard: View {
     }
     
     private var artworkSection: some View {
-        let artworkUrl = extractArtworkUrlFromMetadata(review.itemMetadata)
-        
         return ZStack(alignment: .topTrailing) {
-            // Main artwork with improved handling
+            // Main artwork with proper handling for different item types
             Group {
-                if !artworkUrl.isEmpty {
-                    AsyncImage(url: URL(string: artworkUrl)) { phase in
-                        switch phase {
-                        case .empty:
-                            placeholderView
-                        case .success(let image):
-                            image
-                                .resizable()
-                                .aspectRatio(contentMode: .fill)
-                        case .failure:
-                            placeholderView
-                        @unknown default:
-                            placeholderView
-                        }
+                switch review.itemType {
+                case "song":
+                    if let song = review.toSong() {
+                        MusicArtworkView(song: song)
+                    } else {
+                        placeholderView
                     }
-                    .aspectRatio(1, contentMode: .fill)
-                    .clipped()
-                } else {
+                case "album":
+                    if let album = review.toAlbum() {
+                        let albumSong = Song(
+                            id: UUID(),
+                            title: album.title,
+                            artist: album.artist,
+                            album: album.title,
+                            albumArtUrl: album.artworkUrl,
+                            duration: 0,
+                            genre: nil,
+                            releaseDate: nil,
+                            createdAt: Date(),
+                            spotifyId: nil,
+                            appleMusicId: nil,
+                            previewUrl: nil,
+                            externalUrls: nil,
+                            playedAt: nil,
+                            isrc: nil
+                        )
+                        MusicArtworkView(song: albumSong)
+                    } else {
+                        placeholderView
+                    }
+                case "artist":
+                    let artistName = review.artist ?? review.title ?? review.itemId
+                    ArtistArtworkView(artistName: artistName, artworkUrl: artistArtworkUrl.isEmpty ? extractArtistArtworkUrlFromMetadata(review.itemMetadata) : artistArtworkUrl)
+                        .onAppear {
+                            // First try metadata, then fall back to API if needed
+                            let metadataUrl = extractArtistArtworkUrlFromMetadata(review.itemMetadata)
+                            if !metadataUrl.isEmpty {
+                                self.artistArtworkUrl = metadataUrl
+                            } else if artistArtworkUrl.isEmpty {
+                                Task {
+                                    let url = await ArtistArtworkService.shared.getArtworkUrl(for: artistName)
+                                    await MainActor.run { 
+                                        self.artistArtworkUrl = url 
+                                    }
+                                }
+                            }
+                        }
+                        .clipped()
+                default:
                     placeholderView
                 }
             }

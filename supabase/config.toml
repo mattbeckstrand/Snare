@@ -42,3 +42,9 @@ entrypoint = "./functions/spotify-token/index.ts"
 # Specifies static files to be bundled with the function. Supports glob patterns.
 # For example, if you want to serve static HTML pages in your function:
 # static_files = [ "./functions/spotify-token/*.html" ]
+
+[functions.get-spotify-auth-status]
+enabled = true
+verify_jwt = true
+import_map = "./functions/get-spotify-auth-status/deno.json"
+entrypoint = "./functions/get-spotify-auth-status/index.ts"
