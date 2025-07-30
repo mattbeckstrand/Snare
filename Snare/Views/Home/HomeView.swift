@@ -70,6 +70,7 @@ struct HomeView: View {
                     HStack {
                         Spacer()
                         FrostedCircleButton(systemName: "plus") {
+                            print("🎵 [HomeView] + button tapped, showing ReviewYourMusicView")
                             showSongSelectionForReview = true
                         }
                         .padding(.trailing, 16)
@@ -468,18 +469,19 @@ struct HomeView: View {
                                                     isCurrentUser: user.id.lowercased() == AuthService.shared.session?.user.id.uuidString.lowercased()
                                                 )
                                                 .onAppear {
-                                                    // LAZY LOADING: Only load image when it comes into view
+                                                    // STRATEGIC LOADING: Load visible image immediately, preload next 2 strategically
                                                     if let avatarUrl = user.avatar_url, !avatarUrl.isEmpty {
                                                         print("🔄 [HomeView] Profile carousel item appeared: \(user.display_name ?? user.username ?? "Unknown") at index \(index)")
                                                         ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
                                                         
-                                                        // Preload next 2-3 images for smooth scrolling
-                                                        let nextIndices = [index + 1, index + 2, index + 3]
+                                                        // Strategic preloading: Only preload next 2 images to avoid overwhelming
+                                                        let nextIndices = [index + 1, index + 2]
                                                         for nextIndex in nextIndices {
                                                             if nextIndex < homeViewCache.cachedFollowingUsers.count {
                                                                 let nextUser = homeViewCache.cachedFollowingUsers[nextIndex]
                                                                 if let nextAvatarUrl = nextUser.avatar_url, !nextAvatarUrl.isEmpty {
-                                                                    ImageCacheService.shared.preloadImage(urlString: nextAvatarUrl, priority: .utility)
+                                                                    // Use medium priority for strategic preloading
+                                                                    ImageCacheService.shared.preloadImage(urlString: nextAvatarUrl, priority: .userInitiated)
                                                                 }
                                                             }
                                                         }
@@ -503,15 +505,28 @@ struct HomeView: View {
                         }
                     }
                     .onAppear {
-                        // Preload only the first few images initially for faster initial load
-                        let initialPreloadCount = min(3, homeViewCache.cachedFollowingUsers.count)
+                        // STRATEGIC LOADING: Load front of carousel first, then strategic preloading
+                        let totalUsers = homeViewCache.cachedFollowingUsers.count
+                        
+                        // Phase 1: Load first 3 visible images with highest priority
+                        let initialPreloadCount = min(3, totalUsers)
                         for index in 0..<initialPreloadCount {
                             let user = homeViewCache.cachedFollowingUsers[index]
                             if let avatarUrl = user.avatar_url, !avatarUrl.isEmpty {
                                 ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
                             }
                         }
-                        print("🚀 [HomeView] Preloaded first \(initialPreloadCount) profile images for carousel")
+                        
+                        // Phase 2: Strategic preloading for next 5 images (medium priority)
+                        let strategicPreloadCount = min(8, totalUsers)
+                        for index in 3..<strategicPreloadCount {
+                            let user = homeViewCache.cachedFollowingUsers[index]
+                            if let avatarUrl = user.avatar_url, !avatarUrl.isEmpty {
+                                ImageCacheService.shared.preloadImage(urlString: avatarUrl, priority: .userInitiated)
+                            }
+                        }
+                        
+                        print("🚀 [HomeView] Strategic preloading: \(initialPreloadCount) immediate + \(strategicPreloadCount - 3) strategic = \(strategicPreloadCount) total")
                     }
                 
                 // Posting indicator (like Instagram)
