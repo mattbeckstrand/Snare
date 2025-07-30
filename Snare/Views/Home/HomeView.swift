@@ -55,41 +55,13 @@ struct HomeView: View {
                         
                     }
                 }
+                .background(Color.clear) // Prevent gray overlay during refresh
                 .coordinateSpace(name: "scroll")
                 .onPreferenceChange(ScrollOffsetPreferenceKey.self) { value in
                     scrollOffset = value
                 }
                 .refreshable {
-                    // PHASE 2 OPTIMIZATION: Fast refresh using cache manager
-                    // Always trigger a lightweight background sync first, so
-                    // the feed reflects plays from the last few minutes.
-                    await SyncManager.shared.quickSync()
-                    
-                    // Invalidate feed and recently played caches, but keep following users cache
-                    homeViewCache.invalidateFeedCache()
-                    homeViewCache.invalidateRecentlyPlayedCache()
-                    
-                    // Load fresh data in parallel
-                    await withTaskGroup(of: Void.self) { group in
-                        group.addTask {
-                            let _ = await homeViewCache.getFollowingActivity()
-                        }
-                        group.addTask {
-                            // Refresh following users in background without clearing cache first
-                            await homeViewCache.loadAndSortFollowingUsers()
-                        }
-                        group.addTask {
-                            let _ = await homeViewCache.getRecentlyPlayed()
-                        }
-                        group.addTask {
-                            await NewMusicIndicatorService.shared.updateNewMusicIndicators()
-                        }
-                    }
-                    
-                    // Preload images for the newly loaded data so avatars show immediately
-                    await MainActor.run {
-                        preloadCriticalImages()
-                    }
+                    await performRefresh()
                 }
                 
                 // Floating Review Button
@@ -98,6 +70,7 @@ struct HomeView: View {
                     HStack {
                         Spacer()
                         FrostedCircleButton(systemName: "plus") {
+                            print("🎵 [HomeView] + button tapped, showing ReviewYourMusicView")
                             showSongSelectionForReview = true
                         }
                         .padding(.trailing, 16)
@@ -107,7 +80,7 @@ struct HomeView: View {
             }
             .navigationBarHidden(true)
             .onAppear {
-                // PHASE 2 OPTIMIZATION: Ultra-fast loading using cache manager
+                // ULTRA-FAST: Ultra-fast loading using cache manager
                 // Load cached data immediately for instant display
                 Task {
                     // Load cached feed data (instant)
@@ -117,15 +90,33 @@ struct HomeView: View {
                     let followingUsers = await homeViewCache.getFollowingUsers()
                     print("🎵 [HomeView] Loaded \(followingUsers.count) following users")
                     
+                    // CRITICAL FIX: Force refresh following users to ensure current user is first
+                    await homeViewCache.forceRefreshFollowingUsers()
+                    
+                    // ULTRA-FAST: Aggressive preloading for profile carousel
+                    let avatarUrls = followingUsers.compactMap { $0.avatar_url }.filter { !$0.isEmpty }
+                    if !avatarUrls.isEmpty {
+                        // ULTRA-FAST: Preload all profile images with highest priority
+                        for avatarUrl in avatarUrls {
+                            ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+                        }
+                    }
+                    
+                    // ULTRA-FAST: Highest priority for current user's avatar
+                    if let currentUser = AuthService.shared.session?.user,
+                       let currentProfile = followingUsers.first(where: { $0.id.lowercased() == currentUser.id.uuidString.lowercased() }),
+                       let avatarUrl = currentProfile.avatar_url, !avatarUrl.isEmpty {
+                        ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+                    }
+                    
                     // Load cached recently played (instant)
                     let _ = await homeViewCache.getRecentlyPlayed()
-                }
-                
-                // Quick sync if needed (background only)
-                if SyncManager.shared.needsSync {
-                    Task.detached(priority: .background) {
-                        await SyncManager.shared.quickSync()
-                    }
+                    
+                    // ULTRA-FAST: Quick update of new music indicators
+                    await NewMusicIndicatorService.shared.quickUpdateIndicators()
+                    
+                    // ULTRA-FAST: Preload additional profile images from feed
+                    await preloadFeedProfileImages()
                 }
             }
             .onChange(of: newMusicService.hasNewMusicIndicators) { hasIndicators in
@@ -137,6 +128,18 @@ struct HomeView: View {
                     await homeViewCache.loadAndSortFollowingUsers()
                     print("🎵 [HomeView] Following users refreshed after new music indicators change")
                 }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .userProfileUpdated)) { _ in
+                // Refresh following users when profile is updated
+                print("🎵 [HomeView] Profile updated, refreshing following users")
+                Task {
+                    await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true)
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .followingUsersUpdated)) { _ in
+                // Force UI refresh when following users are updated
+                print("🎵 [HomeView] Following users updated, refreshing UI")
+                // The @StateObject should automatically trigger a UI update, but we can force it if needed
             }
             // Hidden NavigationLink for programmatic profile navigation
             .background(
@@ -387,8 +390,9 @@ struct HomeView: View {
     
     private var content: some View {
         VStack(spacing: 16) {
-            // PHASE 2 OPTIMIZATION: Use cached data for instant display
-            if homeViewCache.cachedFollowingActivity.isEmpty && homeViewCache.isFeedLoading {
+            // PHASE 3 OPTIMIZATION: Show existing content during refresh
+            // Only show skeletons if there's truly no data, not during refresh
+            if homeViewCache.cachedFollowingActivity.isEmpty && homeViewCache.isFeedLoading && !homeViewCache.hasAnyCachedData {
                 VStack {
                     // Use the skeleton for the feed as well
                     ForEach(0..<3) { _ in
@@ -402,8 +406,8 @@ struct HomeView: View {
                     // Header removed per design request
                     Spacer()
                     
-                    // PHASE 2 OPTIMIZATION: Use cached data for instant display
-                    if homeViewCache.cachedFollowingUsers.isEmpty && homeViewCache.isFeedLoading {
+                    // PHASE 3 OPTIMIZATION: Use cached data for instant display
+                    if homeViewCache.cachedFollowingUsers.isEmpty && homeViewCache.isFeedLoading && !homeViewCache.hasAnyCachedData {
                         avatarCarouselSkeleton
                     } else if homeViewCache.cachedFollowingUsers.isEmpty {
                         // Show current user as fallback if no following users
@@ -438,10 +442,9 @@ struct HomeView: View {
                                 .padding(.top, 8)
                         }
                     } else {
-                        
                         ScrollView(.horizontal, showsIndicators: false) {
                             LazyHStack(spacing: 16) {
-                                ForEach(homeViewCache.cachedFollowingUsers) { user in
+                                ForEach(Array(homeViewCache.cachedFollowingUsers.enumerated()), id: \.element.id) { index, user in
                                     Button(action: {
                                         print("🎵 [HomeView] Button tapped for user: \(user.display_name ?? user.username ?? "Unknown")")
                                         Task {
@@ -454,14 +457,33 @@ struct HomeView: View {
                                                     size: 70, 
                                                     showNewMusicIndicator: true,
                                                     userId: user.id,
-                                                    isCurrentUser: user.id == AuthService.shared.session?.user.id.uuidString
+                                                    isCurrentUser: user.id.lowercased() == AuthService.shared.session?.user.id.uuidString.lowercased()
                                                 )
+                                                .onAppear {
+                                                    // STRATEGIC LOADING: Load visible image immediately, preload next 2 strategically
+                                                    if let avatarUrl = user.avatar_url, !avatarUrl.isEmpty {
+                                                        print("🔄 [HomeView] Profile carousel item appeared: \(user.display_name ?? user.username ?? "Unknown") at index \(index)")
+                                                        ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+                                                        
+                                                        // Strategic preloading: Only preload next 2 images to avoid overwhelming
+                                                        let nextIndices = [index + 1, index + 2]
+                                                        for nextIndex in nextIndices {
+                                                            if nextIndex < homeViewCache.cachedFollowingUsers.count {
+                                                                let nextUser = homeViewCache.cachedFollowingUsers[nextIndex]
+                                                                if let nextAvatarUrl = nextUser.avatar_url, !nextAvatarUrl.isEmpty {
+                                                                    // Use medium priority for strategic preloading
+                                                                    ImageCacheService.shared.preloadImage(urlString: nextAvatarUrl, priority: .userInitiated)
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
                                                 Text(user.display_name ?? user.username ?? "Unknown")
                                                     .font(.caption)
                                                     .lineLimit(1)
                                                     .truncationMode(.tail)
                                                     .frame(maxWidth: 70)
-                                                    .foregroundColor(user.id == AuthService.shared.session?.user.id.uuidString ? .blue : .primary)
+                                                    .foregroundColor(.black)
                                             }
                                             .frame(width: 70)
                                         }
@@ -472,6 +494,30 @@ struct HomeView: View {
                                 .padding(.top, 8)
                             }
                         }
+                    }
+                    .onAppear {
+                        // STRATEGIC LOADING: Load front of carousel first, then strategic preloading
+                        let totalUsers = homeViewCache.cachedFollowingUsers.count
+                        
+                        // Phase 1: Load first 3 visible images with highest priority
+                        let initialPreloadCount = min(3, totalUsers)
+                        for index in 0..<initialPreloadCount {
+                            let user = homeViewCache.cachedFollowingUsers[index]
+                            if let avatarUrl = user.avatar_url, !avatarUrl.isEmpty {
+                                ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+                            }
+                        }
+                        
+                        // Phase 2: Strategic preloading for next 5 images (medium priority)
+                        let strategicPreloadCount = min(8, totalUsers)
+                        for index in 3..<strategicPreloadCount {
+                            let user = homeViewCache.cachedFollowingUsers[index]
+                            if let avatarUrl = user.avatar_url, !avatarUrl.isEmpty {
+                                ImageCacheService.shared.preloadImage(urlString: avatarUrl, priority: .userInitiated)
+                            }
+                        }
+                        
+                        print("🚀 [HomeView] Strategic preloading: \(initialPreloadCount) immediate + \(strategicPreloadCount - 3) strategic = \(strategicPreloadCount) total")
                     }
                 
                 // Posting indicator (like Instagram)
@@ -503,14 +549,10 @@ struct HomeView: View {
                     ))
                 }
                 
-                // PHASE 2 OPTIMIZATION: Following Activity Section using cached data
+                // PHASE 3 OPTIMIZATION: Following Activity Section using cached data
                 VStack(alignment: .leading, spacing: 16) {
-                    if homeViewCache.cachedFollowingActivity.isEmpty && !homeViewCache.isFeedLoading {
-                        Text("No activity yet. Follow some people to see what they're listening to!")
-                            .appTextStyle(.secondary)
-                            .foregroundColor(.gray)
-                            .padding(.horizontal, 20)
-                    } else {
+                    // Always show cached content if it exists, even during refresh
+                    if !homeViewCache.cachedFollowingActivity.isEmpty {
                         LazyVStack(spacing: 4) {
                             ForEach(homeViewCache.cachedFollowingActivity) { activity in
                                 followingActivityRow(for: activity)
@@ -525,6 +567,20 @@ struct HomeView: View {
                             }
                         }
                         .padding(.horizontal, 12)
+                    } else if homeViewCache.isFeedLoading {
+                        // Show skeleton only if loading and no cached data
+                        VStack {
+                            ForEach(0..<3) { _ in
+                                feedCardSkeleton
+                            }
+                            Spacer()
+                        }
+                    } else {
+                        // Show empty state only if not loading and no cached data
+                        Text("No activity yet. Follow some people to see what they're listening to!")
+                            .appTextStyle(.secondary)
+                            .foregroundColor(.gray)
+                            .padding(.horizontal, 20)
                     }
                 }
             }
@@ -897,34 +953,61 @@ struct HomeView: View {
     
     // MARK: - Performance Optimizations
     
-    /// Preload critical images for better performance
+    /// ULTRA-FAST: Preload critical images for better performance
     private func preloadCriticalImages() {
-        // PHASE 2 OPTIMIZATION: Use cached data for image preloading
-        // Preload recently played artwork
+        // ULTRA-FAST: Use dedicated profile image preloader for feed items
+        let feedItems = homeViewCache.cachedFollowingActivity
+        ProfileImagePreloader.shared.preloadFeedProfileImages(feedItems: feedItems)
+        
+        // ULTRA-FAST: Preload recently played artwork
         let recentlyPlayedUrls = homeViewCache.cachedRecentlyPlayed.compactMap { $0.albumArtUrl }.filter { !$0.isEmpty }
         
-        // Preload following activity user avatars
-        let avatarUrls = homeViewCache.cachedFollowingActivity.compactMap { feedItem -> String? in
-            switch feedItem {
-            case .listening(let history):
-                return history.user?.avatar_url
-            case .review(_, let profile):
-                return profile.avatar_url
-            case .discovery(_, let profile):
-                return profile.avatar_url
-            case .repost(let repost):
-                return repost.user?.avatar_url
-            }
-        }.filter { !$0.isEmpty }
-        
-        // Preload user avatars from following music
-        let followingAvatarUrls = homeViewCache.cachedFollowingUsers.compactMap { $0.avatar_url }.filter { !$0.isEmpty }
-        
-        // Batch preload all images
-        let allUrls = recentlyPlayedUrls + avatarUrls + followingAvatarUrls
-        if !allUrls.isEmpty {
-            ImageCacheService.shared.batchPreloadImages(urls: allUrls)
+        // ULTRA-FAST: Preload other images normally
+        if !recentlyPlayedUrls.isEmpty {
+            ImageCacheService.shared.batchPreloadImages(urls: recentlyPlayedUrls)
         }
+    }
+
+    private func performRefresh() async {
+        print("🔄 [HomeView] Performing refresh...")
+        
+        // PHASE 3 OPTIMIZATION: Background refresh that keeps content visible
+        // Don't invalidate caches immediately - keep existing content visible
+        // Instead, load fresh data in background and update when ready
+        
+        // Always trigger a lightweight background sync first
+        await SyncManager.shared.quickSync()
+        
+        // Load fresh data in parallel without clearing existing cache
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                // Load fresh following activity without invalidating cache first
+                let _ = await homeViewCache.getFollowingActivity(forceRefresh: true)
+            }
+            group.addTask {
+                // Refresh following users in background without clearing cache first
+                await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true)
+            }
+            group.addTask {
+                // CENTRALIZED: Use single method to update recent plays
+                await homeViewCache.updateRecentPlaysData()
+            }
+            group.addTask {
+                await NewMusicIndicatorService.shared.updateNewMusicIndicators()
+            }
+        }
+        
+        // Preload images for the newly loaded data so avatars show immediately
+        await MainActor.run {
+            preloadCriticalImages()
+        }
+        print("🔄 [HomeView] Refresh complete - content updated in background.")
+    }
+
+    private func preloadFeedProfileImages() async {
+        // ULTRA-FAST: Use dedicated profile image preloader for feed items
+        let feedItems = homeViewCache.cachedFollowingActivity
+        ProfileImagePreloader.shared.preloadFeedProfileImages(feedItems: feedItems)
     }
 }
 

@@ -570,6 +570,7 @@ struct ProfileView: View {
         ScrollView {
             scrollContent
         }
+        .background(Color.clear) // Prevent gray overlay during refresh
         .refreshable {
             Task {
                 await SyncManager.shared.quickSync()

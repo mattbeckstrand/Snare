@@ -169,6 +169,20 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             }
             .store(in: &cancellables)
 
+        // CENTRALIZED: Listen for recent plays updates from HomeViewCacheManager
+        NotificationCenter.default.publisher(for: .recentPlaysUpdated)
+            .sink { [weak self] notif in
+                guard let self = self else { return }
+                Task { @MainActor in
+                    print("🎵 [HomeViewModel] Received centralized recent plays update")
+                    // Update from the centralized cache instead of fetching again
+                    if let cachedSongs = self.loadCachedRecentlyPlayed() {
+                        self.recentlyPlayed = cachedSongs
+                    }
+                }
+            }
+            .store(in: &cancellables)
+
         // Observe when a review creation completes (immediate feedback)
         NotificationCenter.default.publisher(for: .reviewCreated)
             .sink { [weak self] notif in
@@ -684,7 +698,10 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             // Refresh content in parallel
             await withTaskGroup(of: Void.self) { group in
                 group.addTask { await self.fetchFollowingActivityOptimized() }
-                group.addTask { await self.fetchRecentlyPlayedOptimized() }
+                group.addTask { 
+                    // CENTRALIZED: Use HomeViewCacheManager for recent plays update
+                    await HomeViewCacheManager.shared.updateRecentPlaysData()
+                }
             }
             
             let refreshTime = Date().timeIntervalSince(startTime)
@@ -713,7 +730,10 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             // Refresh content but don't show loading since we want seamless UX
             await withTaskGroup(of: Void.self) { group in
                 group.addTask { await self.fetchFollowingActivityOptimized() }
-                group.addTask { await self.fetchRecentlyPlayedOptimized() }
+                group.addTask { 
+                    // CENTRALIZED: Use HomeViewCacheManager for recent plays update
+                    await HomeViewCacheManager.shared.updateRecentPlaysData()
+                }
             }
             
             // Ensure any recently posted items remain at the top

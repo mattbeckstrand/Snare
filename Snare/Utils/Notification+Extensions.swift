@@ -37,4 +37,9 @@ extension Notification.Name {
     
     // Listening history related
     static let listeningHistorySynced = Notification.Name("listeningHistorySynced")
+    /// Posted when recent plays data is updated centrally
+    static let recentPlaysUpdated = Notification.Name("recentPlaysUpdated")
+    
+    // Home view related
+    static let followingUsersUpdated = Notification.Name("followingUsersUpdated")
 } 

@@ -96,6 +96,12 @@ struct FriendsView: View {
             .refreshable {
                 await viewModel.refreshAll()
             }
+            .onAppear {
+                // SEAMLESS PROFILE LOADING: Preload profile images for friends page
+                Task {
+                    await preloadFriendsProfileImages()
+                }
+            }
             .sheet(isPresented: $showAllSuggested) {
                 SuggestedFriendsListView(profiles: viewModel.suggestedProfiles)
             }
@@ -257,6 +263,32 @@ struct CompactSuggestedFriendCard: View {
                 self.isLoadingRelationship = false
             }
         }
+    }
+}
+
+// MARK: - Profile Image Preloading
+
+extension FriendsView {
+    private func preloadFriendsProfileImages() async {
+        // Preload profile images for popular tastemakers
+        let tastemakerUrls = viewModel.popularTastemakers.compactMap { $0.profile.avatar_url }.filter { !$0.isEmpty }
+        for avatarUrl in tastemakerUrls {
+            ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+        }
+        
+        // Preload profile images for contact profiles
+        let contactUrls = viewModel.contactProfiles.compactMap { $0.avatar_url }.filter { !$0.isEmpty }
+        for avatarUrl in contactUrls {
+            ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+        }
+        
+        // Preload profile images for suggested profiles
+        let suggestedUrls = viewModel.suggestedProfiles.compactMap { $0.avatar_url }.filter { !$0.isEmpty }
+        for avatarUrl in suggestedUrls {
+            ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+        }
+        
+        print("👥 [FriendsView] Preloaded \(tastemakerUrls.count + contactUrls.count + suggestedUrls.count) profile images")
     }
 }
 

@@ -31,7 +31,9 @@ struct ReviewYourMusicView: View {
                     .padding(.bottom, 20)
                     
                     // Content
-                    if viewModel.listeningHistory.isEmpty {
+                    if viewModel.isLoading {
+                        loadingView
+                    } else if viewModel.listeningHistory.isEmpty {
                         emptyStateView
                     } else {
                         recentlyPlayedList
@@ -76,9 +78,35 @@ struct ReviewYourMusicView: View {
             }
             Button("Cancel", role: .cancel) { }
         }
+        .onAppear {
+            // Load user profile and listening history when view appears
+            Task {
+                print("🎵 [ReviewYourMusicView] View appeared, loading data...")
+                // Ensure user profile is loaded first
+                if viewModel.user == nil {
+                    print("🎵 [ReviewYourMusicView] Loading user profile...")
+                    await viewModel.fetchUserProfile()
+                }
+                // Then load listening history
+                print("🎵 [ReviewYourMusicView] Loading listening history...")
+                await viewModel.fetchListeningHistory()
+                print("🎵 [ReviewYourMusicView] Data loading complete. History count: \(viewModel.listeningHistory.count)")
+            }
+        }
     }
     
     // MARK: - Sub-views
+    private var loadingView: some View {
+        VStack(spacing: 16) {
+            ProgressView()
+                .scaleEffect(1.2)
+            Text("Loading your recent music...")
+                .font(.system(size: 16, weight: .medium))
+                .foregroundColor(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+    
     private var emptyStateView: some View {
         VStack(spacing: 16) {
             Image(systemName: "music.note")
@@ -109,6 +137,7 @@ struct ReviewYourMusicView: View {
             .padding(.vertical, 20)
         }
         .refreshable {
+            print("🎵 [ReviewYourMusicView] Pull-to-refresh triggered")
             await viewModel.fetchListeningHistory()
         }
     }

@@ -186,8 +186,11 @@ struct ProfileHeaderView: View {
             
             HStack {
                 Button("Test Cache") {
-                    if let url = viewModel.user?.avatarURL {
-                        let cached = ImageCacheService.shared.getImage(from: url)
+                    Task {
+                        if let url = viewModel.user?.avatarURL {
+                            let cached = await ImageCacheService.shared.getImage(from: url)
+                            print("Cache test result: \(cached != nil ? "HIT" : "MISS") for URL: \(url)")
+                        }
                     }
                 }
                 .font(.caption2)

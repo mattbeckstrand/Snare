@@ -69,51 +69,32 @@ struct ProfileAvatar: View {
                                 }
                             }
                         )
-                        .overlay(
-                            // Special indicator for current user (green border)
-                            Group {
-                                if isCurrentUser {
-                                    Circle()
-                                        .stroke(Color.green, lineWidth: 3)
-                                        .frame(width: size + 8, height: size + 8)
-                                }
-                            }
-                        )
+                        // Removed green circle indicator for current user
                         .allowsHitTesting(true)
                         .onAppear {
                             print("✅ [ProfileAvatar] Successfully loaded image for: \(avatarUrl)")
                         }
                 } placeholder: {
-                    // Show loading or failed state
-                    if ImageCacheService.shared.isLoading(urlString: avatarUrl) {
-                        ProgressView()
-                            .frame(width: size, height: size)
-                            .clipShape(Circle())
-                            .onAppear {
-                                print("⏳ [ProfileAvatar] Loading image for: \(avatarUrl)")
-                            }
-                    } else {
-                        avatarPlaceholder
-                            .onAppear {
-                                // If we're showing placeholder but should have an image, log it
-                                if !avatarUrl.isEmpty {
-                                    print("⚠️ [ProfileAvatar] Showing placeholder for: \(avatarUrl)")
-                                    ImageCacheService.shared.logCacheStatus()
-                                    
-                                    // PHASE 1 OPTIMIZATION: Preload with high priority for profile avatars
-                                    ImageCacheService.shared.preloadImage(urlString: avatarUrl, priority: .high)
-                                    
-                                    // Retry loading after a delay if we haven't tried too many times
-                                    if retryCount < 2 {
-                                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                                            retryCount += 1
-                                            print("🔄 [ProfileAvatar] Retrying load (\(retryCount)/2) for: \(avatarUrl)")
-                                            ImageCacheService.shared.preloadImage(urlString: avatarUrl, priority: .high)
-                                        }
+                    // ULTRA-FAST: Always show placeholder instead of loading circles
+                    avatarPlaceholder
+                        .onAppear {
+                            // ULTRA-FAST: If we're showing placeholder but should have an image, preload it aggressively
+                            if !avatarUrl.isEmpty {
+                                print("🔄 [ProfileAvatar] Preloading image for: \(avatarUrl)")
+                                
+                                // ULTRA-FAST: Use immediate preloading for profile avatars
+                                ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+                                
+                                // ULTRA-FAST: More aggressive retry strategy
+                                if retryCount < 2 { // ULTRA-FAST: Increased from 1 to 2 retries
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { // ULTRA-FAST: Faster retry from 0.2 to 0.1
+                                        retryCount += 1
+                                        print("🔄 [ProfileAvatar] Retrying load (\(retryCount)/2) for: \(avatarUrl)")
+                                        ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
                                     }
                                 }
                             }
-                    }
+                        }
                 }
             } else {
                 avatarPlaceholder
@@ -125,6 +106,13 @@ struct ProfileAvatar: View {
             }
         }
         .id(avatarUrl ?? "placeholder")
+        // ULTRA-FAST: Preload image as soon as URL is available
+        .onAppear {
+            if let avatarUrl = avatarUrl, !avatarUrl.isEmpty {
+                // ULTRA-FAST: Start preloading immediately when view appears
+                ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+            }
+        }
 
         Group {
             if enablePreview {
@@ -141,10 +129,15 @@ struct ProfileAvatar: View {
                 avatarContent
             }
         }
-        .onChange(of: avatarUrl) { _ in
-            // Reset failed state when URL changes
+        .onChange(of: avatarUrl) { _, newUrl in
+            // ULTRA-FAST: Reset failed state when URL changes and preload new image
             imageLoadFailed = false
             retryCount = 0
+            
+            // ULTRA-FAST: Preload new image immediately when URL changes
+            if let newUrl = newUrl, !newUrl.isEmpty {
+                ImageCacheService.shared.immediatePreloadProfileImage(urlString: newUrl)
+            }
         }
     }
     
@@ -173,16 +166,7 @@ struct ProfileAvatar: View {
                     }
                 }
             )
-            .overlay(
-                // Special indicator for current user (placeholder version)
-                Group {
-                    if isCurrentUser {
-                        Circle()
-                            .stroke(Color.green, lineWidth: 3)
-                            .frame(width: size + 8, height: size + 8)
-                    }
-                }
-            )
+            // Removed green circle indicator for current user (placeholder version)
     }
 }
 

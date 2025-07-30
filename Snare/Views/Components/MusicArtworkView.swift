@@ -100,19 +100,29 @@ struct MusicArtworkView: View {
             }
         }
         .onAppear {
-            artworkLoader.loadArtwork(for: song)
+            Task {
+                await artworkLoader.loadArtwork(for: song)
+            }
         }
         .onChange(of: song.albumArtUrl) { _ in
-            artworkLoader.loadArtwork(for: song)
+            Task {
+                await artworkLoader.loadArtwork(for: song)
+            }
         }
         .onChange(of: song.title) { _ in
-            artworkLoader.loadArtwork(for: song)
+            Task {
+                await artworkLoader.loadArtwork(for: song)
+            }
         }
         .onChange(of: song.artist) { _ in
-            artworkLoader.loadArtwork(for: song)
+            Task {
+                await artworkLoader.loadArtwork(for: song)
+            }
         }
         .onChange(of: song.album) { _ in
-            artworkLoader.loadArtwork(for: song)
+            Task {
+                await artworkLoader.loadArtwork(for: song)
+            }
         }
     }
     

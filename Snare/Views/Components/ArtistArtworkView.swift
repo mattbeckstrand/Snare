@@ -41,10 +41,14 @@ struct ArtistArtworkView: View {
             }
         }
         .onAppear {
-            artworkLoader.loadArtwork(for: artistName, artworkUrl: artworkUrl)
+            Task {
+                await artworkLoader.loadArtwork(for: artistName, artworkUrl: artworkUrl)
+            }
         }
         .onChange(of: artworkUrl) { _ in
-            artworkLoader.loadArtwork(for: artistName, artworkUrl: artworkUrl)
+            Task {
+                await artworkLoader.loadArtwork(for: artistName, artworkUrl: artworkUrl)
+            }
         }
     }
 }
@@ -55,36 +59,44 @@ class ArtistArtworkLoader: ObservableObject {
     @Published var image: UIImage?
     @Published var isLoading: Bool = false
     
-    func loadArtwork(for artistName: String, artworkUrl: String?) {
+    func loadArtwork(for artistName: String, artworkUrl: String?) async {
         // Reset state
-        isLoading = false
+        await MainActor.run {
+            isLoading = false
+        }
         
         // Priority 1: Check cache first (for both provided URL and artist name)
         if let artworkUrl = artworkUrl, !artworkUrl.isEmpty {
-            if let cached = ImageCacheService.shared.getImage(from: artworkUrl) {
-                self.image = cached
+            if let cached = await ImageCacheService.shared.getImage(from: artworkUrl) {
+                await MainActor.run {
+                    self.image = cached
+                }
                 return
             }
         }
         
         // Also check cache for artist name-based lookup
         let cacheKey = "artist:\(artistName)"
-        if let cached = ImageCacheService.shared.getImage(from: cacheKey) {
-            self.image = cached
+        if let cached = await ImageCacheService.shared.getImage(from: cacheKey) {
+            await MainActor.run {
+                self.image = cached
+            }
             return
         }
         
         // Priority 2: Try provided artwork URL from metadata
         if let artworkUrl = artworkUrl, !artworkUrl.isEmpty, let url = URL(string: artworkUrl) {
-            loadFromURL(url, cacheKey: artworkUrl, fallbackText: generateFallbackText(for: artistName))
+            await MainActor.run {
+                self.loadFromURL(url, cacheKey: artworkUrl, fallbackText: self.generateFallbackText(for: artistName))
+            }
             return
         }
         
         // Priority 3: Use aggressive search strategies
-        isLoading = true
-        Task {
-            await performAggressiveArtistSearch(for: artistName, cacheKey: cacheKey)
+        await MainActor.run {
+            isLoading = true
         }
+        await performAggressiveArtistSearch(for: artistName, cacheKey: cacheKey)
     }
     
     private func performAggressiveArtistSearch(for artistName: String, cacheKey: String) async {
