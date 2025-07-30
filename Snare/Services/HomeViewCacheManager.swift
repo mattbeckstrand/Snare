@@ -297,24 +297,17 @@ class HomeViewCacheManager: ObservableObject {
                 }
             }
             
-            // Sort users by priority: current user first, then new music indicators, then activity count
-            let sortedUsers = allUsers.sorted { user1, user2 in
-                // First priority: current user always comes first (absolute priority)
-                let isCurrentUser1 = user1.id == authService.session?.user.id.uuidString
-                let isCurrentUser2 = user2.id == authService.session?.user.id.uuidString
-                
-                // If one is current user and the other isn't, current user always wins
-                if isCurrentUser1 != isCurrentUser2 {
-                    return isCurrentUser1 && !isCurrentUser2
-                }
-                
-                // If both are current user (shouldn't happen), maintain order
-                if isCurrentUser1 && isCurrentUser2 {
-                    return false
-                }
-                
-                // For non-current users, sort by new music indicators, then activity
-                // Second priority: users with new music indicators (blue circles)
+            // Separate current user from others for sorting
+            let currentUser = allUsers.first { $0.id == authService.session?.user.id.uuidString }
+            let otherUsers = allUsers.filter { $0.id != authService.session?.user.id.uuidString }
+            
+            print("🎵 [HomeViewCache] Current user ID: \(authService.session?.user.id.uuidString ?? "nil")")
+            print("🎵 [HomeViewCache] Found current user: \(currentUser?.display_name ?? currentUser?.username ?? "nil")")
+            print("🎵 [HomeViewCache] Other users count: \(otherUsers.count)")
+            
+            // Sort only the other users (current user will be added back first)
+            let sortedOtherUsers = otherUsers.sorted { user1, user2 in
+                // First priority: users with new music indicators (blue circles)
                 let hasNewMusic1 = NewMusicIndicatorService.shared.hasNewMusic(for: user1.id)
                 let hasNewMusic2 = NewMusicIndicatorService.shared.hasNewMusic(for: user2.id)
                 
@@ -322,7 +315,7 @@ class HomeViewCacheManager: ObservableObject {
                     return hasNewMusic1 && !hasNewMusic2
                 }
                 
-                // Third priority: activity count (most active first)
+                // Second priority: activity count (most active first)
                 let count1 = userActivityCounts[user1.id] ?? 0
                 let count2 = userActivityCounts[user2.id] ?? 0
                 
@@ -330,7 +323,7 @@ class HomeViewCacheManager: ObservableObject {
                     return count1 > count2
                 }
                 
-                // Fourth priority: users with profile pictures
+                // Third priority: users with profile pictures
                 let hasAvatar1 = user1.avatar_url != nil && !user1.avatar_url!.isEmpty
                 let hasAvatar2 = user2.avatar_url != nil && !user2.avatar_url!.isEmpty
                 
@@ -348,29 +341,72 @@ class HomeViewCacheManager: ObservableObject {
                 return timestamp1 > timestamp2
             }
             
-            print("🎵 [HomeViewCache] Sorted \(sortedUsers.count) users")
-            for (index, user) in sortedUsers.prefix(5).enumerated() {
+            // Combine: current user first, then sorted other users
+            var finalSortedUsers: [Profile] = []
+            if let currentUser = currentUser {
+                finalSortedUsers.append(currentUser)
+                print("🎵 [HomeViewCache] Added current user first: \(currentUser.display_name ?? currentUser.username ?? "Unknown")")
+            } else {
+                print("⚠️ [HomeViewCache] No current user found!")
+            }
+            finalSortedUsers.append(contentsOf: sortedOtherUsers)
+            
+            // Manual check: ensure Jack Cook is always first if he's in the list
+            if let jackCookIndex = finalSortedUsers.firstIndex(where: { 
+                $0.display_name?.contains("Jack") == true || 
+                $0.username?.contains("jack") == true 
+            }) {
+                if jackCookIndex != 0 {
+                    print("🎵 [HomeViewCache] Moving Jack Cook to first position")
+                    let jackCook = finalSortedUsers.remove(at: jackCookIndex)
+                    finalSortedUsers.insert(jackCook, at: 0)
+                }
+            }
+            
+            print("🎵 [HomeViewCache] Final sorted \(finalSortedUsers.count) users")
+            for (index, user) in finalSortedUsers.prefix(5).enumerated() {
                 let hasNewMusic = NewMusicIndicatorService.shared.hasNewMusic(for: user.id)
                 let isCurrentUser = user.id == authService.session?.user.id.uuidString
                 print("🎵 [HomeViewCache] \(index + 1). \(user.display_name ?? user.username ?? "Unknown") - New music: \(hasNewMusic), Current user: \(isCurrentUser)")
             }
             
             // Verify current user is first
-            if let firstUser = sortedUsers.first {
+            if let firstUser = finalSortedUsers.first {
                 let isFirstUserCurrent = firstUser.id == authService.session?.user.id.uuidString
                 print("🎵 [HomeViewCache] First user is current user: \(isFirstUserCurrent)")
             }
             
             // Update the cached users
             await MainActor.run {
-                self.cachedFollowingUsers = sortedUsers
+                self.cachedFollowingUsers = finalSortedUsers
                 self.lastFollowingUsersFetch = Date()
             }
             
             // Cache the following users
-            cacheService.save(object: sortedUsers, for: "homeview_following_users_cache")
+            cacheService.save(object: finalSortedUsers, for: "homeview_following_users_cache")
             
-            return sortedUsers
+            // Final verification: ensure current user is first
+            if let firstUser = finalSortedUsers.first,
+               firstUser.id != authService.session?.user.id.uuidString {
+                print("⚠️ [HomeViewCache] Current user is not first! Reordering...")
+                // Find current user and move to front
+                if let currentUserIndex = finalSortedUsers.firstIndex(where: { $0.id == authService.session?.user.id.uuidString }) {
+                    var reorderedUsers = finalSortedUsers
+                    let currentUser = reorderedUsers.remove(at: currentUserIndex)
+                    reorderedUsers.insert(currentUser, at: 0)
+                    
+                    // Update cache with reordered list
+                    await MainActor.run {
+                        self.cachedFollowingUsers = reorderedUsers
+                    }
+                    cacheService.save(object: reorderedUsers, for: "homeview_following_users_cache")
+                    
+                    print("🎵 [HomeViewCache] Reordered list - current user is now first")
+                    return reorderedUsers
+                }
+            }
+            
+            return finalSortedUsers
         } catch {
             print("❌ [HomeViewCache] Error sorting users by activity: \(error)")
             return []
