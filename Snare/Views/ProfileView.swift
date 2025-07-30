@@ -1392,22 +1392,41 @@ struct ReviewGridCard: View {
             
             // Title and Artist at bottom - enhanced text visibility
             VStack(alignment: .leading, spacing: 2) {
-                Text(review.title ?? "Unknown")
+                Text(contentTitle)
                     .appTextStyle(.caption)
                     .foregroundColor(.white)
                     .lineLimit(1)
                     .shadow(color: .black.opacity(0.8), radius: 4, x: 0, y: 2)
                     .shadow(color: .black.opacity(0.6), radius: 2, x: 0, y: 1)
                 
-                Text(review.artist ?? "Unknown Artist")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.9))
-                    .lineLimit(1)
-                    .shadow(color: .black.opacity(0.8), radius: 4, x: 0, y: 2)
-                    .shadow(color: .black.opacity(0.6), radius: 2, x: 0, y: 1)
+                if let subtitle = contentSubtitle {
+                    Text(subtitle)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.9))
+                        .lineLimit(1)
+                        .shadow(color: .black.opacity(0.8), radius: 4, x: 0, y: 2)
+                        .shadow(color: .black.opacity(0.6), radius: 2, x: 0, y: 1)
+                }
             }
             .padding(.horizontal, 10)
             .padding(.bottom, 10)
+        }
+    }
+    
+    private var contentTitle: String {
+        review.title ?? "Unknown"
+    }
+    
+    private var contentSubtitle: String? {
+        switch review.itemType {
+        case "song":
+            return review.artist ?? "Unknown Artist"
+        case "album":
+            return review.artist ?? "Unknown Artist"
+        case "artist":
+            return nil // Don't show subtitle for artists to avoid duplication
+        default:
+            return review.artist
         }
     }
     

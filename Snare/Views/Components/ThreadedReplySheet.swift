@@ -107,9 +107,13 @@ struct ThreadedReplySheet: View {
                 ProfileAvatar(avatarUrl: currentUserProfile?.avatar_url, size: 40)
             }
             
-            TextField("Post your reply", text: $replyContent, axis: .vertical)
-                .focused($isComposerFocused)
-                .lineLimit(2...10)
+            MentionTextField(
+                text: $replyContent,
+                placeholder: "Post your reply",
+                axis: .vertical
+            )
+            .focused($isComposerFocused)
+            .lineLimit(2...10)
         }
     }
     

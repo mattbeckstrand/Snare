@@ -222,9 +222,65 @@ struct CommentDetailView: View {
     }
 
     private var commentBody: some View {
-        Text(content)
-            .appTextStyle(.secondary)
-            .lineSpacing(4)
+        SimpleMentionText(
+            text: content,
+            mentionedUsers: mentionedUsers,
+            onMentionTapped: { username in
+                handleMentionTap(username: username)
+            }
+        )
+        .appTextStyle(.secondary)
+        .lineSpacing(4)
+    }
+    
+    private var mentionedUsers: [Profile] {
+        if let reviewComment = comment as? ReviewComment {
+            return reviewComment.mentionedUsers ?? []
+        }
+        if let discoveryComment = comment as? DiscoveryComment {
+            return discoveryComment.mentionedUsers ?? []
+        }
+        return []
+    }
+    
+    private func handleMentionTap(username: String) {
+        print("🔍 [COMMENT DETAIL DEBUG] handleMentionTap called with username: '\(username)'")
+        print("🔍 [COMMENT DETAIL DEBUG] mentionedUsers count: \(mentionedUsers.count)")
+        
+        // Strip the @ symbol from the username for lookup
+        let cleanUsername = username.hasPrefix("@") ? String(username.dropFirst()) : username
+        print("🔍 [COMMENT DETAIL DEBUG] Clean username for lookup: '\(cleanUsername)'")
+        
+        // Find the mentioned user and navigate to their profile
+        if let mentionedUser = mentionedUsers.first(where: { $0.username == cleanUsername }) {
+            print("🔍 [COMMENT DETAIL DEBUG] Found mentionedUser: \(mentionedUser.username ?? "nil") with id: \(mentionedUser.id)")
+            
+            if let userId = UUID(uuidString: mentionedUser.id) {
+                print("🔍 [COMMENT DETAIL DEBUG] Successfully converted to UUID: \(userId)")
+                
+                // Dismiss this view first, then navigate
+                print("🔍 [COMMENT DETAIL DEBUG] Dismissing CommentDetailView before navigation")
+                dismiss()
+                
+                // Add a small delay to ensure the dismiss completes
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    print("🔍 [COMMENT DETAIL DEBUG] Setting tappedProfileID after dismiss")
+                    // Clear first to ensure onChange triggers even if it's the same user
+                    DeepLinkService.shared.tappedProfileID = nil
+                    // Small delay to ensure the nil is processed
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                        DeepLinkService.shared.tappedProfileID = userId
+                        DeepLinkService.shared.shouldNavigate = true
+                        print("🔍 [COMMENT DETAIL DEBUG] Set tappedProfileID: \(userId) and shouldNavigate: true")
+                    }
+                }
+            } else {
+                print("❌ [COMMENT DETAIL DEBUG] Failed to convert mentionedUser.id to UUID: '\(mentionedUser.id)'")
+            }
+        } else {
+            print("❌ [COMMENT DETAIL DEBUG] No mentionedUser found for username: '\(cleanUsername)'")
+            print("❌ [COMMENT DETAIL DEBUG] Available usernames: \(mentionedUsers.compactMap { $0.username })")
+        }
     }
 
     private var commentMetadata: some View {
@@ -347,10 +403,13 @@ struct CommentDetailView: View {
                     ProfileAvatar(avatarUrl: currentUser.avatar_url, size: 32)
                 }
                 
-                TextField("Post your reply", text: $newReply, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .focused($isInputFocused)
-                    .lineLimit(1...5)
+                MentionTextField(
+                    text: $newReply,
+                    placeholder: "Post your reply",
+                    axis: .vertical
+                )
+                .focused($isInputFocused)
+                .lineLimit(1...5)
                 
                 if !newReply.isEmpty {
                     Button("Post") {

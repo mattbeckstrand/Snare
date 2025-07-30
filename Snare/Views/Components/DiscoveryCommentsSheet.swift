@@ -210,10 +210,13 @@ struct DiscoveryCommentsSheet: View {
                             }
                         }
                         
-                        TextField(replyPrefix + "Post your reply...", text: $newComment, axis: .vertical)
-                            .textFieldStyle(PlainTextFieldStyle())
-                            .focused($isInputFocused)
-                            .lineLimit(1...4)
+                        MentionTextField(
+                            text: $newComment,
+                            placeholder: replyPrefix + "Post your reply...",
+                            axis: .vertical
+                        )
+                        .focused($isInputFocused)
+                        .lineLimit(1...4)
                     }
                     
                     Button("Post") {

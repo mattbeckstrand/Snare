@@ -222,20 +222,7 @@ struct CompactFavoriteArtistCard: View {
                     .padding(8)
                 }
                 
-                // Artist name overlay at bottom - minimal text
-                VStack {
-                    Spacer()
-                    HStack {
-                        Text(artistName)
-                            .appTextStyle(.footnote)
-                            .foregroundColor(.white)
-                            .lineLimit(1)
-                            .shadow(color: .black.opacity(0.5), radius: 1, x: 0, y: 1)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.bottom, 8)
-                }
+
             }
         }
         .aspectRatio(1, contentMode: .fit) // Perfect square like Instagram

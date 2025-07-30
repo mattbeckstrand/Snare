@@ -43,6 +43,15 @@ class DiscoveryCommentService: ObservableObject {
     // MARK: - CRUD
     func addComment(discoveryId: String, content: String, parentId: UUID? = nil) async throws -> DiscoveryComment {
         let userId = try await client.auth.session.user.id
+        
+        print("Attempting to add discovery comment by user \(userId) to discovery \(discoveryId)")
+        
+        let mentionedUsernames = MentionService.shared.extractMentions(from: content)
+        print("Extracted mentions: \(mentionedUsernames)")
+        
+        let validatedUsers = try await MentionService.shared.validateMentions(mentionedUsernames)
+        print("Validated users: \(validatedUsers.map { $0.username ?? "" })")
+        
         let insert = DiscoveryCommentInsert(
             discovery_id: discoveryId,
             author_id: userId.uuidString,
@@ -59,36 +68,94 @@ class DiscoveryCommentService: ObservableObject {
             throw NSError(domain: "DiscoveryCommentService", code: 500, userInfo: [NSLocalizedDescriptionKey: "Failed to add comment"])
         }
         
-        // Update cache with new comment
+        print("Successfully created discovery comment with id \(new.id)")
+        
+        if !validatedUsers.isEmpty {
+            do {
+                try await MentionService.shared.saveMentions(
+                    mentionedUsers: validatedUsers,
+                    mentioningUserId: userId,
+                    contentType: .discoveryComment,
+                    contentId: new.id
+                )
+                print("[DEBUG] Saved \(validatedUsers.count) mentions for discovery comment \(new.id)")
+                
+                await sendMentionNotifications(
+                    to: validatedUsers,
+                    from: userId,
+                    comment: new,
+                    contentType: "discovery",
+                    contentId: discoveryId
+                )
+            } catch {
+                print("[ERROR] Failed to save mentions for discovery comment: \(error)")
+            }
+        }
+        
         if var cachedComments = commentCache[discoveryId] {
             cachedComments.append(new)
             commentCache[discoveryId] = cachedComments
         }
         
-        // Notification Logic
-        let profiles: [Profile] = try await client.database.from("profiles").select("*").eq("id", value: userId.uuidString).execute().value
-        let commenterProfile = profiles.first
-        let commenterName = commenterProfile?.displayName ?? commenterProfile?.username ?? "Someone"
-        let commenterAvatarUrl = commenterProfile?.avatar_url
-        
         print("[DEBUG] Comment created - notification will be handled by database trigger")
 
         notifyCommentAdded()
-        
-        // Remove manual notification creation to prevent duplicates
-        // await sendCommentNotification(for: new)
         
         return new
     }
     
     func fetchComments(for discoveryId: String) async throws -> [DiscoveryComment] {
-        try await client.database
+        print("🔍 [DISCOVERY SERVICE DEBUG] Fetching comments for discovery: \(discoveryId)")
+        
+        // First, fetch the comments with authors
+        let comments: [DiscoveryComment] = try await client.database
             .from("discovery_comments")
             .select("*, author:profiles(*)")
             .eq("discovery_id", value: discoveryId)
             .order("created_at", ascending: true)
             .execute()
             .value
+        
+        print("🔍 [DISCOVERY SERVICE DEBUG] Fetched \(comments.count) comments")
+        
+        // For each comment, fetch its mentioned users separately
+        var commentsWithMentions: [DiscoveryComment] = []
+        
+        for comment in comments {
+            var mutableComment = comment
+            
+            do {
+                // Fetch mentions for this specific comment
+                let mentions: [Mention] = try await client.database
+                    .from("mentions")
+                    .select("*, mentioned_user:profiles!mentioned_user_id(*)")
+                    .eq("content_id", value: comment.id.uuidString)
+                    .eq("content_type", value: "discovery_comment")
+                    .execute()
+                    .value
+                
+                print("🔍 [DISCOVERY SERVICE DEBUG] Comment \(comment.id): found \(mentions.count) mentions")
+                
+                // Extract the mentioned users from the mentions
+                let mentionedUsers = mentions.compactMap { mention in
+                    mention.mentionedUser
+                }
+                
+                mutableComment.mentionedUsers = mentionedUsers.isEmpty ? nil : mentionedUsers
+                
+                for user in mentionedUsers {
+                    print("🔍 [DISCOVERY SERVICE DEBUG]   - Mentioned user: \(user.username ?? "nil") (\(user.id))")
+                }
+                
+            } catch {
+                print("❌ [DISCOVERY SERVICE DEBUG] Error fetching mentions for comment \(comment.id): \(error)")
+                mutableComment.mentionedUsers = nil
+            }
+            
+            commentsWithMentions.append(mutableComment)
+        }
+        
+        return commentsWithMentions
     }
     
     func deleteComment(commentId: UUID) async throws {
@@ -260,5 +327,42 @@ class DiscoveryCommentService: ObservableObject {
             print("❌ [DiscoveryCommentService] Failed to get commenter name: \(error)")
         }
         return "Someone"
+    }
+    
+    // MARK: - Mention Notifications
+    
+    private func sendMentionNotifications(
+        to mentionedUsers: [Profile],
+        from mentionerId: UUID,
+        comment: DiscoveryComment,
+        contentType: String,
+        contentId: String
+    ) async {
+        // Get mentioner's profile for display name
+        let mentionerProfile = try? await client.database
+            .from("profiles")
+            .select()
+            .eq("id", value: mentionerId.uuidString)
+            .execute()
+            .value as [Profile]
+        
+        let mentionerName = mentionerProfile?.first?.displayName ?? 
+                           mentionerProfile?.first?.username ?? 
+                           "Someone"
+        
+        // Send notification to each mentioned user
+        for mentionedUser in mentionedUsers {
+            // Don't send notification if user mentions themselves
+            guard mentionedUser.id != mentionerId.uuidString else { continue }
+            
+            await SocialNotificationService.shared.sendMentionNotification(
+                to: mentionedUser.id,
+                from: mentionerName,
+                contentType: contentType,
+                contentId: contentId,
+                commentId: comment.id.uuidString,
+                commentContent: comment.content
+            )
+        }
     }
 } 

@@ -180,8 +180,21 @@ class DeepLinkService: ObservableObject {
     @Published var activeReview: (String, Profile?)? = nil
     @Published var activeDiscovery: (String, Profile?)? = nil
     @Published var activeComment: (Codable, TwitterCommentRow.ParentType)? = nil
-    @Published var activeProfileID: UUID? = nil
-    @Published var targetCommentId: UUID? = nil
+    @Published var activeProfileID: UUID? = nil {
+        didSet {
+            print("🔍 [DEEPLINK DEBUG] activeProfileID changed from \(oldValue?.uuidString ?? "nil") to \(activeProfileID?.uuidString ?? "nil")")
+        }
+    }
+    @Published var tappedProfileID: UUID? = nil {
+        didSet {
+            print("🔍 [DEEPLINK DEBUG] tappedProfileID changed from \(oldValue?.uuidString ?? "nil") to \(tappedProfileID?.uuidString ?? "nil")")
+        }
+    }
+    @Published var targetCommentId: UUID? = nil {
+        didSet {
+            print("🔍 [DEEPLINK DEBUG] targetCommentId changed from \(oldValue?.uuidString ?? "nil") to \(targetCommentId?.uuidString ?? "nil")")
+        }
+    }
 
     @Published var shouldNavigate = false
     

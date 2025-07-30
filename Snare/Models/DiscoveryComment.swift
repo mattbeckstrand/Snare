@@ -9,6 +9,7 @@ struct DiscoveryComment: Codable, Identifiable {
     let parentId: UUID?
     // Optional relationship data
     var author: Profile?
+    var mentionedUsers: [Profile]?
     
     enum CodingKeys: String, CodingKey {
         case id, content, author
@@ -16,6 +17,7 @@ struct DiscoveryComment: Codable, Identifiable {
         case authorId = "author_id"
         case createdAt = "created_at"
         case parentId = "parent_id"
+        case mentionedUsers = "mentioned_users"
     }
 }
 

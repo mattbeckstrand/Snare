@@ -53,6 +53,7 @@ struct ReviewComment: Codable, Identifiable {
     let parentId: UUID? // <-- Add this for threading
     // Optional relationship data
     var author: Profile?
+    var mentionedUsers: [Profile]?
 
     enum CodingKeys: String, CodingKey {
         case id, content
@@ -61,6 +62,7 @@ struct ReviewComment: Codable, Identifiable {
         case createdAt = "created_at"
         case parentId = "parent_id"
         case author
+        case mentionedUsers = "mentioned_users"
     }
 }
 

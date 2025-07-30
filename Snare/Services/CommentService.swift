@@ -50,6 +50,14 @@ class ReviewCommentService: ObservableObject {
             throw NSError(domain: "CommentService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
         }
         
+        print("Attempting to add comment by user \(user.id) to review \(reviewId)")
+        
+        let mentionedUsernames = MentionService.shared.extractMentions(from: content)
+        print("Extracted mentions: \(mentionedUsernames)")
+        
+        let validatedUsers = try await MentionService.shared.validateMentions(mentionedUsernames)
+        print("Validated users: \(validatedUsers.map { $0.username ?? "" })")
+        
         let comment = ReviewCommentInsert(
             review_id: reviewId,
             author_id: user.id.uuidString,
@@ -68,11 +76,31 @@ class ReviewCommentService: ObservableObject {
             throw NSError(domain: "CommentService", code: 500, userInfo: [NSLocalizedDescriptionKey: "Failed to create comment"])
         }
         
-        // Notification is handled by database trigger
-        print("[DEBUG] Comment created - notification will be handled by database trigger")
+        print("Successfully created comment with id \(newComment.id)")
         
-        // Remove manual notification creation to prevent duplicates
-        // await sendCommentNotification(for: newComment)
+        if !validatedUsers.isEmpty {
+            do {
+                try await MentionService.shared.saveMentions(
+                    mentionedUsers: validatedUsers,
+                    mentioningUserId: user.id,
+                    contentType: .reviewComment,
+                    contentId: newComment.id
+                )
+                print("[DEBUG] Saved \(validatedUsers.count) mentions for comment \(newComment.id)")
+                
+                await sendMentionNotifications(
+                    to: validatedUsers,
+                    from: user,
+                    comment: newComment,
+                    contentType: "review",
+                    contentId: reviewId
+                )
+            } catch {
+                print("[ERROR] Failed to save mentions for comment: \(error)")
+            }
+        }
+        
+        print("[DEBUG] Comment created - notification will be handled by database trigger")
         
         return newComment
     }
@@ -93,13 +121,57 @@ class ReviewCommentService: ObservableObject {
     
     /// Fetch all comments for a given review
     func fetchComments(for reviewId: String) async throws -> [ReviewComment] {
-        try await client.database
+        print("🔍 [COMMENT SERVICE DEBUG] Fetching comments for review: \(reviewId)")
+        
+        // First, fetch the comments with authors
+        let comments: [ReviewComment] = try await client.database
             .from("review_comments")
             .select("*, author:profiles(*)")
             .eq("review_id", value: reviewId)
             .order("created_at", ascending: true)
             .execute()
             .value
+        
+        print("🔍 [COMMENT SERVICE DEBUG] Fetched \(comments.count) comments")
+        
+        // For each comment, fetch its mentioned users separately
+        var commentsWithMentions: [ReviewComment] = []
+        
+        for comment in comments {
+            var mutableComment = comment
+            
+            do {
+                // Fetch mentions for this specific comment
+                let mentions: [Mention] = try await client.database
+                    .from("mentions")
+                    .select("*, mentioned_user:profiles!mentioned_user_id(*)")
+                    .eq("content_id", value: comment.id.uuidString)
+                    .eq("content_type", value: "review_comment")
+                    .execute()
+                    .value
+                
+                print("🔍 [COMMENT SERVICE DEBUG] Comment \(comment.id): found \(mentions.count) mentions")
+                
+                // Extract the mentioned users from the mentions
+                let mentionedUsers = mentions.compactMap { mention in
+                    mention.mentionedUser
+                }
+                
+                mutableComment.mentionedUsers = mentionedUsers.isEmpty ? nil : mentionedUsers
+                
+                for user in mentionedUsers {
+                    print("🔍 [COMMENT SERVICE DEBUG]   - Mentioned user: \(user.username ?? "nil") (\(user.id))")
+                }
+                
+            } catch {
+                print("❌ [COMMENT SERVICE DEBUG] Error fetching mentions for comment \(comment.id): \(error)")
+                mutableComment.mentionedUsers = nil
+            }
+            
+            commentsWithMentions.append(mutableComment)
+        }
+        
+        return commentsWithMentions
     }
     
     func getUserCommentCount(userId: UUID) async throws -> Int {
@@ -398,5 +470,42 @@ class ReviewCommentService: ObservableObject {
             print("❌ [CommentService] Failed to get commenter name: \(error)")
         }
         return "Someone"
+    }
+    
+    // MARK: - Mention Notifications
+    
+    private func sendMentionNotifications(
+        to mentionedUsers: [Profile],
+        from mentioner: Supabase.User,
+        comment: ReviewComment,
+        contentType: String,
+        contentId: String
+    ) async {
+        // Get mentioner's profile for display name
+        let mentionerProfile = try? await client.database
+            .from("profiles")
+            .select()
+            .eq("id", value: mentioner.id.uuidString)
+            .execute()
+            .value as [Profile]
+        
+        let mentionerName = mentionerProfile?.first?.displayName ?? 
+                           mentionerProfile?.first?.username ?? 
+                           "Someone"
+        
+        // Send notification to each mentioned user
+        for mentionedUser in mentionedUsers {
+            // Don't send notification if user mentions themselves
+            guard mentionedUser.id != mentioner.id.uuidString else { continue }
+            
+            await SocialNotificationService.shared.sendMentionNotification(
+                to: mentionedUser.id,
+                from: mentionerName,
+                contentType: contentType,
+                contentId: contentId,
+                commentId: comment.id.uuidString,
+                commentContent: comment.content
+            )
+        }
     }
 } 

@@ -137,11 +137,11 @@ struct ContentView: View {
         }
         // Handle deep link navigation
         .onChange(of: deepLinkService.shouldNavigate) { shouldNavigate in
-            print("🔗 [ContentView] shouldNavigate changed to: \(shouldNavigate)")
+            print("🔗 [ContentView] shouldNavigate changed to: \(shouldNavigate), activeProfileID = \(deepLinkService.activeProfileID?.uuidString ?? "nil")")
             
-            // Prevent deep link navigation when profile tab is selected
-            guard selectedTab != 3 else {
-                print("🔗 [ContentView] Profile tab is selected, preventing deep link navigation")
+            // Prevent deep link navigation when profile tab is selected, unless navigating to another profile via activeProfileID
+            if selectedTab == 3 && deepLinkService.activeProfileID == nil {
+                print("🔗 [ContentView] Profile tab is selected and no target profile, preventing deep link navigation")
                 deepLinkService.resetAllState()
                 return
             }
@@ -149,6 +149,17 @@ struct ContentView: View {
             if shouldNavigate {
                 print("🔗 [ContentView] shouldNavigate is true, calling handleDeepLinkNavigation")
                 handleDeepLinkNavigation()
+            }
+        }
+        .onChange(of: deepLinkService.tappedProfileID) { tappedProfileID in
+            print("🔍 [CONTENTVIEW DEBUG] onChange(tappedProfileID) triggered with: \(tappedProfileID?.uuidString ?? "nil")")
+            if let profileID = tappedProfileID {
+                print("🔍 [CONTENTVIEW DEBUG] About to call loadProfileData for userId: \(profileID.uuidString)")
+                Task {
+                    await loadProfileData(userId: profileID.uuidString)
+                }
+            } else {
+                print("🔍 [CONTENTVIEW DEBUG] tappedProfileID is nil, no action taken")
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("SwitchToTab"))) { notification in
@@ -360,9 +371,9 @@ struct ContentView: View {
     
     // MARK: - Deep Link Navigation Handler
     private func handleDeepLinkNavigation() {
-        // Prevent navigation when profile tab is selected to avoid random reviews
-        guard selectedTab != 3 else {
-            print("🔗 [ContentView] Profile tab is selected, skipping deep link navigation")
+        // Prevent navigation when profile tab is selected, unless navigating to another profile
+        if selectedTab == 3 && deepLinkService.activeProfileID == nil {
+            print("🔗 [ContentView] Profile tab is selected and no target profile, skipping deep link navigation")
             deepLinkService.resetAllState()
             return
         }
@@ -379,7 +390,7 @@ struct ContentView: View {
             return
         }
         
-        print("🔗 [ContentView] Starting navigation, setting isNavigating = true")
+        print("🔗 [ContentView] Starting navigation, selectedTab = \(selectedTab), isNavigating = \(isNavigating)")
         isNavigating = true
         print("🔗 [ContentView] Navigation state - isNavigating: \(isNavigating)")
         
@@ -680,7 +691,9 @@ struct ContentView: View {
     }
     
     private func loadProfileData(userId: String) async {
+        print("🔍 [CONTENTVIEW DEBUG] loadProfileData called with userId: \(userId)")
         do {
+            print("🔍 [CONTENTVIEW DEBUG] About to query profiles table")
             let profiles: [Profile] = try await SupabaseService.shared.client.database
                 .from("profiles")
                 .select("*")
@@ -688,16 +701,22 @@ struct ContentView: View {
                 .execute()
                 .value
             
+            print("🔍 [CONTENTVIEW DEBUG] Query returned \(profiles.count) profiles")
+            
             if let profile = profiles.first {
+                print("🔍 [CONTENTVIEW DEBUG] Found profile: \(profile.username ?? "nil")")
                 await MainActor.run {
+                    print("🔍 [CONTENTVIEW DEBUG] Setting selectedProfile and showUserProfile = true")
                     selectedProfile = profile
                     showUserProfile = true
+                    print("🔍 [CONTENTVIEW DEBUG] selectedProfile set to: \(selectedProfile?.username ?? "nil")")
+                    print("🔍 [CONTENTVIEW DEBUG] showUserProfile is now: \(showUserProfile)")
                 }
             } else {
-                print("❌ [ContentView] Could not find profile with ID: \(userId)")
+                print("❌ [CONTENTVIEW DEBUG] Could not find profile with ID: \(userId)")
             }
         } catch {
-            print("❌ [ContentView] Failed to load profile data: \(error)")
+            print("❌ [CONTENTVIEW DEBUG] Failed to load profile data: \(error)")
         }
     }
     
