@@ -43,6 +43,9 @@ class NewMusicIndicatorService: ObservableObject {
     /// - Returns: True if the user has new music, false otherwise
     func hasNewMusic(for userId: String) -> Bool {
         let hasNew = usersWithNewMusic.contains(userId)
+        if hasNew {
+            print("🎵 [NewMusicIndicator] User \(userId) has new music indicator")
+        }
         return hasNew
     }
     
@@ -102,6 +105,9 @@ class NewMusicIndicatorService: ObservableObject {
                 saveIndicatorsToCache()
                 
                 print("🎵 [NewMusicIndicator] Updated indicators: \(newUsersWithNewMusic.count) users with new music")
+                if !newUsersWithNewMusic.isEmpty {
+                    print("🎵 [NewMusicIndicator] Users with new music: \(Array(newUsersWithNewMusic))")
+                }
             }
         } catch {
             print("❌ [NewMusicIndicator] Failed to update indicators: \(error)")

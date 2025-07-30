@@ -89,6 +89,22 @@ struct HomeView: View {
                     let followingUsers = await homeViewCache.getFollowingUsers()
                     print("🎵 [HomeView] Loaded \(followingUsers.count) following users")
                     
+                    // CRITICAL FIX: Force refresh following users to ensure current user is first
+                    await homeViewCache.forceRefreshFollowingUsers()
+                    
+                    // PHASE 3 OPTIMIZATION: Immediate preloading for profile carousel
+                    let avatarUrls = followingUsers.compactMap { $0.avatar_url }.filter { !$0.isEmpty }
+                    if !avatarUrls.isEmpty {
+                        ImageCacheService.shared.batchPreloadProfileImages(urls: avatarUrls)
+                    }
+                    
+                    // PHASE 3 OPTIMIZATION: Highest priority for current user's avatar
+                    if let currentUser = AuthService.shared.session?.user,
+                       let currentProfile = followingUsers.first(where: { $0.id.lowercased() == currentUser.id.uuidString.lowercased() }),
+                       let avatarUrl = currentProfile.avatar_url, !avatarUrl.isEmpty {
+                        ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+                    }
+                    
                     // Load cached recently played (instant)
                     let _ = await homeViewCache.getRecentlyPlayed()
                     
@@ -112,6 +128,18 @@ struct HomeView: View {
                     await homeViewCache.loadAndSortFollowingUsers()
                     print("🎵 [HomeView] Following users refreshed after new music indicators change")
                 }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .userProfileUpdated)) { _ in
+                // Refresh following users when profile is updated
+                print("🎵 [HomeView] Profile updated, refreshing following users")
+                Task {
+                    await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true)
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .followingUsersUpdated)) { _ in
+                // Force UI refresh when following users are updated
+                print("🎵 [HomeView] Following users updated, refreshing UI")
+                // The @StateObject should automatically trigger a UI update, but we can force it if needed
             }
             // Hidden NavigationLink for programmatic profile navigation
             .background(
@@ -430,14 +458,20 @@ struct HomeView: View {
                                                     size: 70, 
                                                     showNewMusicIndicator: true,
                                                     userId: user.id,
-                                                    isCurrentUser: user.id == AuthService.shared.session?.user.id.uuidString
+                                                    isCurrentUser: user.id.lowercased() == AuthService.shared.session?.user.id.uuidString.lowercased()
                                                 )
+                                                .onAppear {
+                                                    // PHASE 3 OPTIMIZATION: Immediate preloading for profile carousel
+                                                    if let avatarUrl = user.avatar_url, !avatarUrl.isEmpty {
+                                                        ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+                                                    }
+                                                }
                                                 Text(user.display_name ?? user.username ?? "Unknown")
                                                     .font(.caption)
                                                     .lineLimit(1)
                                                     .truncationMode(.tail)
                                                     .frame(maxWidth: 70)
-                                                    .foregroundColor(user.id == AuthService.shared.session?.user.id.uuidString ? .blue : .primary)
+                                                    .foregroundColor(.black)
                                             }
                                             .frame(width: 70)
                                         }

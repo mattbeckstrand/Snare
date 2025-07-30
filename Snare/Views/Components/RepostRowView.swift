@@ -25,7 +25,7 @@ struct RepostRowView: View {
     // Check if this is a self-repost
     private var isSelfRepost: Bool {
         guard let currentUserId = AuthService.shared.session?.user.id else { return false }
-        return repost.userId == currentUserId && originalAuthorProfile?.id == currentUserId.uuidString
+        return repost.userId == currentUserId && originalAuthorProfile?.id.lowercased() == currentUserId.uuidString.lowercased()
     }
     
     var body: some View {

@@ -95,8 +95,8 @@ class FollowingMusicViewModel: ObservableObject {
             // Sort users by priority: current user first, then new music indicators, then activity count
             let sortedUsers = users.sorted { user1, user2 in
                 // First priority: current user always comes first
-                let isCurrentUser1 = user1.id == authService.session?.user.id.uuidString
-                let isCurrentUser2 = user2.id == authService.session?.user.id.uuidString
+                            let isCurrentUser1 = user1.id.lowercased() == authService.session?.user.id.uuidString.lowercased()
+            let isCurrentUser2 = user2.id.lowercased() == authService.session?.user.id.uuidString.lowercased()
                 
                 if isCurrentUser1 != isCurrentUser2 {
                     return isCurrentUser1 && !isCurrentUser2
