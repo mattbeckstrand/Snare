@@ -444,6 +444,15 @@ struct HomeView: View {
                                 ForEach(Array(homeViewCache.cachedFollowingUsers.enumerated()), id: \.element.id) { index, user in
                                     Button(action: {
                                         print("🎵 [HomeView] Button tapped for user: \(user.display_name ?? user.username ?? "Unknown")")
+                                        
+                                        // Mark this user's profile as viewed to move them to the back
+                                        NewMusicIndicatorService.shared.markProfileAsViewed(for: user.id)
+                                        
+                                        // Refresh the carousel order immediately
+                                        Task {
+                                            await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true)
+                                        }
+                                        
                                         Task {
                                             await followingMusicVM.selectUser(user)
                                         }

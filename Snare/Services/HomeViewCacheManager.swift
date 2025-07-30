@@ -421,7 +421,18 @@ class HomeViewCacheManager: ObservableObject {
                     return result
                 }
                 
-                // Second priority: activity count (most active first)
+                // Second priority: last viewed time (least recently viewed first)
+                let lastViewed1 = NewMusicIndicatorService.shared.getLastViewedTime(for: user1.id)
+                let lastViewed2 = NewMusicIndicatorService.shared.getLastViewedTime(for: user2.id)
+                
+                // Users who haven't been viewed recently (or never viewed) should come first
+                if lastViewed1 != lastViewed2 {
+                    let result = lastViewed1 < lastViewed2
+                    print("🎵 [HomeViewCache] Last viewed priority: \(user1.display_name ?? user1.username ?? "Unknown") (\(lastViewed1)) vs \(user2.display_name ?? user2.username ?? "Unknown") (\(lastViewed2)) -> \(result)")
+                    return result
+                }
+                
+                // Third priority: activity count (most active first)
                 let count1 = userActivityCounts[user1.id] ?? 0
                 let count2 = userActivityCounts[user2.id] ?? 0
                 
@@ -429,7 +440,7 @@ class HomeViewCacheManager: ObservableObject {
                     return count1 > count2
                 }
                 
-                // Third priority: users with profile pictures
+                // Fourth priority: users with profile pictures
                 let hasAvatar1 = user1.avatar_url != nil && !user1.avatar_url!.isEmpty
                 let hasAvatar2 = user2.avatar_url != nil && !user2.avatar_url!.isEmpty
                 
@@ -479,12 +490,18 @@ class HomeViewCacheManager: ObservableObject {
             print("🎵 [HomeViewCache] Final order:")
             for (index, user) in verifiedUsers.enumerated() {
                 let hasNewMusic = NewMusicIndicatorService.shared.hasNewMusic(for: user.id)
+                let lastViewed = NewMusicIndicatorService.shared.getLastViewedTime(for: user.id)
                 let indicator = hasNewMusic ? "🔵" : "⚪"
-                print("   \(index + 1). \(indicator) \(user.display_name ?? user.username ?? "Unknown") (ID: \(user.id))")
+                let lastViewedText = lastViewed == Date.distantPast ? "never" : "\(Int(Date().timeIntervalSince(lastViewed)/60))m ago"
+                print("   \(index + 1). \(indicator) \(user.display_name ?? user.username ?? "Unknown") (last viewed: \(lastViewedText))")
             }
             
             let usersWithBlueCircles = verifiedUsers.filter { NewMusicIndicatorService.shared.hasNewMusic(for: $0.id) }
             print("🎵 [HomeViewCache] Users with blue circles (\(usersWithBlueCircles.count)): \(usersWithBlueCircles.map { $0.display_name ?? $0.username ?? "Unknown" })")
+            
+            // Show users who haven't been viewed recently
+            let neverViewedUsers = verifiedUsers.filter { NewMusicIndicatorService.shared.getLastViewedTime(for: $0.id) == Date.distantPast }
+            print("🎵 [HomeViewCache] Users never viewed (\(neverViewedUsers.count)): \(neverViewedUsers.map { $0.display_name ?? $0.username ?? "Unknown" })")
             
             return verifiedUsers
             

@@ -63,6 +63,16 @@ class NewMusicIndicatorService: ObservableObject {
         
         // Save to cache immediately
         saveIndicatorsToCache()
+        
+        print("🎵 [NewMusicIndicator] Marked profile as viewed for user \(userId) at \(now)")
+    }
+    
+    /// Get the last viewed time for a user
+    /// - Parameter userId: The user ID to check
+    /// - Returns: The last viewed timestamp, or Date.distantPast if never viewed
+    func getLastViewedTime(for userId: String) -> Date {
+        let lastViewed = getLastViewedTimestamps()
+        return lastViewed[userId] ?? Date.distantPast
     }
     
     /// Update the new music indicators for all users
