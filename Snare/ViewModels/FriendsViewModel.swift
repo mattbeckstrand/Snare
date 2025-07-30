@@ -37,10 +37,17 @@ class FriendsViewModel: ObservableObject {
         defer { isLoading = false }
         
         do {
+            // CRITICAL FIX: Force invalidate all caches on refresh to ensure fresh data
+            print("🔄 [FRIENDS VIEW MODEL] Force invalidating caches for refresh")
+            SharedDataManager.shared.invalidatePopularCache()
+            SharedDataManager.shared.invalidateFollowingCache()
+            
             // NEW: Unified People to Follow approach
             print("🎯 [FRIENDS VIEW MODEL] Loading unified people to follow")
             let people = try await friendsService.fetchPeopleToFollow(limit: 15)
-            recommendedPeople = people
+            if !people.isEmpty {
+                recommendedPeople = people
+            }
             
             // LEGACY: Keep old approach for backward compatibility during transition
             guard let currentUserId = AuthService.shared.session?.user.id else {
@@ -52,9 +59,9 @@ class FriendsViewModel: ObservableObject {
             }
             let currentUserIdString = currentUserId.uuidString.lowercased()
             
-            // Load legacy data (for any remaining old UI components)
-            async let popular = SharedDataManager.shared.getPopularUsers()
-            async let suggested = SharedDataManager.shared.getSuggestedUsers()
+            // Load legacy data (for any remaining old UI components) - force refresh
+            async let popular = SharedDataManager.shared.getPopularUsers(forceRefresh: true)
+            async let suggested = SharedDataManager.shared.getSuggestedUsers(forceRefresh: true)
             async let contacts = friendsService.fetchContactsOnSnare()
             
             let (popularUsers, suggestedUsers, contactUsers) = try await (popular, suggested, contacts)
@@ -95,8 +102,34 @@ class FriendsViewModel: ObservableObject {
             if lowerDesc.contains("cancelled") || lowerDesc.contains("canceled") {
                 return
             }
-            errorMessage = error.localizedDescription
-            print("❌ [FRIENDS VIEW MODEL] Error: \(error)")
+            
+            // CRITICAL FIX: Don't clear existing data on error, just show error message
+            errorMessage = "Failed to refresh recommendations: \(error.localizedDescription)"
+            print("❌ [FRIENDS VIEW MODEL] Error during refresh: \(error)")
+            
+            // If we have no existing data, at least try to load from cache
+            if recommendedPeople.isEmpty {
+                print("🔄 [FRIENDS VIEW MODEL] No existing data, attempting cache fallback")
+                do {
+                    // Try to load from cache without force refresh
+                    async let popularFallback = SharedDataManager.shared.getPopularUsers(forceRefresh: false)
+                    let fallbackUsers = try await popularFallback
+                    
+                    if !fallbackUsers.isEmpty {
+                        recommendedPeople = fallbackUsers.prefix(10).map { profile in
+                            RecommendedPerson(
+                                profile: profile,
+                                context: .popularCurator,
+                                contextDetails: "\(profile.followerCount ?? 0) followers"
+                            )
+                        }
+                        print("🔄 [FRIENDS VIEW MODEL] Loaded \(recommendedPeople.count) recommendations from cache fallback")
+                        errorMessage = nil // Clear error if we successfully loaded fallback data
+                    }
+                } catch {
+                    print("❌ [FRIENDS VIEW MODEL] Cache fallback also failed: \(error)")
+                }
+            }
         }
     }
     

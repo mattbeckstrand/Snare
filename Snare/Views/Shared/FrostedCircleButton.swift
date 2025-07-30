@@ -11,15 +11,15 @@ struct FrostedCircleButton: View {
         Button(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: iconSize, weight: .semibold))
-                .foregroundColor(.primary)
+                .foregroundColor(.white)
                 .frame(width: size, height: size)
                 .background(
-                    .ultraThinMaterial,
+                    Color.blue,
                     in: Circle()
                 )
                 .overlay(
                     Circle()
-                        .strokeBorder(Color.white.opacity(0.15), lineWidth: 0.5)
+                        .strokeBorder(Color.blue.opacity(0.3), lineWidth: 0.5)
                 )
                 .shadow(color: .black.opacity(0.2), radius: 8, x: 0, y: 4)
         }

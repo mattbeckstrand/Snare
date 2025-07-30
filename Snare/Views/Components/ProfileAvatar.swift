@@ -69,7 +69,7 @@ struct ProfileAvatar: View {
                                 }
                             }
                         )
-                        // Removed green circle indicator for current user
+
                         .allowsHitTesting(true)
                         .onAppear {
                             print("✅ [ProfileAvatar] Successfully loaded image for: \(avatarUrl)")
@@ -166,7 +166,7 @@ struct ProfileAvatar: View {
                     }
                 }
             )
-            // Removed green circle indicator for current user (placeholder version)
+
     }
 }
 

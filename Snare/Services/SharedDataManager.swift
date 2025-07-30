@@ -120,9 +120,9 @@ class SharedDataManager: ObservableObject {
     
     // MARK: - Popular Users Management
     
-    func getPopularUsers() async -> [Profile] {
-        // Return cached if available and fresh
-        if !popularUsers.isEmpty,
+    func getPopularUsers(forceRefresh: Bool = false) async -> [Profile] {
+        // Return cached if available and fresh (unless force refresh)
+        if !forceRefresh && !popularUsers.isEmpty,
            let lastFetch = lastPopularFetch,
            Date().timeIntervalSince(lastFetch) < popularCacheDuration {
             return popularUsers
@@ -156,9 +156,9 @@ class SharedDataManager: ObservableObject {
     
     // MARK: - Suggested Users Management
     
-    func getSuggestedUsers() async -> [Profile] {
-        // CRITICAL FIX: Use separate timestamp for suggestions
-        if !suggestedUsers.isEmpty,
+    func getSuggestedUsers(forceRefresh: Bool = false) async -> [Profile] {
+        // CRITICAL FIX: Use separate timestamp for suggestions (unless force refresh)
+        if !forceRefresh && !suggestedUsers.isEmpty,
            let lastFetch = lastSuggestedFetch,
            Date().timeIntervalSince(lastFetch) < popularCacheDuration {
             return suggestedUsers
@@ -170,7 +170,15 @@ class SharedDataManager: ObservableObject {
     }
     
     private func loadSuggestedUsers() async {
+        guard !isLoadingPopular else { 
+            print("⏳ [SharedDataManager] Already loading suggested users, skipping...")
+            return 
+        }
+        isLoadingPopular = true
+        defer { isLoadingPopular = false }
+        
         do {
+            print("🔄 [SharedDataManager] Loading fresh suggested users...")
             // NOTE: This fetches users for SUGGESTIONS (excludes users you already follow)
             let suggested = try await friendsService.fetchSuggestedUsers()
             suggestedUsers = suggested
