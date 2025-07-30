@@ -327,13 +327,10 @@ struct HomeView: View {
         }
         // Full-screen cover for the swipeable Recent Plays "story" experience
         .fullScreenCover(item: $followingMusicVM.selectedUser) { profile in
-            RecentPlaysStoryView(
-                followingMusicVM: followingMusicVM,
-                initialProfile: profile
-            )
-            .environmentObject(authViewModel)
-            // Prevent accidental pull-down dismissal while swiping horizontally
-            .interactiveDismissDisabled()
+            RecentPlaysStoryView(initialProfile: profile)
+                .environmentObject(authViewModel)
+                // Prevent accidental pull-down dismissal while swiping horizontally
+                .interactiveDismissDisabled()
         }
         .sheet(isPresented: $showReviewModal) {
             if let song = selectedSongForReview {

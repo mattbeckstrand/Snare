@@ -2,7 +2,6 @@ import SwiftUI
 
 struct ListeningHistoryOptionsSheet: View {
     let profile: Profile?
-    @ObservedObject var followingMusicVM: FollowingMusicViewModel
     var onDismiss: () -> Void
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var authViewModel: AuthViewModel
@@ -42,7 +41,6 @@ struct ListeningHistoryOptionsSheet: View {
             if let profile = profile {
                 ListeningHistoryEditView(
                     profile: profile,
-                    followingMusicVM: followingMusicVM,
                     mode: .limited
                 )
                 .environmentObject(authViewModel)

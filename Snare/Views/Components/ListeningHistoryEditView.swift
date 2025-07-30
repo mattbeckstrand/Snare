@@ -8,7 +8,7 @@ enum ListeningHistoryEditMode {
 struct ListeningHistoryEditView: View {
     let profile: Profile
     let mode: ListeningHistoryEditMode
-    @ObservedObject var followingMusicVM: FollowingMusicViewModel
+    @StateObject private var viewModel: ProfileListeningHistoryViewModel
     @EnvironmentObject var authViewModel: AuthViewModel
     @Environment(\.dismiss) private var dismiss
     
@@ -22,10 +22,10 @@ struct ListeningHistoryEditView: View {
     @State private var selectedEntries: Set<UUID> = []
     @State private var showMultiDeleteConfirmation = false
     
-    init(profile: Profile, followingMusicVM: FollowingMusicViewModel, mode: ListeningHistoryEditMode = .limited) {
+    init(profile: Profile, mode: ListeningHistoryEditMode = .limited) {
         self.profile = profile
-        self.followingMusicVM = followingMusicVM
         self.mode = mode
+        self._viewModel = StateObject(wrappedValue: ProfileListeningHistoryViewModel(profile: profile))
     }
     
     var body: some View {
@@ -41,12 +41,12 @@ struct ListeningHistoryEditView: View {
         .onAppear {
             print("🐛 [ListeningHistoryEditView] View appeared for user: \(profile.display_name ?? profile.username ?? "Unknown")")
             print("🐛 [ListeningHistoryEditView] Mode: \(mode)")
-            print("🐛 [ListeningHistoryEditView] UserHistory count: \(followingMusicVM.userHistory.count)")
+            print("🐛 [ListeningHistoryEditView] UserHistory count: \(viewModel.listeningHistory.count)")
             
             // Load history based on mode
-            if mode == .full && followingMusicVM.userHistory.isEmpty {
+            if mode == .full && viewModel.listeningHistory.isEmpty {
                 Task {
-                    await followingMusicVM.loadFullHistory(for: profile)
+                    await viewModel.loadHistory()
                 }
             }
         }
@@ -116,16 +116,16 @@ struct ListeningHistoryEditView: View {
                 Spacer()
                 
                 // Selection mode toggle or Select All button
-                if !followingMusicVM.userHistory.isEmpty {
+                if !viewModel.listeningHistory.isEmpty {
                     if isSelectionMode {
                         Button(action: {
-                            if selectedEntries.count == followingMusicVM.userHistory.count {
+                            if selectedEntries.count == viewModel.listeningHistory.count {
                                 selectedEntries.removeAll()
                             } else {
-                                selectedEntries = Set(followingMusicVM.userHistory.map { $0.id })
+                                selectedEntries = Set(viewModel.listeningHistory.map { $0.id })
                             }
                         }) {
-                            Text(selectedEntries.count == followingMusicVM.userHistory.count ? "Deselect All" : "Select All")
+                            Text(selectedEntries.count == viewModel.listeningHistory.count ? "Deselect All" : "Select All")
                                 .font(.system(size: 16, weight: .semibold))
                                 .foregroundColor(.primary)
                                 .padding(.horizontal, 16)
@@ -222,7 +222,7 @@ struct ListeningHistoryEditView: View {
     private var songList: some View {
         ScrollView {
             LazyVStack(spacing: 16) {
-                if followingMusicVM.userHistory.isEmpty {
+                if viewModel.listeningHistory.isEmpty {
                     VStack(spacing: 12) {
                         Image(systemName: "music.note.list")
                             .font(.system(size: 48))
@@ -237,7 +237,7 @@ struct ListeningHistoryEditView: View {
                     }
                     .padding(40)
                 } else {
-                    ForEach(followingMusicVM.userHistory) { entry in
+                    ForEach(viewModel.listeningHistory) { entry in
                         if let song = entry.song {
                             ListeningHistoryEditRow(
                                 entry: entry,
@@ -319,7 +319,7 @@ struct ListeningHistoryEditView: View {
     }
     
     private func isLastItem(_ entry: ListeningHistory) -> Bool {
-        guard let lastEntry = followingMusicVM.userHistory.last else { return false }
+        guard let lastEntry = viewModel.listeningHistory.last else { return false }
         return entry.id == lastEntry.id
     }
     
@@ -327,7 +327,7 @@ struct ListeningHistoryEditView: View {
         guard !isLoadingMore else { return }
         isLoadingMore = true
         
-        await followingMusicVM.loadFullHistory(for: profile, reset: false)
+        await viewModel.loadHistory()
         
         isLoadingMore = false
     }
@@ -340,7 +340,7 @@ struct ListeningHistoryEditView: View {
                 
                 // Remove from the array in place to maintain scroll position
                 await MainActor.run {
-                    followingMusicVM.userHistory.removeAll { $0.id == entry.id }
+                    viewModel.listeningHistory.removeAll { $0.id == entry.id }
                 }
                 
                 selectedEntryForDeletion = nil
@@ -376,7 +376,7 @@ struct ListeningHistoryEditView: View {
                 
                 // Remove all deleted entries from the array in place
                 await MainActor.run {
-                    followingMusicVM.userHistory.removeAll { selectedEntries.contains($0.id) }
+                    viewModel.listeningHistory.removeAll { selectedEntries.contains($0.id) }
                     selectedEntries.removeAll()
                     isSelectionMode = false
                 }
