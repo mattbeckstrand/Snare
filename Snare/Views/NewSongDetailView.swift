@@ -14,6 +14,7 @@ struct NewSongDetailView: View {
     @State private var showReviewsSheet = false
     @State private var showShareSheet = false
     @State private var showActionDialog = false
+    @State private var showDiscoverySheet = false
     @State private var reviews: [UserFavorite] = []
 
     var body: some View {
@@ -80,7 +81,7 @@ struct NewSongDetailView: View {
                     .buttonStyle(PlainButtonStyle())
                     .confirmationDialog("What would you like to do?", isPresented: $showActionDialog, titleVisibility: .visible) {
                         Button("Review Song") { showCreateReviewSheet = true }
-                        Button("Recommend Song") { showShareSheet = true }
+                        Button("Recommend Song") { showDiscoverySheet = true }
                         Button("Cancel", role: .cancel) {}
                     }
 
@@ -201,6 +202,15 @@ struct NewSongDetailView: View {
                     showShareSheet = false
                 }
             )
+        }
+        .sheet(isPresented: $showDiscoverySheet) {
+            ShareDiscoverySheet(song: song) {
+                showDiscoverySheet = false
+                // Close song detail view and switch to Home tab to see the new recommendation
+                dismiss()
+                NotificationCenter.default.post(name: NSNotification.Name("SwitchToTab"), object: nil, userInfo: ["tabIndex": 0])
+                NotificationCenter.default.post(name: .dismissRecentPlays, object: nil)
+            }
         }
     }
     
