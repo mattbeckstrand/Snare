@@ -3,8 +3,6 @@ import SwiftUI
 /// A full-screen pager that lets you swipe horizontally between the RecentPlaysSheet for each followed user.
 /// It reuses the existing RecentPlaysSheet view so we don't duplicate UI code.
 struct RecentPlaysStoryView: View {
-    // Shared view model that already contains the following list & history loader
-    @ObservedObject var followingMusicVM: FollowingMusicViewModel
     // The profile that was originally tapped so we can start on that page
     let initialProfile: Profile
     @EnvironmentObject var authViewModel: AuthViewModel
@@ -13,20 +11,18 @@ struct RecentPlaysStoryView: View {
     // Index of the currently visible page in the TabView
     @State private var selectedIndex: Int = 0
     @State private var showOptionsSheet = false
+    @State private var followingUsers: [Profile] = []
 
-    init(followingMusicVM: FollowingMusicViewModel, initialProfile: Profile) {
-        self.followingMusicVM = followingMusicVM
+    init(initialProfile: Profile) {
         self.initialProfile = initialProfile
         // Set the starting index based on the tapped avatar
-        if let idx = followingMusicVM.following.firstIndex(where: { $0.id == initialProfile.id }) {
-            _selectedIndex = State(initialValue: idx)
-        }
+        // We'll load the following users and set the index in onAppear
     }
     
     // Get the currently visible profile
     private var currentProfile: Profile? {
-        guard selectedIndex < followingMusicVM.following.count else { return nil }
-        return followingMusicVM.following[selectedIndex]
+        guard selectedIndex < followingUsers.count else { return nil }
+        return followingUsers[selectedIndex]
     }
     
     // Check if current profile is the authenticated user
@@ -39,27 +35,23 @@ struct RecentPlaysStoryView: View {
     var body: some View {
         ZStack(alignment: .topTrailing) {
             TabView(selection: $selectedIndex) {
-                ForEach(followingMusicVM.following.indices, id: \.self) { index in
-                    let profile = followingMusicVM.following[index]
+                ForEach(followingUsers.indices, id: \.self) { index in
+                    let profile = followingUsers[index]
                     // Re-use the existing sheet layout for each page
-                    RecentPlaysSheet(profile: profile, followingMusicVM: followingMusicVM)
+                    RecentPlaysSheet(profile: profile)
                         .environmentObject(authViewModel)
                         .tag(index)
-                        .onAppear {
-                            // Mark this profile as viewed so its new-music ring disappears
-                            NewMusicIndicatorService.shared.markProfileAsViewed(for: profile.id)
-                            // Load this user's history only if it's not already loaded
-                            Task {
-                                // Only load if we don't have history for this user or if selectedUser is different
-                                if followingMusicVM.selectedUser?.id != profile.id || followingMusicVM.userHistory.isEmpty {
-                                    await followingMusicVM.loadHistory(for: profile)
-                                }
-                            }
-                        }
                 }
             }
             // Hide the default page dots – we don't want any visual indicator
             .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
+            .onChange(of: selectedIndex) { newIndex in
+                // When user swipes to a new profile, mark it as viewed
+                if newIndex < followingUsers.count {
+                    let newProfile = followingUsers[newIndex]
+                    NewMusicIndicatorService.shared.markProfileAsViewed(for: newProfile.id)
+                }
+            }
 
             // Header buttons
             HStack {
@@ -83,16 +75,107 @@ struct RecentPlaysStoryView: View {
             }
             .padding()
         }
+        .onAppear {
+            // Load following users and set initial index
+            Task {
+                await loadFollowingUsers()
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .dismissRecentPlays)) { _ in
             dismiss()
         }
         .sheet(isPresented: $showOptionsSheet) {
-            ListeningHistoryOptionsSheet(
-                profile: currentProfile,
-                followingMusicVM: followingMusicVM,
-                onDismiss: { showOptionsSheet = false }
-            )
-            .environmentObject(authViewModel)
+            if let currentProfile = currentProfile {
+                ListeningHistoryOptionsSheet(
+                    profile: currentProfile,
+                    onDismiss: { showOptionsSheet = false }
+                )
+                .environmentObject(authViewModel)
+            }
+        }
+    }
+    
+    /// Load following users and set the initial index
+    private func loadFollowingUsers() async {
+        do {
+            // Load following users from shared data manager
+            let followingUsers = try await SharedDataManager.shared.getFollowingUsers()
+            
+            // Get current user profile
+            let currentProfile = try await SharedDataManager.shared.getCurrentUserProfile()
+            
+            // Combine all users (current user + following users)
+            var allUsers: [Profile] = []
+            
+            // Add current profile if it exists
+            if let currentProfile = currentProfile {
+                allUsers.append(currentProfile)
+            }
+            
+            // Add following users
+            allUsers.append(contentsOf: followingUsers)
+            
+            // Sort users by activity (same logic as FollowingMusicViewModel)
+            let sortedUsers = await sortUsersByActivity(allUsers)
+            
+            await MainActor.run {
+                self.followingUsers = sortedUsers
+                
+                // Set the starting index based on the tapped avatar
+                if let idx = sortedUsers.firstIndex(where: { $0.id == initialProfile.id }) {
+                    self.selectedIndex = idx
+                }
+            }
+        } catch {
+            print("❌ [RecentPlaysStoryView] Error loading following users: \(error)")
+        }
+    }
+    
+    /// Sort users by their recent listening activity
+    private func sortUsersByActivity(_ users: [Profile]) async -> [Profile] {
+        do {
+            // Get recent listening activity for all users
+            let userIds = users.compactMap { UUID(uuidString: $0.id) }
+            let recentActivity = try await ListeningHistoryService.shared.getRecentActivityForUsers(userIds: userIds)
+            
+            // Group activity by user and count recent plays (last 7 days)
+            let sevenDaysAgo = Date().addingTimeInterval(-7 * 24 * 60 * 60)
+            var userActivityCounts: [String: Int] = [:]
+            
+            for activity in recentActivity {
+                if activity.timestamp > sevenDaysAgo {
+                    let userId = activity.userId.uuidString
+                    userActivityCounts[userId, default: 0] += 1
+                }
+            }
+            
+            // Sort users by priority: current user first, then new music indicators, then activity count
+            let sortedUsers = users.sorted { user1, user2 in
+                // First priority: current user always comes first
+                let isCurrentUser1 = user1.id.lowercased() == AuthService.shared.session?.user.id.uuidString.lowercased()
+                let isCurrentUser2 = user2.id.lowercased() == AuthService.shared.session?.user.id.uuidString.lowercased()
+                
+                if isCurrentUser1 && !isCurrentUser2 { return true }
+                if !isCurrentUser1 && isCurrentUser2 { return false }
+                
+                // Second priority: new music indicators
+                let hasNewMusic1 = NewMusicIndicatorService.shared.hasNewMusic(for: user1.id)
+                let hasNewMusic2 = NewMusicIndicatorService.shared.hasNewMusic(for: user2.id)
+                
+                if hasNewMusic1 && !hasNewMusic2 { return true }
+                if !hasNewMusic1 && hasNewMusic2 { return false }
+                
+                // Third priority: activity count
+                let activity1 = userActivityCounts[user1.id, default: 0]
+                let activity2 = userActivityCounts[user2.id, default: 0]
+                
+                return activity1 > activity2
+            }
+            
+            return sortedUsers
+        } catch {
+            print("❌ [RecentPlaysStoryView] Error sorting users by activity: \(error)")
+            return users
         }
     }
 }

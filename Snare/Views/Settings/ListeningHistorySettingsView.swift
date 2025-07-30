@@ -7,7 +7,6 @@ struct ListeningHistorySettingsView: View {
     @AppStorage("includeSkippedSongs") private var includeSkipped = false
     
     @EnvironmentObject var authViewModel: AuthViewModel
-    @StateObject private var followingMusicVM = FollowingMusicViewModel()
     @State private var showEditHistoryView = false
     
     var body: some View {
@@ -52,7 +51,6 @@ struct ListeningHistorySettingsView: View {
             if let currentUser = authViewModel.user {
                 ListeningHistoryEditView(
                     profile: currentUser,
-                    followingMusicVM: followingMusicVM,
                     mode: .full
                 )
                 .environmentObject(authViewModel)

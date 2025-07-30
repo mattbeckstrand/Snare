@@ -328,13 +328,10 @@ struct HomeView: View {
         }
         // Full-screen cover for the swipeable Recent Plays "story" experience
         .fullScreenCover(item: $followingMusicVM.selectedUser) { profile in
-            RecentPlaysStoryView(
-                followingMusicVM: followingMusicVM,
-                initialProfile: profile
-            )
-            .environmentObject(authViewModel)
-            // Prevent accidental pull-down dismissal while swiping horizontally
-            .interactiveDismissDisabled()
+            RecentPlaysStoryView(initialProfile: profile)
+                .environmentObject(authViewModel)
+                // Prevent accidental pull-down dismissal while swiping horizontally
+                .interactiveDismissDisabled()
         }
         .sheet(isPresented: $showReviewModal) {
             if let song = selectedSongForReview {
@@ -448,6 +445,15 @@ struct HomeView: View {
                                 ForEach(Array(homeViewCache.cachedFollowingUsers.enumerated()), id: \.element.id) { index, user in
                                     Button(action: {
                                         print("🎵 [HomeView] Button tapped for user: \(user.display_name ?? user.username ?? "Unknown")")
+                                        
+                                        // Mark this user's profile as viewed to move them to the back
+                                        NewMusicIndicatorService.shared.markProfileAsViewed(for: user.id)
+                                        
+                                        // Refresh the carousel order immediately
+                                        Task {
+                                            await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true)
+                                        }
+                                        
                                         Task {
                                             await followingMusicVM.selectUser(user)
                                         }

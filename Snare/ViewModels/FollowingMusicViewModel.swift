@@ -182,7 +182,7 @@ class FollowingMusicViewModel: ObservableObject {
                 
                 // Atomic update - both user and history together
                 selectedUser = user
-                print("🎵 [FollowingMusicViewModel] Set selectedUser to: \(user.display_name ?? user.username ?? "Unknown")")
+                print("🎵 [FollowingMusicViewModel] Set selectedUser to: \(user.display_name ?? user.username ?? "Unknown") with \(history.count) history entries")
                 userHistory = history
 
                 isLoading = false
@@ -220,6 +220,15 @@ class FollowingMusicViewModel: ObservableObject {
         }
     }
     
+    /// Quickly synchronize the selected user without loading history
+    /// Useful for UI updates when the user is already loaded
+    func syncSelectedUser(_ user: Profile) {
+        if selectedUser?.id != user.id {
+            selectedUser = user
+            print("🎵 [FollowingMusicViewModel] Synced selectedUser to: \(user.display_name ?? user.username ?? "Unknown")")
+        }
+    }
+    
     /// Load the full listening history with pagination support for settings
     func loadFullHistory(for user: Profile, reset: Bool = true) async {
         if reset {
@@ -248,6 +257,71 @@ class FollowingMusicViewModel: ObservableObject {
             self.error = error.localizedDescription
             isLoading = false
         }
+    }
+} 
+
+/// A dedicated view model for individual profile listening history sheets.
+/// This provides complete data isolation - each profile gets its own instance.
+@MainActor
+class ProfileListeningHistoryViewModel: ObservableObject {
+    @Published var profile: Profile
+    @Published var listeningHistory: [ListeningHistory] = []
+    @Published var isLoading = false
+    @Published var error: String?
+    
+    private let supabaseService = SupabaseService.shared
+    private var currentTask: Task<Void, Never>?
+    
+    init(profile: Profile) {
+        self.profile = profile
+        // Load history immediately when initialized
+        Task {
+            await loadHistory()
+        }
+    }
+    
+    deinit {
+        currentTask?.cancel()
+    }
+    
+    /// Load listening history for this specific profile
+    func loadHistory() async {
+        currentTask?.cancel()
+        
+        currentTask = Task {
+            isLoading = true
+            error = nil
+            
+            do {
+                guard let userId = UUID(uuidString: profile.id) else {
+                    self.error = "Invalid user ID"
+                    isLoading = false
+                    return
+                }
+                
+                print("🎵 [ProfileListeningHistoryViewModel] Loading history for: \(profile.display_name ?? profile.username ?? "Unknown")")
+                let history = try await supabaseService.fetchListeningHistory(userId: userId, limit: 25)
+                
+                // Only update if task wasn't cancelled
+                guard !Task.isCancelled else { return }
+                
+                print("🎵 [ProfileListeningHistoryViewModel] Loaded \(history.count) entries for: \(profile.display_name ?? profile.username ?? "Unknown")")
+                listeningHistory = history
+                isLoading = false
+            } catch {
+                guard !Task.isCancelled else { return }
+                print("❌ [ProfileListeningHistoryViewModel] Error loading history: \(error)")
+                self.error = error.localizedDescription
+                isLoading = false
+            }
+        }
+        
+        await currentTask?.value
+    }
+    
+    /// Refresh the listening history
+    func refresh() async {
+        await loadHistory()
     }
 } 
 

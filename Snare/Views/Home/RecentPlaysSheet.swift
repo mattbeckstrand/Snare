@@ -1,9 +1,12 @@
 import SwiftUI
 
 struct RecentPlaysSheet: View {
-    let profile: Profile
-    @ObservedObject var followingMusicVM: FollowingMusicViewModel
+    @StateObject private var viewModel: ProfileListeningHistoryViewModel
     @EnvironmentObject var authViewModel: AuthViewModel
+    
+    init(profile: Profile) {
+        self._viewModel = StateObject(wrappedValue: ProfileListeningHistoryViewModel(profile: profile))
+    }
     
     // Local UI state
     @State private var selectedSong: Song? = nil
@@ -25,7 +28,9 @@ struct RecentPlaysSheet: View {
             .navigationBarHidden(true)
         }
         .onAppear {
-            // The RecentPlaysStoryView handles loading the history
+            // History is automatically loaded when the view model is initialized
+            // Mark this profile as viewed so its new-music ring disappears
+            NewMusicIndicatorService.shared.markProfileAsViewed(for: viewModel.profile.id)
         }
         .fullScreenCover(item: $selectedSongForDetail) { song in
             NavigationView {
@@ -58,7 +63,7 @@ struct RecentPlaysSheet: View {
                     onSuccess: {
                         // Refresh data after review is added
                         Task {
-                            await followingMusicVM.loadHistory(for: profile)
+                            await viewModel.refresh()
                         }
                     }
                 )
@@ -72,7 +77,7 @@ struct RecentPlaysSheet: View {
             Button("Cancel", role: .cancel) { }
         }
         .fullScreenCover(isPresented: $showUserProfile) {
-            if let uuid = UUID(uuidString: profile.id) {
+            if let uuid = UUID(uuidString: viewModel.profile.id) {
                 ProfileNavigationHelper.profileView(for: uuid)
                     .environmentObject(authViewModel)
             }
@@ -85,12 +90,12 @@ struct RecentPlaysSheet: View {
             Button(action: {
                 showUserProfile = true
             }) {
-                ProfileAvatar.large(avatarUrl: profile.avatar_url, userId: profile.id, showNewMusicIndicator: true)
+                ProfileAvatar.large(avatarUrl: viewModel.profile.avatar_url, userId: viewModel.profile.id, showNewMusicIndicator: true)
             }
             .buttonStyle(PlainButtonStyle())
             
             VStack(spacing: 4) {
-                Text(profile.display_name ?? profile.username ?? "User")
+                Text(viewModel.profile.display_name ?? viewModel.profile.username ?? "User")
                     .appTextStyle(.headline)
                 Text("Recently Played")
                     .appTextStyle(.secondary)
@@ -120,7 +125,7 @@ struct RecentPlaysSheet: View {
     private var songList: some View {
         ScrollView {
             LazyVStack(spacing: 16) {
-                if followingMusicVM.isLoading {
+                if viewModel.isLoading {
                     VStack(spacing: 16) {
                         ProgressView()
                             .scaleEffect(1.2)
@@ -130,7 +135,7 @@ struct RecentPlaysSheet: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.vertical, 40)
-                } else if followingMusicVM.userHistory.isEmpty {
+                } else if viewModel.listeningHistory.isEmpty {
                     VStack(spacing: 16) {
                         Image(systemName: "music.note")
                             .appTextStyle(.display)
@@ -142,7 +147,7 @@ struct RecentPlaysSheet: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.vertical, 40)
                 } else {
-                    ForEach(followingMusicVM.userHistory) { entry in
+                    ForEach(viewModel.listeningHistory) { entry in
                         if let song = entry.song {
                             SongRow(
                                 song: song, 
