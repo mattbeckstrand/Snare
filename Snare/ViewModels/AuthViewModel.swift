@@ -410,7 +410,9 @@ class AuthViewModel: ObservableObject {
             // This would trigger the real OAuth flow and handle the callback
             if platform.apiIdentifier == "spotify" {
                 // Start Spotify OAuth flow
-                SpotifyAuthService.shared.authorize()
+                Task {
+                    _ = await SpotifyAuthService.shared.authorize()
+                }
             } else if platform.apiIdentifier == "apple_music" {
                 // Start Apple Music OAuth flow
                 // This would be implemented similarly to Spotify
@@ -484,6 +486,7 @@ class AuthViewModel: ObservableObject {
                     refreshToken: "mock-refresh-token",
                     tokenExpiresAt: Date().addingTimeInterval(3600),
                     isActive: true,
+                    status: "active", // Fix: Add status for mock object
                     createdAt: Date(),
                     updatedAt: Date()
                 )

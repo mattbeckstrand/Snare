@@ -152,12 +152,27 @@ class ImageCacheService: ObservableObject {
         // Check HTTP response status
         if let httpResponse = response as? HTTPURLResponse {
             if httpResponse.statusCode != 200 {
+                print("[ImageCacheService] ❌ HTTP error \(httpResponse.statusCode) for url=\(urlString)")
                 throw URLError(.badServerResponse)
+            }
+        }
+        
+        // Debug small responses that might be error messages
+        if data.count < 1000 {
+            if let responseString = String(data: data, encoding: .utf8) {
+                print("[ImageCacheService] 🔍 Small response content (\(data.count) bytes): \(responseString)")
             }
         }
         
         guard let image = UIImage(data: data) else {
             print("[ImageCacheService] ❌ Failed to decode image data url=\(urlString)")
+            // Log first 200 bytes of response to help debug
+            if data.count > 0 {
+                let previewData = data.prefix(200)
+                if let preview = String(data: previewData, encoding: .utf8) {
+                    print("[ImageCacheService] 🔍 Response preview: \(preview)")
+                }
+            }
             throw URLError(.badServerResponse)
         }
         
@@ -263,6 +278,12 @@ class ImageCacheService: ObservableObject {
         )
     }
     
+    // Debug helper to check cache pressure
+    func logCacheStatus() {
+        let stats = getCacheStats()
+        print("[ImageCache] Cache Status - Count: \(cache.countLimit), Cost: \(cache.totalCostLimit/1024/1024)MB, Hits: \(stats.hits), Misses: \(stats.misses), Hit Rate: \(String(format: "%.1f", stats.hitRate * 100))%")
+    }
+    
     // Helper method to convert SVG string to UIImage
     private func createImageFromSVG(_ svgString: String) -> UIImage? {
         // Create a simple placeholder for SVG content
@@ -313,10 +334,8 @@ class ImageCacheService: ObservableObject {
 
 private class CacheDelegate: NSObject, NSCacheDelegate {
     func cache(_ cache: NSCache<AnyObject, AnyObject>, willEvictObject obj: AnyObject) {
-        // Optional: Log cache evictions for debugging
-        #if DEBUG
-        print("🗑️ [ImageCache] Evicting cached image")
-        #endif
+        // Log cache evictions to understand pressure
+        print("🗑️ [ImageCache] Evicting cached image - cache is full")
     }
 }
 

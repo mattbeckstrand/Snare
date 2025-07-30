@@ -20,14 +20,9 @@ struct FavoriteArtistsView: View {
                     ForEach(favoriteArtists, id: \.self) { artist in
                         VStack(spacing: 8) {
                             Button(action: { onSelect(artist) }) {
-                                RoundedRectangle(cornerRadius: 12)
-                                    .fill(Color(.systemGray5))
+                                ArtistArtworkView(artistName: artist)
                                     .frame(width: 110, height: 110)
-                                    .overlay(
-                                        Image(systemName: "person.2.fill")
-                                            .font(.largeTitle)
-                                            .foregroundColor(.gray)
-                                    )
+                                    .clipShape(RoundedRectangle(cornerRadius: 12))
                             }
                             
                             VStack(spacing: 4) {

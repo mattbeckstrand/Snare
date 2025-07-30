@@ -410,12 +410,14 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
 
     func fetchReplyCount(for userID: UUID) async {
         do {
-            // Get both comment count and repost count
+            // Get all 4 types of content shown in RepliesView
             async let commentCount = ReviewCommentService.shared.getAllUserCommentCount(userId: userID)
             async let repostCount = RepostService.shared.getUserRepostCount(userId: userID)
+            async let reviewCount = SupabaseService.shared.getUserFavoriteCount(userId: userID)
+            async let discoveryCount = SupabaseService.shared.getUserDiscoveryCount(userId: userID)
             
-            let (comments, reposts) = try await (commentCount, repostCount)
-            let totalCount = comments + reposts
+            let (comments, reposts, reviews, discoveries) = try await (commentCount, repostCount, reviewCount, discoveryCount)
+            let totalCount = comments + reposts + reviews + discoveries
             
             await MainActor.run {
                 self.replyCount = totalCount

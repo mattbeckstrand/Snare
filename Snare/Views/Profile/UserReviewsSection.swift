@@ -126,6 +126,9 @@ struct CompactReviewCard: View {
     let onTap: () -> Void
     let onAlbumArtTapped: () -> Void
     
+    // State for artist artwork
+    @State private var artistArtworkUrl: String = ""
+    
     var body: some View {
         Button(action: onTap) {
             ZStack {
@@ -199,6 +202,25 @@ struct CompactReviewCard: View {
         }
     }
     
+    private func extractArtistArtworkUrlFromMetadata(_ metadata: String?) -> String {
+        guard let metadataString = metadata,
+              let metadataData = metadataString.data(using: .utf8),
+              let metadata = try? JSONSerialization.jsonObject(with: metadataData) as? [String: Any] else {
+            return ""
+        }
+        
+        // Try multiple possible keys for artist artwork URL
+        let possibleKeys = ["artistArtUrl", "artworkUrl", "imageUrl", "image_url", "artwork_url"]
+        
+        for key in possibleKeys {
+            if let url = metadata[key] as? String, !url.isEmpty {
+                return url
+            }
+        }
+        
+        return ""
+    }
+    
     private var albumArtworkView: some View {
         Group {
             switch review.itemType {
@@ -232,21 +254,23 @@ struct CompactReviewCard: View {
                     fallbackArtwork
                 }
             case "artist":
-                if let metadata = review.itemMetadata,
-                   let data = metadata.data(using: .utf8),
-                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                   let artUrl = json["artistArtUrl"] as? String,
-                   !artUrl.isEmpty {
-                    CachedAsyncImage(urlString: artUrl) { image in
-                        image
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                    } placeholder: {
-                        fallbackArtwork
+                let artistName = review.artist ?? review.title ?? review.itemId
+                ArtistArtworkView(artistName: artistName, artworkUrl: artistArtworkUrl.isEmpty ? extractArtistArtworkUrlFromMetadata(review.itemMetadata) : artistArtworkUrl)
+                    .onAppear {
+                        // First try metadata, then fall back to API if needed
+                        let metadataUrl = extractArtistArtworkUrlFromMetadata(review.itemMetadata)
+                        if !metadataUrl.isEmpty {
+                            self.artistArtworkUrl = metadataUrl
+                        } else if artistArtworkUrl.isEmpty {
+                            Task {
+                                let url = await ArtistArtworkService.shared.getArtworkUrl(for: artistName)
+                                await MainActor.run { 
+                                    self.artistArtworkUrl = url 
+                                }
+                            }
+                        }
                     }
-                } else {
-                    fallbackArtwork
-                }
+                    .clipped()
             default:
                 fallbackArtwork
             }

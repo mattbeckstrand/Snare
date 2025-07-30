@@ -17,6 +17,7 @@ struct ProfileAvatar: View {
     @State private var imageLoadFailed = false
     // Controls presentation of the full-screen image viewer
     @State private var isPreviewPresented = false
+    @State private var retryCount = 0
     @StateObject private var newMusicService = NewMusicIndicatorService.shared
     
     init(
@@ -66,7 +67,30 @@ struct ProfileAvatar: View {
                         )
                         .allowsHitTesting(true)
                 } placeholder: {
-                    avatarPlaceholder
+                    // Show loading or failed state
+                    if ImageCacheService.shared.isLoading(urlString: avatarUrl) {
+                        ProgressView()
+                            .frame(width: size, height: size)
+                            .clipShape(Circle())
+                    } else {
+                        avatarPlaceholder
+                            .onAppear {
+                                // If we're showing placeholder but should have an image, log it
+                                if !avatarUrl.isEmpty {
+                                    print("⚠️ [ProfileAvatar] Showing placeholder for: \(avatarUrl)")
+                                    ImageCacheService.shared.logCacheStatus()
+                                    
+                                    // Retry loading after a delay if we haven't tried too many times
+                                    if retryCount < 2 {
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                                            retryCount += 1
+                                            print("🔄 [ProfileAvatar] Retrying load (\(retryCount)/2) for: \(avatarUrl)")
+                                            ImageCacheService.shared.preloadImage(urlString: avatarUrl, priority: .high)
+                                        }
+                                    }
+                                }
+                            }
+                    }
                 }
             } else {
                 avatarPlaceholder
@@ -92,6 +116,7 @@ struct ProfileAvatar: View {
         .onChange(of: avatarUrl) { _ in
             // Reset failed state when URL changes
             imageLoadFailed = false
+            retryCount = 0
         }
     }
     

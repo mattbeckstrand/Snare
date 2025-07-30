@@ -35,8 +35,43 @@ final class SpotifyAuthService: @unchecked Sendable {
     
     private init() {}
     
-    /// Start the Spotify OAuth flow
-    func authorize() {
+    /// Start the Spotify OAuth flow - now checks quota first
+    func authorize() async -> SpotifyAuthResult {
+        print("[SpotifyAuth] Checking Spotify quota before starting OAuth...")
+        
+        let quotaStatus = await checkSpotifyQuota()
+        
+        if quotaStatus == "available" {
+            print("[SpotifyAuth] Quota available - proceeding with full OAuth")
+            openSpotifyOAuth()
+            return .fullAccess
+        } else {
+            print("[SpotifyAuth] Quota full - user will be waitlisted")
+            return .waitlisted
+        }
+    }
+    
+    /// Check if Spotify quota allows new full users
+    private func checkSpotifyQuota() async -> String {
+        do {
+            let url = URL(string: "https://azxbkaquruqaqralmiaz.supabase.co/functions/v1/get-spotify-auth-status")!
+            var request = URLRequest(url: url)
+            request.addValue("Bearer \(AppConfig.shared.supabaseAnonKey)", forHTTPHeaderField: "Authorization")
+            
+            let (data, _) = try await URLSession.shared.data(for: request)
+            let response = try JSONDecoder().decode(SpotifyQuotaResponse.self, from: data)
+            
+            print("[SpotifyAuth] Quota check result: \(response.status), count: \(response.count)/\(response.limit)")
+            return response.status
+        } catch {
+            print("[SpotifyAuth] ❌ Error checking quota: \(error)")
+            // On error, default to allowing (fail open)
+            return "available"
+        }
+    }
+    
+    /// Open Spotify OAuth in Safari (extracted from original authorize method)
+    private func openSpotifyOAuth() {
         var components = URLComponents(string: "https://accounts.spotify.com/authorize")!
         components.queryItems = [
             URLQueryItem(name: "client_id", value: clientId),
@@ -57,14 +92,13 @@ final class SpotifyAuthService: @unchecked Sendable {
         #endif
     }
     
-    /// Save the tokens to the database
+    /// Save the tokens to the database (for full access users)
     /// - Parameters:
     ///   - accessToken: The access token
     ///   - refreshToken: The refresh token
     ///   - expiresIn: The lifetime of the access token in seconds
     func saveTokens(accessToken: String, refreshToken: String, expiresIn: Int) async throws {
         guard let userId = authService.session?.user.id else {
-            // Or handle this case more gracefully
             throw NSError(domain: "SpotifyAuthService", code: 401, userInfo: [NSLocalizedDescriptionKey: "User not authenticated"])
         }
         
@@ -75,8 +109,28 @@ final class SpotifyAuthService: @unchecked Sendable {
             platform: "spotify",
             accessToken: accessToken,
             refreshToken: refreshToken,
-            expiresAt: expiresAt
+            expiresAt: expiresAt,
+            status: "active"
         )
+    }
+    
+    /// Save a waitlisted user (limited access, no tokens yet)
+    func saveWaitlistUser() async throws {
+        guard let userId = authService.session?.user.id else {
+            throw NSError(domain: "SpotifyAuthService", code: 401, userInfo: [NSLocalizedDescriptionKey: "User not authenticated"])
+        }
+        
+        // Create a connection record with waitlisted status but no tokens
+        try await connectionService.createOrUpdateConnection(
+            userId: userId,
+            platform: "spotify",
+            accessToken: "", // Empty for waitlisted users
+            refreshToken: "",
+            expiresAt: Date.distantFuture, // Far future date
+            status: "waitlisted"
+        )
+        
+        print("[SpotifyAuth] User added to waitlist: \(userId)")
     }
     
     /// Get the tokens from the database
@@ -92,6 +146,18 @@ final class SpotifyAuthService: @unchecked Sendable {
             await MainActor.run { self.isAuthorized = true }
         }
         return connection
+    }
+    
+    /// Check if the current user is waitlisted for Spotify
+    func isUserWaitlisted() async -> Bool {
+        do {
+            if let connection = try await getTokens() {
+                return connection.status == "waitlisted"
+            }
+            return false
+        } catch {
+            return false
+        }
     }
     
     /// Deactivates the connection in the database
@@ -321,4 +387,16 @@ struct SpotifyAppTokenResponse: Codable {
 struct SpotifyUserResponse: Codable {
     let id: String
     let display_name: String?
+}
+
+// MARK: - Quota Check Types
+enum SpotifyAuthResult {
+    case fullAccess
+    case waitlisted
+}
+
+struct SpotifyQuotaResponse: Codable {
+    let status: String
+    let count: Int
+    let limit: Int
 } 

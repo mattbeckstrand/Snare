@@ -8,6 +8,7 @@ private struct PlatformConnectionUpsert: Encodable {
     let refresh_token: String?
     let token_expires_at: Date?
     let is_active: Bool
+    let status: String
 }
 
 @MainActor
@@ -31,7 +32,8 @@ class PlatformConnectionService {
         platform: String,
         accessToken: String,
         refreshToken: String,
-        expiresAt: Date
+        expiresAt: Date,
+        status: String = "active"
     ) async throws {
         
         let platformId: UUID
@@ -50,7 +52,8 @@ class PlatformConnectionService {
             access_token: accessToken,
             refresh_token: refreshToken,
             token_expires_at: expiresAt,
-            is_active: true
+            is_active: true,
+            status: status
         )
         
         // Use upsert to either create a new record or update an existing one
@@ -72,7 +75,8 @@ class PlatformConnectionService {
             access_token: "apple_music_authorized", // Apple Music uses system-level auth
             refresh_token: nil,
             token_expires_at: nil, // Apple Music authorization doesn't expire in the traditional sense
-            is_active: true
+            is_active: true,
+            status: "active"
         )
         
         print("[DEBUG] PlatformConnectionService: Platform connection data - platformId: \(platformId), isActive: true")
