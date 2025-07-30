@@ -252,7 +252,8 @@ class DiscoverViewModel: ObservableObject {
             }
             
             group.addTask {
-                await self.fetchRecentlyPlayedOptimized()
+                // CENTRALIZED: Use HomeViewCacheManager for recent plays update
+                await HomeViewCacheManager.shared.updateRecentPlaysData()
             }
             
             group.addTask {
@@ -280,7 +281,8 @@ class DiscoverViewModel: ObservableObject {
         Task {
             await withTaskGroup(of: Void.self) { group in
                 group.addTask {
-                    await self.fetchRecentlyPlayedOptimized()
+                    // CENTRALIZED: Use HomeViewCacheManager for recent plays update
+                    await HomeViewCacheManager.shared.updateRecentPlaysData()
                 }
                 group.addTask {
                     await self.fetchPopularContentOptimized()

@@ -8,16 +8,14 @@ class ArtworkLoader: ObservableObject {
     
     private let loadingStateManager = LoadingStateManager.shared
 
-    func loadArtwork(for song: Song) {
-
-        
+    func loadArtwork(for song: Song) async {
         // Reset state
         image = nil // Clear previously shown image to avoid stale artwork
         isLoading = false
         
         // Priority 1: Check cache first
         if !song.albumArtUrl.isEmpty {
-            if let cached = ImageCacheService.shared.getImage(from: song.albumArtUrl) {
+            if let cached = await ImageCacheService.shared.getImage(from: song.albumArtUrl) {
                 self.image = cached
                 return
             } else {
@@ -35,17 +33,13 @@ class ArtworkLoader: ObservableObject {
         // Priority 3: If albumArtUrl is empty or invalid, immediately try aggressive search
         if song.albumArtUrl.isEmpty || song.artworkURL == nil {
             isLoading = true
-            Task {
-                await performAggressiveArtworkSearch(for: song)
-            }
+            await performAggressiveArtworkSearch(for: song)
             return
         }
         
         // Priority 4: Try multiple iTunes Search strategies as final fallback
         isLoading = true
-        Task {
-            await performAggressiveArtworkSearch(for: song)
-        }
+        await performAggressiveArtworkSearch(for: song)
     }
     
     private func performAggressiveArtworkSearch(for song: Song) async {

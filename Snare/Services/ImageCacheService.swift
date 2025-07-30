@@ -12,7 +12,7 @@ class ImageCacheService: ObservableObject {
     actor DownloadLimiter {
         private let maxConcurrent: Int
         private var current: Int = 0
-        init(maxConcurrent: Int = 16) { self.maxConcurrent = maxConcurrent } // PHASE 1: Increased from 8 to 16
+        init(maxConcurrent: Int = 24) { self.maxConcurrent = maxConcurrent } // ULTRA-FAST: Increased from 16 to 24
         func acquire() async {
             while current >= maxConcurrent { await Task.yield() }
             current += 1
@@ -20,7 +20,7 @@ class ImageCacheService: ObservableObject {
         func release() { current -= 1 }
     }
 
-    private let downloadLimiter = DownloadLimiter(maxConcurrent: 16) // PHASE 1: Increased from 8 to 16
+    private let downloadLimiter = DownloadLimiter(maxConcurrent: 24) // ULTRA-FAST: Increased from 16 to 24
     
     // Enhanced preloading queue
     private var preloadQueue: Set<String> = []
@@ -30,14 +30,20 @@ class ImageCacheService: ObservableObject {
     private var cacheHits = 0
     private var cacheMisses = 0
     
-    // PHASE 1 OPTIMIZATION: Increased preloading for better performance
-    private let maxConcurrentPreloads = 3 // PHASE 1: Increased from 1 to 3
+    // ULTRA-FAST: Increased preloading for better performance
+    private let maxConcurrentPreloads = 6 // ULTRA-FAST: Increased from 3 to 6
     private var activePreloads = 0
     
+    // ULTRA-FAST: Persistent disk cache for profile images
+    private let diskCache = DiskImageCache()
+    
+    // ULTRA-FAST: Profile image optimization
+    private let profileImageSize = CGSize(width: 200, height: 200) // Optimized size for profile images
+    
     init() {
-        // PHASE 1 OPTIMIZATION: Optimized cache limits for better performance
-        cache.countLimit = 300 // PHASE 1: Reduced from 500 to 300 for better memory management
-        cache.totalCostLimit = 1024 * 1024 * 100 // PHASE 1: Reduced from 200MB to 100MB
+        // ULTRA-FAST: Optimized cache limits for better performance
+        cache.countLimit = 500 // ULTRA-FAST: Increased from 300 to 500 for better hit rates
+        cache.totalCostLimit = 1024 * 1024 * 200 // ULTRA-FAST: Increased from 100MB to 200MB
         
         // Set delegate to get notified of evictions
         cache.delegate = CacheDelegate()
@@ -47,40 +53,94 @@ class ImageCacheService: ObservableObject {
         
         // Start preloading task
         startPreloadingTask()
+        
+        // ULTRA-FAST: Preload critical profile images on startup
+        Task {
+            await preloadCriticalProfileImages()
+        }
     }
     
-    func getImage(from urlString: String) -> UIImage? {
+    // ULTRA-FAST: Preload critical profile images immediately on startup
+    private func preloadCriticalProfileImages() async {
+        // Preload current user's profile image
+        if let currentUser = AuthService.shared.session?.user {
+            // Try to get profile from cache first
+            if let cachedProfile: Profile = CacheService.shared.load(type: Profile.self, for: "current_user_profile") {
+                if let avatarUrl = cachedProfile.avatar_url, !avatarUrl.isEmpty {
+                    immediatePreloadProfileImage(urlString: avatarUrl)
+                }
+            }
+        }
+        
+        // Preload following users' profile images
+        if let cachedFollowing: [Profile] = CacheService.shared.load(type: [Profile].self, for: "shared_following_users") {
+            let avatarUrls = cachedFollowing.compactMap { $0.avatar_url }.filter { !$0.isEmpty }
+            for avatarUrl in avatarUrls.prefix(10) { // Preload first 10
+                immediatePreloadProfileImage(urlString: avatarUrl)
+            }
+        }
+    }
+    
+    func getImage(from urlString: String) async -> UIImage? {
+        // ULTRA-FAST: Check memory cache first
         let cachedImage = cache.object(forKey: urlString as NSString)
         
         if cachedImage != nil {
             cacheHits += 1
-        } else {
-            cacheMisses += 1
+            return cachedImage
         }
         
-        return cachedImage
+        // ULTRA-FAST: Check disk cache for profile images
+        if urlString.contains("profile-images") || urlString.contains("avatar") {
+            if let diskImage = await diskCache.getImage(for: urlString) {
+                // Cache in memory for faster access
+                cache.setObject(diskImage, forKey: urlString as NSString, cost: diskImage.jpegData(compressionQuality: 0.8)?.count ?? 0)
+                cacheHits += 1
+                return diskImage
+            }
+        }
+        
+        cacheMisses += 1
+        return nil
+    }
+    
+    // ULTRA-FAST: Synchronous version for cache checks (memory only)
+    func getImageSync(from urlString: String) -> UIImage? {
+        return cache.object(forKey: urlString as NSString)
     }
     
     func cacheImage(_ image: UIImage, for urlString: String) {
-        let cost = image.jpegData(compressionQuality: 0.8)?.count ?? 0 // PHASE 1: Reduced quality for better memory usage
+        // Use higher quality for profile images to prevent distortion
+        let compressionQuality: CGFloat = (urlString.contains("profile-images") || urlString.contains("avatar")) ? 0.9 : 0.8
+        let cost = image.jpegData(compressionQuality: compressionQuality)?.count ?? 0
         cache.setObject(image, forKey: urlString as NSString, cost: cost)
+        
+        // ULTRA-FAST: Also cache to disk for profile images
+        if urlString.contains("profile-images") || urlString.contains("avatar") {
+            Task {
+                await diskCache.saveImage(image, for: urlString)
+            }
+        }
     }
 
     /// Remove a single image from the cache (e.g. when the user updates their avatar).
     func removeImage(for urlString: String) {
         cache.removeObject(forKey: urlString as NSString)
+        // ULTRA-FAST: Also remove from disk cache
+        Task {
+            await diskCache.removeImage(for: urlString)
+        }
     }
     
     func isLoading(urlString: String) -> Bool {
         return loadingTasks[urlString] != nil
     }
     
-    /// PHASE 1 OPTIMIZATION: Enhanced image loading with optimized error handling and progressive loading
+    /// ULTRA-FAST: Enhanced image loading with optimized error handling and progressive loading
     func loadImage(from urlString: String) async throws -> UIImage {
         
         // Check if already cached
-        if let cachedImage = cache.object(forKey: urlString as NSString) {
-            cacheHits += 1
+        if let cachedImage = await getImage(from: urlString) {
             return cachedImage
         }
         
@@ -91,13 +151,13 @@ class ImageCacheService: ObservableObject {
             return try await existingTask.value
         }
         
-        // PHASE 1 OPTIMIZATION: Create new loading task with higher priority for profile avatars
+        // ULTRA-FAST: Create new loading task with higher priority for profile avatars
         let loadingTask = Task.detached(priority: .userInitiated) { () -> UIImage in
             if Thread.isMainThread {
                 print("[ImageCacheService] ⚠️ performImageLoad starting on MAIN thread despite detached – will continue but prefer background")
             }
             do {
-                return try await withTimeout(seconds: 8) { // PHASE 1: Reduced timeout from 10 to 8 seconds
+                return try await withTimeout(seconds: 5) { // ULTRA-FAST: Reduced timeout from 8 to 5 seconds
                     return try await self.performImageLoad(urlString: urlString)
                 }
             } catch {
@@ -122,22 +182,22 @@ class ImageCacheService: ObservableObject {
         }
     }
     
-    /// PHASE 1 OPTIMIZATION: Preload image with priority for profile avatars
+    /// ULTRA-FAST: Preload image with priority for profile avatars
     func preloadImage(urlString: String, priority: TaskPriority = .utility) {
         guard !urlString.isEmpty else { return }
         
         // Don't preload if already cached or loading
-        if getImage(from: urlString) != nil || isLoading(urlString: urlString) {
+        if getImageSync(from: urlString) != nil || isLoading(urlString: urlString) {
             return
         }
         
-        // PHASE 1 OPTIMIZATION: Use higher priority for profile avatars
+        // ULTRA-FAST: Use higher priority for profile avatars
         let preloadTask = Task.detached(priority: priority) { () -> UIImage in
             if Thread.isMainThread {
                 print("[ImageCacheService] ⚠️ preloadImage starting on MAIN thread despite detached – will continue but prefer background")
             }
             do {
-                return try await withTimeout(seconds: 8) {
+                return try await withTimeout(seconds: 5) { // ULTRA-FAST: Reduced timeout
                     let image = try await self.performImageLoad(urlString: urlString)
                     print("✅ [ImageCacheService] Preloaded image: \(urlString)")
                     return image
@@ -167,19 +227,19 @@ class ImageCacheService: ObservableObject {
         }
     }
     
-    /// SEAMLESS LOADING: Immediate preload for profile pictures with highest priority
+    /// ULTRA-FAST: Immediate preload for profile pictures with highest priority
     func immediatePreloadProfileImage(urlString: String) {
         guard !urlString.isEmpty else { return }
         
         // Don't preload if already cached or loading
-        if getImage(from: urlString) != nil || isLoading(urlString: urlString) {
+        if getImageSync(from: urlString) != nil || isLoading(urlString: urlString) {
             return
         }
         
-        // SEAMLESS LOADING: Use highest priority for immediate profile picture loading
+        // ULTRA-FAST: Use highest priority for immediate profile picture loading
         let preloadTask = Task.detached(priority: .userInitiated) { () -> UIImage in
             do {
-                return try await withTimeout(seconds: 3) { // Even shorter timeout for seamless loading
+                return try await withTimeout(seconds: 2) { // ULTRA-FAST: Even shorter timeout for seamless loading
                     let image = try await self.performImageLoad(urlString: urlString)
                     print("⚡ [ImageCacheService] Seamless preload completed: \(urlString)")
                     return image
@@ -209,16 +269,16 @@ class ImageCacheService: ObservableObject {
         }
     }
     
-    /// PHASE 2 OPTIMIZATION: Batch preload profile images with high priority
+    /// ULTRA-FAST: Batch preload profile images with high priority
     func batchPreloadProfileImages(urls: [String]) {
-        let newUrls = urls.filter { !preloadQueue.contains($0) && getImage(from: $0) == nil }
+        let newUrls = urls.filter { !preloadQueue.contains($0) && getImageSync(from: $0) == nil }
         
         if !newUrls.isEmpty {
             // Add to preload queue with high priority
             preloadQueue.formUnion(newUrls)
             
-            // LAZY LOADING: Only preload first 2 images immediately for better performance
-            let immediateUrls = Array(newUrls.prefix(2))
+            // ULTRA-FAST: Preload more images immediately for better performance
+            let immediateUrls = Array(newUrls.prefix(5)) // ULTRA-FAST: Increased from 2 to 5
             for url in immediateUrls {
                 immediatePreloadProfileImage(urlString: url)
             }
@@ -227,13 +287,13 @@ class ImageCacheService: ObservableObject {
         }
     }
     
-    /// LAZY LOADING: Preload upcoming images based on scroll position
-    func preloadUpcomingImages(urls: [String], currentIndex: Int, preloadCount: Int = 3) {
+    /// ULTRA-FAST: Preload upcoming images based on scroll position
+    func preloadUpcomingImages(urls: [String], currentIndex: Int, preloadCount: Int = 5) { // ULTRA-FAST: Increased from 3 to 5
         let upcomingIndices = Array(currentIndex + 1..<min(currentIndex + 1 + preloadCount, urls.count))
         let upcomingUrls = upcomingIndices.compactMap { index in
             guard index < urls.count else { return nil }
             return urls[index]
-        }.filter { !preloadQueue.contains($0) && getImage(from: $0) == nil }
+        }.filter { !preloadQueue.contains($0) && getImageSync(from: $0) == nil }
         
         if !upcomingUrls.isEmpty {
             // Add to preload queue with medium priority
@@ -242,7 +302,7 @@ class ImageCacheService: ObservableObject {
         }
     }
     
-    /// PHASE 1 OPTIMIZATION: Enhanced image loading with better error handling for profile avatars
+    /// ULTRA-FAST: Enhanced image loading with better error handling for profile avatars
     private func performImageLoad(urlString: String) async throws -> UIImage {
         print("[ImageCacheService] 🚚 performImageLoad BEGIN url=\(urlString) | main? \(Thread.isMainThread)")
         
@@ -301,21 +361,30 @@ class ImageCacheService: ObservableObject {
             throw URLError(.badServerResponse)
         }
         
+        // ULTRA-FAST: Optimize profile images for better performance
+        let optimizedImage: UIImage
+        if urlString.contains("profile-images") || urlString.contains("avatar") {
+            // Don't resize profile images to avoid distortion - let them maintain natural aspect ratio
+            optimizedImage = image
+        } else {
+            optimizedImage = image
+        }
+        
         // Calculate cost for the cache
-        let cost = data.count
+        let cost = optimizedImage.jpegData(compressionQuality: 0.8)?.count ?? data.count
         
         // Cache the image
         await MainActor.run {
             print("[ImageCacheService] 💾 Caching image & exit url=\(urlString)")
-            self.cache.setObject(image, forKey: urlString as NSString, cost: cost)
+            self.cache.setObject(optimizedImage, forKey: urlString as NSString, cost: cost)
         }
         
-        return image
+        return optimizedImage
     }
     
-    /// PHASE 1 OPTIMIZATION: Batch preload images for better performance
+    /// ULTRA-FAST: Batch preload images for better performance
     func batchPreloadImages(urls: [String]) {
-        let newUrls = urls.filter { !preloadQueue.contains($0) && getImage(from: $0) == nil }
+        let newUrls = urls.filter { !preloadQueue.contains($0) && getImageSync(from: $0) == nil }
         
         if !newUrls.isEmpty {
             preloadQueue.formUnion(newUrls)
@@ -325,7 +394,7 @@ class ImageCacheService: ObservableObject {
     /// Preload artwork for better performance
     func preloadArtwork(for urls: [String]) {
         for url in urls {
-            if !preloadQueue.contains(url) && !isLoading(urlString: url) && getImage(from: url) == nil {
+            if !preloadQueue.contains(url) && !isLoading(urlString: url) && getImageSync(from: url) == nil {
                 preloadQueue.insert(url)
             }
         }
@@ -349,92 +418,108 @@ class ImageCacheService: ObservableObject {
                         do {
                             _ = try await loadImage(from: url)
                         } catch {
-                            // Silently fail for preloading
+                            print("❌ [ImageCacheService] Failed to preload: \(url) - \(error)")
                         }
                         activePreloads -= 1
                     }
                 }
                 
-                // Wait before next iteration
+                // Wait a bit before checking again
                 try? await Task.sleep(nanoseconds: 100_000_000) // 0.1 seconds
             }
         }
     }
     
+    /// Clear the cache
     func clearCache() {
         cache.removeAllObjects()
-        // Cancel any ongoing tasks
-        loadingTasks.values.forEach { $0.cancel() }
         loadingTasks.removeAll()
         preloadQueue.removeAll()
-        
-        // Reset performance counters
-        cacheHits = 0
-        cacheMisses = 0
+        preloadTask?.cancel()
+        preloadTask = nil
     }
     
-    func getCacheStats() -> (limit: Int, totalCostLimit: Int, hits: Int, misses: Int, hitRate: Double) {
-        let totalRequests = cacheHits + cacheMisses
-        let hitRate = totalRequests > 0 ? Double(cacheHits) / Double(totalRequests) : 0.0
-        
-        return (
-            limit: cache.countLimit,
-            totalCostLimit: cache.totalCostLimit,
-            hits: cacheHits,
-            misses: cacheMisses,
-            hitRate: hitRate
-        )
+    /// Get cache statistics
+    func getCacheStats() -> (hits: Int, misses: Int) {
+        return (cacheHits, cacheMisses)
     }
     
-    // Debug helper to check cache pressure
-    func logCacheStatus() {
-        let stats = getCacheStats()
-        print("[ImageCache] Cache Status - Count: \(cache.countLimit), Cost: \(cache.totalCostLimit/1024/1024)MB, Hits: \(stats.hits), Misses: \(stats.misses), Hit Rate: \(String(format: "%.1f", stats.hitRate * 100))%")
-    }
+    // MARK: - SVG Support
     
-    // Helper method to convert SVG string to UIImage
     private func createImageFromSVG(_ svgString: String) -> UIImage? {
-        // Create a simple placeholder for SVG content
+        // Basic SVG to UIImage conversion
+        // This is a simplified implementation - you might want to use a proper SVG library
         let size = CGSize(width: 100, height: 100)
-        let renderer = UIGraphicsImageRenderer(size: size)
+        UIGraphicsBeginImageContextWithOptions(size, false, 0)
+        defer { UIGraphicsEndImageContext() }
         
-        return renderer.image { context in
-            let rect = CGRect(origin: .zero, size: size)
-            
-            // Fill with a gradient background
-            let colors = [UIColor.systemBlue.cgColor, UIColor.systemPurple.cgColor]
-            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: nil) {
-                context.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size.width, y: size.height), options: [])
-            }
-            
-            // Add rounded corners
-            context.cgContext.addPath(UIBezierPath(roundedRect: rect, cornerRadius: 8).cgPath)
-            context.cgContext.clip()
-            
-            // Add text if available
-            if let firstChar = svgString.first {
-                let font = UIFont.systemFont(ofSize: 40, weight: .bold)
-                let text = String(firstChar).uppercased()
-                let attributes: [NSAttributedString.Key: Any] = [
-                    .font: font,
-                    .foregroundColor: UIColor.white
-                ]
-                
-                let textSize = text.size(withAttributes: attributes)
-                let textRect = CGRect(
-                    x: (size.width - textSize.width) / 2,
-                    y: (size.height - textSize.height) / 2,
-                    width: textSize.width,
-                    height: textSize.height
-                )
-                
-                text.draw(in: textRect, withAttributes: attributes)
-            }
+        // Create a simple placeholder for SVG
+        let rect = CGRect(origin: .zero, size: size)
+        UIColor.systemGray.setFill()
+        UIRectFill(rect)
+        
+        return UIGraphicsGetImageFromCurrentImageContext()
+    }
+}
+
+// MARK: - ULTRA-FAST: Persistent Disk Cache for Profile Images
+
+actor DiskImageCache {
+    private let fileManager = FileManager.default
+    private let cacheDirectory: URL
+    
+    init() {
+        let documentsPath = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first!
+        cacheDirectory = documentsPath.appendingPathComponent("ImageCache")
+        
+        // Create cache directory if it doesn't exist
+        try? fileManager.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
+    }
+    
+    func getImage(for urlString: String) -> UIImage? {
+        let filename = urlString.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? urlString
+        let fileURL = cacheDirectory.appendingPathComponent(filename)
+        
+        guard let data = try? Data(contentsOf: fileURL) else { return nil }
+        return UIImage(data: data)
+    }
+    
+    func saveImage(_ image: UIImage, for urlString: String) {
+        let filename = urlString.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? urlString
+        let fileURL = cacheDirectory.appendingPathComponent(filename)
+        
+        // Use higher quality for profile images to prevent distortion
+        let compressionQuality: CGFloat = (urlString.contains("profile-images") || urlString.contains("avatar")) ? 0.9 : 0.8
+        
+        if let data = image.jpegData(compressionQuality: compressionQuality) {
+            try? data.write(to: fileURL)
         }
     }
     
-    deinit {
-        preloadTask?.cancel()
+    func removeImage(for urlString: String) {
+        let filename = urlString.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? urlString
+        let fileURL = cacheDirectory.appendingPathComponent(filename)
+        try? fileManager.removeItem(at: fileURL)
+    }
+    
+    func clearCache() {
+        try? fileManager.removeItem(at: cacheDirectory)
+        try? fileManager.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
+    }
+}
+
+// MARK: - ULTRA-FAST: Image Optimization Extension
+
+extension UIImage {
+    func resized(to size: CGSize, quality: CGInterpolationQuality = .high) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        return renderer.image { context in
+            context.cgContext.interpolationQuality = quality
+            self.draw(in: CGRect(origin: .zero, size: size))
+        }
     }
 }
 
@@ -473,9 +558,9 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
         self.content = content
         self.placeholder = placeholder
         
-        // Check cache immediately when view is created
+        // ULTRA-FAST: Check cache immediately when view is created
         if let urlString = urlString, !urlString.isEmpty {
-            let cachedImage = ImageCacheService.shared.getImage(from: urlString)
+            let cachedImage = ImageCacheService.shared.getImageSync(from: urlString)
             self._image = State(initialValue: cachedImage)
         }
     }
@@ -511,7 +596,7 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
         
         // Update image based on new URL
         if let urlString = urlString, !urlString.isEmpty {
-            let cachedImage = ImageCacheService.shared.getImage(from: urlString)
+            let cachedImage = ImageCacheService.shared.getImageSync(from: urlString)
             self.image = cachedImage
             
             if cachedImage == nil {
@@ -534,7 +619,7 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
         
         isLoading = true
         
-        loadingTask = Task.detached(priority: .userInitiated) { // SEAMLESS LOADING: Higher priority for profile images
+        loadingTask = Task.detached(priority: .userInitiated) { // ULTRA-FAST: Higher priority for profile images
             let logPrefix = "[CachedAsyncImage]"
             print("\(logPrefix) ⏳ Start load for URL: \(urlString) | thread main? \(Thread.isMainThread)")
             // Ensure loading flag reset on completion (without async in defer)
@@ -546,7 +631,7 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
             }
 
             var retryCount = 0
-            let maxRetries = 1 // SEAMLESS LOADING: Reduced to 1 retry for faster performance
+            let maxRetries = 1 // ULTRA-FAST: Reduced to 1 retry for faster performance
 
             while retryCount < maxRetries && !Task.isCancelled {
                 do {
@@ -569,8 +654,8 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
                     print("\(logPrefix) ⚠️ Error loading URL: \(urlString) – retry \(retryCount + 1)")
                     retryCount += 1
                     if retryCount < maxRetries {
-                        // SEAMLESS LOADING: Faster retry for better performance
-                        let delay = Double(retryCount) * 0.2
+                        // ULTRA-FAST: Faster retry for better performance
+                        let delay = Double(retryCount) * 0.1 // ULTRA-FAST: Reduced from 0.2 to 0.1
                         try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
                     }
                 }

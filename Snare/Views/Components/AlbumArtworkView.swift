@@ -36,10 +36,14 @@ struct AlbumArtworkView: View {
             }
         }
         .onAppear {
-            artworkLoader.loadArtwork(album: albumName, artist: artistName, artworkUrl: artworkUrl)
+            Task {
+                await artworkLoader.loadArtwork(album: albumName, artist: artistName, artworkUrl: artworkUrl)
+            }
         }
         .onChange(of: artworkUrl) { _ in
-            artworkLoader.loadArtwork(album: albumName, artist: artistName, artworkUrl: artworkUrl)
+            Task {
+                await artworkLoader.loadArtwork(album: albumName, artist: artistName, artworkUrl: artworkUrl)
+            }
         }
     }
 }
@@ -57,45 +61,53 @@ class AlbumArtworkLoader: ObservableObject {
 #endif
     }
     
-    func loadArtwork(album: String, artist: String, artworkUrl: String?) {
+    func loadArtwork(album: String, artist: String, artworkUrl: String?) async {
         log("🟢 loadArtwork called – album: \(album), artist: \(artist), url: \(artworkUrl ?? "nil")")
         // Reset state
-        isLoading = false
+        await MainActor.run {
+            isLoading = false
+        }
         
         // Priority 1: Check cache first (for both provided URL and album key)
         if let artworkUrl = artworkUrl, !artworkUrl.isEmpty {
-            if let cached = ImageCacheService.shared.getImage(from: artworkUrl) {
+            if let cached = await ImageCacheService.shared.getImage(from: artworkUrl) {
                 log("✅ Cache hit for provided URL")
-                self.image = cached
+                await MainActor.run {
+                    self.image = cached
+                }
                 return
             }
         }
         
         let cacheKey = "album:\(artist)-\(album)"
-        if let cached = ImageCacheService.shared.getImage(from: cacheKey) {
+        if let cached = await ImageCacheService.shared.getImage(from: cacheKey) {
             log("✅ Cache hit for cacheKey")
-            self.image = cached
+            await MainActor.run {
+                self.image = cached
+            }
             return
         }
         
         // Priority 2: Try provided artwork URL from metadata
         if let artworkUrl = artworkUrl, !artworkUrl.isEmpty, let url = URL(string: artworkUrl) {
             log("🔗 Attempting direct URL load: \(url.absoluteString)")
-            loadFromURL(url,
-                        cacheKey: cacheKey,
-                        fallbackText: generateFallbackText(album: album, artist: artist),
-                        album: album,
-                        artist: artist,
-                        attemptedDirect: true)
+            await MainActor.run {
+                self.loadFromURL(url,
+                                cacheKey: cacheKey,
+                                fallbackText: self.generateFallbackText(album: album, artist: artist),
+                                album: album,
+                                artist: artist,
+                                attemptedDirect: true)
+            }
             return
         }
         
         // Priority 3: Use aggressive search strategies
         log("🚧 Performing aggressive album artwork search")
-        isLoading = true
-        Task {
-            await performAggressiveAlbumSearch(album: album, artist: artist, cacheKey: cacheKey)
+        await MainActor.run {
+            isLoading = true
         }
+        await performAggressiveAlbumSearch(album: album, artist: artist, cacheKey: cacheKey)
     }
     
     private func performAggressiveAlbumSearch(album: String, artist: String, cacheKey: String) async {
@@ -184,8 +196,6 @@ class AlbumArtworkLoader: ObservableObject {
                              artist: String? = nil,
                              attemptedDirect: Bool = true) {
         log("🔗 loadFromURL start: \(url.absoluteString)")
-        isLoading = true
-        
         Task {
             do {
                 let (data, response) = try await URLSession.shared.data(from: url)

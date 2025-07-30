@@ -135,28 +135,10 @@ class StartupPerformanceManager: ObservableObject {
         backgroundTasks.append(preloadTask)
     }
     
-    /// SEAMLESS LOADING: Preload profile avatars for better UX
+    /// ULTRA-FAST: Preload profile avatars for better UX
     private func preloadProfileAvatars() async {
-        // Preload avatars for following users
-        let followingVM = FollowingMusicViewModel()
-        await followingVM.loadFollowing()
-        
-        // SEAMLESS LOADING: Use immediate preloading for all profile images
-        let avatarUrls = followingVM.following.compactMap { $0.avatar_url }.filter { !$0.isEmpty }
-        if !avatarUrls.isEmpty {
-            // Preload all profile images with highest priority
-            for avatarUrl in avatarUrls {
-                ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
-            }
-        }
-        
-        // Preload current user's avatar with immediate priority
-        if let currentUser = try? await ProfileService.shared.fetchCurrentUserProfileAsync(),
-           let avatarUrl = currentUser.avatar_url, !avatarUrl.isEmpty {
-            ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
-        }
-        
-        print("🚀 [Preload] Preloaded \(avatarUrls.count + 1) profile avatars for seamless loading")
+        // ULTRA-FAST: Use dedicated profile image preloader for maximum performance
+        await ProfileImagePreloader.shared.preloadAllCriticalProfileImages()
     }
     
     /// PHASE 1 OPTIMIZATION: Load enhancement data in background

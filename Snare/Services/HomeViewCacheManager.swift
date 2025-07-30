@@ -263,6 +263,37 @@ class HomeViewCacheManager: ObservableObject {
         isRecentlyPlayedLoading = false
     }
     
+    // MARK: - Centralized Data Updates
+    
+    /// CENTRALIZED: Single method to update all recent plays data across the app
+    func updateRecentPlaysData() async {
+        // Prevent multiple simultaneous updates
+        guard !isRecentlyPlayedLoading else { 
+            print("🔄 [HomeViewCache] Recent plays update already in progress, skipping")
+            return 
+        }
+        
+        print("🔄 [HomeViewCache] Starting centralized recent plays update")
+        
+        // Update the cache
+        await loadRecentlyPlayed()
+        
+        // Post notification for other components to update
+        await MainActor.run {
+            NotificationCenter.default.post(name: .recentPlaysUpdated, object: nil)
+        }
+        
+        print("🔄 [HomeViewCache] Centralized recent plays update completed")
+    }
+    
+    /// CENTRALIZED: Get recent plays with option to force update
+    func getRecentPlaysWithUpdate(forceUpdate: Bool = false) async -> [Song] {
+        if forceUpdate {
+            await updateRecentPlaysData()
+        }
+        return await getRecentlyPlayed(forceRefresh: false)
+    }
+    
     // MARK: - Following Users Management
     
     func getFollowingUsers() async -> [Profile] {

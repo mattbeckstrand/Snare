@@ -80,7 +80,7 @@ struct HomeView: View {
             }
             .navigationBarHidden(true)
             .onAppear {
-                // SEAMLESS PROFILE LOADING: Ultra-fast loading using cache manager
+                // ULTRA-FAST: Ultra-fast loading using cache manager
                 // Load cached data immediately for instant display
                 Task {
                     // Load cached feed data (instant)
@@ -93,16 +93,16 @@ struct HomeView: View {
                     // CRITICAL FIX: Force refresh following users to ensure current user is first
                     await homeViewCache.forceRefreshFollowingUsers()
                     
-                    // SEAMLESS LOADING: Aggressive preloading for profile carousel
+                    // ULTRA-FAST: Aggressive preloading for profile carousel
                     let avatarUrls = followingUsers.compactMap { $0.avatar_url }.filter { !$0.isEmpty }
                     if !avatarUrls.isEmpty {
-                        // Preload all profile images with highest priority
+                        // ULTRA-FAST: Preload all profile images with highest priority
                         for avatarUrl in avatarUrls {
                             ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
                         }
                     }
                     
-                    // SEAMLESS LOADING: Highest priority for current user's avatar
+                    // ULTRA-FAST: Highest priority for current user's avatar
                     if let currentUser = AuthService.shared.session?.user,
                        let currentProfile = followingUsers.first(where: { $0.id.lowercased() == currentUser.id.uuidString.lowercased() }),
                        let avatarUrl = currentProfile.avatar_url, !avatarUrl.isEmpty {
@@ -112,20 +112,11 @@ struct HomeView: View {
                     // Load cached recently played (instant)
                     let _ = await homeViewCache.getRecentlyPlayed()
                     
-                    // PHASE 2 OPTIMIZATION: Quick update of new music indicators
-                    await newMusicService.quickUpdateIndicators()
+                    // ULTRA-FAST: Quick update of new music indicators
+                    await NewMusicIndicatorService.shared.quickUpdateIndicators()
                     
-                    // SEAMLESS LOADING: Preload all profile images immediately
-                    await MainActor.run {
-                        preloadCriticalImages()
-                    }
-                }
-                
-                // Quick sync if needed (background only)
-                if SyncManager.shared.needsSync {
-                    Task.detached(priority: .background) {
-                        await SyncManager.shared.quickSync()
-                    }
+                    // ULTRA-FAST: Preload additional profile images from feed
+                    await preloadFeedProfileImages()
                 }
             }
             .onChange(of: newMusicService.hasNewMusicIndicators) { hasIndicators in
@@ -962,42 +953,18 @@ struct HomeView: View {
     
     // MARK: - Performance Optimizations
     
-    /// SEAMLESS LOADING: Preload critical images for better performance
+    /// ULTRA-FAST: Preload critical images for better performance
     private func preloadCriticalImages() {
-        // SEAMLESS LOADING: Use cached data for image preloading
-        // Preload recently played artwork
+        // ULTRA-FAST: Use dedicated profile image preloader for feed items
+        let feedItems = homeViewCache.cachedFollowingActivity
+        ProfileImagePreloader.shared.preloadFeedProfileImages(feedItems: feedItems)
+        
+        // ULTRA-FAST: Preload recently played artwork
         let recentlyPlayedUrls = homeViewCache.cachedRecentlyPlayed.compactMap { $0.albumArtUrl }.filter { !$0.isEmpty }
         
-        // Preload following activity user avatars
-        let avatarUrls = homeViewCache.cachedFollowingActivity.compactMap { feedItem -> String? in
-            switch feedItem {
-            case .listening(let history):
-                return history.user?.avatar_url
-            case .review(_, let profile):
-                return profile.avatar_url
-            case .discovery(_, let profile):
-                return profile.avatar_url
-            case .repost(let repost):
-                return repost.user?.avatar_url
-            }
-        }.filter { !$0.isEmpty }
-        
-        // Preload user avatars from following music
-        let followingAvatarUrls = homeViewCache.cachedFollowingUsers.compactMap { $0.avatar_url }.filter { !$0.isEmpty }
-        
-        // SEAMLESS LOADING: Use immediate preloading for all profile images
-        let allProfileUrls = avatarUrls + followingAvatarUrls
-        if !allProfileUrls.isEmpty {
-            // Preload all profile images with highest priority
-            for avatarUrl in allProfileUrls {
-                ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
-            }
-        }
-        
-        // Preload other images normally
-        let otherUrls = recentlyPlayedUrls
-        if !otherUrls.isEmpty {
-            ImageCacheService.shared.batchPreloadImages(urls: otherUrls)
+        // ULTRA-FAST: Preload other images normally
+        if !recentlyPlayedUrls.isEmpty {
+            ImageCacheService.shared.batchPreloadImages(urls: recentlyPlayedUrls)
         }
     }
 
@@ -1022,8 +989,8 @@ struct HomeView: View {
                 await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true)
             }
             group.addTask {
-                // Load fresh recently played without invalidating cache first
-                let _ = await homeViewCache.getRecentlyPlayed(forceRefresh: true)
+                // CENTRALIZED: Use single method to update recent plays
+                await homeViewCache.updateRecentPlaysData()
             }
             group.addTask {
                 await NewMusicIndicatorService.shared.updateNewMusicIndicators()
@@ -1035,6 +1002,12 @@ struct HomeView: View {
             preloadCriticalImages()
         }
         print("🔄 [HomeView] Refresh complete - content updated in background.")
+    }
+
+    private func preloadFeedProfileImages() async {
+        // ULTRA-FAST: Use dedicated profile image preloader for feed items
+        let feedItems = homeViewCache.cachedFollowingActivity
+        ProfileImagePreloader.shared.preloadFeedProfileImages(feedItems: feedItems)
     }
 }
 
