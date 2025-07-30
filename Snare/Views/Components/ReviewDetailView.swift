@@ -537,7 +537,8 @@ struct ReviewDetailView: View {
                                 await forceRefreshComments()
                             }
                         },
-                        isHighlighted: targetCommentId == comment.id
+                        isHighlighted: targetCommentId == comment.id,
+                        mentionedUsers: comment.mentionedUsers ?? []
                     )
                     .id(comment.id)
                     .padding(.vertical, 8)
@@ -563,10 +564,13 @@ struct ReviewDetailView: View {
                     }
                 }
                 
-                TextField("Post your reply", text: $newComment, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .focused($isInputFocused)
-                    .lineLimit(1...5)
+                MentionTextField(
+                    text: $newComment,
+                    placeholder: "Post your reply",
+                    axis: .vertical
+                )
+                .focused($isInputFocused)
+                .lineLimit(1...5)
                 
                 if !newComment.isEmpty {
                     Button("Post") {
@@ -988,19 +992,19 @@ struct ReviewDetailView: View {
             do {
                 if isDiscovery {
                     let newCommentObj = try await discoveryCommentService.addComment(discoveryId: favorite.id.uuidString, content: content, parentId: parentId)
-                    await MainActor.run {
-                        discoveryComments.append(newCommentObj)
-                        commentCount += 1
-                    }
                 } else {
                     let newCommentObj = try await reviewCommentService.addComment(reviewId: favorite.id.uuidString, content: content, parentId: parentId)
-                    await MainActor.run {
-                        comments.append(newCommentObj)
-                        commentCount += 1
-                    }
                 }
-                // Force refresh to ensure cache consistency
+                
+                // Add a small delay to ensure mentions are processed in the database
+                try? await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
+                
+                // Force refresh to get the complete data including mentions
                 await forceRefreshComments()
+                
+                await MainActor.run {
+                    commentCount += 1
+                }
             } catch {
                 print("Error posting comment: \(error)")
             }

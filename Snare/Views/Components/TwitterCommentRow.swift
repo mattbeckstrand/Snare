@@ -42,19 +42,21 @@ struct TwitterCommentRow: View {
     @State private var fetchedReview: UserFavorite?
     @State private var fetchedDiscovery: Discovery?
     @State private var parentComment: Codable?
+    @State private var mentionedUsers: [Profile] = []
 
     @EnvironmentObject private var authViewModel: AuthViewModel
     private var reviewCommentService = ReviewCommentService.shared
     private var discoveryCommentService = DiscoveryCommentService.shared
     private let commentLikeService = CommentLikeService.shared
     
-    init(parent: ParentType, comment: Codable, onReply: @escaping () -> Void, onDelete: @escaping () -> Void, isHighlighted: Bool = false, navigateToParent: Bool = false) {
+    init(parent: ParentType, comment: Codable, onReply: @escaping () -> Void, onDelete: @escaping () -> Void, isHighlighted: Bool = false, navigateToParent: Bool = false, mentionedUsers: [Profile] = []) {
         self.parent = parent
         self.comment = comment
         self.onReply = onReply
         self.onDelete = onDelete
         self.isHighlighted = isHighlighted
         self.navigateToParent = navigateToParent
+        self._mentionedUsers = State(initialValue: mentionedUsers)
     }
     
     private var commentId: UUID? {
@@ -91,6 +93,13 @@ struct TwitterCommentRow: View {
         if let reviewComment = comment as? ReviewComment { return reviewComment.parentId }
         if let discoveryComment = comment as? DiscoveryComment { return discoveryComment.parentId }
         return nil
+    }
+    
+    private var isReviewComment: Bool {
+        switch parent {
+        case .review: return true
+        case .discovery: return false
+        }
     }
     
     @ViewBuilder
@@ -174,9 +183,12 @@ struct TwitterCommentRow: View {
                         // Tappable header/content area
                         VStack(alignment: .leading, spacing: 3) {
                             commentHeader
-                            Text(content)
-                                .appTextStyle(.secondary)
-                                .foregroundColor(.primary)
+                            SimpleMentionText(
+                                text: content,
+                                mentionedUsers: mentionedUsers
+                            ) { username in
+                                handleMentionTap(username: username)
+                            }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
@@ -218,7 +230,9 @@ struct TwitterCommentRow: View {
         }
         
         .background(isHighlighted ? Color.blue.opacity(0.1) : Color.clear)
-        .onAppear(perform: loadSocialCounts)
+        .onAppear {
+            loadSocialCounts()
+        }
         .confirmationDialog("Options", isPresented: $showActionSheet, titleVisibility: .hidden) {
             if isCurrentUserComment {
                 Button("Delete", role: .destructive, action: deleteComment)
@@ -599,6 +613,39 @@ struct TwitterCommentRow: View {
             }
         } catch {
             print("Error fetching discovery: \(error)")
+        }
+    }
+    
+    private func handleMentionTap(username: String) {
+        print("🔍 [MENTION DEBUG] handleMentionTap called with username: '\(username)'")
+        print("🔍 [MENTION DEBUG] mentionedUsers count: \(mentionedUsers.count)")
+        print("🔍 [MENTION DEBUG] mentionedUsers: \(mentionedUsers.map { "\($0.username ?? "nil"):\($0.id)" })")
+        
+        // Strip the @ symbol from the username for lookup
+        let cleanUsername = username.hasPrefix("@") ? String(username.dropFirst()) : username
+        print("🔍 [MENTION DEBUG] Clean username for lookup: '\(cleanUsername)'")
+        
+        // Find the mentioned user and navigate to their profile
+        if let mentionedUser = mentionedUsers.first(where: { $0.username == cleanUsername }) {
+            print("🔍 [MENTION DEBUG] Found mentionedUser: \(mentionedUser.username ?? "nil") with id: \(mentionedUser.id)")
+            
+            if let userId = UUID(uuidString: mentionedUser.id) {
+                print("🔍 [MENTION DEBUG] Successfully converted to UUID: \(userId)")
+                print("🔍 [MENTION DEBUG] Before setting - tappedProfileID: \(DeepLinkService.shared.tappedProfileID?.uuidString ?? "nil")")
+                print("🔍 [MENTION DEBUG] Before setting - shouldNavigate: \(DeepLinkService.shared.shouldNavigate)")
+                
+                // Use DeepLinkService to navigate to the user's profile
+                DeepLinkService.shared.tappedProfileID = userId
+                DeepLinkService.shared.shouldNavigate = true
+                
+                print("🔍 [MENTION DEBUG] After setting - tappedProfileID: \(DeepLinkService.shared.tappedProfileID?.uuidString ?? "nil")")
+                print("🔍 [MENTION DEBUG] After setting - shouldNavigate: \(DeepLinkService.shared.shouldNavigate)")
+            } else {
+                print("❌ [MENTION DEBUG] Failed to convert mentionedUser.id to UUID: '\(mentionedUser.id)'")
+            }
+        } else {
+            print("❌ [MENTION DEBUG] No mentionedUser found for username: '\(username)'")
+            print("❌ [MENTION DEBUG] Available usernames: \(mentionedUsers.compactMap { $0.username })")
         }
     }
 }

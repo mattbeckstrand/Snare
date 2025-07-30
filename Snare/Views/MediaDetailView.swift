@@ -382,8 +382,11 @@ struct MediaDetailView: View {
             
             // Add comment section
             HStack(spacing: 12) {
-                TextField("Add a comment...", text: $newComment)
-                    .textFieldStyle(RoundedBorderTextFieldStyle())
+                MentionTextField(
+                    text: $newComment,
+                    placeholder: "Add a comment...",
+                    axis: .horizontal
+                )
                 
                 Button("Post") {
                     addComment()

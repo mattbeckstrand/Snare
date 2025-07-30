@@ -142,7 +142,8 @@ struct DiscoveryDetailView: View {
                                 // Force refresh from server to ensure consistency
                                 Task { await forceRefreshComments() }
                             },
-                            isHighlighted: targetCommentId == comment.id
+                            isHighlighted: targetCommentId == comment.id,
+                            mentionedUsers: comment.mentionedUsers ?? []
                         )
                         .id(comment.id)
                         .padding(.vertical, 8)
@@ -565,10 +566,13 @@ struct DiscoveryDetailView: View {
                 } else if let currentUser = authViewModel.profile {
                     ProfileAvatar(avatarUrl: currentUser.avatar_url, size: 32)
                 }
-                TextField("Post your reply...", text: $newComment, axis: .vertical)
-                    .textFieldStyle(PlainTextFieldStyle())
-                    .focused($isInputFocused)
-                    .lineLimit(1...4)
+                MentionTextField(
+                    text: $newComment,
+                    placeholder: "Post your reply...",
+                    axis: .vertical
+                )
+                .focused($isInputFocused)
+                .lineLimit(1...4)
                 Button("Post") {
                     Task { await postComment() }
                 }
@@ -584,12 +588,25 @@ struct DiscoveryDetailView: View {
     
     // MARK: - Load & Post Comments
     private func loadComments() async {
+        print("🔍 [DISCOVERY DEBUG] loadComments called for discovery: \(discovery.id.uuidString)")
         do {
             let rawComments = try await discoveryCommentService.fetchComments(for: discovery.id.uuidString)
+            print("🔍 [DISCOVERY DEBUG] Fetched \(rawComments.count) raw comments")
+            
+            for (index, comment) in rawComments.enumerated() {
+                print("🔍 [DISCOVERY DEBUG] Comment \(index): id=\(comment.id), mentionedUsers=\(comment.mentionedUsers?.count ?? 0)")
+                if let mentionedUsers = comment.mentionedUsers {
+                    for user in mentionedUsers {
+                        print("🔍 [DISCOVERY DEBUG]   - Mentioned user: \(user.username ?? "nil") (\(user.id))")
+                    }
+                }
+            }
+            
             let roots = rawComments.filter { $0.parentId == nil }
+            print("🔍 [DISCOVERY DEBUG] Filtered to \(roots.count) root comments")
             await MainActor.run { comments = roots }
         } catch {
-            print("Error loading comments: \(error)")
+            print("❌ [DISCOVERY DEBUG] Error loading comments: \(error)")
         }
     }
     
@@ -617,12 +634,16 @@ struct DiscoveryDetailView: View {
         
         do {
             let newCommentObj = try await discoveryCommentService.addComment(discoveryId: discovery.id.uuidString, content: content, parentId: replyTarget?.id)
+            
+            // Add a small delay to ensure mentions are processed in the database
+            try? await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
+            
+            // Force refresh to get the complete data including mentions
+            await forceRefreshComments()
+            
             await MainActor.run {
-                comments.append(newCommentObj)
                 commentCount += 1
             }
-            // Force refresh to ensure cache consistency
-            await forceRefreshComments()
         } catch {
             print("Error posting comment: \(error)")
         }

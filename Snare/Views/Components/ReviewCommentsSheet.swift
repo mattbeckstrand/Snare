@@ -251,24 +251,18 @@ struct ReviewCommentsSheet: View {
                         .fill(Color.gray.opacity(0.3))
                         .frame(width: 32, height: 32)
                 }
-                ZStack(alignment: .leading) {
-                    if newComment.isEmpty {
-                        Text(replyingTo == nil ? "Add a comment for \(review.title ?? "...")" : replyPrefix)
-                            .foregroundColor(.secondary)
-                            .opacity(0.5)
-                            .appTextStyle(.body)
-                            .frame(height: 40, alignment: .center)
-                            .padding(.horizontal, 14)
-                    }
-                    TextField("", text: $newComment, axis: .vertical)
-                        .appTextStyle(.body)
-                        .multilineTextAlignment(.leading)
-                        .frame(height: 40, alignment: .center)
-                        .padding(.horizontal, 14)
-                        .background(Color(.systemGray6))
-                        .cornerRadius(20)
-                        .focused($isInputFocused)
-                }
+                MentionTextField(
+                    text: $newComment,
+                    placeholder: replyingTo == nil ? "Add a comment for \(review.title ?? "...")" : replyPrefix,
+                    axis: .vertical
+                )
+                .appTextStyle(.body)
+                .multilineTextAlignment(.leading)
+                .frame(height: 40, alignment: .center)
+                .padding(.horizontal, 14)
+                .background(Color(.systemGray6))
+                .cornerRadius(20)
+                .focused($isInputFocused)
                 .frame(maxWidth: .infinity)
                 Button(action: postComment) {
                     Image(systemName: "paperplane.fill")

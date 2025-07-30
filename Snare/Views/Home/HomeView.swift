@@ -311,12 +311,13 @@ struct HomeView: View {
         // }
 
         .onReceive(deepLinkService.$activeProfileID) { profileId in
-            print("🔗 [HomeView] Received active profile ID: \(profileId?.uuidString ?? "nil")")
+            print("🔗 [HomeView] onReceive activeProfileID = \(profileId?.uuidString ?? "nil")")
             if let profileId = profileId {
                 // Only set the profile ID if it's a valid UUID and not empty
                 if profileId != UUID() {
                     print("🔗 [HomeView] Setting active profile ID: \(profileId)")
                     self.activeProfileIdForDetail = profileId
+                    print("🔗 [HomeView] activeProfileIdForDetail set to \(profileId)")
                 } else {
                     print("🔗 [HomeView] Ignoring empty UUID for profile navigation")
                 }
