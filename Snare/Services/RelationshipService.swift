@@ -133,8 +133,17 @@ class RelationshipService {
                     data: data
                 )
             }
+            
+            // INSTAGRAM-GRADE FIX: Invalidate all related caches immediately
+            await MainActor.run {
+                SharedDataManager.shared.invalidateFollowingCache()
+                SharedDataManager.shared.invalidatePopularCache() // Also clears suggested users
+            }
+            
             // Notify UI to refresh friend-related data
             NotificationCenter.default.post(name: .friendsDataChanged, object: nil)
+            
+            print("🔧 [RELATIONSHIP FIX] Invalidated caches after following user: \(userId)")
         }
     }
     
@@ -152,8 +161,16 @@ class RelationshipService {
         let cacheKey = self.cacheKey(currentUserId: currentUserId, targetUserId: userId)
         cacheStatus(.notFollowing, for: cacheKey)
 
+        // INSTAGRAM-GRADE FIX: Invalidate all related caches immediately
+        await MainActor.run {
+            SharedDataManager.shared.invalidateFollowingCache()
+            SharedDataManager.shared.invalidatePopularCache() // Also clears suggested users
+        }
+        
         // Notify UI to refresh friend-related data
         NotificationCenter.default.post(name: .friendsDataChanged, object: nil)
+        
+        print("🔧 [RELATIONSHIP FIX] Invalidated caches after unfollowing user: \(userId)")
     }
 
     func acceptFollowRequest(from followerId: UUID) async throws {

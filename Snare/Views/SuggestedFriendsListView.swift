@@ -17,7 +17,7 @@ struct SuggestedFriendsListView: View {
                 .padding(.vertical, 16)
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("Suggested Friends")
+            .navigationTitle("People You May Know")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {

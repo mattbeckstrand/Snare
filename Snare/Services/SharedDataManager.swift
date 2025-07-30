@@ -23,6 +23,7 @@ class SharedDataManager: ObservableObject {
     private var lastProfileFetch: Date?
     private var lastFollowingFetch: Date?
     private var lastPopularFetch: Date?
+    private var lastSuggestedFetch: Date? // CRITICAL FIX: Separate timestamp for suggestions
     private var lastFavoritesFetch: Date?
     
     // Cache durations (increased for better performance)
@@ -137,6 +138,7 @@ class SharedDataManager: ObservableObject {
         isLoadingPopular = true
         
         do {
+            // NOTE: This fetches popular users for TASTEMAKERS (shows all, regardless of follow status)
             let popular = try await friendsService.fetchPopularUsers()
             popularUsers = popular
             lastPopularFetch = Date()
@@ -144,7 +146,7 @@ class SharedDataManager: ObservableObject {
             // Cache the popular users
             cacheService.save(object: popular, for: "shared_popular_users")
             
-            print("🚀 [SharedDataManager] Popular users loaded and cached (\(popular.count) users)")
+            print("🚀 [SharedDataManager] Popular users loaded and cached (\(popular.count) users) - for tastemakers")
         } catch {
             print("❌ [SharedDataManager] Failed to load popular users: \(error)")
         }
@@ -155,9 +157,9 @@ class SharedDataManager: ObservableObject {
     // MARK: - Suggested Users Management
     
     func getSuggestedUsers() async -> [Profile] {
-        // Return cached if available and fresh
+        // CRITICAL FIX: Use separate timestamp for suggestions
         if !suggestedUsers.isEmpty,
-           let lastFetch = lastPopularFetch,
+           let lastFetch = lastSuggestedFetch,
            Date().timeIntervalSince(lastFetch) < popularCacheDuration {
             return suggestedUsers
         }
@@ -169,14 +171,15 @@ class SharedDataManager: ObservableObject {
     
     private func loadSuggestedUsers() async {
         do {
+            // NOTE: This fetches users for SUGGESTIONS (excludes users you already follow)
             let suggested = try await friendsService.fetchSuggestedUsers()
             suggestedUsers = suggested
-            lastPopularFetch = Date()
+            lastSuggestedFetch = Date() // CRITICAL FIX: Use separate timestamp
             
             // Cache the suggested users
             cacheService.save(object: suggested, for: "shared_suggested_users")
             
-            print("🚀 [SharedDataManager] Suggested users loaded and cached (\(suggested.count) users)")
+            print("🚀 [SharedDataManager] Suggested users loaded and cached (\(suggested.count) users) - excludes followed users")
         } catch {
             print("❌ [SharedDataManager] Failed to load suggested users: \(error)")
         }
@@ -274,6 +277,7 @@ class SharedDataManager: ObservableObject {
         popularUsers = []
         suggestedUsers = []
         lastPopularFetch = nil
+        lastSuggestedFetch = nil // CRITICAL FIX: Also clear suggested timestamp
         cacheService.remove(for: "shared_popular_users")
         cacheService.remove(for: "shared_suggested_users")
     }
