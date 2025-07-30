@@ -34,7 +34,7 @@ class FriendsViewModel: ObservableObject {
         defer { isLoading = false }
 
         do {
-            // First, ensure we have a valid user ID using the AuthService session.
+            // PHASE 2 OPTIMIZATION: Use shared data manager to prevent redundant API calls
             guard let currentUserId = AuthService.shared.session?.user.id else {
                 self.errorMessage = "Could not verify user. Please try again."
                 self.popularTastemakers = []
@@ -44,17 +44,19 @@ class FriendsViewModel: ObservableObject {
             }
             let currentUserIdString = currentUserId.uuidString.lowercased()
 
-            // Now that we have a user, fetch the lists.
-            async let popular = friendsService.fetchPopularUsers()
+            // Load data from shared manager (much faster)
+            async let popular = SharedDataManager.shared.getPopularUsers()
+            async let suggested = SharedDataManager.shared.getSuggestedUsers()
             async let contacts = friendsService.fetchContactsOnSnare()
-            async let suggested = friendsService.fetchSuggestedUsers()
 
-            let (popularUsers, contactUsers, suggestedUsers) = try await (popular, contacts, suggested)
+            let (popularUsers, suggestedUsers, contactUsers) = try await (popular, suggested, contacts)
 
-            // The services should have already filtered, but we do it here again for absolute safety.
+            // Filter out current user
             popularProfiles = popularUsers.filter { $0.id.lowercased() != currentUserIdString }
+            suggestedProfiles = suggestedUsers.filter { $0.id.lowercased() != currentUserIdString }
+            contactProfiles = contactUsers.filter { $0.id.lowercased() != currentUserIdString }
 
-            // Build tastemaker-style objects
+            // Build tastemaker-style objects in parallel
             let tastemakers = await withTaskGroup(of: Tastemaker.self, returning: [Tastemaker].self) { group in
                 for profile in popularProfiles {
                     group.addTask {
@@ -73,8 +75,6 @@ class FriendsViewModel: ObservableObject {
             }
 
             popularTastemakers = tastemakers
-            contactProfiles = contactUsers.filter { $0.id.lowercased() != currentUserIdString }
-            suggestedProfiles = suggestedUsers.filter { $0.id.lowercased() != currentUserIdString }
 
         } catch {
             // Ignore benign cancellation or networking cancelled errors

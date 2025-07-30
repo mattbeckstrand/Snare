@@ -12,6 +12,9 @@ class NewMusicIndicatorService: ObservableObject {
     // Cache for user IDs that have new music
     @Published private var usersWithNewMusic: Set<String> = []
     
+    // Public property to track when indicators change
+    @Published var hasNewMusicIndicators: Bool = false
+    
     private init() {}
     
     /// Check if a user has new music since the last time their profile was viewed
@@ -33,7 +36,7 @@ class NewMusicIndicatorService: ObservableObject {
         
         // Remove from new music cache since we just viewed their profile
         usersWithNewMusic.remove(userId)
-        
+        hasNewMusicIndicators = !usersWithNewMusic.isEmpty
     }
     
     /// Update the new music indicators for all users
@@ -69,6 +72,7 @@ class NewMusicIndicatorService: ObservableObject {
             }
             
             usersWithNewMusic = newUsersWithNewMusic
+            hasNewMusicIndicators = !newUsersWithNewMusic.isEmpty
         } catch {
         }
     }
@@ -140,5 +144,6 @@ class NewMusicIndicatorService: ObservableObject {
     func clearAllData() {
         userDefaults.removeObject(forKey: lastViewedKey)
         usersWithNewMusic.removeAll()
+        hasNewMusicIndicators = false
     }
 } 

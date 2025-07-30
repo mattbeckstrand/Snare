@@ -33,8 +33,8 @@ class CacheService {
                 return nil
             }
             
-            // Check if cache is too old (increased to 2 hours for better performance)
-            if Date().timeIntervalSince(wrapper.timestamp) > 7200 {
+            // Check if cache is too old (increased to 4 hours for better performance)
+            if Date().timeIntervalSince(wrapper.timestamp) > 14400 {
                 remove(for: key)
                 return nil
             }

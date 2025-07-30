@@ -1,6 +1,6 @@
 import Foundation
 
-enum FeedItem: Identifiable, Equatable {
+enum FeedItem: Identifiable, Equatable, Codable {
     case listening(ListeningHistory)  // Only intentional shares now
     case review(UserFavorite, Profile)
     case discovery(Discovery, Profile)
