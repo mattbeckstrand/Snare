@@ -579,9 +579,38 @@ class SupabaseService: ObservableObject {
             .from("listening_history")
             .insert(history)
             .execute()
+        
+        // ULTRA-FAST: Clear listening history cache when new data is added
+        listeningHistoryCache.removeAll()
     }
     
+    /// Clear the listening history cache for a specific user or all users
+    func clearListeningHistoryCache(for userId: UUID? = nil) {
+        if let userId = userId {
+            // Clear cache for specific user
+            let keysToRemove = listeningHistoryCache.keys.filter { $0.hasPrefix(userId.uuidString) }
+            for key in keysToRemove {
+                listeningHistoryCache.removeValue(forKey: key)
+            }
+        } else {
+            // Clear all cache
+            listeningHistoryCache.removeAll()
+        }
+    }
+    
+    // ULTRA-FAST: Simple cache for listening history to avoid repeated API calls
+    private var listeningHistoryCache: [String: (data: [ListeningHistory], timestamp: Date)] = [:]
+    private let listeningHistoryCacheDuration: TimeInterval = 300 // 5 minutes
+    
     func fetchListeningHistory(userId: UUID, limit: Int = 50, offset: Int = 0) async throws -> [ListeningHistory] {
+        // ULTRA-FAST: Check cache first for instant response
+        let cacheKey = "\(userId.uuidString)_\(limit)_\(offset)"
+        if let cached = listeningHistoryCache[cacheKey],
+           Date().timeIntervalSince(cached.timestamp) < listeningHistoryCacheDuration {
+            print("🎵 [SupabaseService] Using cached listening history for user: \(userId)")
+            return cached.data
+        }
+        
         let response: [ListeningHistory] = try await client.database
             .from("listening_history")
             .select("*, song:songs(*), user:profiles!user_id(*), music_platforms(*)")
@@ -593,7 +622,12 @@ class SupabaseService: ObservableObject {
             .value
         
         // Normalize artwork URLs for songs to fix musicKit:// URL issues
-        return normalizeListeningHistoryArtworkUrls(response)
+        let normalizedResponse = normalizeListeningHistoryArtworkUrls(response)
+        
+        // ULTRA-FAST: Cache the result for future requests
+        listeningHistoryCache[cacheKey] = (data: normalizedResponse, timestamp: Date())
+        
+        return normalizedResponse
     }
     
     func getListeningHistoryCount(userId: UUID) async throws -> Int {

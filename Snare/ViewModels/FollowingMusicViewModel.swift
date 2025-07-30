@@ -147,12 +147,10 @@ class FollowingMusicViewModel: ObservableObject {
         // Cancel any existing task to prevent race conditions
         currentTask?.cancel()
         
-
-        
         currentTask = Task {
             isLoading = true
             do {
-                // First, ensure the following list is loaded
+                // ULTRA-FAST: Use cached following users if available, load in background if needed
                 if following.isEmpty {
                     print("🎵 [FollowingMusicViewModel] Following list is empty, loading it first")
                     await loadFollowing()
@@ -200,23 +198,35 @@ class FollowingMusicViewModel: ObservableObject {
     /// Load listening history for a user without modifying `selectedUser`.
     /// Useful for in-place updates (e.g., paging between users in `RecentPlaysStoryView`).
     func loadHistory(for user: Profile) async {
-
-        isLoading = true
+        // ULTRA-FAST: Don't show loading state for background loads to avoid UI blocking
+        let shouldShowLoading = selectedUser?.id == user.id
+        
+        if shouldShowLoading {
+            isLoading = true
+        }
+        
         do {
             guard let userId = UUID(uuidString: user.id) else {
                 self.error = "Invalid user ID"
-                isLoading = false
+                if shouldShowLoading {
+                    isLoading = false
+                }
                 return
             }
             
             print("🎵 [FollowingMusicViewModel] Loading history for user: \(user.display_name ?? user.username ?? "Unknown")")
             userHistory = try await supabaseService.fetchListeningHistory(userId: userId, limit: 25)
             print("🎵 [FollowingMusicViewModel] Loaded \(userHistory.count) history entries for user: \(user.display_name ?? user.username ?? "Unknown")")
-            isLoading = false
+            
+            if shouldShowLoading {
+                isLoading = false
+            }
         } catch {
             print("❌ [FollowingMusicViewModel] Error loading history: \(error)")
             self.error = error.localizedDescription
-            isLoading = false
+            if shouldShowLoading {
+                isLoading = false
+            }
         }
     }
     
@@ -226,6 +236,13 @@ class FollowingMusicViewModel: ObservableObject {
         if selectedUser?.id != user.id {
             selectedUser = user
             print("🎵 [FollowingMusicViewModel] Synced selectedUser to: \(user.display_name ?? user.username ?? "Unknown")")
+            
+            // ULTRA-FAST: Preload history for this user in background
+            Task.detached {
+                if let userId = UUID(uuidString: user.id) {
+                    try? await self.supabaseService.fetchListeningHistory(userId: userId, limit: 25)
+                }
+            }
         }
     }
     
@@ -274,7 +291,7 @@ class ProfileListeningHistoryViewModel: ObservableObject {
     
     init(profile: Profile) {
         self.profile = profile
-        // Load history immediately when initialized
+        // ULTRA-FAST: Load history immediately when initialized
         Task {
             await loadHistory()
         }

@@ -56,9 +56,18 @@ struct FeedReviewCard: View {
                     )
                 }
                 if let name = profile?.displayName ?? profile?.username {
-                    Text(name)
-                        .appTextStyle(.secondary)
-                        .lineLimit(1)
+                    if let userID = UUID(uuidString: profile?.id ?? "") {
+                        NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID)) {
+                            Text(name)
+                                .appTextStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    } else {
+                        Text(name)
+                            .appTextStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
                 Spacer()
                 Text(favorite.createdAt.smartTimeAgoDisplay())

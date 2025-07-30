@@ -76,7 +76,7 @@ struct RecentPlaysStoryView: View {
             .padding()
         }
         .onAppear {
-            // Load following users and set initial index
+            // ULTRA-FAST: Load following users and set initial index
             Task {
                 await loadFollowingUsers()
             }
@@ -98,11 +98,10 @@ struct RecentPlaysStoryView: View {
     /// Load following users and set the initial index
     private func loadFollowingUsers() async {
         do {
-            // Load following users from shared data manager
-            let followingUsers = try await SharedDataManager.shared.getFollowingUsers()
-            
-            // Get current user profile
-            let currentProfile = try await SharedDataManager.shared.getCurrentUserProfile()
+            // ULTRA-FAST: Use cached data from HomeView for instant display
+            // Get the already-sorted following users from the cache manager
+            let cachedFollowingUsers = await HomeViewCacheManager.shared.getFollowingUsers()
+            let currentProfile = await SharedDataManager.shared.getCurrentUserProfile()
             
             // Combine all users (current user + following users)
             var allUsers: [Profile] = []
@@ -112,22 +111,39 @@ struct RecentPlaysStoryView: View {
                 allUsers.append(currentProfile)
             }
             
-            // Add following users
-            allUsers.append(contentsOf: followingUsers)
-            
-            // Sort users by activity (same logic as FollowingMusicViewModel)
-            let sortedUsers = await sortUsersByActivity(allUsers)
+            // Add following users (already sorted from cache)
+            allUsers.append(contentsOf: cachedFollowingUsers)
             
             await MainActor.run {
-                self.followingUsers = sortedUsers
+                self.followingUsers = allUsers
                 
                 // Set the starting index based on the tapped avatar
-                if let idx = sortedUsers.firstIndex(where: { $0.id == initialProfile.id }) {
+                if let idx = allUsers.firstIndex(where: { $0.id == initialProfile.id }) {
                     self.selectedIndex = idx
                 }
             }
+            
+            // ULTRA-FAST: Preload listening history for adjacent users in background
+            Task.detached {
+                await self.preloadAdjacentUserHistory(allUsers: allUsers, currentIndex: self.selectedIndex)
+            }
+            
         } catch {
             print("❌ [RecentPlaysStoryView] Error loading following users: \(error)")
+        }
+    }
+    
+    /// Preload listening history for adjacent users to enable smooth swiping
+    private func preloadAdjacentUserHistory(allUsers: [Profile], currentIndex: Int) async {
+        let adjacentIndices = [currentIndex - 1, currentIndex + 1].filter { $0 >= 0 && $0 < allUsers.count }
+        
+        for index in adjacentIndices {
+            let user = allUsers[index]
+            if let userId = UUID(uuidString: user.id) {
+                Task.detached {
+                    try? await SupabaseService.shared.fetchListeningHistory(userId: userId, limit: 25)
+                }
+            }
         }
     }
     

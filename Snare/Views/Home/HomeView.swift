@@ -449,13 +449,28 @@ struct HomeView: View {
                                         // Mark this user's profile as viewed to move them to the back
                                         NewMusicIndicatorService.shared.markProfileAsViewed(for: user.id)
                                         
-                                        // Refresh the carousel order immediately
+                                        // ULTRA-FAST: Preload listening history immediately for instant sheet opening
+                                        Task {
+                                            // Preload the user's listening history in background
+                                            if let userId = UUID(uuidString: user.id) {
+                                                Task.detached {
+                                                    try? await SupabaseService.shared.fetchListeningHistory(userId: userId, limit: 25)
+                                                }
+                                            }
+                                        }
+                                        
+                                        // Refresh the carousel order in background (non-blocking)
                                         Task {
                                             await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true)
                                         }
                                         
+                                        // ULTRA-FAST: Use cached following users for instant sheet opening
                                         Task {
-                                            await followingMusicVM.selectUser(user)
+                                            // Use existing cached data for immediate response
+                                            followingMusicVM.syncSelectedUser(user)
+                                            
+                                            // Load history in background if not already cached
+                                            await followingMusicVM.loadHistory(for: user)
                                         }
                                     }) {
                                             VStack(spacing: 4) {
@@ -521,6 +536,20 @@ struct HomeView: View {
                             let user = homeViewCache.cachedFollowingUsers[index]
                             if let avatarUrl = user.avatar_url, !avatarUrl.isEmpty {
                                 ImageCacheService.shared.preloadImage(urlString: avatarUrl, priority: .userInitiated)
+                            }
+                        }
+                        
+                        // ULTRA-FAST: Preload listening history for first 3 users for instant sheet opening
+                        Task.detached {
+                            // Capture the users on the main actor before moving to background
+                            let usersToPreload = await MainActor.run {
+                                return Array(homeViewCache.cachedFollowingUsers.prefix(3))
+                            }
+                            
+                            for user in usersToPreload {
+                                if let userId = UUID(uuidString: user.id) {
+                                    try? await SupabaseService.shared.fetchListeningHistory(userId: userId, limit: 25)
+                                }
                             }
                         }
                         
