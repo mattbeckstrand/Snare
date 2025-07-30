@@ -55,41 +55,13 @@ struct HomeView: View {
                         
                     }
                 }
+                .background(Color.clear) // Prevent gray overlay during refresh
                 .coordinateSpace(name: "scroll")
                 .onPreferenceChange(ScrollOffsetPreferenceKey.self) { value in
                     scrollOffset = value
                 }
                 .refreshable {
-                    // PHASE 2 OPTIMIZATION: Fast refresh using cache manager
-                    // Always trigger a lightweight background sync first, so
-                    // the feed reflects plays from the last few minutes.
-                    await SyncManager.shared.quickSync()
-                    
-                    // Invalidate feed and recently played caches, but keep following users cache
-                    homeViewCache.invalidateFeedCache()
-                    homeViewCache.invalidateRecentlyPlayedCache()
-                    
-                    // Load fresh data in parallel
-                    await withTaskGroup(of: Void.self) { group in
-                        group.addTask {
-                            let _ = await homeViewCache.getFollowingActivity()
-                        }
-                        group.addTask {
-                            // Refresh following users in background without clearing cache first
-                            await homeViewCache.loadAndSortFollowingUsers()
-                        }
-                        group.addTask {
-                            let _ = await homeViewCache.getRecentlyPlayed()
-                        }
-                        group.addTask {
-                            await NewMusicIndicatorService.shared.updateNewMusicIndicators()
-                        }
-                    }
-                    
-                    // Preload images for the newly loaded data so avatars show immediately
-                    await MainActor.run {
-                        preloadCriticalImages()
-                    }
+                    await performRefresh()
                 }
                 
                 // Floating Review Button
@@ -119,6 +91,9 @@ struct HomeView: View {
                     
                     // Load cached recently played (instant)
                     let _ = await homeViewCache.getRecentlyPlayed()
+                    
+                    // PHASE 2 OPTIMIZATION: Quick update of new music indicators
+                    await newMusicService.quickUpdateIndicators()
                 }
                 
                 // Quick sync if needed (background only)
@@ -387,8 +362,9 @@ struct HomeView: View {
     
     private var content: some View {
         VStack(spacing: 16) {
-            // PHASE 2 OPTIMIZATION: Use cached data for instant display
-            if homeViewCache.cachedFollowingActivity.isEmpty && homeViewCache.isFeedLoading {
+            // PHASE 3 OPTIMIZATION: Show existing content during refresh
+            // Only show skeletons if there's truly no data, not during refresh
+            if homeViewCache.cachedFollowingActivity.isEmpty && homeViewCache.isFeedLoading && !homeViewCache.hasAnyCachedData {
                 VStack {
                     // Use the skeleton for the feed as well
                     ForEach(0..<3) { _ in
@@ -402,8 +378,8 @@ struct HomeView: View {
                     // Header removed per design request
                     Spacer()
                     
-                    // PHASE 2 OPTIMIZATION: Use cached data for instant display
-                    if homeViewCache.cachedFollowingUsers.isEmpty && homeViewCache.isFeedLoading {
+                    // PHASE 3 OPTIMIZATION: Use cached data for instant display
+                    if homeViewCache.cachedFollowingUsers.isEmpty && homeViewCache.isFeedLoading && !homeViewCache.hasAnyCachedData {
                         avatarCarouselSkeleton
                     } else if homeViewCache.cachedFollowingUsers.isEmpty {
                         // Show current user as fallback if no following users
@@ -503,14 +479,10 @@ struct HomeView: View {
                     ))
                 }
                 
-                // PHASE 2 OPTIMIZATION: Following Activity Section using cached data
+                // PHASE 3 OPTIMIZATION: Following Activity Section using cached data
                 VStack(alignment: .leading, spacing: 16) {
-                    if homeViewCache.cachedFollowingActivity.isEmpty && !homeViewCache.isFeedLoading {
-                        Text("No activity yet. Follow some people to see what they're listening to!")
-                            .appTextStyle(.secondary)
-                            .foregroundColor(.gray)
-                            .padding(.horizontal, 20)
-                    } else {
+                    // Always show cached content if it exists, even during refresh
+                    if !homeViewCache.cachedFollowingActivity.isEmpty {
                         LazyVStack(spacing: 4) {
                             ForEach(homeViewCache.cachedFollowingActivity) { activity in
                                 followingActivityRow(for: activity)
@@ -525,6 +497,20 @@ struct HomeView: View {
                             }
                         }
                         .padding(.horizontal, 12)
+                    } else if homeViewCache.isFeedLoading {
+                        // Show skeleton only if loading and no cached data
+                        VStack {
+                            ForEach(0..<3) { _ in
+                                feedCardSkeleton
+                            }
+                            Spacer()
+                        }
+                    } else {
+                        // Show empty state only if not loading and no cached data
+                        Text("No activity yet. Follow some people to see what they're listening to!")
+                            .appTextStyle(.secondary)
+                            .foregroundColor(.gray)
+                            .padding(.horizontal, 20)
                     }
                 }
             }
@@ -920,11 +906,53 @@ struct HomeView: View {
         // Preload user avatars from following music
         let followingAvatarUrls = homeViewCache.cachedFollowingUsers.compactMap { $0.avatar_url }.filter { !$0.isEmpty }
         
-        // Batch preload all images
-        let allUrls = recentlyPlayedUrls + avatarUrls + followingAvatarUrls
-        if !allUrls.isEmpty {
-            ImageCacheService.shared.batchPreloadImages(urls: allUrls)
+        // PHASE 2 OPTIMIZATION: Use optimized profile image preloading
+        let allProfileUrls = avatarUrls + followingAvatarUrls
+        if !allProfileUrls.isEmpty {
+            ImageCacheService.shared.batchPreloadProfileImages(urls: allProfileUrls)
         }
+        
+        // Preload other images normally
+        let otherUrls = recentlyPlayedUrls
+        if !otherUrls.isEmpty {
+            ImageCacheService.shared.batchPreloadImages(urls: otherUrls)
+        }
+    }
+
+    private func performRefresh() async {
+        print("🔄 [HomeView] Performing refresh...")
+        
+        // PHASE 3 OPTIMIZATION: Background refresh that keeps content visible
+        // Don't invalidate caches immediately - keep existing content visible
+        // Instead, load fresh data in background and update when ready
+        
+        // Always trigger a lightweight background sync first
+        await SyncManager.shared.quickSync()
+        
+        // Load fresh data in parallel without clearing existing cache
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                // Load fresh following activity without invalidating cache first
+                let _ = await homeViewCache.getFollowingActivity(forceRefresh: true)
+            }
+            group.addTask {
+                // Refresh following users in background without clearing cache first
+                await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true)
+            }
+            group.addTask {
+                // Load fresh recently played without invalidating cache first
+                let _ = await homeViewCache.getRecentlyPlayed(forceRefresh: true)
+            }
+            group.addTask {
+                await NewMusicIndicatorService.shared.updateNewMusicIndicators()
+            }
+        }
+        
+        // Preload images for the newly loaded data so avatars show immediately
+        await MainActor.run {
+            preloadCriticalImages()
+        }
+        print("🔄 [HomeView] Refresh complete - content updated in background.")
     }
 }
 

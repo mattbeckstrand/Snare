@@ -156,3 +156,60 @@ extension View {
         )
     }
 } 
+
+// MARK: - Custom Refreshable Modifier
+struct CustomRefreshableModifier: ViewModifier {
+    let action: () async -> Void
+    @State private var isRefreshing = false
+    
+    func body(content: Content) -> some View {
+        content
+            .overlay(
+                // Custom refresh indicator that doesn't show gray overlay
+                VStack {
+                    if isRefreshing {
+                        ProgressView()
+                            .progressViewStyle(CircularProgressViewStyle())
+                            .scaleEffect(1.2)
+                            .padding()
+                            .background(Color.clear)
+                            .transition(.opacity)
+                    }
+                    Spacer()
+                }
+                .animation(.easeInOut(duration: 0.2), value: isRefreshing)
+            )
+            .gesture(
+                DragGesture()
+                    .onChanged { value in
+                        // Show refresh indicator when pulled down
+                        if value.translation.height > 50 && !isRefreshing {
+                            withAnimation {
+                                isRefreshing = true
+                            }
+                        }
+                    }
+                    .onEnded { value in
+                        // Trigger refresh when pulled down significantly
+                        if value.translation.height > 100 {
+                            Task {
+                                await action()
+                                withAnimation {
+                                    isRefreshing = false
+                                }
+                            }
+                        } else {
+                            withAnimation {
+                                isRefreshing = false
+                            }
+                        }
+                    }
+            )
+    }
+}
+
+extension View {
+    func customRefreshable(action: @escaping () async -> Void) -> some View {
+        modifier(CustomRefreshableModifier(action: action))
+    }
+} 

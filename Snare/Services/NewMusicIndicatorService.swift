@@ -7,6 +7,7 @@ class NewMusicIndicatorService: ObservableObject {
     
     private let userDefaults = UserDefaults.standard
     private let lastViewedKey = "last_viewed_profile_timestamps"
+    private let newMusicCacheKey = "new_music_indicators_cache"
     private let listeningHistoryService = ListeningHistoryService.shared
     
     // Cache for user IDs that have new music
@@ -15,14 +16,33 @@ class NewMusicIndicatorService: ObservableObject {
     // Public property to track when indicators change
     @Published var hasNewMusicIndicators: Bool = false
     
-    private init() {}
+    private init() {
+        // Load cached indicators immediately for instant display
+        loadCachedIndicators()
+    }
+    
+    /// Load cached indicators immediately for instant display
+    private func loadCachedIndicators() {
+        if let data = userDefaults.data(forKey: newMusicCacheKey),
+           let cachedUsers = try? JSONDecoder().decode(Set<String>.self, from: data) {
+            usersWithNewMusic = cachedUsers
+            hasNewMusicIndicators = !cachedUsers.isEmpty
+            print("🎵 [NewMusicIndicator] Loaded \(cachedUsers.count) cached indicators")
+        }
+    }
+    
+    /// Save indicators to cache for instant loading
+    private func saveIndicatorsToCache() {
+        if let data = try? JSONEncoder().encode(usersWithNewMusic) {
+            userDefaults.set(data, forKey: newMusicCacheKey)
+        }
+    }
     
     /// Check if a user has new music since the last time their profile was viewed
     /// - Parameter userId: The user ID to check
     /// - Returns: True if the user has new music, false otherwise
     func hasNewMusic(for userId: String) -> Bool {
         let hasNew = usersWithNewMusic.contains(userId)
-        // Removed excessive logging - this gets called for every user in feed scrolling
         return hasNew
     }
     
@@ -37,6 +57,9 @@ class NewMusicIndicatorService: ObservableObject {
         // Remove from new music cache since we just viewed their profile
         usersWithNewMusic.remove(userId)
         hasNewMusicIndicators = !usersWithNewMusic.isEmpty
+        
+        // Save to cache immediately
+        saveIndicatorsToCache()
     }
     
     /// Update the new music indicators for all users
@@ -71,9 +94,27 @@ class NewMusicIndicatorService: ObservableObject {
                 }
             }
             
-            usersWithNewMusic = newUsersWithNewMusic
-            hasNewMusicIndicators = !newUsersWithNewMusic.isEmpty
+            await MainActor.run {
+                usersWithNewMusic = newUsersWithNewMusic
+                hasNewMusicIndicators = !newUsersWithNewMusic.isEmpty
+                
+                // Save to cache for instant loading next time
+                saveIndicatorsToCache()
+                
+                print("🎵 [NewMusicIndicator] Updated indicators: \(newUsersWithNewMusic.count) users with new music")
+            }
         } catch {
+            print("❌ [NewMusicIndicator] Failed to update indicators: \(error)")
+        }
+    }
+    
+    /// Quick update that loads indicators from cache and updates in background
+    func quickUpdateIndicators() async {
+        // Load from cache immediately (already done in init)
+        
+        // Update in background without blocking UI
+        Task.detached(priority: .background) {
+            await self.updateNewMusicIndicators()
         }
     }
     

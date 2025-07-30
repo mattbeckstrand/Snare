@@ -69,16 +69,7 @@ struct ProfileAvatar: View {
                                 }
                             }
                         )
-                        .overlay(
-                            // Special indicator for current user (green border)
-                            Group {
-                                if isCurrentUser {
-                                    Circle()
-                                        .stroke(Color.green, lineWidth: 3)
-                                        .frame(width: size + 8, height: size + 8)
-                                }
-                            }
-                        )
+                        // Removed green circle indicator for current user
                         .allowsHitTesting(true)
                         .onAppear {
                             print("✅ [ProfileAvatar] Successfully loaded image for: \(avatarUrl)")
@@ -100,15 +91,15 @@ struct ProfileAvatar: View {
                                     print("⚠️ [ProfileAvatar] Showing placeholder for: \(avatarUrl)")
                                     ImageCacheService.shared.logCacheStatus()
                                     
-                                    // PHASE 1 OPTIMIZATION: Preload with high priority for profile avatars
-                                    ImageCacheService.shared.preloadImage(urlString: avatarUrl, priority: .high)
+                                    // PHASE 2 OPTIMIZATION: Use immediate preloading for profile avatars
+                                    ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
                                     
                                     // Retry loading after a delay if we haven't tried too many times
                                     if retryCount < 2 {
-                                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { // Reduced delay for faster retry
                                             retryCount += 1
                                             print("🔄 [ProfileAvatar] Retrying load (\(retryCount)/2) for: \(avatarUrl)")
-                                            ImageCacheService.shared.preloadImage(urlString: avatarUrl, priority: .high)
+                                            ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
                                         }
                                     }
                                 }
@@ -173,16 +164,7 @@ struct ProfileAvatar: View {
                     }
                 }
             )
-            .overlay(
-                // Special indicator for current user (placeholder version)
-                Group {
-                    if isCurrentUser {
-                        Circle()
-                            .stroke(Color.green, lineWidth: 3)
-                            .frame(width: size + 8, height: size + 8)
-                    }
-                }
-            )
+            // Removed green circle indicator for current user (placeholder version)
     }
 }
 

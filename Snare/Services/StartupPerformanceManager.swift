@@ -113,7 +113,7 @@ class StartupPerformanceManager: ObservableObject {
                 // Priority 6: New music indicators
                 group.addTask {
                     print("🚀 [Preload] Updating new music indicators...")
-                    await NewMusicIndicatorService.shared.updateNewMusicIndicators()
+                    await NewMusicIndicatorService.shared.quickUpdateIndicators()
                 }
                 
                 // Priority 7: Following music data (using shared data)
@@ -141,17 +141,16 @@ class StartupPerformanceManager: ObservableObject {
         let followingVM = FollowingMusicViewModel()
         await followingVM.loadFollowing()
         
-        // Preload avatars with high priority
-        for user in followingVM.following {
-            if let avatarUrl = user.avatar_url, !avatarUrl.isEmpty {
-                ImageCacheService.shared.preloadImage(urlString: avatarUrl, priority: .high)
-            }
+        // PHASE 2 OPTIMIZATION: Use optimized profile image preloading
+        let avatarUrls = followingVM.following.compactMap { $0.avatar_url }.filter { !$0.isEmpty }
+        if !avatarUrls.isEmpty {
+            ImageCacheService.shared.batchPreloadProfileImages(urls: avatarUrls)
         }
         
-        // Preload current user's avatar
+        // Preload current user's avatar with immediate priority
         if let currentUser = try? await ProfileService.shared.fetchCurrentUserProfileAsync(),
            let avatarUrl = currentUser.avatar_url, !avatarUrl.isEmpty {
-            ImageCacheService.shared.preloadImage(urlString: avatarUrl, priority: .high)
+            ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
         }
         
         print("🚀 [Preload] Preloaded \(followingVM.following.count) profile avatars")

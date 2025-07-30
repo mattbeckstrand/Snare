@@ -167,6 +167,66 @@ class ImageCacheService: ObservableObject {
         }
     }
     
+    /// PHASE 2 OPTIMIZATION: Immediate preload for profile pictures with highest priority
+    func immediatePreloadProfileImage(urlString: String) {
+        guard !urlString.isEmpty else { return }
+        
+        // Don't preload if already cached or loading
+        if getImage(from: urlString) != nil || isLoading(urlString: urlString) {
+            return
+        }
+        
+        // Use highest priority for immediate profile picture loading
+        let preloadTask = Task.detached(priority: .userInitiated) { () -> UIImage in
+            do {
+                return try await withTimeout(seconds: 5) { // Shorter timeout for immediate loading
+                    let image = try await self.performImageLoad(urlString: urlString)
+                    print("⚡ [ImageCacheService] Immediate preload completed: \(urlString)")
+                    return image
+                }
+            } catch {
+                throw error
+            }
+        }
+        
+        // Store task to prevent duplicate preloads
+        loadingTasks[urlString] = preloadTask
+        
+        // Clean up the task after completion
+        Task {
+            do {
+                let image = try await preloadTask.value
+                await MainActor.run {
+                    self.cacheImage(image, for: urlString)
+                    self.loadingTasks.removeValue(forKey: urlString)
+                }
+            } catch {
+                print("❌ [ImageCacheService] Failed to immediate preload: \(urlString) - \(error)")
+                await MainActor.run {
+                    self.loadingTasks.removeValue(forKey: urlString)
+                }
+            }
+        }
+    }
+    
+    /// PHASE 2 OPTIMIZATION: Batch preload profile images with high priority
+    func batchPreloadProfileImages(urls: [String]) {
+        let newUrls = urls.filter { !preloadQueue.contains($0) && getImage(from: $0) == nil }
+        
+        if !newUrls.isEmpty {
+            // Add to preload queue with high priority
+            preloadQueue.formUnion(newUrls)
+            
+            // Start immediate preloading for first few images
+            let immediateUrls = Array(newUrls.prefix(3))
+            for url in immediateUrls {
+                immediatePreloadProfileImage(urlString: url)
+            }
+            
+            print("⚡ [ImageCacheService] Batch preloading \(newUrls.count) profile images (immediate: \(immediateUrls.count))")
+        }
+    }
+    
     /// PHASE 1 OPTIMIZATION: Enhanced image loading with better error handling for profile avatars
     private func performImageLoad(urlString: String) async throws -> UIImage {
         print("[ImageCacheService] 🚚 performImageLoad BEGIN url=\(urlString) | main? \(Thread.isMainThread)")

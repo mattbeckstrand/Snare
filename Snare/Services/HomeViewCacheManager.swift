@@ -40,7 +40,17 @@ class HomeViewCacheManager: ObservableObject {
     
     // MARK: - Feed Data Management
     
-    func getFollowingActivity() async -> [FeedItem] {
+    func getFollowingActivity(forceRefresh: Bool = false) async -> [FeedItem] {
+        // If force refresh is requested, load fresh data in background but return cached immediately
+        if forceRefresh {
+            // Start loading fresh data in background
+            Task.detached(priority: .background) {
+                await self.loadFollowingActivity()
+            }
+            // Return cached data immediately (even if stale) for instant UI
+            return cachedFollowingActivity
+        }
+        
         // Return cached if available and fresh
         if !cachedFollowingActivity.isEmpty,
            let lastFetch = lastFeedFetch,
@@ -59,8 +69,12 @@ class HomeViewCacheManager: ObservableObject {
     }
     
     private func loadFollowingActivity() async {
-        guard !isFeedLoading else { return }
-        isFeedLoading = true
+        // Don't set loading state if we already have cached data (prevents feed from disappearing)
+        let shouldSetLoading = cachedFollowingActivity.isEmpty
+        if shouldSetLoading {
+            guard !isFeedLoading else { return }
+            isFeedLoading = true
+        }
         
         do {
             let startTime = Date()
@@ -167,12 +181,25 @@ class HomeViewCacheManager: ObservableObject {
             print("❌ [HomeViewCache] Failed to load feed: \(error)")
         }
         
-        isFeedLoading = false
+        // Only reset loading state if we set it
+        if shouldSetLoading {
+            isFeedLoading = false
+        }
     }
     
     // MARK: - Recently Played Management
     
-    func getRecentlyPlayed() async -> [Song] {
+    func getRecentlyPlayed(forceRefresh: Bool = false) async -> [Song] {
+        // If force refresh is requested, load fresh data in background but return cached immediately
+        if forceRefresh {
+            // Start loading fresh data in background
+            Task.detached(priority: .background) {
+                await self.loadRecentlyPlayed()
+            }
+            // Return cached data immediately (even if stale) for instant UI
+            return cachedRecentlyPlayed
+        }
+        
         // Return cached if available and fresh
         if !cachedRecentlyPlayed.isEmpty,
            let lastFetch = lastRecentlyPlayedFetch,
@@ -185,7 +212,7 @@ class HomeViewCacheManager: ObservableObject {
             await self.loadRecentlyPlayed()
         }
         
-        // Return cached data immediately
+        // Return cached data immediately (even if stale) for instant UI
         return cachedRecentlyPlayed
     }
     
@@ -260,7 +287,15 @@ class HomeViewCacheManager: ObservableObject {
         return sortedUsers
     }
     
-    func loadAndSortFollowingUsers() async -> [Profile] {
+    func loadAndSortFollowingUsers(forceRefresh: Bool = false) async -> [Profile] {
+        // If not force refresh, return cached if available and fresh
+        if !forceRefresh,
+           !cachedFollowingUsers.isEmpty,
+           let lastFetch = lastFollowingUsersFetch,
+           Date().timeIntervalSince(lastFetch) < followingUsersCacheDuration {
+            return cachedFollowingUsers
+        }
+        
         do {
             // Get following users
             let followingUsers = try await relationshipService.fetchFollowing(for: authService.session?.user.id ?? UUID())
@@ -341,42 +376,14 @@ class HomeViewCacheManager: ObservableObject {
                 return timestamp1 > timestamp2
             }
             
-            // Combine: current user first, then sorted other users
+            // Combine current user first, then sorted other users
             var finalSortedUsers: [Profile] = []
             if let currentUser = currentUser {
                 finalSortedUsers.append(currentUser)
-                print("🎵 [HomeViewCache] Added current user first: \(currentUser.display_name ?? currentUser.username ?? "Unknown")")
-            } else {
-                print("⚠️ [HomeViewCache] No current user found!")
             }
             finalSortedUsers.append(contentsOf: sortedOtherUsers)
             
-            // Manual check: ensure Jack Cook is always first if he's in the list
-            if let jackCookIndex = finalSortedUsers.firstIndex(where: { 
-                $0.display_name?.contains("Jack") == true || 
-                $0.username?.contains("jack") == true 
-            }) {
-                if jackCookIndex != 0 {
-                    print("🎵 [HomeViewCache] Moving Jack Cook to first position")
-                    let jackCook = finalSortedUsers.remove(at: jackCookIndex)
-                    finalSortedUsers.insert(jackCook, at: 0)
-                }
-            }
-            
-            print("🎵 [HomeViewCache] Final sorted \(finalSortedUsers.count) users")
-            for (index, user) in finalSortedUsers.prefix(5).enumerated() {
-                let hasNewMusic = NewMusicIndicatorService.shared.hasNewMusic(for: user.id)
-                let isCurrentUser = user.id == authService.session?.user.id.uuidString
-                print("🎵 [HomeViewCache] \(index + 1). \(user.display_name ?? user.username ?? "Unknown") - New music: \(hasNewMusic), Current user: \(isCurrentUser)")
-            }
-            
-            // Verify current user is first
-            if let firstUser = finalSortedUsers.first {
-                let isFirstUserCurrent = firstUser.id == authService.session?.user.id.uuidString
-                print("🎵 [HomeViewCache] First user is current user: \(isFirstUserCurrent)")
-            }
-            
-            // Update the cached users
+            // Update cache with sorted users
             await MainActor.run {
                 self.cachedFollowingUsers = finalSortedUsers
                 self.lastFollowingUsersFetch = Date()
@@ -385,31 +392,12 @@ class HomeViewCacheManager: ObservableObject {
             // Cache the following users
             cacheService.save(object: finalSortedUsers, for: "homeview_following_users_cache")
             
-            // Final verification: ensure current user is first
-            if let firstUser = finalSortedUsers.first,
-               firstUser.id != authService.session?.user.id.uuidString {
-                print("⚠️ [HomeViewCache] Current user is not first! Reordering...")
-                // Find current user and move to front
-                if let currentUserIndex = finalSortedUsers.firstIndex(where: { $0.id == authService.session?.user.id.uuidString }) {
-                    var reorderedUsers = finalSortedUsers
-                    let currentUser = reorderedUsers.remove(at: currentUserIndex)
-                    reorderedUsers.insert(currentUser, at: 0)
-                    
-                    // Update cache with reordered list
-                    await MainActor.run {
-                        self.cachedFollowingUsers = reorderedUsers
-                    }
-                    cacheService.save(object: reorderedUsers, for: "homeview_following_users_cache")
-                    
-                    print("🎵 [HomeViewCache] Reordered list - current user is now first")
-                    return reorderedUsers
-                }
-            }
-            
+            print("🎵 [HomeViewCache] Sorted and cached \(finalSortedUsers.count) users")
             return finalSortedUsers
+            
         } catch {
-            print("❌ [HomeViewCache] Error sorting users by activity: \(error)")
-            return []
+            print("❌ [HomeViewCache] Failed to load and sort following users: \(error)")
+            return cachedFollowingUsers // Return cached data if available
         }
     }
     
@@ -460,6 +448,13 @@ class HomeViewCacheManager: ObservableObject {
     }
     
     // MARK: - Helper Methods
+    
+    /// Check if there's any cached data available
+    var hasAnyCachedData: Bool {
+        return !cachedFollowingActivity.isEmpty || 
+               !cachedRecentlyPlayed.isEmpty || 
+               !cachedFollowingUsers.isEmpty
+    }
     
     private func fetchRecentReposts(userIds: [String]) async throws -> [Repost] {
         // Implement repost fetching with timeout

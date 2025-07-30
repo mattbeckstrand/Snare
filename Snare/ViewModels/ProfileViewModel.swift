@@ -231,7 +231,7 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             
             // Preload the avatar image if available
             if let avatarUrl = profile.avatarURL, !avatarUrl.isEmpty {
-                ImageCacheService.shared.preloadImage(urlString: avatarUrl)
+                ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
             }
         } catch {
             await MainActor.run {
@@ -414,7 +414,7 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             
             // Preload the avatar image if available
             if let avatarUrl = profile.avatarURL, !avatarUrl.isEmpty {
-                ImageCacheService.shared.preloadImage(urlString: avatarUrl)
+                ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
             }
         } catch {
             await MainActor.run {

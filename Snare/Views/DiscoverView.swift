@@ -32,6 +32,7 @@ struct DiscoverView: View {
                             }
                         }
                     }
+                    .background(Color.clear) // Prevent gray overlay during refresh
                     .refreshable {
                         // Pull-to-refresh should always fetch the latest data
                         await viewModel.refreshContent(force: true)
