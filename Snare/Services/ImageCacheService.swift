@@ -167,7 +167,7 @@ class ImageCacheService: ObservableObject {
         }
     }
     
-    /// PHASE 2 OPTIMIZATION: Immediate preload for profile pictures with highest priority
+    /// SEAMLESS LOADING: Immediate preload for profile pictures with highest priority
     func immediatePreloadProfileImage(urlString: String) {
         guard !urlString.isEmpty else { return }
         
@@ -176,12 +176,12 @@ class ImageCacheService: ObservableObject {
             return
         }
         
-        // Use highest priority for immediate profile picture loading
+        // SEAMLESS LOADING: Use highest priority for immediate profile picture loading
         let preloadTask = Task.detached(priority: .userInitiated) { () -> UIImage in
             do {
-                return try await withTimeout(seconds: 5) { // Shorter timeout for immediate loading
+                return try await withTimeout(seconds: 3) { // Even shorter timeout for seamless loading
                     let image = try await self.performImageLoad(urlString: urlString)
-                    print("⚡ [ImageCacheService] Immediate preload completed: \(urlString)")
+                    print("⚡ [ImageCacheService] Seamless preload completed: \(urlString)")
                     return image
                 }
             } catch {
@@ -201,7 +201,7 @@ class ImageCacheService: ObservableObject {
                     self.loadingTasks.removeValue(forKey: urlString)
                 }
             } catch {
-                print("❌ [ImageCacheService] Failed to immediate preload: \(urlString) - \(error)")
+                print("❌ [ImageCacheService] Failed to seamless preload: \(urlString) - \(error)")
                 await MainActor.run {
                     self.loadingTasks.removeValue(forKey: urlString)
                 }
@@ -217,13 +217,28 @@ class ImageCacheService: ObservableObject {
             // Add to preload queue with high priority
             preloadQueue.formUnion(newUrls)
             
-            // Start immediate preloading for first few images
-            let immediateUrls = Array(newUrls.prefix(3))
+            // LAZY LOADING: Only preload first 2 images immediately for better performance
+            let immediateUrls = Array(newUrls.prefix(2))
             for url in immediateUrls {
                 immediatePreloadProfileImage(urlString: url)
             }
             
             print("⚡ [ImageCacheService] Batch preloading \(newUrls.count) profile images (immediate: \(immediateUrls.count))")
+        }
+    }
+    
+    /// LAZY LOADING: Preload upcoming images based on scroll position
+    func preloadUpcomingImages(urls: [String], currentIndex: Int, preloadCount: Int = 3) {
+        let upcomingIndices = Array(currentIndex + 1..<min(currentIndex + 1 + preloadCount, urls.count))
+        let upcomingUrls = upcomingIndices.compactMap { index in
+            guard index < urls.count else { return nil }
+            return urls[index]
+        }.filter { !preloadQueue.contains($0) && getImage(from: $0) == nil }
+        
+        if !upcomingUrls.isEmpty {
+            // Add to preload queue with medium priority
+            preloadQueue.formUnion(upcomingUrls)
+            print("🔄 [ImageCacheService] Preloading \(upcomingUrls.count) upcoming images from index \(currentIndex)")
         }
     }
     
@@ -519,7 +534,7 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
         
         isLoading = true
         
-        loadingTask = Task.detached(priority: .utility) {
+        loadingTask = Task.detached(priority: .userInitiated) { // SEAMLESS LOADING: Higher priority for profile images
             let logPrefix = "[CachedAsyncImage]"
             print("\(logPrefix) ⏳ Start load for URL: \(urlString) | thread main? \(Thread.isMainThread)")
             // Ensure loading flag reset on completion (without async in defer)
@@ -531,7 +546,7 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
             }
 
             var retryCount = 0
-            let maxRetries = 3
+            let maxRetries = 1 // SEAMLESS LOADING: Reduced to 1 retry for faster performance
 
             while retryCount < maxRetries && !Task.isCancelled {
                 do {
@@ -554,8 +569,8 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
                     print("\(logPrefix) ⚠️ Error loading URL: \(urlString) – retry \(retryCount + 1)")
                     retryCount += 1
                     if retryCount < maxRetries {
-                        // Exponential back-off
-                        let delay = Double(retryCount) * 0.5
+                        // SEAMLESS LOADING: Faster retry for better performance
+                        let delay = Double(retryCount) * 0.2
                         try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
                     }
                 }

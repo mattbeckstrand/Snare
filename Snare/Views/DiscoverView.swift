@@ -43,8 +43,11 @@ struct DiscoverView: View {
         }
         .navigationViewStyle(StackNavigationViewStyle())
         .onAppear {
-            // PHASE 1 OPTIMIZATION: Data loading is now handled by StartupPerformanceManager
-            // Only handle refresh operations here
+            // SEAMLESS PROFILE LOADING: Preload profile images for discover page
+            Task {
+                // Preload profile images for search results and popular users
+                await preloadDiscoverProfileImages()
+            }
             
             // Always perform a quick refresh when the Discover tab becomes visible
             Task.detached(priority: .background) {
@@ -401,6 +404,26 @@ struct GenreStoryCard: View {
 
 
 // ScrollOffsetPreferenceKey is defined in HomeView.swift and shared across views
+
+// MARK: - Profile Image Preloading
+
+extension DiscoverView {
+    private func preloadDiscoverProfileImages() async {
+        // Preload profile images for tastemakers
+        let tastemakerUrls = viewModel.tastemakers.compactMap { $0.profile.avatar_url }.filter { !$0.isEmpty }
+        for avatarUrl in tastemakerUrls {
+            ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+        }
+        
+        // Preload profile images for search results if available
+        let searchResultUrls = viewModel.userSearchResults.compactMap { $0.avatar_url }.filter { !$0.isEmpty }
+        for avatarUrl in searchResultUrls {
+            ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+        }
+        
+        print("🔍 [DiscoverView] Preloaded \(tastemakerUrls.count + searchResultUrls.count) profile images")
+    }
+}
 
 // MARK: - Notification Permission Request Logic
 

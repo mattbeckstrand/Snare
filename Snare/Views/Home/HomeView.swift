@@ -79,7 +79,7 @@ struct HomeView: View {
             }
             .navigationBarHidden(true)
             .onAppear {
-                // PHASE 2 OPTIMIZATION: Ultra-fast loading using cache manager
+                // SEAMLESS PROFILE LOADING: Ultra-fast loading using cache manager
                 // Load cached data immediately for instant display
                 Task {
                     // Load cached feed data (instant)
@@ -92,13 +92,16 @@ struct HomeView: View {
                     // CRITICAL FIX: Force refresh following users to ensure current user is first
                     await homeViewCache.forceRefreshFollowingUsers()
                     
-                    // PHASE 3 OPTIMIZATION: Immediate preloading for profile carousel
+                    // SEAMLESS LOADING: Aggressive preloading for profile carousel
                     let avatarUrls = followingUsers.compactMap { $0.avatar_url }.filter { !$0.isEmpty }
                     if !avatarUrls.isEmpty {
-                        ImageCacheService.shared.batchPreloadProfileImages(urls: avatarUrls)
+                        // Preload all profile images with highest priority
+                        for avatarUrl in avatarUrls {
+                            ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+                        }
                     }
                     
-                    // PHASE 3 OPTIMIZATION: Highest priority for current user's avatar
+                    // SEAMLESS LOADING: Highest priority for current user's avatar
                     if let currentUser = AuthService.shared.session?.user,
                        let currentProfile = followingUsers.first(where: { $0.id.lowercased() == currentUser.id.uuidString.lowercased() }),
                        let avatarUrl = currentProfile.avatar_url, !avatarUrl.isEmpty {
@@ -110,6 +113,11 @@ struct HomeView: View {
                     
                     // PHASE 2 OPTIMIZATION: Quick update of new music indicators
                     await newMusicService.quickUpdateIndicators()
+                    
+                    // SEAMLESS LOADING: Preload all profile images immediately
+                    await MainActor.run {
+                        preloadCriticalImages()
+                    }
                 }
                 
                 // Quick sync if needed (background only)
@@ -442,10 +450,9 @@ struct HomeView: View {
                                 .padding(.top, 8)
                         }
                     } else {
-                        
                         ScrollView(.horizontal, showsIndicators: false) {
                             LazyHStack(spacing: 16) {
-                                ForEach(homeViewCache.cachedFollowingUsers) { user in
+                                ForEach(Array(homeViewCache.cachedFollowingUsers.enumerated()), id: \.element.id) { index, user in
                                     Button(action: {
                                         print("🎵 [HomeView] Button tapped for user: \(user.display_name ?? user.username ?? "Unknown")")
                                         Task {
@@ -461,9 +468,21 @@ struct HomeView: View {
                                                     isCurrentUser: user.id.lowercased() == AuthService.shared.session?.user.id.uuidString.lowercased()
                                                 )
                                                 .onAppear {
-                                                    // PHASE 3 OPTIMIZATION: Immediate preloading for profile carousel
+                                                    // LAZY LOADING: Only load image when it comes into view
                                                     if let avatarUrl = user.avatar_url, !avatarUrl.isEmpty {
+                                                        print("🔄 [HomeView] Profile carousel item appeared: \(user.display_name ?? user.username ?? "Unknown") at index \(index)")
                                                         ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+                                                        
+                                                        // Preload next 2-3 images for smooth scrolling
+                                                        let nextIndices = [index + 1, index + 2, index + 3]
+                                                        for nextIndex in nextIndices {
+                                                            if nextIndex < homeViewCache.cachedFollowingUsers.count {
+                                                                let nextUser = homeViewCache.cachedFollowingUsers[nextIndex]
+                                                                if let nextAvatarUrl = nextUser.avatar_url, !nextAvatarUrl.isEmpty {
+                                                                    ImageCacheService.shared.preloadImage(urlString: nextAvatarUrl, priority: .utility)
+                                                                }
+                                                            }
+                                                        }
                                                     }
                                                 }
                                                 Text(user.display_name ?? user.username ?? "Unknown")
@@ -482,6 +501,17 @@ struct HomeView: View {
                                 .padding(.top, 8)
                             }
                         }
+                    }
+                    .onAppear {
+                        // Preload only the first few images initially for faster initial load
+                        let initialPreloadCount = min(3, homeViewCache.cachedFollowingUsers.count)
+                        for index in 0..<initialPreloadCount {
+                            let user = homeViewCache.cachedFollowingUsers[index]
+                            if let avatarUrl = user.avatar_url, !avatarUrl.isEmpty {
+                                ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+                            }
+                        }
+                        print("🚀 [HomeView] Preloaded first \(initialPreloadCount) profile images for carousel")
                     }
                 
                 // Posting indicator (like Instagram)
@@ -917,9 +947,9 @@ struct HomeView: View {
     
     // MARK: - Performance Optimizations
     
-    /// Preload critical images for better performance
+    /// SEAMLESS LOADING: Preload critical images for better performance
     private func preloadCriticalImages() {
-        // PHASE 2 OPTIMIZATION: Use cached data for image preloading
+        // SEAMLESS LOADING: Use cached data for image preloading
         // Preload recently played artwork
         let recentlyPlayedUrls = homeViewCache.cachedRecentlyPlayed.compactMap { $0.albumArtUrl }.filter { !$0.isEmpty }
         
@@ -940,10 +970,13 @@ struct HomeView: View {
         // Preload user avatars from following music
         let followingAvatarUrls = homeViewCache.cachedFollowingUsers.compactMap { $0.avatar_url }.filter { !$0.isEmpty }
         
-        // PHASE 2 OPTIMIZATION: Use optimized profile image preloading
+        // SEAMLESS LOADING: Use immediate preloading for all profile images
         let allProfileUrls = avatarUrls + followingAvatarUrls
         if !allProfileUrls.isEmpty {
-            ImageCacheService.shared.batchPreloadProfileImages(urls: allProfileUrls)
+            // Preload all profile images with highest priority
+            for avatarUrl in allProfileUrls {
+                ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+            }
         }
         
         // Preload other images normally

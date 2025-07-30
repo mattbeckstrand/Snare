@@ -75,36 +75,26 @@ struct ProfileAvatar: View {
                             print("✅ [ProfileAvatar] Successfully loaded image for: \(avatarUrl)")
                         }
                 } placeholder: {
-                    // Show loading or failed state
-                    if ImageCacheService.shared.isLoading(urlString: avatarUrl) {
-                        ProgressView()
-                            .frame(width: size, height: size)
-                            .clipShape(Circle())
-                            .onAppear {
-                                print("⏳ [ProfileAvatar] Loading image for: \(avatarUrl)")
-                            }
-                    } else {
-                        avatarPlaceholder
-                            .onAppear {
-                                // If we're showing placeholder but should have an image, log it
-                                if !avatarUrl.isEmpty {
-                                    print("⚠️ [ProfileAvatar] Showing placeholder for: \(avatarUrl)")
-                                    ImageCacheService.shared.logCacheStatus()
-                                    
-                                    // PHASE 2 OPTIMIZATION: Use immediate preloading for profile avatars
-                                    ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
-                                    
-                                    // Retry loading after a delay if we haven't tried too many times
-                                    if retryCount < 2 {
-                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { // Reduced delay for faster retry
-                                            retryCount += 1
-                                            print("🔄 [ProfileAvatar] Retrying load (\(retryCount)/2) for: \(avatarUrl)")
-                                            ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
-                                        }
+                    // SEAMLESS LOADING: Always show placeholder instead of loading circles
+                    avatarPlaceholder
+                        .onAppear {
+                            // If we're showing placeholder but should have an image, preload it
+                            if !avatarUrl.isEmpty {
+                                print("🔄 [ProfileAvatar] Preloading image for: \(avatarUrl)")
+                                
+                                // Use immediate preloading for profile avatars
+                                ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+                                
+                                // Single retry attempt for better performance
+                                if retryCount < 1 {
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { // Faster retry
+                                        retryCount += 1
+                                        print("🔄 [ProfileAvatar] Retrying load (\(retryCount)/1) for: \(avatarUrl)")
+                                        ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
                                     }
                                 }
                             }
-                    }
+                        }
                 }
             } else {
                 avatarPlaceholder
