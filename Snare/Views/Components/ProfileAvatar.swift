@@ -13,6 +13,8 @@ struct ProfileAvatar: View {
     let showNewMusicIndicator: Bool
     /// The user ID to check for new music (required if showNewMusicIndicator is true)
     let userId: String?
+    /// When true, shows a special indicator for the current user
+    let isCurrentUser: Bool
     
     @State private var imageLoadFailed = false
     // Controls presentation of the full-screen image viewer
@@ -28,7 +30,8 @@ struct ProfileAvatar: View {
         enablePreview: Bool = false,
         allowEdit: Bool = false,
         showNewMusicIndicator: Bool = false,
-        userId: String? = nil
+        userId: String? = nil,
+        isCurrentUser: Bool = false
     ) {
         self.avatarUrl = avatarUrl
         self.size = size
@@ -38,6 +41,7 @@ struct ProfileAvatar: View {
         self.allowEdit = allowEdit
         self.showNewMusicIndicator = showNewMusicIndicator
         self.userId = userId
+        self.isCurrentUser = isCurrentUser
     }
     
     var body: some View {
@@ -65,13 +69,29 @@ struct ProfileAvatar: View {
                                 }
                             }
                         )
+                        .overlay(
+                            // Special indicator for current user (green border)
+                            Group {
+                                if isCurrentUser {
+                                    Circle()
+                                        .stroke(Color.green, lineWidth: 3)
+                                        .frame(width: size + 8, height: size + 8)
+                                }
+                            }
+                        )
                         .allowsHitTesting(true)
+                        .onAppear {
+                            print("✅ [ProfileAvatar] Successfully loaded image for: \(avatarUrl)")
+                        }
                 } placeholder: {
                     // Show loading or failed state
                     if ImageCacheService.shared.isLoading(urlString: avatarUrl) {
                         ProgressView()
                             .frame(width: size, height: size)
                             .clipShape(Circle())
+                            .onAppear {
+                                print("⏳ [ProfileAvatar] Loading image for: \(avatarUrl)")
+                            }
                     } else {
                         avatarPlaceholder
                             .onAppear {
@@ -79,6 +99,9 @@ struct ProfileAvatar: View {
                                 if !avatarUrl.isEmpty {
                                     print("⚠️ [ProfileAvatar] Showing placeholder for: \(avatarUrl)")
                                     ImageCacheService.shared.logCacheStatus()
+                                    
+                                    // PHASE 1 OPTIMIZATION: Preload with high priority for profile avatars
+                                    ImageCacheService.shared.preloadImage(urlString: avatarUrl, priority: .high)
                                     
                                     // Retry loading after a delay if we haven't tried too many times
                                     if retryCount < 2 {
@@ -94,6 +117,11 @@ struct ProfileAvatar: View {
                 }
             } else {
                 avatarPlaceholder
+                    .onAppear {
+                        if let avatarUrl = avatarUrl, !avatarUrl.isEmpty {
+                            print("❌ [ProfileAvatar] No avatar URL or load failed for: \(avatarUrl)")
+                        }
+                    }
             }
         }
         .id(avatarUrl ?? "placeholder")
@@ -142,6 +170,16 @@ struct ProfileAvatar: View {
                         Circle()
                             .stroke(Color.blue, lineWidth: 2)
                             .frame(width: size + 6, height: size + 6)
+                    }
+                }
+            )
+            .overlay(
+                // Special indicator for current user (placeholder version)
+                Group {
+                    if isCurrentUser {
+                        Circle()
+                            .stroke(Color.green, lineWidth: 3)
+                            .frame(width: size + 8, height: size + 8)
                     }
                 }
             )

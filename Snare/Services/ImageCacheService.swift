@@ -91,13 +91,17 @@ class ImageCacheService: ObservableObject {
             return try await existingTask.value
         }
         
-        // PHASE 1 OPTIMIZATION: Create new loading task with higher priority for critical images
+        // PHASE 1 OPTIMIZATION: Create new loading task with higher priority for profile avatars
         let loadingTask = Task.detached(priority: .userInitiated) { () -> UIImage in
             if Thread.isMainThread {
                 print("[ImageCacheService] ⚠️ performImageLoad starting on MAIN thread despite detached – will continue but prefer background")
             }
-            return try await withTimeout(seconds: 8) { // PHASE 1: Reduced timeout from 10 to 8 seconds
-                return try await self.performImageLoad(urlString: urlString)
+            do {
+                return try await withTimeout(seconds: 8) { // PHASE 1: Reduced timeout from 10 to 8 seconds
+                    return try await self.performImageLoad(urlString: urlString)
+                }
+            } catch {
+                throw error
             }
         }
         
@@ -118,9 +122,55 @@ class ImageCacheService: ObservableObject {
         }
     }
     
-    /// Optimized image loading with better error handling
+    /// PHASE 1 OPTIMIZATION: Preload image with priority for profile avatars
+    func preloadImage(urlString: String, priority: TaskPriority = .utility) {
+        guard !urlString.isEmpty else { return }
+        
+        // Don't preload if already cached or loading
+        if getImage(from: urlString) != nil || isLoading(urlString: urlString) {
+            return
+        }
+        
+        // PHASE 1 OPTIMIZATION: Use higher priority for profile avatars
+        let preloadTask = Task.detached(priority: priority) { () -> UIImage in
+            if Thread.isMainThread {
+                print("[ImageCacheService] ⚠️ preloadImage starting on MAIN thread despite detached – will continue but prefer background")
+            }
+            do {
+                return try await withTimeout(seconds: 8) {
+                    let image = try await self.performImageLoad(urlString: urlString)
+                    print("✅ [ImageCacheService] Preloaded image: \(urlString)")
+                    return image
+                }
+            } catch {
+                throw error
+            }
+        }
+        
+        // Store task to prevent duplicate preloads
+        loadingTasks[urlString] = preloadTask
+        
+        // Clean up the task after completion
+        Task {
+            do {
+                let image = try await preloadTask.value
+                await MainActor.run {
+                    self.cacheImage(image, for: urlString)
+                    self.loadingTasks.removeValue(forKey: urlString)
+                }
+            } catch {
+                print("❌ [ImageCacheService] Failed to preload image: \(urlString) - \(error)")
+                await MainActor.run {
+                    self.loadingTasks.removeValue(forKey: urlString)
+                }
+            }
+        }
+    }
+    
+    /// PHASE 1 OPTIMIZATION: Enhanced image loading with better error handling for profile avatars
     private func performImageLoad(urlString: String) async throws -> UIImage {
         print("[ImageCacheService] 🚚 performImageLoad BEGIN url=\(urlString) | main? \(Thread.isMainThread)")
+        
         // Handle SVG data URLs
         if urlString.hasPrefix("data:image/svg+xml;base64,") {
             let base64String = String(urlString.dropFirst("data:image/svg+xml;base64,".count))
@@ -188,29 +238,12 @@ class ImageCacheService: ObservableObject {
         return image
     }
     
-    /// Batch preload images for better performance
+    /// PHASE 1 OPTIMIZATION: Batch preload images for better performance
     func batchPreloadImages(urls: [String]) {
         let newUrls = urls.filter { !preloadQueue.contains($0) && getImage(from: $0) == nil }
         
         if !newUrls.isEmpty {
             preloadQueue.formUnion(newUrls)
-        }
-    }
-    
-    /// Preload a specific image with priority
-    func preloadImage(urlString: String, priority: TaskPriority = .medium) {
-        guard !urlString.isEmpty else { return }
-        
-        if getImage(from: urlString) != nil {
-            return
-        }
-        
-        Task(priority: priority) {
-            do {
-                _ = try await loadImage(from: urlString)
-            } catch {
-                // Silent failure for preloading
-            }
         }
     }
     
@@ -340,26 +373,7 @@ private class CacheDelegate: NSObject, NSCacheDelegate {
 }
 
 // MARK: - Timeout Helper
-
-private func withTimeout<T>(seconds: TimeInterval, operation: @escaping () async throws -> T) async throws -> T {
-    try await withThrowingTaskGroup(of: T.self) { group in
-        group.addTask {
-            try await operation()
-        }
-        
-        group.addTask {
-            try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-            throw URLError(.timedOut)
-        }
-        
-        guard let result = try await group.next() else {
-            throw URLError(.timedOut)
-        }
-        
-        group.cancelAll()
-        return result
-    }
-}
+// Note: withTimeout function is defined in HomeViewCacheManager.swift
 
 // MARK: - Enhanced CachedAsyncImage
 

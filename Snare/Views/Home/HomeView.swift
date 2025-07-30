@@ -16,6 +16,7 @@ struct HomeView: View {
     @State private var showSongReviews = false
     @State private var startingSong: Song? = nil
     @StateObject private var followingMusicVM = FollowingMusicViewModel()
+    @StateObject private var homeViewCache = HomeViewCacheManager.shared
 
     @StateObject private var newMusicService = NewMusicIndicatorService.shared
     
@@ -59,12 +60,32 @@ struct HomeView: View {
                     scrollOffset = value
                 }
                 .refreshable {
+                    // PHASE 2 OPTIMIZATION: Fast refresh using cache manager
                     // Always trigger a lightweight background sync first, so
                     // the feed reflects plays from the last few minutes.
                     await SyncManager.shared.quickSync()
-                    await viewModel.refresh(force: true)
-                    await NewMusicIndicatorService.shared.updateNewMusicIndicators()
-                    await followingMusicVM.loadFollowing()
+                    
+                    // Invalidate feed and recently played caches, but keep following users cache
+                    homeViewCache.invalidateFeedCache()
+                    homeViewCache.invalidateRecentlyPlayedCache()
+                    
+                    // Load fresh data in parallel
+                    await withTaskGroup(of: Void.self) { group in
+                        group.addTask {
+                            let _ = await homeViewCache.getFollowingActivity()
+                        }
+                        group.addTask {
+                            // Refresh following users in background without clearing cache first
+                            await homeViewCache.loadAndSortFollowingUsers()
+                        }
+                        group.addTask {
+                            let _ = await homeViewCache.getRecentlyPlayed()
+                        }
+                        group.addTask {
+                            await NewMusicIndicatorService.shared.updateNewMusicIndicators()
+                        }
+                    }
+                    
                     // Preload images for the newly loaded data so avatars show immediately
                     await MainActor.run {
                         preloadCriticalImages()
@@ -86,14 +107,35 @@ struct HomeView: View {
             }
             .navigationBarHidden(true)
             .onAppear {
-                // PHASE 1 OPTIMIZATION: Data loading is now handled by StartupPerformanceManager
-                // Only handle refresh operations here
+                // PHASE 2 OPTIMIZATION: Ultra-fast loading using cache manager
+                // Load cached data immediately for instant display
+                Task {
+                    // Load cached feed data (instant)
+                    let _ = await homeViewCache.getFollowingActivity()
+                    
+                    // Load cached following users (instant)
+                    let followingUsers = await homeViewCache.getFollowingUsers()
+                    print("🎵 [HomeView] Loaded \(followingUsers.count) following users")
+                    
+                    // Load cached recently played (instant)
+                    let _ = await homeViewCache.getRecentlyPlayed()
+                }
                 
                 // Quick sync if needed (background only)
                 if SyncManager.shared.needsSync {
                     Task.detached(priority: .background) {
                         await SyncManager.shared.quickSync()
                     }
+                }
+            }
+            .onChange(of: newMusicService.hasNewMusicIndicators) { hasIndicators in
+                // Refresh following users when new music indicators change
+                print("🎵 [HomeView] New music indicators changed: \(hasIndicators)")
+                Task {
+                    // Force a complete refresh by invalidating cache and reloading
+                    homeViewCache.invalidateFollowingUsersCache()
+                    await homeViewCache.loadAndSortFollowingUsers()
+                    print("🎵 [HomeView] Following users refreshed after new music indicators change")
                 }
             }
             // Hidden NavigationLink for programmatic profile navigation
@@ -345,8 +387,8 @@ struct HomeView: View {
     
     private var content: some View {
         VStack(spacing: 16) {
-            // New loading indicator for home feed
-            if viewModel.isHomeFeedLoading && viewModel.displayedFollowingActivity.isEmpty {
+            // PHASE 2 OPTIMIZATION: Use cached data for instant display
+            if homeViewCache.cachedFollowingActivity.isEmpty && homeViewCache.isFeedLoading {
                 VStack {
                     // Use the skeleton for the feed as well
                     ForEach(0..<3) { _ in
@@ -360,49 +402,66 @@ struct HomeView: View {
                     // Header removed per design request
                     Spacer()
                     
-                    if viewModel.isLoading && viewModel.recentlyPlayed.isEmpty {
-                        // Silently wait; no spinner to keep UI clean
-                        EmptyView()
-                    } else if let error = viewModel.error, viewModel.recentlyPlayed.isEmpty {
-                        VStack {
-                            Text(error)
-                            if viewModel.appleMusicAuthStatus != .authorized {
-                                Button("Authorize Apple Music") {
-                                    MusicPlatformAuthViewModel.shared.connectAppleMusic()
+                    // PHASE 2 OPTIMIZATION: Use cached data for instant display
+                    if homeViewCache.cachedFollowingUsers.isEmpty && homeViewCache.isFeedLoading {
+                        avatarCarouselSkeleton
+                    } else if homeViewCache.cachedFollowingUsers.isEmpty {
+                        // Show current user as fallback if no following users
+                        if let currentUser = AuthService.shared.session?.user {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                LazyHStack(spacing: 16) {
+                                    VStack(spacing: 4) {
+                                        ProfileAvatar(
+                                            avatarUrl: nil, // Will use default avatar
+                                            size: 70, 
+                                            showNewMusicIndicator: true,
+                                            userId: currentUser.id.uuidString,
+                                            isCurrentUser: true
+                                        )
+                                        Text("You")
+                                            .font(.caption)
+                                            .lineLimit(1)
+                                            .truncationMode(.tail)
+                                            .frame(maxWidth: 70)
+                                            .foregroundColor(.blue)
+                                    }
+                                    .frame(width: 70)
                                 }
+                                .padding(.horizontal, 20)
+                                .padding(.top, 8)
                             }
-                        }
-                    } else {
-                        // Show a carousel of followed users (including current user)
-                        if followingMusicVM.isLoading && followingMusicVM.following.isEmpty {
-                            avatarCarouselSkeleton
-                        } else if followingMusicVM.following.isEmpty {
+                        } else {
                             Text("Follow people to see their recent plays here!")
                                 .appTextStyle(.secondary)
                                 .foregroundColor(.gray)
                                 .padding(.horizontal, 20)
                                 .padding(.top, 8)
-                        } else {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                LazyHStack(spacing: 16) {
-                                    ForEach(followingMusicVM.following) { user in
-                                        Button(action: {
-                                            Task {
-                                                await followingMusicVM.selectUser(user)
-                                            }
-                                        }) {
+                        }
+                    } else {
+                        
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            LazyHStack(spacing: 16) {
+                                ForEach(homeViewCache.cachedFollowingUsers) { user in
+                                    Button(action: {
+                                        print("🎵 [HomeView] Button tapped for user: \(user.display_name ?? user.username ?? "Unknown")")
+                                        Task {
+                                            await followingMusicVM.selectUser(user)
+                                        }
+                                    }) {
                                             VStack(spacing: 4) {
                                                 ProfileAvatar(
                                                     avatarUrl: user.avatar_url, 
                                                     size: 70, 
                                                     showNewMusicIndicator: true,
-                                                    userId: user.id
+                                                    userId: user.id,
+                                                    isCurrentUser: user.id == AuthService.shared.session?.user.id.uuidString
                                                 )
                                                 Text(user.display_name ?? user.username ?? "Unknown")
                                                     .font(.caption)
                                                     .lineLimit(1)
                                                     .truncationMode(.tail)
                                                     .frame(maxWidth: 70)
+                                                    .foregroundColor(user.id == AuthService.shared.session?.user.id.uuidString ? .blue : .primary)
                                             }
                                             .frame(width: 70)
                                         }
@@ -414,7 +473,6 @@ struct HomeView: View {
                             }
                         }
                     }
-                }
                 
                 // Posting indicator (like Instagram)
                 if viewModel.isPostingContent {
@@ -445,18 +503,16 @@ struct HomeView: View {
                     ))
                 }
                 
-                // Following Activity Section
+                // PHASE 2 OPTIMIZATION: Following Activity Section using cached data
                 VStack(alignment: .leading, spacing: 16) {
-                    if let error = viewModel.error, viewModel.displayedFollowingActivity.isEmpty {
-                        Text(error)
-                    } else if viewModel.displayedFollowingActivity.isEmpty && !viewModel.isHomeFeedLoading {
+                    if homeViewCache.cachedFollowingActivity.isEmpty && !homeViewCache.isFeedLoading {
                         Text("No activity yet. Follow some people to see what they're listening to!")
                             .appTextStyle(.secondary)
                             .foregroundColor(.gray)
                             .padding(.horizontal, 20)
                     } else {
                         LazyVStack(spacing: 4) {
-                            ForEach(viewModel.displayedFollowingActivity) { activity in
+                            ForEach(homeViewCache.cachedFollowingActivity) { activity in
                                 followingActivityRow(for: activity)
                                     .onAppear {
                                         viewModel.loadMoreFollowingActivityIfNeeded(currentItem: activity)
@@ -843,11 +899,12 @@ struct HomeView: View {
     
     /// Preload critical images for better performance
     private func preloadCriticalImages() {
+        // PHASE 2 OPTIMIZATION: Use cached data for image preloading
         // Preload recently played artwork
-        let recentlyPlayedUrls = viewModel.recentlyPlayed.compactMap { $0.albumArtUrl }.filter { !$0.isEmpty }
+        let recentlyPlayedUrls = homeViewCache.cachedRecentlyPlayed.compactMap { $0.albumArtUrl }.filter { !$0.isEmpty }
         
         // Preload following activity user avatars
-        let avatarUrls = viewModel.displayedFollowingActivity.compactMap { feedItem -> String? in
+        let avatarUrls = homeViewCache.cachedFollowingActivity.compactMap { feedItem -> String? in
             switch feedItem {
             case .listening(let history):
                 return history.user?.avatar_url
@@ -861,7 +918,7 @@ struct HomeView: View {
         }.filter { !$0.isEmpty }
         
         // Preload user avatars from following music
-        let followingAvatarUrls = followingMusicVM.following.compactMap { $0.avatar_url }.filter { !$0.isEmpty }
+        let followingAvatarUrls = homeViewCache.cachedFollowingUsers.compactMap { $0.avatar_url }.filter { !$0.isEmpty }
         
         // Batch preload all images
         let allUrls = recentlyPlayedUrls + avatarUrls + followingAvatarUrls

@@ -48,9 +48,12 @@ struct RecentPlaysStoryView: View {
                         .onAppear {
                             // Mark this profile as viewed so its new-music ring disappears
                             NewMusicIndicatorService.shared.markProfileAsViewed(for: profile.id)
-                            // Load this user's history without resetting the cover
+                            // Load this user's history only if it's not already loaded
                             Task {
-                                await followingMusicVM.loadHistory(for: profile)
+                                // Only load if we don't have history for this user or if selectedUser is different
+                                if followingMusicVM.selectedUser?.id != profile.id || followingMusicVM.userHistory.isEmpty {
+                                    await followingMusicVM.loadHistory(for: profile)
+                                }
                             }
                         }
                 }

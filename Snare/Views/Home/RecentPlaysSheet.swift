@@ -24,6 +24,9 @@ struct RecentPlaysSheet: View {
             .background(Color(.systemBackground))
             .navigationBarHidden(true)
         }
+        .onAppear {
+            // The RecentPlaysStoryView handles loading the history
+        }
         .fullScreenCover(item: $selectedSongForDetail) { song in
             NavigationView {
                 NewSongDetailView(song: song)
@@ -55,7 +58,7 @@ struct RecentPlaysSheet: View {
                     onSuccess: {
                         // Refresh data after review is added
                         Task {
-                            await followingMusicVM.selectUser(profile)
+                            await followingMusicVM.loadHistory(for: profile)
                         }
                     }
                 )
@@ -117,24 +120,47 @@ struct RecentPlaysSheet: View {
     private var songList: some View {
         ScrollView {
             LazyVStack(spacing: 16) {
-                ForEach(followingMusicVM.userHistory) { entry in
-                    if let song = entry.song {
-                        SongRow(
-                            song: song, 
-                            timestamp: entry.timestamp, 
-                            source: nil,
-                            onAlbumArtTapped: {
-                                selectedSongForDetail = song
-                            },
-                            onRowTapped: {
-                                selectedSongForDetail = song
-                            },
-                            onLongPress: {
-                                selectedSong = song
-                                showActionDialog = true
-                            }
-                        )
-                        .padding(.horizontal, 20)
+                if followingMusicVM.isLoading {
+                    VStack(spacing: 16) {
+                        ProgressView()
+                            .scaleEffect(1.2)
+                        Text("Loading recent plays...")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(.gray)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.vertical, 40)
+                } else if followingMusicVM.userHistory.isEmpty {
+                    VStack(spacing: 16) {
+                        Image(systemName: "music.note")
+                            .appTextStyle(.display)
+                            .foregroundColor(.gray.opacity(0.4))
+                        Text("No recent plays")
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundColor(.gray)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.vertical, 40)
+                } else {
+                    ForEach(followingMusicVM.userHistory) { entry in
+                        if let song = entry.song {
+                            SongRow(
+                                song: song, 
+                                timestamp: entry.timestamp, 
+                                source: nil,
+                                onAlbumArtTapped: {
+                                    selectedSongForDetail = song
+                                },
+                                onRowTapped: {
+                                    selectedSongForDetail = song
+                                },
+                                onLongPress: {
+                                    selectedSong = song
+                                    showActionDialog = true
+                                }
+                            )
+                            .padding(.horizontal, 20)
+                        }
                     }
                 }
             }

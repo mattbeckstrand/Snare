@@ -30,25 +30,32 @@ class FollowingMusicViewModel: ObservableObject {
     func loadFollowing() async {
         isLoading = true
         do {
+            // PHASE 2 OPTIMIZATION: Use shared data manager for faster loading
             guard let currentUser = authService.session?.user else {
                 self.error = "Not logged in"
                 isLoading = false
                 return
             }
-            var loadedFollowing = try await relationshipService.fetchFollowing(for: currentUser.id, currentUserId: currentUser.id)
-
-            let currentProfile = try await profileService.fetchCurrentUserProfileAsync()
-            print("currentProfile: \(currentProfile)")
-            loadedFollowing.removeAll { $0.id == currentProfile.id }
-
-            // Sort only the following users (not including current user)
-            let sortedFollowing = await sortUsersByActivity(loadedFollowing)
             
-            // Always put current user first, then the sorted following users
-            var finalOrder: [Profile] = [currentProfile]
-            finalOrder.append(contentsOf: sortedFollowing)
+            // Load following users and current profile from shared manager (much faster)
+            async let loadedFollowing = SharedDataManager.shared.getFollowingUsers()
+            async let currentProfile = SharedDataManager.shared.getCurrentUserProfile()
             
-            let sortedUsers = finalOrder
+            let (followingUsers, profile) = try await (loadedFollowing, currentProfile)
+            
+            guard let currentProfile = profile else {
+                self.error = "Could not load profile"
+                isLoading = false
+                return
+            }
+            
+            // Combine all users (current user + following users)
+            var allUsers = [currentProfile]
+            allUsers.append(contentsOf: followingUsers)
+
+            // Sort all users by activity and new music indicators
+            let sortedUsers = await sortUsersByActivity(allUsers)
+            
             #if DEBUG
             print("🎵 [FollowingMusicViewModel] Sorted \(sortedUsers.count) users by activity")
             // Only log first few users to reduce noise
@@ -85,29 +92,33 @@ class FollowingMusicViewModel: ObservableObject {
                 }
             }
             
-            // Sort users by priority: activity first, then new music indicators
+            // Sort users by priority: current user first, then new music indicators, then activity count
             let sortedUsers = users.sorted { user1, user2 in
-                // First priority: activity count (most active first)
-                let count1 = userActivityCounts[user1.id] ?? 0
-                let count2 = userActivityCounts[user2.id] ?? 0
+                // First priority: current user always comes first
+                let isCurrentUser1 = user1.id == authService.session?.user.id.uuidString
+                let isCurrentUser2 = user2.id == authService.session?.user.id.uuidString
                 
-                if count1 != count2 {
-                    let result = count1 > count2
-                    print("🎵 [Sorting] \(user1.display_name ?? user1.username ?? "Unknown") vs \(user2.display_name ?? user2.username ?? "Unknown"): Activity count - \(count1) vs \(count2) -> \(result)")
-                    return result
+                if isCurrentUser1 != isCurrentUser2 {
+                    return isCurrentUser1 && !isCurrentUser2
                 }
                 
-                // Second priority: users with new music indicators
+                // Second priority: users with new music indicators (blue circles)
                 let hasNewMusic1 = NewMusicIndicatorService.shared.hasNewMusic(for: user1.id)
                 let hasNewMusic2 = NewMusicIndicatorService.shared.hasNewMusic(for: user2.id)
                 
                 if hasNewMusic1 != hasNewMusic2 {
-                    let result = hasNewMusic1 && !hasNewMusic2
-                    // Removed excessive new music priority logging
-                    return result
+                    return hasNewMusic1 && !hasNewMusic2
                 }
                 
-                // Third priority: users with profile pictures
+                // Third priority: activity count (most active first)
+                let count1 = userActivityCounts[user1.id] ?? 0
+                let count2 = userActivityCounts[user2.id] ?? 0
+                
+                if count1 != count2 {
+                    return count1 > count2
+                }
+                
+                // Fourth priority: users with profile pictures
                 let hasAvatar1 = user1.avatar_url != nil && !user1.avatar_url!.isEmpty
                 let hasAvatar2 = user2.avatar_url != nil && !user2.avatar_url!.isEmpty
                 
@@ -122,24 +133,12 @@ class FollowingMusicViewModel: ObservableObject {
                 let timestamp1 = user1RecentActivity?.timestamp ?? Date.distantPast
                 let timestamp2 = user2RecentActivity?.timestamp ?? Date.distantPast
                 
-                let result = timestamp1 > timestamp2
-                // Removed excessive sorting comparison logging
-                return result
+                return timestamp1 > timestamp2
             }
-            
-            #if DEBUG
-            // Only log final order in debug with limited entries
-            print("🎵 [Sorting] Final order (first 5):")
-            for (index, user) in sortedUsers.prefix(5).enumerated() {
-                let hasNewMusic = NewMusicIndicatorService.shared.hasNewMusic(for: user.id)
-                let activityCount = userActivityCounts[user.id] ?? 0
-                print("🎵 [Sorting] \(index + 1). \(user.display_name ?? user.username ?? "Unknown") - New music: \(hasNewMusic), Activity: \(activityCount)")
-            }
-            #endif
             
             return sortedUsers
         } catch {
-            print("Error sorting users by activity: \(error)")
+            print("❌ [FollowingMusicViewModel] Error sorting users by activity: \(error)")
             return users
         }
     }
@@ -148,25 +147,48 @@ class FollowingMusicViewModel: ObservableObject {
         // Cancel any existing task to prevent race conditions
         currentTask?.cancel()
         
+
+        
         currentTask = Task {
             isLoading = true
             do {
+                // First, ensure the following list is loaded
+                if following.isEmpty {
+                    print("🎵 [FollowingMusicViewModel] Following list is empty, loading it first")
+                    await loadFollowing()
+                }
+                
+                // Ensure the user is in the following list
+                if !following.contains(where: { $0.id == user.id }) {
+                    print("🎵 [FollowingMusicViewModel] User not in following list, adding them")
+                    following.append(user)
+                    // Re-sort the list to maintain proper order
+                    following = await sortUsersByActivity(following)
+                }
+                
                 guard let userId = UUID(uuidString: user.id) else {
                     self.error = "Invalid user ID"
                     isLoading = false
                     return
                 }
+                
+                print("🎵 [FollowingMusicViewModel] Loading history for user: \(user.display_name ?? user.username ?? "Unknown")")
                 let history = try await supabaseService.fetchListeningHistory(userId: userId, limit: 25)
                 
                 // Only update if task wasn't cancelled
                 guard !Task.isCancelled else { return }
                 
+                print("🎵 [FollowingMusicViewModel] Loaded \(history.count) history entries for user: \(user.display_name ?? user.username ?? "Unknown")")
+                
                 // Atomic update - both user and history together
                 selectedUser = user
+                print("🎵 [FollowingMusicViewModel] Set selectedUser to: \(user.display_name ?? user.username ?? "Unknown")")
                 userHistory = history
+
                 isLoading = false
             } catch {
                 guard !Task.isCancelled else { return }
+                print("❌ [FollowingMusicViewModel] Error loading history: \(error)")
                 self.error = error.localizedDescription
                 isLoading = false
             }
@@ -178,6 +200,7 @@ class FollowingMusicViewModel: ObservableObject {
     /// Load listening history for a user without modifying `selectedUser`.
     /// Useful for in-place updates (e.g., paging between users in `RecentPlaysStoryView`).
     func loadHistory(for user: Profile) async {
+
         isLoading = true
         do {
             guard let userId = UUID(uuidString: user.id) else {
@@ -185,9 +208,13 @@ class FollowingMusicViewModel: ObservableObject {
                 isLoading = false
                 return
             }
+            
+            print("🎵 [FollowingMusicViewModel] Loading history for user: \(user.display_name ?? user.username ?? "Unknown")")
             userHistory = try await supabaseService.fetchListeningHistory(userId: userId, limit: 25)
+            print("🎵 [FollowingMusicViewModel] Loaded \(userHistory.count) history entries for user: \(user.display_name ?? user.username ?? "Unknown")")
             isLoading = false
         } catch {
+            print("❌ [FollowingMusicViewModel] Error loading history: \(error)")
             self.error = error.localizedDescription
             isLoading = false
         }

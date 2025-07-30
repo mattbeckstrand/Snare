@@ -56,70 +56,105 @@ class StartupPerformanceManager: ObservableObject {
         await updatePhase(.criticalData)
         await loadCriticalData()
         
-        // Phase 3: Enhancement data (background)
-        await updatePhase(.enhancementData)
-        startBackgroundEnhancementData()
-        
-        // Phase 4: Background sync (non-blocking)
-        await updatePhase(.backgroundSync)
-        startBackgroundSync()
-        
-        // Phase 5: Complete
+        // Phase 3: Complete startup - let Discovery page load first
         await updatePhase(.complete)
         await MainActor.run {
             self.isStartupComplete = true
         }
         
+        // PHASE 1 OPTIMIZATION: Start aggressive preloading after Discovery page loads
+        startAggressivePreloading()
+        
         let totalTime = Date().timeIntervalSince(startTime)
         print("🚀 [StartupPerformanceManager] Startup completed in \(String(format: "%.2f", totalTime))s")
     }
     
-    /// PHASE 1 OPTIMIZATION: Start background enhancement data loading
-    private func startBackgroundEnhancementData() {
-        let enhancementTask = Task.detached(priority: .background) {
-            await self.loadEnhancementDataInBackground()
-        }
-        backgroundTasks.append(enhancementTask)
-    }
-    
-    /// PHASE 1 OPTIMIZATION: Start background sync
-    private func startBackgroundSync() {
-        let syncTask = Task.detached(priority: .background) {
-            await self.performBackgroundSync()
-        }
-        backgroundTasks.append(syncTask)
-    }
-    
-    private func updatePhase(_ phase: StartupPhase) async {
-        await MainActor.run {
-            self.startupPhase = phase
-            self.startupProgress = phase.progress
-        }
-        print("🚀 [StartupPerformanceManager] Phase: \(phase.rawValue)")
-    }
-    
-    /// PHASE 1 OPTIMIZATION: Fast auth check
-    private func performAuthCheck() async {
-        // PHASE 1 OPTIMIZATION: Reduced delay for faster startup
-        // Auth check is handled by AuthViewModel with caching
-        // This phase is mainly for coordination
-        try? await Task.sleep(nanoseconds: 50_000_000) // 0.05s instead of 0.1s
-    }
-    
-    /// PHASE 1 OPTIMIZATION: Load critical data for immediate UI display
-    private func loadCriticalData() async {
-        // PHASE 1 OPTIMIZATION: Load critical data in parallel for maximum speed
-        await withTaskGroup(of: Void.self) { group in
-            // Load essential feed data
-            group.addTask {
-                await HomeViewModelFactory.create().loadCriticalDataFirst()
+    /// PHASE 1 OPTIMIZATION: Start aggressive preloading after Discovery page loads
+    private func startAggressivePreloading() {
+        let preloadTask = Task.detached(priority: .background) {
+            print("🚀 [StartupPerformanceManager] Starting aggressive preloading...")
+            
+            // Preload all other tab data in parallel
+            await withTaskGroup(of: Void.self) { group in
+                // Priority 1: Home feed cache (most commonly used after Discovery)
+                group.addTask {
+                    print("🚀 [Preload] Loading Home feed cache...")
+                    let _ = await HomeViewCacheManager.shared.getFollowingActivity()
+                    let _ = await HomeViewCacheManager.shared.getFollowingUsers()
+                    let _ = await HomeViewCacheManager.shared.getRecentlyPlayed()
+                }
+                
+                // Priority 2: Shared data (profile, following, popular users)
+                group.addTask {
+                    print("🚀 [Preload] Loading shared data...")
+                    await SharedDataManager.shared.preloadAllData()
+                }
+                
+                // Priority 3: Friends list and activity (using shared data)
+                group.addTask {
+                    print("🚀 [Preload] Loading Friends data...")
+                    await FriendsViewModel.shared.refreshAll()
+                }
+                
+                // Priority 4: Enhancement data for Discovery
+                group.addTask {
+                    print("🚀 [Preload] Loading Discovery enhancement data...")
+                    await DiscoverViewModel.shared.loadEnhancementContentInBackground()
+                }
+                
+                // Priority 5: Background sync
+                group.addTask {
+                    print("🚀 [Preload] Running background sync...")
+                    if await SyncManager.shared.needsSync {
+                        await SyncManager.shared.quickSync()
+                    }
+                }
+                
+                // Priority 6: New music indicators
+                group.addTask {
+                    print("🚀 [Preload] Updating new music indicators...")
+                    await NewMusicIndicatorService.shared.updateNewMusicIndicators()
+                }
+                
+                // Priority 7: Following music data (using shared data)
+                group.addTask {
+                    print("🚀 [Preload] Loading following music data...")
+                    await FollowingMusicViewModel().loadFollowing()
+                }
+                
+                // Priority 8: Preload profile avatars for better UX
+                group.addTask {
+                    print("🚀 [Preload] Preloading profile avatars...")
+                    await self.preloadProfileAvatars()
+                }
             }
             
-            // Load essential discovery data using public interface
-            group.addTask {
-                await DiscoverViewModel.shared.loadCriticalContentFirst()
+            print("🚀 [StartupPerformanceManager] Aggressive preloading completed!")
+        }
+        
+        backgroundTasks.append(preloadTask)
+    }
+    
+    /// PHASE 1 OPTIMIZATION: Preload profile avatars for better UX
+    private func preloadProfileAvatars() async {
+        // Preload avatars for following users
+        let followingVM = FollowingMusicViewModel()
+        await followingVM.loadFollowing()
+        
+        // Preload avatars with high priority
+        for user in followingVM.following {
+            if let avatarUrl = user.avatar_url, !avatarUrl.isEmpty {
+                ImageCacheService.shared.preloadImage(urlString: avatarUrl, priority: .high)
             }
         }
+        
+        // Preload current user's avatar
+        if let currentUser = try? await ProfileService.shared.fetchCurrentUserProfileAsync(),
+           let avatarUrl = currentUser.avatar_url, !avatarUrl.isEmpty {
+            ImageCacheService.shared.preloadImage(urlString: avatarUrl, priority: .high)
+        }
+        
+        print("🚀 [Preload] Preloaded \(followingVM.following.count) profile avatars")
     }
     
     /// PHASE 1 OPTIMIZATION: Load enhancement data in background
@@ -152,8 +187,40 @@ class StartupPerformanceManager: ObservableObject {
     private func performBackgroundSync() async {
         // PHASE 1 OPTIMIZATION: Perform sync directly without Task.detached wrapper
         // Only sync if needed
-        if SyncManager.shared.needsSync {
+        if await SyncManager.shared.needsSync {
             await SyncManager.shared.quickSync()
+        }
+    }
+    
+    private func updatePhase(_ phase: StartupPhase) async {
+        await MainActor.run {
+            self.startupPhase = phase
+            self.startupProgress = phase.progress
+        }
+        print("🚀 [StartupPerformanceManager] Phase: \(phase.rawValue)")
+    }
+    
+    /// PHASE 1 OPTIMIZATION: Fast auth check
+    private func performAuthCheck() async {
+        // PHASE 1 OPTIMIZATION: Reduced delay for faster startup
+        // Auth check is handled by AuthViewModel with caching
+        // This phase is mainly for coordination
+        try? await Task.sleep(nanoseconds: 50_000_000) // 0.05s instead of 0.1s
+    }
+    
+    /// PHASE 1 OPTIMIZATION: Load critical data for immediate UI display
+    private func loadCriticalData() async {
+        // PHASE 1 OPTIMIZATION: Load critical data in parallel for maximum speed
+        await withTaskGroup(of: Void.self) { group in
+            // Load essential feed data
+            group.addTask {
+                await HomeViewModelFactory.create().loadCriticalDataFirst()
+            }
+            
+            // Load essential discovery data using public interface
+            group.addTask {
+                await DiscoverViewModel.shared.loadCriticalContentFirst()
+            }
         }
     }
     

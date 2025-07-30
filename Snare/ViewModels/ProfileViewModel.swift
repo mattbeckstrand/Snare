@@ -388,7 +388,16 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     
     /// Optimized user profile fetching with enhanced caching
     private func fetchUserProfileOptimized() async {
-        // Try cache first for instant display
+        // PHASE 2 OPTIMIZATION: Use shared data manager for faster loading
+        // Try shared manager first (instant if available)
+        if let sharedProfile = await SharedDataManager.shared.getCurrentUserProfile() {
+            await MainActor.run {
+                self.user = sharedProfile
+            }
+            return
+        }
+        
+        // Fallback to local cache
         if let cachedProfile: Profile = cacheService.load(type: Profile.self, for: profileCacheKey) {
             await MainActor.run {
                 self.user = cachedProfile

@@ -45,18 +45,29 @@ struct ContentView: View {
     var body: some View {
         NavigationStack {
             TabView(selection: $selectedTab) {
-                HomeView()
-                    .tabItem { Label("Home", systemImage: "house") }
-                    .tag(0)
-                DiscoverView()
-                    .environmentObject(authViewModel)
-                    .tabItem { Label("Discover", systemImage: "magnifyingglass") }
-                    .tag(1)
-                FriendsView()
-                    .tabItem { Label("Friends", systemImage: "person.2") }
-                    .tag(2)
-                // Use original ProfileView for current user
-                ProfileView(homeViewModel: HomeViewModelFactory.create())
+                // PHASE 2 OPTIMIZATION: Lazy load tab content for better performance
+                LazyTabContent(isSelected: selectedTab == 0) {
+                    HomeView()
+                }
+                .tabItem { Label("Home", systemImage: "house") }
+                .tag(0)
+                
+                LazyTabContent(isSelected: selectedTab == 1) {
+                    DiscoverView()
+                        .environmentObject(authViewModel)
+                }
+                .tabItem { Label("Discover", systemImage: "magnifyingglass") }
+                .tag(1)
+                
+                LazyTabContent(isSelected: selectedTab == 2) {
+                    FriendsView()
+                }
+                .tabItem { Label("Friends", systemImage: "person.2") }
+                .tag(2)
+                
+                LazyTabContent(isSelected: selectedTab == 3) {
+                    ProfileView(homeViewModel: HomeViewModelFactory.create())
+                }
                 .tabItem { 
                     Label("Profile", systemImage: "person")
                 }
@@ -112,6 +123,28 @@ struct ContentView: View {
             // Save the selected tab for next app launch
             lastSelectedTab = newTab
             print("🎯 [ContentView] Tab changed to: \(newTab)")
+            
+            // PHASE 2 OPTIMIZATION: Smart preloading based on tab selection
+            Task.detached(priority: .background) {
+                switch newTab {
+                case 0: // Home tab
+                    // Preload HomeView cache for instant display
+                    let _ = await HomeViewCacheManager.shared.getFollowingActivity()
+                    let _ = await HomeViewCacheManager.shared.getFollowingUsers()
+                    let _ = await HomeViewCacheManager.shared.getRecentlyPlayed()
+                case 1: // Discover tab
+                    // Preload popular users for discover
+                    await SharedDataManager.shared.getPopularUsers()
+                case 2: // Friends tab
+                    // Preload suggested users for friends
+                    await SharedDataManager.shared.getSuggestedUsers()
+                case 3: // Profile tab
+                    // Preload user favorites for profile
+                    await SharedDataManager.shared.getCurrentUserFavorites()
+                default:
+                    break
+                }
+            }
             
             // Clear deep link state when switching to profile tab to prevent random reviews
             if newTab == 3 { // Profile tab
