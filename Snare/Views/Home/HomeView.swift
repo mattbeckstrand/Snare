@@ -86,30 +86,13 @@ struct HomeView: View {
             }
             .navigationBarHidden(true)
             .onAppear {
-                Task {
-                    // Load critical feed data first (non-blocking)
-                    await viewModel.loadCriticalDataFirst()
-                    
-                    // Load enhancement data in background (avatars, new music indicators)
+                // PHASE 1 OPTIMIZATION: Data loading is now handled by StartupPerformanceManager
+                // Only handle refresh operations here
+                
+                // Quick sync if needed (background only)
+                if SyncManager.shared.needsSync {
                     Task.detached(priority: .background) {
-                        await viewModel.loadEnhancementDataInBackground()
-                        await followingMusicVM.loadFollowing()
-                        
-                        // Update new music indicators after everything else
-                        await NewMusicIndicatorService.shared.updateNewMusicIndicators()
-                        await followingMusicVM.loadFollowing() // Refresh with new music indicators
-                        
-                        // Preload images for better performance
-                        await MainActor.run {
-                            preloadCriticalImages()
-                        }
-                    }
-                    
-                    // Quick sync if needed (background)
-                    if SyncManager.shared.needsSync {
-                        Task.detached(priority: .background) {
-                            await SyncManager.shared.quickSync()
-                        }
+                        await SyncManager.shared.quickSync()
                     }
                 }
             }

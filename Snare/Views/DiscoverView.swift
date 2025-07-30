@@ -42,11 +42,11 @@ struct DiscoverView: View {
         }
         .navigationViewStyle(StackNavigationViewStyle())
         .onAppear {
-            Task {
-                // Load initial data once (includes a refresh)
-                await viewModel.loadInitialDataIfNeeded()
-
-                // Always perform a quick refresh when the Discover tab becomes visible
+            // PHASE 1 OPTIMIZATION: Data loading is now handled by StartupPerformanceManager
+            // Only handle refresh operations here
+            
+            // Always perform a quick refresh when the Discover tab becomes visible
+            Task.detached(priority: .background) {
                 await viewModel.refreshContent(force: true)
             }
             

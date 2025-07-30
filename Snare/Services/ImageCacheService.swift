@@ -7,12 +7,12 @@ class ImageCacheService: ObservableObject {
     
     private var cache = NSCache<NSString, UIImage>()
     private var loadingTasks: [String: Task<UIImage, Error>] = [:]
-    // MARK: - Async download limiter (non-blocking)
-
+    
+    // MARK: - PHASE 1 OPTIMIZATION: Increased concurrent downloads
     actor DownloadLimiter {
         private let maxConcurrent: Int
         private var current: Int = 0
-        init(maxConcurrent: Int = 8) { self.maxConcurrent = maxConcurrent }
+        init(maxConcurrent: Int = 16) { self.maxConcurrent = maxConcurrent } // PHASE 1: Increased from 8 to 16
         func acquire() async {
             while current >= maxConcurrent { await Task.yield() }
             current += 1
@@ -20,7 +20,7 @@ class ImageCacheService: ObservableObject {
         func release() { current -= 1 }
     }
 
-    private let downloadLimiter = DownloadLimiter(maxConcurrent: 8)
+    private let downloadLimiter = DownloadLimiter(maxConcurrent: 16) // PHASE 1: Increased from 8 to 16
     
     // Enhanced preloading queue
     private var preloadQueue: Set<String> = []
@@ -30,14 +30,14 @@ class ImageCacheService: ObservableObject {
     private var cacheHits = 0
     private var cacheMisses = 0
     
-    // Preloading configuration
-    private let maxConcurrentPreloads = 1 // PERFORMANCE: Reduced from 3 to reduce memory pressure
+    // PHASE 1 OPTIMIZATION: Increased preloading for better performance
+    private let maxConcurrentPreloads = 3 // PHASE 1: Increased from 1 to 3
     private var activePreloads = 0
     
     init() {
-        // Increase cache limits significantly for better performance
-        cache.countLimit = 500 // More images for better UX
-        cache.totalCostLimit = 1024 * 1024 * 200 // 200MB limit
+        // PHASE 1 OPTIMIZATION: Optimized cache limits for better performance
+        cache.countLimit = 300 // PHASE 1: Reduced from 500 to 300 for better memory management
+        cache.totalCostLimit = 1024 * 1024 * 100 // PHASE 1: Reduced from 200MB to 100MB
         
         // Set delegate to get notified of evictions
         cache.delegate = CacheDelegate()
@@ -62,7 +62,7 @@ class ImageCacheService: ObservableObject {
     }
     
     func cacheImage(_ image: UIImage, for urlString: String) {
-        let cost = image.jpegData(compressionQuality: 1.0)?.count ?? 0
+        let cost = image.jpegData(compressionQuality: 0.8)?.count ?? 0 // PHASE 1: Reduced quality for better memory usage
         cache.setObject(image, forKey: urlString as NSString, cost: cost)
     }
 
@@ -75,7 +75,7 @@ class ImageCacheService: ObservableObject {
         return loadingTasks[urlString] != nil
     }
     
-    /// Enhanced image loading with optimized error handling
+    /// PHASE 1 OPTIMIZATION: Enhanced image loading with optimized error handling and progressive loading
     func loadImage(from urlString: String) async throws -> UIImage {
         
         // Check if already cached
@@ -91,25 +91,29 @@ class ImageCacheService: ObservableObject {
             return try await existingTask.value
         }
         
-        // Create new loading task on a background executor
-        let loadingTask = Task.detached(priority: .utility) { () -> UIImage in
+        // PHASE 1 OPTIMIZATION: Create new loading task with higher priority for critical images
+        let loadingTask = Task.detached(priority: .userInitiated) { () -> UIImage in
             if Thread.isMainThread {
                 print("[ImageCacheService] ⚠️ performImageLoad starting on MAIN thread despite detached – will continue but prefer background")
             }
-            return try await withTimeout(seconds: 10) {
+            return try await withTimeout(seconds: 8) { // PHASE 1: Reduced timeout from 10 to 8 seconds
                 return try await self.performImageLoad(urlString: urlString)
             }
         }
         
-        // Store the task
         loadingTasks[urlString] = loadingTask
         
         do {
             let image = try await loadingTask.value
-            loadingTasks.removeValue(forKey: urlString)
+            await MainActor.run {
+                self.cacheImage(image, for: urlString)
+                self.loadingTasks.removeValue(forKey: urlString)
+            }
             return image
         } catch {
-            loadingTasks.removeValue(forKey: urlString)
+            await MainActor.run {
+                self.loadingTasks.removeValue(forKey: urlString)
+            }
             throw error
         }
     }

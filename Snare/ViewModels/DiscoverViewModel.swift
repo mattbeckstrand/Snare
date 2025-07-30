@@ -150,13 +150,66 @@ class DiscoverViewModel: ObservableObject {
         
         let startTime = Date()
         await loadCurrentUser()
-        // Always force refresh on app launch to get latest data
-        await refreshContentParallel(force: true)
+        
+        // PHASE 1 OPTIMIZATION: Load critical content first, then enhancement data
+        await loadCriticalContentFirst()
+        
+        // PHASE 1 OPTIMIZATION: Load enhancement data in background
+        Task.detached(priority: .background) {
+            await self.loadEnhancementContentInBackground()
+        }
+        
         hasLoadedInitialData = true
         
         let loadTime = Date().timeIntervalSince(startTime)
         performanceMetrics["initial_load"] = loadTime
-        print("🚀 [DiscoverViewModel] Initial data loaded in \(loadTime)s (forced refresh)")
+        print("🚀 [DiscoverViewModel] Critical content loaded in \(loadTime)s")
+    }
+    
+    // PHASE 1 OPTIMIZATION: Load critical content first for immediate display
+    func loadCriticalContentFirst() async {
+        isLoading = true
+        error = nil
+        
+        let startTime = Date()
+        
+        // PHASE 1 OPTIMIZATION: Only load essential content for immediate display
+        // Focus on tastemakers first as they're most important for discovery
+        await fetchTastemakersOptimized()
+        
+        // Load following activity in parallel if needed
+        Task.detached(priority: .background) {
+            await self.fetchFollowingActivityOptimized()
+        }
+        
+        let loadTime = Date().timeIntervalSince(startTime)
+        performanceMetrics["critical_content_load"] = loadTime
+        print("🚀 [DiscoverViewModel] Critical content loaded in \(loadTime)s")
+        
+        isLoading = false
+    }
+    
+    // PHASE 1 OPTIMIZATION: Load enhancement content in background
+    func loadEnhancementContentInBackground() async {
+        let startTime = Date()
+        
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                await self.fetchRecentlyPlayedOptimized()
+            }
+            
+            group.addTask {
+                await self.fetchPopularContentOptimized()
+            }
+            
+            group.addTask {
+                await self.fetchNewReleasesOptimized()
+            }
+        }
+        
+        let loadTime = Date().timeIntervalSince(startTime)
+        performanceMetrics["enhancement_content_load"] = loadTime
+        print("🚀 [DiscoverViewModel] Enhancement content loaded in \(loadTime)s")
     }
     
     func loadCurrentUser() async {

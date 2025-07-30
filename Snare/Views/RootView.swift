@@ -4,6 +4,7 @@ struct RootView: View {
     @StateObject private var authViewModel = AuthViewModel()
     @StateObject private var deepLinkService = DeepLinkService.shared
     @StateObject private var appConfig = AppConfig.shared
+    @StateObject private var startupManager = StartupPerformanceManager.shared
     
     var body: some View {
         Group {
@@ -30,7 +31,24 @@ struct RootView: View {
                 }
                 .padding()
             } else if authViewModel.isLoadingOnboarding {
-                ProgressView("Loading your account...")
+                // PHASE 1 OPTIMIZATION: Show logo during startup instead of progress bar
+                VStack(spacing: 30) {
+                    // Logo
+                    Image("logo_bw")
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 120, height: 120)
+                        .scaleEffect(startupManager.startupProgress > 0.5 ? 1.1 : 1.0)
+                        .animation(.easeInOut(duration: 0.3), value: startupManager.startupProgress)
+                    
+                    // App name only
+                    Text("Snare")
+                        .font(.title2)
+                        .fontWeight(.semibold)
+                        .foregroundColor(.primary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(.systemBackground))
             } else {
                 // Any authentication errors are now displayed directly on the login screen.
                 switch authViewModel.authState {
@@ -57,6 +75,14 @@ struct RootView: View {
         .dismissKeyboardOnSwipeDown()
         .onOpenURL { url in
             deepLinkService.handleURL(url)
+        }
+        .onAppear {
+            // PHASE 1 OPTIMIZATION: Start optimized startup sequence
+            startupManager.startOptimizedStartup()
+        }
+        .onDisappear {
+            // PHASE 1 OPTIMIZATION: Clean up background tasks
+            startupManager.cancelBackgroundTasks()
         }
     }
 }

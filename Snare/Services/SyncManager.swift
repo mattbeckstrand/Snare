@@ -293,7 +293,7 @@ class SyncManager: ObservableObject {
         return storedCount
     }
     
-    // Enhanced quick sync for initial load
+    /// PHASE 1 OPTIMIZATION: Enhanced quick sync for initial load with reduced resource usage
     func quickSync() async {
         guard !isSyncing else { return }
         
@@ -302,9 +302,9 @@ class SyncManager: ObservableObject {
         
         let startTime = Date()
         
-        // Enhanced safety watchdog with better timeout handling
+        // PHASE 1 OPTIMIZATION: Reduced timeout from 20 to 12 seconds
         let watchdogTask = Task.detached { [weak self] in
-            try? await Task.sleep(nanoseconds: 20 * 1_000_000_000) // 20 s timeout
+            try? await Task.sleep(nanoseconds: 12 * 1_000_000_000) // 12 s timeout instead of 20
             await MainActor.run {
                 if let self = self, self.isSyncing {
                     self.isSyncing = false
@@ -320,15 +320,17 @@ class SyncManager: ObservableObject {
             loadingStateManager.stopLoading("quick_sync")
         }
         
-        // Use ListeningHistoryService for better performance
+        // PHASE 1 OPTIMIZATION: Use ListeningHistoryService for better performance with reduced scope
         let (appleMusicCount, spotifyCount) = await withTaskGroup(of: (String, Int).self) { group in
             group.addTask {
-                let count = await ListeningHistoryService.shared.syncAppleMusicHistory()
+                // PHASE 1 OPTIMIZATION: Only sync recent history for quick sync
+                let count = await ListeningHistoryService.shared.syncAppleMusicHistory(limit: 10) // Limit to 10 recent tracks
                 return ("appleMusic", count)
             }
             
             group.addTask {
-                let count = await ListeningHistoryService.shared.syncSpotifyHistory()
+                // PHASE 1 OPTIMIZATION: Only sync recent history for quick sync
+                let count = await ListeningHistoryService.shared.syncSpotifyHistory(limit: 10) // Limit to 10 recent tracks
                 return ("spotify", count)
             }
             
@@ -349,7 +351,7 @@ class SyncManager: ObservableObject {
             syncStatus = "Updated with \(totalNewSongs) new songs"
         }
         
-        print("🚀 [SyncManager] Quick sync completed in \(syncTime)s")
+        print("⚡ [SyncManager] Quick sync completed in \(String(format: "%.2f", syncTime))s with \(totalNewSongs) new songs")
     }
     
     // Reset sync state (useful for debugging)
