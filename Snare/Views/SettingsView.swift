@@ -108,7 +108,8 @@ struct SettingsView: View {
                 // Privacy & Security Section
                 Section {
                     NavigationLink(destination: PrivacySettingsView()
-                        .environmentObject(profileViewModel)) {
+                        .environmentObject(profileViewModel)
+                        .environmentObject(authViewModel)) {
                         SettingsRow(
                             icon: "lock.shield",
                             title: "Privacy & Security",

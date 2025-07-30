@@ -25,20 +25,29 @@ struct SnareApp: App {
                 .task {
                     print("🚀 App startup task beginning...")
                     
-                    // Request push notification permissions
-                    print("🔔 Requesting push notification permissions...")
-                    await requestPushNotificationPermissions()
+                    // PHASE 1 OPTIMIZATION: Defer non-critical operations to background
+                    // Only request push notifications in background to avoid blocking UI
+                    Task.detached(priority: .background) {
+                        print("🔔 Requesting push notification permissions in background...")
+                        await requestPushNotificationPermissions()
+                    }
                     
-                    // Perform an initial hard sync once the UI is up.
-                    print("🔄 Running hard sync...")
-                    await runHardSyncIfNeeded(reason: "app_launch")
+                    // PHASE 1 OPTIMIZATION: Defer heavy sync to background
+                    // Don't block UI with hard sync on startup
+                    Task.detached(priority: .background) {
+                        print("🔄 Running background sync...")
+                        await runBackgroundSyncIfNeeded(reason: "app_launch")
+                    }
                     
-                    print("✅ App startup task completed")
+                    print("✅ App startup task completed - UI ready immediately")
                 }
                 .onChange(of: scenePhase, initial: false) { oldPhase, newPhase in
                     switch newPhase {
                     case .active:
-                        Task { await runHardSyncIfNeeded(reason: "became_active") }
+                        // PHASE 1 OPTIMIZATION: Only run lightweight sync when becoming active
+                        Task.detached(priority: .background) { 
+                            await runLightweightSyncIfNeeded(reason: "became_active") 
+                        }
                     case .background:
                         Task { await refreshSessionBeforeBackground() }
                     default:
@@ -48,19 +57,34 @@ struct SnareApp: App {
         }
     }
 
-    /// Runs a full platform sync, bypassing the SyncManager's 60-second guard,
-    /// while still relying on ListeningHistoryService's deduplication to avoid
-    /// double-counting plays.
+    /// PHASE 1 OPTIMIZATION: Lightweight sync that doesn't block UI
     @MainActor
-    private func runHardSyncIfNeeded(reason: String) async {
+    private func runLightweightSyncIfNeeded(reason: String) async {
         guard MusicServiceManager.shared.hasAnyConnection else { return }
 
-        // Ensure we only run once for the initial launch; subsequent foreground
-        // activations should still trigger.
+        // Only run once for the initial launch
         if reason == "app_launch" && didRunInitialSync {
             return
         }
 
+        // Use lightweight sync instead of full sync
+        await SyncManager.shared.quickSync()
+
+        if reason == "app_launch" {
+            didRunInitialSync = true
+        }
+    }
+    
+    /// PHASE 1 OPTIMIZATION: Background sync for heavy operations
+    private func runBackgroundSyncIfNeeded(reason: String) async {
+        guard MusicServiceManager.shared.hasAnyConnection else { return }
+
+        // Only run once for the initial launch
+        if reason == "app_launch" && didRunInitialSync {
+            return
+        }
+
+        // Run full sync in background with lower priority
         await ListeningHistoryService.shared.syncAllPlatforms()
 
         if reason == "app_launch" {
@@ -76,7 +100,7 @@ struct SnareApp: App {
         }
     }
     
-    /// Request push notification permissions on app startup
+    /// PHASE 1 OPTIMIZATION: Request push notification permissions in background
     private func requestPushNotificationPermissions() async {
         do {
             let granted = await PushNotificationService.shared.requestAuthorization()

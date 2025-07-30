@@ -33,14 +33,21 @@ class DiscoveryService: ObservableObject {
             .execute()
     }
 
-    func fetchDiscoveries(limit: Int = 50, offset: Int = 0) async throws -> [Discovery] {
-        try await client
+    func fetchDiscoveries(limit: Int = 50, offset: Int = 0, currentUserId: UUID? = nil) async throws -> [Discovery] {
+        let discoveries: [Discovery] = try await client
             .from("discoveries")
             .select("*, user:profiles(*)")
             .order("created_at", ascending: false)
             .range(from: offset, to: offset + limit - 1)
             .execute()
             .value
+        
+        // Filter out discoveries from blocked users if currentUserId is provided
+        if let currentUserId = currentUserId {
+            return await filterBlockedUsers(from: discoveries, currentUserId: currentUserId)
+        }
+        
+        return discoveries
     }
 
     func fetchDiscoveriesForUser(userId: String, limit: Int = 50, offset: Int = 0) async throws -> [Discovery] {
@@ -331,6 +338,31 @@ class DiscoveryService: ObservableObject {
 
         // Also delete associated notifications
         try await NotificationService.shared.deleteNotifications(forReviewId: discoveryId.uuidString)
+    }
+    
+    // MARK: - Block Filtering
+    
+    /// Filter out discoveries from users that the current user has blocked
+    private func filterBlockedUsers(from discoveries: [Discovery], currentUserId: UUID) async -> [Discovery] {
+        var filteredDiscoveries = discoveries
+        
+        // Get all users that the current user has blocked
+        do {
+            let blockedProfiles = try await BlockService.shared.getBlockedUsers(for: currentUserId)
+            let blockedUserIds = Set(blockedProfiles.compactMap { UUID(uuidString: $0.id) })
+            
+            // Filter out discoveries from blocked users
+            filteredDiscoveries = discoveries.filter { discovery in
+                guard let discoveryUserId = UUID(uuidString: discovery.userId) else { return true }
+                return !blockedUserIds.contains(discoveryUserId)
+            }
+        } catch {
+            print("[DiscoveryService] Error filtering blocked users: \(error)")
+            // If filtering fails, return original discoveries
+            return discoveries
+        }
+        
+        return filteredDiscoveries
     }
 }
 

@@ -318,7 +318,8 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         let startTime = Date()
         
         await PerformanceTracker.time("HomeViewModel.loadCriticalDataFirst") {
-            // Only load the essential data needed to show content immediately
+            // PHASE 1 OPTIMIZATION: Only load the essential data needed to show content immediately
+            // Prioritize feed content over everything else - load in parallel for maximum speed
             await withTaskGroup(of: Void.self) { group in
                 group.addTask {
                     await PerformanceTracker.time("HomeViewModel.fetchFollowingActivity") {
@@ -326,9 +327,12 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                     }
                 }
                 
+                // PHASE 1 OPTIMIZATION: Defer Apple Music auth check to background (not critical for UI)
                 group.addTask {
-                    await PerformanceTracker.time("HomeViewModel.checkAppleMusicAuth") {
-                        await self.checkAppleMusicAuthStatus()
+                    Task.detached(priority: .background) {
+                        await PerformanceTracker.time("HomeViewModel.checkAppleMusicAuth") {
+                            await self.checkAppleMusicAuthStatus()
+                        }
                     }
                 }
             }
@@ -340,12 +344,23 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         isHomeFeedLoading = false
     }
     
-    /// Load enhancement data in background (recently played, avatars, etc.)
+    /// PHASE 1 OPTIMIZATION: Load enhancement data in background (recently played, avatars, etc.)
     func loadEnhancementDataInBackground() async {
         await PerformanceTracker.time("HomeViewModel.loadEnhancementDataInBackground") {
             // Load non-critical data that enhances the experience
-            await PerformanceTracker.time("HomeViewModel.fetchRecentlyPlayed") {
-                await self.fetchRecentlyPlayedOptimized()
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask {
+                    await PerformanceTracker.time("HomeViewModel.fetchRecentlyPlayed") {
+                        await self.fetchRecentlyPlayedOptimized()
+                    }
+                }
+                
+                // PHASE 1 OPTIMIZATION: Load Apple Music auth in background
+                group.addTask {
+                    await PerformanceTracker.time("HomeViewModel.checkAppleMusicAuth") {
+                        await self.checkAppleMusicAuthStatus()
+                    }
+                }
             }
         }
         
@@ -512,7 +527,8 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                     group.addTask {
                         do {
                             let reviews = try await self.supabaseService.fetchRecentReviewsFromUsers(
-                                userIdsToFetch.compactMap(UUID.init)
+                                userIdsToFetch.compactMap(UUID.init),
+                                currentUserId: self.currentUserID
                             )
                             return ("reviews", reviews)
                         } catch {
@@ -522,7 +538,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                     
                     group.addTask {
                         do {
-                            let discoveries = try await DiscoveryService.shared.fetchDiscoveries(limit: 50)
+                            let discoveries = try await DiscoveryService.shared.fetchDiscoveries(limit: 50, currentUserId: self.currentUserID)
                             return ("discoveries", discoveries)
                         } catch {
                             return ("discoveries", nil)

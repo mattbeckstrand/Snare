@@ -955,12 +955,12 @@ class SupabaseService: ObservableObject {
             .value
     }
     
-    func fetchRecentReviewsFromUsers(_ userIds: [UUID]) async throws -> [UserFavorite] {
+    func fetchRecentReviewsFromUsers(_ userIds: [UUID], currentUserId: UUID? = nil) async throws -> [UserFavorite] {
         guard !userIds.isEmpty else { return [] }
         
         let userIdStrings = userIds.map { $0.uuidString }
         
-        let reviews: [UserFavorite] = try await client.database
+        var reviews: [UserFavorite] = try await client.database
             .from("reviews")
             .select("*, user:profiles!user_id(*)")
             .in("user_id", values: userIdStrings)
@@ -970,7 +970,7 @@ class SupabaseService: ObservableObject {
             .value
         
         // Filter out discovery shares since they're handled separately
-        return reviews.filter { review in
+        reviews = reviews.filter { review in
             if let metadata = review.itemMetadata,
                let data = metadata.data(using: .utf8),
                let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -979,6 +979,63 @@ class SupabaseService: ObservableObject {
             }
             return true // Keep reviews without share_type metadata
         }
+        
+        // Filter out reviews from blocked users if currentUserId is provided
+        if let currentUserId = currentUserId {
+            reviews = await filterBlockedUsers(from: reviews, currentUserId: currentUserId)
+        }
+        
+        return reviews
+    }
+    
+    // MARK: - Block Filtering
+    
+    /// Filter out reviews from users that the current user has blocked
+    private func filterBlockedUsers(from reviews: [UserFavorite], currentUserId: UUID) async -> [UserFavorite] {
+        var filteredReviews = reviews
+        
+        // Get all users that the current user has blocked
+        do {
+            let blockedProfiles = try await BlockService.shared.getBlockedUsers(for: currentUserId)
+            let blockedUserIds = Set(blockedProfiles.compactMap { UUID(uuidString: $0.id) })
+            
+            // Filter out reviews from blocked users
+            filteredReviews = reviews.filter { review in
+                guard let reviewUserId = UUID(uuidString: review.userId) else { return true }
+                return !blockedUserIds.contains(reviewUserId)
+            }
+        } catch {
+            print("[SupabaseService] Error filtering blocked users: \(error)")
+            // If filtering fails, return original reviews
+            return reviews
+        }
+        
+        return filteredReviews
+    }
+    
+    /// Filter out profiles from users who have blocked the current user
+    private func filterUsersWhoBlockedMe(from profiles: [Profile]) async -> [Profile] {
+        var filteredProfiles = profiles
+        
+        // Get current user ID
+        guard let currentUser = authService.session?.user else { return profiles }
+        
+        do {
+            let usersWhoBlockedMe = try await BlockService.shared.getUsersWhoBlockedMe(userId: currentUser.id)
+            let usersWhoBlockedMeSet = Set(usersWhoBlockedMe)
+            
+            // Filter out profiles from users who have blocked the current user
+            filteredProfiles = profiles.filter { profile in
+                guard let profileUserId = UUID(uuidString: profile.id) else { return true }
+                return !usersWhoBlockedMeSet.contains(profileUserId)
+            }
+        } catch {
+            print("[SupabaseService] Error filtering users who blocked me: \(error)")
+            // If filtering fails, return original profiles
+            return profiles
+        }
+        
+        return filteredProfiles
     }
     
     // MARK: - Genre and Trending
@@ -1921,7 +1978,10 @@ extension SupabaseService {
             }
         }
 
-        return listeners
+        // Filter out users who have blocked the current user
+        let filteredListeners = await filterUsersWhoBlockedMe(from: listeners)
+
+        return filteredListeners
     }
 
     /// Fetch a list of users who have listened to any song by the given artist recently.
@@ -1937,7 +1997,10 @@ extension SupabaseService {
             .execute()
             .value
 
-        return listeners
+        // Filter out users who have blocked the current user
+        let filteredListeners = await filterUsersWhoBlockedMe(from: listeners)
+
+        return filteredListeners
     }
 
     /// Fetch a list of users who have listened to an album recently.
@@ -1950,7 +2013,11 @@ extension SupabaseService {
             .rpc("album_recent_listeners", params: RPCParams(p_album: albumTitle, p_artist: albumArtist, p_limit: limit))
             .execute()
             .value
-        return listeners
+        
+        // Filter out users who have blocked the current user
+        let filteredListeners = await filterUsersWhoBlockedMe(from: listeners)
+        
+        return filteredListeners
     }
 }
 

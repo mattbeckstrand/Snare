@@ -66,17 +66,18 @@ struct ContentView: View {
         }
         .environmentObject(platformAuthViewModel)
         .onAppear {
-            // Set initial tab based on onboarding status
+            // PHASE 1 OPTIMIZATION: Data loading is now handled by StartupPerformanceManager
+            // Only handle tab restoration and first-time user notification permissions here
+            
+            // PHASE 1 OPTIMIZATION: Restore last tab or default to discovery
             if isFirstLaunchAfterOnboarding {
                 // First time after onboarding - go to Discovery tab
                 selectedTab = 1 // Discovery tab
                 isFirstLaunchAfterOnboarding = false
                 print("🎯 [ContentView] First time user - navigating to Discovery tab")
                 
-                // Request notification permissions for first-time users
-                Task {
-                    // Small delay to ensure the UI is fully loaded
-                    try? await Task.sleep(nanoseconds: 1_000_000_000) // 1 second
+                // PHASE 1 OPTIMIZATION: Request notification permissions immediately (no delay)
+                Task.detached(priority: .background) {
                     print("🔔 [ContentView] Requesting notification permissions for first-time user")
                     let granted = await PushNotificationService.shared.requestFullAuthorization()
                     if granted {
@@ -86,17 +87,24 @@ struct ContentView: View {
                     }
                 }
             } else {
-                // Returning user - restore last selected tab
-                selectedTab = lastSelectedTab
-                print("🎯 [ContentView] Returning user - restoring to tab: \(lastSelectedTab)")
+                // PHASE 1 OPTIMIZATION: Restore last selected tab or default to discovery
+                let savedTab = UserDefaults.standard.integer(forKey: "lastSelectedTab")
+                if savedTab >= 0 && savedTab <= 3 {
+                    selectedTab = savedTab
+                    print("🎯 [ContentView] Restoring to saved tab: \(savedTab)")
+                } else {
+                    // Default to discovery tab for fresh installs or invalid saved tab
+                    selectedTab = 1 // Discovery tab
+                    print("🎯 [ContentView] No valid saved tab, defaulting to Discovery")
+                }
             }
             
             // Clear any stale deep link state when app appears
             deepLinkService.resetAllState()
             print("🎯 [ContentView] Deep link state cleared when app appeared")
             
-            // Fetch notifications for badge count
-            Task {
+            // PHASE 1 OPTIMIZATION: Fetch notifications in background
+            Task.detached(priority: .background) {
                 await notificationService.fetchNotifications()
             }
         }

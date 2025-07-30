@@ -43,6 +43,12 @@ struct UserProfileView: View {
     // New: Selected discovery to display in DiscoveryDetailView
     @State private var activeDiscoveryForDetail: Discovery? = nil
     
+    // Block functionality
+    @State private var showingBlockMenu = false
+    @State private var showingBlockAlert = false
+    @State private var showingUnblockAlert = false
+    @State private var isUserBlocked = false
+    
     // Replies tab navigation state (separate from DeepLinkService to avoid conflicts)
     @State private var repliesNavigationState: ProfileView.RepliesNavigationState? = nil
 
@@ -157,6 +163,145 @@ struct UserProfileView: View {
     }
     
     var body: some View {
+        mainBodyContent
+            .navigationBarHidden(true) // always hide system navigation bar
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarBackButtonHidden(true)
+            .swipeToGoBack()
+            .sheet(item: $activeSheet) { sheet in
+                switch sheet {
+                case .listeningHistory:
+                    ModernListeningHistoryView(viewModel: viewModel)
+                case .recentlyPlayed:
+                    UserRecentlyPlayedView(viewModel: viewModel)
+                case .favoriteSongs, .favoriteAlbums, .favoriteArtists:
+                    // Legacy favorites - can be removed
+                    EmptyView()
+                }
+            }
+            .sheet(isPresented: Binding(get: { activeSheet == .recentlyPlayed }, set: { if !$0 { activeSheet = nil } })) {
+                UserRecentlyPlayedView(viewModel: viewModel)
+            }
+            .background(
+                NavigationLink(
+                    destination: Group {
+                        if let song = selectedSongForDetail {
+                            NewSongDetailView(song: song)
+                                .environmentObject(authViewModel)
+                        } else {
+                            EmptyView()
+                        }
+                    },
+                    isActive: Binding(
+                        get: { selectedSongForDetail != nil },
+                        set: { if !$0 { selectedSongForDetail = nil } }
+                    )
+                ) {
+                    EmptyView()
+                }
+                .hidden()
+            )
+            .fullScreenCover(item: $selectedReviewForDetail) { review in
+                NavigationView {
+                    ReviewDetailView(favorite: review, profile: review.user, targetCommentId: nil)
+                        .environmentObject(authViewModel)
+                }
+            }
+            // Present full-screen DiscoveryDetailView when a discovery card is tapped
+            .fullScreenCover(item: $activeDiscoveryForDetail) { discovery in
+                NavigationView {
+                    DiscoveryDetailView(discovery: discovery, profile: discovery.user, targetCommentId: nil)
+                        .environmentObject(authViewModel)
+                }
+            }
+            // Removed deep link listeners to prevent conflicts with ContentView navigation
+            // Handle replies tab navigation state
+            .onChange(of: repliesNavigationState) { newState in
+                if let state = newState {
+                    handleRepliesNavigation(state)
+                }
+            }
+            // Listen for clear review state notification
+            .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ClearReviewState"))) { _ in
+                selectedReviewForDetail = nil
+                activeDiscoveryForDetail = nil
+                print("🔗 [UserProfileView] Review state cleared via notification")
+            }
+            // Block alerts
+            .alert("Block User", isPresented: $showingBlockAlert) {
+                Button("Cancel", role: .cancel) { }
+                Button("Block", role: .destructive) {
+                    Task {
+                        await blockUser()
+                    }
+                }
+            } message: {
+                Text("Are you sure you want to block this user? They won't be able to see your profile or interact with you, and you won't see their content.")
+            }
+            .alert("Unblock User", isPresented: $showingUnblockAlert) {
+                Button("Cancel", role: .cancel) { }
+                Button("Unblock", role: .destructive) {
+                    Task {
+                        await unblockUser()
+                    }
+                }
+            } message: {
+                Text("Are you sure you want to unblock this user? They will be able to see your profile and interact with you again.")
+            }
+            .confirmationDialog("Profile Options", isPresented: $showingBlockMenu, titleVisibility: .visible) {
+                Button("Share Profile") {
+                    shareProfile()
+                }
+                Button("Block User", role: .destructive) {
+                    showingBlockAlert = true
+                }
+                Button("Cancel", role: .cancel) { }
+            }
+            .onAppear {
+                // Reset dismiss state when view appears
+                isDismissing = false
+                
+                // Mark this profile as viewed for new music indicator
+                NewMusicIndicatorService.shared.markProfileAsViewed(for: userID.uuidString)
+                
+                Task {
+                    // Load data in background for faster initial display
+                    // If authViewModel.user is nil but we're authenticated, try refreshing user data
+                    if authViewModel.user?.id == nil && authViewModel.isAuthenticated {
+                        await authViewModel.refreshUser()
+                    }
+                    
+                    // Wait a bit longer for user to be available if needed
+                    var attempts = 0
+                    while authViewModel.user?.id == nil && authViewModel.isAuthenticated && attempts < 3 {
+                        try? await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
+                        attempts += 1
+                    }
+                    
+                    guard let currentUserIDString = authViewModel.user?.id else { 
+                        return 
+                    }
+                    
+                    do {
+                        await viewModel.loadData(for: userID, currentUserID: currentUserIDString)
+                        
+                        // Check if current user has blocked this user
+                        if let currentUserId = UUID(uuidString: currentUserIDString) {
+                            isUserBlocked = (try? await BlockService.shared.isUserBlocked(by: currentUserId, blockedId: userID)) ?? false
+                        }
+                    } catch {
+                        // If profile is not found (possibly due to blocking), dismiss the view
+                        await MainActor.run {
+                            dismiss()
+                        }
+                    }
+                }
+            }
+            // Remove forced light mode to allow dark mode
+    }
+    
+    @ViewBuilder
+    private var mainBodyContent: some View {
         ZStack {
             Color(.systemBackground).ignoresSafeArea()
             
@@ -169,98 +314,6 @@ struct UserProfileView: View {
                 errorView
             }
         }
-        .navigationBarHidden(true) // always hide system navigation bar
-        .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(true)
-        .swipeToGoBack()
-        .sheet(item: $activeSheet) { sheet in
-            switch sheet {
-            case .listeningHistory:
-                ModernListeningHistoryView(viewModel: viewModel)
-            case .recentlyPlayed:
-                UserRecentlyPlayedView(viewModel: viewModel)
-            case .favoriteSongs, .favoriteAlbums, .favoriteArtists:
-                // Legacy favorites - can be removed
-                EmptyView()
-            }
-        }
-        .sheet(isPresented: Binding(get: { activeSheet == .recentlyPlayed }, set: { if !$0 { activeSheet = nil } })) {
-            UserRecentlyPlayedView(viewModel: viewModel)
-        }
-        .background(
-            NavigationLink(
-                destination: Group {
-                    if let song = selectedSongForDetail {
-                        NewSongDetailView(song: song)
-                            .environmentObject(authViewModel)
-                    } else {
-                        EmptyView()
-                    }
-                },
-                isActive: Binding(
-                    get: { selectedSongForDetail != nil },
-                    set: { if !$0 { selectedSongForDetail = nil } }
-                )
-            ) {
-                EmptyView()
-            }
-            .hidden()
-        )
-        .fullScreenCover(item: $selectedReviewForDetail) { review in
-            NavigationView {
-                ReviewDetailView(favorite: review, profile: review.user, targetCommentId: nil)
-                    .environmentObject(authViewModel)
-            }
-        }
-        // Present full-screen DiscoveryDetailView when a discovery card is tapped
-        .fullScreenCover(item: $activeDiscoveryForDetail) { discovery in
-            NavigationView {
-                DiscoveryDetailView(discovery: discovery, profile: discovery.user, targetCommentId: nil)
-                    .environmentObject(authViewModel)
-            }
-        }
-        // Removed deep link listeners to prevent conflicts with ContentView navigation
-        // Handle replies tab navigation state
-        .onChange(of: repliesNavigationState) { newState in
-            if let state = newState {
-                handleRepliesNavigation(state)
-            }
-        }
-        // Listen for clear review state notification
-        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ClearReviewState"))) { _ in
-            selectedReviewForDetail = nil
-            activeDiscoveryForDetail = nil
-            print("🔗 [UserProfileView] Review state cleared via notification")
-        }
-        .onAppear {
-            // Reset dismiss state when view appears
-            isDismissing = false
-            
-            // Mark this profile as viewed for new music indicator
-            NewMusicIndicatorService.shared.markProfileAsViewed(for: userID.uuidString)
-            
-            Task {
-                // Load data in background for faster initial display
-                // If authViewModel.user is nil but we're authenticated, try refreshing user data
-                if authViewModel.user?.id == nil && authViewModel.isAuthenticated {
-                    await authViewModel.refreshUser()
-                }
-                
-                // Wait a bit longer for user to be available if needed
-                var attempts = 0
-                while authViewModel.user?.id == nil && authViewModel.isAuthenticated && attempts < 3 {
-                    try? await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
-                    attempts += 1
-                }
-                
-                guard let currentUserIDString = authViewModel.user?.id else { 
-                    return 
-                }
-                
-                await viewModel.loadData(for: userID, currentUserID: currentUserIDString)
-            }
-        }
-        // Remove forced light mode to allow dark mode
     }
     
     @ViewBuilder
@@ -282,7 +335,15 @@ struct UserProfileView: View {
                 user: user,
                 viewModel: viewModel,
                 userID: userID,
-                activeSheet: $activeSheet
+                activeSheet: $activeSheet,
+                isUserBlocked: isUserBlocked,
+                onBlockAction: {
+                    if isUserBlocked {
+                        showingUnblockAlert = true
+                    } else {
+                        showingBlockAlert = true
+                    }
+                }
             )
             .padding(.bottom, 16)
             
@@ -321,7 +382,15 @@ struct UserProfileView: View {
                         user: user,
                         viewModel: viewModel,
                         userID: userID,
-                        activeSheet: $activeSheet
+                        activeSheet: $activeSheet,
+                        isUserBlocked: isUserBlocked,
+                        onBlockAction: {
+                            if isUserBlocked {
+                                showingUnblockAlert = true
+                            } else {
+                                showingBlockAlert = true
+                            }
+                        }
                     )
 
                     // Spacing between header and content buttons
@@ -365,9 +434,25 @@ struct UserProfileView: View {
                 .padding(.leading, 20)
             
             Spacer()
+            
+            // Block button in top right corner (only show for other users)
+            if viewModel.relationshipStatus != .isSelf {
+                FrostedIconButton(systemName: "ellipsis", action: onBlockAction)
+                    .padding(.trailing, 20)
+            }
         }
         .padding(.top, 4)
         .padding(.bottom, 8)
+    }
+    
+    // MARK: - Actions
+    
+    private func onBlockAction() {
+        if isUserBlocked {
+            showingUnblockAlert = true
+        } else {
+            showingBlockMenu = true
+        }
     }
     
     @ViewBuilder
@@ -680,6 +765,60 @@ struct UserProfileView: View {
         }
     }
     
+    // MARK: - Share Profile Function
+    private func shareProfile() {
+        guard let user = viewModel.user,
+              let username = user.username else { return }
+        
+        let profileUrl = "https://snare.app/profile/\(username)"
+        let shareText = "Check out @\(username)'s music profile on Snare!"
+        
+        let activityVC = UIActivityViewController(
+            activityItems: [shareText, profileUrl],
+            applicationActivities: nil
+        )
+        
+        if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+           let window = windowScene.windows.first {
+            window.rootViewController?.present(activityVC, animated: true)
+        }
+    }
+    
+    // MARK: - Block Functions
+    private func blockUser() async {
+        guard let currentUserId = authViewModel.user?.id,
+              let blockerId = UUID(uuidString: currentUserId) else {
+            return
+        }
+        
+        do {
+            try await BlockService.shared.blockUser(blockerId: blockerId, blockedId: userID)
+            await MainActor.run {
+                isUserBlocked = true
+                showingBlockAlert = false
+            }
+        } catch {
+            print("[UserProfileView] Error blocking user: \(error)")
+        }
+    }
+    
+    private func unblockUser() async {
+        guard let currentUserId = authViewModel.user?.id,
+              let blockerId = UUID(uuidString: currentUserId) else {
+            return
+        }
+        
+        do {
+            try await BlockService.shared.unblockUser(blockerId: blockerId, blockedId: userID)
+            await MainActor.run {
+                isUserBlocked = false
+                showingUnblockAlert = false
+            }
+        } catch {
+            print("[UserProfileView] Error unblocking user: \(error)")
+        }
+    }
+    
     // MARK: - Replies Navigation Handler
     private func handleRepliesNavigation(_ state: ProfileView.RepliesNavigationState) {
         Task {
@@ -773,6 +912,8 @@ struct UserProfileHeaderView: View {
     let userID: UUID
     @Binding var activeSheet: UserProfileView.ActiveSheet?
     @EnvironmentObject var authViewModel: AuthViewModel
+    let isUserBlocked: Bool
+    let onBlockAction: () -> Void
     
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

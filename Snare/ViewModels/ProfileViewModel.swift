@@ -547,7 +547,8 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             let (followers, following) = await withTaskGroup(of: (String, [Profile]).self) { group in
                 group.addTask {
                     do {
-                        let followers = try await RelationshipService.shared.fetchFollowers(for: Foundation.UUID(uuidString: userId) ?? Foundation.UUID())
+                        let currentUserId = try await ProfileService.shared.getCurrentUserId()
+                        let followers = try await ProfileService.shared.getFollowers(userId: Foundation.UUID(uuidString: userId) ?? Foundation.UUID(), currentUserId: currentUserId)
                         return ("followers", followers)
                     } catch {
                         return ("followers", [])
@@ -556,7 +557,8 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
                 
                 group.addTask {
                     do {
-                        let following = try await RelationshipService.shared.fetchFollowing(for: Foundation.UUID(uuidString: userId) ?? Foundation.UUID())
+                        let currentUserId = try await ProfileService.shared.getCurrentUserId()
+                        let following = try await ProfileService.shared.getFollowing(userId: Foundation.UUID(uuidString: userId) ?? Foundation.UUID(), currentUserId: currentUserId)
                         return ("following", following)
                     } catch {
                         return ("following", [])
@@ -1191,8 +1193,8 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             }
             let userId = session.user.id
             
-            async let followersTask = relationshipService.fetchFollowers(for: userId)
-            async let followingTask = relationshipService.fetchFollowing(for: userId)
+            async let followersTask = profileService.getFollowers(userId: userId, currentUserId: userId)
+            async let followingTask = profileService.getFollowing(userId: userId, currentUserId: userId)
             
             let (fetchedFollowers, fetchedFollowing) = try await (followersTask, followingTask)
             
