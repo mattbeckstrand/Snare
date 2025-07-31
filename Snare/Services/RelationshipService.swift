@@ -138,12 +138,26 @@ class RelationshipService {
             await MainActor.run {
                 SharedDataManager.shared.invalidateFollowingCache()
                 SharedDataManager.shared.invalidatePopularCache() // Also clears suggested users
+                HomeViewCacheManager.shared.invalidateAllCaches() // Clear feed cache when following changes
             }
             
             // Notify UI to refresh friend-related data
             NotificationCenter.default.post(name: .friendsDataChanged, object: nil)
             
             print("🔧 [RELATIONSHIP FIX] Invalidated caches after following user: \(userId)")
+            
+            // Mark tutorial as completed when user follows someone (same as first review)
+            UserDefaults.standard.set(true, forKey: "first_review_completed_\(currentUserId.uuidString)")
+            print("🎯 [RELATIONSHIP FIX] Marked first_review_completed = true after following (tutorial done)")
+            
+            // Also update database silently
+            Task.detached(priority: .background) {
+                try? await SupabaseService.shared.client
+                    .from("profiles")
+                    .update(["first_review_completed": true])
+                    .eq("id", value: currentUserId.uuidString)
+                    .execute()
+            }
         }
     }
     
@@ -165,6 +179,7 @@ class RelationshipService {
         await MainActor.run {
             SharedDataManager.shared.invalidateFollowingCache()
             SharedDataManager.shared.invalidatePopularCache() // Also clears suggested users
+            HomeViewCacheManager.shared.invalidateAllCaches() // Clear feed cache when following changes
         }
         
         // Notify UI to refresh friend-related data

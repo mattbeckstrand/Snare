@@ -15,13 +15,23 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     @Published var displayedFollowingActivity: [FeedItem] = []
     @Published var isHomeFeedLoading = false
     @Published var homeFeedError: String? = nil
+    @Published var showFirstReviewPrompt: Bool = false
+    
+    enum TutorialPhase {
+        case none
+        case feedIntro
+        case carouselIntro
+        case plusIntro
+        case songIntro
+    }
+    @Published var tutorialPhase: TutorialPhase = .none
     @Published var isPostingReview = false // NEW: Track when a review is being posted
     @Published var isPostingDiscovery = false // NEW: Track when a discovery is being posted
     @Published var pendingReviewId: String? = nil // NEW: Track pending review ID for loading state
     @Published var pendingDiscoveryId: String? = nil // NEW: Track pending discovery ID for loading state
     
     private let supabaseService = SupabaseService.shared
-    private let musicServiceManager = MusicServiceManager.shared
+    private lazy var musicServiceManager = MusicServiceManager.shared
     private let loadingStateManager = LoadingStateManager.shared
     private let authService = AuthService.shared
     private var cancellables = Set<AnyCancellable>()
@@ -226,6 +236,19 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                     self.followingActivity.insert(newItem, at: 0)
                     self.displayedFollowingActivity.insert(newItem, at: 0)
                     
+                    // Mark first review completed
+                    if let uid = self.currentUserID {
+                        UserDefaults.standard.set(true, forKey: "first_review_completed_\(uid.uuidString)")
+                        self.showFirstReviewPrompt = false
+                        self.tutorialPhase = .none
+                        Task.detached(priority: .background) {
+                            try? await SupabaseService.shared.client
+                                .from("profiles")
+                                .update(["first_review_completed": true])
+                                .eq("id", value: uid.uuidString)
+                                .execute()
+                        }
+                    }
                     // Posting complete – clear indicator
                     self.isPostingReview = false
                     self.pendingReviewId = nil
@@ -292,6 +315,15 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         if let userId = authService.session?.user.id {
             await MainActor.run {
                 self.currentUserID = userId
+                let firstReviewDone = UserDefaults.standard.bool(forKey: "first_review_completed_\(userId.uuidString)")
+                self.showFirstReviewPrompt = !firstReviewDone
+                self.tutorialPhase = self.showFirstReviewPrompt ? .feedIntro : .none
+                
+                print("🎯 [HomeViewModel] preloadCriticalData:")
+                print("  - userId: \(userId)")
+                print("  - firstReviewDone: \(firstReviewDone)")
+                print("  - showFirstReviewPrompt: \(self.showFirstReviewPrompt)")
+                print("  - tutorialPhase: \(self.tutorialPhase)")
             }
         }
         
@@ -577,13 +609,17 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 let reposts = await repostsTask
 
                 // Process results efficiently
-                let processedFeed = await processActivityFeed(
+                var processedFeed = await processActivityFeed(
                     history: allHistory,
                     reviews: allReviews,
                     discoveries: discoveries,
                     reposts: reposts,
                     userIdsToFetch: userIdsToFetch
                 )
+                // Prepend sample content for first-time users
+                if self.showFirstReviewPrompt {
+                    processedFeed.insert(contentsOf: SampleContent.items, at: 0)
+                }
 
                 await MainActor.run {
                     self.followingActivity = processedFeed
@@ -649,8 +685,15 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
 
         processedFeed.append(contentsOf: reposts.map { FeedItem.repost($0) })
         
-        // Sort by timestamp and return
-        return processedFeed.sorted { $0.timestamp > $1.timestamp }
+        // Sort by timestamp
+        let sorted = processedFeed.sorted { $0.timestamp > $1.timestamp }
+        // Note: Sample data handling has been moved to HomeViewCacheManager
+        // Sync to cache so HomeView sees the update immediately
+        await MainActor.run {
+            HomeViewCacheManager.shared.cachedFollowingActivity = sorted
+            NotificationCenter.default.post(name: .followingActivityUpdated, object: nil)
+        }
+        return sorted
     }
     
     func checkAppleMusicAuthStatus() async {

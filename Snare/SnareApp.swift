@@ -26,11 +26,7 @@ struct SnareApp: App {
                     print("🚀 App startup task beginning...")
                     
                     // PHASE 1 OPTIMIZATION: Defer non-critical operations to background
-                    // Only request push notifications in background to avoid blocking UI
-                    Task.detached(priority: .background) {
-                        print("🔔 Requesting push notification permissions in background...")
-                        await requestPushNotificationPermissions()
-                    }
+                    // NOTE: Push notification permissions are now handled in dedicated onboarding step
                     
                     // PHASE 1 OPTIMIZATION: Defer heavy sync to background
                     // Don't block UI with hard sync on startup
@@ -60,6 +56,7 @@ struct SnareApp: App {
     /// PHASE 1 OPTIMIZATION: Lightweight sync that doesn't block UI
     @MainActor
     private func runLightweightSyncIfNeeded(reason: String) async {
+        guard AuthService.shared.session != nil else { return }
         guard MusicServiceManager.shared.hasAnyConnection else { return }
 
         // Only run once for the initial launch
@@ -77,6 +74,7 @@ struct SnareApp: App {
     
     /// PHASE 1 OPTIMIZATION: Background sync for heavy operations
     private func runBackgroundSyncIfNeeded(reason: String) async {
+        guard AuthService.shared.session != nil else { return }
         guard MusicServiceManager.shared.hasAnyConnection else { return }
 
         // Only run once for the initial launch

@@ -114,6 +114,12 @@ class SyncManager: ObservableObject {
             return 
         }
         
+        // Don't sync if user is not authenticated
+        guard AuthService.shared.session != nil else { 
+            print("🔒 [SyncManager] Skipping sync - user not authenticated")
+            return 
+        }
+        
         // Check minimum interval
         if let lastSync = lastSyncDate,
            Date().timeIntervalSince(lastSync) < minSyncInterval {
@@ -296,6 +302,12 @@ class SyncManager: ObservableObject {
     /// PHASE 1 OPTIMIZATION: Enhanced quick sync for initial load with reduced resource usage
     func quickSync() async {
         guard !isSyncing else { return }
+        
+        // Don't sync if user is not authenticated
+        guard AuthService.shared.session != nil else { 
+            print("🔒 [SyncManager] Skipping quickSync - user not authenticated")
+            return 
+        }
         
         isSyncing = true
         loadingStateManager.startLoading("quick_sync", message: "Updating...")

@@ -34,7 +34,7 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
     private let supabaseService = SupabaseService.shared
     private let unifiedReviewService = UnifiedReviewService.shared
     private let platformConnectionService = PlatformConnectionService.shared
-    private let musicServiceManager = MusicServiceManager.shared
+    private lazy var musicServiceManager = MusicServiceManager.shared
     
     // Enhanced caching with different durations
     private var lastDataFetch: [String: Date] = [:]

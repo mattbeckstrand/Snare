@@ -49,6 +49,28 @@ class DiscoveryService: ObservableObject {
         
         return discoveries
     }
+    
+    func fetchDiscoveriesFromUsers(_ userIds: [UUID], currentUserId: UUID? = nil) async throws -> [Discovery] {
+        guard !userIds.isEmpty else { return [] }
+        
+        let userIdStrings = userIds.map { $0.uuidString }
+        
+        let discoveries: [Discovery] = try await client
+            .from("discoveries")
+            .select("*, user:profiles(*)")
+            .in("user_id", values: userIdStrings)
+            .order("created_at", ascending: false)
+            .limit(50)
+            .execute()
+            .value
+        
+        // Filter out discoveries from blocked users if currentUserId is provided
+        if let currentUserId = currentUserId {
+            return await filterBlockedUsers(from: discoveries, currentUserId: currentUserId)
+        }
+        
+        return discoveries
+    }
 
     func fetchDiscoveriesForUser(userId: String, limit: Int = 50, offset: Int = 0) async throws -> [Discovery] {
         try await client

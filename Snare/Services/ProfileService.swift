@@ -10,7 +10,12 @@ class ProfileService {
     private let cacheService = CacheService.shared
     
     // Cache keys
-    private let currentUserProfileCacheKey = "current_user_profile"
+    private func currentUserProfileKey() -> String {
+        if let uid = AuthService.shared.session?.user.id.uuidString {
+            return "current_user_profile_\(uid)"
+        }
+        return "current_user_profile"
+    }
     private let userProfileCacheKey = "user_profile_"
     
     // Cache durations
@@ -26,7 +31,7 @@ class ProfileService {
 
     func fetchCurrentUserProfileAsync() async throws -> Profile {
         // Try cache first for instant response
-        if let cachedProfile: Profile = cacheService.load(type: Profile.self, for: currentUserProfileCacheKey) {
+        if let cachedProfile: Profile = cacheService.load(type: Profile.self, for: currentUserProfileKey()) {
             return cachedProfile
         }
         
@@ -47,7 +52,7 @@ class ProfileService {
         }
         
         // Cache the profile
-        cacheService.save(object: profile, for: currentUserProfileCacheKey)
+        cacheService.save(object: profile, for: currentUserProfileKey())
         
         return profile
     }
@@ -138,7 +143,7 @@ class ProfileService {
             .value
 
         // Invalidate the cached current-user profile so subsequent fetches get the latest data
-        cacheService.remove(for: currentUserProfileCacheKey)
+        cacheService.remove(for: currentUserProfileKey())
         // Invalidate per-user profile cache (used when viewing profiles by ID)
         cacheService.remove(for: "user_profile_\(idString)")
 
@@ -179,7 +184,7 @@ class ProfileService {
             .execute()
         
         // Clear the cache to ensure we get the updated profile
-        cacheService.remove(for: currentUserProfileCacheKey)
+        cacheService.remove(for: currentUserProfileKey())
     }
 
     func uploadProfileImage(_ image: UIImage) async throws -> String {
@@ -445,7 +450,7 @@ class ProfileService {
             .execute()
         
         // Invalidate the cached current-user profile so subsequent fetches get the latest data
-        cacheService.remove(for: currentUserProfileCacheKey)
+        cacheService.remove(for: currentUserProfileKey())
         // Invalidate per-user profile cache (used when viewing profiles by ID)
         cacheService.remove(for: "user_profile_\(userId.uuidString)")
     }
@@ -467,7 +472,7 @@ class ProfileService {
             .execute()
         
         // Invalidate the cached current-user profile so subsequent fetches get the latest data
-        cacheService.remove(for: currentUserProfileCacheKey)
+        cacheService.remove(for: currentUserProfileKey())
         // Invalidate per-user profile cache (used when viewing profiles by ID)
         cacheService.remove(for: "user_profile_\(userId.uuidString)")
     }

@@ -230,6 +230,8 @@ class ImageCacheService: ObservableObject {
     /// ULTRA-FAST: Immediate preload for profile pictures with highest priority
     func immediatePreloadProfileImage(urlString: String) {
         guard !urlString.isEmpty else { return }
+        // Skip local asset names (non HTTP) like "logo_bw"
+        guard urlString.hasPrefix("http") else { return }
         
         // Don't preload if already cached or loading
         if getImageSync(from: urlString) != nil || isLoading(urlString: urlString) {

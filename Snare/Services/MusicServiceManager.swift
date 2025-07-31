@@ -28,6 +28,9 @@ class MusicServiceManager: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
 
     private init() {
+        print("🎵 [MusicServiceManager] init() called - about to access MusicPlatformAuthViewModel.shared")
+        print("🎵 [MusicServiceManager] Call stack: \(Thread.callStackSymbols.prefix(5))")
+        
         // Forward authorization changes from MusicPlatformAuthViewModel so any
         // view observing MusicServiceManager will refresh when the user
         // connects / disconnects a platform (e.g. Apple Music).
