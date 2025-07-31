@@ -404,23 +404,19 @@ class HomeViewCacheManager: ObservableObject {
             
             // Sort only the other users (current user will be added back first)
             let sortedOtherUsers = otherUsers.sorted { user1, user2 in
-                // First priority: users with new music indicators (blue circles)
+                // Priority 1 & 2: Combine blue ring and avatar presence
+                // Ranking logic:
+                // rank = (hasNewMusic ? 0 : 2) + (hasAvatar ? 0 : 1)
                 let hasNewMusic1 = NewMusicIndicatorService.shared.hasNewMusic(for: user1.id)
                 let hasNewMusic2 = NewMusicIndicatorService.shared.hasNewMusic(for: user2.id)
-                
-                // Debug logging for sorting
-                if hasNewMusic1 || hasNewMusic2 {
-                    print("🎵 [HomeViewCache] Sorting comparison:")
-                    print("   \(user1.display_name ?? user1.username ?? "Unknown") - hasNewMusic: \(hasNewMusic1)")
-                    print("   \(user2.display_name ?? user2.username ?? "Unknown") - hasNewMusic: \(hasNewMusic2)")
+                let hasAvatar1 = user1.avatar_url != nil && !user1.avatar_url!.isEmpty
+                let hasAvatar2 = user2.avatar_url != nil && !user2.avatar_url!.isEmpty
+                let rank1 = (hasNewMusic1 ? 0 : 2) + (hasAvatar1 ? 0 : 1)
+                let rank2 = (hasNewMusic2 ? 0 : 2) + (hasAvatar2 ? 0 : 1)
+                if rank1 != rank2 {
+                    return rank1 < rank2
                 }
-                
-                if hasNewMusic1 != hasNewMusic2 {
-                    let result = hasNewMusic1 && !hasNewMusic2
-                    print("🎵 [HomeViewCache] New music priority: \(user1.display_name ?? user1.username ?? "Unknown") vs \(user2.display_name ?? user2.username ?? "Unknown") -> \(result)")
-                    return result
-                }
-                
+                // If ranks are equal, fall back to secondary logic
                 // Second priority: last viewed time (least recently viewed first)
                 let lastViewed1 = NewMusicIndicatorService.shared.getLastViewedTime(for: user1.id)
                 let lastViewed2 = NewMusicIndicatorService.shared.getLastViewedTime(for: user2.id)
@@ -440,13 +436,7 @@ class HomeViewCacheManager: ObservableObject {
                     return count1 > count2
                 }
                 
-                // Fourth priority: users with profile pictures
-                let hasAvatar1 = user1.avatar_url != nil && !user1.avatar_url!.isEmpty
-                let hasAvatar2 = user2.avatar_url != nil && !user2.avatar_url!.isEmpty
-                
-                if hasAvatar1 != hasAvatar2 {
-                    return hasAvatar1 && !hasAvatar2
-                }
+                // Fourth priority already evaluated via rank; no additional avatar comparison needed here
                 
                 // Final priority: most recent activity
                 let user1RecentActivity = recentActivity.filter { $0.userId.uuidString == user1.id }.max { $0.timestamp < $1.timestamp }
