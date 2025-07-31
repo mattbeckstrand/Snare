@@ -38,6 +38,14 @@ class SharedDataManager: ObservableObject {
     private let friendsService = FriendsService.shared
     private let cacheService = CacheService.shared
     
+    // Helper to prefix cache keys with the current user id to avoid cross-account leakage on the same device
+    private func key(_ base: String) -> String {
+        if let uid = AuthService.shared.session?.user.id.uuidString {
+            return "\(base)_\(uid)"
+        }
+        return base
+    }
+    
     private init() {
         // Load cached data on init
         loadCachedData()
@@ -68,7 +76,7 @@ class SharedDataManager: ObservableObject {
             lastProfileFetch = Date()
             
             // Cache the profile
-            cacheService.save(object: profile, for: "shared_current_user_profile")
+            cacheService.save(object: profile, for: key("shared_current_user_profile"))
             
             print("🚀 [SharedDataManager] Profile loaded and cached")
         } catch {
@@ -108,7 +116,7 @@ class SharedDataManager: ObservableObject {
             lastFollowingFetch = Date()
             
             // Cache the following list
-            cacheService.save(object: following, for: "shared_following_users")
+            cacheService.save(object: following, for: key("shared_following_users"))
             
             print("🚀 [SharedDataManager] Following users loaded and cached (\(following.count) users)")
         } catch {
@@ -144,7 +152,7 @@ class SharedDataManager: ObservableObject {
             lastPopularFetch = Date()
             
             // Cache the popular users
-            cacheService.save(object: popular, for: "shared_popular_users")
+            cacheService.save(object: popular, for: key("shared_popular_users"))
             
             print("🚀 [SharedDataManager] Popular users loaded and cached (\(popular.count) users) - for tastemakers")
         } catch {
@@ -185,7 +193,7 @@ class SharedDataManager: ObservableObject {
             lastSuggestedFetch = Date() // CRITICAL FIX: Use separate timestamp
             
             // Cache the suggested users
-            cacheService.save(object: suggested, for: "shared_suggested_users")
+            cacheService.save(object: suggested, for: key("shared_suggested_users"))
             
             print("🚀 [SharedDataManager] Suggested users loaded and cached (\(suggested.count) users) - excludes followed users")
         } catch {
@@ -223,7 +231,7 @@ class SharedDataManager: ObservableObject {
             lastFavoritesFetch = Date()
             
             // Cache the favorites
-            cacheService.save(object: favorites, for: "shared_current_user_favorites")
+            cacheService.save(object: favorites, for: key("shared_current_user_favorites"))
             
             print("🚀 [SharedDataManager] User favorites loaded and cached (\(favorites.count) favorites)")
         } catch {
@@ -237,31 +245,31 @@ class SharedDataManager: ObservableObject {
     
     private func loadCachedData() {
         // Load cached profile
-        if let cachedProfile: Profile = cacheService.load(type: Profile.self, for: "shared_current_user_profile") {
+        if let cachedProfile: Profile = cacheService.load(type: Profile.self, for: key("shared_current_user_profile")) {
             currentUserProfile = cachedProfile
             print("🚀 [SharedDataManager] Loaded cached profile")
         }
         
         // Load cached following users
-        if let cachedFollowing: [Profile] = cacheService.load(type: [Profile].self, for: "shared_following_users") {
+        if let cachedFollowing: [Profile] = cacheService.load(type: [Profile].self, for: key("shared_following_users")) {
             followingUsers = cachedFollowing
             print("🚀 [SharedDataManager] Loaded cached following users (\(cachedFollowing.count) users)")
         }
         
         // Load cached popular users
-        if let cachedPopular: [Profile] = cacheService.load(type: [Profile].self, for: "shared_popular_users") {
+        if let cachedPopular: [Profile] = cacheService.load(type: [Profile].self, for: key("shared_popular_users")) {
             popularUsers = cachedPopular
             print("🚀 [SharedDataManager] Loaded cached popular users (\(cachedPopular.count) users)")
         }
         
         // Load cached suggested users
-        if let cachedSuggested: [Profile] = cacheService.load(type: [Profile].self, for: "shared_suggested_users") {
+        if let cachedSuggested: [Profile] = cacheService.load(type: [Profile].self, for: key("shared_suggested_users")) {
             suggestedUsers = cachedSuggested
             print("🚀 [SharedDataManager] Loaded cached suggested users (\(cachedSuggested.count) users)")
         }
         
         // Load cached favorites
-        if let cachedFavorites: [UserFavorite] = cacheService.load(type: [UserFavorite].self, for: "shared_current_user_favorites") {
+        if let cachedFavorites: [UserFavorite] = cacheService.load(type: [UserFavorite].self, for: key("shared_current_user_favorites")) {
             currentUserFavorites = cachedFavorites
             print("🚀 [SharedDataManager] Loaded cached favorites (\(cachedFavorites.count) favorites)")
         }
@@ -272,13 +280,13 @@ class SharedDataManager: ObservableObject {
     func invalidateProfileCache() {
         currentUserProfile = nil
         lastProfileFetch = nil
-        cacheService.remove(for: "shared_current_user_profile")
+        cacheService.remove(for: key("shared_current_user_profile"))
     }
     
     func invalidateFollowingCache() {
         followingUsers = []
         lastFollowingFetch = nil
-        cacheService.remove(for: "shared_following_users")
+        cacheService.remove(for: key("shared_following_users"))
     }
     
     func invalidatePopularCache() {
@@ -286,14 +294,14 @@ class SharedDataManager: ObservableObject {
         suggestedUsers = []
         lastPopularFetch = nil
         lastSuggestedFetch = nil // CRITICAL FIX: Also clear suggested timestamp
-        cacheService.remove(for: "shared_popular_users")
-        cacheService.remove(for: "shared_suggested_users")
+        cacheService.remove(for: key("shared_popular_users"))
+        cacheService.remove(for: key("shared_suggested_users"))
     }
     
     func invalidateFavoritesCache() {
         currentUserFavorites = []
         lastFavoritesFetch = nil
-        cacheService.remove(for: "shared_current_user_favorites")
+        cacheService.remove(for: key("shared_current_user_favorites"))
     }
     
     func invalidateAllCaches() {

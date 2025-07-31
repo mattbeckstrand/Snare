@@ -20,7 +20,10 @@ class AuthViewModel: ObservableObject {
     enum AuthState {
         case signedOut
         case onboardingProfile
+
         case onboardingPlatform
+        case onboardingNotifications  // NEW: Dedicated notification permission step
+        case onboardingWelcome        // NEW: Welcome slides after notifications
         case complete
     }
     
@@ -127,6 +130,15 @@ class AuthViewModel: ObservableObject {
         }
         
         do {
+            // Local flag – skip onboarding immediately if cached
+            if let uid = authService.session?.user.id, UserDefaults.standard.bool(forKey: "onboarding_completed_\(uid.uuidString)") {
+                await MainActor.run {
+                    self.isLoadingOnboarding = false
+                    self.authState = .complete
+                    self.cachedAuthState = .complete
+                }
+                return
+            }
             // PHASE 1 OPTIMIZATION: Load critical profile data first
             let profile = try await profileService.fetchCurrentUserProfileAsync()
             await MainActor.run {
@@ -134,8 +146,19 @@ class AuthViewModel: ObservableObject {
             }
             print("[Onboarding] profile.onboarding_completed: \(profile.onboarding_completed ?? false)")
             
-            // PHASE 1 OPTIMIZATION: Check profile completion first (fast)
-            if profile.onboarding_completed != true {
+            // If onboarding is already completed on the server, finish immediately and cache the result locally.
+            if profile.onboarding_completed == true {
+                if let uid = authService.session?.user.id {
+                    UserDefaults.standard.set(true, forKey: "onboarding_completed_\(uid.uuidString)")
+                }
+                await MainActor.run {
+                    self.isLoadingOnboarding = false
+                    self.authState = .complete
+                    self.cachedAuthState = .complete
+                }
+                return
+            } else {
+                // Profile not complete – start onboarding at the profile step.
                 print("[Onboarding] Profile not complete, going to onboardingProfile")
                 await MainActor.run {
                     self.isLoadingOnboarding = false
@@ -144,21 +167,6 @@ class AuthViewModel: ObservableObject {
                 }
                 return
             }
-            
-            // PHASE 1 OPTIMIZATION: Defer platform connection check to background
-            Task.detached(priority: .background) {
-                await self.checkPlatformConnectionsOptimized(profile: profile)
-            }
-            
-            // PHASE 1 OPTIMIZATION: Assume complete for immediate UI response
-            await MainActor.run {
-                self.isLoadingOnboarding = false
-                self.authState = .complete
-                self.cachedAuthState = .complete
-            }
-            
-            // PHASE 1 OPTIMIZATION: Mark first launch after onboarding in background
-            UserDefaults.standard.set(true, forKey: "isFirstLaunchAfterOnboarding")
             
         } catch {
             let nsError = error as NSError
@@ -202,58 +210,6 @@ class AuthViewModel: ObservableObject {
         }
     }
     
-    // PHASE 1 OPTIMIZATION: Background platform connection checking
-    private func checkPlatformConnectionsOptimized(profile: Profile) async {
-        // Only check if profile is complete
-        guard profile.onboarding_completed == true else { return }
-        
-        do {
-            // Check for music platform connections in background
-            let platformAuthViewModel = MusicPlatformAuthViewModel.shared
-            await platformAuthViewModel.ensureInitialized()
-            
-            // Only consider local auth valid if there is a matching db connection
-            let connections = try await supabaseService.fetchUserPlatformConnectionsAsync()
-            let hasDbConnections = !connections.isEmpty
-            let spotifyPlatformId = UUID(uuidString: "b715612c-4085-45a6-9894-83c77448d6e5")!
-            let appleMusicPlatformId = UUID(uuidString: "245d86e8-4d9a-4e6b-8c6c-551b3830f4af")!
-            let hasLocalAuth = (platformAuthViewModel.isSpotifyAuthorized && connections.contains { $0.platformId == spotifyPlatformId }) ||
-                               (platformAuthViewModel.isAppleMusicAuthorized && connections.contains { $0.platformId == appleMusicPlatformId })
-            
-            print("[Onboarding] Background check - hasLocalAuth: \(hasLocalAuth)")
-            print("[Onboarding] Background check - hasDbConnections: \(hasDbConnections)")
-            
-            if !hasLocalAuth && !hasDbConnections {
-                // PHASE 1 OPTIMIZATION: Update state in background if needed
-                await MainActor.run {
-                    self.authState = .onboardingPlatform
-                    self.cachedAuthState = .onboardingPlatform
-                }
-                return
-            }
-            
-            // PHASE 1 OPTIMIZATION: Request notification permissions in background
-            Task.detached(priority: .background) {
-                print("🔔 [AuthViewModel] Background - requesting full notification permissions")
-                let granted = await PushNotificationService.shared.requestFullAuthorization()
-                if granted {
-                    print("✅ [AuthViewModel] Background - full notification permissions granted")
-                } else {
-                    print("❌ [AuthViewModel] Background - full notification permissions not granted")
-                }
-            }
-            
-            // PHASE 1 OPTIMIZATION: Trigger onboarding sync in background
-            print("[Onboarding] Background - triggering onboarding sync to pull latest 30 tracks")
-            Task.detached(priority: .background) {
-                await ListeningHistoryService.shared.syncOnboardingTracks()
-            }
-            
-        } catch {
-            print("❌ [AuthViewModel] Background platform check failed: \(error)")
-        }
-    }
-    
     // PHASE 1 OPTIMIZATION: Legacy method for compatibility
     func checkOnboardingState() {
         Task {
@@ -263,15 +219,31 @@ class AuthViewModel: ObservableObject {
     
     // Call this after profile creation
     func didCreateProfile() async {
-        print("[Onboarding] didCreateProfile called")
-        await checkOnboardingState()
+        print("[Onboarding] didCreateProfile called - moving to platform connection")
+        await MainActor.run {
+            self.authState = .onboardingPlatform
+            self.cachedAuthState = .onboardingPlatform
+        }
         print("[Onboarding] didCreateProfile completed, auth state: \(self.authState)")
+    }
+    
+    // Continue from loading screen to welcome slides
+    func continueFromLoading() async {
+        print("[Onboarding] continueFromLoading called - moving to welcome slides")
+        await MainActor.run {
+            self.authState = .onboardingWelcome
+            self.cachedAuthState = .onboardingWelcome
+        }
+        print("[Onboarding] continueFromLoading completed, auth state: \(self.authState)")
     }
     
     // Call this after platform connection
     func didConnectPlatform() async {
-        print("[Onboarding] didConnectPlatform called")
-        await checkOnboardingState()
+        print("[Onboarding] didConnectPlatform called - moving to notification permissions")
+        await MainActor.run {
+            self.authState = .onboardingNotifications
+            self.cachedAuthState = .onboardingNotifications
+        }
         print("[Onboarding] didConnectPlatform completed, auth state: \(self.authState)")
     }
     
@@ -551,6 +523,41 @@ class AuthViewModel: ObservableObject {
         }
     }
     
+    // Complete onboarding flow (called after notification permission step)
+    func completeOnboarding() {
+        Task {
+            await MainActor.run {
+                self.authState = .onboardingWelcome
+                self.cachedAuthState = .onboardingWelcome
+            }
+            
+            print("🎉 [AuthViewModel] Moving to welcome slides")
+        }
+    }
+    
+    // Complete welcome slides and finish onboarding
+    func completeWelcomeSlides() {
+        Task {
+            guard let uid = self.authService.session?.user.id else { return }
+            // Update DB flag and cache locally in background
+            Task.detached(priority: .background) {
+                // Supabase update – ignore failure silently
+                try? await SupabaseService.shared.client
+                    .from("profiles")
+                    .update(["onboarding_completed": true])
+                    .eq("id", value: uid)
+                    .execute()
+                // Local cache
+                UserDefaults.standard.set(true, forKey: "onboarding_completed_\(uid.uuidString)")
+            }
+            await MainActor.run {
+                self.authState = .complete
+                self.cachedAuthState = .complete
+            }
+            print("🎉 [AuthViewModel] Onboarding fully completed - user ready to use app")
+        }
+    }
+    
     // Set provider and continue onboarding
     func setProviderAndContinue(_ provider: String) {
         Task {
@@ -571,7 +578,7 @@ class AuthViewModel: ObservableObject {
                     
                     await MainActor.run {
                         self.user = updatedUser
-                        self.authState = .complete
+                        // Don't complete onboarding here - let didConnectPlatform() handle the next step
                     }
                 }
             } catch {

@@ -87,16 +87,7 @@ struct ContentView: View {
                 isFirstLaunchAfterOnboarding = false
                 print("🎯 [ContentView] First time user - navigating to Discovery tab")
                 
-                // PHASE 1 OPTIMIZATION: Request notification permissions immediately (no delay)
-                Task.detached(priority: .background) {
-                    print("🔔 [ContentView] Requesting notification permissions for first-time user")
-                    let granted = await PushNotificationService.shared.requestFullAuthorization()
-                    if granted {
-                        print("✅ [ContentView] Notification permissions granted for first-time user")
-                    } else {
-                        print("❌ [ContentView] Notification permissions not granted for first-time user")
-                    }
-                }
+                // NOTE: Notification permissions are now handled in dedicated onboarding step
             } else {
                 // PHASE 1 OPTIMIZATION: Restore last selected tab or default to discovery
                 let savedTab = UserDefaults.standard.integer(forKey: "lastSelectedTab")

@@ -20,7 +20,7 @@ struct HomeView: View {
 
     @StateObject private var newMusicService = NewMusicIndicatorService.shared
     
-    // Add a state to trigger following list refresh when new music indicators change
+    // Ad====d a state to trigger following list refresh when new music indicators change
     @State private var shouldRefreshFollowing = false
 
     
@@ -40,6 +40,7 @@ struct HomeView: View {
     @State private var showDiscoverySheet = false
     @State private var discoveryToShare: (type: String, song: Song?, album: Album?, artist: String?)? = nil
     @State private var showSongSelectionForReview = false
+
     
     var body: some View {
         NavigationView {
@@ -64,27 +65,74 @@ struct HomeView: View {
                     await performRefresh()
                 }
                 
-                // Floating Review Button
+                // Floating Review Button with Tutorial Hint
                 VStack {
                     Spacer()
                     HStack {
                         Spacer()
-                        FrostedCircleButton(systemName: "plus") {
-                            print("🎵 [HomeView] + button tapped, showing ReviewYourMusicView")
-                            showSongSelectionForReview = true
+HStack(alignment: .bottom, spacing: 8) {
+                            // Tutorial hint appears to the left of the button when needed
+                            if viewModel.tutorialPhase == .plusIntro {
+                                HStack(spacing: 8) {
+                                    VStack {
+                                        HStack {
+                                            Text("Tap here to write your first review")
+                                                .font(.headline)
+                                                .multilineTextAlignment(.center)
+                                            
+                                            Button(action: {
+                                                viewModel.dismissFirstReviewPrompt()
+                                            }) {
+                                                Image(systemName: "xmark")
+                                                    .font(.system(size: 14, weight: .semibold))
+                                                    .foregroundColor(.white.opacity(0.8))
+                                            }
+                                        }
+                                        .padding(12)
+                                        .background(Color.blue)
+                                        .foregroundColor(.white)
+                                        .cornerRadius(10)
+                                        .shadow(color: .black.opacity(0.2), radius: 5, x: 0, y: 2)
+                                        .frame(width: 220)
+                                    }
+
+                                    Image(systemName: "arrow.right")
+                                        .font(.system(size: 28, weight: .bold))
+                                        .foregroundColor(.blue)
+                                        .shadow(color: .black.opacity(0.15), radius: 3, x: 0, y: 2)
+                                }
+                                .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                            }
+                            
+                            // The plus button (stays in original position)
+                            FrostedCircleButton(systemName: "plus") {
+                                print("🎵 [HomeView] + button tapped, showing ReviewYourMusicView")
+                                if viewModel.tutorialPhase == .plusIntro {
+                                    viewModel.advanceTutorial() // later moves to songIntro
+                                }
+                                showSongSelectionForReview = true
+                            }
+                            .zIndex(6)
                         }
                         .padding(.trailing, 16)
-                        .padding(.bottom, 16) // Much closer to bottom corner
+                        .padding(.bottom, 16)
                     }
                 }
+                // Tutorial overlays are now integrated into feed content
             }
+            .coordinateSpace(name: "homeOverlay")
             .navigationBarHidden(true)
             .onAppear {
                 // ULTRA-FAST: Ultra-fast loading using cache manager
                 // Load cached data immediately for instant display
                 Task {
                     // Load cached feed data (instant)
-                    let _ = await homeViewCache.getFollowingActivity()
+                    let feedData = await homeViewCache.getFollowingActivity()
+                    print("🎯 [HomeView] Loaded feed data on appear: \(feedData.count) items")
+                    if !feedData.isEmpty {
+                        print("  - First item: \(feedData.first?.id ?? "none")")
+                        print("  - Sample items in feed: \(feedData.filter { $0.isSample }.count)")
+                    }
                     
                     // Load cached following users (instant)
                     let followingUsers = await homeViewCache.getFollowingUsers()
@@ -388,6 +436,7 @@ struct HomeView: View {
     
     private var content: some View {
         VStack(spacing: 16) {
+
             // PHASE 3 OPTIMIZATION: Show existing content during refresh
             // Only show skeletons if there's truly no data, not during refresh
             if homeViewCache.cachedFollowingActivity.isEmpty && homeViewCache.isFeedLoading && !homeViewCache.hasAnyCachedData {
@@ -530,13 +579,15 @@ struct HomeView: View {
                             }
                         }
                         
-                        // Phase 2: Strategic preloading for next 5 images (medium priority)
+                        // Phase 2: Strategic preloading for next images beyond the first three (medium priority)
                         let strategicPreloadCount = min(8, totalUsers)
-                        for index in 3..<strategicPreloadCount {
+                        if strategicPreloadCount > 3 {
+                            for index in 3..<strategicPreloadCount {
                             let user = homeViewCache.cachedFollowingUsers[index]
                             if let avatarUrl = user.avatar_url, !avatarUrl.isEmpty {
                                 ImageCacheService.shared.preloadImage(urlString: avatarUrl, priority: .userInitiated)
                             }
+                        }
                         }
                         
                         // ULTRA-FAST: Preload listening history for first 3 users for instant sheet opening
@@ -590,11 +641,26 @@ struct HomeView: View {
                     // Always show cached content if it exists, even during refresh
                     if !homeViewCache.cachedFollowingActivity.isEmpty {
                         LazyVStack(spacing: 4) {
-                            ForEach(homeViewCache.cachedFollowingActivity) { activity in
+                            ForEach(Array(homeViewCache.cachedFollowingActivity.enumerated()), id: \.element.id) { index, activity in
                                 followingActivityRow(for: activity)
                                     .onAppear {
                                         viewModel.loadMoreFollowingActivityIfNeeded(currentItem: activity)
                                     }
+                                
+                                // Show tutorial overlays after first review based on phase
+                                if index == 0 {
+                                    if viewModel.tutorialPhase == .feedIntro {
+                                        FeedIntroOverlay {
+                                            viewModel.advanceTutorial()
+                                        }
+                                        .padding(.vertical, 8)
+                                    } else if viewModel.tutorialPhase == .carouselIntro {
+                                        CarouselIntroOverlay {
+                                            viewModel.advanceTutorial()
+                                        }
+                                        .padding(.vertical, 8)
+                                    }
+                                }
                             }
                             // Footer loader when more content exists
                             if viewModel.displayedFollowingActivity.count < viewModel.followingActivity.count {
@@ -612,11 +678,38 @@ struct HomeView: View {
                             Spacer()
                         }
                     } else {
-                        // Show empty state only if not loading and no cached data
-                        Text("No activity yet. Follow some people to see what they're listening to!")
-                            .appTextStyle(.secondary)
-                            .foregroundColor(.gray)
-                            .padding(.horizontal, 20)
+                        // Show tutorial overlays based on phase, otherwise show empty state
+                        if viewModel.tutorialPhase == .feedIntro {
+                            VStack(spacing: 16) {
+                                Text("Your feed is empty for now")
+                                    .appTextStyle(.secondary)
+                                    .foregroundColor(.gray)
+                                    .padding(.horizontal, 20)
+                                
+                                FeedIntroOverlay {
+                                    viewModel.advanceTutorial()
+                                }
+                                .padding(.horizontal, 4)
+                            }
+                        } else if viewModel.tutorialPhase == .carouselIntro {
+                            VStack(spacing: 16) {
+                                Text("Your feed is empty for now")
+                                    .appTextStyle(.secondary)
+                                    .foregroundColor(.gray)
+                                    .padding(.horizontal, 20)
+                                
+                                CarouselIntroOverlay {
+                                    viewModel.advanceTutorial()
+                                }
+                                .padding(.horizontal, 4)
+                            }
+                        } else {
+                            // Show empty state only if not loading and no cached data
+                            Text("No activity yet. Follow some people to see what they're listening to!")
+                                .appTextStyle(.secondary)
+                                .foregroundColor(.gray)
+                                .padding(.horizontal, 20)
+                        }
                     }
                 }
             }
@@ -1063,3 +1156,4 @@ struct HomeView_Previews: PreviewProvider {
 
 
 extension UUID: Identifiable { public var id: UUID { self } } 
+

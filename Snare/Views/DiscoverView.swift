@@ -8,7 +8,7 @@ import UIKit
 struct DiscoverView: View {
     @ObservedObject private var viewModel = DiscoverViewModel.shared
     @EnvironmentObject var authViewModel: AuthViewModel
-    @AppStorage("hasShownNotificationPermissionRequest") private var hasShownNotificationPermissionRequest = false
+
     
     var body: some View {
         NavigationView {
@@ -54,8 +54,7 @@ struct DiscoverView: View {
                 await viewModel.refreshContent(force: true)
             }
             
-            // Check if we should show notification permission request
-            checkNotificationPermissionRequest()
+            // NOTE: Notification permissions are now handled in dedicated onboarding step
         }
         // Listen for listening-history sync events (e.g. triggered from Home tab or background sync)
         .onReceive(NotificationCenter.default.publisher(for: .listeningHistorySynced)) { _ in
@@ -425,32 +424,7 @@ extension DiscoverView {
     }
 }
 
-// MARK: - Notification Permission Request Logic
-
-extension DiscoverView {
-    private func checkNotificationPermissionRequest() {
-        // Only show if we haven't shown it before and user is authenticated
-        guard !hasShownNotificationPermissionRequest && authViewModel.isAuthenticated else {
-            return
-        }
-        
-        // Check current notification status and request if needed
-        Task {
-            let settings = await PushNotificationService.shared.notificationCenter.notificationSettings()
-            
-            // Show request if not authorized or only provisional
-            if settings.authorizationStatus == .notDetermined || settings.authorizationStatus == .provisional {
-                await MainActor.run {
-                    hasShownNotificationPermissionRequest = true
-                }
-                
-                // Trigger the standard iOS permission request
-                let granted = await PushNotificationService.shared.requestFullAuthorization()
-                print("🔔 [DiscoverView] Permission request result: \(granted)")
-            }
-        }
-    }
-}
+// NOTE: Notification permission logic moved to dedicated NotificationPermissionView
 
 #Preview {
     DiscoverView()

@@ -74,6 +74,15 @@ class StartupPerformanceManager: ObservableObject {
         let preloadTask = Task.detached(priority: .background) {
             print("🚀 [StartupPerformanceManager] Starting aggressive preloading...")
             
+            // Don't preload user-specific data if not authenticated
+            let hasSession = await MainActor.run {
+                AuthService.shared.session != nil
+            }
+            guard hasSession else {
+                print("🔒 [StartupPerformanceManager] Skipping preloading - user not authenticated")
+                return
+            }
+            
             // Preload all other tab data in parallel
             await withTaskGroup(of: Void.self) { group in
                 // Priority 1: Home feed cache (most commonly used after Discovery)
@@ -169,6 +178,12 @@ class StartupPerformanceManager: ObservableObject {
     
     /// PHASE 1 OPTIMIZATION: Perform background sync
     private func performBackgroundSync() async {
+        // Don't sync if user is not authenticated
+        guard AuthService.shared.session != nil else { 
+            print("🔒 [StartupPerformanceManager] Skipping background sync - user not authenticated")
+            return 
+        }
+        
         // PHASE 1 OPTIMIZATION: Perform sync directly without Task.detached wrapper
         // Only sync if needed
         if await SyncManager.shared.needsSync {
