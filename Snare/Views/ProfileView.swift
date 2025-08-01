@@ -1937,15 +1937,39 @@ struct TopFollowersRow: View {
     }
     
     private func followUser() async {
-        guard let userId = UUID(uuidString: profile.id) else { return }
+        print("🔍 [ProfileView] followUser() called for profile: \(profile.id)")
+        guard let userId = UUID(uuidString: profile.id) else { 
+            print("❌ [ProfileView] Invalid UUID for profile: \(profile.id)")
+            return 
+        }
         
+        print("🔍 [ProfileView] About to call RelationshipService.follow for user: \(userId)")
         isLoadingRelationship = true
         
         do {
-            let isPrivate = profile.privacy_settings?.is_private_account ?? false
+            // Get the current user's privacy setting from the RelationshipService
+            // The isPrivate parameter should represent the current user's privacy setting
+            let currentUserId = try await RelationshipService.shared.client.auth.user().id
+            let currentUserProfile: [Profile] = try await RelationshipService.shared.client
+                .from("profiles")
+                .select()
+                .eq("id", value: currentUserId.uuidString)
+                .limit(1)
+                .execute()
+                .value
+            
+            let isPrivate = currentUserProfile.first?.privacy_settings?.is_private_account ?? false
+            
+            print("🔍 [ProfileView] Calling RelationshipService.follow with isPrivate: \(isPrivate)")
             try await RelationshipService.shared.follow(userId: userId, isPrivate: isPrivate)
+            print("🔍 [ProfileView] RelationshipService.follow completed successfully")
+            
+            // The relationship status will be determined by the RelationshipService based on target user's privacy
+            // We need to fetch the actual relationship status after the follow
+            let relationshipStatus = try await RelationshipService.shared.getRelationshipStatus(for: userId)
+            
             await MainActor.run {
-                self.relationshipStatus = isPrivate ? .pending : .following
+                self.relationshipStatus = relationshipStatus
                 self.isLoadingRelationship = false
             }
         } catch {

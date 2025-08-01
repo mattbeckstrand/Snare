@@ -359,11 +359,6 @@ class NotificationService: ObservableObject {
                 IndividualNotification(from: result)
             }
             
-            // Debug: Print notification types
-            for (index, notification) in notifications.enumerated() {
-                print("🔔 [NotificationService] Notification \(index): type=\(notification.type), message=\(notification.message)")
-            }
-            
             if offset == 0 {
                 self.individualNotifications = notifications
             } else {
@@ -680,6 +675,36 @@ extension NotificationService {
             
         } catch {
             print("❌ [NotificationService] Failed to delete individual notification: \(error)")
+        }
+    }
+    
+    /// Update notification type and message (for converting follow_request to follow)
+    func updateNotificationType(from oldType: String, to newType: String, notificationId: UUID, newMessage: String? = nil) async throws {
+        do {
+            let session = try await client.auth.session
+            let userId = session.user.id
+            
+            // Create update payload with proper Encodable struct
+            struct NotificationUpdatePayload: Encodable {
+                let type: String
+                let message: String?
+            }
+            
+            let updatePayload = NotificationUpdatePayload(type: newType, message: newMessage)
+            
+            // Update the notification type and message in the database
+            try await client
+                .from("notifications")
+                .update(updatePayload)
+                .eq("id", value: notificationId.uuidString)
+                .eq("user_id", value: userId.uuidString)
+                .execute()
+            
+            print("✅ [NotificationService] Updated notification \(notificationId) from \(oldType) to \(newType)")
+            
+        } catch {
+            print("❌ [NotificationService] Failed to update notification type: \(error)")
+            throw error
         }
     }
 } 

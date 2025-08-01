@@ -243,10 +243,27 @@ struct SuggestedFriendCard: View {
                     try await RelationshipService.shared.unfollow(userId: targetUUID)
                     relationshipStatus = .notFollowing
                 case .notFollowing:
-                    let isPrivate = profile.privacy_settings?.is_private_account ?? false
+                    print("🔍 [SuggestedFriendsListView] handleFollowAction called for profile: \(profile.id)")
+                    // Get the current user's privacy setting (the person doing the following)
+                    let currentUserId = try await RelationshipService.shared.client.auth.user().id
+                    let currentUserProfile: [Profile] = try await RelationshipService.shared.client
+                        .from("profiles")
+                        .select()
+                        .eq("id", value: currentUserId.uuidString)
+                        .limit(1)
+                        .execute()
+                        .value
+                    
+                    let isPrivate = currentUserProfile.first?.privacy_settings?.is_private_account ?? false
+                    print("🔍 [SuggestedFriendsListView] Current user privacy setting: \(isPrivate)")
+                    
                     try await RelationshipService.shared.follow(userId: targetUUID, isPrivate: isPrivate)
+                    
+                    // The relationship status will be determined by the RelationshipService based on target user's privacy
+                    let relationshipStatus = try await RelationshipService.shared.getRelationshipStatus(for: targetUUID)
+                    
                     await MainActor.run {
-                        relationshipStatus = isPrivate ? .pending : .following
+                        self.relationshipStatus = relationshipStatus
                         FriendsViewModel.shared.removeSuggestedProfile(withId: profile.id)
                     }
                 case .isSelf:

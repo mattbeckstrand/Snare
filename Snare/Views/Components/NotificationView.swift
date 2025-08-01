@@ -49,25 +49,14 @@ struct NotificationView: View {
         }
         .navigationBarHidden(true)
         .onAppear {
-            print("🔔 [NotificationView] View appeared, checking for notifications")
             Task {
                 // Only fetch notifications if we don't have any loaded
                 if notificationService.individualNotifications.isEmpty {
-                    print("🔔 [NotificationView] No notifications loaded, fetching...")
                     await notificationService.fetchIndividualNotifications()
-                    print("🔔 [NotificationView] After fetch: \(notificationService.individualNotifications.count) notifications")
-                } else {
-                    print("🔔 [NotificationView] Found \(notificationService.individualNotifications.count) existing notifications")
-                }
-                
-                // Debug: Print all notification types
-                for (index, notification) in notificationService.individualNotifications.enumerated() {
-                    print("🔔 [NotificationView] Notification \(index): type=\(notification.type), message=\(notification.message)")
                 }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .followRequestsChanged)) { _ in
-            print("🔔 [NotificationView] Received followRequestsChanged notification, refreshing notifications")
             Task {
                 await notificationService.fetchIndividualNotifications()
             }
@@ -103,53 +92,16 @@ struct NotificationView: View {
                 
                 Spacer()
                 
-                // Temporary debug button - remove after testing
-                Button("Test") {
+                // Temporary clear button for testing
+                Button(action: {
                     Task {
-                        do {
-                            try await RelationshipService.shared.convertPendingRequestsToFollows()
-                            print("🔔 [NotificationView] Manual test conversion completed")
-                        } catch {
-                            print("❌ [NotificationView] Manual test conversion failed: \(error)")
-                        }
+                        await notificationService.clearAllNotifications()
                     }
+                }) {
+                    Text("Clear")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(.red)
                 }
-                .font(.caption)
-                .foregroundColor(.orange)
-                
-                // Debug privacy settings
-                Button("Check Privacy") {
-                    Task {
-                        do {
-                            let currentUserId = try await SupabaseService.shared.client.auth.user().id
-                            let profile: [Profile] = try await SupabaseService.shared.client
-                                .from("profiles")
-                                .select()
-                                .eq("id", value: currentUserId.uuidString)
-                                .execute()
-                                .value
-                            
-                            if let userProfile = profile.first {
-                                let isPrivate = userProfile.privacy_settings?.is_private_account ?? false
-                                print("🔔 [NotificationView] Current user privacy: isPrivate=\(isPrivate)")
-                                print("🔔 [NotificationView] User ID: \(currentUserId)")
-                            }
-                        } catch {
-                            print("❌ [NotificationView] Error checking privacy: \(error)")
-                        }
-                    }
-                }
-                .font(.caption)
-                .foregroundColor(.blue)
-                
-                // Invisible spacer to balance the back button
-                HStack(spacing: 4) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 16, weight: .medium))
-                    Text("Back")
-                        .font(.system(size: 16, weight: .medium))
-                }
-                .opacity(0)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -395,8 +347,8 @@ struct NotificationRow: View {
             if notification.type == .follow {
                 followButton
             } else if notification.type == .followRequest {
-                
                 followRequestButtons
+                    .allowsHitTesting(true)
             } else {
                 // Icon for other notification types
                 Image(systemName: notification.type.icon)
@@ -445,7 +397,10 @@ struct NotificationRow: View {
     @ViewBuilder
     private var followRequestButtons: some View {
         HStack(spacing: 8) {
-            Button(action: handleAcceptFollowRequest) {
+            Button(action: {
+                print("🔔 [NotificationRow] Accept button tapped!")
+                handleAcceptFollowRequest()
+            }) {
                 Image(systemName: "checkmark")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(.white)
@@ -456,8 +411,13 @@ struct NotificationRow: View {
                     )
             }
             .disabled(isLoadingRelationship)
+            .allowsHitTesting(true)
+            .contentShape(Circle())
             
-            Button(action: handleDeclineFollowRequest) {
+            Button(action: {
+                print("🔔 [NotificationRow] Decline button tapped!")
+                handleDeclineFollowRequest()
+            }) {
                 Image(systemName: "xmark")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(.white)
@@ -468,6 +428,11 @@ struct NotificationRow: View {
                     )
             }
             .disabled(isLoadingRelationship)
+            .allowsHitTesting(true)
+            .contentShape(Circle())
+        }
+        .onAppear {
+            print("🔔 [NotificationRow] Follow request buttons appeared for notification: \(notification.id)")
         }
     }
     
@@ -553,25 +518,57 @@ struct NotificationRow: View {
     }
     
     private func handleAcceptFollowRequest() {
-        print("🔔 [NotificationRow] Accept follow request tapped for actor: \(notification.actorId)")
-        guard !isLoadingRelationship else { return }
+        print("🔔 [NotificationRow] Accept follow request button clicked for user: \(notification.actorId)")
+        guard !isLoadingRelationship else { 
+            print("🔔 [NotificationRow] Already loading, ignoring click")
+            return 
+        }
         
         isLoadingRelationship = true
+        print("🔔 [NotificationRow] Starting accept follow request process...")
         
         Task {
             do {
-                print("🔔 [NotificationRow] Calling acceptFollowRequest for: \(notification.actorId)")
+                print("🔔 [NotificationRow] Calling relationshipService.acceptFollowRequest...")
                 try await relationshipService.acceptFollowRequest(from: notification.actorId)
+                print("✅ [NotificationRow] Successfully accepted follow request")
+                
                 await MainActor.run {
                     self.relationshipStatus = .following
                 }
                 
-                // Refresh the notification list to remove the follow request notification
-                await notificationService.fetchIndividualNotifications()
+                // Update the notification to show as a follow notification instead of follow request
+                print("🔔 [NotificationRow] Updating notification to follow type...")
+                let newMessage = "\(notification.actorDisplayName) followed you"
+                await MainActor.run {
+                    if let index = notificationService.individualNotifications.firstIndex(where: { $0.id == notification.id }) {
+                        // Create a new notification with follow type
+                        let updatedNotification = IndividualNotification(
+                            id: notification.id,
+                            type: .follow,
+                            message: newMessage,
+                            actorId: notification.actorId,
+                            actorDisplayName: notification.actorDisplayName,
+                            actorAvatarUrl: notification.actorAvatarUrl,
+                            contentId: notification.contentId,
+                            contentTitle: notification.contentTitle,
+                            contentType: notification.contentType,
+                            isRead: notification.isRead,
+                            createdAt: notification.createdAt,
+                            unifiedData: notification.unifiedData
+                        )
+                        notificationService.individualNotifications[index] = updatedNotification
+                        print("✅ [NotificationRow] Updated notification to follow type")
+                    }
+                }
+                
+                // Update the notification in the database to change from follow_request to follow
+                print("🔔 [NotificationRow] Updating notification in database...")
+                try await notificationService.updateNotificationType(from: "follow_request", to: "follow", notificationId: notification.id, newMessage: newMessage)
                 
                 // Post notification to refresh other views that might show follow requests
                 NotificationCenter.default.post(name: .followRequestsChanged, object: nil)
-                print("🔔 [NotificationRow] Successfully accepted follow request")
+                print("✅ [NotificationRow] Follow request accepted and notification updated")
             } catch {
                 print("❌ [NotificationRow] Error accepting follow request: \(error)")
             }
@@ -583,25 +580,41 @@ struct NotificationRow: View {
     }
     
     private func handleDeclineFollowRequest() {
-        print("🔔 [NotificationRow] Decline follow request tapped for actor: \(notification.actorId)")
-        guard !isLoadingRelationship else { return }
+        print("🔔 [NotificationRow] Decline follow request button clicked for user: \(notification.actorId)")
+        guard !isLoadingRelationship else { 
+            print("🔔 [NotificationRow] Already loading, ignoring click")
+            return 
+        }
         
         isLoadingRelationship = true
+        print("🔔 [NotificationRow] Starting decline follow request process...")
         
         Task {
             do {
-                print("🔔 [NotificationRow] Calling declineFollowRequest for: \(notification.actorId)")
+                print("🔔 [NotificationRow] Calling relationshipService.declineFollowRequest...")
                 try await relationshipService.declineFollowRequest(from: notification.actorId)
+                print("✅ [NotificationRow] Successfully declined follow request")
+                
                 await MainActor.run {
                     self.relationshipStatus = .notFollowing
                 }
                 
-                // Refresh the notification list to remove the follow request notification
-                await notificationService.fetchIndividualNotifications()
+                // Remove the current follow request notification from the list
+                print("🔔 [NotificationRow] Removing follow request notification from list...")
+                await MainActor.run {
+                    if let index = notificationService.individualNotifications.firstIndex(where: { $0.id == notification.id }) {
+                        notificationService.individualNotifications.remove(at: index)
+                        print("✅ [NotificationRow] Removed follow request notification from list")
+                    }
+                }
+                
+                // Delete the notification from the database
+                print("🔔 [NotificationRow] Deleting notification from database...")
+                try await notificationService.deleteIndividualNotification(notification.id)
                 
                 // Post notification to refresh other views that might show follow requests
                 NotificationCenter.default.post(name: .followRequestsChanged, object: nil)
-                print("🔔 [NotificationRow] Successfully declined follow request")
+                print("✅ [NotificationRow] Follow request declined and notification removed")
             } catch {
                 print("❌ [NotificationRow] Error declining follow request: \(error)")
             }

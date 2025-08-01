@@ -87,6 +87,7 @@ class SocialNotificationService: ObservableObject {
         from followerName: String,
         followerId: String
     ) async {
+        print("🔔 [SocialNotificationService] sendFollowNotification called for user: \(userId)")
         let title = "\(followerName) started following you"
         let body = "Tap to see their profile"
         
@@ -111,7 +112,7 @@ class SocialNotificationService: ObservableObject {
         from requesterName: String,
         requesterId: String
     ) async {
-        print("🔔 [SocialNotificationService] Creating follow request notification for user: \(userId)")
+        print("🔔 [SocialNotificationService] sendFollowRequestNotification called for user: \(userId)")
         let title = "\(requesterName) wants to follow you"
         let body = "Accept or decline their follow request"
         
@@ -128,7 +129,6 @@ class SocialNotificationService: ObservableObject {
             type: "follow_request",
             data: data
         )
-        print("🔔 [SocialNotificationService] Follow request notification created successfully")
     }
     
     /// Send notification when someone reposts a user's content
