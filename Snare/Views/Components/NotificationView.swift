@@ -37,9 +37,7 @@ struct NotificationView: View {
             } else {
                 notificationList
                     .refreshable {
-                        // Clear any existing error state before refreshing
-                        notificationService.error = nil
-                        await notificationService.fetchIndividualNotifications()
+                        await refreshNotificationsWithRetry()
                     }
             }
         }
@@ -207,6 +205,42 @@ struct NotificationView: View {
             
             // If deletion failed, refresh the notifications to restore the deleted one
             await notificationService.fetchIndividualNotifications()
+        }
+    }
+    
+    /// Refresh notifications with retry logic and improved error handling
+    private func refreshNotificationsWithRetry() async {
+        print("🔄 [NotificationView] Starting refresh with retry logic...")
+        
+        var attempts = 0
+        let maxAttempts = 3
+        
+        while attempts < maxAttempts {
+            attempts += 1
+            print("🔄 [NotificationView] Refresh attempt \(attempts)/\(maxAttempts)")
+            
+            // Clear any existing error state before this attempt
+            notificationService.error = nil
+            
+            await notificationService.fetchIndividualNotifications()
+            
+            // Check if the refresh succeeded (no error was set)
+            if notificationService.error == nil {
+                print("✅ [NotificationView] Refresh succeeded on attempt \(attempts)")
+                return
+            } else {
+                print("❌ [NotificationView] Refresh attempt \(attempts) failed: \(notificationService.error ?? "Unknown error")")
+                
+                if attempts < maxAttempts {
+                    // Wait before retry with exponential backoff: 0.5s, 1s
+                    let delay = UInt64(500_000_000 * Int(pow(2.0, Double(attempts - 1))))
+                    print("⏱️ [NotificationView] Waiting \(Double(delay) / 1_000_000_000)s before retry...")
+                    try? await Task.sleep(nanoseconds: delay)
+                } else {
+                    // All retries failed - the error is already set by NotificationService
+                    print("💥 [NotificationView] All refresh attempts failed")
+                }
+            }
         }
     }
     

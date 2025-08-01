@@ -256,17 +256,23 @@ class MusicServiceManager: ObservableObject {
         }
         // 1. Try native playback first
         if let _ = song.spotifyId, isPlatformConnected(.spotify) {
-            if (try? await spotifyService.playSong(song)) != nil {
+            do {
+                try await spotifyService.playSong(song)
                 currentSong = song
                 isPlaying = true
                 return
+            } catch {
+                // Fall through to fallback logic
             }
         }
         if let _ = song.appleMusicId, isPlatformConnected(.appleMusic) {
-            if (try? await appleMusicService.playSong(song)) != nil {
+            do {
+                try await appleMusicService.playSong(song)
                 currentSong = song
                 isPlaying = true
                 return
+            } catch {
+                // Fall through to fallback logic
             }
         }
 

@@ -312,6 +312,7 @@ class NotificationService: ObservableObject {
     @Published var error: String?
     
     private var realtimeChannel: RealtimeChannel?
+    private var refreshTask: Task<Void, Never>?
     
     private init() {
         guard let supabaseUrl = URL(string: AppConfig.shared.supabaseUrl) else {
@@ -324,71 +325,84 @@ class NotificationService: ObservableObject {
     
     /// Fetch individual notifications using the new database function
     func fetchIndividualNotifications(limit: Int = 50, offset: Int = 0, showOnlyFollows: Bool = false) async {
-        do {
-            let session = try await client.auth.session
-            let userId = session.user.id
-            
-            isLoading = true
-            error = nil
-            
-            print("📥📥📥 [NotificationService] Fetching individual notifications...")
-            
-            struct RPCParams: Encodable {
-                let p_user_id: UUID
-                let p_limit: Int
-                let p_offset: Int
-                let p_show_only_follows: Bool
-            }
-            
-            let params = RPCParams(
-                p_user_id: userId,
-                p_limit: limit,
-                p_offset: offset,
-                p_show_only_follows: showOnlyFollows
-            )
-            
-            let results: [IndividualNotificationResult] = try await client
-                .rpc("get_individual_notifications", params: params)
-                .execute()
-                .value
-            
-            print("📦📦📦 [NotificationService] Received \(results.count) individual notifications")
-            
-            // Convert to IndividualNotification objects
-            let notifications = results.map { result in
-                IndividualNotification(from: result)
-            }
-            
-            if offset == 0 {
-                self.individualNotifications = notifications
-            } else {
-                self.individualNotifications.append(contentsOf: notifications)
-            }
-            
-            // Update unread count
-            self.unreadCount = self.individualNotifications.filter { !$0.isRead }.count
-            PushNotificationService.shared.setBadgeCount(self.unreadCount)
-            print("🔢🔢🔢 [NotificationService] Fetched \(self.individualNotifications.count) notifications, unread count: \(self.unreadCount)")
-            self.isLoading = false
-            
-        } catch {
-            print("❌ [NotificationService] Error fetching individual notifications: \(error)")
-            
-            // Provide more specific error messages
-            let errorMessage: String
-            if error.localizedDescription.contains("cancelled") {
-                errorMessage = "Request was cancelled. Please try again."
-            } else if error.localizedDescription.contains("network") || error.localizedDescription.contains("connection") {
-                errorMessage = "Network error. Please check your connection and try again."
-            } else if error.localizedDescription.contains("unauthorized") || error.localizedDescription.contains("401") {
-                errorMessage = "Authentication error. Please sign in again."
-            } else {
-                errorMessage = "Failed to load notifications. Please try again."
-            }
-            
-            self.error = errorMessage
-            self.isLoading = false
+        // Prevent multiple refreshes from running simultaneously
+        guard refreshTask == nil else {
+            return await refreshTask?.value ?? ()
         }
+        
+        let task = Task {
+            do {
+                let session = try await client.auth.session
+                let userId = session.user.id
+                
+                isLoading = true
+                error = nil
+                
+                print("📥📥📥 [NotificationService] Fetching individual notifications...")
+                
+                struct RPCParams: Encodable {
+                    let p_user_id: UUID
+                    let p_limit: Int
+                    let p_offset: Int
+                    let p_show_only_follows: Bool
+                }
+                
+                let params = RPCParams(
+                    p_user_id: userId,
+                    p_limit: limit,
+                    p_offset: offset,
+                    p_show_only_follows: showOnlyFollows
+                )
+                
+                let results: [IndividualNotificationResult] = try await client
+                    .rpc("get_individual_notifications", params: params)
+                    .execute()
+                    .value
+                
+                print("📦📦📦 [NotificationService] Received \(results.count) individual notifications")
+                
+                // Convert to IndividualNotification objects
+                let notifications = results.map { result in
+                    IndividualNotification(from: result)
+                }
+                
+                if offset == 0 {
+                    self.individualNotifications = notifications
+                } else {
+                    self.individualNotifications.append(contentsOf: notifications)
+                }
+                
+                // Update unread count
+                self.unreadCount = self.individualNotifications.filter { !$0.isRead }.count
+                PushNotificationService.shared.setBadgeCount(self.unreadCount)
+                print("🔢🔢🔢 [NotificationService] Fetched \(self.individualNotifications.count) notifications, unread count: \(self.unreadCount)")
+                self.isLoading = false
+                
+            } catch {
+                print("❌ [NotificationService] Error fetching individual notifications: \(error)")
+                
+                // Provide more specific error messages
+                let errorMessage: String
+                if error.localizedDescription.contains("cancelled") {
+                    errorMessage = "Request was cancelled. Please try again."
+                } else if error.localizedDescription.contains("network") || error.localizedDescription.contains("connection") {
+                    errorMessage = "Network error. Please check your connection and try again."
+                } else if error.localizedDescription.contains("unauthorized") || error.localizedDescription.contains("401") {
+                    errorMessage = "Authentication error. Please sign in again."
+                } else {
+                    errorMessage = "Failed to load notifications. Please try again."
+                }
+                
+                self.error = errorMessage
+                self.isLoading = false
+            }
+            
+            // Mark the refresh as complete
+            refreshTask = nil
+        }
+        
+        self.refreshTask = task
+        await task.value
     }
     
 
@@ -521,17 +535,46 @@ class NotificationService: ObservableObject {
     
     /// Handle new notification
     private func handleNewNotification() async {
-        print("🆕🆕🆕 [NotificationService] Real-time: New notification received, refreshing list...")
-        // Refresh the first page of notifications
+        print("🆕🆕🆕 [NotificationService] Real-time: New notification received...")
+        
+        // If a manual refresh is already in progress, don't interfere
+        guard refreshTask == nil else {
+            print("🔄 [NotificationService] Manual refresh in progress, skipping real-time refresh")
+            return
+        }
+        
+        print("🔄 [NotificationService] Triggering lightweight refresh for new notification")
         await fetchIndividualNotifications(limit: 50, offset: 0, showOnlyFollows: false)
     }
     
     /// Handle notification update
     private func handleNotificationUpdate() async {
-        print("🔄🔄🔄 [NotificationService] Real-time: Notification updated, refreshing list...")
-        // Refresh the notifications list to get the updated read status
-        // This ensures the UI reflects the current state from the database
-        await fetchIndividualNotifications(limit: 50, offset: 0, showOnlyFollows: false)
+        print("🔄🔄🔄 [NotificationService] Real-time: Notification updated...")
+        
+        // If a manual refresh is already in progress, don't interfere
+        guard refreshTask == nil else {
+            print("🔄 [NotificationService] Manual refresh in progress, skipping real-time update")
+            return
+        }
+        
+        // For updates (like marking as read), try a lightweight update first
+        await updateUnreadCountFromLocal()
+        
+        // Only do a full refresh if we have notifications loaded
+        if !individualNotifications.isEmpty {
+            print("🔄 [NotificationService] Triggering lightweight refresh for notification update")
+            await fetchIndividualNotifications(limit: 50, offset: 0, showOnlyFollows: false)
+        }
+    }
+    
+    /// Lightweight method to update unread count from local notifications
+    private func updateUnreadCountFromLocal() async {
+        let newUnreadCount = self.individualNotifications.filter { !$0.isRead }.count
+        if newUnreadCount != self.unreadCount {
+            self.unreadCount = newUnreadCount
+            PushNotificationService.shared.setBadgeCount(self.unreadCount)
+            print("🔢 [NotificationService] Updated unread count locally: \(self.unreadCount)")
+        }
     }
     
     // MARK: - Utility Methods
