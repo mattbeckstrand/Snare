@@ -603,6 +603,8 @@ class SupabaseService: ObservableObject {
     private let listeningHistoryCacheDuration: TimeInterval = 300 // 5 minutes
     
     func fetchListeningHistory(userId: UUID, limit: Int = 50, offset: Int = 0) async throws -> [ListeningHistory] {
+        print("🐛 [SupabaseService] fetchListeningHistory called for userId: \(userId), limit: \(limit), offset: \(offset)")
+        
         // ULTRA-FAST: Check cache first for instant response
         let cacheKey = "\(userId.uuidString)_\(limit)_\(offset)"
         if let cached = listeningHistoryCache[cacheKey],
@@ -610,6 +612,9 @@ class SupabaseService: ObservableObject {
             print("🎵 [SupabaseService] Using cached listening history for user: \(userId)")
             return cached.data
         }
+        
+        print("🐛 [SupabaseService] No cache found, making database request...")
+        print("🐛 [SupabaseService] Cache key: \(cacheKey)")
         
         let response: [ListeningHistory] = try await client.database
             .from("listening_history")
@@ -621,12 +626,17 @@ class SupabaseService: ObservableObject {
             .execute()
             .value
         
+        print("🐛 [SupabaseService] Database request completed, got \(response.count) entries")
+        
         // Normalize artwork URLs for songs to fix musicKit:// URL issues
         let normalizedResponse = normalizeListeningHistoryArtworkUrls(response)
+        
+        print("🐛 [SupabaseService] Normalized response, caching result")
         
         // ULTRA-FAST: Cache the result for future requests
         listeningHistoryCache[cacheKey] = (data: normalizedResponse, timestamp: Date())
         
+        print("🐛 [SupabaseService] Returning \(normalizedResponse.count) entries")
         return normalizedResponse
     }
     

@@ -25,7 +25,7 @@ struct ListeningHistoryEditView: View {
     init(profile: Profile, mode: ListeningHistoryEditMode = .limited) {
         self.profile = profile
         self.mode = mode
-        self._viewModel = StateObject(wrappedValue: ProfileListeningHistoryViewModel(profile: profile))
+        self._viewModel = StateObject(wrappedValue: ProfileListeningHistoryViewModel(profile: profile, mode: mode))
     }
     
     var body: some View {
@@ -42,12 +42,19 @@ struct ListeningHistoryEditView: View {
             print("🐛 [ListeningHistoryEditView] View appeared for user: \(profile.display_name ?? profile.username ?? "Unknown")")
             print("🐛 [ListeningHistoryEditView] Mode: \(mode)")
             print("🐛 [ListeningHistoryEditView] UserHistory count: \(viewModel.listeningHistory.count)")
+            print("🐛 [ListeningHistoryEditView] viewModel.isLoading: \(viewModel.isLoading)")
+            print("🐛 [ListeningHistoryEditView] viewModel.error: \(String(describing: viewModel.error))")
+            print("🐛 [ListeningHistoryEditView] Profile ID: \(profile.id)")
             
             // Load history based on mode
             if mode == .full && viewModel.listeningHistory.isEmpty {
+                print("🐛 [ListeningHistoryEditView] Starting to load history for full mode...")
                 Task {
                     await viewModel.loadHistory()
+                    print("🐛 [ListeningHistoryEditView] loadHistory completed")
                 }
+            } else {
+                print("🐛 [ListeningHistoryEditView] Not loading history - mode: \(mode), isEmpty: \(viewModel.listeningHistory.isEmpty)")
             }
         }
         .onDisappear {
@@ -222,7 +229,38 @@ struct ListeningHistoryEditView: View {
     private var songList: some View {
         ScrollView {
             LazyVStack(spacing: 16) {
-                if viewModel.listeningHistory.isEmpty {
+                if viewModel.isLoading {
+                    VStack(spacing: 16) {
+                        ProgressView()
+                            .scaleEffect(1.2)
+                        Text("Loading listening history...")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.vertical, 40)
+                } else if let error = viewModel.error {
+                    VStack(spacing: 16) {
+                        Image(systemName: "exclamationmark.triangle")
+                            .font(.system(size: 48))
+                            .foregroundColor(.red.opacity(0.6))
+                        Text("Failed to load history")
+                            .appTextStyle(.headline)
+                            .foregroundColor(.secondary)
+                        Text(error)
+                            .appTextStyle(.secondary)
+                            .foregroundColor(.secondary)
+                            .multilineTextAlignment(.center)
+                        
+                        Button("Try Again") {
+                            Task {
+                                await viewModel.loadHistory()
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    .padding(40)
+                } else if viewModel.listeningHistory.isEmpty {
                     VStack(spacing: 12) {
                         Image(systemName: "music.note.list")
                             .font(.system(size: 48))
@@ -338,15 +376,24 @@ struct ListeningHistoryEditView: View {
                 isDeleting = true
                 try await SupabaseService.shared.deleteListeningHistoryEntry(entryId: entry.id)
                 
-                // Remove from the array in place to maintain scroll position
-                await MainActor.run {
-                    viewModel.listeningHistory.removeAll { $0.id == entry.id }
+                // In full mode, refresh to show more songs; in limited mode, just remove locally
+                if mode == .full {
+                    // Clear cache and refresh the entire list to show more songs
+                    if let userId = UUID(uuidString: profile.id) {
+                        SupabaseService.shared.clearListeningHistoryCache(for: userId)
+                    }
+                    await viewModel.loadHistory()
+                    print("✅ Successfully deleted listening history entry and refreshed list")
+                } else {
+                    // Just remove from the array in place to maintain scroll position
+                    await MainActor.run {
+                        viewModel.listeningHistory.removeAll { $0.id == entry.id }
+                    }
+                    print("✅ Successfully deleted listening history entry")
                 }
                 
                 selectedEntryForDeletion = nil
                 isDeleting = false
-                
-                print("✅ Successfully deleted listening history entry")
             } catch {
                 print("❌ Failed to delete listening history entry: \(error)")
                 isDeleting = false
@@ -374,16 +421,30 @@ struct ListeningHistoryEditView: View {
                     }
                 }
                 
-                // Remove all deleted entries from the array in place
-                await MainActor.run {
-                    viewModel.listeningHistory.removeAll { selectedEntries.contains($0.id) }
-                    selectedEntries.removeAll()
-                    isSelectionMode = false
+                // In full mode, refresh to show more songs; in limited mode, just remove locally
+                let deletedCount = selectedEntries.count
+                if mode == .full {
+                    // Clear cache and refresh the entire list to show more songs
+                    if let userId = UUID(uuidString: profile.id) {
+                        SupabaseService.shared.clearListeningHistoryCache(for: userId)
+                    }
+                    await viewModel.loadHistory()
+                    await MainActor.run {
+                        selectedEntries.removeAll()
+                        isSelectionMode = false
+                    }
+                    print("✅ Successfully deleted \(deletedCount) listening history entries and refreshed list")
+                } else {
+                    // Just remove from the array in place
+                    await MainActor.run {
+                        viewModel.listeningHistory.removeAll { selectedEntries.contains($0.id) }
+                        selectedEntries.removeAll()
+                        isSelectionMode = false
+                    }
+                    print("✅ Successfully deleted \(deletedCount) listening history entries")
                 }
                 
                 isDeleting = false
-                
-                print("✅ Successfully deleted \(selectedEntries.count) listening history entries")
             } catch {
                 print("❌ Failed to delete listening history entries: \(error)")
                 isDeleting = false

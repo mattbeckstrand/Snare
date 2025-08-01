@@ -288,9 +288,11 @@ class ProfileListeningHistoryViewModel: ObservableObject {
     
     private let supabaseService = SupabaseService.shared
     private var currentTask: Task<Void, Never>?
+    private let mode: ListeningHistoryEditMode
     
-    init(profile: Profile) {
+    init(profile: Profile, mode: ListeningHistoryEditMode = .limited) {
         self.profile = profile
+        self.mode = mode
         // ULTRA-FAST: Load history immediately when initialized
         Task {
             await loadHistory()
@@ -303,37 +305,56 @@ class ProfileListeningHistoryViewModel: ObservableObject {
     
     /// Load listening history for this specific profile
     func loadHistory() async {
+        print("🐛 [ProfileListeningHistoryViewModel] loadHistory() called for: \(profile.display_name ?? profile.username ?? "Unknown")")
         currentTask?.cancel()
         
         currentTask = Task {
+            print("🐛 [ProfileListeningHistoryViewModel] Setting isLoading = true")
             isLoading = true
             error = nil
             
             do {
                 guard let userId = UUID(uuidString: profile.id) else {
+                    print("🐛 [ProfileListeningHistoryViewModel] ERROR: Invalid user ID: \(profile.id)")
                     self.error = "Invalid user ID"
                     isLoading = false
                     return
                 }
                 
                 print("🎵 [ProfileListeningHistoryViewModel] Loading history for: \(profile.display_name ?? profile.username ?? "Unknown")")
-                let history = try await supabaseService.fetchListeningHistory(userId: userId, limit: 25)
+                print("🐛 [ProfileListeningHistoryViewModel] Mode: \(mode)")
+                
+                let limit = mode == .full ? 500 : 25  // Load many more songs in full mode
+                print("🐛 [ProfileListeningHistoryViewModel] About to call supabaseService.fetchListeningHistory with userId: \(userId), limit: \(limit)")
+                
+                let history = try await supabaseService.fetchListeningHistory(userId: userId, limit: limit)
                 
                 // Only update if task wasn't cancelled
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled else { 
+                    print("🐛 [ProfileListeningHistoryViewModel] Task was cancelled, returning")
+                    return 
+                }
                 
                 print("🎵 [ProfileListeningHistoryViewModel] Loaded \(history.count) entries for: \(profile.display_name ?? profile.username ?? "Unknown")")
+                print("🐛 [ProfileListeningHistoryViewModel] Setting listeningHistory and isLoading = false")
                 listeningHistory = history
                 isLoading = false
             } catch {
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled else { 
+                    print("🐛 [ProfileListeningHistoryViewModel] Task was cancelled in catch block, returning")
+                    return 
+                }
                 print("❌ [ProfileListeningHistoryViewModel] Error loading history: \(error)")
+                print("🐛 [ProfileListeningHistoryViewModel] Error type: \(type(of: error))")
+                print("🐛 [ProfileListeningHistoryViewModel] Setting error and isLoading = false")
                 self.error = error.localizedDescription
                 isLoading = false
             }
         }
         
+        print("🐛 [ProfileListeningHistoryViewModel] Awaiting currentTask...")
         await currentTask?.value
+        print("🐛 [ProfileListeningHistoryViewModel] currentTask completed")
     }
     
     /// Refresh the listening history
