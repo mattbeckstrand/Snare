@@ -362,18 +362,18 @@ class HomeViewCacheManager: ObservableObject {
         if !cachedFollowingUsers.isEmpty,
            let lastFetch = lastFollowingUsersFetch,
            Date().timeIntervalSince(lastFetch) < followingUsersCacheDuration {
-            let correctedUsers = await ensureCurrentUserFirst(cachedFollowingUsers)
+            // Always re-sort the cached list in-memory to reflect latest blue-ring/avatar/lastViewed changes
+            let resorted = await resortUsers(cachedFollowingUsers)
+            let correctedUsers = await ensureCurrentUserFirst(resorted)
             
-            // Update cache if order was corrected
+            // Update cache if order changed
             if correctedUsers != cachedFollowingUsers {
                 await MainActor.run {
                     self.cachedFollowingUsers = correctedUsers
-                    // Notify that following users have been updated
                     NotificationCenter.default.post(name: .followingUsersUpdated, object: nil)
                 }
                 cacheService.save(object: correctedUsers, for: key("homeview_following_users_cache"))
             }
-            
             return correctedUsers
         }
         
@@ -632,6 +632,25 @@ class HomeViewCacheManager: ObservableObject {
     }
     
     // Helper function to ensure current user is always first
+    // Lightweight resort that mirrors the main comparator but without network calls
+    private func resortUsers(_ users: [Profile]) async -> [Profile] {
+        guard users.count > 1 else { return users }
+        let sorted = users.sorted { u1, u2 in
+            if u1.id == authService.session?.user.id.uuidString { return true }
+            if u2.id == authService.session?.user.id.uuidString { return false }
+            let hasRing1 = NewMusicIndicatorService.shared.hasNewMusic(for: u1.id)
+            let hasRing2 = NewMusicIndicatorService.shared.hasNewMusic(for: u2.id)
+            if hasRing1 != hasRing2 { return hasRing1 }
+            let hasAvatar1 = !(u1.avatar_url ?? "").isEmpty
+            let hasAvatar2 = !(u2.avatar_url ?? "").isEmpty
+            if hasAvatar1 != hasAvatar2 { return hasAvatar1 }
+            let lv1 = NewMusicIndicatorService.shared.getLastViewedTime(for: u1.id)
+            let lv2 = NewMusicIndicatorService.shared.getLastViewedTime(for: u2.id)
+            return lv1 < lv2
+        }
+        return sorted
+    }
+    
     private func ensureCurrentUserFirst(_ users: [Profile]) async -> [Profile] {
         // Try to get current user ID with multiple fallbacks
         var currentUserId: String?
