@@ -43,21 +43,28 @@ struct EditProfileView: View {
             .navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden(false)
             .toolbar {
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button(action: saveProfile) {
-                        HStack {
+                        HStack(spacing: 4) {
                             if isSaving {
                                 ProgressView()
-                                    .progressViewStyle(CircularProgressViewStyle(tint: .blue))
+                                    .progressViewStyle(CircularProgressViewStyle(tint: .white))
                                     .scaleEffect(0.8)
                             } else {
                                 Text("Save")
-                                    .appTextStyle(.body)
-                                    .foregroundColor(.blue)
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundColor(.white)
                             }
                         }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(isSaving || displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.gray : Color.blue)
+                        )
                     }
                     .disabled(isSaving || displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .offset(y: -4) // Move the button up by 4 points
                 }
             }
         }

@@ -513,19 +513,27 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
     }
     
     private func handleDefaultAction(userInfo: [String: Any]) {
-        // Create deep link for default tap action
+        print("🔔 [PushNotificationService] Handling default notification tap")
+        print("🔔 [PushNotificationService] User info: \(userInfo)")
+        
+        // Create deep link for default notification tap
         createDeepLinkFromUserInfo(userInfo)
     }
     
     // MARK: - Deep Link Creation
     
     private func createDeepLinkFromUserInfo(_ userInfo: [String: Any]) {
+        print("🔗 [PushNotificationService] Creating deep link from user info: \(userInfo)")
+        
         guard let notificationId = userInfo["notification_id"] as? String,
               let type = userInfo["type"] as? String,
               let target = userInfo["target"] as? String else {
             print("❌ [PushNotificationService] Invalid userInfo for deep link creation")
+            print("❌ [PushNotificationService] Missing required fields: notification_id, type, or target")
             return
         }
+        
+        print("🔗 [PushNotificationService] Valid notification data - ID: \(notificationId), Type: \(type), Target: \(target)")
         
         // Create simplified deep link
         var navigationData: [String: String] = [:]
@@ -534,6 +542,8 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
                 navigationData[key] = String(describing: value)
             }
         }
+        
+        print("🔗 [PushNotificationService] Navigation data: \(navigationData)")
         
         // Create a simple URL for navigation
         var components = URLComponents()
@@ -552,7 +562,10 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
         // Navigate using the simplified system
         DispatchQueue.main.async {
             if let url = components.url {
+                print("🔗 [PushNotificationService] Navigating to URL: \(url)")
                 self.deepLinkService.handleURL(url)
+            } else {
+                print("❌ [PushNotificationService] Failed to create URL from components")
             }
         }
     }

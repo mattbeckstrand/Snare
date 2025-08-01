@@ -192,12 +192,13 @@ struct TastemakerCardView: View {
         case .pending:   return "Pending"
         case .notFollowing: return "Follow"
         case .isSelf: return "You"
+        case .hasPendingRequest: return "Pending"
         }
     }
 
     private var followButtonColor: Color {
         switch relationshipStatus {
-        case .following, .pending: return Color.gray
+        case .following, .pending, .hasPendingRequest: return Color.gray
         case .notFollowing: return Color.purple
         case .isSelf: return Color.gray.opacity(0.6)
         }
@@ -205,7 +206,7 @@ struct TastemakerCardView: View {
 
     private var shouldShowFollowButton: Bool {
         switch relationshipStatus {
-        case .notFollowing, .pending:
+        case .notFollowing, .pending, .hasPendingRequest:
             return true
         case .following, .isSelf:
             return false
@@ -222,7 +223,7 @@ struct TastemakerCardView: View {
         let nextStatus: RelationshipStatus
 
         switch relationshipStatus {
-        case .following, .pending:
+        case .following, .pending, .hasPendingRequest:
             nextStatus = .notFollowing
         case .notFollowing:
             nextStatus = isPrivate ? .pending : .following
@@ -241,7 +242,7 @@ struct TastemakerCardView: View {
                 switch nextStatus {
                 case .notFollowing:
                     try await RelationshipService.shared.unfollow(userId: targetUUID)
-                case .following, .pending:
+                case .following, .pending, .hasPendingRequest:
                     try await RelationshipService.shared.follow(userId: targetUUID, isPrivate: isPrivate)
                 case .isSelf:
                     break

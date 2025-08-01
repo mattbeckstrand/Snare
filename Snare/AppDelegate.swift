@@ -27,6 +27,13 @@ class AppDelegate: NSObject, UIApplicationDelegate {
             print("🔔 [AppDelegate] Sound setting: \(settings.soundSetting.rawValue)")
         }
         
+        // Handle launch from notification
+        if let launchOptions = launchOptions,
+           let remoteNotification = launchOptions[.remoteNotification] as? [String: Any] {
+            print("🔔 [AppDelegate] App launched from remote notification")
+            handleRemoteNotification(remoteNotification)
+        }
+        
         return true
     }
     
@@ -48,6 +55,47 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
         print("❌ [AppDelegate] Failed to register for remote notifications: \(error.localizedDescription)")
         print("❌ [AppDelegate] Error details: \(error)")
+    }
+    
+    // MARK: - Remote Notification Handling (for when app is closed)
+    
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any], fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+        print("🔔 [AppDelegate] Received remote notification while app is in background/closed")
+        print("🔔 [AppDelegate] User info: \(userInfo)")
+        
+        // Handle the notification data
+        handleRemoteNotification(userInfo)
+        
+        // Call completion handler
+        completionHandler(.newData)
+    }
+    
+    // MARK: - Background Notification Handling
+    
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]) {
+        print("🔔 [AppDelegate] Received remote notification while app is in background")
+        print("🔔 [AppDelegate] User info: \(userInfo)")
+        
+        // Handle the notification data - this will be processed when app becomes active
+        handleRemoteNotification(userInfo)
+    }
+    
+    // MARK: - Notification Handling Helper
+    
+    private func handleRemoteNotification(_ userInfo: [AnyHashable: Any]) {
+        // Convert AnyHashable keys to String keys for consistency
+        let notificationData = userInfo.reduce(into: [String: Any]()) { result, element in
+            if let key = element.key as? String {
+                result[key] = element.value
+            }
+        }
+        
+        print("🔔 [AppDelegate] Processing notification data: \(notificationData)")
+        
+        // Create deep link from notification data
+        DispatchQueue.main.async {
+            DeepLinkService.shared.navigateToNotification(notificationData)
+        }
     }
 }
     

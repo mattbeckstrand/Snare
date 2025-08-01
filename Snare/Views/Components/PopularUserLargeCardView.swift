@@ -73,6 +73,11 @@ struct PopularUserLargeCardView: View {
                     .buttonStyle(.bordered)
                     .tint(.gray)
                     .disabled(true)
+            case .hasPendingRequest:
+                Button("Pending") { }
+                    .buttonStyle(.bordered)
+                    .tint(.gray)
+                    .disabled(true)
             }
         }
         .disabled(isProcessingFollow)
@@ -104,7 +109,7 @@ struct PopularUserLargeCardView: View {
                 let isPrivate = profile.privacy_settings?.is_private_account ?? false
                 try await RelationshipService.shared.follow(userId: uuid, isPrivate: isPrivate)
                 relationshipStatus = isPrivate ? .pending : .following
-            default:
+            case .pending, .hasPendingRequest, .isSelf:
                 break
             }
         } catch {

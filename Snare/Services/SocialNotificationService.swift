@@ -105,6 +105,32 @@ class SocialNotificationService: ObservableObject {
         )
     }
     
+    /// Send notification when someone sends a follow request to a private account
+    func sendFollowRequestNotification(
+        to userId: String,
+        from requesterName: String,
+        requesterId: String
+    ) async {
+        print("🔔 [SocialNotificationService] Creating follow request notification for user: \(userId)")
+        let title = "\(requesterName) wants to follow you"
+        let body = "Accept or decline their follow request"
+        
+        var data: [String: Any] = [
+            "type": "follow_request",
+            "requesterId": requesterId,
+            "requesterName": requesterName
+        ]
+        
+        await sendNotificationToUser(
+            userId: userId,
+            title: title,
+            body: body,
+            type: "follow_request",
+            data: data
+        )
+        print("🔔 [SocialNotificationService] Follow request notification created successfully")
+    }
+    
     /// Send notification when someone reposts a user's content
     func sendRepostNotification(
         to userId: String,
@@ -238,6 +264,8 @@ class SocialNotificationService: ObservableObject {
                 return notificationSettings.comments ?? true
             case "follow":
                 return true // Always enabled for follows
+            case "follow_request":
+                return true // Always enabled for follow requests
             case "message":
                 return notificationSettings.messages ?? true
             case "repost":

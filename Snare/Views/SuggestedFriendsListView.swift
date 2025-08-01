@@ -198,12 +198,13 @@ struct SuggestedFriendCard: View {
         case .pending: return "Pending"
         case .notFollowing: return "Follow"
         case .isSelf: return "You"
+        case .hasPendingRequest: return "Pending"
         }
     }
     
     private var followButtonColor: Color {
         switch relationshipStatus {
-        case .following, .pending: return Color(.systemGray4)
+        case .following, .pending, .hasPendingRequest: return Color(.systemGray4)
         case .notFollowing: return Color.blue
         case .isSelf: return Color(.systemGray4)
         }
@@ -211,7 +212,7 @@ struct SuggestedFriendCard: View {
     
     private var shouldShowFollowButton: Bool {
         switch relationshipStatus {
-        case .notFollowing, .pending:
+        case .notFollowing, .pending, .hasPendingRequest:
             return true
         case .following, .isSelf:
             return false
@@ -238,7 +239,7 @@ struct SuggestedFriendCard: View {
         Task {
             do {
                 switch relationshipStatus {
-                case .following, .pending:
+                case .following, .pending, .hasPendingRequest:
                     try await RelationshipService.shared.unfollow(userId: targetUUID)
                     relationshipStatus = .notFollowing
                 case .notFollowing:

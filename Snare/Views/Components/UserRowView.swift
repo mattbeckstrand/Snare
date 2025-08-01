@@ -79,6 +79,11 @@ struct UserRowView: View {
                 .buttonStyle(.bordered)
                 .tint(.gray)
                 .disabled(true)
+        case .hasPendingRequest:
+            Button("Pending") { }
+                .buttonStyle(.bordered)
+                .tint(.gray)
+                .disabled(true)
         }
     }
 } 

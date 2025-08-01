@@ -1593,7 +1593,12 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     
     func updatePrivacySettings(_ privacySettings: PrivacySettings) async {
         do {
+            // Check if the user is changing from private to public
+            let wasPrivate = user?.privacy_settings?.is_private_account ?? false
+            let isNowPublic = !(privacySettings.is_private_account ?? false)
+            
             try await profileService.updatePrivacySettings(privacySettings)
+            
             // Update the local user object
             if var updatedUser = user {
                 updatedUser.privacy_settings = privacySettings
@@ -1604,6 +1609,21 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
                 // Clear profile cache to ensure fresh data on next fetch
                 cacheService.remove(for: profileCacheKey)
                 cacheService.remove(for: "current_user_profile")
+            }
+            
+            // If user changed from private to public, convert all pending follow requests to follows
+            if wasPrivate && isNowPublic {
+                print("🔄 [ProfileViewModel] User changed from private to public, converting pending requests to follows")
+                do {
+                    try await RelationshipService.shared.convertPendingRequestsToFollows()
+                    print("🔄 [ProfileViewModel] Successfully converted pending requests to follows")
+                    
+                    // Post notification to refresh notifications
+                    NotificationCenter.default.post(name: .followRequestsChanged, object: nil)
+                } catch {
+                    print("❌ [ProfileViewModel] Error converting pending requests to follows: \(error)")
+                    // Don't fail the entire privacy update if this fails
+                }
             }
         } catch {
             await MainActor.run {

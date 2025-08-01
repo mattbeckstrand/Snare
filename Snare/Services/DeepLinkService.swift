@@ -282,6 +282,94 @@ class DeepLinkService: ObservableObject {
         targetCommentId = nil
         shouldNavigate = false
         print("🔗 [DeepLinkService] All state reset")
+        
+        // Clear any persisted deep link state
+        UserDefaults.standard.removeObject(forKey: "pendingDeepLinkData")
+    }
+    
+    // MARK: - State Persistence for App Termination
+    
+    /// Persist deep link state when app is about to terminate
+    func persistDeepLinkState() {
+        var stateData: [String: Any] = [:]
+        
+        if let (reviewId, _) = activeReview {
+            stateData["activeReview"] = reviewId
+        }
+        
+        if let (discoveryId, _) = activeDiscovery {
+            stateData["activeDiscovery"] = discoveryId
+        }
+        
+        if let (commentId, parentType) = activeComment {
+            stateData["activeCommentId"] = commentId.uuidString
+            switch parentType {
+            case .review(let id):
+                stateData["activeCommentParentType"] = "review"
+                stateData["activeCommentParentId"] = id
+            case .discovery(let id):
+                stateData["activeCommentParentType"] = "discovery"
+                stateData["activeCommentParentId"] = id
+            }
+        }
+        
+        if let profileId = activeProfileID {
+            stateData["activeProfileID"] = profileId.uuidString
+        }
+        
+        if let commentId = targetCommentId {
+            stateData["targetCommentId"] = commentId.uuidString
+        }
+        
+        stateData["shouldNavigate"] = shouldNavigate
+        
+        UserDefaults.standard.set(stateData, forKey: "pendingDeepLinkData")
+        print("🔗 [DeepLinkService] Deep link state persisted")
+    }
+    
+    /// Restore deep link state when app is relaunched
+    func restoreDeepLinkState() {
+        guard let stateData = UserDefaults.standard.dictionary(forKey: "pendingDeepLinkData") else {
+            print("🔗 [DeepLinkService] No persisted deep link state found")
+            return
+        }
+        
+        print("🔗 [DeepLinkService] Restoring deep link state: \(stateData)")
+        
+        if let reviewId = stateData["activeReview"] as? String {
+            activeReview = (reviewId, nil)
+        }
+        
+        if let discoveryId = stateData["activeDiscovery"] as? String {
+            activeDiscovery = (discoveryId, nil)
+        }
+        
+        if let commentIdString = stateData["activeCommentId"] as? String,
+           let commentId = UUID(uuidString: commentIdString),
+           let parentTypeString = stateData["activeCommentParentType"] as? String,
+           let parentId = stateData["activeCommentParentId"] as? String {
+            // Reconstruct parent type based on stored data
+            let parentType: TwitterCommentRow.ParentType = parentTypeString == "discovery" ? 
+                .discovery(id: parentId) : .review(id: parentId)
+            activeComment = (commentId, parentType)
+        }
+        
+        if let profileIdString = stateData["activeProfileID"] as? String,
+           let profileId = UUID(uuidString: profileIdString) {
+            activeProfileID = profileId
+        }
+        
+        if let commentIdString = stateData["targetCommentId"] as? String,
+           let commentId = UUID(uuidString: commentIdString) {
+            targetCommentId = commentId
+        }
+        
+        shouldNavigate = stateData["shouldNavigate"] as? Bool ?? false
+        
+        // Clear the persisted state after restoring
+        UserDefaults.standard.removeObject(forKey: "pendingDeepLinkData")
+        
+        print("🔗 [DeepLinkService] Deep link state restored")
     }
     
     // MARK: - Testing Utilities

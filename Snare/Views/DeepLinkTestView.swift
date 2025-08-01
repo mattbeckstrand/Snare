@@ -31,6 +31,19 @@ struct DeepLinkTestView: View {
                         deepLinkService.shouldNavigate = true
                         dismiss()
                     }
+                    
+                    Button("Test Notification Deep Link") {
+                        // Simulate notification data that would come from a push notification
+                        let notificationData: [String: Any] = [
+                            "notification_id": "test-notification-123",
+                            "type": "like",
+                            "target": "review_detail",
+                            "review_id": "test-review-789",
+                            "actor_id": "test-user-456"
+                        ]
+                        deepLinkService.navigateToNotification(notificationData)
+                        dismiss()
+                    }
                 }
                 
                 Section("Test Interactive Elements") {
