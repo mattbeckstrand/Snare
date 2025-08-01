@@ -43,13 +43,8 @@ struct UnifiedProfileSheetManager: View {
             }
             
         case .followRequests:
-            if isCurrentUser {
-                NotificationView()
-                    .environmentObject(DeepLinkService.shared)
-            } else {
-                // Friends can't see follow requests
-                EmptyView()
-            }
+            // Notifications are now handled via navigation, not sheets
+            EmptyView()
             
 
             

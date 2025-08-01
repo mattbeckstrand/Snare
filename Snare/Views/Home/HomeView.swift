@@ -284,6 +284,10 @@ HStack(alignment: .bottom, spacing: 8) {
             .environmentObject(authViewModel)
             .onDisappear {
                 print("👤 [HomeView] Profile view disappeared, clearing active profile ID")
+                // Clear the deep link state when profile view is dismissed
+                deepLinkService.resetAllState()
+                print("👤 [HomeView] Deep link state cleared after profile view dismissal")
+                
                 // Ensure the profile ID is cleared when the view disappears
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                     if self.activeProfileIdForDetail == userId {
@@ -573,6 +577,7 @@ HStack(alignment: .bottom, spacing: 8) {
                         // Phase 1: Load first 3 visible images with highest priority
                         let initialPreloadCount = min(3, totalUsers)
                         for index in 0..<initialPreloadCount {
+                            guard index < homeViewCache.cachedFollowingUsers.count else { break }
                             let user = homeViewCache.cachedFollowingUsers[index]
                             if let avatarUrl = user.avatar_url, !avatarUrl.isEmpty {
                                 ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
@@ -583,9 +588,11 @@ HStack(alignment: .bottom, spacing: 8) {
                         let strategicPreloadCount = min(8, totalUsers)
                         if strategicPreloadCount > 3 {
                             for index in 3..<strategicPreloadCount {
+
                             let user = homeViewCache.cachedFollowingUsers[index]
                             if let avatarUrl = user.avatar_url, !avatarUrl.isEmpty {
                                 ImageCacheService.shared.preloadImage(urlString: avatarUrl, priority: .userInitiated)
+
                             }
                         }
                         }

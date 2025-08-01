@@ -331,7 +331,7 @@ struct UnifiedProfileView: View {
                 if isCurrentUser {
                     // Notification button (only for current user)
                     Button(action: {
-                        activeSheet = .followRequests
+                        NotificationCenter.default.post(name: NSNotification.Name("ShowNotifications"), object: nil)
                     }) {
                         ZStack {
                             Image(systemName: "bell")

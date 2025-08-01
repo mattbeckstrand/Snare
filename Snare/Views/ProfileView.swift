@@ -223,7 +223,7 @@ struct ProfileView: View {
             Spacer()
             HStack(spacing: 12) {
                 Button(action: {
-                    activeSheet = .followRequests
+                    NotificationCenter.default.post(name: NSNotification.Name("ShowNotifications"), object: nil)
                 }) {
                     ZStack {
                         Image(systemName: "bell")

@@ -914,6 +914,7 @@ struct UserProfileHeaderView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     let isUserBlocked: Bool
     let onBlockAction: () -> Void
+    @Environment(\.dismiss) private var dismiss
     
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
