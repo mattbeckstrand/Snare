@@ -1908,6 +1908,17 @@ struct TopFollowersRow: View {
                 
             case .isSelf:
                 EmptyView()
+                
+            case .hasPendingRequest:
+                Button(action: {}) {
+                    Text("Requested")
+                        .appTextStyle(.secondary)
+                        .foregroundColor(.primary)
+                        .frame(width: 88, height: 32)
+                        .background(Color(.systemGray6))
+                        .cornerRadius(8)
+                }
+                .disabled(true)
             }
         }
     }

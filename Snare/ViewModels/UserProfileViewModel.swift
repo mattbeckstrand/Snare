@@ -257,6 +257,19 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
         }
     }
     
+    func loadRelationshipStatus(for userID: UUID) async {
+        guard let currentUserID = self.currentUserID else { return }
+        
+        do {
+            let status = try await relationshipService.getRelationshipStatus(for: userID, currentUserId: currentUserID)
+            await MainActor.run {
+                self.relationshipStatus = status
+            }
+        } catch {
+            print("Error loading relationship status: \(error)")
+        }
+    }
+    
     // MARK: - Data Fetching Methods
     
     func fetchUserFavorites(for userID: UUID) async {

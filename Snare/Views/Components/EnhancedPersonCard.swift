@@ -129,6 +129,17 @@ struct EnhancedPersonCard: View {
                 
             case .isSelf:
                 EmptyView()
+                
+            case .hasPendingRequest:
+                Button(action: {}) {
+                    Text("Requested")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(.primary)
+                        .frame(width: 80, height: 32)
+                        .background(Color(.systemGray5))
+                        .cornerRadius(16)
+                }
+                .disabled(true)
             }
         }
     }

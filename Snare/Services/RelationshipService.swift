@@ -6,6 +6,7 @@ enum RelationshipStatus: String, Codable {
     case pending
     case notFollowing
     case isSelf
+    case hasPendingRequest
 }
 
 enum RelationshipActionError: Error {
@@ -130,29 +131,23 @@ class RelationshipService {
         // Send notification for follow requests (both private and public accounts)
         let followerProfile: [Profile] = try await client.from("profiles").select().eq("id", value: currentUserId).execute().value
         if let profile = followerProfile.first {
-            let data = NotificationData(
-                followerId: currentUserId,
-                followerName: profile.displayName ?? profile.username ?? "Someone",
-                followerAvatarUrl: profile.avatar_url
-            )
+            let followerName = profile.displayName ?? profile.username ?? "Someone"
             
             if isPrivate {
-                // Send follow request notification
-                try await NotificationService.shared.createNotification(
-                    userId: userId,
-                    type: .follow,
-                    title: "New Follow Request",
-                    message: "\(profile.displayName ?? profile.username ?? "Someone") requested to follow you.",
-                    data: data
+                print("🔔 [RelationshipService] Sending follow request notification to private account: \(userId)")
+                // Send follow request notification for private accounts
+                await SocialNotificationService.shared.sendFollowRequestNotification(
+                    to: userId.uuidString,
+                    from: followerName,
+                    requesterId: currentUserId.uuidString
                 )
+                print("🔔 [RelationshipService] Follow request notification sent successfully")
             } else {
                 // Send follow notification for public accounts
-                try await NotificationService.shared.createNotification(
-                    userId: userId,
-                    type: .follow,
-                    title: "New Follower",
-                    message: "\(profile.displayName ?? profile.username ?? "Someone") started following you.",
-                    data: data
+                await SocialNotificationService.shared.sendFollowNotification(
+                    to: userId.uuidString,
+                    from: followerName,
+                    followerId: currentUserId.uuidString
                 )
             }
             
@@ -274,6 +269,67 @@ class RelationshipService {
             .execute()
             .value
     }
+    
+    func convertPendingRequestsToFollows() async throws {
+        let currentUserId = try await client.auth.user().id
+        
+        print("🔄 [RelationshipService] Converting pending follow requests to follows for user: \(currentUserId)")
+        
+        // Get all pending follow requests for the current user
+        let pendingRequests: [UserRelationship] = try await client
+            .from("user_relationships")
+            .select("*")
+            .eq("following_id", value: currentUserId)
+            .eq("status", value: "pending")
+            .execute()
+            .value
+        
+        if pendingRequests.isEmpty {
+            print("🔄 [RelationshipService] No pending requests to convert")
+            return
+        }
+        
+        print("🔄 [RelationshipService] Found \(pendingRequests.count) pending requests to convert")
+        
+        // Update all pending requests to following status
+        for request in pendingRequests {
+            try await client
+                .from("user_relationships")
+                .update(["status": "following"])
+                .eq("follower_id", value: request.followerId)
+                .eq("following_id", value: request.followingId)
+                .execute()
+            
+            // Send follow notification to the follower
+            // Get the current user's profile to get their name
+            let currentUserProfile: [Profile] = try await client
+                .from("profiles")
+                .select()
+                .eq("id", value: currentUserId.uuidString)
+                .limit(1)
+                .execute()
+                .value
+            
+            if let profile = currentUserProfile.first {
+                let followerName = profile.displayName ?? profile.username ?? "Someone"
+                await SocialNotificationService.shared.sendFollowNotification(
+                    to: request.followerId.uuidString,
+                    from: followerName,
+                    followerId: currentUserId.uuidString
+                )
+            }
+            
+            print("🔄 [RelationshipService] Converted pending request from \(request.followerId) to following")
+        }
+        
+        // Invalidate cache for all affected relationships
+        for request in pendingRequests {
+            let cacheKey = self.cacheKey(currentUserId: request.followerId, targetUserId: currentUserId)
+            invalidateCache(for: cacheKey)
+        }
+        
+        print("🔄 [RelationshipService] Successfully converted all pending requests to follows")
+    }
 
     func fetchFollowers(for userId: UUID, currentUserId: UUID? = nil) async throws -> [Profile] {
         let followerIds: [UserRelationship] = try await client
@@ -355,7 +411,22 @@ class RelationshipService {
         if let relationship = followingResponse.first {
             status = relationship.status
         } else {
-            status = .notFollowing
+            // Check if the target user has a pending follow request to the current user
+            let pendingRequestResponse: [UserRelationship] = try await client
+                .from("user_relationships")
+                .select()
+                .eq("follower_id", value: userId)
+                .eq("following_id", value: currentUserId)
+                .eq("status", value: "pending")
+                .limit(1)
+                .execute()
+                .value
+            
+            if !pendingRequestResponse.isEmpty {
+                status = .hasPendingRequest
+            } else {
+                status = .notFollowing
+            }
         }
         
         // Cache the result
@@ -388,7 +459,22 @@ class RelationshipService {
         if let relationship = followingResponse.first {
             status = relationship.status
         } else {
-            status = .notFollowing
+            // Check if the target user has a pending follow request to the current user
+            let pendingRequestResponse: [UserRelationship] = try await client
+                .from("user_relationships")
+                .select()
+                .eq("follower_id", value: userId)
+                .eq("following_id", value: currentUserId)
+                .eq("status", value: "pending")
+                .limit(1)
+                .execute()
+                .value
+            
+            if !pendingRequestResponse.isEmpty {
+                status = .hasPendingRequest
+            } else {
+                status = .notFollowing
+            }
         }
         
         // Cache the result

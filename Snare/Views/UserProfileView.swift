@@ -1011,7 +1011,34 @@ struct UserProfileHeaderView: View {
     private var relationshipButton: some View {
         let status = viewModel.relationshipStatus
         
-        if status == .notFollowing, !(viewModel.user?.privacy_settings?.allow_follow_requests ?? true) {
+        if status == .hasPendingRequest {
+            // Show accept/decline buttons for pending follow requests
+            HStack(spacing: 8) {
+                Button(action: handleAcceptFollowRequest) {
+                    Text("Accept")
+                        .appTextStyle(.secondary)
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(
+                            RoundedRectangle(cornerRadius: 16)
+                                .fill(Color.green)
+                        )
+                }
+                
+                Button(action: handleDeclineFollowRequest) {
+                    Text("Decline")
+                        .appTextStyle(.secondary)
+                        .foregroundColor(.primary)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(
+                            RoundedRectangle(cornerRadius: 16)
+                                .fill(Color(.systemGray5))
+                        )
+                }
+            }
+        } else if status == .notFollowing, !(viewModel.user?.privacy_settings?.allow_follow_requests ?? true) {
             // User does not allow follow requests
             Text("Not Accepting Requests")
                 .appTextStyle(.secondary)
@@ -1076,8 +1103,32 @@ struct UserProfileHeaderView: View {
                 await viewModel.followUser(targetUserID: userID)
             case .following, .pending:
                 await viewModel.unfollowUser(targetUserID: userID)
-            case .isSelf:
+            case .isSelf, .hasPendingRequest:
                 break // No action
+            }
+        }
+    }
+    
+    private func handleAcceptFollowRequest() {
+        Task {
+            do {
+                try await RelationshipService.shared.acceptFollowRequest(from: userID)
+                // Refresh the relationship status
+                await viewModel.loadRelationshipStatus(for: userID)
+            } catch {
+                print("Error accepting follow request: \(error)")
+            }
+        }
+    }
+    
+    private func handleDeclineFollowRequest() {
+        Task {
+            do {
+                try await RelationshipService.shared.declineFollowRequest(from: userID)
+                // Refresh the relationship status
+                await viewModel.loadRelationshipStatus(for: userID)
+            } catch {
+                print("Error declining follow request: \(error)")
             }
         }
     }
@@ -1088,6 +1139,7 @@ struct UserProfileHeaderView: View {
         case .following: return "Following"
         case .pending: return "Pending"
         case .isSelf: return ""
+        case .hasPendingRequest: return "Pending"
         }
     }
     
@@ -1096,6 +1148,7 @@ struct UserProfileHeaderView: View {
         case .notFollowing: return .blue
         case .following, .pending: return Color(.systemGray6)
         case .isSelf: return .clear
+        case .hasPendingRequest: return Color(.systemGray6)
         }
     }
     
@@ -1104,6 +1157,7 @@ struct UserProfileHeaderView: View {
         case .notFollowing: return .white
         case .following, .pending: return .primary
         case .isSelf: return .clear
+        case .hasPendingRequest: return .primary
         }
     }
     

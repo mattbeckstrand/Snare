@@ -127,6 +127,9 @@ struct UnifiedProfileHeaderView: View {
                 case .isSelf:
                     // Should not happen in friend profile context
                     break
+                case .hasPendingRequest:
+                    // Could implement cancel follow request here
+                    break
                 }
             }
         }) {
@@ -155,6 +158,8 @@ struct UnifiedProfileHeaderView: View {
             return "Requested"
         case .isSelf:
             return "Edit Profile"
+        case .hasPendingRequest:
+            return "Requested"
         }
     }
     
@@ -168,6 +173,8 @@ struct UnifiedProfileHeaderView: View {
             return "person.badge.clock"
         case .isSelf:
             return "pencil"
+        case .hasPendingRequest:
+            return "person.badge.clock"
         }
     }
     
@@ -175,7 +182,7 @@ struct UnifiedProfileHeaderView: View {
         switch userProfileViewModel.relationshipStatus {
         case .notFollowing:
             return .white
-        case .following, .pending, .isSelf:
+        case .following, .pending, .isSelf, .hasPendingRequest:
             return .black
         }
     }
@@ -184,7 +191,7 @@ struct UnifiedProfileHeaderView: View {
         switch userProfileViewModel.relationshipStatus {
         case .notFollowing:
             return .blue
-        case .following, .pending, .isSelf:
+        case .following, .pending, .isSelf, .hasPendingRequest:
             return Color(.systemGray6)
         }
     }

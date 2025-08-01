@@ -8,6 +8,8 @@ extension Notification.Name {
     /// Posted after the current user successfully updates their profile (e.g. avatar, name, bio).
     static let userProfileUpdated = Notification.Name("userProfileUpdated")
     static let followerCountsChanged = Notification.Name("followerCountsChanged")
+    /// Posted when follow requests change (e.g. after accepting/declining or when privacy settings change)
+    static let followRequestsChanged = Notification.Name("followRequestsChanged")
     /// Posted when the current user follows or unfollows someone so any friend-related UIs can refresh.
     static let friendsDataChanged = Notification.Name("friendsDataChanged")
     

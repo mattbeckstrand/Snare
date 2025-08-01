@@ -14,6 +14,7 @@ enum NotificationType: String, CaseIterable, Codable {
     case like = "like"
     case comment = "comment"
     case follow = "follow"
+    case followRequest = "follow_request"
     case repost = "repost"
     case message = "message"
     case mention = "mention"
@@ -24,6 +25,7 @@ enum NotificationType: String, CaseIterable, Codable {
         case .like: return "heart.fill"
         case .comment: return "message.fill"
         case .follow: return "person.badge.plus"
+        case .followRequest: return "person.badge.plus"
         case .repost: return "arrow.triangle.2.circlepath"
         case .message: return "envelope.fill"
         case .mention: return "at"
@@ -36,6 +38,7 @@ enum NotificationType: String, CaseIterable, Codable {
         case .like: return "red"
         case .comment: return "blue"
         case .follow: return "green"
+        case .followRequest: return "orange"
         case .repost: return "blue"
         case .message: return "purple"
         case .mention: return "orange"
@@ -215,7 +218,7 @@ struct IndividualNotification: Identifiable, Codable {
         switch type {
         case .like, .comment, .repost:
             return contentType == "review" ? "review_detail" : "discovery_detail"
-        case .follow:
+        case .follow, .followRequest:
             return "user_profile"
         case .mention:
             return "comment_detail"
@@ -236,7 +239,7 @@ struct IndividualNotification: Identifiable, Codable {
                     data["discovery_id"] = contentId.uuidString
                 }
             }
-        case .follow:
+        case .follow, .followRequest:
             data["user_id"] = actorId.uuidString
         case .mention:
             if let contentId = contentId {
@@ -354,6 +357,11 @@ class NotificationService: ObservableObject {
             // Convert to IndividualNotification objects
             let notifications = results.map { result in
                 IndividualNotification(from: result)
+            }
+            
+            // Debug: Print notification types
+            for (index, notification) in notifications.enumerated() {
+                print("🔔 [NotificationService] Notification \(index): type=\(notification.type), message=\(notification.message)")
             }
             
             if offset == 0 {

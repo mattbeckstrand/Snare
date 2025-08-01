@@ -25,6 +25,9 @@ struct SnareApp: App {
                 .task {
                     print("🚀 App startup task beginning...")
                     
+                    // Restore any pending deep link state from app termination
+                    DeepLinkService.shared.restoreDeepLinkState()
+                    
                     // PHASE 1 OPTIMIZATION: Defer non-critical operations to background
                     // NOTE: Push notification permissions are now handled in dedicated onboarding step
                     
@@ -44,8 +47,17 @@ struct SnareApp: App {
                         Task.detached(priority: .background) { 
                             await runLightweightSyncIfNeeded(reason: "became_active") 
                         }
+                        
+                        // Check if there's any pending deep link navigation from a notification
+                        if DeepLinkService.shared.shouldNavigate {
+                            print("🔗 [SnareApp] App became active with pending deep link navigation")
+                            // The deep link will be handled by the ContentView's onChange handler
+                        }
                     case .background:
                         Task { await refreshSessionBeforeBackground() }
+                    case .inactive:
+                        // Persist deep link state when app is about to terminate
+                        DeepLinkService.shared.persistDeepLinkState()
                     default:
                         break
                     }

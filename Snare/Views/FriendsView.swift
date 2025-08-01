@@ -177,7 +177,7 @@ struct CompactSuggestedFriendCard: View {
                 }
                 .disabled(true)
                 
-            case .isSelf:
+            case .isSelf, .hasPendingRequest:
                 EmptyView()
             }
         }
