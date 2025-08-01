@@ -216,7 +216,9 @@ class UnifiedReviewService: ObservableObject {
             }
             
             if !reviewId.isEmpty {
-                try await NotificationService.shared.deleteNotifications(forReviewId: reviewId)
+                // Notifications are now automatically handled by database triggers and foreign key constraints
+                // The new notification system uses content_id to link notifications to reviews
+                // When a review is deleted, related notifications will be cleaned up automatically
             }
             
             self.error = nil

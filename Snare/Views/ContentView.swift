@@ -21,6 +21,7 @@ struct ContentView: View {
     @State private var showArtistDetail = false
     @State private var showActivityFeed = false
     @State private var showMessages = false
+    @State private var showNotifications = false
     
     // Data for navigation
     @State private var selectedReview: UserFavorite?
@@ -32,11 +33,10 @@ struct ContentView: View {
     @State private var selectedReviewId: String?
     @State private var selectedDiscoveryId: String?
     @State private var selectedUserId: String?
+    @State private var selectedProfileId: UUID?
     
     // Comment navigation state
-    @State private var selectedComment: Codable? = nil
-    @State private var selectedCommentParent: TwitterCommentRow.ParentType? = nil
-    @State private var showCommentDetail = false
+
 
     @State private var isNavigating = false // Prevent multiple simultaneous navigation attempts
     @State private var pendingReview: UserFavorite? = nil // Store review to present after current view is dismissed
@@ -74,6 +74,12 @@ struct ContentView: View {
                 .badge(notificationService.unreadCount > 0 ? notificationService.unreadCount : 0)
                 .tag(3)
             }
+            
+            // Navigation Links for full-page navigation
+            NavigationLink(destination: NotificationView().environmentObject(DeepLinkService.shared), isActive: $showNotifications) {
+                EmptyView()
+            }
+            .hidden()
         }
         .environmentObject(platformAuthViewModel)
         .onAppear {
@@ -146,6 +152,16 @@ struct ContentView: View {
                 }
             }
             
+            // Handle profile navigation when switching to home tab
+            if newTab == 0 && selectedProfileId != nil {
+                print("🔗 [ContentView] Profile navigation triggered for: \(selectedProfileId?.uuidString ?? "nil")")
+                // Set the active profile ID in DeepLinkService so HomeView can handle it
+                deepLinkService.activeProfileID = selectedProfileId
+                deepLinkService.shouldNavigate = true
+                // Clear the selected profile ID after setting it
+                selectedProfileId = nil
+            }
+            
             // Clear deep link state when switching to profile tab to prevent random reviews
             if newTab == 3 { // Profile tab
                 print("🎯 [ContentView] Profile tab selected, clearing deep link state")
@@ -165,10 +181,8 @@ struct ContentView: View {
                 selectedDiscoveryId = nil
                 selectedUserId = nil
                 
-                // Clear comment state
-                selectedComment = nil
-                selectedCommentParent = nil
-                showCommentDetail = false
+                
+
                 
                 print("🎯 [ContentView] All navigation state cleared for profile tab")
                 
@@ -179,14 +193,9 @@ struct ContentView: View {
         // Handle deep link navigation
         .onChange(of: deepLinkService.shouldNavigate) { shouldNavigate in
             print("🔗 [ContentView] shouldNavigate changed to: \(shouldNavigate), activeProfileID = \(deepLinkService.activeProfileID?.uuidString ?? "nil")")
+            print("🔗 [ContentView] Current tab: \(selectedTab), activeReview: \(deepLinkService.activeReview?.0 ?? "nil"), activeDiscovery: \(deepLinkService.activeDiscovery?.0 ?? "nil")")
             
-            // Prevent deep link navigation when profile tab is selected, unless navigating to another profile via activeProfileID
-            if selectedTab == 3 && deepLinkService.activeProfileID == nil {
-                print("🔗 [ContentView] Profile tab is selected and no target profile, preventing deep link navigation")
-                deepLinkService.resetAllState()
-                return
-            }
-            
+            // Allow navigation from any tab, including profile tab
             if shouldNavigate {
                 print("🔗 [ContentView] shouldNavigate is true, calling handleDeepLinkNavigation")
                 handleDeepLinkNavigation()
@@ -209,16 +218,30 @@ struct ContentView: View {
                 selectedTab = tabIndex
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ShowNotifications"))) { _ in
+            print("🔔 [ContentView] Received notification to show notifications")
+            showNotifications = true
+        }
+        .onChange(of: showNotifications) { isShowing in
+            if isShowing {
+                print("🔔 [ContentView] Notifications view opened - clearing badges")
+                // Clear badges immediately when notifications are opened
+                notificationService.unreadCount = 0
+                PushNotificationService.shared.clearBadge()
+                
+                // Mark all notifications as read in background
+                Task {
+                    await notificationService.markAllAsRead()
+                }
+            } else {
+                print("🔔 [ContentView] Notifications view dismissed")
+            }
+        }
 
         // Navigation full-screen covers for deep links - only show when data is available
         .fullScreenCover(isPresented: Binding(
             get: { 
-                // Prevent showing review detail when profile tab is selected
-                guard selectedTab != 3 else {
-                    print("🔗 [ContentView] Profile tab is selected, preventing review detail presentation")
-                    return false
-                }
-                
+                // Allow review detail presentation from any tab
                 let shouldShow = showReviewDetail && selectedReview != nil
                 if shouldShow {
                     print("🔗 [ContentView] FullScreenCover should show - showReviewDetail: \(showReviewDetail), selectedReview: \(selectedReview?.id ?? UUID())")
@@ -277,63 +300,7 @@ struct ContentView: View {
                 }
             }
         }
-        // Comment detail navigation
-        .fullScreenCover(isPresented: Binding(
-            get: { 
-                // Prevent showing comment detail when profile tab is selected
-                guard selectedTab != 3 else {
-                    print("🔗 [ContentView] Profile tab is selected, preventing comment detail presentation")
-                    return false
-                }
-                
-                let shouldShow = showCommentDetail && selectedComment != nil && selectedCommentParent != nil
-                if shouldShow {
-                    print("🔗 [ContentView] CommentDetailView should show - comment: \(selectedComment != nil), parent: \(selectedCommentParent != nil)")
-                    print("🔗 [ContentView] showCommentDetail: \(showCommentDetail)")
-                    if let comment = selectedComment {
-                        print("🔗 [ContentView] Selected comment type: \(type(of: comment))")
-                    }
-                    if let parent = selectedCommentParent {
-                        print("🔗 [ContentView] Selected parent type: \(parent)")
-                    }
-                } else {
-                    print("🔗 [ContentView] CommentDetailView should NOT show - comment: \(selectedComment != nil), parent: \(selectedCommentParent != nil)")
-                    print("🔗 [ContentView] showCommentDetail: \(showCommentDetail)")
-                }
-                return shouldShow
-            },
-            set: { 
-                showCommentDetail = $0
-                if !$0 {
-                    print("🔗 [ContentView] CommentDetailView dismissed, clearing navigation state")
-                    
-                    // Immediately clear deep link state to prevent persistence
-                    deepLinkService.resetAllState()
-                    isNavigating = false
-                    
-                    // Clear comment state
-                    selectedComment = nil
-                    selectedCommentParent = nil
-                    
-                    print("🔗 [ContentView] Comment detail state cleared after dismissal")
-                }
-            }
-        )) {
-            if let comment = selectedComment, let parent = selectedCommentParent {
-                NavigationView {
-                    CommentDetailView(comment: comment, parent: parent, autoFocus: true)
-                        .environmentObject(authViewModel)
-                        .onAppear {
-                            print("🔗 [ContentView] CommentDetailView appeared")
-                            // Clear deep link state when view appears to prevent persistence
-                            deepLinkService.resetAllState()
-                        }
-                        .onDisappear {
-                            print("🔗 [ContentView] CommentDetailView disappeared")
-                        }
-                }
-            }
-        }
+
         .fullScreenCover(isPresented: Binding(
             get: { showDiscoveryDetail && selectedDiscovery != nil },
             set: { 
@@ -412,12 +379,8 @@ struct ContentView: View {
     
     // MARK: - Deep Link Navigation Handler
     private func handleDeepLinkNavigation() {
-        // Prevent navigation when profile tab is selected, unless navigating to another profile
-        if selectedTab == 3 && deepLinkService.activeProfileID == nil {
-            print("🔗 [ContentView] Profile tab is selected and no target profile, skipping deep link navigation")
-            deepLinkService.resetAllState()
-            return
-        }
+        // Allow navigation from any tab - notifications should work from anywhere
+        print("🔗 [ContentView] Handling deep link navigation from tab \(selectedTab)")
         
         // Prevent multiple simultaneous navigation attempts
         guard !isNavigating else {
@@ -438,7 +401,7 @@ struct ContentView: View {
         print("🔗 [ContentView] Handling deep link navigation")
         print("🔗 [ContentView] Active review: \(deepLinkService.activeReview?.0 ?? "nil")")
         print("🔗 [ContentView] Active discovery: \(deepLinkService.activeDiscovery?.0 ?? "nil")")
-        print("🔗 [ContentView] Active comment: \(deepLinkService.activeComment?.0 ?? "nil")")
+        print("🔗 [ContentView] Active comment: \(deepLinkService.activeComment?.0.uuidString ?? "nil")")
         print("🔗 [ContentView] Active profile ID: \(deepLinkService.activeProfileID?.uuidString ?? "nil")")
         
         // Handle review navigation
@@ -460,47 +423,36 @@ struct ContentView: View {
         }
         
         // Handle comment navigation
-        if let (comment, parentType) = deepLinkService.activeComment {
-            // Prevent comment navigation when profile tab is selected
-            guard selectedTab != 3 else {
-                print("🔗 [ContentView] Profile tab is selected, skipping comment navigation")
-                deepLinkService.resetAllState()
-                return
-            }
+        if let (commentId, parentType) = deepLinkService.activeComment {
+            // Allow comment navigation from any tab
+            print("🔗 [ContentView] Navigating to comment detail from tab \(selectedTab)")
             
             print("🔗 [ContentView] Navigating to comment detail")
-            print("🔗 [ContentView] Comment type: \(type(of: comment))")
+            print("🔗 [ContentView] Comment ID: \(commentId)")
             print("🔗 [ContentView] Parent type: \(parentType)")
             
-            // Check if comment is valid
-            if let reviewComment = comment as? ReviewComment {
-                print("🔗 [ContentView] Review comment - ID: \(reviewComment.id), content: \(reviewComment.content.prefix(50))")
-            } else if let discoveryComment = comment as? DiscoveryComment {
-                print("🔗 [ContentView] Discovery comment - ID: \(discoveryComment.id), content: \(discoveryComment.content.prefix(50))")
-            } else {
-                print("❌ [ContentView] Unknown comment type: \(type(of: comment))")
-            }
-            
-            selectedComment = comment
-            selectedCommentParent = parentType
-            showCommentDetail = true
-            print("🔗 [ContentView] Comment detail navigation set up - showCommentDetail: \(showCommentDetail)")
+            // Comment navigation is now handled through review/discovery navigation
+            // The comment ID will be passed as targetCommentId to the detail views
+            print("🔗 [ContentView] Comment navigation will be handled by detail views")
         }
         
         // Comment navigation is now handled through review/discovery navigation
         // The comment ID will be passed as targetCommentId to the detail views
         
-        // Handle profile navigation - Let HomeView handle this via fullScreenCover
-        // ContentView will only handle review, discovery, and comment navigation
+        // Handle profile navigation
         if let profileId = deepLinkService.activeProfileID {
-            print("🔗 [ContentView] Profile navigation detected, but HomeView will handle it")
-            // Don't load profile data here - let HomeView handle it
+            print("🔗 [ContentView] Navigating to profile: \(profileId)")
+            selectedProfileId = profileId
+            // Switch to the home tab where profile navigation is handled
+            selectedTab = 0 // Home tab
+            
+            // Don't clear navigation state for profile navigation - let HomeView handle it
+            // The state will be cleared when the profile view is dismissed
+            print("🔗 [ContentView] Profile navigation set up, not clearing state yet")
+            return
         }
         
-        // Don't clear navigation state automatically - let it persist until view is dismissed
-        // The navigation state will be cleared when the user manually dismisses the view
-        
-        // Clear navigation state after successful navigation to prevent persistence
+        // Clear navigation state after successful navigation for non-profile navigation
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             deepLinkService.resetAllState()
             print("🔗 [ContentView] Deep link state cleared after successful navigation")
@@ -516,11 +468,8 @@ struct ContentView: View {
     // MARK: - Data Loading Functions
     
         private func loadReviewData(reviewId: String) async {
-        // Prevent loading review data when profile tab is selected
-        guard selectedTab != 3 else {
-            print("🔗 [ContentView] Profile tab is selected, skipping review data loading")
-            return
-        }
+        // Allow review navigation from any tab, including profile tab
+        print("🔗 [ContentView] Loading review data for ID: \(reviewId) from tab: \(selectedTab)")
         
         print("🔗 [ContentView] Loading review data for ID: \(reviewId)")
         
@@ -567,12 +516,7 @@ struct ContentView: View {
                 await MainActor.run {
                     // Double-check that we're not already showing a view to prevent presentation conflicts
                     if !showReviewDetail && !showDiscoveryDetail {
-                        // Prevent setting review state when profile tab is selected
-                        guard selectedTab != 3 else {
-                            print("🔗 [ContentView] Profile tab is selected, skipping review presentation")
-                            return
-                        }
-                        
+                        // Allow review presentation from any tab
                         selectedReview = reviewData
                         showReviewDetail = true
                         print("🔗 [ContentView] Set showReviewDetail = true for review: \(reviewData.id)")
@@ -627,11 +571,8 @@ struct ContentView: View {
     }
     
         private func loadDiscoveryData(discoveryId: String) async {
-        // Prevent loading discovery data when profile tab is selected
-        guard selectedTab != 3 else {
-            print("🔗 [ContentView] Profile tab is selected, skipping discovery data loading")
-            return
-        }
+        // Allow discovery data loading from any tab
+        print("🔗 [ContentView] Loading discovery data from tab \(selectedTab)")
         
         print("🔗 [ContentView] Loading discovery data for ID: \(discoveryId)")
         
@@ -706,14 +647,10 @@ struct ContentView: View {
             if let reviewData = reviews.first {
                 print("🔗 [ContentView] Loading review instead: \(reviewData.title?.prefix(50) ?? "nil")...")
                 await MainActor.run {
-                    // Prevent setting review state when profile tab is selected
-                    guard selectedTab != 3 else {
-                        print("🔗 [ContentView] Profile tab is selected, skipping review presentation from discovery path")
-                        return
-                    }
-                    
+                    // Allow review presentation from any tab, including profile tab
                     selectedReview = reviewData
                     showReviewDetail = true
+                    print("🔗 [ContentView] Set showReviewDetail = true for review from discovery path: \(reviewData.id)")
                 }
                 return
             }

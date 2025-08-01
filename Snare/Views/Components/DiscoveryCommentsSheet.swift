@@ -93,9 +93,22 @@ struct DiscoveryCommentsSheet: View {
                                                 }
                                             },
                                             onDelete: {
+                                                // Immediately remove from UI for instant feedback
                                                 if let index = comments.firstIndex(where: { $0.id == comment.id }) {
                                                     comments.remove(at: index)
                                                     commentCount = max(0, commentCount - 1)
+                                                }
+                                                // Actually delete from database
+                                                Task {
+                                                    do {
+                                                        try await discoveryCommentService.deleteComment(commentId: comment.id)
+                                                        // Force refresh to ensure consistency
+                                                        await loadComments()
+                                                    } catch {
+                                                        print("Error deleting comment: \(error)")
+                                                        // Revert UI change on error
+                                                        await loadComments()
+                                                    }
                                                 }
                                             },
                                             isHighlighted: highlightedCommentId == comment.id
@@ -125,9 +138,22 @@ struct DiscoveryCommentsSheet: View {
                                                         }
                                                     },
                                                     onDelete: {
+                                                        // Immediately remove from UI for instant feedback
                                                         if let index = comments.firstIndex(where: { $0.id == reply.id }) {
                                                             comments.remove(at: index)
                                                             commentCount = max(0, commentCount - 1)
+                                                        }
+                                                        // Actually delete from database
+                                                        Task {
+                                                            do {
+                                                                try await discoveryCommentService.deleteComment(commentId: reply.id)
+                                                                // Force refresh to ensure consistency
+                                                                await loadComments()
+                                                            } catch {
+                                                                print("Error deleting reply: \(error)")
+                                                                // Revert UI change on error
+                                                                await loadComments()
+                                                            }
                                                         }
                                                     },
                                                     isHighlighted: highlightedCommentId == reply.id

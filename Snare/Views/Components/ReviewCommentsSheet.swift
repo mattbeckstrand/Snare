@@ -115,12 +115,25 @@ struct ReviewCommentsSheet: View {
                                                     scrollProxy.scrollTo(comment.id, anchor: .center)
                                                 }
                                             },
-                                            onDelete: {
-                                                if let index = comments.firstIndex(where: { $0.id == comment.id }) {
-                                                    comments.remove(at: index)
-                                                    commentCount = max(0, commentCount - 1)
-                                                }
-                                            },
+                                                                                                onDelete: {
+                                                        // Immediately remove from UI for instant feedback
+                                                        if let index = comments.firstIndex(where: { $0.id == comment.id }) {
+                                                            comments.remove(at: index)
+                                                            commentCount = max(0, commentCount - 1)
+                                                        }
+                                                        // Actually delete from database
+                                                        Task {
+                                                            do {
+                                                                try await reviewCommentService.deleteComment(commentId: comment.id)
+                                                                // Force refresh to ensure consistency
+                                                                await loadComments()
+                                                            } catch {
+                                                                print("Error deleting comment: \(error)")
+                                                                // Revert UI change on error
+                                                                await loadComments()
+                                                            }
+                                                        }
+                                                    },
                                             isHighlighted: highlightedCommentId == comment.id
                                         )
                                         .id(comment.id)
@@ -150,9 +163,22 @@ struct ReviewCommentsSheet: View {
                                                         }
                                                     },
                                                     onDelete: {
+                                                        // Immediately remove from UI for instant feedback
                                                         if let index = comments.firstIndex(where: { $0.id == reply.id }) {
                                                             comments.remove(at: index)
                                                             commentCount = max(0, commentCount - 1)
+                                                        }
+                                                        // Actually delete from database
+                                                        Task {
+                                                            do {
+                                                                try await reviewCommentService.deleteComment(commentId: reply.id)
+                                                                // Force refresh to ensure consistency
+                                                                await loadComments()
+                                                            } catch {
+                                                                print("Error deleting reply: \(error)")
+                                                                // Revert UI change on error
+                                                                await loadComments()
+                                                            }
                                                         }
                                                     },
                                                     isHighlighted: highlightedCommentId == reply.id,

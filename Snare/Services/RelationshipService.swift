@@ -63,9 +63,14 @@ class RelationshipService {
     // MARK: - Follow/Unfollow Operations
 
     func follow(userId: UUID, isPrivate: Bool) async throws {
+        print("🔍 [RelationshipService] Starting follow user: \(userId)")
+        print("🔍 [RelationshipService] Is private account: \(isPrivate)")
+        
         let currentUserId = try await client.auth.user().id
+        print("🔍 [RelationshipService] Current user ID: \(currentUserId)")
 
         // Check if a relationship already exists
+        print("🔍 [RelationshipService] Checking for existing relationship...")
         let existingRelationship: [UserRelationship] = try await client.from("user_relationships")
             .select()
             .eq("follower_id", value: currentUserId)
@@ -75,10 +80,12 @@ class RelationshipService {
             .value
 
         if !existingRelationship.isEmpty {
+            print("❌ [RelationshipService] Relationship already exists")
             throw RelationshipActionError.alreadyExists
         }
         
         // Check if the target user allows follow requests
+        print("🔍 [RelationshipService] Checking target user profile...")
         let targetProfile: [Profile] = try await client.from("profiles")
             .select()
             .eq("id", value: userId.uuidString)
@@ -88,7 +95,9 @@ class RelationshipService {
         
         if let profile = targetProfile.first {
             let allowsFollowRequests = profile.privacy_settings?.allow_follow_requests ?? true
+            print("🔍 [RelationshipService] Target user allows follow requests: \(allowsFollowRequests)")
             if !allowsFollowRequests {
+                print("❌ [RelationshipService] Target user does not allow follow requests")
                 throw RelationshipActionError.alreadyExists // Reuse this error for now
             }
         }
@@ -96,46 +105,29 @@ class RelationshipService {
         let status: RelationshipStatus = isPrivate ? .pending : .following
         let relationship = UserRelationship(followerId: currentUserId, followingId: userId, status: status)
         
-        try await client
-            .from("user_relationships")
-            .insert(relationship)
-            .execute()
+        print("🔍 [RelationshipService] Creating relationship with status: \(status)")
+        print("🔍 [RelationshipService] Relationship data: \(relationship)")
+        
+        do {
+            let result = try await client
+                .from("user_relationships")
+                .insert(relationship)
+                .execute()
+            print("✅ [RelationshipService] Follow relationship created successfully")
+            print("🔍 [RelationshipService] Database result: \(result)")
+        } catch {
+            print("❌ [RelationshipService] Error creating follow relationship: \(error)")
+            print("🔍 [RelationshipService] Error details: \(error.localizedDescription)")
+            print("🔍 [RelationshipService] Error type: \(type(of: error))")
+            throw error
+        }
 
         // Update cache
         let cacheKey = self.cacheKey(currentUserId: currentUserId, targetUserId: userId)
         cacheStatus(status, for: cacheKey)
 
-        // Send notification for follow requests (both private and public accounts)
-        let followerProfile: [Profile] = try await client.from("profiles").select().eq("id", value: currentUserId).execute().value
-        if let profile = followerProfile.first {
-            let data = NotificationData(
-                followerId: currentUserId,
-                followerName: profile.displayName ?? profile.username ?? "Someone",
-                followerAvatarUrl: profile.avatar_url
-            )
-            
-            if isPrivate {
-                // Send follow request notification
-                try await NotificationService.shared.createNotification(
-                    userId: userId,
-                    type: .follow,
-                    title: "New Follow Request",
-                    message: "\(profile.displayName ?? profile.username ?? "Someone") requested to follow you.",
-                    data: data
-                )
-            } else {
-                // Send follow notification for public accounts
-                try await NotificationService.shared.createNotification(
-                    userId: userId,
-                    type: .follow,
-                    title: "New Follower",
-                    message: "\(profile.displayName ?? profile.username ?? "Someone") started following you.",
-                    data: data
-                )
-            }
-            // Notify UI to refresh friend-related data
-            NotificationCenter.default.post(name: .friendsDataChanged, object: nil)
-        }
+        // Notify UI to refresh friend-related data
+        NotificationCenter.default.post(name: .friendsDataChanged, object: nil)
     }
     
     func unfollow(userId: UUID) async throws {
@@ -172,22 +164,8 @@ class RelationshipService {
         let cacheKey = self.cacheKey(currentUserId: followerId, targetUserId: currentUserId)
         cacheStatus(.following, for: cacheKey)
 
-        // Send notification for accepted follow request
-        let followerProfile: [Profile] = try await client.from("profiles").select().eq("id", value: currentUserId).execute().value
-        if let profile = followerProfile.first {
-            let data = NotificationData(
-                followerId: currentUserId,
-                followerName: profile.displayName ?? profile.username ?? "Someone",
-                followerAvatarUrl: profile.avatar_url
-            )
-            try await NotificationService.shared.createNotification(
-                userId: followerId,
-                type: .follow,
-                title: "Follow Request Accepted",
-                message: "\(profile.displayName ?? profile.username ?? "Someone") accepted your follow request.",
-                data: data
-            )
-        }
+        // Notify UI to refresh friend-related data
+        NotificationCenter.default.post(name: .friendsDataChanged, object: nil)
     }
     
     func declineFollowRequest(from followerId: UUID) async throws {

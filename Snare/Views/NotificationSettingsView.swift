@@ -5,14 +5,11 @@ struct NotificationSettingsView: View {
     @State private var isLoading = false
     @State private var showingAlert = false
     @State private var alertMessage = ""
-    @State private var isTesting = false
     
     // Only include settings that are actually implemented in the database
     @State private var pushNotificationsEnabled = true
     @State private var likesEnabled = true
     @State private var commentsEnabled = true
-    @State private var messagesEnabled = true
-    @State private var listeningActivityEnabled = true
     @State private var followsEnabled = true
     @State private var repostsEnabled = true
     
@@ -96,22 +93,6 @@ struct NotificationSettingsView: View {
                     }
                     .disabled(!pushNotificationsEnabled)
                 
-                Toggle("Messages", isOn: $messagesEnabled)
-                    .onChange(of: messagesEnabled) { newValue in
-                        if hasLoaded {
-                            saveNotificationSettings()
-                        }
-                    }
-                    .disabled(!pushNotificationsEnabled)
-                
-                Toggle("Listening Activity", isOn: $listeningActivityEnabled)
-                    .onChange(of: listeningActivityEnabled) { newValue in
-                        if hasLoaded {
-                            saveNotificationSettings()
-                        }
-                    }
-                    .disabled(!pushNotificationsEnabled)
-                
                 Toggle("Follows", isOn: $followsEnabled)
                     .onChange(of: followsEnabled) { newValue in
                         if hasLoaded {
@@ -143,62 +124,9 @@ struct NotificationSettingsView: View {
                     clearAllNotifications()
                 }
                 .foregroundColor(.blue)
-                
-                Button("🔄 Refresh Settings") {
-                    Task {
-                        // Clear cache and reload settings
-                        CacheService.shared.remove(for: "profile_cache")
-                        CacheService.shared.remove(for: "current_user_profile")
-                        await profileViewModel.fetchUserProfile()
-                        await MainActor.run {
-                            loadNotificationSettings()
-                        }
-                    }
-                }
-                .foregroundColor(.blue)
-                
-                #if DEBUG
-                Button("🧪 Test Local Notification") {
-                    PushNotificationService.shared.sendTestNotification()
-                }
-                .foregroundColor(.orange)
-                
-                Button("🚀 Test Push Notification") {
-                    testPushNotification()
-                }
-                .foregroundColor(.green)
-                
-                Button("🔔 Test Edge Function") {
-                    testEdgeFunction()
-                }
-                .foregroundColor(.purple)
-                
-                Button("📱 Register Device Token") {
-                    registerDeviceToken()
-                }
-                .foregroundColor(.blue)
-                #endif
             } header: {
                 Text("Management")
             }
-            
-            // Debug Section (only in DEBUG builds)
-            #if DEBUG
-            Section {
-                NavigationLink(destination: PushNotificationTestView()) {
-                    SettingsRow(
-                        icon: "ladybug",
-                        title: "Push Notification Debug",
-                        subtitle: "Test device tokens and notifications",
-                        hasDisclosure: true
-                    )
-                }
-            } header: {
-                Text("Debug Tools")
-            } footer: {
-                Text("Debug tools for testing push notifications and device token registration.")
-            }
-            #endif
         }
         .navigationTitle("Notifications")
         .navigationBarTitleDisplayMode(.large)
@@ -228,8 +156,8 @@ struct NotificationSettingsView: View {
         .disabled(isLoading)
         .overlay(
             Group {
-                if isLoading || isTesting {
-                    ProgressView(isLoading ? "Loading..." : "Testing...")
+                if isLoading {
+                    ProgressView("Loading...")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(Color.black.opacity(0.1))
                 }
@@ -264,8 +192,6 @@ struct NotificationSettingsView: View {
         print("📱 Push notifications: \(notificationSettings.push_notifications_enabled ?? true)")
         print("❤️ Likes: \(notificationSettings.likes ?? true)")
         print("💬 Comments: \(notificationSettings.comments ?? true)")
-        print("💌 Messages: \(notificationSettings.messages ?? true)")
-        print("🎵 Listening activity: \(notificationSettings.listening_activity ?? true)")
         print("👥 Follows: \(notificationSettings.follows ?? true)")
         print("🔄 Reposts: \(notificationSettings.reposts ?? true)")
         
@@ -273,8 +199,6 @@ struct NotificationSettingsView: View {
         pushNotificationsEnabled = notificationSettings.push_notifications_enabled ?? true
         likesEnabled = notificationSettings.likes ?? true
         commentsEnabled = notificationSettings.comments ?? true
-        messagesEnabled = notificationSettings.messages ?? true
-        listeningActivityEnabled = notificationSettings.listening_activity ?? true
         followsEnabled = notificationSettings.follows ?? true
         repostsEnabled = notificationSettings.reposts ?? true
         
@@ -286,8 +210,6 @@ struct NotificationSettingsView: View {
         pushNotificationsEnabled = true
         likesEnabled = true
         commentsEnabled = true
-        messagesEnabled = true
-        listeningActivityEnabled = true
         followsEnabled = true
         repostsEnabled = true
     }
@@ -300,8 +222,6 @@ struct NotificationSettingsView: View {
         print("📱 Push notifications: \(pushNotificationsEnabled)")
         print("❤️ Likes: \(likesEnabled)")
         print("💬 Comments: \(commentsEnabled)")
-        print("💌 Messages: \(messagesEnabled)")
-        print("🎵 Listening activity: \(listeningActivityEnabled)")
         print("👥 Follows: \(followsEnabled)")
         print("🔄 Reposts: \(repostsEnabled)")
         
@@ -309,8 +229,6 @@ struct NotificationSettingsView: View {
             push_notifications_enabled: pushNotificationsEnabled,
             likes: likesEnabled,
             comments: commentsEnabled,
-            messages: messagesEnabled,
-            listening_activity: listeningActivityEnabled,
             follows: followsEnabled,
             reposts: repostsEnabled
         )
@@ -347,88 +265,12 @@ struct NotificationSettingsView: View {
     
     private func clearAllNotifications() {
         Task {
-            await NotificationService.shared.markAllAsRead()
+            await NotificationService.shared.clearAllNotifications()
             PushNotificationService.shared.clearBadge()
         }
     }
     
-    #if DEBUG
-    private func testPushNotification() {
-        Task {
-            do {
-                let session = try await SupabaseService.shared.client.auth.session
-                let userId = session.user.id.uuidString
-                
-                try await SupabaseService.shared.sendPushNotification(
-                    userId: userId,
-                    title: "🧪 Test Push Notification",
-                    body: "This is a test push notification from the app!",
-                    type: "test",
-                    data: ["source": "swift_test", "timestamp": Date().timeIntervalSince1970],
-                    badge: 1
-                )
-                
-                await MainActor.run {
-                    alertMessage = "✅ Push notification sent successfully!"
-                    showingAlert = true
-                }
-            } catch {
-                await MainActor.run {
-                    alertMessage = "❌ Failed to send push notification: \(error.localizedDescription)"
-                    showingAlert = true
-                }
-            }
-        }
-    }
-    
-    private func testEdgeFunction() {
-        Task {
-            await MainActor.run { isTesting = true }
-            
-            do {
-                await PushNotificationService.shared.testEdgeFunction()
-                
-                await MainActor.run {
-                    alertMessage = "✅ Edge function test completed! Check console logs for details."
-                    showingAlert = true
-                    isTesting = false
-                }
-            } catch {
-                await MainActor.run {
-                    alertMessage = "❌ Edge function test failed: \(error.localizedDescription)"
-                    showingAlert = true
-                    isTesting = false
-                }
-            }
-        }
-    }
-    
-    private func registerDeviceToken() {
-        Task {
-            await MainActor.run { isTesting = true }
-            
-            do {
-                let granted = await PushNotificationService.shared.requestAuthorization()
-                
-                await MainActor.run {
-                    if granted {
-                        alertMessage = "✅ Device token registration triggered! Check console logs for token details."
-                    } else {
-                        alertMessage = "❌ Failed to get notification permissions"
-                    }
-                    showingAlert = true
-                    isTesting = false
-                }
-            } catch {
-                await MainActor.run {
-                    alertMessage = "❌ Device token registration failed: \(error.localizedDescription)"
-                    showingAlert = true
-                    isTesting = false
-                }
-            }
-        }
-    }
-    #endif
+
 }
 
 #Preview {

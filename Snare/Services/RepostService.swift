@@ -17,7 +17,10 @@ class RepostService: ObservableObject {
     
     /// Create a repost
     func createRepost(contentType: RepostContentType, contentId: UUID) async throws {
+        print("🔍 [RepostService] Starting create repost for content type: \(contentType.rawValue), content ID: \(contentId)")
+        
         let userId = try await client.auth.session.user.id
+        print("🔍 [RepostService] Current user ID: \(userId)")
         
         let repostData = [
             "user_id": userId.uuidString,
@@ -25,28 +28,37 @@ class RepostService: ObservableObject {
             "content_id": contentId.uuidString
         ]
         
+        print("🔍 [RepostService] Repost data to insert: \(repostData)")
+        
         do {
+            print("🔍 [RepostService] Attempting to insert repost into reposts table...")
             let result = try await client.database
                 .from("reposts")
                 .insert(repostData)
                 .execute()
+            print("✅ [RepostService] Repost created successfully")
+            print("🔍 [RepostService] Database result: \(result)")
             
             // Send push notification to original content creator
+            print("🔍 [RepostService] Sending repost notification...")
             await sendRepostNotification(contentType: contentType, contentId: contentId, from: userId.uuidString)
             
             // Notify that a repost was created
             await MainActor.run {
                 NotificationCenter.default.post(name: .repostCreated, object: nil)
             }
-        } catch let error as PostgrestError {
-            if error.code == "23505" {
-                // Duplicate repost, ignore
-                print("[DEBUG] RepostService: Duplicate repost ignored")
+        } catch {
+            print("❌ [RepostService] Error creating repost: \(error)")
+            print("🔍 [RepostService] Error details: \(error.localizedDescription)")
+            print("🔍 [RepostService] Error type: \(type(of: error))")
+            
+            // Check for duplicate error (code 23505)
+            if error.localizedDescription.contains("23505") || error.localizedDescription.contains("duplicate") {
+                print("🔍 [RepostService] Duplicate repost ignored")
                 return
-            } else {
-                print("[DEBUG] RepostService: Error creating repost: \(error)")
-                throw error
             }
+            
+            throw error
         }
     }
     

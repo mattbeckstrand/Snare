@@ -24,8 +24,8 @@ struct ProfileSheetManager: View {
             SettingsView()
                 .environmentObject(viewModel)
         case .followRequests:
-            NotificationView()
-                .environmentObject(DeepLinkService.shared)
+            // Notifications are now handled via navigation, not sheets
+            EmptyView()
 
         case .favoriteSongs:
             FavoriteSongsView(

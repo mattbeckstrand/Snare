@@ -1563,11 +1563,8 @@ class SupabaseService: ObservableObject {
             .from("review_likes")
             .upsert(like, onConflict: "user_id,review_id")
             .execute()
-        // Notification is handled by database trigger
-        print("[DEBUG] Review like created - notification will be handled by database trigger")
         
-        // Remove manual notification creation to prevent duplicates
-        // await sendReviewLikeNotification(reviewId: reviewId, from: user.id.uuidString)
+        print("✅ [SupabaseService] Review like created - notification handled by database trigger")
     }
     
     /// Unlike a review
@@ -1602,53 +1599,10 @@ class SupabaseService: ObservableObject {
         return !likes.isEmpty
     }
     
-    // MARK: - Push Notification Helpers
+    // MARK: - Notification Helpers (Deprecated - Now handled by database triggers)
     
-    private func sendReviewLikeNotification(reviewId: String, from likerId: String) async {
-        do {
-            // Get review details to find the author
-            let review: [UserFavorite] = try await client.database
-                .from("reviews")
-                .select("id, user_id, item_type, item_id, display_order, created_at, item_metadata, title, artist, album, review, rating")
-                .eq("id", value: reviewId)
-                .execute()
-                .value
-            
-            guard let review = review.first else { 
-                return 
-            }
-            
-            let authorId = review.userId
-            
-            let likerName = await getLikerName(userId: likerId)
-            
-            await SocialNotificationService.shared.sendLikeNotification(
-                to: authorId,
-                from: likerName,
-                likerId: likerId,
-                contentType: "review",
-                contentId: reviewId
-            )
-        } catch {
-        }
-    }
-    
-    private func getLikerName(userId: String) async -> String {
-        do {
-            let profile: [Profile] = try await client.database
-                .from("profiles")
-                .select("id, display_name, username")
-                .eq("id", value: userId)
-                .execute()
-                .value
-            
-            if let profile = profile.first {
-                return profile.displayName ?? profile.username ?? "Someone"
-            }
-        } catch {
-        }
-        return "Someone"
-    }
+    // These functions are no longer needed as notifications are handled by database triggers
+    // Keeping for reference but they should not be called
     
     /// Send push notification via Supabase Edge Function
     func sendPushNotification(

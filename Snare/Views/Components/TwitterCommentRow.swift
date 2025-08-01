@@ -43,6 +43,7 @@ struct TwitterCommentRow: View {
     @State private var fetchedDiscovery: Discovery?
     @State private var parentComment: Codable?
     @State private var mentionedUsers: [Profile] = []
+    @State private var showTemporaryHighlight: Bool = false
 
     @EnvironmentObject private var authViewModel: AuthViewModel
     private var reviewCommentService = ReviewCommentService.shared
@@ -225,13 +226,41 @@ struct TwitterCommentRow: View {
                     actionButtons
                 }
             }
-            .padding(.vertical, 2)
+            .padding(.vertical, showTemporaryHighlight ? 12 : (isHighlighted ? 8 : 2))
+            .padding(.horizontal, showTemporaryHighlight ? 12 : (isHighlighted ? 8 : 0))
             
         }
         
-        .background(isHighlighted ? Color.blue.opacity(0.1) : Color.clear)
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(showTemporaryHighlight ? Color.blue.opacity(0.25) : (isHighlighted ? Color.blue.opacity(0.15) : Color.clear))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(showTemporaryHighlight ? Color.blue.opacity(0.5) : (isHighlighted ? Color.blue.opacity(0.3) : Color.clear), lineWidth: showTemporaryHighlight ? 2 : 1)
+                )
+        )
+        .scaleEffect(showTemporaryHighlight ? 1.03 : (isHighlighted ? 1.02 : 1.0))
+        .animation(.easeInOut(duration: 0.3), value: isHighlighted)
         .onAppear {
             loadSocialCounts()
+            
+            // Show temporary highlight for notification navigation
+            if isHighlighted {
+                showTemporaryHighlight = true
+                // Fade out the temporary highlight after 3 seconds
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+                    showTemporaryHighlight = false
+                }
+            }
+        }
+        .onChange(of: isHighlighted) { highlighted in
+            if highlighted {
+                showTemporaryHighlight = true
+                // Fade out the temporary highlight after 3 seconds
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+                    showTemporaryHighlight = false
+                }
+            }
         }
         .confirmationDialog("Options", isPresented: $showActionSheet, titleVisibility: .hidden) {
             if isCurrentUserComment {

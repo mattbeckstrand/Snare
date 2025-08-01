@@ -46,17 +46,23 @@ class ReviewCommentService: ObservableObject {
     
     /// Add a comment to a review
     func addComment(reviewId: String, content: String, parentId: UUID? = nil) async throws -> ReviewComment {
+        print("🔍 [CommentService] Starting add comment for review ID: \(reviewId)")
+        print("🔍 [CommentService] Comment content: \(content)")
+        print("🔍 [CommentService] Parent ID: \(parentId?.uuidString ?? "nil")")
+        
         guard let user = AuthService.shared.session?.user else {
+            print("❌ [CommentService] User not authenticated")
             throw NSError(domain: "CommentService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
         }
         
-        print("Attempting to add comment by user \(user.id) to review \(reviewId)")
+        print("🔍 [CommentService] Current user ID: \(user.id)")
+        print("🔍 [CommentService] Attempting to add comment by user \(user.id) to review \(reviewId)")
         
         let mentionedUsernames = MentionService.shared.extractMentions(from: content)
-        print("Extracted mentions: \(mentionedUsernames)")
+        print("🔍 [CommentService] Extracted mentions: \(mentionedUsernames)")
         
         let validatedUsers = try await MentionService.shared.validateMentions(mentionedUsernames)
-        print("Validated users: \(validatedUsers.map { $0.username ?? "" })")
+        print("🔍 [CommentService] Validated users: \(validatedUsers.map { $0.username ?? "nil" })")
         
         let comment = ReviewCommentInsert(
             review_id: reviewId,
@@ -65,44 +71,56 @@ class ReviewCommentService: ObservableObject {
             parent_id: parentId?.uuidString
         )
         
-        let result: [ReviewComment] = try await client.database
-            .from("review_comments")
-            .insert(comment)
-            .select()
-            .execute()
-            .value
+        print("🔍 [CommentService] Comment data to insert: \(comment)")
         
-        guard let newComment = result.first else {
-            throw NSError(domain: "CommentService", code: 500, userInfo: [NSLocalizedDescriptionKey: "Failed to create comment"])
-        }
-        
-        print("Successfully created comment with id \(newComment.id)")
-        
-        if !validatedUsers.isEmpty {
-            do {
-                try await MentionService.shared.saveMentions(
-                    mentionedUsers: validatedUsers,
-                    mentioningUserId: user.id,
-                    contentType: .reviewComment,
-                    contentId: newComment.id
-                )
-                print("[DEBUG] Saved \(validatedUsers.count) mentions for comment \(newComment.id)")
-                
-                await sendMentionNotifications(
-                    to: validatedUsers,
-                    from: user,
-                    comment: newComment,
-                    contentType: "review",
-                    contentId: reviewId
-                )
-            } catch {
-                print("[ERROR] Failed to save mentions for comment: \(error)")
+        do {
+            print("🔍 [CommentService] Attempting to insert comment into review_comments table...")
+            let result: [ReviewComment] = try await client.database
+                .from("review_comments")
+                .insert(comment)
+                .select("*, author:profiles(*)")
+                .execute()
+                .value
+            
+            guard let newComment = result.first else {
+                print("❌ [CommentService] No comment returned from database insert")
+                throw NSError(domain: "CommentService", code: 500, userInfo: [NSLocalizedDescriptionKey: "Failed to create comment"])
             }
+            
+            print("✅ [CommentService] Successfully created comment with id \(newComment.id)")
+            
+            if !validatedUsers.isEmpty {
+                do {
+                    print("🔍 [CommentService] Saving mentions for comment...")
+                    try await MentionService.shared.saveMentions(
+                        mentionedUsers: validatedUsers,
+                        mentioningUserId: user.id,
+                        contentType: .reviewComment,
+                        contentId: newComment.id
+                    )
+                    print("✅ [CommentService] Saved \(validatedUsers.count) mentions for comment \(newComment.id)")
+                    
+                    await sendMentionNotifications(
+                        to: validatedUsers,
+                        from: user,
+                        comment: newComment,
+                        contentType: "review",
+                        contentId: reviewId
+                    )
+                } catch {
+                    print("❌ [CommentService] Failed to save mentions for comment: \(error)")
+                }
+            }
+            
+            print("✅ [CommentService] Comment created - notification handled by database trigger")
+            
+            return newComment
+        } catch {
+            print("❌ [CommentService] Error posting comment: \(error)")
+            print("🔍 [CommentService] Error details: \(error.localizedDescription)")
+            print("🔍 [CommentService] Error type: \(type(of: error))")
+            throw error
         }
-        
-        print("[DEBUG] Comment created - notification will be handled by database trigger")
-        
-        return newComment
     }
     
     // MARK: - Notification for UI Updates
@@ -397,7 +415,7 @@ class ReviewCommentService: ObservableObject {
                 .from("comment_likes")
                 .insert(likeData)
                 .execute()
-            print("[DEBUG] Review comment like inserted successfully - notification will be handled by database trigger")
+            print("✅ [CommentService] Comment like created - notification handled by database trigger")
         } catch let error as PostgrestError {
             if error.code == "23505" {
                 print("[DEBUG] Review comment duplicate like ignored")
@@ -420,57 +438,10 @@ class ReviewCommentService: ObservableObject {
             .execute()
     }
     
-    // MARK: - Push Notification Helpers
+    // MARK: - Notification Helpers (Deprecated - Now handled by database triggers)
     
-    private func sendCommentNotification(for comment: ReviewComment) async {
-        do {
-            // Get review details to find the author
-            let review: [UserFavorite] = try await client.database
-                .from("reviews")
-                .select("id, user_id, item_type, item_id, display_order, created_at, item_metadata, title, artist, album, review, rating")
-                .eq("id", value: comment.reviewId)
-                .execute()
-                .value
-            
-            guard let review = review.first else { return }
-            
-            // Don't send notification if commenting on your own review
-            let commenterId = comment.authorId.uuidString
-            if commenterId == review.userId { return }
-            
-            let commenterName = await getCommenterName(userId: commenterId)
-            
-            await SocialNotificationService.shared.sendCommentNotification(
-                to: review.userId,
-                from: commenterName,
-                commenterId: commenterId,
-                contentType: "review",
-                contentId: comment.reviewId,
-                commentId: comment.id.uuidString,
-                commentContent: comment.content
-            )
-        } catch {
-            print("❌ [CommentService] Failed to send comment notification: \(error)")
-        }
-    }
-    
-    private func getCommenterName(userId: String) async -> String {
-        do {
-            let profile: [Profile] = try await client.database
-                .from("profiles")
-                .select("id, display_name, username")
-                .eq("id", value: userId)
-                .execute()
-                .value
-            
-            if let profile = profile.first {
-                return profile.displayName ?? profile.username ?? "Someone"
-            }
-        } catch {
-            print("❌ [CommentService] Failed to get commenter name: \(error)")
-        }
-        return "Someone"
-    }
+    // These functions are no longer needed as notifications are handled by database triggers
+    // Keeping for reference but they should not be called
     
     // MARK: - Mention Notifications
     
@@ -493,19 +464,7 @@ class ReviewCommentService: ObservableObject {
                            mentionerProfile?.first?.username ?? 
                            "Someone"
         
-        // Send notification to each mentioned user
-        for mentionedUser in mentionedUsers {
-            // Don't send notification if user mentions themselves
-            guard mentionedUser.id != mentioner.id.uuidString else { continue }
-            
-            await SocialNotificationService.shared.sendMentionNotification(
-                to: mentionedUser.id,
-                from: mentionerName,
-                contentType: contentType,
-                contentId: contentId,
-                commentId: comment.id.uuidString,
-                commentContent: comment.content
-            )
-        }
+        // Notifications are now handled by database trigger
+        // No need to manually send notifications here
     }
 } 

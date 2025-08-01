@@ -13,6 +13,7 @@ class PushNotificationService: NSObject, ObservableObject {
     @Published var deviceToken: String?
     
     let notificationCenter = UNUserNotificationCenter.current()
+    private let deepLinkService = DeepLinkService.shared
     
     private override init() {
         super.init()
@@ -520,56 +521,39 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
     
     private func createDeepLinkFromUserInfo(_ userInfo: [String: Any]) {
         guard let notificationId = userInfo["notification_id"] as? String,
-              let typeString = userInfo["type"] as? String,
-              let type = NotificationType(rawValue: typeString) else {
+              let type = userInfo["type"] as? String,
+              let target = userInfo["target"] as? String else {
             print("❌ [PushNotificationService] Invalid userInfo for deep link creation")
             return
         }
         
-        // Create notification data using the proper initializer with all available fields
-        let notificationData = NotificationData(
-            reviewId: userInfo["review_id"] as? String ?? userInfo["content_id"] as? String,
-            commentId: (userInfo["comment_id"] as? String).flatMap { UUID(uuidString: $0) },
-            likerId: (userInfo["liker_id"] as? String).flatMap { UUID(uuidString: $0) },
-            likerName: userInfo["liker_name"] as? String,
-            likerAvatarUrl: userInfo["liker_avatar_url"] as? String,
-            commenterId: (userInfo["commenter_id"] as? String).flatMap { UUID(uuidString: $0) },
-            commenterName: userInfo["commenter_name"] as? String,
-            commenterAvatarUrl: userInfo["commenter_avatar_url"] as? String,
-            reviewTitle: userInfo["review_title"] as? String,
-            reviewType: userInfo["review_type"] as? String,
-            commentContent: userInfo["comment_content"] as? String,
-            followerId: (userInfo["follower_id"] as? String).flatMap { UUID(uuidString: $0) },
-            followerName: userInfo["follower_name"] as? String,
-            followerAvatarUrl: userInfo["follower_avatar_url"] as? String,
-            reposterId: (userInfo["reposter_id"] as? String).flatMap { UUID(uuidString: $0) },
-            reposterName: userInfo["reposter_name"] as? String,
-            reposterAvatarUrl: userInfo["reposter_avatar_url"] as? String,
-            contentId: (userInfo["content_id"] as? String).flatMap { UUID(uuidString: $0) },
-            contentType: userInfo["content_type"] as? String,
-            contentTitle: userInfo["content_title"] as? String
-        )
+        // Create simplified deep link
+        var navigationData: [String: String] = [:]
+        for (key, value) in userInfo {
+            if key != "notification_id" && key != "type" && key != "target" {
+                navigationData[key] = String(describing: value)
+            }
+        }
         
-        print("🔗 [PushNotificationService] Notification data created: \(notificationData.description)")
+        // Create a simple URL for navigation
+        var components = URLComponents()
+        components.scheme = "snare"
+        components.host = "notification"
+        components.path = "/\(notificationId)"
+        components.queryItems = [
+            URLQueryItem(name: "target", value: target)
+        ]
         
-        // Create notification object
-        let notification = UserNotification(
-            id: UUID(uuidString: notificationId) ?? UUID(),
-            userId: UUID(), // This will be set by the service
-            type: type,
-            title: userInfo["title"] as? String ?? "Notification",
-            message: userInfo["message"] as? String ?? "",
-            data: notificationData,
-            isRead: false,
-            createdAt: Date(),
-            expiresAt: Date().addingTimeInterval(86400)
-        )
+        // Add navigation data as query parameters
+        for (key, value) in navigationData {
+            components.queryItems?.append(URLQueryItem(name: key, value: value))
+        }
         
-        print("🔗 [PushNotificationService] Notification created, navigating...")
-        
-        // Use DeepLinkService to handle navigation on main actor
+        // Navigate using the simplified system
         DispatchQueue.main.async {
-            DeepLinkService.shared.navigateToNotification(notification)
+            if let url = components.url {
+                self.deepLinkService.handleURL(url)
+            }
         }
     }
     

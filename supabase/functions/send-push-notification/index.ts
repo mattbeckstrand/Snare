@@ -256,7 +256,7 @@ function prepareDeepLinkData(type: string | undefined, data: Record<string, any>
     comment_id: data.comment_id || data.commentId,
     comment_content: data.comment_content || data.commentContent,
     
-    // User data
+    // User data - map to consistent field names for deep linking
     liker_id: data.liker_id || data.likerId,
     liker_name: data.liker_name || data.likerName,
     liker_avatar_url: data.liker_avatar_url || data.likerAvatarUrl,
@@ -265,9 +265,12 @@ function prepareDeepLinkData(type: string | undefined, data: Record<string, any>
     commenter_name: data.commenter_name || data.commenterName,
     commenter_avatar_url: data.commenter_avatar_url || data.commenterAvatarUrl,
     
+    // For follow notifications, map follower_id to actor_id and user_id for consistency
     follower_id: data.follower_id || data.followerId,
     follower_name: data.follower_name || data.followerName,
     follower_avatar_url: data.follower_avatar_url || data.followerAvatarUrl,
+    actor_id: data.follower_id || data.followerId || data.actor_id || data.actorId, // Map follower_id to actor_id
+    user_id: data.follower_id || data.followerId || data.user_id || data.userId, // Map follower_id to user_id for profile navigation
     
     reposter_id: data.reposter_id || data.reposterId,
     reposter_name: data.reposter_name || data.reposterName,
@@ -278,9 +281,23 @@ function prepareDeepLinkData(type: string | undefined, data: Record<string, any>
     review_type: data.review_type || data.reviewType
   }
   
+  // Determine the navigation target based on notification type
+  let target = 'unknown'
+  if (type === 'follow') {
+    target = 'user_profile'
+  } else if (type === 'like' || type === 'comment' || type === 'repost') {
+    const contentType = data?.content_type || data?.contentType
+    target = contentType === 'review' ? 'review_detail' : 'discovery_detail'
+  } else if (type === 'mention') {
+    target = 'comment_detail'
+  } else if (type === 'message') {
+    target = 'messages'
+  }
+  
   // Build the deep link URL with all relevant parameters
   const urlParams = new URLSearchParams()
   urlParams.append('type', type || 'unknown')
+  urlParams.append('target', target)
   
   // Add all non-null data to the URL parameters
   Object.entries(deepLinkData).forEach(([key, value]) => {

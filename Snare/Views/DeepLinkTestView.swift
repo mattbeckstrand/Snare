@@ -7,73 +7,28 @@ struct DeepLinkTestView: View {
     var body: some View {
         NavigationView {
             List {
-                Section("Test Notification Deep Links") {
-                    Button("Test Review Like") {
-                        deepLinkService.testNotificationDeepLink(
-                            type: .like,
-                            reviewId: "test-review-123"
-                        )
+                Section("Test Navigation") {
+                    Button("Test Review Navigation") {
+                        deepLinkService.activeReview = ("test-review-123", nil)
+                        deepLinkService.shouldNavigate = true
                         dismiss()
                     }
                     
-                    Button("Test Discovery Like") {
-                        deepLinkService.testNotificationDeepLink(
-                            type: .like,
-                            reviewId: "test-discovery-456",
-                            contentType: "discovery"
-                        )
+                    Button("Test Discovery Navigation") {
+                        deepLinkService.activeDiscovery = ("test-discovery-456", nil)
+                        deepLinkService.shouldNavigate = true
                         dismiss()
                     }
                     
-                    Button("Test Comment Like") {
-                        deepLinkService.testNotificationDeepLink(
-                            type: .like,
-                            reviewId: "test-review-456",
-                            commentId: "test-comment-789"
-                        )
+                    Button("Test Profile Navigation") {
+                        deepLinkService.activeProfileID = UUID(uuidString: "test-follower-123")
+                        deepLinkService.shouldNavigate = true
                         dismiss()
                     }
                     
-                    Button("Test Follow Request") {
-                        deepLinkService.testNotificationDeepLink(
-                            type: .follow,
-                            followerId: "test-follower-123"
-                        )
-                        dismiss()
-                    }
-                    
-                    Button("Test Comment Notification") {
-                        deepLinkService.testNotificationDeepLink(
-                            type: .comment,
-                            reviewId: "test-review-456"
-                        )
-                        dismiss()
-                    }
-                    
-                    Button("Test Repost Notification") {
-                        deepLinkService.testNotificationDeepLink(
-                            type: .repost,
-                            reviewId: "test-review-789",
-                            contentType: "review",
-                            contentId: "test-content-abc"
-                        )
-                        dismiss()
-                    }
-                    
-                    Button("Test Repost Discovery") {
-                        deepLinkService.testNotificationDeepLink(
-                            type: .repost,
-                            reviewId: "test-discovery-789",
-                            contentType: "discovery",
-                            contentId: "test-discovery-original-abc"
-                        )
-                        dismiss()
-                    }
-                    
-                    Button("Test Message Notification") {
-                        deepLinkService.testNotificationDeepLink(
-                            type: .message
-                        )
+                    Button("Test Comment Navigation") {
+                        deepLinkService.activeComment = (UUID(uuidString: "test-comment-789") ?? UUID(), .review(id: "test-review-456"))
+                        deepLinkService.shouldNavigate = true
                         dismiss()
                     }
                 }
@@ -97,13 +52,7 @@ struct DeepLinkTestView: View {
                     .foregroundColor(.secondary)
                 }
                 
-                Section("Test All Scenarios") {
-                    Button("Run All Deep Link Tests") {
-                        deepLinkService.testAllDeepLinkScenarios()
-                        dismiss()
-                    }
-                    .foregroundColor(.blue)
-                    
+                Section("Test Utilities") {
                     Button("Verify Interactive Elements") {
                         deepLinkService.verifyInteractiveElements()
                     }
