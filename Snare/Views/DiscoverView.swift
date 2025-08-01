@@ -226,6 +226,8 @@ struct DiscoverView: View {
             // Top Songs This Week section
             if !topSongsData.isEmpty {
                 topSongsSection
+            } else if viewModel.isLoading {
+                topSongsSkeletonSection
             }
 
             // Popular Albums section
@@ -280,6 +282,21 @@ struct DiscoverView: View {
         }
     }
 
+    private var topSongsSkeletonSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            SectionHeaderView(title: "Top Songs This Week", onSeeAll: {
+                // No action during loading
+            })
+
+            VStack(spacing: 8) {
+                ForEach(0..<5, id: \.self) { _ in
+                    TopSongRowSkeleton()
+                }
+            }
+            .padding(.horizontal, 20)
+        }
+    }
+
     // MARK: - New Releases Section
 
     private var newReleasesSection: some View {
@@ -287,7 +304,7 @@ struct DiscoverView: View {
             showAllNewReleases = true
         }
         .sheet(isPresented: $showAllNewReleases) {
-            NewReleaseGridView(releases: viewModel.newReleases.map { NewRelease(album: $0, source: .appleMusic, releaseDate: Date()) })
+            NewReleasesSheet(preloadedAlbums: viewModel.newReleases)
         }
     }
 
@@ -319,7 +336,7 @@ struct DiscoverView: View {
             .frame(height: 200)
         }
         .sheet(isPresented: $showAllPopularAlbums) {
-            PopularAlbumsGridView(albums: viewModel.popularAlbums)
+            PopularAlbumsSheet(preloadedAlbums: viewModel.popularAlbums)
         }
     }
 

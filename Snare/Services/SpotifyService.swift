@@ -538,7 +538,7 @@ final class SpotifyService {
     
     // MARK: - New Releases
     
-    func fetchNewReleases(limit: Int = 20) async throws -> [Album] {
+    func fetchNewReleases(limit: Int = 20, offset: Int = 0) async throws -> [Album] {
         print("🎵 Spotify: Starting fetchNewReleases...")
         // Use client credentials flow for public data (no user auth required)
         let accessToken: String
@@ -550,7 +550,9 @@ final class SpotifyService {
             return []
         }
         
-        let url = "https://api.spotify.com/v1/browse/new-releases?limit=\(limit)"
+        // Try to get more recent releases by using a larger limit and filtering by date
+        let fetchLimit = min(50, limit * 3) // Fetch more to filter for recent ones
+        let url = "https://api.spotify.com/v1/browse/new-releases?limit=\(fetchLimit)&offset=\(offset)"
         
         var request = URLRequest(url: URL(string: url)!)
         request.httpMethod = "GET"
@@ -592,15 +594,16 @@ final class SpotifyService {
         
         print("🎵 Spotify: Decoded \(response.albums.items.count) albums")
         
-        // Return the featured new releases as-is (Spotify curates these as significant releases)
-        return response.albums.items.compactMap { album in
-            let dateFormatter = DateFormatter()
-            dateFormatter.dateFormat = "yyyy-MM-dd"
+        // Filter and prioritize recent releases
+        let dateFormatter = DateFormatter()
+        dateFormatter.dateFormat = "yyyy-MM-dd"
+        
+        let albums = response.albums.items.compactMap { album -> (Album, Int)? in
             let releaseDate = dateFormatter.date(from: album.release_date)
+            let daysSinceRelease = releaseDate.map { Calendar.current.dateComponents([.day], from: $0, to: Date()).day ?? 0 } ?? 999
             
-            print("✅ Including album '\(album.name)' by \(album.artists.first?.name ?? "Unknown") - released \(album.release_date)")
-            
-            return Album(
+            // Skip albums older than 6 months (180 days) unless we don't have enough recent ones
+            let albumObj = Album(
                 id: UUID(),
                 title: album.name,
                 artist: album.artists.first?.name ?? "Unknown Artist",
@@ -614,12 +617,22 @@ final class SpotifyService {
                 previewUrl: nil,
                 externalUrls: nil
             )
+            
+            print("🎵 Album '\(album.name)' by \(album.artists.first?.name ?? "Unknown") - released \(album.release_date) (\(daysSinceRelease) days ago)")
+            return (albumObj, daysSinceRelease)
         }
+        
+        // Sort by release date (most recent first) and take the requested limit
+        let sortedAlbums = albums.sorted { $0.1 < $1.1 } // Sort by days since release (ascending = most recent first)
+        let recentAlbums = Array(sortedAlbums.prefix(limit)).map { $0.0 }
+        
+        print("🎵 Spotify: Returning \(recentAlbums.count) albums, most recent from \(sortedAlbums.first?.1 ?? 999) days ago")
+        return recentAlbums
     }
     
     // MARK: - Popular Albums
     
-    func fetchPopularAlbums(limit: Int = 20) async throws -> [Album] {
+    func fetchPopularAlbums(limit: Int = 20, offset: Int = 0) async throws -> [Album] {
         print("🔥 Spotify: Starting fetchPopularAlbums...")
         let accessToken = try await getClientCredentialsToken()
         print("✅ Spotify: Got client credentials token for popular albums")
@@ -729,9 +742,11 @@ final class SpotifyService {
         }
         
         // Remove duplicates based on Spotify ID and limit results
-        let uniqueAlbums = Array(Set(allAlbums.map { $0.spotifyId }).compactMap { spotifyId in
-            allAlbums.first { $0.spotifyId == spotifyId }
-        }.prefix(limit))
+        let deduped = Set(allAlbums.map { $0.spotifyId }).compactMap { id in
+            allAlbums.first { $0.spotifyId == id }
+        }
+        let sliced = Array(deduped.dropFirst(offset).prefix(limit))
+        let uniqueAlbums = sliced
         
         print("🔥 Spotify: Returning \(uniqueAlbums.count) popular albums")
         return uniqueAlbums
@@ -743,10 +758,24 @@ final class SpotifyService {
         let url = URL(string: "https://azxbkaquruqaqralmiaz.supabase.co/functions/v1/spotify-token")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
+        // Supabase edge function requires apikey & Authorization headers
+        let anonKey = AppConfig.shared.supabaseAnonKey
+        request.addValue(anonKey, forHTTPHeaderField: "apikey")
+        request.addValue("Bearer \(anonKey)", forHTTPHeaderField: "Authorization")
+        // Edge function expects JSON body with grant_type
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = #"{\"grant_type\":\"client_credentials\"}"#.data(using: .utf8)
+        request.httpBody = #"{"grant_type":"client_credentials"}"#.data(using: .utf8)
+        #if DEBUG
+        if let bodyData = request.httpBody,
+           let bodyStr = String(data: bodyData, encoding: .utf8) {
+            let ct = request.value(forHTTPHeaderField: "Content-Type") ?? "nil"
+            print("🎧 [SpotifyService] client-cred CT=\(ct) body=\(bodyStr)")
+        }
+        #endif
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
+        if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+            let bodyPreview = String(data: data, encoding: .utf8) ?? "<non-utf8 body>"
+            print("❌ Spotify token edge fn failed: status=\(http.statusCode) body=\(bodyPreview)")
             throw SpotifyError.notAuthorized
         }
         struct Response: Decodable { let access_token: String }

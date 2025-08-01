@@ -285,7 +285,7 @@ class ImageCacheService: ObservableObject {
                 immediatePreloadProfileImage(urlString: url)
             }
             
-            print("⚡ [ImageCacheService] Batch preloading \(newUrls.count) profile images (immediate: \(immediateUrls.count))")
+            // print("⚡ [ImageCacheService] Batch preloading \(newUrls.count) profile images (immediate: \(immediateUrls.count))")
         }
     }
     
@@ -300,13 +300,13 @@ class ImageCacheService: ObservableObject {
         if !upcomingUrls.isEmpty {
             // Add to preload queue with medium priority
             preloadQueue.formUnion(upcomingUrls)
-            print("🔄 [ImageCacheService] Preloading \(upcomingUrls.count) upcoming images from index \(currentIndex)")
+            // print("🔄 [ImageCacheService] Preloading \(upcomingUrls.count) upcoming images from index \(currentIndex)")
         }
     }
     
     /// ULTRA-FAST: Enhanced image loading with better error handling for profile avatars
     private func performImageLoad(urlString: String) async throws -> UIImage {
-        print("[ImageCacheService] 🚚 performImageLoad BEGIN url=\(urlString) | main? \(Thread.isMainThread)")
+        // print("[ImageCacheService] 🚚 performImageLoad BEGIN url=\(urlString) | main? \(Thread.isMainThread)")
         
         // Handle SVG data URLs
         if urlString.hasPrefix("data:image/svg+xml;base64,") {
@@ -331,10 +331,10 @@ class ImageCacheService: ObservableObject {
         // Throttle concurrently with async limiter (does NOT block the main thread)
         await downloadLimiter.acquire()
         defer { Task { await downloadLimiter.release() } }
-        print("[ImageCacheService] 🔓 Limiter acquired url=\(urlString) | main? \(Thread.isMainThread)")
+        // print("[ImageCacheService] 🔓 Limiter acquired url=\(urlString) | main? \(Thread.isMainThread)")
 
         let (data, response) = try await URLSession.shared.data(from: url)
-        print("[ImageCacheService] 📡 HTTP response for url=\(urlString) received | size=\(data.count) bytes")
+        // print("[ImageCacheService] 📡 HTTP response for url=\(urlString) received | size=\(data.count) bytes")
         
         // Check HTTP response status
         if let httpResponse = response as? HTTPURLResponse {
@@ -377,7 +377,7 @@ class ImageCacheService: ObservableObject {
         
         // Cache the image
         await MainActor.run {
-            print("[ImageCacheService] 💾 Caching image & exit url=\(urlString)")
+            // print("[ImageCacheService] 💾 Caching image & exit url=\(urlString)")
             self.cache.setObject(optimizedImage, forKey: urlString as NSString, cost: cost)
         }
         

@@ -545,25 +545,25 @@ class HomeViewCacheManager: ObservableObject {
             // Cache the following users
             cacheService.save(object: verifiedUsers, for: key("homeview_following_users_cache"))
             
-            print("🎵 [HomeViewCache] Final verification complete - \(verifiedUsers.count) users")
-            print("🎵 [HomeViewCache] Current user is first: \(verifiedUsers.first?.display_name ?? verifiedUsers.first?.username ?? "Unknown")")
+            // print("🎵 [HomeViewCache] Final verification complete - \(verifiedUsers.count) users")
+            // print("🎵 [HomeViewCache] Current user is first: \(verifiedUsers.first?.display_name ?? verifiedUsers.first?.username ?? "Unknown")")
             
             // Detailed order debugging
-            print("🎵 [HomeViewCache] Final order:")
+            // print("🎵 [HomeViewCache] Final order:")
             for (index, user) in verifiedUsers.enumerated() {
                 let hasNewMusic = NewMusicIndicatorService.shared.hasNewMusic(for: user.id)
                 let lastViewed = NewMusicIndicatorService.shared.getLastViewedTime(for: user.id)
                 let indicator = hasNewMusic ? "🔵" : "⚪"
                 let lastViewedText = lastViewed == Date.distantPast ? "never" : "\(Int(Date().timeIntervalSince(lastViewed)/60))m ago"
-                print("   \(index + 1). \(indicator) \(user.display_name ?? user.username ?? "Unknown") (last viewed: \(lastViewedText))")
+                // print("   \(index + 1). \(indicator) \(user.display_name ?? user.username ?? "Unknown") (last viewed: \(lastViewedText))")
             }
             
             let usersWithBlueCircles = verifiedUsers.filter { NewMusicIndicatorService.shared.hasNewMusic(for: $0.id) }
-            print("🎵 [HomeViewCache] Users with blue circles (\(usersWithBlueCircles.count)): \(usersWithBlueCircles.map { $0.display_name ?? $0.username ?? "Unknown" })")
+            // print("🎵 [HomeViewCache] Users with blue circles (\(usersWithBlueCircles.count)): \(usersWithBlueCircles.map { $0.display_name ?? $0.username ?? "Unknown" })")
             
             // Show users who haven't been viewed recently
             let neverViewedUsers = verifiedUsers.filter { NewMusicIndicatorService.shared.getLastViewedTime(for: $0.id) == Date.distantPast }
-            print("🎵 [HomeViewCache] Users never viewed (\(neverViewedUsers.count)): \(neverViewedUsers.map { $0.display_name ?? $0.username ?? "Unknown" })")
+            // print("🎵 [HomeViewCache] Users never viewed (\(neverViewedUsers.count)): \(neverViewedUsers.map { $0.display_name ?? $0.username ?? "Unknown" })")
             
             return verifiedUsers
             
@@ -621,7 +621,7 @@ class HomeViewCacheManager: ObservableObject {
                         self.cachedFollowingUsers = correctedUsers
                     }
                     self.cacheService.save(object: correctedUsers, for: key("homeview_following_users_cache"))
-                    print("🎵 [HomeViewCache] Corrected cached following users order - current user is now first")
+                    // print("🎵 [HomeViewCache] Corrected cached following users order - current user is now first")
                     // Notify that following users have been updated
                     NotificationCenter.default.post(name: .followingUsersUpdated, object: nil)
                 }

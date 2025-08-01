@@ -461,37 +461,8 @@ HStack(alignment: .bottom, spacing: 8) {
                     if homeViewCache.cachedFollowingUsers.isEmpty && homeViewCache.isFeedLoading && !homeViewCache.hasAnyCachedData {
                         avatarCarouselSkeleton
                     } else if homeViewCache.cachedFollowingUsers.isEmpty {
-                        // Show current user as fallback if no following users
-                        if let currentUser = AuthService.shared.session?.user {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                LazyHStack(spacing: 16) {
-                                    VStack(spacing: 4) {
-                                        ProfileAvatar(
-                                            avatarUrl: nil, // Will use default avatar
-                                            size: 70, 
-                                            showNewMusicIndicator: true,
-                                            userId: currentUser.id.uuidString,
-                                            isCurrentUser: true
-                                        )
-                                        Text("You")
-                                            .font(.caption)
-                                            .lineLimit(1)
-                                            .truncationMode(.tail)
-                                            .frame(maxWidth: 70)
-                                            .foregroundColor(.blue)
-                                    }
-                                    .frame(width: 70)
-                                }
-                                .padding(.horizontal, 20)
-                                .padding(.top, 8)
-                            }
-                        } else {
-                            Text("Follow people to see their recent plays here!")
-                                .appTextStyle(.secondary)
-                                .foregroundColor(.gray)
-                                .padding(.horizontal, 20)
-                                .padding(.top, 8)
-                        }
+                        // Show skeleton until the following users list is ready (prevents single-avatar flash)
+                        avatarCarouselSkeleton
                     } else {
                         ScrollView(.horizontal, showsIndicators: false) {
                             LazyHStack(spacing: 16) {

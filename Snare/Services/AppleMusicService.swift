@@ -1140,19 +1140,111 @@ final class AppleMusicService {
         }
     }
 
-    func fetchNewReleases(limit: Int = 20) async throws -> [Album] {
-        // print("📱 Apple Music: Starting fetchNewReleases...")
+    func fetchNewReleases(limit: Int = 20, offset: Int = 0) async throws -> [Album] {
+        print("📱 Apple Music: Starting fetchNewReleases...")
         
-        // Don't request authorization for public data like new releases
-        // This prevents triggering Apple Music permission prompts for public content
-        print("✅ Apple Music: Skipping auth request for public data, returning empty array for now")
-        
-        // For now, return empty array - Spotify will provide the new releases
-        // TODO: Implement public Apple Music charts API without requiring user authorization
-        return []
+        do {
+            // Use Apple Music's Charts API for new releases - much better than Spotify's stale data
+            var chartsRequest = MusicCatalogChartsRequest(kinds: [.mostPlayed], types: [MusicKit.Album.self])
+            chartsRequest.limit = min(50, limit * 2)
+            
+            let chartsResponse = try await chartsRequest.response()
+            
+            // Get albums from the charts and filter for recent releases
+            let currentDate = Date()
+            let albums = chartsResponse.albumCharts.flatMap { chart in
+                chart.items.compactMap { appleMusicAlbum -> (Album, Date)? in
+                    let releaseDate = appleMusicAlbum.releaseDate ?? Date.distantPast
+                    let daysSinceRelease = Calendar.current.dateComponents([.day], from: releaseDate, to: currentDate).day ?? 999
+                    
+                    // Prioritize albums from the last 3 months (90 days), but include up to 1 year if needed
+                    let isRecent = daysSinceRelease <= 90
+                    let isReasonablyNew = daysSinceRelease <= 365
+                    
+                    // Skip really old albums unless we don't have enough recent ones
+                    guard isReasonablyNew else { return nil }
+                    
+                    let album = Album(
+                        id: UUID(),
+                        title: appleMusicAlbum.title,
+                        artist: appleMusicAlbum.artistName,
+                        artworkUrl: appleMusicAlbum.artwork?.url(width: 300, height: 300)?.absoluteString ?? "",
+                        releaseDate: releaseDate,
+                        totalTracks: appleMusicAlbum.trackCount,
+                        genres: appleMusicAlbum.genreNames.first.map { [$0] },
+                        createdAt: Date(),
+                        appleMusicId: appleMusicAlbum.id.rawValue,
+                        spotifyId: nil,
+                        previewUrl: nil,
+                        externalUrls: nil
+                    )
+                    
+                    let recentFlag = isRecent ? "🔥" : "📅"
+                    print("📱 \(recentFlag) Apple Music album '\(appleMusicAlbum.title)' by \(appleMusicAlbum.artistName) - released \(daysSinceRelease) days ago")
+                    
+                    // Return with priority score (recent albums get higher priority)
+                    let priorityScore = isRecent ? daysSinceRelease : daysSinceRelease + 1000
+                    return (album, releaseDate)
+                }
+            }
+            
+            // Sort by release date (most recent first) and apply offset/limit
+            let sortedAlbums = albums.sorted { $0.1 > $1.1 }
+            let startIndex = min(offset, sortedAlbums.count)
+            let endIndex = min(startIndex + limit, sortedAlbums.count)
+            let finalAlbums = startIndex < sortedAlbums.count ? Array(sortedAlbums[startIndex..<endIndex]).map { $0.0 } : []
+            
+            let mostRecentDays = sortedAlbums.first.map { Calendar.current.dateComponents([.day], from: $0.1, to: currentDate).day ?? 999 } ?? 999
+            print("📱 Apple Music: Returning \(finalAlbums.count) albums from charts, most recent from \(mostRecentDays) days ago")
+            return finalAlbums
+            
+        } catch {
+            print("❌ Apple Music: Charts failed, falling back to search: \(error)")
+            
+            // Fallback to search if charts fail
+            var searchRequest = MusicCatalogSearchRequest(term: "2025 new album", types: [MusicKit.Album.self])
+            searchRequest.limit = min(50, limit * 2)
+            
+            let searchResponse = try await searchRequest.response()
+            let currentDate = Date()
+            
+            let albums = searchResponse.albums.compactMap { appleMusicAlbum -> (Album, Date)? in
+                let releaseDate = appleMusicAlbum.releaseDate ?? Date.distantPast
+                let daysSinceRelease = Calendar.current.dateComponents([.day], from: releaseDate, to: currentDate).day ?? 999
+                
+                // For search fallback, be more lenient with dates
+                guard daysSinceRelease <= 365 else { return nil }
+                
+                let album = Album(
+                    id: UUID(),
+                    title: appleMusicAlbum.title,
+                    artist: appleMusicAlbum.artistName,
+                    artworkUrl: appleMusicAlbum.artwork?.url(width: 300, height: 300)?.absoluteString ?? "",
+                    releaseDate: releaseDate,
+                    totalTracks: appleMusicAlbum.trackCount,
+                    genres: appleMusicAlbum.genreNames.first.map { [$0] },
+                    createdAt: Date(),
+                    appleMusicId: appleMusicAlbum.id.rawValue,
+                    spotifyId: nil,
+                    previewUrl: nil,
+                    externalUrls: nil
+                )
+                
+                print("📱 🔍 Apple Music search result '\(appleMusicAlbum.title)' by \(appleMusicAlbum.artistName) - released \(daysSinceRelease) days ago")
+                return (album, releaseDate)
+            }
+            
+            let sortedAlbums = albums.sorted { $0.1 > $1.1 }
+            let startIndex = min(offset, sortedAlbums.count)
+            let endIndex = min(startIndex + limit, sortedAlbums.count)
+            let finalAlbums = startIndex < sortedAlbums.count ? Array(sortedAlbums[startIndex..<endIndex]).map { $0.0 } : []
+            
+            print("📱 Apple Music: Search fallback returning \(finalAlbums.count) albums")
+            return finalAlbums
+        }
     }
     
-    func fetchPopularAlbums(limit: Int = 20) async throws -> [Album] {
+    func fetchPopularAlbums(limit: Int = 20, offset: Int = 0) async throws -> [Album] {
         print("🔥 Apple Music: Starting fetchPopularAlbums...")
         
         // Don't check authorization for public data like popular albums
