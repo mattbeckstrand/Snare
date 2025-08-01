@@ -227,21 +227,30 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
     }
 
     func followUser(targetUserID: UUID) async {
-        guard let user = self.user, let privacySettings = user.privacy_settings else {
-            self.error = "User profile not loaded."
-            return
-        }
-
-        // Default to public if privacy settings are missing
-        let isPrivate = privacySettings.is_private_account ?? false
+        print("🔍 [UserProfileViewModel] followUser called for target user: \(targetUserID)")
         
         do {
+            // Get the current user's privacy setting (the person doing the following)
+            let currentUserId = try await relationshipService.client.auth.user().id
+            let currentUserProfile: [Profile] = try await relationshipService.client
+                .from("profiles")
+                .select()
+                .eq("id", value: currentUserId.uuidString)
+                .limit(1)
+                .execute()
+                .value
+            
+            let isPrivate = currentUserProfile.first?.privacy_settings?.is_private_account ?? false
+            print("🔍 [UserProfileViewModel] Current user privacy setting: \(isPrivate)")
+            
             try await relationshipService.follow(userId: targetUserID, isPrivate: isPrivate)
             
-            if isPrivate {
-                self.relationshipStatus = .pending
-            } else {
-                self.relationshipStatus = .following
+            // The relationship status will be determined by the RelationshipService based on target user's privacy
+            // We need to fetch the actual relationship status after the follow
+            let relationshipStatus = try await relationshipService.getRelationshipStatus(for: targetUserID)
+            
+            await MainActor.run {
+                self.relationshipStatus = relationshipStatus
             }
         } catch let followError {
             self.error = "Error following user: \(followError.localizedDescription)"

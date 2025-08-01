@@ -217,35 +217,48 @@ struct TastemakerCardView: View {
         guard !isProcessingFollow,
               let targetUUID = UUID(uuidString: tastemaker.profile.id) else { return }
 
-        // Determine the next relationship state and update UI immediately (optimistic UI)
-        let isPrivate = tastemaker.profile.privacy_settings?.is_private_account ?? false
+        print("🔍 [TastemakerCardView] handleFollowAction called for profile: \(tastemaker.profile.id)")
+
         let originalStatus = relationshipStatus
-        let nextStatus: RelationshipStatus
-
-        switch relationshipStatus {
-        case .following, .pending, .hasPendingRequest:
-            nextStatus = .notFollowing
-        case .notFollowing:
-            nextStatus = isPrivate ? .pending : .following
-        case .isSelf:
-            return // No-op for self
-        }
-
-        withAnimation {
-            relationshipStatus = nextStatus
-        }
-
         isProcessingFollow = true
 
         Task {
             do {
-                switch nextStatus {
-                case .notFollowing:
-                    try await RelationshipService.shared.unfollow(userId: targetUUID)
+                switch relationshipStatus {
                 case .following, .pending, .hasPendingRequest:
+                    // Unfollow action
+                    try await RelationshipService.shared.unfollow(userId: targetUUID)
+                    await MainActor.run {
+                        withAnimation {
+                            relationshipStatus = .notFollowing
+                        }
+                    }
+                case .notFollowing:
+                    // Follow action - get current user's privacy setting
+                    let currentUserId = try await RelationshipService.shared.client.auth.user().id
+                    let currentUserProfile: [Profile] = try await RelationshipService.shared.client
+                        .from("profiles")
+                        .select()
+                        .eq("id", value: currentUserId.uuidString)
+                        .limit(1)
+                        .execute()
+                        .value
+                    
+                    let isPrivate = currentUserProfile.first?.privacy_settings?.is_private_account ?? false
+                    print("🔍 [TastemakerCardView] Current user privacy setting: \(isPrivate)")
+                    
                     try await RelationshipService.shared.follow(userId: targetUUID, isPrivate: isPrivate)
+                    
+                    // The relationship status will be determined by the RelationshipService based on target user's privacy
+                    let relationshipStatus = try await RelationshipService.shared.getRelationshipStatus(for: targetUUID)
+                    
+                    await MainActor.run {
+                        withAnimation {
+                            self.relationshipStatus = relationshipStatus
+                        }
+                    }
                 case .isSelf:
-                    break
+                    break // No-op for self
                 }
             } catch {
                 // If the network call fails, roll back to the previous state

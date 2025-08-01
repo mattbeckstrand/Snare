@@ -103,7 +103,10 @@ class RelationshipService {
             }
         }
         
-        let status: RelationshipStatus = isPrivate ? .pending : .following
+        // Determine relationship status based on target user's privacy setting
+        let targetUserIsPrivate = targetProfile.first?.privacy_settings?.is_private_account ?? false
+        let status: RelationshipStatus = targetUserIsPrivate ? .pending : .following
+        print("🔍 [RelationshipService] Setting relationship status to: \(status) (target user is private: \(targetUserIsPrivate))")
         let relationship = UserRelationship(followerId: currentUserId, followingId: userId, status: status)
         
         print("🔍 [RelationshipService] Creating relationship with status: \(status)")
@@ -128,22 +131,27 @@ class RelationshipService {
         cacheStatus(status, for: cacheKey)
 
 
-        // Send notification for follow requests (both private and public accounts)
+        // Send notification based on target user's privacy setting
         let followerProfile: [Profile] = try await client.from("profiles").select().eq("id", value: currentUserId).execute().value
         if let profile = followerProfile.first {
             let followerName = profile.displayName ?? profile.username ?? "Someone"
             
-            if isPrivate {
-                print("🔔 [RelationshipService] Sending follow request notification to private account: \(userId)")
+            // Use the targetUserIsPrivate value we calculated earlier for notification type
+            print("🔍 [RelationshipService] Target user privacy setting - is_private: \(targetUserIsPrivate)")
+            print("🔍 [RelationshipService] Current user privacy setting (isPrivate parameter): \(isPrivate)")
+            print("🔍 [RelationshipService] Target profile: \(targetProfile.first?.id ?? "nil")")
+            
+            if targetUserIsPrivate {
                 // Send follow request notification for private accounts
+                print("🔔 [RelationshipService] Sending follow request notification to private account")
                 await SocialNotificationService.shared.sendFollowRequestNotification(
                     to: userId.uuidString,
                     from: followerName,
                     requesterId: currentUserId.uuidString
                 )
-                print("🔔 [RelationshipService] Follow request notification sent successfully")
             } else {
                 // Send follow notification for public accounts
+                print("🔔 [RelationshipService] Sending follow notification to public account")
                 await SocialNotificationService.shared.sendFollowNotification(
                     to: userId.uuidString,
                     from: followerName,
@@ -209,6 +217,8 @@ class RelationshipService {
     func acceptFollowRequest(from followerId: UUID) async throws {
         let currentUserId = try await client.auth.user().id
         
+        print("🔄 [RelationshipService] Accepting follow request from: \(followerId)")
+        
         _ = try await client
             .from("user_relationships")
             .update(["status": "following"])
@@ -222,8 +232,14 @@ class RelationshipService {
         let cacheKey = self.cacheKey(currentUserId: followerId, targetUserId: currentUserId)
         cacheStatus(.following, for: cacheKey)
 
+        // NO notification sent to the follower when accepting their request
+        // They can now see the profile, but no notification is sent
+        print("🔄 [RelationshipService] Follow request accepted - no notification sent to follower")
+
         // Notify UI to refresh friend-related data
         NotificationCenter.default.post(name: .friendsDataChanged, object: nil)
+        
+        print("✅ [RelationshipService] Follow request accepted and notification sent")
     }
     
     func declineFollowRequest(from followerId: UUID) async throws {
@@ -300,26 +316,7 @@ class RelationshipService {
                 .eq("following_id", value: request.followingId)
                 .execute()
             
-            // Send follow notification to the follower
-            // Get the current user's profile to get their name
-            let currentUserProfile: [Profile] = try await client
-                .from("profiles")
-                .select()
-                .eq("id", value: currentUserId.uuidString)
-                .limit(1)
-                .execute()
-                .value
-            
-            if let profile = currentUserProfile.first {
-                let followerName = profile.displayName ?? profile.username ?? "Someone"
-                await SocialNotificationService.shared.sendFollowNotification(
-                    to: request.followerId.uuidString,
-                    from: followerName,
-                    followerId: currentUserId.uuidString
-                )
-            }
-            
-            print("🔄 [RelationshipService] Converted pending request from \(request.followerId) to following")
+            print("🔄 [RelationshipService] Converted pending request from \(request.followerId) to following (no notification sent)")
         }
         
         // Invalidate cache for all affected relationships

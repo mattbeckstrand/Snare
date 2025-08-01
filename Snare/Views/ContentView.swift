@@ -72,6 +72,18 @@ struct ContentView: View {
                     Label("Profile", systemImage: "person")
                 }
                 .badge(notificationService.unreadCount > 0 ? notificationService.unreadCount : 0)
+                .onChange(of: notificationService.unreadCount) { count in
+                    print("🔢🔢🔢 [ContentView] Tab badge count changed to: \(count)")
+                    if count > 0 {
+                        print("🔴🔴🔴 [ContentView] RED DOTS REAPPEARED! Debugging state...")
+                        // Use Task to handle async operation
+                        Task {
+                            await MainActor.run {
+                                notificationService.debugNotificationState()
+                            }
+                        }
+                    }
+                }
                 .tag(3)
             }
             
@@ -114,7 +126,22 @@ struct ContentView: View {
             // PHASE 1 OPTIMIZATION: Fetch notifications in background
             Task.detached(priority: .background) {
                 await notificationService.fetchNotifications()
+                // Debug the state after fetching
+                await MainActor.run {
+                    notificationService.debugNotificationState()
+                }
             }
+            
+            // Start real-time notification subscription
+            print("🚀🚀🚀 [ContentView] Starting notification subscription...")
+            print("🚀🚀🚀 [ContentView] About to call subscribeToNotifications()...")
+            notificationService.subscribeToNotifications()
+            print("🚀🚀🚀 [ContentView] subscribeToNotifications() called")
+        }
+        .onDisappear {
+            // Unsubscribe from real-time notifications when ContentView disappears
+            print("🛑🛑🛑 [ContentView] Stopping notification subscription...")
+            notificationService.unsubscribeFromNotifications()
         }
         .onChange(of: selectedTab) { newTab in
             // Save the selected tab for next app launch
@@ -215,17 +242,13 @@ struct ContentView: View {
         }
         .onChange(of: showNotifications) { isShowing in
             if isShowing {
-                print("🔔 [ContentView] Notifications view opened - clearing badges")
+                print("👁️👁️👁️ [ContentView] Notifications view opened - clearing badges")
                 // Clear badges immediately when notifications are opened
                 notificationService.unreadCount = 0
                 PushNotificationService.shared.clearBadge()
-                
-                // Mark all notifications as read in background
-                Task {
-                    await notificationService.markAllAsRead()
-                }
+                print("🔢🔢🔢 [ContentView] Badge count cleared to 0")
             } else {
-                print("🔔 [ContentView] Notifications view dismissed")
+                print("👋👋👋 [ContentView] Notifications view dismissed")
             }
         }
 
