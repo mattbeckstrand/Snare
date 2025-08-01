@@ -3,7 +3,7 @@ import Foundation
 public struct Song: Identifiable, Codable, Hashable {
     public let id: UUID
     public let title: String
-    public let artist: String
+    public let artist: String                    // Display convenience (first artist)
     public let album: String
     public let albumArtUrl: String
     public let duration: Double
@@ -16,6 +16,10 @@ public struct Song: Identifiable, Codable, Hashable {
     public let externalUrls: [String: String]?
     public let playedAt: Date?
     public let isrc: String?
+    // NEW: richer artist metadata
+    public let artistIDs: [String]?
+    public let artistNames: [String]?
+    
     public var about: String?
     
     public var artworkURL: URL? {
@@ -41,10 +45,12 @@ public struct Song: Identifiable, Codable, Hashable {
         case externalUrls = "external_urls"
         case playedAt = "played_at"
         case isrc
+        case artistIDs = "artist_ids"
+        case artistNames = "artist_names"
         case about
     }
 
-    public init(id: UUID, title: String, artist: String, album: String, albumArtUrl: String, duration: Double, genre: String?, releaseDate: Date?, createdAt: Date, spotifyId: String?, appleMusicId: String?, previewUrl: String?, externalUrls: [String : String]?, playedAt: Date?, isrc: String?, about: String? = nil) {
+    public init(id: UUID, title: String, artist: String, album: String, albumArtUrl: String, duration: Double, genre: String?, releaseDate: Date?, createdAt: Date, spotifyId: String?, appleMusicId: String?, previewUrl: String?, externalUrls: [String : String]?, playedAt: Date?, isrc: String?, artistIDs: [String]? = nil, artistNames: [String]? = nil, about: String? = nil) {
         self.id = id
         self.title = title
         self.artist = artist
@@ -60,6 +66,8 @@ public struct Song: Identifiable, Codable, Hashable {
         self.externalUrls = externalUrls
         self.playedAt = playedAt
         self.isrc = isrc
+        self.artistIDs = artistIDs
+        self.artistNames = artistNames
         self.about = about
     }
 } 

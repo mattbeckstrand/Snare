@@ -73,6 +73,14 @@ class DeepLinkService: ObservableObject {
             print("🔍 [DEEPLINK DEBUG] targetCommentId changed from \(oldValue?.uuidString ?? "nil") to \(targetCommentId?.uuidString ?? "nil")")
         }
     }
+    
+    // Password reset state
+    @Published var shouldShowPasswordReset = false
+    @Published var passwordResetTokens: (accessToken: String, refreshToken: String)? = nil {
+        didSet {
+            print("🔍 [DEEPLINK DEBUG] passwordResetTokens changed: \(passwordResetTokens != nil ? "tokens set" : "tokens cleared")")
+        }
+    }
 
     @Published var shouldNavigate = false
     
@@ -82,6 +90,9 @@ class DeepLinkService: ObservableObject {
     
     func handleURL(_ url: URL) {
         print("🔗 [DeepLinkService] Handling URL: \(url)")
+        print("🔗 [DeepLinkService] URL scheme: \(url.scheme ?? "nil")")
+        print("🔗 [DeepLinkService] URL host: \(url.host ?? "nil")")
+        print("🔗 [DeepLinkService] URL query: \(url.query ?? "nil")")
         
         if url.scheme == "snare" {
             if url.host == "callback" {
@@ -90,7 +101,14 @@ class DeepLinkService: ObservableObject {
             } else if url.host == "notification" {
                 // Handle notification deep link
                 handleNotificationURL(url)
+            } else if url.host == "password-reset" {
+                // Handle password reset deep link
+                handlePasswordResetURL(url)
+            } else {
+                print("⚠️ [DeepLinkService] Unknown host: \(url.host ?? "nil")")
             }
+        } else {
+            print("⚠️ [DeepLinkService] Unknown scheme: \(url.scheme ?? "nil")")
         }
     }
     
@@ -176,6 +194,56 @@ class DeepLinkService: ObservableObject {
         }
         
         shouldNavigate = true
+    }
+    
+    private func handlePasswordResetURL(_ url: URL) {
+        print("🔑 [DeepLinkService] Handling password reset URL: \(url)")
+        
+        // Extract code from URL (Supabase PKCE flow)
+        let urlComponents = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        
+        // Check for direct tokens first (fallback)
+        if let accessToken = urlComponents?.queryItems?.first(where: { $0.name == "access_token" })?.value,
+           let refreshToken = urlComponents?.queryItems?.first(where: { $0.name == "refresh_token" })?.value {
+            print("🔑 [DeepLinkService] Found direct tokens in URL")
+            self.passwordResetTokens = (accessToken, refreshToken)
+            self.shouldShowPasswordReset = true
+            return
+        }
+        
+        // Handle PKCE flow with code
+        guard let code = urlComponents?.queryItems?.first(where: { $0.name == "code" })?.value else {
+            print("❌ [DeepLinkService] Missing code or tokens in password reset URL")
+            return
+        }
+        
+        print("🔑 [DeepLinkService] Found reset code, exchanging for session: \(code)")
+        
+        // Exchange code for session
+        Task {
+            await exchangeCodeForSession(code: code)
+        }
+    }
+    
+    private func exchangeCodeForSession(code: String) async {
+        do {
+            print("🔑 [DeepLinkService] Exchanging code for session...")
+            
+            // Use AuthService to exchange the code for a session
+            let session = try await AuthService.shared.exchangeCodeForSession(code: code)
+            
+            print("🔑 [DeepLinkService] Successfully exchanged code for session")
+            
+            await MainActor.run {
+                // Store the tokens and trigger navigation
+                self.passwordResetTokens = (session.accessToken, session.refreshToken)
+                self.shouldShowPasswordReset = true
+                print("🔑 [DeepLinkService] Password reset tokens set, showing view")
+            }
+            
+        } catch {
+            print("❌ [DeepLinkService] Failed to exchange code for session: \(error)")
+        }
     }
     
 

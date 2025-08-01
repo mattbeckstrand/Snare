@@ -116,7 +116,26 @@ class AuthService {
             throw NSError(domain: "AuthService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
         }
         
-        try await client.auth.resetPasswordForEmail(email)
+        try await client.auth.resetPasswordForEmail(
+            email,
+            redirectTo: URL(string: "snare://password-reset")!
+        )
+    }
+    
+    func setSessionWithTokens(accessToken: String, refreshToken: String) async throws {
+        guard let client = client else {
+            throw NSError(domain: "AuthService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
+        
+        try await client.auth.setSession(accessToken: accessToken, refreshToken: refreshToken)
+    }
+    
+    func exchangeCodeForSession(code: String) async throws -> Session {
+        guard let client = client else {
+            throw NSError(domain: "AuthService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
+        
+        return try await client.auth.exchangeCodeForSession(authCode: code)
     }
 
     func restoreSession() async {

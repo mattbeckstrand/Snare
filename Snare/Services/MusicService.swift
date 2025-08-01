@@ -100,6 +100,8 @@ class MusicService {
         let previewUrl: String?
         let externalUrls: [String: String]?
         let isrc: String?
+        let artistIDs: [String]?
+        let artistNames: [String]?
         
         enum CodingKeys: String, CodingKey {
             case id
@@ -116,6 +118,8 @@ class MusicService {
             case previewUrl = "preview_url"
             case externalUrls = "external_urls"
             case isrc
+            case artistIDs = "artist_ids"
+            case artistNames = "artist_names"
         }
     }
 
@@ -216,8 +220,14 @@ class MusicService {
             appleMusicId: song.appleMusicId,
             previewUrl: song.previewUrl,
             externalUrls: song.externalUrls,
-            isrc: song.isrc
+            isrc: song.isrc,
+            artistIDs: song.artistIDs,
+            artistNames: song.artistNames
         )
+        
+        #if DEBUG
+        print("💾 [MusicService] Saving song '\(song.title)' with artist: '\(song.artist)' | artistNames: \(song.artistNames ?? []) | artistIDs: \(song.artistIDs ?? [])")
+        #endif
         
         
         try await client.database

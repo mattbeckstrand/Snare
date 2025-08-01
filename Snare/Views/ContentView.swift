@@ -366,6 +366,13 @@ struct ContentView: View {
                 UserProfileView(userID: UUID(uuidString: profile.id) ?? UUID())
             }
         }
+        // Password reset full-screen cover
+        .fullScreenCover(isPresented: $deepLinkService.shouldShowPasswordReset) {
+            if let tokens = deepLinkService.passwordResetTokens {
+                SetNewPasswordView(tokens: tokens)
+                    .environmentObject(authViewModel)
+            }
+        }
         // Comment navigation is now handled through ReviewDetailView and DiscoveryDetailView
         // which show the comments sheet with target comment highlighting
         // Error handling alerts

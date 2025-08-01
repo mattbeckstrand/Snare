@@ -311,8 +311,14 @@ final class SpotifyService {
         let stableId = UUIDv5.namespaceUUID(namespace: urlNamespace, name: "spotify:\(track.id)")
         
         let title = track.name
-        let artist = track.artists.first?.name ?? ""
+        let artistNamesArr = track.artists.map { $0.name }
+        let artistIDsArr = track.artists.map { $0.id }
+        let artist = artistNamesArr.first ?? ""
         let album = track.album.name
+        
+        #if DEBUG
+        print("🎵 [SpotifyDebug] Converting track '\(title)' - Raw artists from API: \(artistNamesArr) - Using primary artist: '\(artist)'")
+        #endif
         
         // Prioritize Spotify's native artwork (fast), fallback to MusicBrainz only if needed
         let albumArtUrl = await getSpotifyArtworkUrl(from: track.album, artist: artist, album: album)
@@ -354,7 +360,9 @@ final class SpotifyService {
             previewUrl: track.previewUrl,
             externalUrls: track.externalUrls,
             playedAt: playedAt,
-            isrc: isrc
+            isrc: isrc,
+            artistIDs: artistIDsArr,
+            artistNames: artistNamesArr
         )
     }
 

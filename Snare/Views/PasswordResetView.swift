@@ -32,10 +32,12 @@ struct PasswordResetView: View {
                             authViewModel.dismissPasswordReset()
                             dismiss()
                         }
+                        .buttonStyle(PlainButtonStyle())
                         .font(.headline)
                         .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding()
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .padding(.vertical, 12)
+                        .padding(.horizontal, 20)
                         .background(Color.blue)
                         .cornerRadius(12)
                     }
@@ -73,22 +75,26 @@ struct PasswordResetView: View {
                         Button(action: {
                             authViewModel.resetPassword()
                         }) {
-                            if authViewModel.isLoading {
-                                HStack {
-                                    ProgressView()
-                                        .scaleEffect(0.8)
-                                    Text("Sending...")
+                            HStack {
+                                Spacer()
+                                if authViewModel.isLoading {
+                                    HStack {
+                                        ProgressView()
+                                            .scaleEffect(0.8)
+                                        Text("Sending...")
+                                    }
+                                } else {
+                                    Text("Send Reset Link")
                                 }
-                            } else {
-                                Text("Send Reset Link")
+                                Spacer()
                             }
+                            .font(.headline)
+                            .foregroundColor(.white)
+                            .padding()
+                            .frame(maxWidth: .infinity, minHeight: 50)
+                            .background(authViewModel.passwordResetEmail.isEmpty ? Color.gray : Color.blue)
+                            .cornerRadius(12)
                         }
-                        .font(.headline)
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                        .background(authViewModel.passwordResetEmail.isEmpty ? Color.gray : Color.blue)
-                        .cornerRadius(12)
                         .disabled(authViewModel.passwordResetEmail.isEmpty || authViewModel.isLoading)
                         .padding(.horizontal)
                     }

@@ -50,18 +50,22 @@ struct RootView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color(.systemBackground))
             } else {
-                // Any authentication errors are now displayed directly on the login screen.
-                switch authViewModel.authState {
+                // If we're in the middle of a password-reset flow, keep the underlying view static to avoid flicker.
+                if deepLinkService.shouldShowPasswordReset {
+                    Color.clear
+                } else {
+                    // Any authentication errors are now displayed directly on the login screen.
+                    switch authViewModel.authState {
                 case .signedOut:
                     AuthView()
-                        .environmentObject(authViewModel)
+        .environmentObject(authViewModel)
                 case .onboardingProfile:
                     ProfileCreationView()
-                        .environmentObject(authViewModel)
+        .environmentObject(authViewModel)
                 case .onboardingPlatform:
                     MusicPlatformConnectView(context: .onboarding)
-                        .environmentObject(authViewModel)
-                        .environmentObject(MusicPlatformAuthViewModel.shared)
+        .environmentObject(authViewModel)
+        .environmentObject(MusicPlatformAuthViewModel.shared)
                 case .onboardingNotifications:
                     NotificationPermissionView()
                         .environmentObject(authViewModel)
@@ -78,9 +82,17 @@ struct RootView: View {
                 }
             }
         }
+        }
+        .fullScreenCover(isPresented: $deepLinkService.shouldShowPasswordReset) {
+            if let tokens = deepLinkService.passwordResetTokens {
+                SetNewPasswordView(tokens: tokens)
+                    .environmentObject(authViewModel)
+            }
+        }
         // Allow a downward swipe anywhere to dismiss the keyboard globally.
         .dismissKeyboardOnSwipeDown()
         .onOpenURL { url in
+            print("🔗 [RootView] Received URL: \(url)")
             deepLinkService.handleURL(url)
         }
         .onAppear {

@@ -643,8 +643,14 @@ final class AppleMusicService {
         
         // Defensive required field mapping
         let title = track.title.isEmpty ? "" : track.title
-        let artist = track.artistName.isEmpty ? "" : track.artistName
+        let rawArtist = track.artistName.isEmpty ? "" : track.artistName
+        let artistNamesArr: [String] = ArtistParser.split(rawArtist)
+        let artist = artistNamesArr.first ?? rawArtist
         let album = track.albumTitle ?? ""
+        
+        #if DEBUG
+        print("🎵 [AppleMusicDebug] Converting track '\(title)' - Raw artist from API: '\(rawArtist)' - Parsed artists: \(artistNamesArr) - Primary: '\(artist)'")
+        #endif
         
         // Prioritize Apple Music's native artwork (fast), fallback to MusicBrainz only if needed
         let albumArtUrl = await getAppleMusicTrackArtworkUrl(from: track, artist: artist, album: album)
@@ -669,7 +675,9 @@ final class AppleMusicService {
             previewUrl: track.previewAssets?.first?.url?.absoluteString ?? "",
             externalUrls: ["apple_music": "https://music.apple.com/us/song/\(track.id.rawValue)"],
             playedAt: nil,
-            isrc: nil // Apple Music doesn't provide ISRC through MusicKit
+            isrc: nil, // Apple Music doesn't provide ISRC through MusicKit
+            artistIDs: nil,
+            artistNames: artistNamesArr
         )
     }
 
@@ -682,8 +690,14 @@ final class AppleMusicService {
         let stableId = UUIDv5.namespaceUUID(namespace: urlNamespace, name: "applemusic:\(appleSong.id.rawValue)")
         // Defensive required field mapping
         let title = appleSong.title.isEmpty ? "" : appleSong.title
-        let artist = appleSong.artistName.isEmpty ? "" : appleSong.artistName
+        let rawArtist = appleSong.artistName.isEmpty ? "" : appleSong.artistName
+        let artistNamesArr: [String] = ArtistParser.split(rawArtist)
+        let artist = artistNamesArr.first ?? rawArtist
         let album = appleSong.albumTitle ?? ""
+        
+        #if DEBUG
+        print("🎵 [AppleMusicDebug] Converting song '\(title)' - Raw artist from API: '\(rawArtist)' - Parsed artists: \(artistNamesArr) - Primary: '\(artist)'")
+        #endif
         
         // Prioritize Apple Music's native artwork (fast), fallback to MusicBrainz only if needed
         let albumArtUrl = await getAppleMusicArtworkUrl(from: appleSong, artist: artist, album: album)
@@ -708,7 +722,9 @@ final class AppleMusicService {
             previewUrl: appleSong.previewAssets?.first?.url?.absoluteString ?? "",
             externalUrls: ["apple_music": "https://music.apple.com/us/song/\(appleSong.id.rawValue)"],
             playedAt: playedAt,
-            isrc: nil // Apple Music doesn't provide ISRC through MusicKit
+            isrc: nil, // Apple Music doesn't provide ISRC through MusicKit
+            artistIDs: nil,
+            artistNames: artistNamesArr
         )
     }
     
