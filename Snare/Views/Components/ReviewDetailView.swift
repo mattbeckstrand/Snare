@@ -110,6 +110,10 @@ struct ReviewDetailView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 2)
                 }
+                .refreshable {
+                    print("🔄 [REVIEW DETAIL] Pull-to-refresh triggered")
+                    await forceRefreshComments()
+                }
                 .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ScrollToComment"))) { notification in
                     if let commentId = notification.object as? UUID {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
@@ -149,8 +153,10 @@ struct ReviewDetailView: View {
         .navigationBarBackButtonHidden(true)
         .onAppear {
             Task {
+                print("🔄 [REVIEW DETAIL] onAppear - fetching fresh comments")
                 // Tip #2 - run in parallel
-                async let commentsTask = loadComments()
+                // Always fetch fresh comments when entering detail view
+                async let commentsTask = forceRefreshComments()
                 async let socialTask = loadSocialData()
                 await commentsTask
                 await socialTask

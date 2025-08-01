@@ -72,6 +72,12 @@ final class ListeningHistoryService: ObservableObject {
             return
         }
         
+        // Don't sync if user is not authenticated
+        guard AuthService.shared.session != nil else { 
+            print("🔒 [ListeningHistoryService] Skipping syncAllPlatforms - user not authenticated")
+            return 
+        }
+        
         // Check if sync is already in progress
         syncLock.lock()
         if isSyncInProgress {

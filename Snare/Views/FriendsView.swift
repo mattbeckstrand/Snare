@@ -20,55 +20,24 @@ struct FriendsView: View {
                             .padding(.top, 20)
                     }
                     
-                    // Popular Users Section (Carousel)
-                    if !viewModel.popularTastemakers.isEmpty {
+                    // Unified People to Follow Section
+                    if !viewModel.recommendedPeople.isEmpty {
                         VStack(alignment: .leading, spacing: 16) {
-                            SectionHeaderView(title: "Our recommendations")
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 16) {
-                                    ForEach(viewModel.popularTastemakers.prefix(10)) { tastemaker in
-                                        NavigationLink(destination: ProfileNavigationHelper.profileView(for: UUID(uuidString: tastemaker.profile.id) ?? UUID())) {
-                                            TastemakerCardView(tastemaker: tastemaker)
-                                        }
-                                        .buttonStyle(PlainButtonStyle())
-                                    }
-                                }
-                                .padding(.horizontal, 20)
-                            }
-                        }
-                        .padding(.vertical, 8)
-                    }
-
-                    // Contacts Section
-                    if !viewModel.contactProfiles.isEmpty {
-                        VStack(alignment: .leading, spacing: 16) {
-                            SectionHeaderView(title: "Your Contacts on Snare")
+                            SectionHeaderView(title: "People to Follow")
                             
-                            VStack(spacing: 0) {
-                                ForEach(viewModel.contactProfiles) { profile in
-                                    NavigationLink(destination: ProfileNavigationHelper.profileView(for: UUID(uuidString: profile.id) ?? UUID())) {
-                                        UserRowView(user: profile)
-                                            .padding(.horizontal, 20)
-                                            .padding(.vertical, 12)
+                            LazyVStack(spacing: 0) {
+                                ForEach(viewModel.recommendedPeople.prefix(10)) { recommendedPerson in
+                                    EnhancedPersonCard(recommendedPerson: recommendedPerson)
+                                    
+                                    // Add divider between cards (except for last one)
+                                    if recommendedPerson.id != viewModel.recommendedPeople.prefix(10).last?.id {
+                                        Divider()
+                                            .padding(.leading, 84) // Align with text content
                                     }
-                                    .buttonStyle(PlainButtonStyle())
-                                }
-                            }
-                        }
-                        .padding(.vertical, 8)
-                    }
-
-                    // Suggested Section - Modern Card Design
-                    if !viewModel.suggestedProfiles.isEmpty {
-                        VStack(alignment: .leading, spacing: 16) {
-                            SectionHeaderView(title: "Suggested For You")
-                            
-                            VStack(spacing: 12) {
-                                ForEach(viewModel.suggestedProfiles.prefix(4)) { profile in
-                                    CompactSuggestedFriendCard(profile: profile)
                                 }
                                 
-                                if viewModel.suggestedProfiles.count > 4 {
+                                // Show "See More" if there are more recommendations
+                                if viewModel.recommendedPeople.count > 10 {
                                     Button(action: { showAllSuggested = true }) {
                                         HStack {
                                             Spacer()
@@ -77,17 +46,16 @@ struct FriendsView: View {
                                                 .foregroundColor(.blue)
                                             Spacer()
                                         }
-                                        .padding(.vertical, 12)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: 12)
-                                                .fill(Color(.systemGray6))
-                                        )
+                                        .padding(.vertical, 16)
+                                        .background(Color(.systemBackground))
                                     }
                                     .buttonStyle(PlainButtonStyle())
                                 }
                             }
-                            .padding(.horizontal, 20)
+                            .background(Color(.systemBackground))
+                            .cornerRadius(12)
                         }
+                        .padding(.horizontal, 16)
                         .padding(.vertical, 8)
                     }
                 }
@@ -103,7 +71,7 @@ struct FriendsView: View {
                 }
             }
             .sheet(isPresented: $showAllSuggested) {
-                SuggestedFriendsListView(profiles: viewModel.suggestedProfiles)
+                PeopleToFollowListView(recommendedPeople: viewModel.recommendedPeople)
             }
             .onAppear {
                 Task {
@@ -270,25 +238,26 @@ struct CompactSuggestedFriendCard: View {
 
 extension FriendsView {
     private func preloadFriendsProfileImages() async {
-        // Preload profile images for popular tastemakers
+        // Preload profile images for recommended people
+        let recommendedUrls = viewModel.recommendedPeople.compactMap { $0.profile.avatar_url }.filter { !$0.isEmpty }
+        for avatarUrl in recommendedUrls {
+            ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+        }
+        
+        // Legacy: Preload profile images for popular tastemakers (if still being used)
         let tastemakerUrls = viewModel.popularTastemakers.compactMap { $0.profile.avatar_url }.filter { !$0.isEmpty }
         for avatarUrl in tastemakerUrls {
             ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
         }
         
-        // Preload profile images for contact profiles
-        let contactUrls = viewModel.contactProfiles.compactMap { $0.avatar_url }.filter { !$0.isEmpty }
-        for avatarUrl in contactUrls {
-            ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
-        }
-        
-        // Preload profile images for suggested profiles
+        // Legacy: Preload profile images for suggested profiles (if still being used)
         let suggestedUrls = viewModel.suggestedProfiles.compactMap { $0.avatar_url }.filter { !$0.isEmpty }
         for avatarUrl in suggestedUrls {
             ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
         }
         
-        print("👥 [FriendsView] Preloaded \(tastemakerUrls.count + contactUrls.count + suggestedUrls.count) profile images")
+        let totalPreloaded = recommendedUrls.count + tastemakerUrls.count + suggestedUrls.count
+        print("👥 [FriendsView] Preloaded \(totalPreloaded) profile images (\(recommendedUrls.count) from unified recommendations)")
     }
 }
 

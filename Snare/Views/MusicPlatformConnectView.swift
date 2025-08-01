@@ -23,89 +23,18 @@ struct MusicPlatformConnectView: View {
 
     var body: some View {
         ZStack {
-            Color(.systemBackground).ignoresSafeArea()
-            VStack(spacing: 32) {
-                // App logo or header
-                Image("logo_bw")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 100, height: 100)
-                    .padding(.top, 40)
-                Text("Connect a Music Platform")
-                    .font(.largeTitle)
-                    .fontWeight(.bold)
-                    .foregroundColor(.primary)
-                Text("To get started, connect your Spotify or Apple Music account.")
-                    .font(.title3)
-                    .foregroundColor(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal)
+            Color(.systemGroupedBackground).ignoresSafeArea()
+            
+            VStack {
                 Spacer()
-                VStack(spacing: 20) {
-                    // Spotify Button
-                    Button(action: {
-                        Task {
-                            await connectToSpotify()
-                        }
-                    }) {
-                        HStack {
-                            Image(systemName: "music.note") // Replace with Spotify logo if available
-                                .foregroundColor(.primary)
-                            Text("Connect Spotify")
-                                .fontWeight(.semibold)
-                                .foregroundColor(.primary)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                        .background(Color.clear)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12)
-                                .stroke(Color.primary, lineWidth: 2)
-                        )
-                    }
-                    .padding(.horizontal)
-                    .disabled(isConnecting)
-
-                    // Apple Music Button
-                    Button(action: {
-                        Task {
-                            await connectToAppleMusic()
-                        }
-                    }) {
-                        HStack {
-                            Image(systemName: "applelogo")
-                                .foregroundColor(.primary)
-                            Text("Connect Apple Music")
-                                .fontWeight(.semibold)
-                                .foregroundColor(.primary)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                        .background(Color.clear)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12)
-                                .stroke(Color.primary, lineWidth: 2)
-                        )
-                    }
-                    .padding(.horizontal)
-                    .disabled(isConnecting)
-                }
-
-                if isConnecting {
-                    ProgressView("Connecting...")
-                        .progressViewStyle(CircularProgressViewStyle(tint: .primary))
-                        .padding()
-                }
-
-                if let errorMessage = errorMessage {
-                    Text(errorMessage)
-                        .foregroundColor(.red)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal)
-                }
-
+                
+                content
+                
                 Spacer()
+                
+                actionButtons
             }
+            .padding(30)
         }
         .sheet(isPresented: $showingSpotifyAuth) {
             if let url = spotifyAuthURL {
@@ -122,6 +51,101 @@ struct MusicPlatformConnectView: View {
                 Task {
                     await handleSuccessfulConnection(platform: "spotify")
                 }
+            }
+        }
+    }
+    
+    private var content: some View {
+        VStack(spacing: 20) {
+            Image(systemName: "music.note.list")
+                .font(.system(size: 80))
+                .foregroundColor(.accentColor)
+                .symbolRenderingMode(.hierarchical)
+            
+            Text("Connect a Music Platform")
+                .font(.largeTitle)
+                .fontWeight(.bold)
+                .multilineTextAlignment(.center)
+            
+            Text("Connect your Spotify or Apple Music account to import your listening history and get personalized recommendations.")
+                .font(.body)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+        }
+    }
+    
+    private var actionButtons: some View {
+        VStack(spacing: 16) {
+            // Apple Music Button (Primary)
+            Button(action: {
+                Task {
+                    await connectToAppleMusic()
+                }
+            }) {
+                HStack {
+                    if isConnecting {
+                        ProgressView().tint(.white)
+                    } else {
+                        Image(systemName: "applelogo")
+                            .foregroundColor(.white)
+                        Text("Connect Apple Music")
+                            .fontWeight(.bold)
+                            .foregroundColor(.white)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding()
+                .background(Color.accentColor)
+                .cornerRadius(16)
+            }
+            .disabled(isConnecting)
+            
+            // Spotify Button (Secondary)
+            Button(action: {
+                Task {
+                    await connectToSpotify()
+                }
+            }) {
+                HStack {
+                    Image(systemName: "music.note")
+                        .foregroundColor(.primary)
+                    Text("Connect Spotify")
+                        .fontWeight(.semibold)
+                        .foregroundColor(.primary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding()
+                .background(Color.clear)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16)
+                        .stroke(Color.primary, lineWidth: 2)
+                )
+            }
+            .disabled(isConnecting)
+            
+            // Skip Button
+            Button(action: {
+                switch context {
+                case .onboarding:
+                    Task {
+                        await authViewModel.didConnectPlatform()
+                    }
+                case .profile:
+                    onConnection?()
+                    dismiss()
+                }
+            }) {
+                Text("Skip for Now")
+                    .fontWeight(.semibold)
+                    .foregroundColor(.secondary)
+            }
+            .disabled(isConnecting)
+            
+            if let errorMessage = errorMessage {
+                Text(errorMessage)
+                    .foregroundColor(.red)
+                    .multilineTextAlignment(.center)
+                    .font(.callout)
             }
         }
     }

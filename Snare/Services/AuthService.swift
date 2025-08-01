@@ -94,6 +94,10 @@ class AuthService {
         
         try await client.auth.signOut()
         self.session = nil
+        
+        // Clear all user-specific caches on logout
+        HomeViewCacheManager.shared.invalidateAllCaches()
+        
         // Reset local music provider state
         MusicPlatformAuthViewModel.shared.disconnectSpotify()
         MusicPlatformAuthViewModel.shared.disconnectAppleMusic()

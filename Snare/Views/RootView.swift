@@ -55,13 +55,20 @@ struct RootView: View {
                 case .signedOut:
                     AuthView()
                         .environmentObject(authViewModel)
+                case .onboardingProfile:
+                    ProfileCreationView()
+                        .environmentObject(authViewModel)
                 case .onboardingPlatform:
                     MusicPlatformConnectView(context: .onboarding)
                         .environmentObject(authViewModel)
                         .environmentObject(MusicPlatformAuthViewModel.shared)
-                case .onboardingProfile:
-                    ProfileCreationView()
+                case .onboardingNotifications:
+                    NotificationPermissionView()
                         .environmentObject(authViewModel)
+                case .onboardingWelcome:
+                    WelcomeSlidesView { 
+                        authViewModel.completeWelcomeSlides()
+                    }
                 case .complete:
                     ContentView()
                         .environmentObject(authViewModel)

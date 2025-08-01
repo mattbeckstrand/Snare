@@ -17,11 +17,9 @@ struct TastemakerCardView: View {
     @State private var relationshipStatus: RelationshipStatus = .notFollowing
     @State private var isProcessingFollow = false
     @State private var reviewCount: Int? = nil
-    @ObservedObject private var player = MusicServiceManager.shared
-
+    @State private var discoveryCount: Int? = nil
     // Navigation helpers
     @State private var showProfile = false
-    @State private var selectedSongForDetail: Song?
     @Environment(\.colorScheme) private var colorScheme
     
     // Default initializer for backward compatibility
@@ -88,29 +86,7 @@ struct TastemakerCardView: View {
                         // Crown badge removed per new design
                     }
 
-                    // Metrics: Followers and Reviews
-                    HStack(spacing: 12) {
-                        VStack(alignment: .center, spacing: 0) {
-                            Text(formattedFollowerCount)
-                                .appTextStyle(.caption)
-                                .foregroundColor(Color.secondary)
-                            Text("followers")
-                                .appTextStyle(.footnote)
-                                .foregroundColor(Color.secondary)
-                                .lineLimit(1)
-                                .fixedSize()
-                        }
-                        VStack(alignment: .center, spacing: 0) {
-                            Text(reviewCount != nil ? String(reviewCount!) : "—")
-                                .appTextStyle(.caption)
-                                .foregroundColor(Color.secondary)
-                            Text("reviews")
-                                .appTextStyle(.footnote)
-                                .foregroundColor(Color.secondary)
-                                .lineLimit(1)
-                                .fixedSize()
-                        }
-                    }
+
                 }
 
                 Spacer()
@@ -130,96 +106,53 @@ struct TastemakerCardView: View {
                 }
             }
             
-            // Now Playing
-            if let song = tastemaker.lastListenedSong {
-                VStack(alignment: .leading, spacing: 6) {
-                    // Dynamic status based on last played time
-                    let status = getPlayStatus(for: song)
-                    HStack(spacing: 4) {
-                        Circle()
-                            .fill(status.color)
-                            .frame(width: 8, height: 8)
-                        Text(status.text)
-                            .appTextStyle(.caption)
-                            .foregroundColor(status.color)
-                    }
-                    
-                    HStack(spacing: 12) {
-                        MusicArtworkView(song: song)
-                            .frame(width: 48, height: 48)
-                            .cornerRadius(8)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(song.title.prefix(25))
-                                .appTextStyle(.secondary)
-                                .foregroundColor(Color.primary)
-                            Text(song.artist)
-                                .appTextStyle(.caption)
-                                .foregroundColor(Color.secondary)
-                        }
-                        Spacer()
-                        let canPlay = player.hasAnyConnection
-                        let isCurrent = player.currentSong?.id == song.id && player.isPlaying
-                        Button(action: {
-                            Task {
-                                _ = try? await MusicServiceManager.shared.playSong(song)
-                            }
-                        }) {
-                            Image(systemName: isCurrent ? "pause.circle.fill" : (canPlay ? "play.circle.fill" : "play.circle"))
-                                .appTextStyle(.title)
-                                .foregroundColor(isCurrent ? .purple : (canPlay ? .purple : .gray))
-                        }
-                        .disabled(!canPlay)
-                    }
-                }
-                .padding(6)
-                .background(Color.secondary.opacity(colorScheme == .light ? 0.05 : 0.04))
-                .cornerRadius(12)
-                .padding(.bottom, 2)
-                // Navigate to detail on tap (excluding play button)
-                .onTapGesture {
-                    selectedSongForDetail = song
-                }
+            // Bio Description
+            if let bio = tastemaker.profile.bio, !bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(bio)
+                    .appTextStyle(.caption)
+                    .foregroundColor(Color.secondary)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 4)
             }
+            
 
-            // Latest Pick
-            if let discovery = tastemaker.latestDiscovery {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "bolt.fill")
-                            .foregroundColor(.purple)
-                        Text("Latest Pick")
-                            .appTextStyle(.caption)
-                            .foregroundColor(.purple)
-                        Text(discovery.createdAt.smartTimeAgoDisplay())
-                            .appTextStyle(.caption)
-                            .foregroundColor(.gray)
-
-                    }
-
-                    HStack(spacing: 12) {
-                        if let discoverySong = discovery.toSong() {
-                            MusicArtworkView(song: discoverySong)
-                                .frame(width: 48, height: 48)
-                                .cornerRadius(6)
-                        }
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(discovery.title?.prefix(25) ?? "Unknown")
-                                .appTextStyle(.secondary)
-                                .foregroundColor(Color.primary)
-                            Text(discovery.artist ?? "Unknown")
-                                .appTextStyle(.caption)
-                                .foregroundColor(Color.secondary)
-                        }
-                        Spacer()
-                    }
+            
+            // Simplified Stats at Bottom
+            HStack(spacing: 20) {
+                VStack(alignment: .center, spacing: 2) {
+                    Text(formattedFollowerCount)
+                        .appTextStyle(.caption)
+                        .foregroundColor(Color.primary)
+                        .fontWeight(.medium)
+                    Text("followers")
+                        .appTextStyle(.footnote)
+                        .foregroundColor(Color.secondary)
                 }
-                .onTapGesture {
-                    if let song = discovery.toSong() {
-                        selectedSongForDetail = song
-                    }
+                
+                VStack(alignment: .center, spacing: 2) {
+                    Text(discoveryCount != nil ? String(discoveryCount!) : "—")
+                        .appTextStyle(.caption)
+                        .foregroundColor(Color.primary)
+                        .fontWeight(.medium)
+                    Text("discoveries")
+                        .appTextStyle(.footnote)
+                        .foregroundColor(Color.secondary)
                 }
+                
+                VStack(alignment: .center, spacing: 2) {
+                    Text(reviewCount != nil ? String(reviewCount!) : "—")
+                        .appTextStyle(.caption)
+                        .foregroundColor(Color.primary)
+                        .fontWeight(.medium)
+                    Text("reviews")
+                        .appTextStyle(.footnote)
+                        .foregroundColor(Color.secondary)
+                }
+                
+                Spacer()
             }
+            .padding(.top, 8)
         }
         .padding(16)
         .background(Color(colorScheme == .light ? UIColor.secondarySystemBackground : UIColor(red: 0.1, green: 0.1, blue: 0.16, alpha: 1)))
@@ -230,13 +163,6 @@ struct TastemakerCardView: View {
                 .stroke(Color.primary.opacity(0.05), lineWidth: 0.5)
         )
         .shadow(color: .black.opacity(0.18), radius: 4, x: 0, y: 3)
-        // Removed preview modal fallback for play button
-        // Song detail navigation sheet
-        .sheet(item: $selectedSongForDetail) { song in
-            NavigationView {
-                NewSongDetailView(song: song)
-            }
-        }
         .onAppear {
             // Use preloaded status if available, otherwise load from API
             if let preloadedStatus = preloadedRelationshipStatus {
@@ -245,6 +171,7 @@ struct TastemakerCardView: View {
                 loadRelationshipStatus()
             }
             loadReviewCount()
+            loadDiscoveryCount()
         }
     }
 
@@ -358,6 +285,21 @@ struct TastemakerCardView: View {
             }
         }
     }
+    
+    private func loadDiscoveryCount() {
+        Task {
+            do {
+                let discoveries = try await DiscoveryService.shared.fetchDiscoveriesForUser(userId: tastemaker.profile.id, limit: 1000, offset: 0)
+                await MainActor.run {
+                    discoveryCount = discoveries.count
+                }
+            } catch {
+                await MainActor.run {
+                    discoveryCount = nil
+                }
+            }
+        }
+    }
 
     private var formattedFollowerCount: String {
         let count = tastemaker.profile.followerCount ?? 0
@@ -371,30 +313,6 @@ struct TastemakerCardView: View {
     }
 
     // rating helper removed – no longer needed
-
-    // MARK: - Play Status Helper
-    private func getPlayStatus(for song: Song) -> (text: String, color: Color) {
-        guard let playedAt = song.playedAt else {
-            return ("Played recently", .blue)
-        }
-        
-        let now = Date()
-        let timeInterval = now.timeIntervalSince(playedAt)
-        
-        let minutes = Int(timeInterval / 60)
-        let hours = minutes / 60
-        let days = hours / 24
-        
-        if minutes < 4 {
-            return ("Now Playing", .green)
-        } else if days > 0 {
-            return ("Played \(days) day\(days == 1 ? "" : "s") ago", .blue)
-        } else if hours > 0 {
-            return ("Played \(hours) hour\(hours == 1 ? "" : "s") ago", .blue)
-        } else {
-            return ("Played \(minutes) minute\(minutes == 1 ? "" : "s") ago", .blue)
-        }
-    }
 }
 
 struct TastemakerCardView_Previews: PreviewProvider {

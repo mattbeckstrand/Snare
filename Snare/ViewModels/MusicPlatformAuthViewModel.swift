@@ -19,13 +19,18 @@ class MusicPlatformAuthViewModel: ObservableObject {
     private var isHandlingCallback = false
 
     private func checkExistingAuthorizations() async {
+        print("🔍 [MusicPlatformAuthViewModel] checkExistingAuthorizations() called")
+        print("🔍 [MusicPlatformAuthViewModel] Call stack: \(Thread.callStackSymbols.prefix(5))")
+        
         // Check Spotify
         if let _ = try? await spotifyService.getTokens() {
             isSpotifyAuthorized = true
         }
         
         // Check Apple Music
+        print("🔍 [MusicPlatformAuthViewModel] About to check Apple Music authorization...")
         isAppleMusicAuthorized = await appleMusicService.isAuthorized()
+        print("🔍 [MusicPlatformAuthViewModel] Apple Music authorization result: \(isAppleMusicAuthorized)")
         
         // Mark as initialized
         await MainActor.run {
@@ -35,21 +40,33 @@ class MusicPlatformAuthViewModel: ObservableObject {
 
     // Public method to re-evaluate platform authorizations (e.g., after session restoration)
     func refreshAuthorizations() {
+        // Only refresh if we've already been initialized (user has interacted with platforms)
+        guard isInitialized else {
+            print("🔍 [MusicPlatformAuthViewModel] Skipping refreshAuthorizations - not yet initialized")
+            return
+        }
         Task {
             await checkExistingAuthorizations()
         }
     }
     
     init() {
-        Task {
-            await checkExistingAuthorizations()
-        }
+        // Don't automatically check authorizations on init
+        // They will be checked when user explicitly tries to connect a platform
+        print("🔍 [MusicPlatformAuthViewModel] Initialized without checking authorizations")
     }
     
     // Method to ensure authorization check is complete
     func ensureInitialized() async {
+        // Don't auto-initialize - this would trigger Apple Music permission prompts
+        // Only initialize when user explicitly chooses a platform
+        print("🔍 [MusicPlatformAuthViewModel] ensureInitialized() called but skipping auto-check to prevent permission prompts")
+        
+        // Mark as initialized without checking to prevent loops
         if !isInitialized {
-            await checkExistingAuthorizations()
+            await MainActor.run {
+                self.isInitialized = true
+            }
         }
     }
     
@@ -57,6 +74,7 @@ class MusicPlatformAuthViewModel: ObservableObject {
         Task {
             do {
                 isLoading = true
+                print("🎵 [MusicPlatformAuthViewModel] User explicitly chose Spotify - starting authorization")
                 let result = await spotifyService.authorize()
                 
                 switch result {
@@ -67,6 +85,7 @@ class MusicPlatformAuthViewModel: ObservableObject {
                     print("[MusicPlatformAuth] Spotify quota full - showing waitlist")
                     showSpotifyWaitlist = true
                 }
+                self.isInitialized = true // Mark as initialized since user made explicit choice
             } catch {
                 self.error = "Failed to connect to Spotify: \(error.localizedDescription)"
             }
@@ -77,8 +96,10 @@ class MusicPlatformAuthViewModel: ObservableObject {
     func connectAppleMusic() {
         Task { [weak self] in
             guard let self = self else { return }
+            print("🎵 [MusicPlatformAuthViewModel] User explicitly chose Apple Music - requesting authorization")
             let status = await self.appleMusicService.requestAuthorization()
             self.isAppleMusicAuthorized = status == .authorized
+            self.isInitialized = true // Mark as initialized since user made explicit choice
             if status != .authorized {
                 self.error = "Apple Music authorization failed. Please check your settings and try again."
             }

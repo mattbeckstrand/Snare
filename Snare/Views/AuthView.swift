@@ -36,119 +36,192 @@ struct AuthView: View {
     
     var loginSignupView: some View {
         ZStack {
-            // Tapping anywhere on the background will dismiss the keyboard
-            Color(.systemBackground)
-                .ignoresSafeArea()
-                .onTapGesture {
-                    hideKeyboard()
-                }
-            VStack(spacing: 30) {
-                // App logo (add your logo to Assets as "logo_bw")
-                Image("logo_bw")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 180, height: 180)
-                // App name
-                Text("Snare")
-                    .appTextStyle(.display)
-                    .foregroundColor(.primary)
-                    .tracking(1.5)
-                    .padding(.bottom, 20)
-                // Auth form
-                VStack(spacing: 20) {
-                    if isSignUp {
-                        TextField("Username", text: $username)
-                            .autocapitalization(.none)
-                            .disableAutocorrection(true)
-                            .textFieldStyle(DarkModeTextFieldStyle())
-                            .submitLabel(.done)
-                            .onSubmit { hideKeyboard() }
-                            .onChange(of: username) { newValue in
-                                validateUsernameInput(newValue)
-                            }
-                        // Validation / uniqueness feedback
-                        VStack(alignment: .leading, spacing: 4) {
-                            if let validationError = usernameValidationError,
-                               shouldShowValidationError(for: validationError) {
-                                Text(validationError.errorDescription ?? "Invalid username")
-                                    .font(.caption)
-                                    .foregroundColor(.red)
-                            } else if isCheckingUsername {
-                                HStack(spacing: 6) {
-                                    ProgressView().scaleEffect(0.6)
-                                    Text("Checking username…")
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                }
-                            } else if !isUsernameUnique {
-                                Text("This username is already taken.")
-                                    .font(.caption)
-                                    .foregroundColor(.red)
-                            }
-                        }
-                    }
-                    TextField("Email", text: $email)
-                        .textFieldStyle(DarkModeTextFieldStyle())
-                        .disableAutocorrection(true)
-                        .autocapitalization(.none)
-                        .keyboardType(.emailAddress)
-                        .submitLabel(.done)
-                        .onSubmit { hideKeyboard() }
-                    SecureField("Password", text: $password)
-                        .textFieldStyle(DarkModeTextFieldStyle())
-                        .submitLabel(.done)
-                        .onSubmit { hideKeyboard() }
+            Color(.systemBackground).ignoresSafeArea()
+                .onTapGesture { hideKeyboard() }
+
+            ScrollView {
+                VStack(spacing: 24) {
+                    header
+                    
+                    formFields
+                    
+                    errorAndForgotPassword
+                    
+                    Spacer(minLength: 20)
+                    
+                    actionButtons
                 }
                 .padding(.horizontal, 30)
-                // Error message
-                if let error = authViewModel.error {
-                    Text(error)
-                        .font(.caption)
-                        .foregroundColor(.red)
-                        .padding(.horizontal)
-                    
-                    // Show retry button for session expiration errors
-                    if error.contains("session has expired") || error.contains("backgrounded") {
-                        Button("Try to Restore Session") {
-                            authViewModel.retrySessionRestoration()
-                        }
-                        .font(.caption)
-                        .foregroundColor(.blue)
-                        .padding(.top, 8)
-                    }
+                .padding(.vertical, 20)
+                .padding(.bottom, 60)
+            }
+        }
+        .animation(.easeInOut, value: isSignUp)
+    }
+
+    // MARK: - View Components
+
+    private var header: some View {
+        VStack {
+            Image("logo_bw")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 120, height: 120)
+            
+            Text("Snare")
+                .appTextStyle(.display)
+                .foregroundColor(.primary)
+                .tracking(1.5)
+        }
+        .padding(.top, 60)
+        .padding(.bottom, 20)
+    }
+
+    private var formFields: some View {
+        VStack(spacing: 16) {
+            if isSignUp {
+                usernameField
+            }
+            emailField
+            passwordField
+        }
+    }
+    
+    private var errorAndForgotPassword: some View {
+        VStack {
+            if let error = authViewModel.error {
+                errorView(error)
+            }
+            
+            if !isSignUp {
+                forgotPasswordButton
+                    .padding(.top, authViewModel.error == nil ? 0 : 8)
+            }
+        }
+    }
+    
+    private var actionButtons: some View {
+        VStack(spacing: 18) {
+            Spacer(minLength: 20)
+            actionButton
+            toggleAuthModeButton
+        }
+    }
+
+    @ViewBuilder
+    private var usernameField: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            TextField("Username", text: $username)
+                .autocapitalization(.none)
+                .disableAutocorrection(true)
+                .textFieldStyle(DarkModeTextFieldStyle())
+                .submitLabel(.done)
+                .onSubmit { hideKeyboard() }
+                .onChange(of: username) { newValue in
+                    validateUsernameInput(newValue)
                 }
-                
-                // Forgot password link (only show on login screen)
-                if !isSignUp {
-                    Button("Forgot your password?") {
-                        authViewModel.showingPasswordReset = true
-                    }
+            
+            usernameFeedbackView
+                .padding(.leading, 4)
+        }
+    }
+
+    @ViewBuilder
+    private var usernameFeedbackView: some View {
+        // Validation / uniqueness feedback
+        if let validationError = usernameValidationError,
+           shouldShowValidationError(for: validationError) {
+            Text(validationError.errorDescription ?? "Invalid username")
+                .font(.caption)
+                .foregroundColor(.red)
+                .frame(height: 15)
+        } else if isCheckingUsername {
+            HStack(spacing: 6) {
+                ProgressView().scaleEffect(0.6)
+                Text("Checking username…")
                     .font(.caption)
                     .foregroundColor(.secondary)
-                    .padding(.bottom, 16)
-                }
-                
-                // Action button
-                Button(action: performAuth) {
-                    Text(isSignUp ? "Sign Up" : "Log In")
-                        .font(.headline)
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                        .background(Color.accentColor)
-                        .cornerRadius(10)
-                }
-                .padding(.horizontal, 30)
-                .disabled(disableActionButton)
-                // Toggle auth mode
-                Button(action: { isSignUp.toggle() }) {
-                    Text(isSignUp ? "Already have an account? Log In" : "Don't have an account? Sign Up")
-                        .font(.callout)
-                        .foregroundColor(.primary)
-                }
-                Spacer()
             }
-            .padding(.top, 60)
+            .frame(height: 15)
+        } else if !isUsernameUnique {
+            Text("This username is already taken.")
+                .font(.caption)
+                .foregroundColor(.red)
+                .frame(height: 15)
+        } else {
+            // Placeholder to prevent view jumping
+            Spacer().frame(height: 15)
+        }
+    }
+    
+    private var emailField: some View {
+        TextField("Email", text: $email)
+            .textFieldStyle(DarkModeTextFieldStyle())
+            .disableAutocorrection(true)
+            .autocapitalization(.none)
+            .keyboardType(.emailAddress)
+            .submitLabel(.done)
+            .onSubmit { hideKeyboard() }
+    }
+    
+    private var passwordField: some View {
+        SecureField("Password", text: $password)
+            .textFieldStyle(DarkModeTextFieldStyle())
+            .submitLabel(.done)
+            .onSubmit { hideKeyboard() }
+    }
+
+    private func errorView(_ error: String) -> some View {
+        VStack {
+            Text(error)
+                .font(.caption)
+                .foregroundColor(.red)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal)
+
+            if error.contains("session has expired") || error.contains("backgrounded") {
+                Button("Try to Restore Session") {
+                    authViewModel.retrySessionRestoration()
+                }
+                .font(.caption)
+                .foregroundColor(.blue)
+                .padding(.top, 4)
+            }
+        }
+    }
+    
+    private var forgotPasswordButton: some View {
+        Button("Forgot your password?") {
+            authViewModel.showingPasswordReset = true
+        }
+        .font(.caption)
+        .foregroundColor(.secondary)
+    }
+
+    private var actionButton: some View {
+        Button(action: performAuth) {
+            Text(isSignUp ? "Create Account" : "Log In")
+                .fontWeight(.semibold)
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity)
+                .padding()
+                .background(disableActionButton ? Color.gray : Color.accentColor)
+                .cornerRadius(12)
+        }
+        .disabled(disableActionButton)
+        .animation(.easeInOut(duration: 0.2), value: disableActionButton)
+    }
+    
+    private var toggleAuthModeButton: some View {
+        Button(action: {
+            withAnimation {
+                isSignUp.toggle()
+                authViewModel.error = nil // Clear error on mode switch
+            }
+        }) {
+            Text(isSignUp ? "Already have an account? Log In" : "Don't have an account? Sign Up")
+                .font(.callout)
+                .foregroundColor(.primary)
         }
     }
     

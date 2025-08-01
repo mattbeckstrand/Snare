@@ -126,8 +126,62 @@ class RelationshipService {
         let cacheKey = self.cacheKey(currentUserId: currentUserId, targetUserId: userId)
         cacheStatus(status, for: cacheKey)
 
-        // Notify UI to refresh friend-related data
-        NotificationCenter.default.post(name: .friendsDataChanged, object: nil)
+
+        // Send notification for follow requests (both private and public accounts)
+        let followerProfile: [Profile] = try await client.from("profiles").select().eq("id", value: currentUserId).execute().value
+        if let profile = followerProfile.first {
+            let data = NotificationData(
+                followerId: currentUserId,
+                followerName: profile.displayName ?? profile.username ?? "Someone",
+                followerAvatarUrl: profile.avatar_url
+            )
+            
+            if isPrivate {
+                // Send follow request notification
+                try await NotificationService.shared.createNotification(
+                    userId: userId,
+                    type: .follow,
+                    title: "New Follow Request",
+                    message: "\(profile.displayName ?? profile.username ?? "Someone") requested to follow you.",
+                    data: data
+                )
+            } else {
+                // Send follow notification for public accounts
+                try await NotificationService.shared.createNotification(
+                    userId: userId,
+                    type: .follow,
+                    title: "New Follower",
+                    message: "\(profile.displayName ?? profile.username ?? "Someone") started following you.",
+                    data: data
+                )
+            }
+            
+            // INSTAGRAM-GRADE FIX: Invalidate all related caches immediately
+            await MainActor.run {
+                SharedDataManager.shared.invalidateFollowingCache()
+                SharedDataManager.shared.invalidatePopularCache() // Also clears suggested users
+                HomeViewCacheManager.shared.invalidateAllCaches() // Clear feed cache when following changes
+            }
+            
+            // Notify UI to refresh friend-related data
+            NotificationCenter.default.post(name: .friendsDataChanged, object: nil)
+            
+            print("🔧 [RELATIONSHIP FIX] Invalidated caches after following user: \(userId)")
+            
+            // Mark tutorial as completed when user follows someone (same as first review)
+            UserDefaults.standard.set(true, forKey: "first_review_completed_\(currentUserId.uuidString)")
+            print("🎯 [RELATIONSHIP FIX] Marked first_review_completed = true after following (tutorial done)")
+            
+            // Also update database silently
+            Task.detached(priority: .background) {
+                try? await SupabaseService.shared.client
+                    .from("profiles")
+                    .update(["first_review_completed": true])
+                    .eq("id", value: currentUserId.uuidString)
+                    .execute()
+            }
+        }
+
     }
     
     func unfollow(userId: UUID) async throws {
@@ -144,8 +198,17 @@ class RelationshipService {
         let cacheKey = self.cacheKey(currentUserId: currentUserId, targetUserId: userId)
         cacheStatus(.notFollowing, for: cacheKey)
 
+        // INSTAGRAM-GRADE FIX: Invalidate all related caches immediately
+        await MainActor.run {
+            SharedDataManager.shared.invalidateFollowingCache()
+            SharedDataManager.shared.invalidatePopularCache() // Also clears suggested users
+            HomeViewCacheManager.shared.invalidateAllCaches() // Clear feed cache when following changes
+        }
+        
         // Notify UI to refresh friend-related data
         NotificationCenter.default.post(name: .friendsDataChanged, object: nil)
+        
+        print("🔧 [RELATIONSHIP FIX] Invalidated caches after unfollowing user: \(userId)")
     }
 
     func acceptFollowRequest(from followerId: UUID) async throws {

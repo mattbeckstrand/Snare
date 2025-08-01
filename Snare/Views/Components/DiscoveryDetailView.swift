@@ -171,6 +171,10 @@ struct DiscoveryDetailView: View {
                     await forceRefreshComments()
                 }
             }
+            .refreshable {
+                print("🔄 [DISCOVERY DETAIL] Pull-to-refresh triggered")
+                await forceRefreshComments()
+            }
         }
         }
         .background(Color(.systemBackground))
@@ -204,7 +208,9 @@ struct DiscoveryDetailView: View {
             print("🐛 [DiscoveryDetailView] View appeared for discovery: \(discovery.id)")
             
             Task {
-                await loadComments()
+                print("🔄 [DISCOVERY DETAIL] onAppear - fetching fresh comments")
+                // Always fetch fresh comments when entering detail view
+                await forceRefreshComments()
                 await loadSocialData()
                 
                 // Handle target comment ID for inline scrolling

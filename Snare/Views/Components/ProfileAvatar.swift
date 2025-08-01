@@ -47,7 +47,31 @@ struct ProfileAvatar: View {
     var body: some View {
         let avatarContent = Group {
             if let avatarUrl = avatarUrl, !avatarUrl.isEmpty, !imageLoadFailed {
-                CachedAsyncImage(urlString: avatarUrl) { image in
+                // Check if this is a local asset (like "logo_bw" for Snare dummy data)
+                if avatarUrl == "logo_bw" {
+                    Image("logo_bw")
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: size, height: size)
+                        .clipShape(Circle())
+                        .overlay(
+                            Circle()
+                                .stroke(borderColor, lineWidth: borderWidth)
+                        )
+                        .overlay(
+                            // Blue circle indicator for new music
+                            Group {
+                                if showNewMusicIndicator, 
+                                   let userId = userId,
+                                   newMusicService.hasNewMusic(for: userId) {
+                                    Circle()
+                                        .stroke(Color.blue, lineWidth: 2)
+                                        .frame(width: size + 6, height: size + 6)
+                                }
+                            }
+                        )
+                } else {
+                    CachedAsyncImage(urlString: avatarUrl) { image in
                     image
                         .resizable()
                         .aspectRatio(contentMode: .fill)
@@ -69,7 +93,7 @@ struct ProfileAvatar: View {
                                 }
                             }
                         )
-                        // Removed green circle indicator for current user
+
                         .allowsHitTesting(true)
                         .onAppear {
                             print("✅ [ProfileAvatar] Successfully loaded image for: \(avatarUrl)")
@@ -93,8 +117,9 @@ struct ProfileAvatar: View {
                                         ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
                                     }
                                 }
-                            }
-                        }
+                                                    }
+                    }
+                    }
                 }
             } else {
                 avatarPlaceholder
@@ -166,7 +191,7 @@ struct ProfileAvatar: View {
                     }
                 }
             )
-            // Removed green circle indicator for current user (placeholder version)
+
     }
 }
 
