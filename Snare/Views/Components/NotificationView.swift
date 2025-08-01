@@ -74,16 +74,11 @@ struct NotificationView: View {
     private var headerView: some View {
         VStack(spacing: 0) {
             HStack {
-                Button(action: {
+                FrostedIconButton(
+                    systemName: "chevron.left",
+                    size: 34
+                ) {
                     presentationMode.wrappedValue.dismiss()
-                }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 16, weight: .medium))
-                        Text("Back")
-                            .font(.system(size: 16, weight: .medium))
-                    }
-                    .foregroundColor(.blue)
                 }
                 
                 Text("Notifications")
@@ -92,13 +87,9 @@ struct NotificationView: View {
                     .frame(maxWidth: .infinity)
                 
                 // Invisible spacer to balance the back button
-                HStack(spacing: 4) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 16, weight: .medium))
-                    Text("Back")
-                        .font(.system(size: 16, weight: .medium))
-                }
-                .foregroundColor(.clear)
+                Rectangle()
+                    .fill(Color.clear)
+                    .frame(width: 34, height: 34)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
