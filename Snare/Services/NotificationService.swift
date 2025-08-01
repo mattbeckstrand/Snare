@@ -331,7 +331,7 @@ class NotificationService: ObservableObject {
             isLoading = true
             error = nil
             
-            print("🔔 [NotificationService] Fetching individual notifications...")
+            print("📥📥📥 [NotificationService] Fetching individual notifications...")
             
             struct RPCParams: Encodable {
                 let p_user_id: UUID
@@ -352,7 +352,7 @@ class NotificationService: ObservableObject {
                 .execute()
                 .value
             
-            print("🔔 [NotificationService] Received \(results.count) individual notifications")
+            print("📦📦📦 [NotificationService] Received \(results.count) individual notifications")
             
             // Convert to IndividualNotification objects
             let notifications = results.map { result in
@@ -368,6 +368,7 @@ class NotificationService: ObservableObject {
             // Update unread count
             self.unreadCount = self.individualNotifications.filter { !$0.isRead }.count
             PushNotificationService.shared.setBadgeCount(self.unreadCount)
+            print("🔢🔢🔢 [NotificationService] Fetched \(self.individualNotifications.count) notifications, unread count: \(self.unreadCount)")
             self.isLoading = false
             
         } catch {
@@ -427,6 +428,7 @@ class NotificationService: ObservableObject {
             
             unreadCount = result
             PushNotificationService.shared.setBadgeCount(unreadCount)
+            print("🔢🔢🔢 [NotificationService] Fetched unread count: \(unreadCount)")
             
         } catch {
             print("❌ [NotificationService] Error fetching unread count: \(error)")
@@ -439,22 +441,31 @@ class NotificationService: ObservableObject {
     
     /// Subscribe to real-time notifications
     func subscribeToNotifications() {
+        print("🚀🚀🚀 [NotificationService] subscribeToNotifications() called")
         guard realtimeChannel == nil else {
-            print("🔔 [NotificationService] Already subscribed to notifications")
+            print("🚨🚨🚨 [NotificationService] Already subscribed to notifications")
             return
         }
         
+        print("🚀🚀🚀 [NotificationService] Starting real-time notification subscription...")
+        
         Task {
+            print("🚀🚀🚀 [NotificationService] Inside Task for subscription...")
             do {
+                print("🚀🚀🚀 [NotificationService] Getting session...")
                 let session = try await client.auth.session
                 let userId = session.user.id
+                print("🚀🚀🚀 [NotificationService] Got session for user: \(userId)")
                 
                 // Connect to realtime
+                print("🚀🚀🚀 [NotificationService] Connecting to realtime...")
                 client.realtime.connect()
                 
                 let channel = client.realtime.channel("realtime:public:notifications")
+                print("🚀🚀🚀 [NotificationService] Created channel: realtime:public:notifications")
                 
                 // Listen for new notifications
+                print("🚀🚀🚀 [NotificationService] Setting up INSERT listener...")
                 channel.on(
                     "postgres_changes",
                     filter: ChannelFilter(
@@ -470,6 +481,7 @@ class NotificationService: ObservableObject {
                 }
                 
                 // Listen for notification updates (mark as read)
+                print("🚀🚀🚀 [NotificationService] Setting up UPDATE listener...")
                 channel.on(
                     "postgres_changes",
                     filter: ChannelFilter(
@@ -484,13 +496,14 @@ class NotificationService: ObservableObject {
                     }
                 }
                 
+                print("🚀🚀🚀 [NotificationService] Subscribing to channel...")
                 await channel.subscribe()
                 realtimeChannel = channel
                 
-                print("🔔 [NotificationService] Successfully subscribed to real-time notifications")
+                print("✅✅✅ [NotificationService] Successfully subscribed to real-time notifications")
                 
             } catch {
-                print("❌ [NotificationService] Failed to subscribe to notifications: \(error)")
+                print("💥💥💥 [NotificationService] Failed to subscribe to notifications: \(error)")
             }
         }
     }
@@ -500,21 +513,25 @@ class NotificationService: ObservableObject {
         if let channel = realtimeChannel {
             channel.unsubscribe()
             realtimeChannel = nil
-            print("🔔 [NotificationService] Unsubscribed from real-time notifications")
+            print("🛑🛑🛑 [NotificationService] Unsubscribed from real-time notifications")
+        } else {
+            print("⚠️⚠️⚠️ [NotificationService] No active subscription to unsubscribe from")
         }
     }
     
     /// Handle new notification
     private func handleNewNotification() async {
+        print("🆕🆕🆕 [NotificationService] Real-time: New notification received, refreshing list...")
         // Refresh the first page of notifications
         await fetchIndividualNotifications(limit: 50, offset: 0, showOnlyFollows: false)
     }
     
     /// Handle notification update
     private func handleNotificationUpdate() async {
-        // Only refresh unread count, don't refresh the notifications list
-        // to avoid overriding local state changes
-        await fetchUnreadCount()
+        print("🔄🔄🔄 [NotificationService] Real-time: Notification updated, refreshing list...")
+        // Refresh the notifications list to get the updated read status
+        // This ensures the UI reflects the current state from the database
+        await fetchIndividualNotifications(limit: 50, offset: 0, showOnlyFollows: false)
     }
     
     // MARK: - Utility Methods
@@ -527,6 +544,21 @@ class NotificationService: ObservableObject {
     /// Legacy method for backward compatibility
     func fetchNotifications(limit: Int = 50, offset: Int = 0) async {
         await fetchIndividualNotifications(limit: limit, offset: offset, showOnlyFollows: false)
+    }
+    
+    /// Debug method to print current notification state
+    func debugNotificationState() {
+        print("🔍🔍🔍 [NotificationService] === DEBUG NOTIFICATION STATE ===")
+        print("🔍🔍🔍 [NotificationService] Total notifications: \(individualNotifications.count)")
+        print("🔍🔍🔍 [NotificationService] Unread count: \(unreadCount)")
+        print("🔍🔍🔍 [NotificationService] Realtime channel active: \(realtimeChannel != nil)")
+        
+        let unreadNotifications = individualNotifications.filter { !$0.isRead }
+        print("🔍🔍🔍 [NotificationService] Unread notifications:")
+        for notification in unreadNotifications {
+            print("🔍🔍🔍 [NotificationService]   - \(notification.id): \(notification.type) (\(notification.isRead ? "READ" : "UNREAD"))")
+        }
+        print("🔍🔍🔍 [NotificationService] === END DEBUG STATE ===")
     }
 }
 
@@ -551,10 +583,11 @@ extension NotificationService {
                 .rpc("mark_individual_notification_read", params: params)
                 .execute()
             
-            print("✅ [NotificationService] Marked individual notification as read: \(notificationId)")
+            print("✅✅✅ [NotificationService] Marked individual notification as read: \(notificationId)")
             
             // Immediately update the local notification to show as read
             if let index = individualNotifications.firstIndex(where: { $0.id == notificationId }) {
+                print("📝📝📝 [NotificationService] Updating local notification \(notificationId) to read status")
                 individualNotifications[index] = IndividualNotification(
                     id: individualNotifications[index].id,
                     type: individualNotifications[index].type,
@@ -574,6 +607,7 @@ extension NotificationService {
             // Update unread count locally
             unreadCount = max(0, unreadCount - 1)
             PushNotificationService.shared.setBadgeCount(unreadCount)
+            print("🔢🔢🔢 [NotificationService] Updated unread count to: \(unreadCount)")
             
         } catch {
             print("❌ [NotificationService] Failed to mark individual notification as read: \(error)")
@@ -606,25 +640,28 @@ extension NotificationService {
                 .execute()
                 .value
             
+            print("🔍🔍🔍 [NotificationService] Found \(unreadNotifications.count) total notifications, checking which are unread...")
             let unreadIds = unreadNotifications.filter { !$0.isRead }.map { $0.id.uuidString }
+            print("🔍🔍🔍 [NotificationService] Found \(unreadIds.count) unread notification IDs: \(unreadIds)")
             
             if !unreadIds.isEmpty {
-                // Use the function that expects TEXT parameters
-                let params: [String: String] = [
-                    "p_notification_ids": unreadIds.joined(separator: ","),
-                    "p_user_id": userId.uuidString
-                ]
+                print("🔍🔍🔍 [NotificationService] Attempting to mark \(unreadIds.count) notifications as read in database...")
                 
+                // Try direct database update instead of RPC
                 try await client
-                    .rpc("mark_notifications_read_by_ids", params: params)
+                    .from("notifications")
+                    .update(["is_read": true])
+                    .in("id", values: unreadIds)
+                    .eq("user_id", value: userId.uuidString)
                     .execute()
                 
-                print("✅ [NotificationService] Marked \(unreadIds.count) notifications as read")
+                print("✅✅✅ [NotificationService] Successfully updated \(unreadIds.count) notifications as read in database")
             } else {
-                print("✅ [NotificationService] No unread notifications to mark")
+                print("✅✅✅ [NotificationService] No unread notifications to mark")
             }
             
             // Update local state - mark all notifications as read
+            print("📝📝📝 [NotificationService] Marking all \(individualNotifications.count) notifications as read locally")
             for i in 0..<individualNotifications.count {
                 individualNotifications[i] = IndividualNotification(
                     id: individualNotifications[i].id,
@@ -645,6 +682,7 @@ extension NotificationService {
             // Update unread count locally
             unreadCount = 0
             PushNotificationService.shared.setBadgeCount(0)
+            print("🔢🔢🔢 [NotificationService] All notifications marked as read, unread count: 0")
             
             print("✅ [NotificationService] Updated UI: marked all \(individualNotifications.count) notifications as read")
             

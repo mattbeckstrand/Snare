@@ -241,6 +241,9 @@ struct ProfileView: View {
                                 .fill(Color.red)
                                 .frame(width: 8, height: 8)
                                 .offset(x: 12, y: -12)
+                                .onAppear {
+                                    print("🔴🔴🔴 [ProfileView] Red dot appeared - unread count: \(notificationService.unreadCount)")
+                                }
                         }
                     }
                 }

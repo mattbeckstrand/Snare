@@ -46,12 +46,12 @@ struct NotificationView: View {
         .navigationBarHidden(true)
         .onAppear {
             Task {
-                print("🔔 [NotificationView] View appeared, notifications count: \(notificationService.individualNotifications.count)")
+                print("👁️👁️👁️ [NotificationView] View appeared, notifications count: \(notificationService.individualNotifications.count)")
                 // Only fetch notifications if we don't have any loaded
                 if notificationService.individualNotifications.isEmpty {
-                    print("🔔 [NotificationView] No notifications loaded, fetching...")
+                    print("📥📥📥 [NotificationView] No notifications loaded, fetching...")
                     await notificationService.fetchIndividualNotifications()
-                    print("🔔 [NotificationView] After fetch, notifications count: \(notificationService.individualNotifications.count)")
+                    print("📦📦📦 [NotificationView] After fetch, notifications count: \(notificationService.individualNotifications.count)")
                 }
             }
         }
@@ -62,8 +62,13 @@ struct NotificationView: View {
         }
         .onDisappear {
             // Ensure notifications are marked as read when leaving the view
+            print("👋👋👋 [NotificationView] View disappearing - marking all notifications as read")
             Task {
                 await notificationService.markAllAsRead()
+                // Debug the state after marking as read
+                await MainActor.run {
+                    notificationService.debugNotificationState()
+                }
             }
         }
     }
@@ -206,14 +211,15 @@ struct NotificationView: View {
     }
     
     private func handleNotificationTap(_ notification: IndividualNotification) {
-        print("🔔 [NotificationView] Handling tap for notification: \(notification.id)")
-        print("🔔 [NotificationView] Type: \(notification.type), ContentType: \(notification.contentType ?? "nil")")
-        print("🔔 [NotificationView] ContentId: \(notification.contentId?.uuidString ?? "nil")")
-        print("🔔 [NotificationView] ActorId: \(notification.actorId.uuidString)")
-        print("🔔 [NotificationView] UnifiedData: \(notification.unifiedData ?? [:])")
-        print("🔔 [NotificationView] Message: \(notification.message)")
+        print("👆👆👆 [NotificationView] Handling tap for notification: \(notification.id)")
+        print("📋📋📋 [NotificationView] Type: \(notification.type), ContentType: \(notification.contentType ?? "nil")")
+        print("🆔🆔🆔 [NotificationView] ContentId: \(notification.contentId?.uuidString ?? "nil")")
+        print("👤👤👤 [NotificationView] ActorId: \(notification.actorId.uuidString)")
+        print("📊📊📊 [NotificationView] UnifiedData: \(notification.unifiedData ?? [:])")
+        print("💬💬💬 [NotificationView] Message: \(notification.message)")
         
         // Mark notification as read and update unread count
+        print("✅✅✅ [NotificationView] Marking notification as read: \(notification.id)")
         Task {
             await notificationService.markIndividualAsRead(notification.id)
             // Ensure unread count is updated

@@ -48,6 +48,10 @@ struct SnareApp: App {
                             await runLightweightSyncIfNeeded(reason: "became_active") 
                         }
                         
+                        // Start real-time notification subscription when app becomes active
+                        print("🚀🚀🚀 [SnareApp] App became active - starting notification subscription")
+                        NotificationService.shared.subscribeToNotifications()
+                        
                         // Check if there's any pending deep link navigation from a notification
                         if DeepLinkService.shared.shouldNavigate {
                             print("🔗 [SnareApp] App became active with pending deep link navigation")
@@ -55,6 +59,9 @@ struct SnareApp: App {
                         }
                     case .background:
                         Task { await refreshSessionBeforeBackground() }
+                        // Unsubscribe from real-time notifications when app goes to background
+                        print("🛑🛑🛑 [SnareApp] App going to background - stopping notification subscription")
+                        NotificationService.shared.unsubscribeFromNotifications()
                     case .inactive:
                         // Persist deep link state when app is about to terminate
                         DeepLinkService.shared.persistDeepLinkState()
