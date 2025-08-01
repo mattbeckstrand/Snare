@@ -248,11 +248,11 @@ class DiscoveryService: ObservableObject {
         return profiles
     }
     
-    func fetchPopularAlbums(limit: Int = 20) async throws -> [Album] {
+    func fetchPopularAlbums(limit: Int = 20, offset: Int = 0) async throws -> [Album] {
         print("🔄 Starting to fetch popular albums...")
         
         // Fetch from both services
-        async let spotifyAlbums = try await SpotifyService.shared.fetchPopularAlbums(limit: limit)
+        async let spotifyAlbums = try await SpotifyService.shared.fetchPopularAlbums(limit: limit, offset: offset)
         async let appleMusicAlbums = try await AppleMusicService.shared.fetchPopularAlbums(limit: limit)
         
         var allAlbums: [Album] = []
@@ -275,11 +275,15 @@ class DiscoveryService: ObservableObject {
         
         print("🔗 Combined popular albums: \(allAlbums.count)")
         
-        // Remove duplicates and limit results
+        // Remove duplicates and apply offset/limit correctly
         let uniqueAlbums = allAlbums.removingDuplicates { a, b in a.title == b.title && a.artist == b.artist }
-        let finalAlbums = Array(uniqueAlbums.prefix(limit))
         
-        print("📋 Final popular albums to show: \(finalAlbums.count)")
+        // Apply offset and limit correctly
+        let startIndex = min(offset, uniqueAlbums.count)
+        let endIndex = min(startIndex + limit, uniqueAlbums.count)
+        let finalAlbums = startIndex < uniqueAlbums.count ? Array(uniqueAlbums[startIndex..<endIndex]) : []
+        
+        print("📋 Popular albums debug → total=\(allAlbums.count) unique=\(uniqueAlbums.count) offset=\(offset) final=\(finalAlbums.count)")
         print("✅ Popular albums updated: \(finalAlbums.count) albums")
         
         return finalAlbums
@@ -290,27 +294,15 @@ class DiscoveryService: ObservableObject {
     // These functions are no longer needed as notifications are handled by database triggers
     // Keeping for reference but they should not be called
     
-    func fetchNewReleases(limit: Int = 20) async throws -> [Album] {
+    func fetchNewReleases(limit: Int = 20, offset: Int = 0) async throws -> [Album] {
         // Debug logs removed
         
-        // Fetch from both services
-        async let spotifyAlbums = try await SpotifyService.shared.fetchNewReleases(limit: limit)
-        async let appleMusicAlbums = try await AppleMusicService.shared.fetchNewReleases(limit: limit)
-        
-        var allAlbums: [Album] = []
-        
+        // Fetch only from Apple Music (Spotify removed due to stale data)
+        var allAlbums: [Album]
         do {
-            let spotify = try await spotifyAlbums
-            allAlbums.append(contentsOf: spotify)
+            allAlbums = try await AppleMusicService.shared.fetchNewReleases(limit: limit, offset: offset)
         } catch {
-            // silently ignore
-        }
-        
-        do {
-            let appleMusic = try await appleMusicAlbums
-            allAlbums.append(contentsOf: appleMusic)
-        } catch {
-            // silently ignore
+            allAlbums = []
         }
         
         // Logs removed
@@ -320,7 +312,13 @@ class DiscoveryService: ObservableObject {
         let sortedAlbums = uniqueAlbums.sorted { 
             ($0.releaseDate ?? Date.distantPast) > ($1.releaseDate ?? Date.distantPast) 
         }
-        let finalAlbums = Array(sortedAlbums.prefix(limit))
+        
+        // Apply offset and limit correctly
+        let startIndex = min(offset, sortedAlbums.count)
+        let endIndex = min(startIndex + limit, sortedAlbums.count)
+        let finalAlbums = startIndex < sortedAlbums.count ? Array(sortedAlbums[startIndex..<endIndex]) : []
+        
+        print("🪄 NewReleases debug → combined=\(allAlbums.count) unique=\(uniqueAlbums.count) sorted=\(sortedAlbums.count) offset=\(offset) final=\(finalAlbums.count)")
         
         // Logs removed
         // print("✅ New releases updated: \(finalAlbums.count) albums")

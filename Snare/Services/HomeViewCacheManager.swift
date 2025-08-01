@@ -362,18 +362,18 @@ class HomeViewCacheManager: ObservableObject {
         if !cachedFollowingUsers.isEmpty,
            let lastFetch = lastFollowingUsersFetch,
            Date().timeIntervalSince(lastFetch) < followingUsersCacheDuration {
-            let correctedUsers = await ensureCurrentUserFirst(cachedFollowingUsers)
+            // Always re-sort the cached list in-memory to reflect latest blue-ring/avatar/lastViewed changes
+            let resorted = await resortUsers(cachedFollowingUsers)
+            let correctedUsers = await ensureCurrentUserFirst(resorted)
             
-            // Update cache if order was corrected
+            // Update cache if order changed
             if correctedUsers != cachedFollowingUsers {
                 await MainActor.run {
                     self.cachedFollowingUsers = correctedUsers
-                    // Notify that following users have been updated
                     NotificationCenter.default.post(name: .followingUsersUpdated, object: nil)
                 }
                 cacheService.save(object: correctedUsers, for: key("homeview_following_users_cache"))
             }
-            
             return correctedUsers
         }
         
@@ -545,25 +545,25 @@ class HomeViewCacheManager: ObservableObject {
             // Cache the following users
             cacheService.save(object: verifiedUsers, for: key("homeview_following_users_cache"))
             
-            print("🎵 [HomeViewCache] Final verification complete - \(verifiedUsers.count) users")
-            print("🎵 [HomeViewCache] Current user is first: \(verifiedUsers.first?.display_name ?? verifiedUsers.first?.username ?? "Unknown")")
+            // print("🎵 [HomeViewCache] Final verification complete - \(verifiedUsers.count) users")
+            // print("🎵 [HomeViewCache] Current user is first: \(verifiedUsers.first?.display_name ?? verifiedUsers.first?.username ?? "Unknown")")
             
             // Detailed order debugging
-            print("🎵 [HomeViewCache] Final order:")
+            // print("🎵 [HomeViewCache] Final order:")
             for (index, user) in verifiedUsers.enumerated() {
                 let hasNewMusic = NewMusicIndicatorService.shared.hasNewMusic(for: user.id)
                 let lastViewed = NewMusicIndicatorService.shared.getLastViewedTime(for: user.id)
                 let indicator = hasNewMusic ? "🔵" : "⚪"
                 let lastViewedText = lastViewed == Date.distantPast ? "never" : "\(Int(Date().timeIntervalSince(lastViewed)/60))m ago"
-                print("   \(index + 1). \(indicator) \(user.display_name ?? user.username ?? "Unknown") (last viewed: \(lastViewedText))")
+                // print("   \(index + 1). \(indicator) \(user.display_name ?? user.username ?? "Unknown") (last viewed: \(lastViewedText))")
             }
             
             let usersWithBlueCircles = verifiedUsers.filter { NewMusicIndicatorService.shared.hasNewMusic(for: $0.id) }
-            print("🎵 [HomeViewCache] Users with blue circles (\(usersWithBlueCircles.count)): \(usersWithBlueCircles.map { $0.display_name ?? $0.username ?? "Unknown" })")
+            // print("🎵 [HomeViewCache] Users with blue circles (\(usersWithBlueCircles.count)): \(usersWithBlueCircles.map { $0.display_name ?? $0.username ?? "Unknown" })")
             
             // Show users who haven't been viewed recently
             let neverViewedUsers = verifiedUsers.filter { NewMusicIndicatorService.shared.getLastViewedTime(for: $0.id) == Date.distantPast }
-            print("🎵 [HomeViewCache] Users never viewed (\(neverViewedUsers.count)): \(neverViewedUsers.map { $0.display_name ?? $0.username ?? "Unknown" })")
+            // print("🎵 [HomeViewCache] Users never viewed (\(neverViewedUsers.count)): \(neverViewedUsers.map { $0.display_name ?? $0.username ?? "Unknown" })")
             
             return verifiedUsers
             
@@ -621,7 +621,7 @@ class HomeViewCacheManager: ObservableObject {
                         self.cachedFollowingUsers = correctedUsers
                     }
                     self.cacheService.save(object: correctedUsers, for: key("homeview_following_users_cache"))
-                    print("🎵 [HomeViewCache] Corrected cached following users order - current user is now first")
+                    // print("🎵 [HomeViewCache] Corrected cached following users order - current user is now first")
                     // Notify that following users have been updated
                     NotificationCenter.default.post(name: .followingUsersUpdated, object: nil)
                 }
@@ -632,6 +632,25 @@ class HomeViewCacheManager: ObservableObject {
     }
     
     // Helper function to ensure current user is always first
+    // Lightweight resort that mirrors the main comparator but without network calls
+    private func resortUsers(_ users: [Profile]) async -> [Profile] {
+        guard users.count > 1 else { return users }
+        let sorted = users.sorted { u1, u2 in
+            if u1.id == authService.session?.user.id.uuidString { return true }
+            if u2.id == authService.session?.user.id.uuidString { return false }
+            let hasRing1 = NewMusicIndicatorService.shared.hasNewMusic(for: u1.id)
+            let hasRing2 = NewMusicIndicatorService.shared.hasNewMusic(for: u2.id)
+            if hasRing1 != hasRing2 { return hasRing1 }
+            let hasAvatar1 = !(u1.avatar_url ?? "").isEmpty
+            let hasAvatar2 = !(u2.avatar_url ?? "").isEmpty
+            if hasAvatar1 != hasAvatar2 { return hasAvatar1 }
+            let lv1 = NewMusicIndicatorService.shared.getLastViewedTime(for: u1.id)
+            let lv2 = NewMusicIndicatorService.shared.getLastViewedTime(for: u2.id)
+            return lv1 < lv2
+        }
+        return sorted
+    }
+    
     private func ensureCurrentUserFirst(_ users: [Profile]) async -> [Profile] {
         // Try to get current user ID with multiple fallbacks
         var currentUserId: String?

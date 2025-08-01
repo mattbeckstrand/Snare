@@ -43,9 +43,6 @@ class NewMusicIndicatorService: ObservableObject {
     /// - Returns: True if the user has new music, false otherwise
     func hasNewMusic(for userId: String) -> Bool {
         let hasNew = usersWithNewMusic.contains(userId)
-        if hasNew {
-            print("🎵 [NewMusicIndicator] User \(userId) has new music indicator")
-        }
         return hasNew
     }
     
@@ -63,8 +60,6 @@ class NewMusicIndicatorService: ObservableObject {
         
         // Save to cache immediately
         saveIndicatorsToCache()
-        
-        print("🎵 [NewMusicIndicator] Marked profile as viewed for user \(userId) at \(now)")
     }
     
     /// Get the last viewed time for a user
@@ -114,10 +109,7 @@ class NewMusicIndicatorService: ObservableObject {
                 // Save to cache for instant loading next time
                 saveIndicatorsToCache()
                 
-                print("🎵 [NewMusicIndicator] Updated indicators: \(newUsersWithNewMusic.count) users with new music")
-                if !newUsersWithNewMusic.isEmpty {
-                    print("🎵 [NewMusicIndicator] Users with new music: \(Array(newUsersWithNewMusic))")
-                }
+                        print("🎵 [NewMusicIndicator] Updated indicators: \(newUsersWithNewMusic.count) users with new music")
             }
         } catch {
             print("❌ [NewMusicIndicator] Failed to update indicators: \(error)")

@@ -40,11 +40,7 @@ class MusicPlatformAuthViewModel: ObservableObject {
 
     // Public method to re-evaluate platform authorizations (e.g., after session restoration)
     func refreshAuthorizations() {
-        // Only refresh if we've already been initialized (user has interacted with platforms)
-        guard isInitialized else {
-            print("🔍 [MusicPlatformAuthViewModel] Skipping refreshAuthorizations - not yet initialized")
-            return
-        }
+        // Silent check is safe to run anytime (doesn’t trigger Apple-Music prompt)
         Task {
             await checkExistingAuthorizations()
         }

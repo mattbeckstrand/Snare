@@ -28,9 +28,6 @@ class MusicServiceManager: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
 
     private init() {
-        print("🎵 [MusicServiceManager] init() called - about to access MusicPlatformAuthViewModel.shared")
-        print("🎵 [MusicServiceManager] Call stack: \(Thread.callStackSymbols.prefix(5))")
-        
         // Forward authorization changes from MusicPlatformAuthViewModel so any
         // view observing MusicServiceManager will refresh when the user
         // connects / disconnects a platform (e.g. Apple Music).
@@ -169,10 +166,11 @@ class MusicServiceManager: ObservableObject {
         return platforms
     }
     
-    // Print whenever we evaluate connection status so we can see why UI might be disabled
     var hasAnyConnection: Bool {
         let result = !connectedPlatforms.isEmpty
-        print("[MusicServiceManager] hasAnyConnection=\(result) | connectedPlatforms=\(connectedPlatforms.map { $0.rawValue }.joined(separator: ","))")
+        #if DEBUG
+        print("🎵 [PlayDebug] hasAnyConnection=\(result) | connectedPlatforms=\(connectedPlatforms.map { $0.rawValue })")
+        #endif
         return result
     }
     
@@ -248,8 +246,9 @@ class MusicServiceManager: ObservableObject {
     
     /// Play a song on any connected platform. If the song's native platform isn't connected, we try to find the same track on another connected platform (by ISRC first, then title+artist search).
     func playSong(_ song: Song) async throws {
-        print("[MusicServiceManager] playSong called for '")
-        debugLogPlaybackEligibility(context: "playSong request for \(song.title)")
+        #if DEBUG
+        print("🎵 [PlayDebug] Attempting to play '\(song.title)' by \(song.artist) | connectedPlatforms=\(connectedPlatforms.map { $0.rawValue }) | hasAnyConnection=\(hasAnyConnection)")
+        #endif
          // If the requested song is already playing, toggle pause
         if let current = currentSong, current.id == song.id, isPlaying {
             try await pausePlayback()
@@ -494,12 +493,5 @@ class MusicServiceManager: ObservableObject {
         case .appleMusic:
             return MusicPlatformAuthViewModel.shared.isAppleMusicAuthorized
         }
-    }
-    
-    // MARK: - Debugging Helper
-    private func debugLogPlaybackEligibility(context: String = "") {
-        let spotifyAuth = MusicPlatformAuthViewModel.shared.isSpotifyAuthorized
-        let appleAuth = MusicPlatformAuthViewModel.shared.isAppleMusicAuthorized
-        print("[Eligibility] \(context) | isSpotifyAuthorized=\(spotifyAuth) | isAppleMusicAuthorized=\(appleAuth) | connectedPlatforms=\(connectedPlatforms.map { $0.rawValue }) | hasAnyConnection=\(hasAnyConnection)")
     }
 }
