@@ -654,7 +654,7 @@ extension NotificationService {
     }
     
     /// Delete an individual notification
-    func deleteIndividualNotification(_ notificationId: UUID) async {
+    func deleteIndividualNotification(_ notificationId: UUID) async throws {
         do {
             let session = try await client.auth.session
             let userId = session.user.id
@@ -670,11 +670,11 @@ extension NotificationService {
             
             print("✅ [NotificationService] Deleted individual notification: \(notificationId)")
             
-            // Refresh the notifications list
-            await fetchIndividualNotifications(limit: 50, offset: 0, showOnlyFollows: false)
+            // Don't refresh the list here - let the caller handle UI updates
             
         } catch {
             print("❌ [NotificationService] Failed to delete individual notification: \(error)")
+            throw error
         }
     }
     
