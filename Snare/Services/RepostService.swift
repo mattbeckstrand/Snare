@@ -41,20 +41,11 @@ class RepostService: ObservableObject {
             }
         } catch {
             print("❌ [RepostService] Error creating repost: \(error)")
+            print("❌ [RepostService] Error details: \(error.localizedDescription)")
             
             // Check for duplicate error (code 23505)
             if error.localizedDescription.contains("23505") || error.localizedDescription.contains("duplicate") {
-                return
-            }
-            
-            // Check for the specific user_favorites table error
-            if error.localizedDescription.contains("user_favorites") && error.localizedDescription.contains("does not exist") {
-                print("⚠️ [RepostService] Database trigger still references old table name. This needs to be fixed on the Supabase side.")
-                print("⚠️ [RepostService] Repost functionality is temporarily disabled until the database trigger is updated.")
-                
-                // For now, we'll treat this as a duplicate error to prevent the UI from showing an error
-                // The user will see the repost button as if it was successful, but no actual repost will be created
-                print("⚠️ [RepostService] Treating as duplicate to prevent UI error")
+                print("✅ [RepostService] Duplicate repost detected, treating as success")
                 return
             }
             
