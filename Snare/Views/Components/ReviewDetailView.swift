@@ -282,15 +282,15 @@ struct ReviewDetailView: View {
                 } else {
                     // Fallback: fetch by item identity
                     if favorite.itemType == "song", let song = favorite.toSong() {
-                        if let latest = try await reviewService.fetchReviewsForSong(song, limit: 1).first(where: { $0.userId == authViewModel.user?.id }) {
+                        if let latest = try await reviewService.fetchReviewsForSong(song, limit: 1).first(where: { $0.userId == AuthService.shared.session?.user.id.uuidString }) {
                             await MainActor.run { self.favorite = latest }
                         }
                     } else if favorite.itemType == "album", let album = favorite.toAlbum() {
-                        if let latest = try await reviewService.fetchReviewsForAlbum(album, limit: 1).first(where: { $0.userId == authViewModel.user?.id }) {
+                        if let latest = try await reviewService.fetchReviewsForAlbum(album, limit: 1).first(where: { $0.userId == AuthService.shared.session?.user.id.uuidString }) {
                             await MainActor.run { self.favorite = latest }
                         }
                     } else if favorite.itemType == "artist", let artistName = favorite.title {
-                        if let latest = try await reviewService.fetchReviewsForArtist(artistName, limit: 1).first(where: { $0.userId == authViewModel.user?.id }) {
+                        if let latest = try await reviewService.fetchReviewsForArtist(artistName, limit: 1).first(where: { $0.userId == AuthService.shared.session?.user.id.uuidString }) {
                             await MainActor.run { self.favorite = latest }
                         }
                     }
@@ -560,7 +560,7 @@ struct ReviewDetailView: View {
             Divider()
             HStack(spacing: 12) {
                 Group {
-                    if let currentUser = authViewModel.profile, let currentUserIdString = authViewModel.user?.id, let currentUserId = UUID(uuidString: currentUserIdString) {
+                    if let currentUser = authViewModel.profile, let currentUserId = AuthService.shared.session?.user.id {
                         NavigationLink(destination: UserProfileView(userID: currentUserId)) {
                             ProfileAvatar(avatarUrl: currentUser.avatar_url, size: 32)
                         }
@@ -938,7 +938,7 @@ struct ReviewDetailView: View {
 
     // MARK: - Action Helpers
     private var isCurrentUserPost: Bool {
-        guard let currentUserId = authViewModel.user?.id else { return false }
+        guard let currentUserId = AuthService.shared.session?.user.id.uuidString else { return false }
         return favorite.userId == currentUserId
     }
     

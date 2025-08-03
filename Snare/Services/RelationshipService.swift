@@ -64,14 +64,9 @@ class RelationshipService {
     // MARK: - Follow/Unfollow Operations
 
     func follow(userId: UUID, isPrivate: Bool) async throws {
-        print("🔍 [RelationshipService] Starting follow user: \(userId)")
-        print("🔍 [RelationshipService] Is private account: \(isPrivate)")
-        
         let currentUserId = try await client.auth.user().id
-        print("🔍 [RelationshipService] Current user ID: \(currentUserId)")
 
         // Check if a relationship already exists
-        print("🔍 [RelationshipService] Checking for existing relationship...")
         let existingRelationship: [UserRelationship] = try await client.from("user_relationships")
             .select()
             .eq("follower_id", value: currentUserId)
@@ -81,12 +76,10 @@ class RelationshipService {
             .value
 
         if !existingRelationship.isEmpty {
-            print("❌ [RelationshipService] Relationship already exists")
             throw RelationshipActionError.alreadyExists
         }
         
         // Check if the target user allows follow requests
-        print("🔍 [RelationshipService] Checking target user profile...")
         let targetProfile: [Profile] = try await client.from("profiles")
             .select()
             .eq("id", value: userId.uuidString)
@@ -96,9 +89,7 @@ class RelationshipService {
         
         if let profile = targetProfile.first {
             let allowsFollowRequests = profile.privacy_settings?.allow_follow_requests ?? true
-            print("🔍 [RelationshipService] Target user allows follow requests: \(allowsFollowRequests)")
             if !allowsFollowRequests {
-                print("❌ [RelationshipService] Target user does not allow follow requests")
                 throw RelationshipActionError.alreadyExists // Reuse this error for now
             }
         }
@@ -106,11 +97,7 @@ class RelationshipService {
         // Determine relationship status based on target user's privacy setting
         let targetUserIsPrivate = targetProfile.first?.privacy_settings?.is_private_account ?? false
         let status: RelationshipStatus = targetUserIsPrivate ? .pending : .following
-        print("🔍 [RelationshipService] Setting relationship status to: \(status) (target user is private: \(targetUserIsPrivate))")
         let relationship = UserRelationship(followerId: currentUserId, followingId: userId, status: status)
-        
-        print("🔍 [RelationshipService] Creating relationship with status: \(status)")
-        print("🔍 [RelationshipService] Relationship data: \(relationship)")
         
         do {
             let result = try await client
@@ -118,11 +105,8 @@ class RelationshipService {
                 .insert(relationship)
                 .execute()
             print("✅ [RelationshipService] Follow relationship created successfully")
-            print("🔍 [RelationshipService] Database result: \(result)")
         } catch {
             print("❌ [RelationshipService] Error creating follow relationship: \(error)")
-            print("🔍 [RelationshipService] Error details: \(error.localizedDescription)")
-            print("🔍 [RelationshipService] Error type: \(type(of: error))")
             throw error
         }
 
@@ -130,20 +114,13 @@ class RelationshipService {
         let cacheKey = self.cacheKey(currentUserId: currentUserId, targetUserId: userId)
         cacheStatus(status, for: cacheKey)
 
-
         // Send notification based on target user's privacy setting
         let followerProfile: [Profile] = try await client.from("profiles").select().eq("id", value: currentUserId).execute().value
         if let profile = followerProfile.first {
             let followerName = profile.displayName ?? profile.username ?? "Someone"
             
-            // Use the targetUserIsPrivate value we calculated earlier for notification type
-            print("🔍 [RelationshipService] Target user privacy setting - is_private: \(targetUserIsPrivate)")
-            print("🔍 [RelationshipService] Current user privacy setting (isPrivate parameter): \(isPrivate)")
-            print("🔍 [RelationshipService] Target profile: \(targetProfile.first?.id ?? "nil")")
-            
             if targetUserIsPrivate {
                 // Send follow request notification for private accounts
-                print("🔔 [RelationshipService] Sending follow request notification to private account")
                 await SocialNotificationService.shared.sendFollowRequestNotification(
                     to: userId.uuidString,
                     from: followerName,
@@ -151,7 +128,6 @@ class RelationshipService {
                 )
             } else {
                 // Send follow notification for public accounts
-                print("🔔 [RelationshipService] Sending follow notification to public account")
                 await SocialNotificationService.shared.sendFollowNotification(
                     to: userId.uuidString,
                     from: followerName,
@@ -168,23 +144,7 @@ class RelationshipService {
             
             // Notify UI to refresh friend-related data
             NotificationCenter.default.post(name: .friendsDataChanged, object: nil)
-            
-            print("🔧 [RELATIONSHIP FIX] Invalidated caches after following user: \(userId)")
-            
-            // Mark tutorial as completed when user follows someone (same as first review)
-            UserDefaults.standard.set(true, forKey: "first_review_completed_\(currentUserId.uuidString)")
-            print("🎯 [RELATIONSHIP FIX] Marked first_review_completed = true after following (tutorial done)")
-            
-            // Also update database silently
-            Task.detached(priority: .background) {
-                try? await SupabaseService.shared.client
-                    .from("profiles")
-                    .update(["first_review_completed": true])
-                    .eq("id", value: currentUserId.uuidString)
-                    .execute()
-            }
         }
-
     }
     
     func unfollow(userId: UUID) async throws {

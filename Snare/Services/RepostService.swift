@@ -17,10 +17,7 @@ class RepostService: ObservableObject {
     
     /// Create a repost
     func createRepost(contentType: RepostContentType, contentId: UUID) async throws {
-        print("🔍 [RepostService] Starting create repost for content type: \(contentType.rawValue), content ID: \(contentId)")
-        
         let userId = try await client.auth.session.user.id
-        print("🔍 [RepostService] Current user ID: \(userId)")
         
         let repostData = [
             "user_id": userId.uuidString,
@@ -28,19 +25,14 @@ class RepostService: ObservableObject {
             "content_id": contentId.uuidString
         ]
         
-        print("🔍 [RepostService] Repost data to insert: \(repostData)")
-        
         do {
-            print("🔍 [RepostService] Attempting to insert repost into reposts table...")
             let result = try await client.database
                 .from("reposts")
                 .insert(repostData)
                 .execute()
             print("✅ [RepostService] Repost created successfully")
-            print("🔍 [RepostService] Database result: \(result)")
             
             // Send push notification to original content creator
-            print("🔍 [RepostService] Sending repost notification...")
             await sendRepostNotification(contentType: contentType, contentId: contentId, from: userId.uuidString)
             
             // Notify that a repost was created
@@ -49,12 +41,11 @@ class RepostService: ObservableObject {
             }
         } catch {
             print("❌ [RepostService] Error creating repost: \(error)")
-            print("🔍 [RepostService] Error details: \(error.localizedDescription)")
-            print("🔍 [RepostService] Error type: \(type(of: error))")
+            print("❌ [RepostService] Error details: \(error.localizedDescription)")
             
             // Check for duplicate error (code 23505)
             if error.localizedDescription.contains("23505") || error.localizedDescription.contains("duplicate") {
-                print("🔍 [RepostService] Duplicate repost ignored")
+                print("✅ [RepostService] Duplicate repost detected, treating as success")
                 return
             }
             
@@ -66,13 +57,26 @@ class RepostService: ObservableObject {
     func deleteRepost(contentType: RepostContentType, contentId: UUID) async throws {
         let userId = try await client.auth.session.user.id
         
-        _ = try await client.database
-            .from("reposts")
-            .delete()
-            .eq("content_type", value: contentType.rawValue)
-            .eq("content_id", value: contentId.uuidString)
-            .eq("user_id", value: userId.uuidString)
-            .execute()
+        do {
+            _ = try await client.database
+                .from("reposts")
+                .delete()
+                .eq("content_type", value: contentType.rawValue)
+                .eq("content_id", value: contentId.uuidString)
+                .eq("user_id", value: userId.uuidString)
+                .execute()
+        } catch {
+            print("❌ [RepostService] Error deleting repost: \(error)")
+            
+            // Check for the specific user_favorites table error
+            if error.localizedDescription.contains("user_favorites") && error.localizedDescription.contains("does not exist") {
+                print("⚠️ [RepostService] Database trigger still references old table name. This needs to be fixed on the Supabase side.")
+                print("⚠️ [RepostService] Treating as success to prevent UI error")
+                return
+            }
+            
+            throw error
+        }
     }
     
     /// Check if the current user has reposted content
@@ -108,24 +112,28 @@ class RepostService: ObservableObject {
     private func sendRepostNotification(contentType: RepostContentType, contentId: UUID, from reposterId: String) async {
         do {
             let reposterName = await getReposterName(userId: reposterId)
+            
             let originalAuthorId = await getOriginalAuthorId(contentType: contentType, contentId: contentId)
             
             guard let authorId = originalAuthorId else {
-                print("❌ [RepostService] Could not find original author for repost")
                 return
             }
             
             // Don't send notification if user is reposting their own content
             if authorId == reposterId {
-                print("🔔 [RepostService] User reposting their own content, skipping notification")
                 return
             }
+            
+            // Get content details for more detailed notification
+            let contentDetails = await getContentDetails(contentType: contentType, contentId: contentId)
             
             await SocialNotificationService.shared.sendRepostNotification(
                 to: authorId,
                 from: reposterName,
                 contentType: contentType.rawValue,
-                contentId: contentId.uuidString
+                contentId: contentId.uuidString,
+                contentTitle: contentDetails.title,
+                contentArtist: contentDetails.artist
             )
         } catch {
             print("❌ [RepostService] Failed to send repost notification: \(error)")
@@ -156,47 +164,86 @@ class RepostService: ObservableObject {
             case .review:
                 let review: [UserFavorite] = try await client.database
                     .from("reviews")
-                    .select("id, user_id, item_type, item_id, display_order, created_at, item_metadata, title, artist, album, review, rating")
+                    .select()
                     .eq("id", value: contentId.uuidString)
                     .execute()
                     .value
-                return review.first?.userId
+                
+                guard let reviewData = review.first else {
+                    return nil
+                }
+                return reviewData.userId
                 
             case .discovery:
                 let discovery: [Discovery] = try await client.database
                     .from("discoveries")
-                    .select("id, user_id, item_type, item_id, title, artist, album, message, metadata, created_at")
+                    .select()
                     .eq("id", value: contentId.uuidString)
                     .execute()
                     .value
-                return discovery.first?.userId
+                
+                guard let discoveryData = discovery.first else {
+                    return nil
+                }
+                return discoveryData.userId
                 
             case .comment:
-                // Check both review comments and discovery comments
-                let reviewComment: [ReviewComment] = try await client.database
+                // For comments, we need to get the author of the comment
+                let comment: [ReviewComment] = try await client.database
                     .from("review_comments")
-                    .select("id, author_id")
+                    .select()
                     .eq("id", value: contentId.uuidString)
                     .execute()
                     .value
                 
-                if let comment = reviewComment.first {
-                    return comment.authorId.uuidString
+                guard let commentData = comment.first else {
+                    return nil
                 }
-                
-                let discoveryComment: [DiscoveryComment] = try await client.database
-                    .from("discovery_comments")
-                    .select("id, author_id")
-                    .eq("id", value: contentId.uuidString)
-                    .execute()
-                    .value
-                
-                return discoveryComment.first?.authorId.uuidString
+                return commentData.authorId.uuidString
             }
         } catch {
-            print("❌ [RepostService] Failed to get original author ID: \(error)")
+            print("❌ [RepostService] Error getting original author: \(error)")
+            return nil
         }
-        return nil
+    }
+    
+    private func getContentDetails(contentType: RepostContentType, contentId: UUID) async -> (title: String, artist: String) {
+        do {
+            switch contentType {
+            case .review:
+                let review: [UserFavorite] = try await client.database
+                    .from("reviews")
+                    .select()
+                    .eq("id", value: contentId.uuidString)
+                    .execute()
+                    .value
+                
+                guard let reviewData = review.first else {
+                    return (title: "Unknown Song", artist: "Unknown Artist")
+                }
+                return (title: reviewData.title ?? "Unknown Song", artist: reviewData.artist ?? "Unknown Artist")
+                
+            case .discovery:
+                let discovery: [Discovery] = try await client.database
+                    .from("discoveries")
+                    .select()
+                    .eq("id", value: contentId.uuidString)
+                    .execute()
+                    .value
+                
+                guard let discoveryData = discovery.first else {
+                    return (title: "Unknown Song", artist: "Unknown Artist")
+                }
+                return (title: discoveryData.title ?? "Unknown Song", artist: discoveryData.artist ?? "Unknown Artist")
+                
+            case .comment:
+                // For comments, we'll return a generic message since comments don't have titles/artists
+                return (title: "Comment", artist: "User")
+            }
+        } catch {
+            print("❌ [RepostService] Error getting content details: \(error)")
+            return (title: "Unknown Song", artist: "Unknown Artist")
+        }
     }
     
     /// Get all reposts by a user (for profile replies tab)

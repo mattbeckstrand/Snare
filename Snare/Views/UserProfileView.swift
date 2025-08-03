@@ -2485,7 +2485,7 @@ struct ImprovedCommentRow: View {
     }
     
     private var isCurrentUserComment: Bool {
-        guard let currentUserId = authViewModel.user?.id, let authorId = authorId else {
+        guard let currentUserId = AuthService.shared.session?.user.id.uuidString, let authorId = authorId else {
             return false
         }
         // Convert both to lowercase strings for case-insensitive comparison

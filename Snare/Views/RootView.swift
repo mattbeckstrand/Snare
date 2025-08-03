@@ -84,8 +84,10 @@ struct RootView: View {
         }
         }
         .fullScreenCover(isPresented: $deepLinkService.shouldShowPasswordReset) {
-            if let tokens = deepLinkService.passwordResetTokens {
-                SetNewPasswordView(tokens: tokens)
+            if let tokens = deepLinkService.passwordResetTokens,
+               let accessToken = tokens["access_token"],
+               let refreshToken = tokens["refresh_token"] {
+                SetNewPasswordView(tokens: (accessToken: accessToken, refreshToken: refreshToken))
                     .environmentObject(authViewModel)
             }
         }

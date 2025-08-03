@@ -4,8 +4,8 @@ import Supabase
 @MainActor
 class ReviewCommentService: ObservableObject {
     static let shared = ReviewCommentService()
-    
     private let client: SupabaseClient
+    private let authService = AuthService.shared
     
     private init() {
         guard let supabaseUrl = URL(string: AppConfig.shared.supabaseUrl) else {
@@ -42,27 +42,13 @@ class ReviewCommentService: ObservableObject {
         commentCache.removeAll()
     }
     
-    // MARK: - Review Comment Operations
+    // MARK: - Comment Operations
     
     /// Add a comment to a review
     func addComment(reviewId: String, content: String, parentId: UUID? = nil) async throws -> ReviewComment {
-        print("🔍 [CommentService] Starting add comment for review ID: \(reviewId)")
-        print("🔍 [CommentService] Comment content: \(content)")
-        print("🔍 [CommentService] Parent ID: \(parentId?.uuidString ?? "nil")")
-        
-        guard let user = AuthService.shared.session?.user else {
-            print("❌ [CommentService] User not authenticated")
-            throw NSError(domain: "CommentService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
+        guard let user = authService.session?.user else {
+            throw NSError(domain: "CommentService", code: -1, userInfo: [NSLocalizedDescriptionKey: "User not authenticated"])
         }
-        
-        print("🔍 [CommentService] Current user ID: \(user.id)")
-        print("🔍 [CommentService] Attempting to add comment by user \(user.id) to review \(reviewId)")
-        
-        let mentionedUsernames = MentionService.shared.extractMentions(from: content)
-        print("🔍 [CommentService] Extracted mentions: \(mentionedUsernames)")
-        
-        let validatedUsers = try await MentionService.shared.validateMentions(mentionedUsernames)
-        print("🔍 [CommentService] Validated users: \(validatedUsers.map { $0.username ?? "nil" })")
         
         let comment = ReviewCommentInsert(
             review_id: reviewId,
@@ -71,10 +57,7 @@ class ReviewCommentService: ObservableObject {
             parent_id: parentId?.uuidString
         )
         
-        print("🔍 [CommentService] Comment data to insert: \(comment)")
-        
         do {
-            print("🔍 [CommentService] Attempting to insert comment into review_comments table...")
             let result: [ReviewComment] = try await client.database
                 .from("review_comments")
                 .insert(comment)
@@ -83,43 +66,67 @@ class ReviewCommentService: ObservableObject {
                 .value
             
             guard let newComment = result.first else {
-                print("❌ [CommentService] No comment returned from database insert")
                 throw NSError(domain: "CommentService", code: 500, userInfo: [NSLocalizedDescriptionKey: "Failed to create comment"])
             }
             
-            print("✅ [CommentService] Successfully created comment with id \(newComment.id)")
-            
-            if !validatedUsers.isEmpty {
-                do {
-                    print("🔍 [CommentService] Saving mentions for comment...")
-                    try await MentionService.shared.saveMentions(
-                        mentionedUsers: validatedUsers,
-                        mentioningUserId: user.id,
-                        contentType: .reviewComment,
-                        contentId: newComment.id
-                    )
-                    print("✅ [CommentService] Saved \(validatedUsers.count) mentions for comment \(newComment.id)")
-                    
-                    await sendMentionNotifications(
-                        to: validatedUsers,
-                        from: user,
-                        comment: newComment,
-                        contentType: "review",
-                        contentId: reviewId
-                    )
-                } catch {
-                    print("❌ [CommentService] Failed to save mentions for comment: \(error)")
-                }
-            }
-            
-            print("✅ [CommentService] Comment created - notification handled by database trigger")
+            // Send notification to review author (Swift-based approach like reposts)
+            await sendCommentNotification(reviewId: reviewId, from: user.id.uuidString, commentId: newComment.id.uuidString, commentContent: content)
             
             return newComment
         } catch {
-            print("❌ [CommentService] Error posting comment: \(error)")
-            print("🔍 [CommentService] Error details: \(error.localizedDescription)")
-            print("🔍 [CommentService] Error type: \(type(of: error))")
             throw error
+        }
+    }
+    
+    // MARK: - Swift-based Notification Helpers
+    
+    private func sendCommentNotification(reviewId: String, from commenterId: String, commentId: String, commentContent: String) async {
+        do {
+            // Get review details
+            let review: [UserFavorite] = try await client.database
+                .from("reviews")
+                .select()
+                .eq("id", value: reviewId)
+                .execute()
+                .value
+            
+            guard let reviewData = review.first else {
+                return
+            }
+            
+            // Don't send notification if commenting on own review
+            if reviewData.userId == commenterId {
+                return
+            }
+            
+            // Get commenter profile
+            let commenterProfile: [Profile] = try await client.database
+                .from("profiles")
+                .select()
+                .eq("id", value: commenterId)
+                .execute()
+                .value
+            
+            guard let commenter = commenterProfile.first else {
+                return
+            }
+            
+            let commenterName = commenter.displayName ?? commenter.username ?? "Someone"
+            
+            // Send notification
+            await SocialNotificationService.shared.sendCommentNotification(
+                to: reviewData.userId,
+                from: commenterName,
+                contentType: "review",
+                contentId: reviewId,
+                commentId: commentId, // Pass the actual comment ID
+                commentContent: commentContent,
+                contentTitle: reviewData.title,
+                contentArtist: reviewData.artist
+            )
+            
+        } catch {
+            print("❌ [ReviewCommentService] Error sending comment notification: \(error)")
         }
     }
     
@@ -139,8 +146,6 @@ class ReviewCommentService: ObservableObject {
     
     /// Fetch all comments for a given review
     func fetchComments(for reviewId: String) async throws -> [ReviewComment] {
-        print("🔍 [COMMENT SERVICE DEBUG] Fetching comments for review: \(reviewId)")
-        
         // First, fetch the comments with authors
         let comments: [ReviewComment] = try await client.database
             .from("review_comments")
@@ -149,8 +154,6 @@ class ReviewCommentService: ObservableObject {
             .order("created_at", ascending: true)
             .execute()
             .value
-        
-        print("🔍 [COMMENT SERVICE DEBUG] Fetched \(comments.count) comments")
         
         // For each comment, fetch its mentioned users separately
         var commentsWithMentions: [ReviewComment] = []
@@ -168,8 +171,6 @@ class ReviewCommentService: ObservableObject {
                     .execute()
                     .value
                 
-                print("🔍 [COMMENT SERVICE DEBUG] Comment \(comment.id): found \(mentions.count) mentions")
-                
                 // Extract the mentioned users from the mentions
                 let mentionedUsers = mentions.compactMap { mention in
                     mention.mentionedUser
@@ -177,12 +178,7 @@ class ReviewCommentService: ObservableObject {
                 
                 mutableComment.mentionedUsers = mentionedUsers.isEmpty ? nil : mentionedUsers
                 
-                for user in mentionedUsers {
-                    print("🔍 [COMMENT SERVICE DEBUG]   - Mentioned user: \(user.username ?? "nil") (\(user.id))")
-                }
-                
             } catch {
-                print("❌ [COMMENT SERVICE DEBUG] Error fetching mentions for comment \(comment.id): \(error)")
                 mutableComment.mentionedUsers = nil
             }
             
@@ -327,6 +323,9 @@ class ReviewCommentService: ObservableObject {
     func deleteComment(commentId: UUID) async throws {
         let userId = try await client.auth.session.user.id
         
+        print("🔍 [CommentService] Attempting to delete review comment: \(commentId)")
+        print("🔍 [CommentService] Current user ID: \(userId.uuidString)")
+        
         // Get the comment details before deletion to update cache
         let commentToDelete: [ReviewComment] = try await client.database
             .from("review_comments")
@@ -335,19 +334,29 @@ class ReviewCommentService: ObservableObject {
             .execute()
             .value
         
+        guard let comment = commentToDelete.first else {
+            print("❌ [CommentService] Review comment not found for deletion")
+            throw NSError(domain: "CommentService", code: 404, userInfo: [NSLocalizedDescriptionKey: "Comment not found"])
+        }
+        
+        print("🔍 [CommentService] Comment author ID: \(comment.authorId.uuidString)")
+        print("🔍 [CommentService] Current user ID: \(userId.uuidString)")
+        print("🔍 [CommentService] IDs match: \(comment.authorId == userId)")
+        
+        // Use case-insensitive comparison for the database query
         try await client.database
             .from("review_comments")
             .delete()
             .eq("id", value: commentId.uuidString)
-            .eq("author_id", value: userId.uuidString) // Ensure user can only delete their own comments
+            .eq("author_id", value: userId.uuidString.lowercased()) // Use lowercase for consistency
             .execute()
         
+        print("✅ [CommentService] Review comment deleted successfully")
+        
         // Update cache by removing the deleted comment
-        if let comment = commentToDelete.first {
-            if var cachedComments = commentCache[comment.reviewId] {
-                cachedComments.removeAll { $0.id == commentId }
-                commentCache[comment.reviewId] = cachedComments
-            }
+        if var cachedComments = commentCache[comment.reviewId] {
+            cachedComments.removeAll { $0.id == commentId }
+            commentCache[comment.reviewId] = cachedComments
         }
         
         // Notify UI to update comment count

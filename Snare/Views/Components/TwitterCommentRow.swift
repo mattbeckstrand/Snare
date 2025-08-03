@@ -393,8 +393,8 @@ struct TwitterCommentRow: View {
     }
 
     private var isCurrentUserComment: Bool {
-        guard let currentUserId = authViewModel.user?.id, let authorId = authorId else {
-            print("[DEBUG] isCurrentUserComment: currentUserId=\(authViewModel.user?.id ?? "nil"), authorId=\(authorId?.uuidString ?? "nil")")
+        guard let currentUserId = AuthService.shared.session?.user.id.uuidString, let authorId = authorId else {
+            print("[DEBUG] isCurrentUserComment: currentUserId=\(AuthService.shared.session?.user.id.uuidString ?? "nil"), authorId=\(authorId?.uuidString ?? "nil")")
             return false
         }
         // Convert both to lowercase strings for case-insensitive comparison

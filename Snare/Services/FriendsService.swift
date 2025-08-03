@@ -232,7 +232,7 @@ class FriendsService {
         async let recentReviewersTask: [String] = {
             do {
                 let reviews: [UserFavorite] = try await client.database
-                    .from("user_favorites")
+                    .from("reviews")
                     .select("user_id")
                     .gte("created_at", value: oneWeekAgoString)
                     .limit(limit * 3)

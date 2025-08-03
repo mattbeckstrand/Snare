@@ -56,74 +56,71 @@ class MentionService: ObservableObject {
     
     // MARK: - User Validation
     
-    /// Validate that usernames exist and return valid profiles
+    /// Validate usernames by checking if they exist in the database
     func validateMentions(_ usernames: [String]) async throws -> [Profile] {
         guard !usernames.isEmpty else { return [] }
         
-        print("🔍 [MENTION VALIDATION DEBUG] Starting mention validation for usernames: \(usernames)")
+        // Remove duplicates and empty strings
+        let uniqueUsernames = Array(Set(usernames.filter { !$0.isEmpty }))
         
-        let uniqueUsernames = Array(Set(usernames))
-        print("🔍 [MENTION VALIDATION DEBUG] Unique usernames to search: \(uniqueUsernames)")
-        
-        // First, let's see ALL profiles that might match (case-insensitive search)
-        print("🔍 [MENTION VALIDATION DEBUG] Searching for profiles with case-insensitive matching...")
-        let allProfiles: [Profile] = try await client
+        // Search for profiles with case-insensitive matching
+        let allProfiles: [Profile] = try await client.database
             .from("profiles")
-            .select()
+            .select("id, username, display_name")
             .execute()
             .value
         
-        print("🔍 [MENTION VALIDATION DEBUG] Total profiles in database: \(allProfiles.count)")
-        
-        // Find profiles that match case-insensitively (with whitespace trimming)
-        let matchingProfiles = allProfiles.filter { profile in
-            guard let username = profile.username else { return false }
-            let trimmedUsername = username.trimmingCharacters(in: .whitespacesAndNewlines)
-            return uniqueUsernames.contains { searchUsername in
-                trimmedUsername.lowercased() == searchUsername.lowercased()
-            }
-        }
-        
-        print("🔍 [MENTION VALIDATION DEBUG] Case-insensitive matches found: \(matchingProfiles.count)")
-        for profile in matchingProfiles {
-            print("🔍 [MENTION VALIDATION DEBUG]   - Found: '\(profile.username ?? "nil")' (id: \(profile.id))")
-        }
-        
-        // Also try the original exact search
-        let exactProfiles: [Profile] = try await client
-            .from("profiles")
-            .select()
-            .in("username", values: uniqueUsernames)
-            .execute()
-            .value
-            
-        print("🔍 [MENTION VALIDATION DEBUG] Exact matches found: \(exactProfiles.count)")
-        for profile in exactProfiles {
-            print("🔍 [MENTION VALIDATION DEBUG]   - Exact: '\(profile.username ?? "nil")' (id: \(profile.id))")
-        }
-        
-        let foundUsernames = exactProfiles.compactMap { $0.username }
-        let notFoundUsernames = uniqueUsernames.filter { !foundUsernames.contains($0) }
-        
-        if !notFoundUsernames.isEmpty {
-            print("🔍 [MENTION VALIDATION DEBUG] Usernames not found with exact search: \(notFoundUsernames)")
-            
-            // Show some similar usernames for debugging
-            let similarUsernames = allProfiles.compactMap { $0.username }.filter { dbUsername in
-                notFoundUsernames.contains { searchUsername in
-                    dbUsername.lowercased().contains(searchUsername.lowercased()) || 
-                    searchUsername.lowercased().contains(dbUsername.lowercased())
+        // Find case-insensitive matches
+        var matchingProfiles: [Profile] = []
+        for profile in allProfiles {
+            if let username = profile.username {
+                for mentionUsername in uniqueUsernames {
+                    if username.lowercased() == mentionUsername.lowercased() {
+                        matchingProfiles.append(profile)
+                        break
+                    }
                 }
             }
-            if !similarUsernames.isEmpty {
-                print("🔍 [MENTION VALIDATION DEBUG] Similar usernames in database: \(similarUsernames)")
+        }
+        
+        // Find exact matches (case-sensitive)
+        var exactProfiles: [Profile] = []
+        for profile in allProfiles {
+            if let username = profile.username {
+                for mentionUsername in uniqueUsernames {
+                    if username == mentionUsername {
+                        exactProfiles.append(profile)
+                        break
+                    }
+                }
             }
         }
         
-        // Use the trimmed matches if exact matches failed but trimmed matches exist
-        let finalProfiles = exactProfiles.isEmpty ? matchingProfiles : exactProfiles
-        print("🔍 [MENTION VALIDATION DEBUG] Returning \(finalProfiles.count) validated profiles (using \(exactProfiles.isEmpty ? "trimmed" : "exact") matches)")
-        return finalProfiles
+        // If we have exact matches, use those
+        if !exactProfiles.isEmpty {
+            return exactProfiles
+        }
+        
+        // Otherwise, use case-insensitive matches but trim them to match the original case
+        let notFoundUsernames = uniqueUsernames.filter { mentionUsername in
+            !matchingProfiles.contains { profile in
+                profile.username?.lowercased() == mentionUsername.lowercased()
+            }
+        }
+        
+        // For any usernames not found, try to find similar ones
+        var similarUsernames: [String] = []
+        for notFound in notFoundUsernames {
+            let similar = allProfiles.compactMap { profile in
+                profile.username
+            }.filter { username in
+                username.lowercased().contains(notFound.lowercased()) || notFound.lowercased().contains(username.lowercased())
+            }
+            similarUsernames.append(contentsOf: similar)
+        }
+        
+        // Return the profiles we found
+        return matchingProfiles
     }
     
     /// Search for users by username (for autocomplete)
@@ -172,8 +169,6 @@ class MentionService: ObservableObject {
     ) async throws {
         guard !mentionedUsers.isEmpty else { return }
         
-        print("Saving mentions for contentId: \(contentId)")
-        
         let mentions = mentionedUsers.map { profile in
             MentionInsert(
                 mentioned_user_id: profile.id,
@@ -188,9 +183,7 @@ class MentionService: ObservableObject {
                 .from("mentions")
                 .insert(mentions)
                 .execute()
-            print("Successfully saved \(mentions.count) mentions.")
         } catch {
-            print("Failed to save mentions: \(error.localizedDescription)")
             throw error
         }
     }
