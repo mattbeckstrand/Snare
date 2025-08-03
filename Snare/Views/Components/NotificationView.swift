@@ -11,6 +11,7 @@ struct NotificationView: View {
             // Header
             headerView
             
+            
             // Content
             if notificationService.isLoading {
                 ProgressView()
