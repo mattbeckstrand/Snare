@@ -184,6 +184,25 @@ struct TwitterCommentRow: View {
                         // Tappable header/content area
                         VStack(alignment: .leading, spacing: 3) {
                             commentHeader
+                                .contentShape(Rectangle())
+                                .onTapGesture {
+                                    if navigateToParent {
+                                        if let parentId = parentId {
+                                            // Navigate to parent comment if it exists
+                                            Task {
+                                                await fetchParentComment(parentId: parentId)
+                                                await MainActor.run {
+                                                    navigateToParentComment = true
+                                                }
+                                            }
+                                        } else {
+                                            // Navigate to original post if no parent comment
+                                            navigateToParentContent = true
+                                        }
+                                    } else {
+                                        navigateToDetail = true
+                                    }
+                                }
                             SimpleMentionText(
                                 text: content,
                                 mentionedUsers: mentionedUsers
@@ -192,25 +211,6 @@ struct TwitterCommentRow: View {
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            if navigateToParent {
-                                if let parentId = parentId {
-                                    // Navigate to parent comment if it exists
-                                    Task {
-                                        await fetchParentComment(parentId: parentId)
-                                        await MainActor.run {
-                                            navigateToParentComment = true
-                                        }
-                                    }
-                                } else {
-                                    // Navigate to original post if no parent comment
-                                    navigateToParentContent = true
-                                }
-                            } else {
-                                navigateToDetail = true
-                            }
-                        }
                         
                         // Three-dot menu button
                         Button(action: { showActionSheet = true }) {
@@ -658,23 +658,19 @@ struct TwitterCommentRow: View {
         if let mentionedUser = mentionedUsers.first(where: { $0.username == cleanUsername }) {
             print("🔍 [MENTION DEBUG] Found mentionedUser: \(mentionedUser.username ?? "nil") with id: \(mentionedUser.id)")
             
+            // Use DeepLinkService for navigation - this is the correct approach for this app
             if let userId = UUID(uuidString: mentionedUser.id) {
                 print("🔍 [MENTION DEBUG] Successfully converted to UUID: \(userId)")
-                print("🔍 [MENTION DEBUG] Before setting - tappedProfileID: \(DeepLinkService.shared.tappedProfileID?.uuidString ?? "nil")")
-                print("🔍 [MENTION DEBUG] Before setting - shouldNavigate: \(DeepLinkService.shared.shouldNavigate)")
                 
-                // Use DeepLinkService to navigate to the user's profile
-                DeepLinkService.shared.tappedProfileID = userId
-                DeepLinkService.shared.shouldNavigate = true
+                // Use the new navigation method that handles sheet presentation conflicts
+                DeepLinkService.shared.navigateToProfile(userId: userId)
                 
-                print("🔍 [MENTION DEBUG] After setting - tappedProfileID: \(DeepLinkService.shared.tappedProfileID?.uuidString ?? "nil")")
-                print("🔍 [MENTION DEBUG] After setting - shouldNavigate: \(DeepLinkService.shared.shouldNavigate)")
+                print("🔍 [MENTION DEBUG] Called DeepLinkService.navigateToProfile with: \(userId)")
             } else {
                 print("❌ [MENTION DEBUG] Failed to convert mentionedUser.id to UUID: '\(mentionedUser.id)'")
             }
         } else {
-            print("❌ [MENTION DEBUG] No mentionedUser found for username: '\(username)'")
-            print("❌ [MENTION DEBUG] Available usernames: \(mentionedUsers.compactMap { $0.username })")
+            print("❌ [MENTION DEBUG] Could not find mentionedUser for username: '\(cleanUsername)'")
         }
     }
 }

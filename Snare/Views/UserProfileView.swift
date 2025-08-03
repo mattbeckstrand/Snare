@@ -227,6 +227,14 @@ struct UserProfileView: View {
                 activeDiscoveryForDetail = nil
                 print("🔗 [UserProfileView] Review state cleared via notification")
             }
+            // Listen for profile navigation from mentions
+            .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("NavigateToProfile"))) { notification in
+                if let userId = notification.userInfo?["userId"] as? UUID {
+                    print("🔗 [UserProfileView] Received navigation request for profile: \(userId)")
+                    // Navigate to the profile - this will be handled by the parent view
+                    // For now, we'll just log it since this view is already showing a profile
+                }
+            }
             // Block alerts
             .alert("Block User", isPresented: $showingBlockAlert) {
                 Button("Cancel", role: .cancel) { }

@@ -378,6 +378,22 @@ HStack(alignment: .bottom, spacing: 8) {
                 self.activeProfileIdForDetail = nil
             }
         }
+        .onReceive(deepLinkService.$pendingProfileNavigation) { profileId in
+            print("🔗 [HomeView] onReceive pendingProfileNavigation = \(profileId?.uuidString ?? "nil")")
+            if let profileId = profileId {
+                // This handles navigation from within sheets
+                // The sheet will be dismissed first, then we'll present the profile
+                print("🔗 [HomeView] Pending profile navigation to: \(profileId)")
+                
+                // Use a longer delay to ensure the current sheet is fully dismissed
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    print("🔗 [HomeView] Executing pending profile navigation to: \(profileId)")
+                    self.activeProfileIdForDetail = profileId
+                    // Clear the pending navigation
+                    deepLinkService.pendingProfileNavigation = nil
+                }
+            }
+        }
         // Full-screen cover for the swipeable Recent Plays "story" experience
         .fullScreenCover(item: $followingMusicVM.selectedUser) { profile in
             RecentPlaysStoryView(initialProfile: profile)

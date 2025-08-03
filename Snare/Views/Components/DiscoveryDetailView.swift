@@ -207,6 +207,10 @@ struct DiscoveryDetailView: View {
         .onAppear {
             print("🐛 [DiscoveryDetailView] View appeared for discovery: \(discovery.id)")
             
+            // Set sheet context flag
+            DeepLinkService.shared.isInSheetContext = true
+            print("🔗 [DiscoveryDetailView] Set isInSheetContext = true")
+            
             Task {
                 print("🔄 [DISCOVERY DETAIL] onAppear - fetching fresh comments")
                 // Always fetch fresh comments when entering detail view
@@ -226,6 +230,18 @@ struct DiscoveryDetailView: View {
                         }
                     }
                 }
+            }
+        }
+        .onDisappear {
+            // Clear sheet context flag
+            DeepLinkService.shared.isInSheetContext = false
+            print("🔗 [DiscoveryDetailView] Set isInSheetContext = false")
+        }
+        .onReceive(DeepLinkService.shared.$shouldDismissCurrentSheet) { shouldDismiss in
+            if shouldDismiss {
+                print("🔗 [DiscoveryDetailView] Received dismiss signal, dismissing sheet")
+                DeepLinkService.shared.shouldDismissCurrentSheet = false
+                dismiss()
             }
         }
         // Removed refreshReviewData notification listener as it was causing random reviews to appear
