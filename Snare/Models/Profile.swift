@@ -72,6 +72,7 @@ public struct Profile: Identifiable, Codable, Equatable, Hashable {
     public var provider: String?
     public var password: String?
     public var onboarding_completed: Bool?
+    public var first_review_completed: Bool?
     public var is_active: Bool?
     public var tastemaker: Bool?
     
@@ -116,6 +117,7 @@ public struct Profile: Identifiable, Codable, Equatable, Hashable {
         case provider
         case password
         case onboarding_completed
+        case first_review_completed
         case is_active
         case tastemaker
         case follower_count
@@ -133,7 +135,7 @@ public struct Profile: Identifiable, Codable, Equatable, Hashable {
     public var favoriteAlbum: String? { nil }
     public var favoriteSong: String? { nil }
 
-    public init(id: String, username: String?, first_name: String?, last_name: String?, avatar_url: String?, bio: String?, created_at: String?, theme_preference: String?, notification_settings: NotificationSettings?, privacy_settings: PrivacySettings?, website_links: [String]?, name: String?, provider: String?, password: String?, onboarding_completed: Bool? = false, is_active: Bool? = true, tastemaker: Bool? = false) {
+    public init(id: String, username: String?, first_name: String?, last_name: String?, avatar_url: String?, bio: String?, created_at: String?, theme_preference: String?, notification_settings: NotificationSettings?, privacy_settings: PrivacySettings?, website_links: [String]?, name: String?, provider: String?, password: String?, onboarding_completed: Bool? = false, first_review_completed: Bool? = false, is_active: Bool? = true, tastemaker: Bool? = false) {
         self.id = id
         self.username = username
         self.first_name = first_name
@@ -149,13 +151,14 @@ public struct Profile: Identifiable, Codable, Equatable, Hashable {
         self.provider = provider
         self.password = password
         self.onboarding_completed = onboarding_completed
+        self.first_review_completed = first_review_completed
         self.is_active = is_active
         self.tastemaker = tastemaker
     }
 
     // Legacy initializer keeping display_name for existing call sites
-    public init(id: String, username: String?, display_name: String?, avatar_url: String?, bio: String?, created_at: String?, theme_preference: String?, notification_settings: NotificationSettings?, privacy_settings: PrivacySettings?, website_links: [String]?, name: String?, provider: String?, password: String?, onboarding_completed: Bool? = false, is_active: Bool? = true, tastemaker: Bool? = false) {
-        self.init(id: id, username: username, first_name: display_name, last_name: nil, avatar_url: avatar_url, bio: bio, created_at: created_at, theme_preference: theme_preference, notification_settings: notification_settings, privacy_settings: privacy_settings, website_links: website_links, name: name, provider: provider, password: password, onboarding_completed: onboarding_completed, is_active: is_active, tastemaker: tastemaker)
+    public init(id: String, username: String?, display_name: String?, avatar_url: String?, bio: String?, created_at: String?, theme_preference: String?, notification_settings: NotificationSettings?, privacy_settings: PrivacySettings?, website_links: [String]?, name: String?, provider: String?, password: String?, onboarding_completed: Bool? = false, first_review_completed: Bool? = false, is_active: Bool? = true, tastemaker: Bool? = false) {
+        self.init(id: id, username: username, first_name: display_name, last_name: nil, avatar_url: avatar_url, bio: bio, created_at: created_at, theme_preference: theme_preference, notification_settings: notification_settings, privacy_settings: privacy_settings, website_links: website_links, name: name, provider: provider, password: password, onboarding_completed: onboarding_completed, first_review_completed: first_review_completed, is_active: is_active, tastemaker: tastemaker)
         self.display_name = display_name
     }
 } 
