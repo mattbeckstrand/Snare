@@ -21,8 +21,6 @@ class DiscoveryCommentService: ObservableObject {
     
     /// Fetch comments for a discovery
     func fetchComments(for discoveryId: String) async throws -> [DiscoveryComment] {
-        print("🔍 [DISCOVERY SERVICE DEBUG] Fetching comments for discovery: \(discoveryId)")
-        
         // First, fetch the comments with authors
         let comments: [DiscoveryComment] = try await client.database
             .from("discovery_comments")
@@ -31,8 +29,6 @@ class DiscoveryCommentService: ObservableObject {
             .order("created_at", ascending: true)
             .execute()
             .value
-        
-        print("🔍 [DISCOVERY SERVICE DEBUG] Fetched \(comments.count) comments")
         
         // For each comment, fetch its mentioned users separately
         var commentsWithMentions: [DiscoveryComment] = []
@@ -50,8 +46,6 @@ class DiscoveryCommentService: ObservableObject {
                     .execute()
                     .value
                 
-                print("🔍 [DISCOVERY SERVICE DEBUG] Comment \(comment.id): found \(mentions.count) mentions")
-                
                 // Extract the mentioned users from the mentions
                 let mentionedUsers = mentions.compactMap { mention in
                     mention.mentionedUser
@@ -59,12 +53,7 @@ class DiscoveryCommentService: ObservableObject {
                 
                 mutableComment.mentionedUsers = mentionedUsers.isEmpty ? nil : mentionedUsers
                 
-                for user in mentionedUsers {
-                    print("🔍 [DISCOVERY SERVICE DEBUG]   - Mentioned user: \(user.username ?? "nil") (\(user.id))")
-                }
-                
             } catch {
-                print("❌ [DISCOVERY SERVICE DEBUG] Error fetching mentions for comment \(comment.id): \(error)")
                 mutableComment.mentionedUsers = nil
             }
             
@@ -99,20 +88,11 @@ class DiscoveryCommentService: ObservableObject {
         commentCache.removeAll()
     }
     func addComment(discoveryId: String, content: String, parentId: UUID? = nil) async throws -> DiscoveryComment {
-        print("🔍 [DiscoveryCommentService] Starting add comment for discovery ID: \(discoveryId)")
-        print("🔍 [DiscoveryCommentService] Comment content: \(content)")
-        print("🔍 [DiscoveryCommentService] Parent ID: \(parentId?.uuidString ?? "nil")")
-        
         let userId = try await client.auth.session.user.id
-        print("🔍 [DiscoveryCommentService] Current user ID: \(userId)")
-        
-        print("🔍 [DiscoveryCommentService] Attempting to add discovery comment by user \(userId) to discovery \(discoveryId)")
         
         let mentionedUsernames = MentionService.shared.extractMentions(from: content)
-        print("🔍 [DiscoveryCommentService] Extracted mentions: \(mentionedUsernames)")
         
         let validatedUsers = try await MentionService.shared.validateMentions(mentionedUsernames)
-        print("🔍 [DiscoveryCommentService] Validated users: \(validatedUsers.map { $0.username ?? "nil" })")
         
         let insert = DiscoveryCommentInsert(
             discovery_id: discoveryId,
@@ -121,10 +101,7 @@ class DiscoveryCommentService: ObservableObject {
             parent_id: parentId?.uuidString
         )
         
-        print("🔍 [DiscoveryCommentService] Comment data to insert: \(insert)")
-        
         do {
-            print("🔍 [DiscoveryCommentService] Attempting to insert comment into discovery_comments table...")
             let response: [DiscoveryComment] = try await client.database
                 .from("discovery_comments")
                 .insert(insert)
@@ -133,11 +110,8 @@ class DiscoveryCommentService: ObservableObject {
                 .value
             
             guard let new = response.first else {
-                print("❌ [DiscoveryCommentService] No comment returned from database insert")
                 throw NSError(domain: "DiscoveryCommentService", code: 500, userInfo: [NSLocalizedDescriptionKey: "Failed to add comment"])
             }
-            
-            print("✅ [DiscoveryCommentService] Successfully created discovery comment with id \(new.id)")
             
             if !validatedUsers.isEmpty {
                 do {
@@ -147,7 +121,6 @@ class DiscoveryCommentService: ObservableObject {
                         contentType: .discoveryComment,
                         contentId: new.id
                     )
-                    print("✅ [DiscoveryCommentService] Saved \(validatedUsers.count) mentions for discovery comment \(new.id)")
                     
                     await sendMentionNotifications(
                         to: validatedUsers,
@@ -166,21 +139,23 @@ class DiscoveryCommentService: ObservableObject {
                 commentCache[discoveryId] = cachedComments
             }
             
-            print("✅ [DiscoveryCommentService] Comment created - notification handled by database trigger")
-
+            // Send notification to discovery author (if not commenting on own discovery)
+            await sendCommentNotification(comment: new, discoveryId: discoveryId)
+            
             notifyCommentAdded()
             
             return new
         } catch {
-            print("❌ [DiscoveryCommentService] Error posting comment: \(error)")
-            print("🔍 [DiscoveryCommentService] Error details: \(error.localizedDescription)")
-            print("🔍 [DiscoveryCommentService] Error type: \(type(of: error))")
+            print("❌ [DiscoveryCommentService] Error adding comment: \(error)")
             throw error
         }
     }
     
     func deleteComment(commentId: UUID) async throws {
         let userId = try await client.auth.session.user.id
+        
+        print("🔍 [DiscoveryCommentService] Attempting to delete comment: \(commentId)")
+        print("🔍 [DiscoveryCommentService] Current user ID: \(userId.uuidString)")
         
         // Get the comment details before deletion to update cache
         let commentToDelete: [DiscoveryComment] = try await client.database
@@ -190,19 +165,29 @@ class DiscoveryCommentService: ObservableObject {
             .execute()
             .value
         
+        guard let comment = commentToDelete.first else {
+            print("❌ [DiscoveryCommentService] Comment not found for deletion")
+            throw NSError(domain: "DiscoveryCommentService", code: 404, userInfo: [NSLocalizedDescriptionKey: "Comment not found"])
+        }
+        
+        print("🔍 [DiscoveryCommentService] Comment author ID: \(comment.authorId.uuidString)")
+        print("🔍 [DiscoveryCommentService] Current user ID: \(userId.uuidString)")
+        print("🔍 [DiscoveryCommentService] IDs match: \(comment.authorId == userId)")
+        
+        // Use case-insensitive comparison for the database query
         try await client.database
             .from("discovery_comments")
             .delete()
             .eq("id", value: commentId.uuidString)
-            .eq("author_id", value: userId.uuidString) // Ensure user can only delete their own comments
+            .eq("author_id", value: userId.uuidString.lowercased()) // Use lowercase for consistency
             .execute()
         
+        print("✅ [DiscoveryCommentService] Comment deleted successfully")
+        
         // Update cache by removing the deleted comment
-        if let comment = commentToDelete.first {
-            if var cachedComments = commentCache[comment.discoveryId] {
-                cachedComments.removeAll { $0.id == commentId }
-                commentCache[comment.discoveryId] = cachedComments
-            }
+        if var cachedComments = commentCache[comment.discoveryId] {
+            cachedComments.removeAll { $0.id == commentId }
+            commentCache[comment.discoveryId] = cachedComments
         }
         
         notifyCommentDeleted()
@@ -224,14 +209,11 @@ class DiscoveryCommentService: ObservableObject {
                 .insert(likeData)
                 .execute()
             
-            print("✅ [DiscoveryCommentService] Comment like created - notification handled by database trigger")
         } catch {
-            print("🔍 [DiscoveryCommentService] Error creating comment like: \(error)")
-            print("🔍 [DiscoveryCommentService] Error details: \(error.localizedDescription)")
+            print("❌ [DiscoveryCommentService] Error creating comment like: \(error)")
             
             // Check for duplicate error (code 23505)
             if error.localizedDescription.contains("23505") || error.localizedDescription.contains("duplicate") {
-                print("🔍 [DiscoveryCommentService] Duplicate like ignored")
                 return
             }
             
@@ -304,6 +286,65 @@ class DiscoveryCommentService: ObservableObject {
     
     // These functions are no longer needed as notifications are handled by database triggers
     // Keeping for reference but they should not be called
+    
+    // MARK: - Comment Notifications
+    
+    private func sendCommentNotification(comment: DiscoveryComment, discoveryId: String) async {
+        do {
+            // Get discovery details to find the author
+            let discoveries: [Discovery] = try await client.database
+                .from("discoveries")
+                .select("*, user:profiles(*)")
+                .eq("id", value: discoveryId)
+                .execute()
+                .value
+            
+            guard let discovery = discoveries.first,
+                  let discoveryAuthor = discovery.user else {
+                print("❌ [DiscoveryCommentService] Could not find discovery or author")
+                return
+            }
+            
+            // Don't send notification if commenting on own discovery
+            if discoveryAuthor.id.lowercased() == comment.authorId.uuidString.lowercased() {
+                print("🔔 [DiscoveryCommentService] User commenting on their own discovery, skipping notification")
+                return
+            }
+            
+            // Get commenter's profile for display name
+            let commenterProfile: [Profile] = try await client.database
+                .from("profiles")
+                .select()
+                .eq("id", value: comment.authorId.uuidString)
+                .execute()
+                .value
+            
+            guard let commenter = commenterProfile.first else {
+                print("❌ [DiscoveryCommentService] Could not find commenter profile")
+                return
+            }
+            
+            let commenterName = commenter.displayName ?? commenter.username ?? "Someone"
+            
+            // Send notification using SocialNotificationService
+            await SocialNotificationService.shared.sendCommentNotification(
+                to: discoveryAuthor.id,
+                from: commenterName,
+                commenterId: commenter.id,
+                contentType: "discovery",
+                contentId: discoveryId,
+                commentId: comment.id.uuidString,
+                commentContent: comment.content,
+                contentTitle: discovery.title,
+                contentArtist: discovery.artist
+            )
+            
+            print("✅ [DiscoveryCommentService] Comment notification sent to \(discoveryAuthor.displayName ?? discoveryAuthor.username ?? "unknown")")
+            
+        } catch {
+            print("❌ [DiscoveryCommentService] Failed to send comment notification: \(error)")
+        }
+    }
     
     // MARK: - Mention Notifications
     

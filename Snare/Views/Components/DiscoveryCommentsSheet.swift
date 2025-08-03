@@ -210,7 +210,7 @@ struct DiscoveryCommentsSheet: View {
             VStack(spacing: 0) {
                 Divider()
                 HStack(spacing: 12) {
-                    if let currentUser = authViewModel.profile, let currentUserIdString = authViewModel.user?.id, let currentUserId = UUID(uuidString: currentUserIdString) {
+                    if let currentUser = authViewModel.profile, let currentUserId = AuthService.shared.session?.user.id {
                         NavigationLink(destination: UserProfileView(userID: currentUserId)) {
                             ProfileAvatar(avatarUrl: currentUser.avatar_url, size: 32)
                         }

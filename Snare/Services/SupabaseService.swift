@@ -603,18 +603,12 @@ class SupabaseService: ObservableObject {
     private let listeningHistoryCacheDuration: TimeInterval = 300 // 5 minutes
     
     func fetchListeningHistory(userId: UUID, limit: Int = 50, offset: Int = 0) async throws -> [ListeningHistory] {
-        print("🐛 [SupabaseService] fetchListeningHistory called for userId: \(userId), limit: \(limit), offset: \(offset)")
-        
         // ULTRA-FAST: Check cache first for instant response
         let cacheKey = "\(userId.uuidString)_\(limit)_\(offset)"
         if let cached = listeningHistoryCache[cacheKey],
            Date().timeIntervalSince(cached.timestamp) < listeningHistoryCacheDuration {
-            print("🎵 [SupabaseService] Using cached listening history for user: \(userId)")
             return cached.data
         }
-        
-        print("🐛 [SupabaseService] No cache found, making database request...")
-        print("🐛 [SupabaseService] Cache key: \(cacheKey)")
         
         let response: [ListeningHistory] = try await client.database
             .from("listening_history")
@@ -626,17 +620,12 @@ class SupabaseService: ObservableObject {
             .execute()
             .value
         
-        print("🐛 [SupabaseService] Database request completed, got \(response.count) entries")
-        
         // Normalize artwork URLs for songs to fix musicKit:// URL issues
         let normalizedResponse = normalizeListeningHistoryArtworkUrls(response)
-        
-        print("🐛 [SupabaseService] Normalized response, caching result")
         
         // ULTRA-FAST: Cache the result for future requests
         listeningHistoryCache[cacheKey] = (data: normalizedResponse, timestamp: Date())
         
-        print("🐛 [SupabaseService] Returning \(normalizedResponse.count) entries")
         return normalizedResponse
     }
     
@@ -1120,9 +1109,9 @@ class SupabaseService: ObservableObject {
         }
         
         // Get top song IDs sorted by play count desc
-        let topSongIds = songPlayCounts.sorted { $0.value > $1.value }
+        let topSongIds = Array(songPlayCounts.sorted { $0.value > $1.value }
             .prefix(limit)
-            .map { $0.key }
+            .map { $0.key })
         
         
         guard !topSongIds.isEmpty else {
@@ -1200,10 +1189,10 @@ class SupabaseService: ObservableObject {
         }
         
         // Sort by review count and get song IDs
-        let topSongIds = songReviewCounts.values
+        let topSongIds = Array(songReviewCounts.values
             .sorted { $0.reviewCount > $1.reviewCount }
             .prefix(limit)
-            .map { $0.songId }
+            .map { $0.songId })
         
         // Fetch the actual songs
         if topSongIds.isEmpty {
@@ -1355,10 +1344,10 @@ class SupabaseService: ObservableObject {
         }
         
         // Sort by review count and get song IDs
-        let topSongIds = songReviewCounts.values
+        let topSongIds = Array(songReviewCounts.values
             .sorted { $0.reviewCount > $1.reviewCount }
             .prefix(limit)
-            .map { $0.songId }
+            .map { $0.songId })
         
         // Fetch the actual songs
         if topSongIds.isEmpty {
@@ -1548,7 +1537,10 @@ class SupabaseService: ObservableObject {
             if let privacy = user.privacy_settings, !(privacy.show_listening_activity ?? true) {
                 continue
             }
-            guard let songId = UUID(uuidString: fav.itemId) else { continue }
+            
+            // Find the corresponding UUID from the original songIds parameter
+            guard let songId = songIds.first(where: { $0.uuidString == fav.itemId }) else { continue }
+            
             if result[songId] == nil { result[songId] = [] }
             if !(result[songId]!.contains { $0.id == user.id }) {
                 result[songId]!.append(user)
@@ -1563,18 +1555,81 @@ class SupabaseService: ObservableObject {
     /// Like a review
     func likeReview(_ reviewId: String) async throws {
         guard let user = authService.session?.user else {
-            throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
+            throw NSError(domain: "SupabaseService", code: -1, userInfo: [NSLocalizedDescriptionKey: "User not authenticated"])
         }
+        
         let like = ReviewLikeInsert(
             user_id: user.id.uuidString,
             review_id: reviewId
         )
-        try await client.database
-            .from("review_likes")
-            .upsert(like, onConflict: "user_id,review_id")
-            .execute()
         
-        print("✅ [SupabaseService] Review like created - notification handled by database trigger")
+        do {
+            let result = try await client.database
+                .from("review_likes")
+                .upsert(like, onConflict: "user_id,review_id")
+                .execute()
+            print("✅ [SupabaseService] Review like created successfully")
+            
+            // Send notification to review author (Swift-based approach like reposts)
+            await sendLikeNotification(reviewId: reviewId, from: user.id.uuidString)
+            
+        } catch {
+            print("❌ [SupabaseService] Error creating review like: \(error)")
+            throw error
+        }
+    }
+    
+    // MARK: - Swift-based Notification Helpers
+    
+    private func sendLikeNotification(reviewId: String, from likerId: String) async {
+        do {
+            // Get review details
+            let review: [UserFavorite] = try await client.database
+                .from("reviews")
+                .select()
+                .eq("id", value: reviewId)
+                .execute()
+                .value
+            
+            guard let reviewData = review.first else {
+                print("❌ [SupabaseService] Could not find review for notification")
+                return
+            }
+            
+            // Don't send notification if liking own review
+            if reviewData.userId == likerId {
+                print("🔔 [SupabaseService] User liking their own review, skipping notification")
+                return
+            }
+            
+            // Get liker profile
+            let likerProfile: [Profile] = try await client.database
+                .from("profiles")
+                .select()
+                .eq("id", value: likerId)
+                .execute()
+                .value
+            
+            guard let liker = likerProfile.first else {
+                print("❌ [SupabaseService] Could not find liker profile")
+                return
+            }
+            
+            let likerName = liker.displayName ?? liker.username ?? "Someone"
+            
+            // Send notification
+            await SocialNotificationService.shared.sendLikeNotification(
+                to: reviewData.userId,
+                from: likerName,
+                contentType: "review",
+                contentId: reviewId,
+                contentTitle: reviewData.title,
+                contentArtist: reviewData.artist
+            )
+            
+        } catch {
+            print("❌ [SupabaseService] Error sending like notification: \(error)")
+        }
     }
     
     /// Unlike a review
@@ -1623,6 +1678,8 @@ class SupabaseService: ObservableObject {
         data: [String: Any],
         badge: Int
     ) async throws {
+        print("🔔 [SupabaseService] sendPushNotification called for user: \(userId), type: \(type), title: \(title)")
+        
         // Convert [String: Any] to [String: String] for Encodable conformance
         let stringData = data.mapValues { String(describing: $0) }
         
@@ -1644,8 +1701,12 @@ class SupabaseService: ObservableObject {
             badge: badge
         )
         
+        print("🔔 [SupabaseService] Calling Edge Function 'send-push-notification' with payload: \(payload)")
+        
         try await client.functions
             .invoke("send-push-notification", options: .init(body: payload))
+        
+        print("✅ [SupabaseService] Edge Function call completed successfully")
     }
     
     /// Get like count for a review

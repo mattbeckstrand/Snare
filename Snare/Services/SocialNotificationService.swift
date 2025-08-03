@@ -15,10 +15,22 @@ class SocialNotificationService: ObservableObject {
         likerId: String? = nil,
         contentType: String, // "review", "discovery", "comment"
         contentId: String,
-        commentId: String? = nil
+        commentId: String? = nil,
+        contentTitle: String? = nil,
+        contentArtist: String? = nil
     ) async {
-        let title = "\(likerName) liked your \(contentType)"
-        let body = "Tap to see what they liked"
+        print("🔔 [SocialNotificationService] sendLikeNotification called for user: \(userId), from: \(likerName), content type: \(contentType)")
+        
+        let title = "New Like"
+        let body: String
+        
+        if let title = contentTitle, let artist = contentArtist {
+            body = "\(likerName) liked your \(contentType) of \"\(title)\" by \(artist)"
+        } else {
+            body = "\(likerName) liked your \(contentType)"
+        }
+        
+        print("🔔 [SocialNotificationService] Like notification - title: \(title), body: \(body)")
         
         var data: [String: Any] = [
             "type": "like",
@@ -34,6 +46,13 @@ class SocialNotificationService: ObservableObject {
         
         if let commentId = commentId {
             data["commentId"] = commentId
+        }
+        
+        if let title = contentTitle {
+            data["contentTitle"] = title
+        }
+        if let artist = contentArtist {
+            data["contentArtist"] = artist
         }
         
         await sendNotificationToUser(
@@ -53,10 +72,22 @@ class SocialNotificationService: ObservableObject {
         contentType: String, // "review", "discovery"
         contentId: String,
         commentId: String,
-        commentContent: String
+        commentContent: String,
+        contentTitle: String? = nil,
+        contentArtist: String? = nil
     ) async {
-        let title = "\(commenterName) commented on your \(contentType)"
-        let body = commentContent.count > 50 ? String(commentContent.prefix(50)) + "..." : commentContent
+        print("🔔 [SocialNotificationService] sendCommentNotification called for user: \(userId), from: \(commenterName), content type: \(contentType)")
+        
+        let title = "New Comment"
+        let body: String
+        
+        if let title = contentTitle, let artist = contentArtist {
+            body = "\(commenterName) commented on your \(contentType) of \"\(title)\" by \(artist)"
+        } else {
+            body = "\(commenterName) commented on your \(contentType)"
+        }
+        
+        print("🔔 [SocialNotificationService] Comment notification - title: \(title), body: \(body)")
         
         var data: [String: Any] = [
             "type": "comment",
@@ -70,6 +101,13 @@ class SocialNotificationService: ObservableObject {
         
         if let commenterId = commenterId {
             data["commenterId"] = commenterId
+        }
+        
+        if let title = contentTitle {
+            data["contentTitle"] = title
+        }
+        if let artist = contentArtist {
+            data["contentArtist"] = artist
         }
         
         await sendNotificationToUser(
@@ -136,10 +174,22 @@ class SocialNotificationService: ObservableObject {
         to userId: String,
         from reposterName: String,
         contentType: String, // "review", "discovery"
-        contentId: String
+        contentId: String,
+        contentTitle: String? = nil,
+        contentArtist: String? = nil
     ) async {
-        let title = "\(reposterName) reposted your \(contentType)"
-        let body = "Your content is getting shared!"
+        print("🔔 [SocialNotificationService] sendRepostNotification called for user: \(userId), from: \(reposterName), content type: \(contentType)")
+        
+        let title = "New Repost"
+        let body: String
+        
+        if let title = contentTitle, let artist = contentArtist {
+            body = "\(reposterName) reposted your \(contentType) of \"\(title)\" by \(artist)"
+        } else {
+            body = "\(reposterName) reposted your \(contentType)"
+        }
+        
+        print("🔔 [SocialNotificationService] Repost notification - title: \(title), body: \(body)")
         
         var data: [String: Any] = [
             "type": "repost",
@@ -148,6 +198,13 @@ class SocialNotificationService: ObservableObject {
             "reviewId": contentId, // Map contentId to reviewId for deep linking
             "reposterName": reposterName
         ]
+        
+        if let title = contentTitle {
+            data["contentTitle"] = title
+        }
+        if let artist = contentArtist {
+            data["contentArtist"] = artist
+        }
         
         await sendNotificationToUser(
             userId: userId,
@@ -226,16 +283,23 @@ class SocialNotificationService: ObservableObject {
         data: [String: Any]
     ) async {
         do {
+            print("🔔 [SocialNotificationService] sendNotificationToUser called for user: \(userId), type: \(type)")
+            
             // First check if user has notifications enabled for this type
             let shouldSend = await checkNotificationPreference(userId: userId, type: type)
+            print("🔔 [SocialNotificationService] Should send notification: \(shouldSend)")
+            
             guard shouldSend else {
+                print("🔔 [SocialNotificationService] Notification disabled for user, skipping")
                 return
             }
             
             // Get current unread count for badge
             let unreadCount = await getUnreadNotificationCount(userId: userId)
+            print("🔔 [SocialNotificationService] Current unread count: \(unreadCount)")
             
             // Send the push notification
+            print("🔔 [SocialNotificationService] Calling SupabaseService.sendPushNotification...")
             try await SupabaseService.shared.sendPushNotification(
                 userId: userId,
                 title: title,
@@ -244,8 +308,10 @@ class SocialNotificationService: ObservableObject {
                 data: data,
                 badge: unreadCount + 1
             )
+            print("✅ [SocialNotificationService] Push notification sent successfully via SupabaseService")
             
         } catch {
+            print("❌ [SocialNotificationService] Error sending notification: \(error)")
         }
     }
     

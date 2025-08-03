@@ -116,61 +116,41 @@ class DiscoveryService: ObservableObject {
     
     /// Like a discovery
     func likeDiscovery(_ discoveryId: String) async throws {
-        print("🔍 [DiscoveryService] Starting like discovery for ID: \(discoveryId)")
-        
         guard let user = AuthService.shared.session?.user else {
-            print("❌ [DiscoveryService] User not authenticated")
-            throw NSError(domain: "DiscoveryService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
+            throw NSError(domain: "DiscoveryService", code: -1, userInfo: [NSLocalizedDescriptionKey: "User not authenticated"])
         }
         
-        print("🔍 [DiscoveryService] Current user ID: \(user.id)")
-        
-        // Convert discoveryId from String to UUID for database compatibility
-        guard let discoveryUUID = UUID(uuidString: discoveryId) else {
-            print("❌ [DiscoveryService] Invalid discovery ID format: \(discoveryId)")
-            throw NSError(domain: "DiscoveryService", code: 400, userInfo: [NSLocalizedDescriptionKey: "Invalid discovery ID format"])
-        }
-        
-        print("🔍 [DiscoveryService] Valid discovery UUID: \(discoveryUUID)")
-        
-        let like = [
-            "user_id": user.id.uuidString,
-            "discovery_id": discoveryUUID.uuidString
-        ]
-        
-        print("🔍 [DiscoveryService] Like data to insert: \(like)")
+        let like = DiscoveryLike(
+            id: UUID(),
+            userId: user.id,
+            discoveryId: UUID(uuidString: discoveryId)!,
+            createdAt: Date()
+        )
         
         do {
-            print("🔍 [DiscoveryService] Attempting to insert like into discovery_likes table...")
             let result = try await client.database
                 .from("discovery_likes")
                 .upsert(like, onConflict: "user_id,discovery_id")
                 .execute()
             print("✅ [DiscoveryService] Discovery like created successfully")
-            print("🔍 [DiscoveryService] Database result: \(result)")
+            
+            // Send notification to discovery author (Swift-based approach like reposts)
+            await sendLikeNotification(discoveryId: discoveryId, from: user.id.uuidString)
+            
         } catch {
-            print("❌ [DiscoveryService] Error creating discovery like: \(error)")
-            print("🔍 [DiscoveryService] Error details: \(error.localizedDescription)")
-            print("🔍 [DiscoveryService] Error type: \(type(of: error))")
+            print("❌ [DiscoveryService] Failed to like discovery: \(error)")
             throw error
         }
-        
-        print("✅ [DiscoveryService] Discovery like created - notification handled by database trigger")
     }
     
     /// Unlike a discovery
     func unlikeDiscovery(_ discoveryId: String) async throws {
-        print("🔍 [DiscoveryService] Starting unlike discovery for ID: \(discoveryId)")
-        
         guard let user = AuthService.shared.session?.user else {
             print("❌ [DiscoveryService] User not authenticated")
             throw NSError(domain: "DiscoveryService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
         }
         
-        print("🔍 [DiscoveryService] Current user ID: \(user.id)")
-        
         do {
-            print("🔍 [DiscoveryService] Attempting to delete like from discovery_likes table...")
             let result = try await client.database
                 .from("discovery_likes")
                 .delete()
@@ -178,11 +158,8 @@ class DiscoveryService: ObservableObject {
                 .eq("discovery_id", value: discoveryId)
                 .execute()
             print("✅ [DiscoveryService] Discovery unlike successful")
-            print("🔍 [DiscoveryService] Database result: \(result)")
         } catch {
             print("❌ [DiscoveryService] Error unliking discovery: \(error)")
-            print("🔍 [DiscoveryService] Error details: \(error.localizedDescription)")
-            print("🔍 [DiscoveryService] Error type: \(type(of: error))")
             throw error
         }
     }
@@ -362,6 +339,55 @@ class DiscoveryService: ObservableObject {
         }
         
         return filteredDiscoveries
+    }
+    
+    // MARK: - Swift-based Notification Helpers
+    
+    private func sendLikeNotification(discoveryId: String, from likerId: String) async {
+        do {
+            // Get discovery details
+            let discovery: [Discovery] = try await client.database
+                .from("discoveries")
+                .select()
+                .eq("id", value: discoveryId)
+                .execute()
+                .value
+            
+            guard let discoveryData = discovery.first else {
+                return
+            }
+            
+            // Don't send notification if liking own discovery
+            if discoveryData.userId == likerId {
+                return
+            }
+            
+            // Get liker profile
+            let likerProfile: [Profile] = try await client.database
+                .from("profiles")
+                .select()
+                .eq("id", value: likerId)
+                .execute()
+                .value
+            
+            guard let liker = likerProfile.first else {
+                return
+            }
+            
+            let likerName = liker.displayName ?? liker.username ?? "Someone"
+            
+            // Send notification
+            await SocialNotificationService.shared.sendLikeNotification(
+                to: discoveryData.userId,
+                from: likerName,
+                contentType: "discovery",
+                contentId: discoveryId,
+                contentTitle: discoveryData.title,
+                contentArtist: discoveryData.artist
+            )
+        } catch {
+            print("❌ [DiscoveryService] Error sending like notification: \(error)")
+        }
     }
 }
 

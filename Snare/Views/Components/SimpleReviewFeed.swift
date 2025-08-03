@@ -184,7 +184,7 @@ struct SimpleReviewFeed: View {
                             VerticalReviewCard(
                                 review: review,
                                 profile: profiles[review.userId],
-                                isCurrentUser: review.userId == authViewModel.user?.id,
+                                isCurrentUser: review.userId == AuthService.shared.session?.user.id.uuidString,
                                 onCardTapped: { onReviewTapped?(review, profiles[review.userId]) },
                                 onReviewUpdated: onReviewUpdated,
                                 onAlbumArtTapped: { favorite in

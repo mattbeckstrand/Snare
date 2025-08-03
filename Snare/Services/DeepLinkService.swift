@@ -58,27 +58,33 @@ class DeepLinkService: ObservableObject {
     @Published var activeReview: (String, Profile?)? = nil
     @Published var activeDiscovery: (String, Profile?)? = nil
     @Published var activeComment: (UUID, TwitterCommentRow.ParentType)? = nil
-    @Published var activeProfileID: UUID? = nil {
+    @Published var activeProfileID: UUID? {
         didSet {
-            print("🔍 [DEEPLINK DEBUG] activeProfileID changed from \(oldValue?.uuidString ?? "nil") to \(activeProfileID?.uuidString ?? "nil")")
+            if oldValue != activeProfileID {
+                // Handle profile activation
+            }
         }
     }
-    @Published var tappedProfileID: UUID? = nil {
+    @Published var tappedProfileID: UUID? {
         didSet {
-            print("🔍 [DEEPLINK DEBUG] tappedProfileID changed from \(oldValue?.uuidString ?? "nil") to \(tappedProfileID?.uuidString ?? "nil")")
+            if oldValue != tappedProfileID {
+                // Handle profile tap
+            }
         }
     }
-    @Published var targetCommentId: UUID? = nil {
+    @Published var targetCommentId: UUID? {
         didSet {
-            print("🔍 [DEEPLINK DEBUG] targetCommentId changed from \(oldValue?.uuidString ?? "nil") to \(targetCommentId?.uuidString ?? "nil")")
+            if oldValue != targetCommentId {
+                // Handle comment targeting
+            }
         }
     }
     
     // Password reset state
     @Published var shouldShowPasswordReset = false
-    @Published var passwordResetTokens: (accessToken: String, refreshToken: String)? = nil {
+    @Published var passwordResetTokens: [String: String]? {
         didSet {
-            print("🔍 [DEEPLINK DEBUG] passwordResetTokens changed: \(passwordResetTokens != nil ? "tokens set" : "tokens cleared")")
+            // Handle password reset token changes
         }
     }
 
@@ -206,7 +212,7 @@ class DeepLinkService: ObservableObject {
         if let accessToken = urlComponents?.queryItems?.first(where: { $0.name == "access_token" })?.value,
            let refreshToken = urlComponents?.queryItems?.first(where: { $0.name == "refresh_token" })?.value {
             print("🔑 [DeepLinkService] Found direct tokens in URL")
-            self.passwordResetTokens = (accessToken, refreshToken)
+            self.passwordResetTokens = ["access_token": accessToken, "refresh_token": refreshToken]
             self.shouldShowPasswordReset = true
             return
         }
@@ -236,7 +242,7 @@ class DeepLinkService: ObservableObject {
             
             await MainActor.run {
                 // Store the tokens and trigger navigation
-                self.passwordResetTokens = (session.accessToken, session.refreshToken)
+                self.passwordResetTokens = ["access_token": session.accessToken, "refresh_token": session.refreshToken]
                 self.shouldShowPasswordReset = true
                 print("🔑 [DeepLinkService] Password reset tokens set, showing view")
             }
@@ -472,17 +478,17 @@ class DeepLinkService: ObservableObject {
     func testDatabaseQueries() async {
         print("🧪 [DeepLinkService] Testing database queries...")
         
-        // Test user_favorites table
+        // Test reviews table
         do {
             let reviews: [UserFavorite] = try await SupabaseService.shared.client.database
-                .from("user_favorites")
+                .from("reviews")
                 .select("*, user:profiles(*)")
                 .limit(1)
                 .execute()
                 .value
-            print("✅ [DeepLinkService] user_favorites query successful: \(reviews.count) results")
+            print("✅ [DeepLinkService] reviews query successful: \(reviews.count) results")
         } catch {
-            print("❌ [DeepLinkService] user_favorites query failed: \(error)")
+            print("❌ [DeepLinkService] reviews query failed: \(error)")
         }
         
         // Test discoveries table

@@ -472,7 +472,7 @@ struct CommentDetailView: View {
     
     // MARK: - Action Helpers
     private var isCurrentUserComment: Bool {
-        guard let currentUserId = authViewModel.user?.id, let authorId = authorId else { return false }
+        guard let currentUserId = AuthService.shared.session?.user.id.uuidString, let authorId = authorId else { return false }
         // Convert both to lowercase strings for case-insensitive comparison
         let currentUserIdLower = currentUserId.lowercased()
         let authorIdLower = authorId.uuidString.lowercased()

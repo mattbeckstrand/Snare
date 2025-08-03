@@ -36,224 +36,111 @@ struct ContentView: View {
     @State private var selectedProfileId: UUID?
     
     // Comment navigation state
-
-
     @State private var isNavigating = false // Prevent multiple simultaneous navigation attempts
     @State private var pendingReview: UserFavorite? = nil // Store review to present after current view is dismissed
     @State private var pendingDiscovery: Discovery? = nil // Store discovery to present after current view is dismissed
     
+    // Error handling alerts
+    @State private var showReviewNotFoundAlert = false
+    @State private var showDiscoveryNotFoundAlert = false
+    @State private var showReviewLoadErrorAlert = false
+    @State private var showDiscoveryLoadErrorAlert = false
+    
     var body: some View {
         NavigationStack {
-            TabView(selection: $selectedTab) {
-                // PHASE 2 OPTIMIZATION: Lazy load tab content for better performance
-                LazyTabContent(isSelected: selectedTab == 0) {
-                    HomeView()
-                }
-                .tabItem { Label("Home", systemImage: "house") }
-                .tag(0)
-                
-                LazyTabContent(isSelected: selectedTab == 1) {
-                    DiscoverView()
-                        .environmentObject(authViewModel)
-                }
-                .tabItem { Label("Discover", systemImage: "magnifyingglass") }
-                .tag(1)
-                
-                LazyTabContent(isSelected: selectedTab == 2) {
-                    FriendsView()
-                }
-                .tabItem { Label("Friends", systemImage: "person.2") }
-                .tag(2)
-                
-                LazyTabContent(isSelected: selectedTab == 3) {
-                    ProfileView(homeViewModel: HomeViewModelFactory.create())
-                }
-                .tabItem { 
-                    Label("Profile", systemImage: "person")
-                }
-                .badge(notificationService.unreadCount > 0 ? notificationService.unreadCount : 0)
-                .onChange(of: notificationService.unreadCount) { count in
-                    print("🔢🔢🔢 [ContentView] Tab badge count changed to: \(count)")
-                    if count > 0 {
-                        print("🔴🔴🔴 [ContentView] RED DOTS REAPPEARED! Debugging state...")
-                        // Use Task to handle async operation
-                        Task {
-                            await MainActor.run {
-                                notificationService.debugNotificationState()
-                            }
+            mainTabView
+        }
+        .environmentObject(platformAuthViewModel)
+        .onAppear(perform: handleOnAppear)
+        .onDisappear(perform: handleOnDisappear)
+        .onChange(of: selectedTab, perform: handleTabChange)
+        .onChange(of: deepLinkService.shouldNavigate, perform: handleDeepLinkNavigationChange)
+        .onChange(of: deepLinkService.tappedProfileID, perform: handleTappedProfileIDChange)
+        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("SwitchToTab")), perform: handleSwitchToTabNotification)
+        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ShowNotifications")), perform: handleShowNotificationsNotification)
+        .onChange(of: showNotifications, perform: handleShowNotificationsChange)
+        .fullScreenCover(isPresented: reviewDetailBinding, content: reviewDetailCover)
+        .fullScreenCover(isPresented: discoveryDetailBinding, content: discoveryDetailCover)
+        .sheet(isPresented: userProfileBinding, content: userProfileSheet)
+        .fullScreenCover(isPresented: $deepLinkService.shouldShowPasswordReset, content: passwordResetCover)
+        .alert("Review Not Found", isPresented: $showReviewNotFoundAlert) {
+            Button("OK") { }
+        } message: {
+            Text("The review you're looking for may have been deleted or is no longer available.")
+        }
+        .alert("Discovery Not Found", isPresented: $showDiscoveryNotFoundAlert) {
+            Button("OK") { }
+        } message: {
+            Text("The discovery you're looking for may have been deleted or is no longer available.")
+        }
+        .alert("Error Loading Review", isPresented: $showReviewLoadErrorAlert) {
+            Button("OK") { }
+        } message: {
+            Text("There was an error loading the review. Please try again.")
+        }
+        .alert("Error Loading Discovery", isPresented: $showDiscoveryLoadErrorAlert) {
+            Button("OK") { }
+        } message: {
+            Text("There was an error loading the discovery. Please try again.")
+        }
+    }
+    
+    // MARK: - Computed Properties
+    
+    private var mainTabView: some View {
+        TabView(selection: $selectedTab) {
+            // PHASE 2 OPTIMIZATION: Lazy load tab content for better performance
+            LazyTabContent(isSelected: selectedTab == 0) {
+                HomeView()
+            }
+            .tabItem { Label("Home", systemImage: "house") }
+            .tag(0)
+            
+            LazyTabContent(isSelected: selectedTab == 1) {
+                DiscoverView()
+                    .environmentObject(authViewModel)
+            }
+            .tabItem { Label("Discover", systemImage: "magnifyingglass") }
+            .tag(1)
+            
+            LazyTabContent(isSelected: selectedTab == 2) {
+                FriendsView()
+            }
+            .tabItem { Label("Friends", systemImage: "person.2") }
+            .tag(2)
+            
+            LazyTabContent(isSelected: selectedTab == 3) {
+                ProfileView(homeViewModel: HomeViewModelFactory.create())
+            }
+            .tabItem { 
+                Label("Profile", systemImage: "person")
+            }
+            .badge(notificationService.unreadCount > 0 ? notificationService.unreadCount : 0)
+            .onChange(of: notificationService.unreadCount) { count in
+                print("🔢🔢🔢 [ContentView] Tab badge count changed to: \(count)")
+                if count > 0 {
+                    print("🔴🔴🔴 [ContentView] RED DOTS REAPPEARED! Debugging state...")
+                    // Use Task to handle async operation
+                    Task {
+                        await MainActor.run {
+                            notificationService.debugNotificationState()
                         }
                     }
                 }
-                .tag(3)
             }
-            
+            .tag(3)
+        }
+        .overlay(
             // Navigation Links for full-page navigation
             NavigationLink(destination: NotificationView().environmentObject(DeepLinkService.shared), isActive: $showNotifications) {
                 EmptyView()
             }
             .hidden()
-        }
-        .environmentObject(platformAuthViewModel)
-        .onAppear {
-            // PHASE 1 OPTIMIZATION: Data loading is now handled by StartupPerformanceManager
-            // Only handle tab restoration and first-time user notification permissions here
-            
-            // PHASE 1 OPTIMIZATION: Restore last tab or default to discovery
-            if isFirstLaunchAfterOnboarding {
-                // First time after onboarding - go to Discovery tab
-                selectedTab = 1 // Discovery tab
-                isFirstLaunchAfterOnboarding = false
-                print("🎯 [ContentView] First time user - navigating to Discovery tab")
-                
-                // NOTE: Notification permissions are now handled in dedicated onboarding step
-            } else {
-                // PHASE 1 OPTIMIZATION: Restore last selected tab or default to discovery
-                let savedTab = UserDefaults.standard.integer(forKey: "lastSelectedTab")
-                if savedTab >= 0 && savedTab <= 3 {
-                    selectedTab = savedTab
-                    print("🎯 [ContentView] Restoring to saved tab: \(savedTab)")
-                } else {
-                    // Default to discovery tab for fresh installs or invalid saved tab
-                    selectedTab = 1 // Discovery tab
-                    print("🎯 [ContentView] No valid saved tab, defaulting to Discovery")
-                }
-            }
-            
-            // Clear any stale deep link state when app appears
-            deepLinkService.resetAllState()
-            print("🎯 [ContentView] Deep link state cleared when app appeared")
-            
-            // PHASE 1 OPTIMIZATION: Fetch notifications in background
-            Task.detached(priority: .background) {
-                await notificationService.fetchNotifications()
-                // Debug the state after fetching
-                await MainActor.run {
-                    notificationService.debugNotificationState()
-                }
-            }
-            
-            // Start real-time notification subscription
-            print("🚀🚀🚀 [ContentView] Starting notification subscription...")
-            print("🚀🚀🚀 [ContentView] About to call subscribeToNotifications()...")
-            notificationService.subscribeToNotifications()
-            print("🚀🚀🚀 [ContentView] subscribeToNotifications() called")
-        }
-        .onDisappear {
-            // Unsubscribe from real-time notifications when ContentView disappears
-            print("🛑🛑🛑 [ContentView] Stopping notification subscription...")
-            notificationService.unsubscribeFromNotifications()
-        }
-        .onChange(of: selectedTab) { newTab in
-            // Save the selected tab for next app launch
-            lastSelectedTab = newTab
-            print("🎯 [ContentView] Tab changed to: \(newTab)")
-            
-            // PHASE 2 OPTIMIZATION: Smart preloading based on tab selection
-            Task.detached(priority: .background) {
-                switch newTab {
-                case 0: // Home tab
-                    // Preload HomeView cache for instant display
-                    let _ = await HomeViewCacheManager.shared.getFollowingActivity()
-                    let _ = await HomeViewCacheManager.shared.getFollowingUsers()
-                    let _ = await HomeViewCacheManager.shared.getRecentlyPlayed()
-                case 1: // Discover tab
-                    // Preload popular users for discover
-                    await SharedDataManager.shared.getPopularUsers()
-                case 2: // Friends tab
-                    // Preload suggested users for friends
-                    await SharedDataManager.shared.getSuggestedUsers()
-                case 3: // Profile tab
-                    // Preload user favorites for profile
-                    await SharedDataManager.shared.getCurrentUserFavorites()
-                default:
-                    break
-                }
-            }
-            
-            // Handle profile navigation when switching to home tab
-            if newTab == 0 && selectedProfileId != nil {
-                print("🔗 [ContentView] Profile navigation triggered for: \(selectedProfileId?.uuidString ?? "nil")")
-                // Set the active profile ID in DeepLinkService so HomeView can handle it
-                deepLinkService.activeProfileID = selectedProfileId
-                deepLinkService.shouldNavigate = true
-                // Clear the selected profile ID after setting it
-                selectedProfileId = nil
-            }
-            
-            // Clear deep link state when switching to profile tab to prevent random reviews
-            if newTab == 3 { // Profile tab
-                print("🎯 [ContentView] Profile tab selected, clearing deep link state")
-                deepLinkService.resetAllState()
-                isNavigating = false
-                
-                // Also clear any stale review/discovery state
-                selectedReview = nil
-                selectedDiscovery = nil
-                showReviewDetail = false
-                showDiscoveryDetail = false
-                pendingReview = nil
-                pendingDiscovery = nil
-                
-                // Clear any other navigation state that might be set
-                selectedReviewId = nil
-                selectedDiscoveryId = nil
-                selectedUserId = nil
-                
-                
-
-                
-                print("🎯 [ContentView] All navigation state cleared for profile tab")
-                
-                // Post notification to clear any other views that might have review state
-                NotificationCenter.default.post(name: NSNotification.Name("ClearReviewState"), object: nil)
-            }
-        }
-        // Handle deep link navigation
-        .onChange(of: deepLinkService.shouldNavigate) { shouldNavigate in
-            print("🔗 [ContentView] shouldNavigate changed to: \(shouldNavigate), activeProfileID = \(deepLinkService.activeProfileID?.uuidString ?? "nil")")
-            print("🔗 [ContentView] Current tab: \(selectedTab), activeReview: \(deepLinkService.activeReview?.0 ?? "nil"), activeDiscovery: \(deepLinkService.activeDiscovery?.0 ?? "nil")")
-            
-            // Allow navigation from any tab, including profile tab
-            if shouldNavigate {
-                print("🔗 [ContentView] shouldNavigate is true, calling handleDeepLinkNavigation")
-                handleDeepLinkNavigation()
-            }
-        }
-        .onChange(of: deepLinkService.tappedProfileID) { tappedProfileID in
-            print("🔍 [CONTENTVIEW DEBUG] onChange(tappedProfileID) triggered with: \(tappedProfileID?.uuidString ?? "nil")")
-            if let profileID = tappedProfileID {
-                print("🔍 [CONTENTVIEW DEBUG] About to call loadProfileData for userId: \(profileID.uuidString)")
-                Task {
-                    await loadProfileData(userId: profileID.uuidString)
-                }
-            } else {
-                print("🔍 [CONTENTVIEW DEBUG] tappedProfileID is nil, no action taken")
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("SwitchToTab"))) { notification in
-            if let tabIndex = notification.userInfo?["tabIndex"] as? Int {
-                print("🎯 [ContentView] Received notification to switch to tab: \(tabIndex)")
-                selectedTab = tabIndex
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ShowNotifications"))) { _ in
-            print("🔔 [ContentView] Received notification to show notifications")
-            showNotifications = true
-        }
-        .onChange(of: showNotifications) { isShowing in
-            if isShowing {
-                print("👁️👁️👁️ [ContentView] Notifications view opened - clearing badges")
-                // Clear badges immediately when notifications are opened
-                notificationService.unreadCount = 0
-                PushNotificationService.shared.clearBadge()
-                print("🔢🔢🔢 [ContentView] Badge count cleared to 0")
-            } else {
-                print("👋👋👋 [ContentView] Notifications view dismissed")
-            }
-        }
-
-        // Navigation full-screen covers for deep links - only show when data is available
-        .fullScreenCover(isPresented: Binding(
+        )
+    }
+    
+    private var reviewDetailBinding: Binding<Bool> {
+        Binding(
             get: { 
                 // Allow review detail presentation from any tab
                 let shouldShow = showReviewDetail && selectedReview != nil
@@ -298,24 +185,11 @@ struct ContentView: View {
                     }
                 }
             }
-        )) {
-            if let review = selectedReview {
-                NavigationView {
-                    ReviewDetailView(favorite: review, profile: review.user, autoFocus: false, targetCommentId: deepLinkService.targetCommentId)
-                        .environmentObject(authViewModel)
-                        .onAppear {
-                            print("🔗 [ContentView] ReviewDetailView appeared")
-                            // Clear deep link state when view appears to prevent persistence
-                            deepLinkService.resetAllState()
-                        }
-                        .onDisappear {
-                            print("🔗 [ContentView] ReviewDetailView disappeared")
-                        }
-                }
-            }
-        }
-
-        .fullScreenCover(isPresented: Binding(
+        )
+    }
+    
+    private var discoveryDetailBinding: Binding<Bool> {
+        Binding(
             get: { showDiscoveryDetail && selectedDiscovery != nil },
             set: { 
                 showDiscoveryDetail = $0
@@ -337,64 +211,236 @@ struct ContentView: View {
                     }
                 }
             }
-        )) {
-            if let discovery = selectedDiscovery {
-                NavigationView {
-                    DiscoveryDetailView(
-                        discovery: discovery, 
-                        profile: discovery.user,
-                        targetCommentId: deepLinkService.targetCommentId
-                    )
+        )
+    }
+    
+    private var userProfileBinding: Binding<Bool> {
+        Binding(
+            get: { showUserProfile && selectedProfile != nil },
+            set: { showUserProfile = $0 }
+        )
+    }
+    
+    // MARK: - View Builders
+    
+    @ViewBuilder
+    private func reviewDetailCover() -> some View {
+        if let review = selectedReview {
+            NavigationView {
+                ReviewDetailView(favorite: review, profile: review.user, autoFocus: false, targetCommentId: deepLinkService.targetCommentId)
                     .environmentObject(authViewModel)
                     .onAppear {
-                        print("🔗 [ContentView] DiscoveryDetailView appeared for discovery: \(discovery.id)")
-                        print("🔗 [ContentView] Target comment ID: \(deepLinkService.targetCommentId?.uuidString ?? "nil")")
-                        print("🔗 [ContentView] Discovery user: \(discovery.user?.displayName ?? "nil")")
-                        
-                        // Clear any stale deep link state when view appears
+                        print("🔗 [ContentView] ReviewDetailView appeared")
+                        // Clear deep link state when view appears to prevent persistence
                         deepLinkService.resetAllState()
-                        print("🔗 [ContentView] Deep link state cleared when DiscoveryDetailView appeared")
                     }
+                    .onDisappear {
+                        print("🔗 [ContentView] ReviewDetailView disappeared")
+                    }
+            }
+        }
+    }
+    
+    @ViewBuilder
+    private func discoveryDetailCover() -> some View {
+        if let discovery = selectedDiscovery {
+            NavigationView {
+                DiscoveryDetailView(
+                    discovery: discovery, 
+                    profile: discovery.user,
+                    targetCommentId: deepLinkService.targetCommentId
+                )
+                .environmentObject(authViewModel)
+                .onAppear {
+                    print("🔗 [ContentView] DiscoveryDetailView appeared for discovery: \(discovery.id)")
+                    print("🔗 [ContentView] Target comment ID: \(deepLinkService.targetCommentId?.uuidString ?? "nil")")
+                    print("🔗 [ContentView] Discovery user: \(discovery.user?.displayName ?? "nil")")
+                    
+                    // Clear any stale deep link state when view appears
+                    deepLinkService.resetAllState()
+                    print("🔗 [ContentView] Deep link state cleared when DiscoveryDetailView appeared")
                 }
             }
         }
-        .sheet(isPresented: Binding(
-            get: { showUserProfile && selectedProfile != nil },
-            set: { showUserProfile = $0 }
-        )) {
-            if let profile = selectedProfile {
-                UserProfileView(userID: UUID(uuidString: profile.id) ?? UUID())
+    }
+    
+    @ViewBuilder
+    private func userProfileSheet() -> some View {
+        if let profile = selectedProfile {
+            UserProfileView(userID: UUID(uuidString: profile.id) ?? UUID())
+        }
+    }
+    
+    @ViewBuilder
+    private func passwordResetCover() -> some View {
+        if let tokens = deepLinkService.passwordResetTokens,
+           let accessToken = tokens["accessToken"],
+           let refreshToken = tokens["refreshToken"] {
+            SetNewPasswordView(tokens: (accessToken: accessToken, refreshToken: refreshToken))
+                .environmentObject(authViewModel)
+        }
+    }
+    
+    // MARK: - Event Handlers
+    
+    private func handleOnAppear() {
+        // PHASE 1 OPTIMIZATION: Data loading is now handled by StartupPerformanceManager
+        // Only handle tab restoration and first-time user notification permissions here
+        
+        // PHASE 1 OPTIMIZATION: Restore last tab or default to discovery
+        if isFirstLaunchAfterOnboarding {
+            // First time after onboarding - go to Discovery tab
+            selectedTab = 1 // Discovery tab
+            isFirstLaunchAfterOnboarding = false
+            print("🎯 [ContentView] First time user - navigating to Discovery tab")
+            
+            // NOTE: Notification permissions are now handled in dedicated onboarding step
+        } else {
+            // PHASE 1 OPTIMIZATION: Restore last selected tab or default to discovery
+            let savedTab = UserDefaults.standard.integer(forKey: "lastSelectedTab")
+            if savedTab >= 0 && savedTab <= 3 {
+                selectedTab = savedTab
+                print("🎯 [ContentView] Restoring to saved tab: \(savedTab)")
+            } else {
+                // Default to discovery tab for fresh installs or invalid saved tab
+                selectedTab = 1 // Discovery tab
+                print("🎯 [ContentView] No valid saved tab, defaulting to Discovery")
             }
         }
-        // Password reset full-screen cover
-        .fullScreenCover(isPresented: $deepLinkService.shouldShowPasswordReset) {
-            if let tokens = deepLinkService.passwordResetTokens {
-                SetNewPasswordView(tokens: tokens)
-                    .environmentObject(authViewModel)
+        
+        // Clear any stale deep link state when app appears
+        deepLinkService.resetAllState()
+        print("🎯 [ContentView] Deep link state cleared when app appeared")
+        
+        // PHASE 1 OPTIMIZATION: Fetch notifications in background
+        Task.detached(priority: .background) {
+            await notificationService.fetchNotifications()
+            // Debug the state after fetching
+            await MainActor.run {
+                notificationService.debugNotificationState()
             }
         }
-        // Comment navigation is now handled through ReviewDetailView and DiscoveryDetailView
-        // which show the comments sheet with target comment highlighting
-        // Error handling alerts
-        .alert("Review Not Found", isPresented: $showReviewNotFoundAlert) {
-            Button("OK") { }
-        } message: {
-            Text("The review you're looking for may have been deleted or is no longer available.")
+        
+        // Start real-time notification subscription
+        print("🚀🚀🚀 [ContentView] Starting notification subscription...")
+        print("🚀🚀🚀 [ContentView] About to call subscribeToNotifications()...")
+        notificationService.subscribeToNotifications()
+        print("🚀🚀🚀 [ContentView] subscribeToNotifications() called")
+    }
+    
+    private func handleOnDisappear() {
+        // Unsubscribe from real-time notifications when ContentView disappears
+        print("🛑🛑🛑 [ContentView] Stopping notification subscription...")
+        notificationService.unsubscribeFromNotifications()
+    }
+    
+    private func handleTabChange(_ newTab: Int) {
+        // Save the selected tab for next app launch
+        lastSelectedTab = newTab
+        print("🎯 [ContentView] Tab changed to: \(newTab)")
+        
+        // PHASE 2 OPTIMIZATION: Smart preloading based on tab selection
+        Task.detached(priority: .background) {
+            switch newTab {
+            case 0: // Home tab
+                // Preload HomeView cache for instant display
+                let _ = await HomeViewCacheManager.shared.getFollowingActivity()
+                let _ = await HomeViewCacheManager.shared.getFollowingUsers()
+                let _ = await HomeViewCacheManager.shared.getRecentlyPlayed()
+            case 1: // Discover tab
+                // Preload popular users for discover
+                await SharedDataManager.shared.getPopularUsers()
+            case 2: // Friends tab
+                // Preload suggested users for friends
+                await SharedDataManager.shared.getSuggestedUsers()
+            case 3: // Profile tab
+                // Preload user favorites for profile
+                await SharedDataManager.shared.getCurrentUserFavorites()
+            default:
+                break
+            }
         }
-        .alert("Discovery Not Found", isPresented: $showDiscoveryNotFoundAlert) {
-            Button("OK") { }
-        } message: {
-            Text("The discovery you're looking for may have been deleted or is no longer available.")
+        
+        // Handle profile navigation when switching to home tab
+        if newTab == 0 && selectedProfileId != nil {
+            print("🔗 [ContentView] Profile navigation triggered for: \(selectedProfileId?.uuidString ?? "nil")")
+            // Set the active profile ID in DeepLinkService so HomeView can handle it
+            deepLinkService.activeProfileID = selectedProfileId
+            deepLinkService.shouldNavigate = true
+            // Clear the selected profile ID after setting it
+            selectedProfileId = nil
         }
-        .alert("Error Loading Review", isPresented: $showReviewLoadErrorAlert) {
-            Button("OK") { }
-        } message: {
-            Text("There was an error loading the review. Please try again.")
+        
+        // Clear deep link state when switching to profile tab to prevent random reviews
+        if newTab == 3 { // Profile tab
+            print("🎯 [ContentView] Profile tab selected, clearing deep link state")
+            deepLinkService.resetAllState()
+            isNavigating = false
+            
+            // Also clear any stale review/discovery state
+            selectedReview = nil
+            selectedDiscovery = nil
+            showReviewDetail = false
+            showDiscoveryDetail = false
+            pendingReview = nil
+            pendingDiscovery = nil
+            
+            // Clear any other navigation state that might be set
+            selectedReviewId = nil
+            selectedDiscoveryId = nil
+            selectedUserId = nil
+            
+            print("🎯 [ContentView] All navigation state cleared for profile tab")
+            
+            // Post notification to clear any other views that might have review state
+            NotificationCenter.default.post(name: NSNotification.Name("ClearReviewState"), object: nil)
         }
-        .alert("Error Loading Discovery", isPresented: $showDiscoveryLoadErrorAlert) {
-            Button("OK") { }
-        } message: {
-            Text("There was an error loading the discovery. Please try again.")
+    }
+    
+    private func handleDeepLinkNavigationChange(_ shouldNavigate: Bool) {
+        print("🔗 [ContentView] shouldNavigate changed to: \(shouldNavigate), activeProfileID = \(deepLinkService.activeProfileID?.uuidString ?? "nil")")
+        print("🔗 [ContentView] Current tab: \(selectedTab), activeReview: \(deepLinkService.activeReview?.0 ?? "nil"), activeDiscovery: \(deepLinkService.activeDiscovery?.0 ?? "nil")")
+        
+        // Allow navigation from any tab, including profile tab
+        if shouldNavigate {
+            print("🔗 [ContentView] shouldNavigate is true, calling handleDeepLinkNavigation")
+            handleDeepLinkNavigation()
+        }
+    }
+    
+    private func handleTappedProfileIDChange(_ tappedProfileID: UUID?) {
+        print("🔍 [CONTENTVIEW DEBUG] onChange(tappedProfileID) triggered with: \(tappedProfileID?.uuidString ?? "nil")")
+        if let profileID = tappedProfileID {
+            print("🔍 [CONTENTVIEW DEBUG] About to call loadProfileData for userId: \(profileID.uuidString)")
+            Task {
+                await loadProfileData(userId: profileID.uuidString)
+            }
+        } else {
+            print("🔍 [CONTENTVIEW DEBUG] tappedProfileID is nil, no action taken")
+        }
+    }
+    
+    private func handleSwitchToTabNotification(_ notification: Notification) {
+        if let tabIndex = notification.userInfo?["tabIndex"] as? Int {
+            print("🎯 [ContentView] Received notification to switch to tab: \(tabIndex)")
+            selectedTab = tabIndex
+        }
+    }
+    
+    private func handleShowNotificationsNotification(_ notification: Notification) {
+        print("🔔 [ContentView] Received notification to show notifications")
+        showNotifications = true
+    }
+    
+    private func handleShowNotificationsChange(_ isShowing: Bool) {
+        if isShowing {
+            print("👁️👁️👁️ [ContentView] Notifications view opened - clearing badges")
+            // Clear badges immediately when notifications are opened
+            notificationService.unreadCount = 0
+            PushNotificationService.shared.clearBadge()
+            print("🔢🔢🔢 [ContentView] Badge count cleared to 0")
+        } else {
+            print("👋👋👋 [ContentView] Notifications view dismissed")
         }
     }
     
@@ -653,17 +699,17 @@ struct ContentView: View {
             print("❌ [ContentView] Failed to load from discoveries table: \(error)")
         }
         
-        // If not found in discoveries, try user_favorites table (in case it's actually a review)
-        print("🔗 [ContentView] Discovery not found, trying user_favorites table")
+        // If not found in discoveries, try reviews table (in case it's actually a review)
+        print("🔗 [ContentView] Discovery not found, trying reviews table")
         do {
             let reviews: [UserFavorite] = try await SupabaseService.shared.client.database
-                .from("user_favorites")
+                .from("reviews")
                 .select("*, user:profiles(*)")
                 .eq("id", value: discoveryId)
                 .execute()
                 .value
             
-            print("🔗 [ContentView] Found \(reviews.count) reviews in user_favorites")
+            print("🔗 [ContentView] Found \(reviews.count) reviews in reviews table")
             
             if let reviewData = reviews.first {
                 print("🔗 [ContentView] Loading review instead: \(reviewData.title?.prefix(50) ?? "nil")...")
@@ -676,7 +722,7 @@ struct ContentView: View {
                 return
             }
         } catch {
-            print("❌ [ContentView] Failed to load from user_favorites table: \(error)")
+            print("❌ [ContentView] Failed to load from reviews table: \(error)")
         }
         
         print("❌ [ContentView] Could not find discovery with ID: \(discoveryId)")
@@ -723,11 +769,6 @@ struct ContentView: View {
     // which show the comments sheet with target comment highlighting
     
     // MARK: - Error Handling Alerts
-    
-    @State private var showReviewNotFoundAlert = false
-    @State private var showDiscoveryNotFoundAlert = false
-    @State private var showReviewLoadErrorAlert = false
-    @State private var showDiscoveryLoadErrorAlert = false
     
     private func showReviewNotFoundAlertState() {
         showReviewNotFoundAlert = true

@@ -265,7 +265,7 @@ struct ReviewCommentsSheet: View {
             }
 
             HStack(alignment: .bottom, spacing: 10) {
-                if let avatarUrl = authViewModel.user?.avatar_url, let currentUserIdString = authViewModel.user?.id, let currentUserId = UUID(uuidString: currentUserIdString) {
+                                    if let avatarUrl = authViewModel.user?.avatar_url, let currentUserId = AuthService.shared.session?.user.id {
                     NavigationLink(destination: UserProfileView(userID: currentUserId)) {
                         ProfileAvatar.small(avatarUrl: avatarUrl)
                     }
