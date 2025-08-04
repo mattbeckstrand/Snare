@@ -9,14 +9,19 @@ struct ListensWrappedView: View {
     
     var body: some View {
         VStack(spacing: 0) {
+            let isLoadingAny = viewModel.isLoadingTopArtists || viewModel.isLoadingTopAlbums || (viewModel.isLoading && viewModel.songDisplayItems.isEmpty)
+            let hasAnyData = !(viewModel.artistDisplayItems.isEmpty && viewModel.songDisplayItems.isEmpty && viewModel.albumDisplayItems.isEmpty)
+            
+            if isLoadingAny || hasAnyData {
             // Horizontal scrolling sections
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 0) {
                         // Top Artists Section
                         TopMusicSection(
-                            title: "Top Artists",
-                            items: viewModel.isLoadingTopArtists ? [] : Array(viewModel.artistDisplayItems.prefix(5)),
+    title: "Top Artists",
+    items: viewModel.isLoadingTopArtists ? [] : Array(viewModel.artistDisplayItems.prefix(5)),
+    isLoading: viewModel.isLoadingTopArtists,
                             onSeeMore: { showArtistsHistory = true },
                             onItemTapped: nil
                         )
@@ -35,8 +40,9 @@ struct ListensWrappedView: View {
                         
                         // Top Songs Section
                         TopMusicSection(
-                            title: "Top Songs",
-                            items: Array(viewModel.songDisplayItems.prefix(5)),
+    title: "Top Songs",
+    items: Array(viewModel.songDisplayItems.prefix(5)),
+    isLoading: viewModel.isLoading && viewModel.songDisplayItems.isEmpty,
                             onSeeMore: { showSongsHistory = true },
                             onItemTapped: nil
                         )
@@ -44,8 +50,9 @@ struct ListensWrappedView: View {
                         
                         // Top Albums Section
                         TopMusicSection(
-                            title: "Top Albums",
-                            items: viewModel.isLoadingTopAlbums ? [] : Array(viewModel.albumDisplayItems.prefix(5)),
+    title: "Top Albums",
+    items: viewModel.isLoadingTopAlbums ? [] : Array(viewModel.albumDisplayItems.prefix(5)),
+    isLoading: viewModel.isLoadingTopAlbums,
                             onSeeMore: { showAlbumsHistory = true },
                             onItemTapped: nil
                         )
@@ -70,6 +77,8 @@ struct ListensWrappedView: View {
             }
             .padding(.top, 25)
             .padding(.bottom, 4)
+
+            }
         }
         .onAppear {
             Task {
@@ -101,9 +110,22 @@ struct ListensWrappedView: View {
 struct TopMusicSection<T: Identifiable>: View {
     let title: String
     let items: [T]
+    let isLoading: Bool
     let onSeeMore: () -> Void
     let onItemTapped: ((T) -> Void)?
     @State private var selectedItem: T? = nil
+    
+    init(title: String,
+         items: [T],
+         isLoading: Bool = false,
+         onSeeMore: @escaping () -> Void,
+         onItemTapped: ((T) -> Void)? = nil) {
+        self.title = title
+        self.items = items
+        self.isLoading = isLoading
+        self.onSeeMore = onSeeMore
+        self.onItemTapped = onItemTapped
+    }
     
     private let sectionHeight: CGFloat = 400
     
@@ -126,7 +148,7 @@ struct TopMusicSection<T: Identifiable>: View {
             .padding(.horizontal, 20)
             
             // Items List
-            if items.isEmpty {
+            if isLoading {
                 // Placeholder skeleton rows to reserve space
                 VStack(spacing: 8) {
                     ForEach(0..<5, id: \.self) { _ in
@@ -137,6 +159,11 @@ struct TopMusicSection<T: Identifiable>: View {
                     }
                 }
                 .padding(.horizontal, 20)
+            } else if items.isEmpty {
+                EmptyStateView(title: title)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 70)
             } else {
                 VStack(spacing: 8) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
@@ -340,7 +367,7 @@ struct EmptyStateView: View {
                 .appTextStyle(.display)
                 .appForeground(AppColors.secondary)
             
-            Text("No \(title.lowercased()) yet")
+            Text("No listening data yet")
                 .appTextStyle(.secondary)
                 .foregroundColor(.secondary)
         }

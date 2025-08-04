@@ -1225,6 +1225,7 @@ struct UserListensWrappedView: View {
             horizontalScrollContent
             pageIndicators
         }
+
         .onAppear {
             Task {
                 // Only update filters, don't fetch data again since it's already loaded by parent
@@ -1284,7 +1285,7 @@ struct UserListensWrappedView: View {
     @ViewBuilder
     private var artistsSection: some View {
         Group {
-            if viewModel.isLoading || viewModel.artistDisplayItems.isEmpty {
+            if viewModel.isLoading {
                 LoadingPlaceholderSection(title: "Top Artists")
             } else {
                 TopMusicSection(
@@ -1317,7 +1318,7 @@ struct UserListensWrappedView: View {
     @ViewBuilder
     private var songsSection: some View {
         Group {
-            if viewModel.isLoading || viewModel.songDisplayItems.isEmpty {
+            if viewModel.isLoading {
                 LoadingPlaceholderSection(title: "Top Songs")
             } else {
                 TopMusicSection(
@@ -1339,7 +1340,7 @@ struct UserListensWrappedView: View {
     @ViewBuilder
     private var albumsSection: some View {
         Group {
-            if viewModel.isLoading || viewModel.albumDisplayItems.isEmpty {
+            if viewModel.isLoading {
                 LoadingPlaceholderSection(title: "Top Albums")
             } else {
                 TopMusicSection(
