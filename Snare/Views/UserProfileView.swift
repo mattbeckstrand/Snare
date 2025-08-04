@@ -1117,7 +1117,7 @@ struct UserProfileHeaderView: View {
         ProfileAvatar(
             avatarUrl: user.avatarURL,
             size: 72,
-            enablePreview: false,
+            enablePreview: true,
             allowEdit: false,
             showNewMusicIndicator: false,
             userId: user.id,
@@ -2170,6 +2170,12 @@ struct UserRepliesView: View {
                                                         await loadReplies()
                                                     }
                                                 },
+                                                onUserTapped: {
+                                                    // Navigate to profile using nested fullScreenCover
+                                                    if let userId = UUID(uuidString: comment.author?.id ?? "") {
+                                                        onProfileTapped(userId)
+                                                    }
+                                                },
                                                 navigateToParent: true
                                             )
                                             .contentShape(Rectangle()) // Ensure the entire area is tappable
@@ -2186,6 +2192,12 @@ struct UserRepliesView: View {
                                                 onDelete: {
                                                     Task {
                                                         await loadReplies()
+                                                    }
+                                                },
+                                                onUserTapped: {
+                                                    // Navigate to profile using nested fullScreenCover
+                                                    if let userId = UUID(uuidString: discoveryComment.author?.id ?? "") {
+                                                        onProfileTapped(userId)
                                                     }
                                                 },
                                                 navigateToParent: true
@@ -2259,6 +2271,16 @@ struct UserRepliesView: View {
                                     onDelete: {
                                         Task {
                                             await loadReplies()
+                                        }
+                                    },
+                                    onUserTapped: {
+                                        // Navigate to profile using nested fullScreenCover
+                                        if let reviewComment = item as? ReviewComment,
+                                           let userId = UUID(uuidString: reviewComment.author?.id ?? "") {
+                                            onProfileTapped(userId)
+                                        } else if let discoveryComment = item as? DiscoveryComment,
+                                                  let userId = UUID(uuidString: discoveryComment.author?.id ?? "") {
+                                            onProfileTapped(userId)
                                         }
                                     },
                                     navigateToParent: true

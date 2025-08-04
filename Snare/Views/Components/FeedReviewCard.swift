@@ -41,13 +41,25 @@ struct FeedReviewCard: View {
             // Header row
             HStack(spacing: 6) {
                 if let userID = UUID(uuidString: profile?.id ?? "") {
-                    NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID)) {
-                        ProfileAvatar(
-                            avatarUrl: profile?.avatar_url, 
-                            size: 24
-                        )
+                    if let onUserTapped = onUserTapped {
+                        // Use callback when provided (for fullScreenCover contexts)
+                        Button(action: onUserTapped) {
+                            ProfileAvatar(
+                                avatarUrl: profile?.avatar_url, 
+                                size: 24
+                            )
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    } else {
+                        // Use NavigationLink when no callback provided (for normal navigation contexts)
+                        NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID)) {
+                            ProfileAvatar(
+                                avatarUrl: profile?.avatar_url, 
+                                size: 24
+                            )
+                        }
+                        .buttonStyle(PlainButtonStyle())
                     }
-                    .buttonStyle(PlainButtonStyle())
                 } else {
                     // Show avatar placeholder even without valid user ID
                     ProfileAvatar(
@@ -57,12 +69,23 @@ struct FeedReviewCard: View {
                 }
                 if let name = profile?.displayName ?? profile?.username {
                     if let userID = UUID(uuidString: profile?.id ?? "") {
-                        NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID)) {
-                            Text(name)
-                                .appTextStyle(.secondary)
-                                .lineLimit(1)
+                        if let onUserTapped = onUserTapped {
+                            // Use callback when provided (for fullScreenCover contexts)
+                            Button(action: onUserTapped) {
+                                Text(name)
+                                    .appTextStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                        } else {
+                            // Use NavigationLink when no callback provided (for normal navigation contexts)
+                            NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID)) {
+                                Text(name)
+                                    .appTextStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            .buttonStyle(PlainButtonStyle())
                         }
-                        .buttonStyle(PlainButtonStyle())
                     } else {
                         Text(name)
                             .appTextStyle(.secondary)
