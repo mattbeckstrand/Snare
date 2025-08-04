@@ -1,6 +1,7 @@
 import Foundation
 import Supabase
 import Realtime
+import SwiftUI
 
 // MARK: - String Extension for nil/empty checking
 extension Optional where Wrapped == String {
@@ -33,16 +34,16 @@ enum NotificationType: String, CaseIterable, Codable {
         }
     }
     
-    var color: String {
+    var color: Color {
         switch self {
-        case .like: return "red"
-        case .comment: return "blue"
-        case .follow: return "green"
-        case .followRequest: return "orange"
-        case .repost: return "blue"
-        case .message: return "purple"
-        case .mention: return "orange"
-        case .listeningActivity: return "orange"
+        case .like: return .red
+        case .comment: return .blue
+        case .follow: return .green
+        case .followRequest: return .orange
+        case .repost: return .blue
+        case .message: return .purple
+        case .mention: return .orange
+        case .listeningActivity: return .orange
         }
     }
 }
@@ -313,6 +314,40 @@ class NotificationService: ObservableObject {
     
     private var realtimeChannel: RealtimeChannel?
     private var refreshTask: Task<Void, Never>?
+    
+    // MARK: - Relationship Status Caching
+    private var relationshipStatusCache: [UUID: RelationshipStatus] = [:]
+    private var relationshipCacheTimestamps: [UUID: Date] = [:]
+    private let relationshipCacheValidityDuration: TimeInterval = 300 // 5 minutes
+    
+    private func isRelationshipCacheValid(for userId: UUID) -> Bool {
+        guard let timestamp = relationshipCacheTimestamps[userId] else { return false }
+        return Date().timeIntervalSince(timestamp) < relationshipCacheValidityDuration
+    }
+    
+    func getCachedRelationshipStatus(for userId: UUID) -> RelationshipStatus? {
+        guard isRelationshipCacheValid(for: userId) else {
+            relationshipStatusCache.removeValue(forKey: userId)
+            relationshipCacheTimestamps.removeValue(forKey: userId)
+            return nil
+        }
+        return relationshipStatusCache[userId]
+    }
+    
+    func cacheRelationshipStatus(_ status: RelationshipStatus, for userId: UUID) {
+        relationshipStatusCache[userId] = status
+        relationshipCacheTimestamps[userId] = Date()
+    }
+    
+    func invalidateRelationshipCache(for userId: UUID) {
+        relationshipStatusCache.removeValue(forKey: userId)
+        relationshipCacheTimestamps.removeValue(forKey: userId)
+    }
+    
+    func clearAllRelationshipCache() {
+        relationshipStatusCache.removeAll()
+        relationshipCacheTimestamps.removeAll()
+    }
     
     private init() {
         guard let supabaseUrl = URL(string: AppConfig.shared.supabaseUrl) else {
@@ -695,24 +730,33 @@ extension NotificationService {
             let session = try await client.auth.session
             let userId = session.user.id
             
-            // Create update payload with proper Encodable struct
-            struct NotificationUpdatePayload: Encodable {
-                let type: String
-                let message: String?
-            }
+            let params: [String: String] = [
+                "p_user_id": userId.uuidString,
+                "p_notification_id": notificationId.uuidString,
+                "p_new_type": newType,
+                "p_new_message": newMessage ?? ""
+            ]
             
-            let updatePayload = NotificationUpdatePayload(type: newType, message: newMessage)
-            
-            // Update the notification type and message in the database
             try await client
-                .from("notifications")
-                .update(updatePayload)
-                .eq("id", value: notificationId.uuidString)
-                .eq("user_id", value: userId.uuidString)
+                .rpc("update_notification_type", params: params)
                 .execute()
             
         } catch {
             throw error
+        }
+    }
+    
+    /// Safely update a notification in the local array
+    func updateLocalNotification(_ updatedNotification: IndividualNotification) {
+        if let index = individualNotifications.firstIndex(where: { $0.id == updatedNotification.id }) {
+            individualNotifications[index] = updatedNotification
+        }
+    }
+    
+    /// Safely remove a notification from the local array
+    func removeLocalNotification(_ notificationId: UUID) {
+        if let index = individualNotifications.firstIndex(where: { $0.id == notificationId }) {
+            individualNotifications.remove(at: index)
         }
     }
 } 

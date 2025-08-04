@@ -104,6 +104,7 @@ class DeepLinkService: ObservableObject {
     }
 
     @Published var shouldNavigate = false
+    @Published var shouldNavigateAfterDismissal = false
     
     private init() {}
     
@@ -375,9 +376,41 @@ class DeepLinkService: ObservableObject {
         shouldDismissCurrentSheet = false
         targetCommentId = nil
         shouldNavigate = false
+        shouldNavigateAfterDismissal = false
         
         // Clear any persisted deep link state
         UserDefaults.standard.removeObject(forKey: "pendingDeepLinkData")
+    }
+    
+    /// Validate that a profile exists before attempting navigation
+    func validateProfileExists(_ profileId: UUID) async -> Bool {
+        print("🔗 DeepLinkService: Validating profile exists for: \(profileId)")
+        do {
+            let response: [Profile] = try await SupabaseService.shared.client
+                .from("profiles")
+                .select()
+                .eq("id", value: profileId.uuidString)
+                .limit(1)
+                .execute()
+                .value
+            
+            let exists = !response.isEmpty
+            print("🔗 DeepLinkService: Profile validation result: \(exists)")
+            return exists
+        } catch {
+            print("🔗 DeepLinkService: Error validating profile: \(error)")
+            // If we can't validate due to network issues, assume the profile exists
+            // This prevents navigation from failing due to temporary network issues
+            return true
+        }
+    }
+    
+    /// Handle navigation completion and cleanup
+    func handleNavigationCompletion() {
+        // Reset navigation state after a delay to allow the navigation to complete
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+            self.resetAllState()
+        }
     }
     
     // MARK: - State Persistence for App Termination

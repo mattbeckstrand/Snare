@@ -279,13 +279,18 @@ HStack(alignment: .bottom, spacing: 8) {
             .onDisappear {
                 // Clear the deep link state when profile view is dismissed
                 deepLinkService.resetAllState()
+                deepLinkService.isInSheetContext = false
                 
                 // Ensure the profile ID is cleared when the view disappears
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                     if self.activeProfileIdForDetail == userId {
                         self.activeProfileIdForDetail = nil
                     }
                 }
+            }
+            .onAppear {
+                // Mark that we're in a profile view to prevent conflicts
+                deepLinkService.isInSheetContext = true
             }
         }
         .background(
@@ -353,17 +358,6 @@ HStack(alignment: .bottom, spacing: 8) {
         //     }
         // }
 
-        .onReceive(deepLinkService.$activeProfileID) { profileId in
-            if let profileId = profileId {
-                // Only set the profile ID if it's a valid UUID and not empty
-                if profileId != UUID() {
-                    self.activeProfileIdForDetail = profileId
-                } else {
-                }
-            } else {
-                self.activeProfileIdForDetail = nil
-            }
-        }
         .onReceive(deepLinkService.$pendingProfileNavigation) { profileId in
             if let profileId = profileId {
                 // This handles navigation from within sheets
@@ -1095,6 +1089,22 @@ HStack(alignment: .bottom, spacing: 8) {
         // ULTRA-FAST: Use dedicated profile image preloader for feed items
         let feedItems = homeViewCache.cachedFollowingActivity
         ProfileImagePreloader.shared.preloadFeedProfileImages(feedItems: feedItems)
+    }
+
+    private func validateProfileExists(_ profileId: UUID) async -> Bool {
+        do {
+            let response: [Profile] = try await SupabaseService.shared.client
+                .from("profiles")
+                .select()
+                .eq("id", value: profileId.uuidString)
+                .limit(1)
+                .execute()
+                .value
+            
+            return !response.isEmpty
+        } catch {
+            return false
+        }
     }
 }
 

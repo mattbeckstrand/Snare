@@ -33,7 +33,7 @@ struct ContentView: View {
     @State private var selectedReviewId: String?
     @State private var selectedDiscoveryId: String?
     @State private var selectedUserId: String?
-    @State private var selectedProfileId: UUID?
+    // Remove selectedProfileId since we're using selectedProfile directly
     
     // Comment navigation state
     @State private var isNavigating = false // Prevent multiple simultaneous navigation attempts
@@ -46,6 +46,9 @@ struct ContentView: View {
     @State private var showReviewLoadErrorAlert = false
     @State private var showDiscoveryLoadErrorAlert = false
     
+    @StateObject private var navigationCoordinator = NavigationCoordinator.shared
+    @State private var isSheetDismissing = false
+    
     var body: some View {
         NavigationStack {
             mainTabView
@@ -54,14 +57,15 @@ struct ContentView: View {
         .onAppear(perform: handleOnAppear)
         .onDisappear(perform: handleOnDisappear)
         .onChange(of: selectedTab, perform: handleTabChange)
-        .onChange(of: deepLinkService.shouldNavigate, perform: handleDeepLinkNavigationChange)
-        .onChange(of: deepLinkService.tappedProfileID, perform: handleTappedProfileIDChange)
+        .onReceive(navigationCoordinator.$currentRequest) { request in
+            handleNavigationCoordinatorChange(request)
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("SwitchToTab")), perform: handleSwitchToTabNotification)
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ShowNotifications")), perform: handleShowNotificationsNotification)
         .onChange(of: showNotifications, perform: handleShowNotificationsChange)
         .fullScreenCover(isPresented: reviewDetailBinding, content: reviewDetailCover)
         .fullScreenCover(isPresented: discoveryDetailBinding, content: discoveryDetailCover)
-        .sheet(isPresented: userProfileBinding, content: userProfileSheet)
+        .fullScreenCover(isPresented: userProfileBinding, content: userProfileCover)
         .fullScreenCover(isPresented: $deepLinkService.shouldShowPasswordReset, content: passwordResetCover)
         .alert("Review Not Found", isPresented: $showReviewNotFoundAlert) {
             Button("OK") { }
@@ -128,6 +132,26 @@ struct ContentView: View {
             }
             .hidden()
         )
+        .onChange(of: showNotifications) { isShowing in
+            if !isShowing {
+                // When notification view is dismissed, check if we need to navigate
+                print("🔗 ContentView: Notification view dismissed, checking for pending navigation")
+                
+                // Check if navigation should happen after dismissal
+                if deepLinkService.shouldNavigateAfterDismissal {
+                    print("🔗 ContentView: Triggering navigation after dismissal")
+                    deepLinkService.shouldNavigateAfterDismissal = false
+                    deepLinkService.shouldNavigate = true
+                    // Navigation is now handled by NavigationCoordinator, no need to call old handler
+                }
+                
+                // Clear navigation state after a delay to allow navigation to complete
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                    print("🔗 ContentView: Clearing navigation state after notification dismissal")
+                    deepLinkService.resetAllState()
+                }
+            }
+        }
     }
     
     private var reviewDetailBinding: Binding<Bool> {
@@ -233,9 +257,9 @@ struct ContentView: View {
     }
     
     @ViewBuilder
-    private func userProfileSheet() -> some View {
+    private func userProfileCover() -> some View {
         if let profile = selectedProfile {
-            UserProfileView(userID: UUID(uuidString: profile.id) ?? UUID())
+            UserProfileView(userID: UUID(uuidString: profile.id) ?? UUID(), showCustomNavBar: true)
                 .environmentObject(authViewModel)
         }
     }
@@ -317,15 +341,6 @@ struct ContentView: View {
             }
         }
         
-        // Handle profile navigation when switching to home tab
-        if newTab == 0 && selectedProfileId != nil {
-            // Set the active profile ID in DeepLinkService so HomeView can handle it
-            deepLinkService.activeProfileID = selectedProfileId
-            deepLinkService.shouldNavigate = true
-            // Clear the selected profile ID after setting it
-            selectedProfileId = nil
-        }
-        
         // Clear deep link state when switching to profile tab to prevent random reviews
         if newTab == 3 { // Profile tab
             // Also clear any stale review/discovery state
@@ -343,21 +358,6 @@ struct ContentView: View {
             
             // Post notification to clear any other views that might have review state
             NotificationCenter.default.post(name: NSNotification.Name("ClearReviewState"), object: nil)
-        }
-    }
-    
-    private func handleDeepLinkNavigationChange(_ shouldNavigate: Bool) {
-        // Allow navigation from any tab, including profile tab
-        if shouldNavigate {
-            handleDeepLinkNavigation()
-        }
-    }
-    
-    private func handleTappedProfileIDChange(_ tappedProfileID: UUID?) {
-        if let profileID = tappedProfileID {
-            Task {
-                await loadProfileData(userId: profileID.uuidString)
-            }
         }
     }
     
@@ -381,63 +381,46 @@ struct ContentView: View {
     
     // MARK: - Deep Link Navigation Handler
     private func handleDeepLinkNavigation() {
-        // Allow navigation from any tab - notifications should work from anywhere
-        
-        // Prevent multiple simultaneous navigation attempts
-        guard !isNavigating else {
-            return
-        }
-        
-        // Additional check: don't start navigation if a view is already showing
-        guard !showReviewDetail && !showDiscoveryDetail else {
-            return
-        }
-        
-        isNavigating = true
-        
-        // Handle review navigation
-        if let (reviewId, _) = deepLinkService.activeReview {
-            selectedReviewId = reviewId
-            Task {
-                await loadReviewData(reviewId: reviewId)
+        print("🔗 ContentView: handleDeepLinkNavigation called")
+        // This method is now deprecated - all navigation is handled by NavigationCoordinator
+        // Keep for legacy support but don't add new logic here
+    }
+    
+    private func handleNavigationCoordinatorChange(_ request: NavigationRequest?) {
+        guard let request = request else { return }
+        // Step 1: Dismiss NotificationView if needed
+        if request.requiresSheetDismissal && showNotifications {
+            isSheetDismissing = true
+            showNotifications = false
+            // Wait for sheet to be dismissed before proceeding
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                isSheetDismissing = false
+                handleNavigationCoordinatorChange(request)
             }
-        }
-        
-        // Handle discovery navigation
-        if let (discoveryId, _) = deepLinkService.activeDiscovery {
-            selectedDiscoveryId = discoveryId
-            Task {
-                await loadDiscoveryData(discoveryId: discoveryId)
-            }
-        }
-        
-        // Handle comment navigation
-        if let (commentId, parentType) = deepLinkService.activeComment {
-            // Allow comment navigation from any tab
-            
-            // Comment navigation is now handled through review/discovery navigation
-            // The comment ID will be passed as targetCommentId to the detail views
-        }
-        
-        // Comment navigation is now handled through review/discovery navigation
-        // The comment ID will be passed as targetCommentId to the detail views
-        
-        // Handle profile navigation
-        if let profileId = deepLinkService.activeProfileID {
-            selectedProfileId = profileId
-            // Switch to the home tab where profile navigation is handled
-            selectedTab = 0 // Home tab
-            
-            // Don't clear navigation state for profile navigation - let HomeView handle it
-            // The state will be cleared when the profile view is dismissed
             return
         }
-        
-        // Clear navigation state after successful navigation for non-profile navigation
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            deepLinkService.resetAllState()
+        // Step 2: Switch tab if needed
+        if let requiredTab = request.requiredTab, selectedTab != requiredTab {
+            selectedTab = requiredTab
+            // Wait for tab switch to complete
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                handleNavigationCoordinatorChange(request)
+            }
+            return
         }
-        
+        // Step 3: Perform navigation
+        switch request.destination {
+        case .profile(let userId):
+            Task {
+                await loadProfileData(userId: userId.uuidString)
+            }
+        case .review(let reviewId):
+            Task { await loadReviewData(reviewId: reviewId) }
+        case .discovery(let discoveryId):
+            Task { await loadDiscoveryData(discoveryId: discoveryId) }
+        }
+        // Step 4: Mark request complete
+        navigationCoordinator.markRequestComplete()
     }
     
     // MARK: - Data Loading Functions
@@ -520,8 +503,7 @@ struct ContentView: View {
         }
     }
     
-        private func loadDiscoveryData(discoveryId: String) async {
-        
+    private func loadDiscoveryData(discoveryId: String) async {
         // Always reset state to ensure clean navigation
         await MainActor.run {
             // Dismiss any existing presentations first
@@ -544,7 +526,7 @@ struct ContentView: View {
             try? await Task.sleep(nanoseconds: 400_000_000) // 0.4 seconds
         }
         
-        // Try to load from discoveries table
+        // Load discovery from database
         do {
             let discoveries: [Discovery] = try await SupabaseService.shared.client.database
                 .from("discoveries")
@@ -553,44 +535,25 @@ struct ContentView: View {
                 .execute()
                 .value
             
-            if let discoveryData = discoveries.first {
+            if let discovery = discoveries.first {
                 await MainActor.run {
                     // Double-check that we're not already showing a view to prevent presentation conflicts
                     if !showReviewDetail && !showDiscoveryDetail {
-                        selectedDiscovery = discoveryData
+                        selectedDiscovery = discovery
                         showDiscoveryDetail = true
                     } else {
                         // Store the discovery to present after the current view is dismissed
-                        pendingDiscovery = discoveryData
+                        pendingDiscovery = discovery
                     }
                 }
                 return
             }
         } catch {
-        }
-        
-        // If not found in discoveries, try reviews table (in case it's actually a review)
-        do {
-            let reviews: [UserFavorite] = try await SupabaseService.shared.client.database
-                .from("reviews")
-                .select("*, user:profiles(*)")
-                .eq("id", value: discoveryId)
-                .execute()
-                .value
-            
-            if let reviewData = reviews.first {
-                await MainActor.run {
-                    // Allow review presentation from any tab, including profile tab
-                    selectedReview = reviewData
-                    showReviewDetail = true
-                }
-                return
-            }
-        } catch {
+            print("🔗 ContentView: Error loading discovery: \(error)")
         }
         
         await MainActor.run {
-            // Show user feedback that the discovery couldn't be found
+            // Show user feedback that the content couldn't be found
             showDiscoveryNotFoundAlertState()
             // Reset navigation state since we couldn't load the data
             deepLinkService.resetAllState()
@@ -614,6 +577,7 @@ struct ContentView: View {
                 }
             }
         } catch {
+            // Handle error - could show an alert here
         }
     }
     
