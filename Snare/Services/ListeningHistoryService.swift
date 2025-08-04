@@ -102,7 +102,6 @@ final class ListeningHistoryService: ObservableObject {
             }
             return UserDefaults.standard.bool(forKey: "enableListeningHistory")
         }()
-        let includePrivate = UserDefaults.standard.bool(forKey: "includePrivateListening")
 
         // PHASE 1 OPTIMIZATION: Use parallel sync for better performance
         await withTaskGroup(of: Int.self) { group in
@@ -274,8 +273,7 @@ final class ListeningHistoryService: ObservableObject {
             }
             return UserDefaults.standard.bool(forKey: "enableListeningHistory")
         }()
-        let includePrivate = UserDefaults.standard.bool(forKey: "includePrivateListening")
-        if !enableHistory && !includePrivate {
+        if !enableHistory {
             return 0
         }
         
@@ -306,8 +304,7 @@ final class ListeningHistoryService: ObservableObject {
             }
             return UserDefaults.standard.bool(forKey: "enableListeningHistory")
         }()
-        let includePrivate = UserDefaults.standard.bool(forKey: "includePrivateListening")
-        if !enableHistory && !includePrivate {
+        if !enableHistory {
             return 0
         }
         
