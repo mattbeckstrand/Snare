@@ -263,18 +263,10 @@ struct ReviewCommentsSheet: View {
             }
 
             HStack(alignment: .bottom, spacing: 10) {
-                                    if let avatarUrl = authViewModel.user?.avatar_url, let currentUserId = AuthService.shared.session?.user.id {
-                    NavigationLink(destination: UserProfileView(userID: currentUserId)) {
-                        ProfileAvatar.small(avatarUrl: avatarUrl)
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                } else if let avatarUrl = authViewModel.user?.avatar_url {
-                    ProfileAvatar.small(avatarUrl: avatarUrl)
-                } else {
-                    Circle()
-                        .fill(Color.gray.opacity(0.3))
-                        .frame(width: 32, height: 32)
-                }
+                ProfileAvatar.smallTappable(
+                    avatarUrl: authViewModel.user?.avatar_url,
+                    authorId: AuthService.shared.session?.user.id
+                )
                 MentionTextField(
                     text: $newComment,
                     placeholder: replyingTo == nil ? "Add a comment for \(review.title ?? "...")" : replyPrefix,

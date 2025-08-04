@@ -208,14 +208,10 @@ struct DiscoveryCommentsSheet: View {
             VStack(spacing: 0) {
                 Divider()
                 HStack(spacing: 12) {
-                    if let currentUser = authViewModel.profile, let currentUserId = AuthService.shared.session?.user.id {
-                        NavigationLink(destination: UserProfileView(userID: currentUserId)) {
-                            ProfileAvatar(avatarUrl: currentUser.avatar_url, size: 32)
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                    } else if let currentUser = authViewModel.profile {
-                        ProfileAvatar(avatarUrl: currentUser.avatar_url, size: 32)
-                    }
+                    ProfileAvatar.smallTappable(
+                        avatarUrl: authViewModel.profile?.avatar_url,
+                        authorId: AuthService.shared.session?.user.id
+                    )
                     
                     VStack(alignment: .leading, spacing: 4) {
                         if let currentReply = replyingTo {

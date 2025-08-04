@@ -423,6 +423,8 @@ struct ContentView: View {
             Task { await loadReviewData(reviewId: reviewId) }
         case .discovery(let discoveryId):
             Task { await loadDiscoveryData(discoveryId: discoveryId) }
+        case .comment(let commentId):
+            Task { await loadCommentData(commentId: commentId) }
         }
         // Step 4: Mark request complete
         navigationCoordinator.markRequestComplete()
@@ -583,6 +585,56 @@ struct ContentView: View {
             }
         } catch {
             // Handle error - could show an alert here
+        }
+    }
+    
+    private func loadCommentData(commentId: String) async {
+        // For comment navigation, we need to find the parent content (review or discovery)
+        // and then navigate to it with the comment highlighted
+        
+        do {
+            // First try to find the comment in review_comments
+            let reviewComments: [ReviewComment] = try await SupabaseService.shared.client.database
+                .from("review_comments")
+                .select("*, author:profiles(*), review:reviews(*)")
+                .eq("id", value: commentId)
+                .execute()
+                .value
+            
+            if let comment = reviewComments.first {
+                let reviewId = comment.reviewId
+                await loadReviewData(reviewId: reviewId)
+                await MainActor.run {
+                    deepLinkService.targetCommentId = comment.id
+                }
+                return
+            }
+            
+            // If not found in review_comments, try discovery_comments
+            let discoveryComments: [DiscoveryComment] = try await SupabaseService.shared.client.database
+                .from("discovery_comments")
+                .select("*, author:profiles(*), discovery:discoveries(*)")
+                .eq("id", value: commentId)
+                .execute()
+                .value
+            
+            if let comment = discoveryComments.first {
+                let discoveryId = comment.discoveryId
+                await loadDiscoveryData(discoveryId: discoveryId)
+                await MainActor.run {
+                    deepLinkService.targetCommentId = comment.id
+                }
+                return
+            }
+            
+        } catch {
+            print("🔗 ContentView: Error loading comment data: \(error)")
+        }
+        
+        // If we can't find the comment, show an error
+        await MainActor.run {
+            // Could show an alert here
+            print("🔗 ContentView: Comment not found")
         }
     }
     

@@ -118,14 +118,29 @@ class RepostService: ObservableObject {
             // Get content details for more detailed notification
             let contentDetails = await getContentDetails(contentType: contentType, contentId: contentId)
             
-            await SocialNotificationService.shared.sendRepostNotification(
-                to: authorId,
-                from: reposterName,
-                contentType: contentType.rawValue,
-                contentId: contentId.uuidString,
-                contentTitle: contentDetails.title,
-                contentArtist: contentDetails.artist
-            )
+            if contentType == .comment {
+                // For comment reposts, send a special notification that navigates to the comment
+                await SocialNotificationService.shared.sendLikeNotification(
+                    to: authorId,
+                    from: reposterName,
+                    likerId: reposterId,
+                    contentType: "comment",
+                    contentId: contentId.uuidString,
+                    commentId: contentId.uuidString,
+                    contentTitle: "Comment",
+                    contentArtist: "User"
+                )
+            } else {
+                // For review/discovery reposts, send normal repost notification
+                await SocialNotificationService.shared.sendRepostNotification(
+                    to: authorId,
+                    from: reposterName,
+                    contentType: contentType.rawValue,
+                    contentId: contentId.uuidString,
+                    contentTitle: contentDetails.title,
+                    contentArtist: contentDetails.artist
+                )
+            }
         } catch {
         }
     }
@@ -178,17 +193,31 @@ class RepostService: ObservableObject {
                 
             case .comment:
                 // For comments, we need to get the author of the comment
-                let comment: [ReviewComment] = try await client.database
+                // First try review_comments
+                let reviewComment: [ReviewComment] = try await client.database
                     .from("review_comments")
                     .select()
                     .eq("id", value: contentId.uuidString)
                     .execute()
                     .value
                 
-                guard let commentData = comment.first else {
-                    return nil
+                if let commentData = reviewComment.first {
+                    return commentData.authorId.uuidString
                 }
-                return commentData.authorId.uuidString
+                
+                // If not found in review_comments, try discovery_comments
+                let discoveryComment: [DiscoveryComment] = try await client.database
+                    .from("discovery_comments")
+                    .select()
+                    .eq("id", value: contentId.uuidString)
+                    .execute()
+                    .value
+                
+                if let commentData = discoveryComment.first {
+                    return commentData.authorId.uuidString
+                }
+                
+                return nil
             }
         } catch {
             return nil

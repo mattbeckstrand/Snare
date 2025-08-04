@@ -278,6 +278,8 @@ struct DiscoveryDetailView: View {
     private var socialActionsBar: some View {
         HStack(spacing: 0) {
             actionButton(systemName: "message", count: commentCount) {
+                // Clear any existing reply target when tapping the comment button
+                replyTarget = nil
                 isInputFocused = true
             }
             Spacer()
@@ -534,22 +536,42 @@ struct DiscoveryDetailView: View {
     private var replyComposerView: some View {
         VStack(spacing: 0) {
             Divider()
-            HStack(spacing: 12) {
-                if let currentUser = authViewModel.profile, let currentUserId = AuthService.shared.session?.user.id {
-                    NavigationLink(destination: UserProfileView(userID: currentUserId)) {
-                        ProfileAvatar(avatarUrl: currentUser.avatar_url, size: 32)
+            
+            // Reply target indicator
+            if let replyTarget = replyTarget {
+                HStack {
+                    Text("Replying to @\(replyTarget.author?.username ?? replyTarget.author?.displayName ?? "user")")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Spacer()
+                    Button("Cancel") {
+                        self.replyTarget = nil
+                        self.newComment = ""
                     }
-                    .buttonStyle(PlainButtonStyle())
-                } else if let currentUser = authViewModel.profile {
-                    ProfileAvatar(avatarUrl: currentUser.avatar_url, size: 32)
+                    .font(.caption)
+                    .foregroundColor(.blue)
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
+                .background(Color(.systemGray6))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(.horizontal, 12)
+            }
+            
+            HStack(spacing: 12) {
+                ProfileAvatar.smallTappable(
+                    avatarUrl: authViewModel.profile?.avatar_url,
+                    authorId: AuthService.shared.session?.user.id
+                )
+                
                 MentionTextField(
                     text: $newComment,
-                    placeholder: "Post your reply...",
+                    placeholder: replyTarget == nil ? "Add a comment..." : "Post your reply...",
                     axis: .vertical
                 )
                 .focused($isInputFocused)
                 .lineLimit(1...4)
+                
                 Button("Post") {
                     Task { await postComment() }
                 }

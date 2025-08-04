@@ -92,8 +92,20 @@ class ReviewCommentService: ObservableObject {
                 }
             }
             
-            // Send notification to review author (Swift-based approach like reposts)
-            await sendCommentNotification(reviewId: reviewId, from: user.id.uuidString, commentId: newComment.id.uuidString, commentContent: content)
+            // Send notification based on whether this is a reply or a new comment
+            if let parentId = parentId {
+                // This is a reply to a comment
+                await sendCommentReplyNotification(
+                    reviewId: reviewId,
+                    from: user.id.uuidString, // user.id is UUID, keep .uuidString
+                    parentCommentId: parentId.uuidString, // parentId is UUID, keep .uuidString
+                    replyCommentId: newComment.id.uuidString, // newComment.id is UUID, keep .uuidString
+                    replyContent: content
+                )
+            } else {
+                // This is a new comment on the review
+                await sendCommentNotification(reviewId: reviewId, from: user.id.uuidString, commentId: newComment.id.uuidString, commentContent: content)
+            }
             
             return newComment
         } catch {
@@ -144,6 +156,70 @@ class ReviewCommentService: ObservableObject {
                 contentId: reviewId,
                 commentId: commentId, // Pass the actual comment ID
                 commentContent: commentContent,
+                contentTitle: reviewData.title,
+                contentArtist: reviewData.artist
+            )
+            
+        } catch {
+        }
+    }
+    
+    private func sendCommentReplyNotification(reviewId: String, from replierId: String, parentCommentId: String, replyCommentId: String, replyContent: String) async {
+        do {
+            // Get the parent comment to find its author
+            let parentComment: [ReviewComment] = try await client.database
+                .from("review_comments")
+                .select("*, author:profiles(*)")
+                .eq("id", value: parentCommentId)
+                .execute()
+                .value
+            
+            guard let parentCommentData = parentComment.first,
+                  let parentAuthor = parentCommentData.author else {
+                return
+            }
+            
+            // Don't send notification if replying to own comment
+            if parentAuthor.id == replierId { // parentAuthor.id is String, replierId is String
+                return
+            }
+            
+            // Get replier profile
+            let replierProfile: [Profile] = try await client.database
+                .from("profiles")
+                .select()
+                .eq("id", value: replierId)
+                .execute()
+                .value
+            
+            guard let replier = replierProfile.first else {
+                return
+            }
+            
+            let replierName = replier.displayName ?? replier.username ?? "Someone"
+            
+            // Get review details for context
+            let review: [UserFavorite] = try await client.database
+                .from("reviews")
+                .select()
+                .eq("id", value: reviewId)
+                .execute()
+                .value
+            
+            guard let reviewData = review.first else {
+                return
+            }
+            
+            // Send reply notification
+            await SocialNotificationService.shared.sendCommentReplyNotification(
+                to: parentAuthor.id,
+                from: replierName,
+                replierId: replierId,
+                contentType: "review",
+                contentId: reviewId,
+                parentCommentId: parentCommentId,
+                replyCommentId: replyCommentId,
+                replyContent: replyContent,
                 contentTitle: reviewData.title,
                 contentArtist: reviewData.artist
             )

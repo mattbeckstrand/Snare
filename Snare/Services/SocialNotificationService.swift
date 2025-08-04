@@ -111,6 +111,52 @@ class SocialNotificationService: ObservableObject {
         )
     }
     
+    /// Send notification when someone replies to a user's comment
+    func sendCommentReplyNotification(
+        to userId: String,
+        from replierName: String,
+        replierId: String? = nil,
+        contentType: String, // "review", "discovery"
+        contentId: String,
+        parentCommentId: String,
+        replyCommentId: String,
+        replyContent: String,
+        contentTitle: String? = nil,
+        contentArtist: String? = nil
+    ) async {
+        let title = "New Reply"
+        let body = "\(replierName) replied to your comment"
+        
+        var data: [String: Any] = [
+            "type": "comment_reply",
+            "contentType": contentType,
+            "contentId": parentCommentId, // Use parent comment ID for navigation
+            "parentCommentId": parentCommentId,
+            "replyCommentId": replyCommentId,
+            "replierName": replierName,
+            "replyContent": replyContent
+        ]
+        
+        if let replierId = replierId {
+            data["replierId"] = replierId
+        }
+        
+        if let title = contentTitle {
+            data["contentTitle"] = title
+        }
+        if let artist = contentArtist {
+            data["contentArtist"] = artist
+        }
+        
+        await sendNotificationToUser(
+            userId: userId,
+            title: title,
+            body: body,
+            type: "comment_reply",
+            data: data
+        )
+    }
+    
     /// Send notification when someone follows a user
     func sendFollowNotification(
         to userId: String,

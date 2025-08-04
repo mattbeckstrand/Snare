@@ -14,6 +14,7 @@ extension Optional where Wrapped == String {
 enum NotificationType: String, CaseIterable, Codable {
     case like = "like"
     case comment = "comment"
+    case commentReply = "comment_reply"
     case follow = "follow"
     case followRequest = "follow_request"
     case repost = "repost"
@@ -25,6 +26,7 @@ enum NotificationType: String, CaseIterable, Codable {
         switch self {
         case .like: return "heart.fill"
         case .comment: return "message.fill"
+        case .commentReply: return "message.fill"
         case .follow: return "person.badge.plus"
         case .followRequest: return "person.badge.plus"
         case .repost: return "arrow.triangle.2.circlepath"
@@ -38,6 +40,7 @@ enum NotificationType: String, CaseIterable, Codable {
         switch self {
         case .like: return .red
         case .comment: return .blue
+        case .commentReply: return .blue
         case .follow: return .green
         case .followRequest: return .orange
         case .repost: return .blue
@@ -219,6 +222,8 @@ struct IndividualNotification: Identifiable, Codable {
         switch type {
         case .like, .comment, .repost:
             return contentType == "review" ? "review_detail" : "discovery_detail"
+        case .commentReply:
+            return "comment_detail"
         case .follow, .followRequest:
             return "user_profile"
         case .mention:
@@ -239,6 +244,10 @@ struct IndividualNotification: Identifiable, Codable {
                 } else if contentType == "discovery" {
                     data["discovery_id"] = contentId.uuidString
                 }
+            }
+        case .commentReply:
+            if let contentId = contentId {
+                data["comment_id"] = contentId.uuidString
             }
         case .follow, .followRequest:
             data["user_id"] = actorId.uuidString
