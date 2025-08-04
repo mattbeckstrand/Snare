@@ -1,9 +1,12 @@
 import SwiftUI
 import Supabase
+import UIKit
 
 // MARK: - Album Detail
 struct AlbumDetailView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @ObservedObject private var platformAuth = MusicPlatformAuthViewModel.shared
     let album: Album
     @State private var userRating: Double = 0
     @State private var userReview: String = ""
@@ -100,7 +103,12 @@ struct AlbumDetailView: View {
                     StatCard(iconName: "sparkles", label: "Discovers", value: stats != nil ? formatCount(stats!.shareCount) : "—", color: .purple)
                 }
                 .padding(.horizontal)
-                .padding(.bottom, 8)
+                .padding(.bottom, 16)
+                
+                // Open in Music Provider Button
+                openInProviderButton
+                    .padding(.horizontal)
+                    .padding(.bottom, 4)
 
                 // 4. Tracklist Section
                 if !tracklist.isEmpty {
@@ -346,6 +354,63 @@ struct AlbumDetailView: View {
             return String(format: "%.1fK", Double(count) / 1_000)
         } else {
             return "\(count)"
+        }
+    }
+    
+    // MARK: - Open in Provider Button
+    @ViewBuilder
+    private var openInProviderButton: some View {
+        // Choose URL and platform name based on user's connected platforms
+        let (providerURL, platformName): (URL?, String) = {
+            // If user has Spotify connected and album has Spotify ID, prefer Spotify
+            if platformAuth.isSpotifyAuthorized, let id = album.spotifyId {
+                return (URL(string: "https://open.spotify.com/album/\(id)"), "Spotify")
+            }
+            // If user has Apple Music connected and album has Apple Music ID, use Apple Music
+            if platformAuth.isAppleMusicAuthorized, let id = album.appleMusicId {
+                return (URL(string: "https://music.apple.com/us/album/\(id)"), "Apple Music")
+            }
+            // Fallback: try any available ID even if user isn't connected
+            if let id = album.spotifyId {
+                return (URL(string: "https://open.spotify.com/album/\(id)"), "Spotify")
+            }
+            if let id = album.appleMusicId {
+                return (URL(string: "https://music.apple.com/us/album/\(id)"), "Apple Music")
+            }
+            if let str = album.externalUrls?.values.first {
+                return (URL(string: str), "Music App")
+            }
+            return (nil, "Music App")
+        }()
+        
+        if let url = providerURL {
+            Button(action: {
+                openURL(url)
+            }) {
+                HStack(spacing: 12) {
+                    // Platform-specific icon
+                    Image(systemName: platformName == "Spotify" ? "dot.radiowaves.left.and.right" : "applelogo")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(platformName == "Spotify" ? .green : .primary)
+                    
+                    Text("Open in \(platformName)")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(.primary)
+                    
+                    Spacer()
+                    
+                    Image(systemName: "arrow.up.forward.app")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(.secondary)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(Color(.systemGray6))
+                )
+            }
+            .buttonStyle(PlainButtonStyle())
         }
     }
 }
