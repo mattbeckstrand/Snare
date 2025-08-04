@@ -219,7 +219,18 @@ final class ListeningHistoryService: ObservableObject {
         // Fetch current user's activity
         var currentUserHistory: [ListeningHistory] = []
         if let currentUserID = try? await ProfileService.shared.getCurrentUserId() {
-            currentUserHistory = try await supabaseService.fetchListeningHistory(userId: currentUserID, limit: 20)
+            // Check if listening history is enabled
+            let enableHistory: Bool = {
+                if UserDefaults.standard.object(forKey: "enableListeningHistory") == nil {
+                    return true
+                }
+                return UserDefaults.standard.bool(forKey: "enableListeningHistory")
+            }()
+            
+            // Only fetch current user's history if it's enabled
+            if enableHistory {
+                currentUserHistory = try await supabaseService.fetchListeningHistory(userId: currentUserID, limit: 20)
+            }
         }
         
         // Combine and sort by timestamp
