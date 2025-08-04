@@ -80,8 +80,19 @@ class SupabaseService: ObservableObject {
     private init() {
         let supabaseUrlString = AppConfig.shared.supabaseUrl
         let supabaseAnonKey = AppConfig.shared.supabaseAnonKey
+        
+        print("🔵 SupabaseService: Initializing with URL: \(supabaseUrlString)")
+        print("🔵 SupabaseService: API key starts with: \(supabaseAnonKey.prefix(20))...")
+        
         guard let supabaseUrl = URL(string: supabaseUrlString) else {
+            print("🔴 SupabaseService: FATAL - Invalid Supabase URL: \(supabaseUrlString)")
             fatalError("Supabase configuration missing")
+        }
+        
+        // Validate configuration
+        if !AppConfig.shared.isConfigurationValid {
+            print("🔴 SupabaseService: FATAL - Configuration invalid: \(AppConfig.shared.configurationError ?? "Unknown error")")
+            fatalError("Supabase configuration invalid: \(AppConfig.shared.configurationError ?? "Unknown error")")
         }
         
         // Configure a custom URLSession with a 15-second timeout
@@ -89,6 +100,7 @@ class SupabaseService: ObservableObject {
         sessionConfiguration.timeoutIntervalForRequest = 15.0
         let customSession = URLSession(configuration: sessionConfiguration)
 
+        print("🔵 SupabaseService: Creating Supabase client...")
         self.client = SupabaseClient(
             supabaseURL: supabaseUrl,
             supabaseKey: supabaseAnonKey,
@@ -98,6 +110,7 @@ class SupabaseService: ObservableObject {
                 )
             )
         )
+        print("🔵 SupabaseService: Supabase client created successfully")
     }
     
     // MARK: - Music Listening
