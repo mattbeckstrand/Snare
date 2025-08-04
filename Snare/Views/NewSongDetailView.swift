@@ -1,9 +1,12 @@
 import SwiftUI
 import Supabase
+import UIKit
 
 struct NewSongDetailView: View {
     let song: Song
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @ObservedObject private var platformAuth = MusicPlatformAuthViewModel.shared
     @State private var userRating: Double = 0
     @State private var userReview: String = ""
     @State private var showCreateReviewSheet = false
@@ -102,10 +105,15 @@ struct NewSongDetailView: View {
                         StatCard(iconName: "sparkles", label: "Discovers", value: formatCount(stats.shareCount), color: .purple)
                     }
                     .padding(.horizontal)
-                    .padding(.bottom, 8) // larger gap before community reviews
+                    .padding(.bottom, 16)
                 }
+                
+                // 6. Open in Music Provider Button
+                openInProviderButton
+                    .padding(.horizontal)
+                    .padding(.bottom, 4)
 
-                // 6. Community Reviews Section
+                // 7. Community Reviews Section
                 VStack(alignment: .leading, spacing: 16) {
                     Text("Commentary")
                         .appTextStyle(.sectionTitle)
@@ -299,6 +307,74 @@ struct NewSongDetailView: View {
         let minutes = totalSeconds / 60
         let seconds = totalSeconds % 60
         return String(format: "%d:%02d", minutes, seconds)
+    }
+    
+    // MARK: - Open in Provider Button
+    @ViewBuilder
+    private var openInProviderButton: some View {
+        // Choose URL and platform name based on user's connected platforms
+        let (providerURL, platformName): (URL?, String) = {
+            // If user has Spotify connected and song has Spotify ID, prefer Spotify
+            if platformAuth.isSpotifyAuthorized, let id = song.spotifyId {
+                let url: URL? = {
+                    if let deep = URL(string: "spotify:track:\(id)"), UIApplication.shared.canOpenURL(deep) {
+                        return deep
+                    } else {
+                        return URL(string: "https://open.spotify.com/track/\(id)")
+                    }
+                }()
+                return (url, "Spotify")
+            }
+            // If user has Apple Music connected and song has Apple Music ID, use Apple Music
+            if platformAuth.isAppleMusicAuthorized, let id = song.appleMusicId {
+                return (URL(string: "https://music.apple.com/us/song/\(id)"), "Apple Music")
+            }
+            // Fallback: try any available ID even if user isn't connected
+            if let id = song.spotifyId {
+                let url: URL? = {
+                    if let deep = URL(string: "spotify:track:\(id)"), UIApplication.shared.canOpenURL(deep) {
+                        return deep
+                    } else {
+                        return URL(string: "https://open.spotify.com/track/\(id)")
+                    }
+                }()
+                return (url, "Spotify")
+            }
+            if let id = song.appleMusicId {
+                return (URL(string: "https://music.apple.com/us/song/\(id)"), "Apple Music")
+            }
+            return (nil, "Music App")
+        }()
+        
+        if let url = providerURL {
+            Button(action: {
+                openURL(url)
+            }) {
+                HStack(spacing: 12) {
+                    // Platform-specific icon
+                    Image(systemName: platformName == "Spotify" ? "dot.radiowaves.left.and.right" : "applelogo")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(platformName == "Spotify" ? .green : .primary)
+                    
+                    Text("Open in \(platformName)")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(.primary)
+                    
+                    Spacer()
+                    
+                    Image(systemName: "arrow.up.forward.app")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(.secondary)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(Color(.systemGray6))
+                )
+            }
+            .buttonStyle(PlainButtonStyle())
+        }
     }
 }
 
@@ -626,6 +702,8 @@ struct HeroHeaderView: View {
 private struct InfoRow: View {
     let song: Song
     @ObservedObject private var player = MusicServiceManager.shared
+    @ObservedObject private var platformAuth = MusicPlatformAuthViewModel.shared
+    @Environment(\.openURL) private var openURL
     var body: some View {
         // Observe global player state to reflect play / pause icon
         let canPlay = player.hasAnyConnection
@@ -636,6 +714,37 @@ private struct InfoRow: View {
                 return current.title == song.title && current.artist == song.artist && player.isPlaying
             }
             return false
+        }()
+        
+        // Choose URL based on user's connected platforms, prioritizing their registered platform
+        let providerURL: URL? = {
+            // If user has Spotify connected and song has Spotify ID, prefer Spotify
+            if platformAuth.isSpotifyAuthorized, let id = song.spotifyId {
+                if let deep = URL(string: "spotify:track:\(id)"), UIApplication.shared.canOpenURL(deep) {
+                    return deep
+                } else {
+                    return URL(string: "https://open.spotify.com/track/\(id)")
+                }
+            }
+            // If user has Apple Music connected and song has Apple Music ID, use Apple Music
+            if platformAuth.isAppleMusicAuthorized, let id = song.appleMusicId {
+                return URL(string: "https://music.apple.com/us/song/\(id)")
+            }
+            // Fallback: try any available ID even if user isn't connected (for songs they might have access to)
+            if let id = song.spotifyId {
+                if let deep = URL(string: "spotify:track:\(id)"), UIApplication.shared.canOpenURL(deep) {
+                    return deep
+                } else {
+                    return URL(string: "https://open.spotify.com/track/\(id)")
+                }
+            }
+            if let id = song.appleMusicId {
+                return URL(string: "https://music.apple.com/us/song/\(id)")
+            }
+            if let str = song.externalUrls?.values.first {
+                return URL(string: str)
+            }
+            return nil
         }()
 
         HStack(alignment: .center, spacing: 12) {

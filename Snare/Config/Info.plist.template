@@ -74,6 +74,11 @@
             </array>
         </dict>
     </array>
+    <key>LSApplicationQueriesSchemes</key>
+    <array>
+        <string>spotify</string>
+        <string>music</string>
+    </array>
     <key>UIBackgroundModes</key>
     <array>
         <string>remote-notification</string>

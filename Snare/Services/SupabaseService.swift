@@ -1267,18 +1267,17 @@ class SupabaseService: ObservableObject {
     
     // MARK: - Popular Songs (Weekly)
     
-    /// Fetch songs with the most plays this week
+    /// Fetch songs with the most plays during the last 7×24 h **via RPC**
+    /// Uses `get_top_songs_rolling_week` which does the aggregation in PostgreSQL.
     func fetchMostListenedSongsThisWeek(limit: Int = 10) async throws -> [SongCount] {
-        // Call the Postgres RPC for efficiency and deterministic ordering
         struct RPCParams: Encodable { let p_limit: Int }
         struct RPCRow: Decodable { let song_id: UUID; let play_count: Int }
 
         let rows: [RPCRow] = try await client
-            .rpc("get_top_songs_this_week", params: RPCParams(p_limit: limit))
+            .rpc("get_top_songs_rolling_week", params: RPCParams(p_limit: limit))
             .execute()
             .value
 
-        // Early exit if nothing returned
         guard !rows.isEmpty else { return [] }
 
         // Fetch Song records and build lookup
