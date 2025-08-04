@@ -612,6 +612,23 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             return
         }
         
+        // Check if listening history is enabled
+        let enableHistory: Bool = {
+            if UserDefaults.standard.object(forKey: "enableListeningHistory") == nil {
+                return true
+            }
+            return UserDefaults.standard.bool(forKey: "enableListeningHistory")
+        }()
+        
+        // If listening history is disabled, clear the display but keep the data in case it's re-enabled
+        if !enableHistory {
+            await MainActor.run {
+                self.listeningHistoryDisplay = []
+                self.totalListeningHistoryCount = 0
+            }
+            return
+        }
+        
         // Begin loading state for top artists
         let needsTopArtistRefresh = (lastTopArtistsFetch == nil) ||
             (Date().timeIntervalSince(lastTopArtistsFetch!) >= topArtistsTTL) ||

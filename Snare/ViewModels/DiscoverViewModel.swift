@@ -361,6 +361,22 @@ class DiscoverViewModel: ObservableObject {
             return
         }
         
+        // Check if listening history is enabled
+        let enableHistory: Bool = {
+            if UserDefaults.standard.object(forKey: "enableListeningHistory") == nil {
+                return true
+            }
+            return UserDefaults.standard.bool(forKey: "enableListeningHistory")
+        }()
+        
+        // If listening history is disabled, clear the recently played data
+        if !enableHistory {
+            await MainActor.run {
+                self.recentlyPlayed = []
+            }
+            return
+        }
+        
         do {
             let history = try await supabaseService.fetchListeningHistory(userId: currentUserID, limit: 25)
             

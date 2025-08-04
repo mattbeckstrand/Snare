@@ -3,8 +3,6 @@ import SwiftUI
 // MARK: - Listening History Settings
 struct ListeningHistorySettingsView: View {
     @AppStorage("enableListeningHistory") private var enableHistory = true
-    @AppStorage("shareListeningWithFriends") private var shareWithFriends = true
-    @AppStorage("includeSkippedSongs") private var includeSkipped = false
     
     @EnvironmentObject var authViewModel: AuthViewModel
     @State private var showEditHistoryView = false
@@ -14,8 +12,6 @@ struct ListeningHistorySettingsView: View {
         List {
             Section("History Tracking") {
                 Toggle("Enable Listening History", isOn: $enableHistory)
-                Toggle("Share with Friends", isOn: $shareWithFriends)
-                Toggle("Include Skipped Songs", isOn: $includeSkipped)
             }
             
             Section("Data Management") {

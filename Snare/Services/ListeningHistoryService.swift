@@ -102,7 +102,6 @@ final class ListeningHistoryService: ObservableObject {
             }
             return UserDefaults.standard.bool(forKey: "enableListeningHistory")
         }()
-        let includePrivate = UserDefaults.standard.bool(forKey: "includePrivateListening")
 
         // PHASE 1 OPTIMIZATION: Use parallel sync for better performance
         await withTaskGroup(of: Int.self) { group in
@@ -219,7 +218,18 @@ final class ListeningHistoryService: ObservableObject {
         // Fetch current user's activity
         var currentUserHistory: [ListeningHistory] = []
         if let currentUserID = try? await ProfileService.shared.getCurrentUserId() {
-            currentUserHistory = try await supabaseService.fetchListeningHistory(userId: currentUserID, limit: 20)
+            // Check if listening history is enabled
+            let enableHistory: Bool = {
+                if UserDefaults.standard.object(forKey: "enableListeningHistory") == nil {
+                    return true
+                }
+                return UserDefaults.standard.bool(forKey: "enableListeningHistory")
+            }()
+            
+            // Only fetch current user's history if it's enabled
+            if enableHistory {
+                currentUserHistory = try await supabaseService.fetchListeningHistory(userId: currentUserID, limit: 20)
+            }
         }
         
         // Combine and sort by timestamp
@@ -263,8 +273,7 @@ final class ListeningHistoryService: ObservableObject {
             }
             return UserDefaults.standard.bool(forKey: "enableListeningHistory")
         }()
-        let includePrivate = UserDefaults.standard.bool(forKey: "includePrivateListening")
-        if !enableHistory && !includePrivate {
+        if !enableHistory {
             return 0
         }
         
@@ -295,8 +304,7 @@ final class ListeningHistoryService: ObservableObject {
             }
             return UserDefaults.standard.bool(forKey: "enableListeningHistory")
         }()
-        let includePrivate = UserDefaults.standard.bool(forKey: "includePrivateListening")
-        if !enableHistory && !includePrivate {
+        if !enableHistory {
             return 0
         }
         
@@ -324,6 +332,16 @@ final class ListeningHistoryService: ObservableObject {
         }
         
         do {
+            // First, check if the user has listening activity privacy enabled
+            let userProfile: Profile? = try await supabaseService.fetchUserProfileAsync(userId: userId)
+            
+            // Check privacy settings - if show_listening_activity is false, don't show any history
+            if let privacySettings = userProfile?.privacy_settings,
+               !(privacySettings.show_listening_activity ?? true) {
+                print("🎵 [ListeningHistoryService] Listening activity is disabled for user: \(userProfile?.display_name ?? userProfile?.username ?? "Unknown")")
+                return nil
+            }
+            
             let history: [ListeningHistory] = try await supabaseService.fetchListeningHistory(userId: UUID(uuidString: userId)!, limit: 1)
             guard let lastListen = history.first, var song = lastListen.song else {
                 return nil
@@ -754,9 +772,23 @@ final class ListeningHistoryService: ObservableObject {
             .execute()
             .value
         
+        // Filter out users who have disabled listening activity visibility
+        let filteredResponse = response.filter { history in
+            guard let user = history.user else { return false }
+            
+            // Check privacy settings - if show_listening_activity is false, don't include this user's history
+            if let privacySettings = user.privacy_settings,
+               !(privacySettings.show_listening_activity ?? true) {
+                print("🎵 [ListeningHistoryService] Filtering out listening activity for user: \(user.display_name ?? user.username ?? "Unknown") - privacy disabled")
+                return false
+            }
+            
+            return true
+        }
+        
         
         // Add detailed logging to trace artwork URLs
-        for (index, history) in response.enumerated() {
+        for (index, history) in filteredResponse.enumerated() {
             if let song = history.song {
                 if song.albumArtUrl.hasPrefix("musicKit://") {
                 }
@@ -764,7 +796,7 @@ final class ListeningHistoryService: ObservableObject {
         }
         
         // Normalize artwork URLs for songs to fix musicKit:// URL issues
-        let normalizedResponse = response.map { history in
+        let normalizedResponse = filteredResponse.map { history in
             guard var song = history.song else { return history }
             
             // Apply artwork URL normalization

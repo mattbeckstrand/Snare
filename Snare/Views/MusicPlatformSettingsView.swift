@@ -5,7 +5,7 @@ struct MusicPlatformSettingsView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     @State private var showingMusicPlatformConnect = false
     @State private var newConnectionAdded = false
-    @AppStorage("includePrivateListening") private var includePrivateListening = false
+
     @ObservedObject private var listeningHistoryService = ListeningHistoryService.shared
     
     var body: some View {
@@ -52,8 +52,6 @@ struct MusicPlatformSettingsView: View {
                 }
                 .accessibilityLabel("Auto Sync is On")
 
-                Toggle("Include Private Listening", isOn: $includePrivateListening)
-
                 Button("Sync Now") {
                     Task {
                         await ListeningHistoryService.shared.syncAllPlatforms()
@@ -63,15 +61,15 @@ struct MusicPlatformSettingsView: View {
             } header: {
                 Text("Sync Settings").appTextStyle(.sectionTitle).textCase(nil)
             } footer: {
-                Text("Your listening history will be synced automatically in the background. Private listening sessions will be excluded unless enabled above.")
+                Text("Your listening history will be synced automatically in the background.")
             }
             
             // Data Management Section
             Section {
                 HStack {
-                    Text("Total Songs Synced")
+                    Text("Total Songs")
                     Spacer()
-                    Text("\(listeningHistoryService.totalSongsSynced)")
+                    Text("\(profileViewModel.totalListeningHistoryCount)")
                         .foregroundColor(.secondary)
                 }
                 
