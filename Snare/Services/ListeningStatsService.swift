@@ -86,8 +86,7 @@ class ListeningStatsService {
         }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, _) = try await URLSession.shared.data(for: request)
-        if let jsonString = String(data: data, encoding: .utf8) {
-        }
+        
         let rows = try JSONDecoder().decode([ArtistWithPlays].self, from: data)
         return rows
     }

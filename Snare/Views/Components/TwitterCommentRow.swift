@@ -23,6 +23,7 @@ struct TwitterCommentRow: View {
     let comment: Codable
     let onReply: () -> Void
     let onDelete: () -> Void
+    var onUserTapped: (() -> Void)? = nil
     var isHighlighted: Bool = false
     var navigateToParent: Bool = false // New parameter to control navigation behavior
 
@@ -50,11 +51,12 @@ struct TwitterCommentRow: View {
     private var discoveryCommentService = DiscoveryCommentService.shared
     private let commentLikeService = CommentLikeService.shared
     
-    init(parent: ParentType, comment: Codable, onReply: @escaping () -> Void, onDelete: @escaping () -> Void, isHighlighted: Bool = false, navigateToParent: Bool = false, mentionedUsers: [Profile] = []) {
+    init(parent: ParentType, comment: Codable, onReply: @escaping () -> Void, onDelete: @escaping () -> Void, onUserTapped: (() -> Void)? = nil, isHighlighted: Bool = false, navigateToParent: Bool = false, mentionedUsers: [Profile] = []) {
         self.parent = parent
         self.comment = comment
         self.onReply = onReply
         self.onDelete = onDelete
+        self.onUserTapped = onUserTapped
         self.isHighlighted = isHighlighted
         self.navigateToParent = navigateToParent
         self._mentionedUsers = State(initialValue: mentionedUsers)
@@ -163,16 +165,34 @@ struct TwitterCommentRow: View {
             HStack(alignment: .top, spacing: 12) {
                 // Profile Avatar
                 if let authorId = authorId {
-                    NavigationLink(destination: ProfileNavigationHelper.profileView(for: authorId)) {
-                        ProfileAvatar.small(avatarUrl: author?.avatar_url)
+                    if let onUserTapped = onUserTapped {
+                        // Use callback when provided (for fullScreenCover contexts)
+                        Button(action: onUserTapped) {
+                            ProfileAvatar.small(avatarUrl: author?.avatar_url)
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    } else {
+                        // Use NavigationLink when no callback provided (for normal navigation contexts)
+                        NavigationLink(destination: ProfileNavigationHelper.profileView(for: authorId)) {
+                            ProfileAvatar.small(avatarUrl: author?.avatar_url)
+                        }
+                        .buttonStyle(PlainButtonStyle())
                     }
-                    .buttonStyle(PlainButtonStyle())
                 } else if let author = author, let authorUUID = UUID(uuidString: author.id) {
                     // Fallback: try to create UUID from author.id if authorId is nil
-                    NavigationLink(destination: ProfileNavigationHelper.profileView(for: authorUUID)) {
-                        ProfileAvatar.small(avatarUrl: author.avatar_url)
+                    if let onUserTapped = onUserTapped {
+                        // Use callback when provided (for fullScreenCover contexts)
+                        Button(action: onUserTapped) {
+                            ProfileAvatar.small(avatarUrl: author.avatar_url)
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    } else {
+                        // Use NavigationLink when no callback provided (for normal navigation contexts)
+                        NavigationLink(destination: ProfileNavigationHelper.profileView(for: authorUUID)) {
+                            ProfileAvatar.small(avatarUrl: author.avatar_url)
+                        }
+                        .buttonStyle(PlainButtonStyle())
                     }
-                    .buttonStyle(PlainButtonStyle())
                 } else {
                     ProfileAvatar.small(avatarUrl: author?.avatar_url)
                 }
@@ -271,8 +291,18 @@ struct TwitterCommentRow: View {
             Button("Cancel", role: .cancel) {}
         }
         .sheet(isPresented: $showReportSheet) {
-            // You can replace this with your actual Report Sheet
-            Text("Report Sheet for comment \(commentId?.uuidString ?? "")")
+            ReportCommentSheet(
+                comment: comment,
+                parentType: {
+                    switch parent {
+                    case .review(let id): return .review(id: id)
+                    case .discovery(let id): return .discovery(id: id)
+                    }
+                }(),
+                onDismiss: {
+                    showReportSheet = false
+                }
+            )
         }
         .sheet(isPresented: $showShareSheet) {
             shareSheetView

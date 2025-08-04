@@ -16,6 +16,7 @@ struct CommentDetailView: View {
     @State private var isLoadingRepost = false
     @State private var showShareSheet = false
     @State private var showActionSheet = false
+    @State private var showReportSheet = false
 
     // Inline comments & composer
     // Separate arrays to accommodate both comment types
@@ -149,6 +150,20 @@ struct CommentDetailView: View {
         }
         .sheet(isPresented: $showShareSheet) {
             shareSheetView
+        }
+        .sheet(isPresented: $showReportSheet) {
+            ReportCommentSheet(
+                comment: comment,
+                parentType: {
+                    switch parent {
+                    case .review(let id): return .review(id: id)
+                    case .discovery(let id): return .discovery(id: id)
+                    }
+                }(),
+                onDismiss: {
+                    showReportSheet = false
+                }
+            )
         }
         .sheet(item: $commentToReplyInSheet) { replyComment in
             let reviewId: String = {
@@ -500,7 +515,7 @@ struct CommentDetailView: View {
     }
     
     private func reportComment() {
-        // TODO: Implement report functionality
+        showReportSheet = true
     }
 
     // MARK: - Social helpers

@@ -51,6 +51,9 @@ struct UserProfileView: View {
     
     // Replies tab navigation state (separate from DeepLinkService to avoid conflicts)
     @State private var repliesNavigationState: ProfileView.RepliesNavigationState? = nil
+    
+    // Profile navigation for nested fullScreenCover presentation
+    @State private var selectedProfileForNavigation: UUID? = nil
 
     // New: Interactive stats tab (matching ProfileView)
     enum ProfileTab: String, CaseIterable {
@@ -214,6 +217,11 @@ struct UserProfileView: View {
                         .environmentObject(authViewModel)
                 }
             }
+            // Present nested UserProfileView for profile navigation
+            .fullScreenCover(item: $selectedProfileForNavigation) { profileId in
+                UserProfileView(userID: profileId, showCustomNavBar: true)
+                    .environmentObject(authViewModel)
+            }
             // Removed deep link listeners to prevent conflicts with ContentView navigation
             // Handle replies tab navigation state
             .onChange(of: repliesNavigationState) { newState in
@@ -269,6 +277,12 @@ struct UserProfileView: View {
                 
                 // Mark this profile as viewed for new music indicator
                 NewMusicIndicatorService.shared.markProfileAsViewed(for: userID.uuidString)
+                
+                // Aggressively preload profile image if we have cached profile data
+                if let cachedProfile = CacheService.shared.load(type: Profile.self, for: "user_profile_\(userID.uuidString)"),
+                   let avatarUrl = cachedProfile.avatarURL, !avatarUrl.isEmpty {
+                    ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+                }
                 
                 Task {
                     // Load data in background for faster initial display
@@ -731,7 +745,9 @@ struct UserProfileView: View {
                 UserPlaylistsView(viewModel: viewModel)
                     .padding(.top, 4)
             } else if selectedProfileTab == .replies {
-                UserRepliesView(viewModel: viewModel, searchText: repliesSearchText, navigationState: $repliesNavigationState)
+                UserRepliesView(viewModel: viewModel, searchText: repliesSearchText, navigationState: $repliesNavigationState, onProfileTapped: { profileId in
+                    selectedProfileForNavigation = profileId
+                })
                     .padding(.top, 4)
             }
         }
@@ -928,8 +944,14 @@ struct UserProfileHeaderView: View {
             HStack(alignment: .top, spacing: 16) {
                 // Profile image
                 profileImage
-                    .frame(width: 72, height: 72)
-                    .clipShape(Circle())
+                    .environmentObject(viewModel)
+                    .environmentObject(authViewModel)
+                    .onChange(of: user.avatarURL) { _, newAvatarUrl in
+                        // Aggressively preload avatar when it changes
+                        if let newAvatarUrl = newAvatarUrl, !newAvatarUrl.isEmpty {
+                            ImageCacheService.shared.immediatePreloadProfileImage(urlString: newAvatarUrl)
+                        }
+                    }
                 
                 VStack(alignment: .leading, spacing: 2) {
                     // Display name and username
@@ -1093,13 +1115,14 @@ struct UserProfileHeaderView: View {
     // MARK: - Profile Image
     private var profileImage: some View {
         ProfileAvatar(
-            avatarUrl: viewModel.user?.avatarURL,
+            avatarUrl: user.avatarURL,
             size: 72,
             enablePreview: true,
-            allowEdit: viewModel.relationshipStatus == .isSelf
+            allowEdit: false,
+            showNewMusicIndicator: false,
+            userId: user.id,
+            isCurrentUser: false
         )
-            .environmentObject(viewModel)
-            .environmentObject(authViewModel)
     }
     
     private func handleRelationshipAction(for status: RelationshipStatus) {
@@ -1204,7 +1227,7 @@ struct UserListensWrappedView: View {
         }
         .onAppear {
             Task {
-                await viewModel.fetchListeningHistory()
+                // Only update filters, don't fetch data again since it's already loaded by parent
                 viewModel.updateSelectedFilters(timePeriod: .thirtyDays, contentType: nil)
             }
         }
@@ -1261,7 +1284,7 @@ struct UserListensWrappedView: View {
     @ViewBuilder
     private var artistsSection: some View {
         Group {
-            if viewModel.artistDisplayItems.isEmpty {
+            if viewModel.isLoading || viewModel.artistDisplayItems.isEmpty {
                 LoadingPlaceholderSection(title: "Top Artists")
             } else {
                 TopMusicSection(
@@ -1293,24 +1316,30 @@ struct UserListensWrappedView: View {
     
     @ViewBuilder
     private var songsSection: some View {
-        TopMusicSection(
-            title: "Top Songs",
-            items: Array(viewModel.songDisplayItems.prefix(5)),
-            onSeeMore: { showSongsHistory = true },
-            onItemTapped: { item in
-                if let songItem = item as? SongDisplayItem {
-                    selectedSongForDetail = songItem.song
-                } else {
-                }
+        Group {
+            if viewModel.isLoading || viewModel.songDisplayItems.isEmpty {
+                LoadingPlaceholderSection(title: "Top Songs")
+            } else {
+                TopMusicSection(
+                    title: "Top Songs",
+                    items: Array(viewModel.songDisplayItems.prefix(5)),
+                    onSeeMore: { showSongsHistory = true },
+                    onItemTapped: { item in
+                        if let songItem = item as? SongDisplayItem {
+                            selectedSongForDetail = songItem.song
+                        } else {
+                        }
+                    }
+                )
             }
-        )
+        }
         .id("songs")
     }
     
     @ViewBuilder
     private var albumsSection: some View {
         Group {
-            if viewModel.albumDisplayItems.isEmpty {
+            if viewModel.isLoading || viewModel.albumDisplayItems.isEmpty {
                 LoadingPlaceholderSection(title: "Top Albums")
             } else {
                 TopMusicSection(
@@ -1899,6 +1928,8 @@ struct UserRepliesView: View {
     @ObservedObject var viewModel: UserProfileViewModel
     let searchText: String
     @Binding var navigationState: ProfileView.RepliesNavigationState?
+    let onProfileTapped: (UUID) -> Void
+    @Environment(\.dismiss) private var dismiss
     @State private var replies: [Codable] = []
     @State private var reposts: [Repost] = []
     @State private var reviews: [UserFavorite] = []
@@ -1969,6 +2000,10 @@ struct UserRepliesView: View {
             return extractContentFromReviewComment(reviewComment)
         } else if let discoveryComment = item as? DiscoveryComment {
             return extractContentFromDiscoveryComment(discoveryComment)
+        } else if let review = item as? UserFavorite {
+            return extractContentFromReview(review)
+        } else if let discovery = item as? Discovery {
+            return extractContentFromDiscovery(discovery)
         } else {
             return ("", "")
         }
@@ -1997,6 +2032,18 @@ struct UserRepliesView: View {
     private func extractContentFromDiscoveryComment(_ comment: DiscoveryComment) -> (content: String, authorName: String) {
         let content = comment.content.lowercased()
         let authorName = (comment.author?.display_name ?? comment.author?.username ?? "").lowercased()
+        return (content, authorName)
+    }
+    
+    private func extractContentFromReview(_ review: UserFavorite) -> (content: String, authorName: String) {
+        let content = (review.review ?? "").lowercased()
+        let authorName = (viewModel.user?.displayName ?? viewModel.user?.username ?? "").lowercased()
+        return (content, authorName)
+    }
+    
+    private func extractContentFromDiscovery(_ discovery: Discovery) -> (content: String, authorName: String) {
+        let content = (discovery.message ?? "").lowercased()
+        let authorName = (viewModel.user?.displayName ?? viewModel.user?.username ?? "").lowercased()
         return (content, authorName)
     }
     
@@ -2031,7 +2078,31 @@ struct UserRepliesView: View {
                             if let repost = item as? Repost {
                                 VStack(alignment: .leading, spacing: 8) {
                                     if let reposter = repost.user {
-                                        RepostHeader(reposter: reposter)
+                                        // Enhanced RepostHeader with profile navigation
+                                        HStack(spacing: 6) {
+                                            Image(systemName: "arrow.triangle.2.circlepath")
+                                                .font(.system(size: 12))
+                                                .foregroundColor(.secondary)
+                                            
+                                            if let userId = UUID(uuidString: reposter.id) {
+                                                Button(action: {
+                                                    // Navigate to profile using nested fullScreenCover
+                                                    onProfileTapped(userId)
+                                                }) {
+                                                    Text("\(reposter.displayName ?? reposter.username ?? "Someone") reposted")
+                                                        .font(.caption)
+                                                        .foregroundColor(.secondary)
+                                                }
+                                                .buttonStyle(PlainButtonStyle())
+                                            } else {
+                                                Text("\(reposter.displayName ?? reposter.username ?? "Someone") reposted")
+                                                    .font(.caption)
+                                                    .foregroundColor(.secondary)
+                                            }
+                                            
+                                            Spacer()
+                                        }
+                                        .padding(.leading, 4)
                                     }
                                     switch repost.contentType {
                                     case .review:
@@ -2040,10 +2111,9 @@ struct UserRepliesView: View {
                                                 favorite: review,
                                                 profile: origProfile,
                                                 onUserTapped: {
-                                                    // Navigate to user profile
+                                                    // Navigate to profile using nested fullScreenCover
                                                     if let userId = UUID(uuidString: origProfile.id) {
-                                                        DeepLinkService.shared.activeProfileID = userId
-                                                        DeepLinkService.shared.shouldNavigate = true
+                                                        onProfileTapped(userId)
                                                     }
                                                 },
                                                 onCardTapped: {
@@ -2062,6 +2132,7 @@ struct UserRepliesView: View {
                                             .background(Color.clear) // Remove card background
                                             .clipShape(Rectangle()) // Remove rounded corners
                                             .shadow(radius: 0) // Remove shadow
+                                            .contentShape(Rectangle()) // Ensure the entire area is tappable
                                         }
                                     case .discovery:
                                         if let disc = repost.discovery, let origProfile = disc.user {
@@ -2069,10 +2140,9 @@ struct UserRepliesView: View {
                                                 discovery: disc,
                                                 profile: origProfile,
                                                 onUserTapped: {
-                                                    // Navigate to user profile
+                                                    // Navigate to profile using nested fullScreenCover
                                                     if let userId = UUID(uuidString: origProfile.id) {
-                                                        DeepLinkService.shared.activeProfileID = userId
-                                                        DeepLinkService.shared.shouldNavigate = true
+                                                        onProfileTapped(userId)
                                                     }
                                                 },
                                                 onCardTapped: {
@@ -2087,6 +2157,7 @@ struct UserRepliesView: View {
                                             .background(Color.clear) // Remove card background
                                             .clipShape(Rectangle()) // Remove rounded corners
                                             .shadow(radius: 0) // Remove shadow
+                                            .contentShape(Rectangle()) // Ensure the entire area is tappable
                                         }
                                     case .comment:
                                         if let comment = repost.comment {
@@ -2099,8 +2170,19 @@ struct UserRepliesView: View {
                                                         await loadReplies()
                                                     }
                                                 },
+                                                onUserTapped: {
+                                                    // Navigate to profile using nested fullScreenCover
+                                                    if let userId = UUID(uuidString: comment.author?.id ?? "") {
+                                                        onProfileTapped(userId)
+                                                    }
+                                                },
                                                 navigateToParent: true
                                             )
+                                            .contentShape(Rectangle()) // Ensure the entire area is tappable
+                                            .onTapGesture {
+                                                // Handle comment navigation manually for fullScreenCover context
+                                                navigationState = .comment(comment.id, .review(id: comment.reviewId))
+                                            }
                                         } else if let discoveryComment = repost.discoveryComment {
                                             let parentId = discoveryComment.discoveryId ?? ""
                                             TwitterCommentRow(
@@ -2112,8 +2194,19 @@ struct UserRepliesView: View {
                                                         await loadReplies()
                                                     }
                                                 },
+                                                onUserTapped: {
+                                                    // Navigate to profile using nested fullScreenCover
+                                                    if let userId = UUID(uuidString: discoveryComment.author?.id ?? "") {
+                                                        onProfileTapped(userId)
+                                                    }
+                                                },
                                                 navigateToParent: true
                                             )
+                                            .contentShape(Rectangle()) // Ensure the entire area is tappable
+                                            .onTapGesture {
+                                                // Handle comment navigation manually for fullScreenCover context
+                                                navigationState = .comment(discoveryComment.id, .discovery(id: parentId))
+                                            }
                                         }
                                     }
                                 }
@@ -2123,10 +2216,9 @@ struct UserRepliesView: View {
                                     favorite: review, 
                                     profile: viewModel.user,
                                     onUserTapped: {
-                                        // Navigate to user profile
+                                        // Navigate to profile using nested fullScreenCover
                                         if let userId = UUID(uuidString: viewModel.user?.id ?? "") {
-                                            DeepLinkService.shared.activeProfileID = userId
-                                            DeepLinkService.shared.shouldNavigate = true
+                                            onProfileTapped(userId)
                                         }
                                     },
                                     onCardTapped: {
@@ -2145,16 +2237,16 @@ struct UserRepliesView: View {
                                 .background(Color.clear) // Remove card background
                                 .clipShape(Rectangle()) // Remove rounded corners
                                 .shadow(radius: 0) // Remove shadow
+                                .contentShape(Rectangle()) // Ensure the entire area is tappable
                                 .padding(.horizontal, 16)
                             } else if let discovery = item as? Discovery {
                                 FeedDiscoveryCompactCard(
                                     discovery: discovery, 
                                     profile: viewModel.user,
                                     onUserTapped: {
-                                        // Navigate to user profile
+                                        // Navigate to profile using nested fullScreenCover
                                         if let userId = UUID(uuidString: viewModel.user?.id ?? "") {
-                                            DeepLinkService.shared.activeProfileID = userId
-                                            DeepLinkService.shared.shouldNavigate = true
+                                            onProfileTapped(userId)
                                         }
                                     },
                                     onCardTapped: {
@@ -2169,6 +2261,7 @@ struct UserRepliesView: View {
                                 .background(Color.clear) // Remove card background
                                 .clipShape(Rectangle()) // Remove rounded corners
                                 .shadow(radius: 0) // Remove shadow
+                                .contentShape(Rectangle()) // Ensure the entire area is tappable
                                 .padding(.horizontal, 16)
                             } else {
                                 TwitterCommentRow(
@@ -2180,11 +2273,31 @@ struct UserRepliesView: View {
                                             await loadReplies()
                                         }
                                     },
+                                    onUserTapped: {
+                                        // Navigate to profile using nested fullScreenCover
+                                        if let reviewComment = item as? ReviewComment,
+                                           let userId = UUID(uuidString: reviewComment.author?.id ?? "") {
+                                            onProfileTapped(userId)
+                                        } else if let discoveryComment = item as? DiscoveryComment,
+                                                  let userId = UUID(uuidString: discoveryComment.author?.id ?? "") {
+                                            onProfileTapped(userId)
+                                        }
+                                    },
                                     navigateToParent: true
                                 )
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 8)
                                 .padding(.top, index == 0 ? 16 : 0)
+                                .contentShape(Rectangle()) // Ensure the entire area is tappable
+                                .onTapGesture {
+                                    // Handle comment navigation manually for fullScreenCover context
+                                    if let reviewComment = item as? ReviewComment {
+                                        navigationState = .comment(reviewComment.id, .review(id: reviewComment.reviewId))
+                                    } else if let discoveryComment = item as? DiscoveryComment {
+                                        let parentId = discoveryComment.discoveryId ?? ""
+                                        navigationState = .comment(discoveryComment.id, .discovery(id: parentId))
+                                    }
+                                }
                             }
                             
                             if index < filteredItems.count - 1 {
@@ -2326,6 +2439,7 @@ struct ImprovedCommentRow: View {
     let onDelete: () -> Void
     
     @State private var showActionSheet = false
+    @State private var showReportSheet = false
     @State private var isLiked = false
     @State private var likeCount = 0
     @State private var isLoadingLike = false
@@ -2484,9 +2598,23 @@ struct ImprovedCommentRow: View {
             if isCurrentUserComment {
                 Button("Delete", role: .destructive, action: deleteComment)
             } else {
-                Button("Report", action: { /* Handle report */ })
+                Button("Report", action: { showReportSheet = true })
             }
             Button("Cancel", role: .cancel) {}
+        }
+        .sheet(isPresented: $showReportSheet) {
+            ReportCommentSheet(
+                comment: comment,
+                parentType: {
+                    switch parent {
+                    case .review(let id): return .review(id: id)
+                    case .discovery(let id): return .discovery(id: id)
+                    }
+                }(),
+                onDismiss: {
+                    showReportSheet = false
+                }
+            )
         }
     }
     
