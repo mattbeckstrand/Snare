@@ -680,13 +680,15 @@ struct UnifiedProfileView: View {
                         case .songs:
                             if userProfileViewModel.favoriteSongs.isEmpty {
                                 emptyStateView(message: "No favorite songs yet")
-                            } else {
+                            } 
+                            else {
                                 LazyVStack(spacing: 12) {
                                     ForEach(userProfileViewModel.favoriteSongs) { favorite in
                                         UserFavoriteRow(favorite: favorite)
                                     }
                                 }
                                 .padding(.horizontal, 20)
+            
                             }
                         case .albums:
                             if userProfileViewModel.favoriteAlbums.isEmpty {
@@ -1007,6 +1009,7 @@ private func emptyStateView(message: String) -> some View {
     }
     .frame(maxWidth: .infinity)
     .padding(.vertical, 40)
+    .padding(.top, 100)
 }
 
 struct UserFavoriteRow: View {
@@ -1195,6 +1198,7 @@ struct ListensWrappedViewWrapper: View {
             .padding(.top, 12)
             .padding(.bottom, 4)
         }
+
         .onAppear {
             Task {
                 await viewModel.fetchListeningHistory()
