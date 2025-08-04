@@ -5,18 +5,20 @@ import SwiftUI
 struct RecentPlaysStoryView: View {
     // The profile that was originally tapped so we can start on that page
     let initialProfile: Profile
+    // The exact same following users list that the HomeView is using
+    let followingUsers: [Profile]
     @EnvironmentObject var authViewModel: AuthViewModel
     @Environment(\.dismiss) private var dismiss
 
     // Index of the currently visible page in the TabView
     @State private var selectedIndex: Int = 0
     @State private var showOptionsSheet = false
-    @State private var followingUsers: [Profile] = []
 
-    init(initialProfile: Profile) {
+    init(initialProfile: Profile, followingUsers: [Profile]) {
         self.initialProfile = initialProfile
+        self.followingUsers = followingUsers
         // Set the starting index based on the tapped avatar
-        // We'll load the following users and set the index in onAppear
+        // We'll set the index in onAppear
     }
     
     // Get the currently visible profile
@@ -76,9 +78,14 @@ struct RecentPlaysStoryView: View {
             .padding()
         }
         .onAppear {
-            // ULTRA-FAST: Load following users and set initial index
-            Task {
-                await loadFollowingUsers()
+            // Set the starting index based on the tapped avatar
+            if let idx = followingUsers.firstIndex(where: { $0.id == initialProfile.id }) {
+                selectedIndex = idx
+            }
+            
+            // ULTRA-FAST: Preload listening history for adjacent users in background
+            Task.detached {
+                await self.preloadAdjacentUserHistory(allUsers: followingUsers, currentIndex: selectedIndex)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .dismissRecentPlays)) { _ in
@@ -95,42 +102,7 @@ struct RecentPlaysStoryView: View {
         }
     }
     
-    /// Load following users and set the initial index
-    private func loadFollowingUsers() async {
-        do {
-            // ULTRA-FAST: Use cached data from HomeView for instant display
-            // Get the already-sorted following users from the cache manager
-            let cachedFollowingUsers = await HomeViewCacheManager.shared.getFollowingUsers()
-            let currentProfile = await SharedDataManager.shared.getCurrentUserProfile()
-            
-            // Combine all users (current user + following users)
-            var allUsers: [Profile] = []
-            
-            // Add current profile if it exists
-            if let currentProfile = currentProfile {
-                allUsers.append(currentProfile)
-            }
-            
-            // Add following users (already sorted from cache)
-            allUsers.append(contentsOf: cachedFollowingUsers)
-            
-            await MainActor.run {
-                self.followingUsers = allUsers
-                
-                // Set the starting index based on the tapped avatar
-                if let idx = allUsers.firstIndex(where: { $0.id == initialProfile.id }) {
-                    self.selectedIndex = idx
-                }
-            }
-            
-            // ULTRA-FAST: Preload listening history for adjacent users in background
-            Task.detached {
-                await self.preloadAdjacentUserHistory(allUsers: allUsers, currentIndex: self.selectedIndex)
-            }
-            
-        } catch {
-        }
-    }
+
     
     /// Preload listening history for adjacent users to enable smooth swiping
     private func preloadAdjacentUserHistory(allUsers: [Profile], currentIndex: Int) async {

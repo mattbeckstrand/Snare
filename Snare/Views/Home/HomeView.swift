@@ -376,7 +376,7 @@ HStack(alignment: .bottom, spacing: 8) {
         }
         // Full-screen cover for the swipeable Recent Plays "story" experience
         .fullScreenCover(item: $followingMusicVM.selectedUser) { profile in
-            RecentPlaysStoryView(initialProfile: profile)
+            RecentPlaysStoryView(initialProfile: profile, followingUsers: homeViewCache.cachedFollowingUsers)
                 .environmentObject(authViewModel)
                 // Prevent accidental pull-down dismissal while swiping horizontally
                 .interactiveDismissDisabled()
