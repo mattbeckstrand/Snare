@@ -30,8 +30,6 @@ class CommentLikeService: ObservableObject {
             // Remove manual notification creation to prevent duplicates
             // await sendLikeNotification(for: commentId, from: userId.uuidString)
         } catch {
-            print("❌ [CommentLikeService] Error creating comment like: \(error)")
-            
             // Check for duplicate error (code 23505)
             if error.localizedDescription.contains("23505") || error.localizedDescription.contains("duplicate") {
                 return

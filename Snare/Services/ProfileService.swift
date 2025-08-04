@@ -132,7 +132,6 @@ class ProfileService {
         )
         
         #if DEBUG
-        print("🚀 [ProfileService] Updating profile row for id: \(idString)")
         #endif
 
         _ = try await client.database
@@ -148,11 +147,9 @@ class ProfileService {
         cacheService.remove(for: "user_profile_\(idString)")
 
         #if DEBUG
-        print("🗑️ [ProfileService] Cleared current user profile cache after update")
         #endif
 
         #if DEBUG
-        print("✅ [ProfileService] Profile row updated")
         #endif
     }
 
@@ -196,7 +193,6 @@ class ProfileService {
         let path = "profile_images/\(fileName)"
         
         #if DEBUG
-        print("🚀 [ProfileService] Uploading avatar to path: \(path)")
         #endif
 
         try await client.storage
@@ -208,7 +204,6 @@ class ProfileService {
             )
 
         #if DEBUG
-        print("✅ [ProfileService] Avatar upload successful")
         #endif
         
         let url = try client.storage
@@ -216,7 +211,6 @@ class ProfileService {
             .getPublicURL(path: path)
 
         #if DEBUG
-        print("🌐 [ProfileService] Public URL: \(url.absoluteString)")
         #endif
         
         return url.absoluteString

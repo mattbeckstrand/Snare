@@ -138,8 +138,6 @@ struct SetNewPasswordView: View {
     }
     
     private func setSessionWithTokens() async {
-        print("🔑 [SetNewPasswordView] Setting session with reset tokens")
-        
         do {
             // Set the session in the Supabase client using AuthService
             try await AuthService.shared.setSessionWithTokens(
@@ -147,9 +145,7 @@ struct SetNewPasswordView: View {
                 refreshToken: tokens.refreshToken
             )
             
-            print("🔑 [SetNewPasswordView] Session set successfully")
         } catch {
-            print("❌ [SetNewPasswordView] Failed to set session: \(error)")
             await MainActor.run {
                 self.error = "Failed to initialize password reset session"
             }
@@ -159,7 +155,6 @@ struct SetNewPasswordView: View {
     private func updatePassword() {
         guard canUpdate else { return }
         
-        print("🔑 [SetNewPasswordView] Updating password")
         isLoading = true
         error = nil
         
@@ -167,13 +162,11 @@ struct SetNewPasswordView: View {
             do {
                 try await AuthService.shared.updatePassword(newPassword: newPassword)
                 await MainActor.run {
-                    print("🔑 [SetNewPasswordView] Password updated successfully")
                     self.success = true
                     self.isLoading = false
                 }
             } catch {
                 await MainActor.run {
-                    print("❌ [SetNewPasswordView] Failed to update password: \(error)")
                     self.error = error.localizedDescription
                     self.isLoading = false
                 }

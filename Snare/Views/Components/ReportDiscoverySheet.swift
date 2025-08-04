@@ -110,20 +110,16 @@ struct ReportDiscoverySheet: View {
     }
 
     private func submitReport() {
-        print("[DEBUG] Attempting to submit report for discovery: \(discovery.id)")
         submissionError = nil
         Task {
             do {
-                print("[DEBUG] Calling ReportService for discovery: \(discovery.id)")
                 try await reportService.submitDiscoveryReport(
                     discoveryId: discovery.id,
                     reason: selectedReason.rawValue,
                     comments: comments.trimmingCharacters(in: .whitespacesAndNewlines)
                 )
-                print("[DEBUG] Report submitted successfully for discovery: \(discovery.id)")
                 didSubmitSuccessfully = true
             } catch {
-                print("[DEBUG] Error submitting report for discovery \(discovery.id): \(error)")
                 submissionError = "Failed to submit report. Error: \(error.localizedDescription)"
             }
         }

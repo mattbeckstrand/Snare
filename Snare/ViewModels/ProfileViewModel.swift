@@ -316,7 +316,6 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         loadDataTask = Task {
             // Check if we can use cached data
             if canUseCachedData() {
-                print("🚀 [ProfileViewModel] Using cached data")
                 return
             }
             
@@ -336,7 +335,6 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
                 
                 let loadTime = Date().timeIntervalSince(startTime)
                 performanceMetrics["profile_load"] = loadTime
-                print("🚀 [ProfileViewModel] Profile data loaded in \(loadTime)s")
             } catch {
                 self._error = error
             }
@@ -1400,16 +1398,9 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         isLoading = true
         defer { isLoading = false }
         do {
-            #if DEBUG
-            print("�� [ProfileViewModel] Starting saveProfile...")
-            #endif
-
             var avatarUrl: String? = nil
             if let image = profileImage {
                 avatarUrl = try await profileService.uploadProfileImage(image)
-                #if DEBUG
-                print("🖼️ [ProfileViewModel] Uploaded new avatar URL: \(avatarUrl ?? "nil")")
-                #endif
             }
 
             // Get current profile to preserve existing data
@@ -1440,13 +1431,7 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             )
             
             try await profileService.updateProfile(updatedProfile)
-            #if DEBUG
-            print("✅ [ProfileViewModel] Supabase profile updated successfully")
-            #endif
             await fetchUserProfile()
-            #if DEBUG
-            print("🔄 [ProfileViewModel] Refreshed user profile after update")
-            #endif
             await authViewModel.refreshUser()
 
             // Notify other view models to refresh
@@ -1633,15 +1618,12 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             
             // If user changed from private to public, convert all pending follow requests to follows
             if wasPrivate && isNowPublic {
-                print("🔄 [ProfileViewModel] User changed from private to public, converting pending requests to follows")
                 do {
                     try await RelationshipService.shared.convertPendingRequestsToFollows()
-                    print("🔄 [ProfileViewModel] Successfully converted pending requests to follows")
                     
                     // Post notification to refresh notifications
                     NotificationCenter.default.post(name: .followRequestsChanged, object: nil)
                 } catch {
-                    print("❌ [ProfileViewModel] Error converting pending requests to follows: \(error)")
                     // Don't fail the entire privacy update if this fails
                 }
             }
@@ -1706,7 +1688,6 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         do {
             try await UserPlaylistService.shared.syncUserPlaylistsFromUserDefaults(for: session.user.id.uuidString)
         } catch {
-            print("Failed to sync playlists to database: \(error)")
         }
     }
     

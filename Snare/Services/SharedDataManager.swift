@@ -78,9 +78,8 @@ class SharedDataManager: ObservableObject {
             // Cache the profile
             cacheService.save(object: profile, for: key("shared_current_user_profile"))
             
-            print("🚀 [SharedDataManager] Profile loaded and cached")
         } catch {
-            print("❌ [SharedDataManager] Failed to load profile: \(error)")
+            // Handle error silently
         }
         
         isLoadingProfile = false
@@ -118,9 +117,8 @@ class SharedDataManager: ObservableObject {
             // Cache the following list
             cacheService.save(object: following, for: key("shared_following_users"))
             
-            print("🚀 [SharedDataManager] Following users loaded and cached (\(following.count) users)")
         } catch {
-            print("❌ [SharedDataManager] Failed to load following users: \(error)")
+            // Handle error silently
         }
         
         isLoadingFollowing = false
@@ -154,9 +152,8 @@ class SharedDataManager: ObservableObject {
             // Cache the popular users
             cacheService.save(object: popular, for: key("shared_popular_users"))
             
-            print("🚀 [SharedDataManager] Popular users loaded and cached (\(popular.count) users) - for tastemakers")
         } catch {
-            print("❌ [SharedDataManager] Failed to load popular users: \(error)")
+            // Handle error silently
         }
         
         isLoadingPopular = false
@@ -179,14 +176,12 @@ class SharedDataManager: ObservableObject {
     
     private func loadSuggestedUsers() async {
         guard !isLoadingPopular else { 
-            print("⏳ [SharedDataManager] Already loading suggested users, skipping...")
             return 
         }
         isLoadingPopular = true
         defer { isLoadingPopular = false }
         
         do {
-            print("🔄 [SharedDataManager] Loading fresh suggested users...")
             // NOTE: This fetches users for SUGGESTIONS (excludes users you already follow)
             let suggested = try await friendsService.fetchSuggestedUsers()
             suggestedUsers = suggested
@@ -195,9 +190,8 @@ class SharedDataManager: ObservableObject {
             // Cache the suggested users
             cacheService.save(object: suggested, for: key("shared_suggested_users"))
             
-            print("🚀 [SharedDataManager] Suggested users loaded and cached (\(suggested.count) users) - excludes followed users")
         } catch {
-            print("❌ [SharedDataManager] Failed to load suggested users: \(error)")
+            // Handle error silently
         }
     }
     
@@ -233,9 +227,8 @@ class SharedDataManager: ObservableObject {
             // Cache the favorites
             cacheService.save(object: favorites, for: key("shared_current_user_favorites"))
             
-            print("🚀 [SharedDataManager] User favorites loaded and cached (\(favorites.count) favorites)")
         } catch {
-            print("❌ [SharedDataManager] Failed to load user favorites: \(error)")
+            // Handle error silently
         }
         
         isLoadingFavorites = false
@@ -247,31 +240,26 @@ class SharedDataManager: ObservableObject {
         // Load cached profile
         if let cachedProfile: Profile = cacheService.load(type: Profile.self, for: key("shared_current_user_profile")) {
             currentUserProfile = cachedProfile
-            print("🚀 [SharedDataManager] Loaded cached profile")
         }
         
         // Load cached following users
         if let cachedFollowing: [Profile] = cacheService.load(type: [Profile].self, for: key("shared_following_users")) {
             followingUsers = cachedFollowing
-            print("🚀 [SharedDataManager] Loaded cached following users (\(cachedFollowing.count) users)")
         }
         
         // Load cached popular users
         if let cachedPopular: [Profile] = cacheService.load(type: [Profile].self, for: key("shared_popular_users")) {
             popularUsers = cachedPopular
-            print("🚀 [SharedDataManager] Loaded cached popular users (\(cachedPopular.count) users)")
         }
         
         // Load cached suggested users
         if let cachedSuggested: [Profile] = cacheService.load(type: [Profile].self, for: key("shared_suggested_users")) {
             suggestedUsers = cachedSuggested
-            print("🚀 [SharedDataManager] Loaded cached suggested users (\(cachedSuggested.count) users)")
         }
         
         // Load cached favorites
         if let cachedFavorites: [UserFavorite] = cacheService.load(type: [UserFavorite].self, for: key("shared_current_user_favorites")) {
             currentUserFavorites = cachedFavorites
-            print("🚀 [SharedDataManager] Loaded cached favorites (\(cachedFavorites.count) favorites)")
         }
     }
     
@@ -314,8 +302,6 @@ class SharedDataManager: ObservableObject {
     // MARK: - Preloading
     
     func preloadAllData() async {
-        print("🚀 [SharedDataManager] Starting preload of all shared data...")
-        
         await withTaskGroup(of: Void.self) { group in
             group.addTask {
                 await self.getCurrentUserProfile()
@@ -337,7 +323,5 @@ class SharedDataManager: ObservableObject {
                 await self.getCurrentUserFavorites()
             }
         }
-        
-        print("🚀 [SharedDataManager] All shared data preloaded!")
     }
 } 

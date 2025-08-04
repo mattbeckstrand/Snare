@@ -106,7 +106,6 @@ HStack(alignment: .bottom, spacing: 8) {
                             
                             // The plus button (stays in original position)
                             FrostedCircleButton(systemName: "plus") {
-                                print("🎵 [HomeView] + button tapped, showing ReviewYourMusicView")
                                 if viewModel.tutorialPhase == .plusIntro {
                                     viewModel.advanceTutorial() // later moves to songIntro
                                 }
@@ -128,15 +127,11 @@ HStack(alignment: .bottom, spacing: 8) {
                 Task {
                     // Load cached feed data (instant)
                     let feedData = await homeViewCache.getFollowingActivity()
-                    print("🎯 [HomeView] Loaded feed data on appear: \(feedData.count) items")
                     if !feedData.isEmpty {
-                        print("  - First item: \(feedData.first?.id ?? "none")")
-                        print("  - Sample items in feed: \(feedData.filter { $0.isSample }.count)")
                     }
                     
                     // Load cached following users (instant)
                     let followingUsers = await homeViewCache.getFollowingUsers()
-                    print("🎵 [HomeView] Loaded \(followingUsers.count) following users")
                     
                     // CRITICAL FIX: Force refresh following users to ensure current user is first
                     await homeViewCache.forceRefreshFollowingUsers()
@@ -169,24 +164,20 @@ HStack(alignment: .bottom, spacing: 8) {
             }
             .onChange(of: newMusicService.hasNewMusicIndicators) { hasIndicators in
                 // Refresh following users when new music indicators change
-                print("🎵 [HomeView] New music indicators changed: \(hasIndicators)")
                 Task {
                     // Force a complete refresh by invalidating cache and reloading
                     homeViewCache.invalidateFollowingUsersCache()
                     await homeViewCache.loadAndSortFollowingUsers()
-                    print("🎵 [HomeView] Following users refreshed after new music indicators change")
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .userProfileUpdated)) { _ in
                 // Refresh following users when profile is updated
-                print("🎵 [HomeView] Profile updated, refreshing following users")
                 Task {
                     await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true)
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .followingUsersUpdated)) { _ in
                 // Force UI refresh when following users are updated
-                print("🎵 [HomeView] Following users updated, refreshing UI")
                 // The @StateObject should automatically trigger a UI update, but we can force it if needed
             }
             // Hidden NavigationLink for programmatic profile navigation
@@ -283,15 +274,12 @@ HStack(alignment: .bottom, spacing: 8) {
             )
             .environmentObject(authViewModel)
             .onDisappear {
-                print("👤 [HomeView] Profile view disappeared, clearing active profile ID")
                 // Clear the deep link state when profile view is dismissed
                 deepLinkService.resetAllState()
-                print("👤 [HomeView] Deep link state cleared after profile view dismissal")
                 
                 // Ensure the profile ID is cleared when the view disappears
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                     if self.activeProfileIdForDetail == userId {
-                        print("👤 [HomeView] Clearing active profile ID: \(userId)")
                         self.activeProfileIdForDetail = nil
                     }
                 }
@@ -363,31 +351,23 @@ HStack(alignment: .bottom, spacing: 8) {
         // }
 
         .onReceive(deepLinkService.$activeProfileID) { profileId in
-            print("🔗 [HomeView] onReceive activeProfileID = \(profileId?.uuidString ?? "nil")")
             if let profileId = profileId {
                 // Only set the profile ID if it's a valid UUID and not empty
                 if profileId != UUID() {
-                    print("🔗 [HomeView] Setting active profile ID: \(profileId)")
                     self.activeProfileIdForDetail = profileId
-                    print("🔗 [HomeView] activeProfileIdForDetail set to \(profileId)")
                 } else {
-                    print("🔗 [HomeView] Ignoring empty UUID for profile navigation")
                 }
             } else {
-                print("🔗 [HomeView] No profile ID received, clearing active profile")
                 self.activeProfileIdForDetail = nil
             }
         }
         .onReceive(deepLinkService.$pendingProfileNavigation) { profileId in
-            print("🔗 [HomeView] onReceive pendingProfileNavigation = \(profileId?.uuidString ?? "nil")")
             if let profileId = profileId {
                 // This handles navigation from within sheets
                 // The sheet will be dismissed first, then we'll present the profile
-                print("🔗 [HomeView] Pending profile navigation to: \(profileId)")
                 
                 // Use a longer delay to ensure the current sheet is fully dismissed
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                    print("🔗 [HomeView] Executing pending profile navigation to: \(profileId)")
                     self.activeProfileIdForDetail = profileId
                     // Clear the pending navigation
                     deepLinkService.pendingProfileNavigation = nil
@@ -484,7 +464,6 @@ HStack(alignment: .bottom, spacing: 8) {
                             LazyHStack(spacing: 16) {
                                 ForEach(Array(homeViewCache.cachedFollowingUsers.enumerated()), id: \.element.id) { index, user in
                                     Button(action: {
-                                        print("🎵 [HomeView] Button tapped for user: \(user.display_name ?? user.username ?? "Unknown")")
                                         
                                         // Mark this user's profile as viewed to move them to the back
                                         NewMusicIndicatorService.shared.markProfileAsViewed(for: user.id)
@@ -524,7 +503,6 @@ HStack(alignment: .bottom, spacing: 8) {
                                                 .onAppear {
                                                     // STRATEGIC LOADING: Load visible image immediately, preload next 2 strategically
                                                     if let avatarUrl = user.avatar_url, !avatarUrl.isEmpty {
-                                                        print("🔄 [HomeView] Profile carousel item appeared: \(user.display_name ?? user.username ?? "Unknown") at index \(index)")
                                                         ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
                                                         
                                                         // Strategic preloading: Only preload next 2 images to avoid overwhelming
@@ -598,7 +576,6 @@ HStack(alignment: .bottom, spacing: 8) {
                             }
                         }
                         
-                        print("🚀 [HomeView] Strategic preloading: \(initialPreloadCount) immediate + \(strategicPreloadCount - 3) strategic = \(strategicPreloadCount) total")
                     }
                 
                 // Posting indicator (like Instagram)
@@ -871,20 +848,15 @@ HStack(alignment: .bottom, spacing: 8) {
     }
     
     private func deleteDiscovery(_ discovery: Discovery) {
-        print("🐛 [HomeView] deleteDiscovery called for discovery: \(discovery.id)")
         
         // Immediately remove from UI for instant feedback
         NotificationCenter.default.post(name: .discoveryDeleted, object: discovery.id)
-        print("🐛 [HomeView] Posted discoveryDeleted notification")
         
         Task {
             do {
-                print("🐛 [HomeView] Starting backend deletion")
                 try await DiscoveryService.shared.deleteDiscovery(discoveryId: discovery.id)
-                print("🐛 [HomeView] Backend deletion successful")
                 // No need to refresh since we already removed it from the UI
             } catch {
-                print("🐛 [HomeView] Error deleting discovery: \(error)")
                 // If deletion fails, refresh to restore the item
                 await MainActor.run {
                     Task {
@@ -923,7 +895,6 @@ HStack(alignment: .bottom, spacing: 8) {
                     }
                 }
             } catch {
-                print("Error deleting review: \(error)")
             }
         }
     }
@@ -1092,7 +1063,6 @@ HStack(alignment: .bottom, spacing: 8) {
     }
 
     private func performRefresh() async {
-        print("🔄 [HomeView] Performing refresh...")
         
         // PHASE 3 OPTIMIZATION: Background refresh that keeps content visible
         // Don't invalidate caches immediately - keep existing content visible
@@ -1124,7 +1094,6 @@ HStack(alignment: .bottom, spacing: 8) {
         await MainActor.run {
             preloadCriticalImages()
         }
-        print("🔄 [HomeView] Refresh complete - content updated in background.")
     }
 
     private func preloadFeedProfileImages() async {

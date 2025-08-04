@@ -292,9 +292,9 @@ struct VerticalReviewCard: View {
     
     // MARK: - Data Methods
     private func loadSocialData() { Task { await loadLikeStatus(); await loadLikeCount(); await loadCommentCount() } }
-    private func loadLikeStatus() async { do { let liked = try await supabaseService.hasLikedReview(review.id.uuidString); await MainActor.run { isLiked = liked } } catch { print("Error loading like status: \(error)") } }
-    private func loadLikeCount() async { do { let count = try await supabaseService.getLikeCount(for: review.id.uuidString); await MainActor.run { likeCount = count } } catch { print("Error loading like count: \(error)") } }
-    private func loadCommentCount() async { do { let count = try await reviewCommentService.getCommentCount(for: review.id.uuidString); await MainActor.run { commentCount = count } } catch { print("Error loading comment count: \(error)") } }
+    private func loadLikeStatus() async { do { let liked = try await supabaseService.hasLikedReview(review.id.uuidString); await MainActor.run { isLiked = liked } } catch { } }
+    private func loadLikeCount() async { do { let count = try await supabaseService.getLikeCount(for: review.id.uuidString); await MainActor.run { likeCount = count } } catch { } }
+    private func loadCommentCount() async { do { let count = try await reviewCommentService.getCommentCount(for: review.id.uuidString); await MainActor.run { commentCount = count } } catch { } }
 
     private func toggleLike() {
         guard !isLoadingLike else { return }
@@ -329,7 +329,7 @@ struct VerticalReviewCard: View {
                 default: break
                 }
                 await MainActor.run { onReviewUpdated?() }
-            } catch { print("Error deleting review: \(error)") }
+            } catch { }
         }
     }
 

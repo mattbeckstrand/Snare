@@ -57,9 +57,7 @@ class SupabaseService: ObservableObject {
                 } catch {
                     attempt += 1
                     if attempt > retries {
-                        #if DEBUG
-                        print("⚠️ [SupabaseService] Failed to fetch songs chunk \(chunk) after \(retries) retries: \(error.localizedDescription)")
-                        #endif
+                        // Failed to fetch songs chunk after retries
                     } else {
                         // Exponential back-off (0.2s * 2^attempt)
                         let delayNs = UInt64(200_000_000 * Int(pow(2.0, Double(attempt - 1))))
@@ -1038,7 +1036,6 @@ class SupabaseService: ObservableObject {
                 return !blockedUserIds.contains(reviewUserId)
             }
         } catch {
-            print("[SupabaseService] Error filtering blocked users: \(error)")
             // If filtering fails, return original reviews
             return reviews
         }
@@ -1063,7 +1060,6 @@ class SupabaseService: ObservableObject {
                 return !usersWhoBlockedMeSet.contains(profileUserId)
             }
         } catch {
-            print("[SupabaseService] Error filtering users who blocked me: \(error)")
             // If filtering fails, return original profiles
             return profiles
         }
@@ -1568,13 +1564,11 @@ class SupabaseService: ObservableObject {
                 .from("review_likes")
                 .upsert(like, onConflict: "user_id,review_id")
                 .execute()
-            print("✅ [SupabaseService] Review like created successfully")
             
             // Send notification to review author (Swift-based approach like reposts)
             await sendLikeNotification(reviewId: reviewId, from: user.id.uuidString)
             
         } catch {
-            print("❌ [SupabaseService] Error creating review like: \(error)")
             throw error
         }
     }
@@ -1592,13 +1586,11 @@ class SupabaseService: ObservableObject {
                 .value
             
             guard let reviewData = review.first else {
-                print("❌ [SupabaseService] Could not find review for notification")
                 return
             }
             
             // Don't send notification if liking own review
             if reviewData.userId == likerId {
-                print("🔔 [SupabaseService] User liking their own review, skipping notification")
                 return
             }
             
@@ -1611,7 +1603,6 @@ class SupabaseService: ObservableObject {
                 .value
             
             guard let liker = likerProfile.first else {
-                print("❌ [SupabaseService] Could not find liker profile")
                 return
             }
             
@@ -1628,7 +1619,7 @@ class SupabaseService: ObservableObject {
             )
             
         } catch {
-            print("❌ [SupabaseService] Error sending like notification: \(error)")
+            // Error sending like notification
         }
     }
     
@@ -1678,8 +1669,6 @@ class SupabaseService: ObservableObject {
         data: [String: Any],
         badge: Int
     ) async throws {
-        print("🔔 [SupabaseService] sendPushNotification called for user: \(userId), type: \(type), title: \(title)")
-        
         // Convert [String: Any] to [String: String] for Encodable conformance
         let stringData = data.mapValues { String(describing: $0) }
         
@@ -1701,12 +1690,8 @@ class SupabaseService: ObservableObject {
             badge: badge
         )
         
-        print("🔔 [SupabaseService] Calling Edge Function 'send-push-notification' with payload: \(payload)")
-        
         try await client.functions
             .invoke("send-push-notification", options: .init(body: payload))
-        
-        print("✅ [SupabaseService] Edge Function call completed successfully")
     }
     
     /// Get like count for a review
@@ -2182,9 +2167,7 @@ extension SupabaseService {
         let albumTitle = sampleSong.album
         let albumArtist = sampleSong.artist
 
-        #if DEBUG
-        print("[SupabaseService] album stats using song-derived title", albumTitle, "artist", albumArtist)
-        #endif
+
 
         // Use SQL RPC that handles multi-artist comparisons robustly
         let listenCount: Int = try await client
@@ -2212,9 +2195,7 @@ extension SupabaseService {
 
         let shareCount = albumHistory.filter { $0.isPromoted }.count
         
-        #if DEBUG
-        print("[SupabaseService] fetchAlbumStats listenCount=", listenCount, "album=", albumTitle)
-        #endif
+
         return AlbumStats(
             listenCount: listenCount,
             reviewCount: reviewCount,
@@ -2269,9 +2250,7 @@ extension SupabaseService {
             guard let song = entry.song else { return false }
             return song.album.lowercased() == albumTitle.lowercased() && song.artist.lowercased().contains(token) && entry.isPromoted
         }.count
-        #if DEBUG
-        print("[SupabaseService] fetchAlbumStats(title) listenCount=", listenCount, albumTitle)
-        #endif
+
         
         return AlbumStats(
             listenCount: listenCount,

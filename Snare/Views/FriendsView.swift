@@ -257,7 +257,6 @@ extension FriendsView {
         }
         
         let totalPreloaded = recommendedUrls.count + tastemakerUrls.count + suggestedUrls.count
-        print("👥 [FriendsView] Preloaded \(totalPreloaded) profile images (\(recommendedUrls.count) from unified recommendations)")
     }
 }
 

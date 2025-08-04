@@ -394,15 +394,12 @@ struct TwitterCommentRow: View {
 
     private var isCurrentUserComment: Bool {
         guard let currentUserId = AuthService.shared.session?.user.id.uuidString, let authorId = authorId else {
-            print("[DEBUG] isCurrentUserComment: currentUserId=\(AuthService.shared.session?.user.id.uuidString ?? "nil"), authorId=\(authorId?.uuidString ?? "nil")")
             return false
         }
         // Convert both to lowercase strings for case-insensitive comparison
         let currentUserIdLower = currentUserId.lowercased()
         let authorIdLower = authorId.uuidString.lowercased()
         let isOwner = currentUserIdLower == authorIdLower
-        print("[DEBUG] isCurrentUserComment: currentUserId=\(currentUserId), authorId=\(authorId.uuidString), isOwner=\(isOwner)")
-        print("[DEBUG] isCurrentUserComment: currentUserIdLower=\(currentUserIdLower), authorIdLower=\(authorIdLower)")
         return isOwner
     }
 
@@ -410,16 +407,13 @@ struct TwitterCommentRow: View {
     private static var deletingComments = Set<UUID>()
     
     private func deleteComment() {
-        print("[DEBUG] deleteComment called for commentId: \(commentId?.uuidString ?? "nil")")
         
         // Prevent duplicate deletions by checking if we're already deleting
         guard let commentId = commentId else { 
-            print("[DEBUG] deleteComment: commentId is nil")
             return 
         }
         
         guard !Self.deletingComments.contains(commentId) else {
-            print("[DEBUG] deleteComment: Comment \(commentId.uuidString) is already being deleted, skipping")
             return
         }
         
@@ -427,23 +421,18 @@ struct TwitterCommentRow: View {
         
         Task {
             do {
-                print("[DEBUG] deleteComment: Deleting comment \(commentId.uuidString)")
                 switch parent {
                 case .review:
                     try await reviewCommentService.deleteComment(commentId: commentId)
-                    print("[DEBUG] deleteComment: Successfully deleted review comment")
                 case .discovery:
                     try await discoveryCommentService.deleteComment(commentId: commentId)
-                    print("[DEBUG] deleteComment: Successfully deleted discovery comment")
                 }
                 await MainActor.run { 
-                    print("[DEBUG] deleteComment: Calling onDelete callback")
                     onDelete() 
                     // Remove from deleting set after successful deletion
                     Self.deletingComments.remove(commentId)
                 }
             } catch {
-                print("[DEBUG] Error deleting comment: \(error)")
                 await MainActor.run {
                     // Remove from deleting set on error
                     Self.deletingComments.remove(commentId)
@@ -475,7 +464,6 @@ struct TwitterCommentRow: View {
                 }
             }
         } catch {
-            print("❌ Error fetching parent comment: \(error.localizedDescription)")
         }
     }
     
@@ -505,7 +493,6 @@ struct TwitterCommentRow: View {
                 
                 await MainActor.run { isLoadingRepost = false }
             } catch {
-                print("❌ Error toggling repost: \(error.localizedDescription)")
                 // Revert on error
                 await MainActor.run {
                     isReposted = wasReposted
@@ -575,7 +562,6 @@ struct TwitterCommentRow: View {
                     self.likeCount = count
                 }
             } catch {
-                print("Error loading like state: \(error)")
             }
         }
     }
@@ -594,7 +580,6 @@ struct TwitterCommentRow: View {
                 self.commentCount = count
             }
         } catch {
-            print("Error loading comment count: \(error.localizedDescription)")
             await MainActor.run {
                 self.commentCount = 0
             }
@@ -607,7 +592,6 @@ struct TwitterCommentRow: View {
             let reposted = try await RepostService.shared.hasReposted(contentType: .comment, contentId: commentId)
             await MainActor.run { isReposted = reposted }
         } catch {
-            print("❌ Error loading repost status: \(error.localizedDescription)")
         }
     }
     
@@ -617,7 +601,6 @@ struct TwitterCommentRow: View {
             let count = try await RepostService.shared.getRepostCount(contentType: .comment, contentId: commentId)
             await MainActor.run { repostCount = count }
         } catch {
-            print("❌ Error loading repost count: \(error.localizedDescription)")
         }
     }
     
@@ -629,7 +612,6 @@ struct TwitterCommentRow: View {
                 self.fetchedReview = review
             }
         } catch {
-            print("Error fetching review: \(error)")
         }
     }
     
@@ -641,36 +623,26 @@ struct TwitterCommentRow: View {
                 self.fetchedDiscovery = discovery
             }
         } catch {
-            print("Error fetching discovery: \(error)")
         }
     }
     
     private func handleMentionTap(username: String) {
-        print("🔍 [MENTION DEBUG] handleMentionTap called with username: '\(username)'")
-        print("🔍 [MENTION DEBUG] mentionedUsers count: \(mentionedUsers.count)")
-        print("🔍 [MENTION DEBUG] mentionedUsers: \(mentionedUsers.map { "\($0.username ?? "nil"):\($0.id)" })")
         
         // Strip the @ symbol from the username for lookup
         let cleanUsername = username.hasPrefix("@") ? String(username.dropFirst()) : username
-        print("🔍 [MENTION DEBUG] Clean username for lookup: '\(cleanUsername)'")
         
         // Find the mentioned user and navigate to their profile
         if let mentionedUser = mentionedUsers.first(where: { $0.username == cleanUsername }) {
-            print("🔍 [MENTION DEBUG] Found mentionedUser: \(mentionedUser.username ?? "nil") with id: \(mentionedUser.id)")
             
             // Use DeepLinkService for navigation - this is the correct approach for this app
             if let userId = UUID(uuidString: mentionedUser.id) {
-                print("🔍 [MENTION DEBUG] Successfully converted to UUID: \(userId)")
                 
                 // Use the new navigation method that handles sheet presentation conflicts
                 DeepLinkService.shared.navigateToProfile(userId: userId)
                 
-                print("🔍 [MENTION DEBUG] Called DeepLinkService.navigateToProfile with: \(userId)")
             } else {
-                print("❌ [MENTION DEBUG] Failed to convert mentionedUser.id to UUID: '\(mentionedUser.id)'")
             }
         } else {
-            print("❌ [MENTION DEBUG] Could not find mentionedUser for username: '\(cleanUsername)'")
         }
     }
 }

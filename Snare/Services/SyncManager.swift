@@ -105,7 +105,6 @@ class SyncManager: ObservableObject {
         
         let syncTime = Date().timeIntervalSince(startTime)
         syncPerformanceMetrics["background_sync"] = syncTime
-        print("🚀 [SyncManager] Background sync completed in \(syncTime)s")
     }
     
     func sync() async {
@@ -116,7 +115,6 @@ class SyncManager: ObservableObject {
         
         // Don't sync if user is not authenticated
         guard AuthService.shared.session != nil else { 
-            print("🔒 [SyncManager] Skipping sync - user not authenticated")
             return 
         }
         
@@ -177,7 +175,6 @@ class SyncManager: ObservableObject {
         syncPerformanceMetrics["full_sync"] = syncTime
         syncStatus = totalNewSongs > 0 ? "Synced \(totalNewSongs) new songs" : "Already up to date"
         
-        print("🚀 [SyncManager] Full sync completed in \(syncTime)s")
     }
     
     /// Optimized Spotify sync with better error handling
@@ -220,7 +217,6 @@ class SyncManager: ObservableObject {
             return storedCount
             
         } catch {
-            print("❌ Spotify sync failed: \(error)")
             return 0
         }
     }
@@ -262,7 +258,6 @@ class SyncManager: ObservableObject {
             return storedCount
             
         } catch {
-            print("❌ Apple Music sync failed: \(error)")
             return 0
         }
     }
@@ -305,7 +300,6 @@ class SyncManager: ObservableObject {
         
         // Don't sync if user is not authenticated
         guard AuthService.shared.session != nil else { 
-            print("🔒 [SyncManager] Skipping quickSync - user not authenticated")
             return 
         }
         
@@ -363,7 +357,6 @@ class SyncManager: ObservableObject {
             syncStatus = "Updated with \(totalNewSongs) new songs"
         }
         
-        print("⚡ [SyncManager] Quick sync completed in \(String(format: "%.2f", syncTime))s with \(totalNewSongs) new songs")
     }
     
     // Reset sync state (useful for debugging)

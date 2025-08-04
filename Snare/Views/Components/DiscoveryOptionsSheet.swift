@@ -10,7 +10,6 @@ struct DiscoveryOptionsSheet: View {
         VStack {
             if isCurrentUserCreator {
                 Button(role: .destructive) {
-                    print("🐛 [DiscoveryOptionsSheet] Delete button tapped")
                     onDelete()
                     dismiss()
                 } label: {
@@ -25,7 +24,6 @@ struct DiscoveryOptionsSheet: View {
             Divider()
 
             Button {
-                print("🐛 [DiscoveryOptionsSheet] Report button tapped")
                 onReport()
                 dismiss()
             } label: {
@@ -38,7 +36,6 @@ struct DiscoveryOptionsSheet: View {
             Divider()
 
             Button(role: .cancel) {
-                print("🐛 [DiscoveryOptionsSheet] Cancel button tapped")
                 dismiss()
             } label: {
                 Text("Cancel")
@@ -50,9 +47,6 @@ struct DiscoveryOptionsSheet: View {
         .buttonStyle(.plain)
         .padding(.top)
         .presentationDetents([.height(isCurrentUserCreator ? 200 : 150)])
-        .onAppear {
-            print("🐛 [DiscoveryOptionsSheet] Sheet appeared")
-            print("🐛   Is current user creator: \(isCurrentUserCreator)")
-        }
+
     }
 } 

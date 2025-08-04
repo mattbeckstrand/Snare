@@ -89,7 +89,6 @@ class ReviewCommentService: ObservableObject {
                         contentId: reviewId
                     )
                 } catch {
-                    print("❌ [CommentService] Failed to save mentions for review comment: \(error)")
                 }
             }
             
@@ -150,7 +149,6 @@ class ReviewCommentService: ObservableObject {
             )
             
         } catch {
-            print("❌ [ReviewCommentService] Error sending comment notification: \(error)")
         }
     }
     
@@ -347,9 +345,6 @@ class ReviewCommentService: ObservableObject {
     func deleteComment(commentId: UUID) async throws {
         let userId = try await client.auth.session.user.id
         
-        print("🔍 [CommentService] Attempting to delete review comment: \(commentId)")
-        print("🔍 [CommentService] Current user ID: \(userId.uuidString)")
-        
         // Get the comment details before deletion to update cache
         let commentToDelete: [ReviewComment] = try await client.database
             .from("review_comments")
@@ -359,13 +354,8 @@ class ReviewCommentService: ObservableObject {
             .value
         
         guard let comment = commentToDelete.first else {
-            print("❌ [CommentService] Review comment not found for deletion")
             throw NSError(domain: "CommentService", code: 404, userInfo: [NSLocalizedDescriptionKey: "Comment not found"])
         }
-        
-        print("🔍 [CommentService] Comment author ID: \(comment.authorId.uuidString)")
-        print("🔍 [CommentService] Current user ID: \(userId.uuidString)")
-        print("🔍 [CommentService] IDs match: \(comment.authorId == userId)")
         
         // Use case-insensitive comparison for the database query
         try await client.database
@@ -374,8 +364,6 @@ class ReviewCommentService: ObservableObject {
             .eq("id", value: commentId.uuidString)
             .eq("author_id", value: userId.uuidString.lowercased()) // Use lowercase for consistency
             .execute()
-        
-        print("✅ [CommentService] Review comment deleted successfully")
         
         // Update cache by removing the deleted comment
         if var cachedComments = commentCache[comment.reviewId] {
@@ -448,13 +436,10 @@ class ReviewCommentService: ObservableObject {
                 .from("comment_likes")
                 .insert(likeData)
                 .execute()
-            print("✅ [CommentService] Comment like created - notification handled by database trigger")
         } catch let error as PostgrestError {
             if error.code == "23505" {
-                print("[DEBUG] Review comment duplicate like ignored")
                 return
             } else {
-                print("[DEBUG] Review comment like error: \(error)")
                 throw error
             }
         }

@@ -144,8 +144,6 @@ struct ProfileHeaderView: View {
         }
         
         // Debug: Print the platforms found
-        print("Connected platforms found: \(platforms)")
-        print("Total platform connections: \(viewModel.platformConnections.count)")
         
         return platforms
     }
@@ -189,7 +187,6 @@ struct ProfileHeaderView: View {
                     Task {
                         if let url = viewModel.user?.avatarURL {
                             let cached = await ImageCacheService.shared.getImage(from: url)
-                            print("Cache test result: \(cached != nil ? "HIT" : "MISS") for URL: \(url)")
                         }
                     }
                 }

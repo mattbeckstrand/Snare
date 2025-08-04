@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 struct NotificationPermissionView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
@@ -73,21 +74,26 @@ struct NotificationPermissionView: View {
     
     private func requestNotificationPermission() async {
         isRequestingPermission = true
-        let granted = await pushNotificationService.requestFullAuthorization()
-        
-        await MainActor.run {
+        let center = UNUserNotificationCenter.current()
+        do {
+            let granted = try await center.requestAuthorization(options: [.alert, .badge, .sound])
             if granted {
-                print("✅ Notifications enabled, completing onboarding.")
+                // Permissions granted
             } else {
-                print("❌ Notifications denied, completing onboarding anyway.")
+                // Permissions denied
             }
-            authViewModel.completeOnboarding()
+        } catch {
+            // Handle error
         }
+        
+        // Complete onboarding regardless of permission status
+        await authViewModel.completeOnboarding()
     }
     
     private func skipNotifications() {
-        print("⏭️ User skipped notifications, completing onboarding.")
-        authViewModel.completeOnboarding()
+        Task {
+            await authViewModel.completeOnboarding()
+        }
     }
 }
 

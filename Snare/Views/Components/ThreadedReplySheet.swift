@@ -131,7 +131,6 @@ struct ThreadedReplySheet: View {
             onPost(newComment)
             dismiss()
         } catch {
-            print("Error posting reply: \(error)")
             // TODO: Show an error alert to the user
         }
         isPosting = false

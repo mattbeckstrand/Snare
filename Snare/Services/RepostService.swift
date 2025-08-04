@@ -30,7 +30,6 @@ class RepostService: ObservableObject {
                 .from("reposts")
                 .insert(repostData)
                 .execute()
-            print("✅ [RepostService] Repost created successfully")
             
             // Send push notification to original content creator
             await sendRepostNotification(contentType: contentType, contentId: contentId, from: userId.uuidString)
@@ -40,12 +39,8 @@ class RepostService: ObservableObject {
                 NotificationCenter.default.post(name: .repostCreated, object: nil)
             }
         } catch {
-            print("❌ [RepostService] Error creating repost: \(error)")
-            print("❌ [RepostService] Error details: \(error.localizedDescription)")
-            
             // Check for duplicate error (code 23505)
             if error.localizedDescription.contains("23505") || error.localizedDescription.contains("duplicate") {
-                print("✅ [RepostService] Duplicate repost detected, treating as success")
                 return
             }
             
@@ -66,12 +61,8 @@ class RepostService: ObservableObject {
                 .eq("user_id", value: userId.uuidString)
                 .execute()
         } catch {
-            print("❌ [RepostService] Error deleting repost: \(error)")
-            
             // Check for the specific user_favorites table error
             if error.localizedDescription.contains("user_favorites") && error.localizedDescription.contains("does not exist") {
-                print("⚠️ [RepostService] Database trigger still references old table name. This needs to be fixed on the Supabase side.")
-                print("⚠️ [RepostService] Treating as success to prevent UI error")
                 return
             }
             
@@ -136,7 +127,6 @@ class RepostService: ObservableObject {
                 contentArtist: contentDetails.artist
             )
         } catch {
-            print("❌ [RepostService] Failed to send repost notification: \(error)")
         }
     }
     
@@ -153,7 +143,6 @@ class RepostService: ObservableObject {
                 return profile.displayName ?? profile.username ?? "Someone"
             }
         } catch {
-            print("❌ [RepostService] Failed to get reposter name: \(error)")
         }
         return "Someone"
     }
@@ -202,7 +191,6 @@ class RepostService: ObservableObject {
                 return commentData.authorId.uuidString
             }
         } catch {
-            print("❌ [RepostService] Error getting original author: \(error)")
             return nil
         }
     }
@@ -241,7 +229,6 @@ class RepostService: ObservableObject {
                 return (title: "Comment", artist: "User")
             }
         } catch {
-            print("❌ [RepostService] Error getting content details: \(error)")
             return (title: "Unknown Song", artist: "Unknown Artist")
         }
     }

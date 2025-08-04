@@ -141,12 +141,9 @@ struct TopMusicSection<T: Identifiable>: View {
                 VStack(spacing: 8) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         TopMusicRow(item: item, rank: index + 1) {
-                            print("🎵 [TopMusicSection] Row tapped for item: \(item)")
                             if let onItemTapped = onItemTapped {
-                                print("🎵 [TopMusicSection] Calling onItemTapped callback")
                                 onItemTapped(item)
                             } else {
-                                print("🎵 [TopMusicSection] Setting selectedItem")
                                 selectedItem = item
                             }
                         }

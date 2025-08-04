@@ -39,26 +39,16 @@ struct ListeningHistoryEditView: View {
             .navigationBarHidden(true)
         }
         .onAppear {
-            print("🐛 [ListeningHistoryEditView] View appeared for user: \(profile.display_name ?? profile.username ?? "Unknown")")
-            print("🐛 [ListeningHistoryEditView] Mode: \(mode)")
-            print("🐛 [ListeningHistoryEditView] UserHistory count: \(viewModel.listeningHistory.count)")
-            print("🐛 [ListeningHistoryEditView] viewModel.isLoading: \(viewModel.isLoading)")
-            print("🐛 [ListeningHistoryEditView] viewModel.error: \(String(describing: viewModel.error))")
-            print("🐛 [ListeningHistoryEditView] Profile ID: \(profile.id)")
             
             // Load history based on mode
             if mode == .full && viewModel.listeningHistory.isEmpty {
-                print("🐛 [ListeningHistoryEditView] Starting to load history for full mode...")
                 Task {
                     await viewModel.loadHistory()
-                    print("🐛 [ListeningHistoryEditView] loadHistory completed")
                 }
             } else {
-                print("🐛 [ListeningHistoryEditView] Not loading history - mode: \(mode), isEmpty: \(viewModel.listeningHistory.isEmpty)")
             }
         }
         .onDisappear {
-            print("🐛 [ListeningHistoryEditView] View disappeared")
         }
         .alert("Delete Listening Entry", isPresented: $showDeleteConfirmation) {
             Button("Cancel", role: .cancel) {
@@ -383,19 +373,16 @@ struct ListeningHistoryEditView: View {
                         SupabaseService.shared.clearListeningHistoryCache(for: userId)
                     }
                     await viewModel.loadHistory()
-                    print("✅ Successfully deleted listening history entry and refreshed list")
                 } else {
                     // Just remove from the array in place to maintain scroll position
                     await MainActor.run {
                         viewModel.listeningHistory.removeAll { $0.id == entry.id }
                     }
-                    print("✅ Successfully deleted listening history entry")
                 }
                 
                 selectedEntryForDeletion = nil
                 isDeleting = false
             } catch {
-                print("❌ Failed to delete listening history entry: \(error)")
                 isDeleting = false
                 selectedEntryForDeletion = nil
             }
@@ -413,9 +400,7 @@ struct ListeningHistoryEditView: View {
                         group.addTask {
                             do {
                                 try await SupabaseService.shared.deleteListeningHistoryEntry(entryId: entryId)
-                                print("✅ Successfully deleted entry: \(entryId)")
                             } catch {
-                                print("❌ Failed to delete entry \(entryId): \(error)")
                             }
                         }
                     }
@@ -433,7 +418,6 @@ struct ListeningHistoryEditView: View {
                         selectedEntries.removeAll()
                         isSelectionMode = false
                     }
-                    print("✅ Successfully deleted \(deletedCount) listening history entries and refreshed list")
                 } else {
                     // Just remove from the array in place
                     await MainActor.run {
@@ -441,12 +425,10 @@ struct ListeningHistoryEditView: View {
                         selectedEntries.removeAll()
                         isSelectionMode = false
                     }
-                    print("✅ Successfully deleted \(deletedCount) listening history entries")
                 }
                 
                 isDeleting = false
             } catch {
-                print("❌ Failed to delete listening history entries: \(error)")
                 isDeleting = false
             }
         }

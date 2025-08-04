@@ -68,26 +68,22 @@ final class ListeningHistoryService: ObservableObject {
     // Sync both Spotify and Apple Music history with concurrency protection
     func syncAllPlatforms() async {
         guard let client = client else {
-            print("❌ ListeningHistoryService: Cannot sync - service not initialized: \(initializationError ?? "Unknown error")")
             return
         }
         
         // Don't sync if user is not authenticated
         guard AuthService.shared.session != nil else { 
-            print("🔒 [ListeningHistoryService] Skipping syncAllPlatforms - user not authenticated")
             return 
         }
         
         // Check if sync is already in progress
         syncLock.lock()
         if isSyncInProgress {
-            print("🔄 ListeningHistoryService: syncAllPlatforms called but a sync is already in progress. Skipping.")
             syncLock.unlock()
             return
         }
         isSyncInProgress = true
         syncLock.unlock()
-        print("🔄 ListeningHistoryService: Starting syncAllPlatforms")
         
         defer {
             syncLock.lock()
@@ -118,14 +114,12 @@ final class ListeningHistoryService: ObservableObject {
                 totalNewSongs += count
             }
             
-            print("🔄 ListeningHistoryService: Total new songs synced: \(totalNewSongs)")
         }
     }
     
     /// Sync exactly 30 tracks from each platform for onboarding completion
     func syncOnboardingTracks() async {
         guard let client = client else {
-            print("❌ ListeningHistoryService: Cannot sync onboarding tracks - service not initialized: \(initializationError ?? "Unknown error")")
             return
         }
         
@@ -133,7 +127,6 @@ final class ListeningHistoryService: ObservableObject {
         let connections = try? await SupabaseService.shared.fetchUserPlatformConnectionsAsync()
         let connectedPlatforms = connections ?? []
         
-        print("🎯 ListeningHistoryService: Starting onboarding sync for connected platforms: \(connectedPlatforms.map { $0.platform?.name ?? "Unknown" })")
         
         // Only sync platforms that are actually connected
         var totalNewSongs = 0
@@ -143,26 +136,21 @@ final class ListeningHistoryService: ObservableObject {
                 let platformName = connection.platform?.name ?? "Unknown"
                 let platformId = connection.platformId.uuidString
                 
-                print("🎯 ListeningHistoryService: Syncing platform: \(platformName)")
                 
                 if platformId == "b715612c-4085-45a6-9894-83c77448d6e5" { // Spotify
                     // Check if user has full access (not waitlisted)
                     if connection.status == "waitlisted" {
-                        print("🎯 ListeningHistoryService: Spotify user is on waitlist - skipping onboarding sync")
                     } else {
                         let spotifyCount = await performSpotifySyncOnboarding()
                         totalNewSongs += spotifyCount
-                        print("🎯 ListeningHistoryService: Spotify onboarding sync completed with \(spotifyCount) tracks")
                     }
                 } else if platformId == "245d86e8-4d9a-4e6b-8c6c-551b3830f4af" { // Apple Music
                     let appleMusicCount = await performAppleMusicSyncOnboarding()
                     totalNewSongs += appleMusicCount
-                    print("🎯 ListeningHistoryService: Apple Music onboarding sync completed with \(appleMusicCount) tracks")
                 }
             }
         }
         
-        print("🎯 ListeningHistoryService: Onboarding sync completed - Total: \(totalNewSongs)")
         
         // Post notification if any new plays were synced
         if totalNewSongs > 0 {
@@ -176,27 +164,21 @@ final class ListeningHistoryService: ObservableObject {
     /// Sync exactly 30 tracks from a specific platform for onboarding completion
     func syncOnboardingTracksForPlatform(_ platformName: String) async {
         guard let client = client else {
-            print("❌ ListeningHistoryService: Cannot sync onboarding tracks - service not initialized: \(initializationError ?? "Unknown error")")
             return
         }
         
-        print("🎯 ListeningHistoryService: Starting onboarding sync for platform: \(platformName)")
         
         var newSongsCount = 0
         
         switch platformName.lowercased() {
         case "spotify":
             newSongsCount = await performSpotifySyncOnboarding()
-            print("🎯 ListeningHistoryService: Spotify onboarding sync completed with \(newSongsCount) tracks")
         case "apple music":
             newSongsCount = await performAppleMusicSyncOnboarding()
-            print("🎯 ListeningHistoryService: Apple Music onboarding sync completed with \(newSongsCount) tracks")
         default:
-            print("🎯 ListeningHistoryService: Unknown platform: \(platformName)")
             return
         }
         
-        print("🎯 ListeningHistoryService: Onboarding sync completed for \(platformName) - Total: \(newSongsCount)")
         
         // Post notification if any new plays were synced
         if newSongsCount > 0 {
@@ -263,7 +245,6 @@ final class ListeningHistoryService: ObservableObject {
     // PHASE 1 OPTIMIZATION: Internal sync methods with limit support
     private func syncAppleMusicHistoryInternal(limit: Int? = nil) async -> Int {
         guard let client = client else {
-            print("❌ ListeningHistoryService: Cannot sync Apple Music - service not initialized: \(initializationError ?? "Unknown error")")
             return 0
         }
         
@@ -277,9 +258,7 @@ final class ListeningHistoryService: ObservableObject {
             return 0
         }
         
-        print("⚡️ ListeningHistoryService: Apple Music sync triggered (limit: \(limit ?? -1))")
         let result = await performAppleMusicSync(limit: limit)
-        print("⚡️ ListeningHistoryService: Apple Music sync completed with \(result) new plays")
         
         // Post notification if any new plays were synced
         if result > 0 {
@@ -294,7 +273,6 @@ final class ListeningHistoryService: ObservableObject {
     
     private func syncSpotifyHistoryInternal(limit: Int? = nil) async -> Int {
         guard let client = client else {
-            print("❌ ListeningHistoryService: Cannot sync Spotify - service not initialized: \(initializationError ?? "Unknown error")")
             return 0
         }
         
@@ -308,9 +286,7 @@ final class ListeningHistoryService: ObservableObject {
             return 0
         }
         
-        print("⚡️ ListeningHistoryService: Spotify sync triggered (limit: \(limit ?? -1))")
         let result = await performSpotifySync(limit: limit)
-        print("⚡️ ListeningHistoryService: Spotify sync completed with \(result) new plays")
         
         // Post notification if any new plays were synced
         if result > 0 {
@@ -327,7 +303,6 @@ final class ListeningHistoryService: ObservableObject {
     
     func fetchLastListenedSong(for userId: String) async -> Song? {
         guard let client = client else {
-            print("❌ ListeningHistoryService: Cannot fetch last listened song - service not initialized: \(initializationError ?? "Unknown error")")
             return nil
         }
         
@@ -338,7 +313,6 @@ final class ListeningHistoryService: ObservableObject {
             // Check privacy settings - if show_listening_activity is false, don't show any history
             if let privacySettings = userProfile?.privacy_settings,
                !(privacySettings.show_listening_activity ?? true) {
-                print("🎵 [ListeningHistoryService] Listening activity is disabled for user: \(userProfile?.display_name ?? userProfile?.username ?? "Unknown")")
                 return nil
             }
             
@@ -369,7 +343,6 @@ final class ListeningHistoryService: ObservableObject {
             
             return songWithTimestamp
         } catch {
-            print("Failed to fetch last listened song for user \(userId): \(error)")
             return nil
         }
     }
@@ -378,28 +351,21 @@ final class ListeningHistoryService: ObservableObject {
     
     // PHASE 1 OPTIMIZATION: Updated to support limit parameter for quick sync
     private func performAppleMusicSync(limit: Int? = nil) async -> Int {
-        print("🎧 AppleMusic: Starting sync (limit: \(limit ?? -1))")
         // First, check if we're authorized.
         var isAuthorized = await AppleMusicAuthService.shared.isAuthorized()
-        print("🎧 AppleMusic: initial authorization status = \(isAuthorized)")
         if !isAuthorized {
-            print("Apple Music not authorized, requesting permission...")
             _ = await AppleMusicAuthService.shared.requestAuthorization()
             isAuthorized = await AppleMusicAuthService.shared.isAuthorized()
         }
-        print("🎧 AppleMusic: authorization status after request = \(isAuthorized)")
    // If we're still not authorized after the check and potential request, skip the sync.
         guard isAuthorized else {
-            print("Apple Music permission was not granted, skipping sync.")
             return 0
         }
         
         do {
             let applePlays = try await syncAppleMusic(limit: limit)
-            print("[DEBUG] Apple Music sync completed successfully: \(applePlays) new plays")
             return applePlays
         } catch {
-            print("[DEBUG] Apple Music sync failed with error: \(error.localizedDescription)")
             return 0
         }
     }
@@ -407,7 +373,6 @@ final class ListeningHistoryService: ObservableObject {
     // PHASE 1 OPTIMIZATION: Updated to support limit parameter for quick sync
     private func performSpotifySync(limit: Int? = nil) async -> Int {
         guard let client = client else {
-            print("❌ ListeningHistoryService: Cannot sync Spotify - service not initialized: \(initializationError ?? "Unknown error")")
             return 0
         }
         
@@ -415,72 +380,54 @@ final class ListeningHistoryService: ObservableObject {
             if let connection = try await SpotifyAuthService.shared.getTokens() {
                 // Check if user has full access (not waitlisted)
                 if connection.status == "waitlisted" {
-                    print("🎧 Spotify: User is on waitlist - skipping automatic sync")
                     return 0
                 }
                 
-                print("🎧 Spotify: tokens found and user has active status, starting sync")
                 let spotifyPlays = try await syncSpotify()
 
-                print("🎧 Spotify: sync completed with \(spotifyPlays) new plays")
                 return spotifyPlays
             } else {
-                print("🎧 Spotify: No active tokens, skipping sync")
                 return 0
             }
         } catch {
-            print("🎧 Spotify: Error during sync - \(error.localizedDescription)")
             return 0
         }
     }
     
     private func performAppleMusicSyncOnboarding() async -> Int {
-        print("🎧 AppleMusic: Starting onboarding sync (30 tracks)")
         // First, check if we're authorized.
         var isAuthorized = await AppleMusicAuthService.shared.isAuthorized()
-        print("🎧 AppleMusic: initial authorization status = \(isAuthorized)")
         if !isAuthorized {
-            print("Apple Music not authorized, requesting permission...")
             _ = await AppleMusicAuthService.shared.requestAuthorization()
             isAuthorized = await AppleMusicAuthService.shared.isAuthorized()
         }
-        print("🎧 AppleMusic: authorization status after request = \(isAuthorized)")
         
         // If we're still not authorized after the check and potential request, skip the sync.
         guard isAuthorized else {
-            print("Apple Music permission was not granted, skipping sync.")
             return 0
         }
         
         do {
             let applePlays = try await syncAppleMusicOnboarding()
-            print("[DEBUG] Apple Music onboarding sync completed successfully: \(applePlays) new plays")
             return applePlays
         } catch {
-            print("[DEBUG] Apple Music onboarding sync failed with error: \(error.localizedDescription)")
             return 0
         }
     }
     
     private func performSpotifySyncOnboarding() async -> Int {
-        print("🎧 Spotify: Starting onboarding sync (30 tracks)")
         guard let client = client else {
-            print("❌ ListeningHistoryService: Cannot sync Spotify - service not initialized: \(initializationError ?? "Unknown error")")
             return 0
         }
         
         do {
             if let _ = try await SpotifyAuthService.shared.getTokens() {
-                print("🎧 Spotify: tokens found, starting onboarding sync")
                 let spotifyPlays = try await syncSpotifyOnboarding()
-                print("🎧 Spotify: onboarding sync completed with \(spotifyPlays) new plays")
                 return spotifyPlays
             } else {
-                print("🎧 Spotify: No active tokens, skipping onboarding sync")
                 return 0
             }
         } catch {
-            print("🎧 Spotify: Error during onboarding sync - \(error.localizedDescription)")
             return 0
         }
     }
@@ -493,10 +440,7 @@ final class ListeningHistoryService: ObservableObject {
         let syncLimit = limit ?? 30
         let recentlyPlayed = try await AppleMusicService.shared.getRecentlyPlayed(limit: syncLimit)
 
-        print("[DEBUG] Apple Music: fetched \(recentlyPlayed.count) recently played tracks (limit: \(syncLimit))")
-
         if recentlyPlayed.isEmpty {
-            print("[DEBUG] Apple Music: No new tracks to sync.")
             return 0
         }
         // Process all recently played songs. The storeRecentlyPlayed function now handles
@@ -551,7 +495,7 @@ final class ListeningHistoryService: ObservableObject {
         let syncLimit = limit ?? 50
         let recentlyPlayed = try await SpotifyService.shared.getRecentlyPlayed(limit: syncLimit)
 
-        print("[DEBUG] Spotify: fetched \(recentlyPlayed.count) recently played tracks (limit: \(syncLimit))")
+
 
         // Process all recently played songs. The storeRecentlyPlayed function now handles
         // robust deduplication, allowing for ISRC enrichment.
@@ -571,10 +515,7 @@ final class ListeningHistoryService: ObservableObject {
         // Get exactly 30 recently played songs from Apple Music for onboarding
         let recentlyPlayed = try await AppleMusicService.shared.getRecentlyPlayed(limit: 30)
 
-        print("[DEBUG] Apple Music Onboarding: fetched \(recentlyPlayed.count) recently played tracks")
-
         if recentlyPlayed.isEmpty {
-            print("[DEBUG] Apple Music Onboarding: No tracks to sync.")
             return 0
         }
 
@@ -586,7 +527,6 @@ final class ListeningHistoryService: ObservableObject {
             }
         }
         
-        print("[DEBUG] Apple Music Onboarding: Stored \(newPlaysCount) new tracks")
         return newPlaysCount
     }
     
@@ -596,7 +536,6 @@ final class ListeningHistoryService: ObservableObject {
         // Get exactly 30 recently played songs from Spotify for onboarding
         let recentlyPlayed = try await SpotifyService.shared.getRecentlyPlayed(limit: 30)
 
-        print("[DEBUG] Spotify Onboarding: fetched \(recentlyPlayed.count) recently played tracks")
 
         // For onboarding, we want to store all tracks without deduplication
         // since this is the user's first sync
@@ -606,7 +545,6 @@ final class ListeningHistoryService: ObservableObject {
             }
         }
         
-        print("[DEBUG] Spotify Onboarding: Stored \(newPlaysCount) new tracks")
         return newPlaysCount
     }
     
@@ -779,7 +717,6 @@ final class ListeningHistoryService: ObservableObject {
             // Check privacy settings - if show_listening_activity is false, don't include this user's history
             if let privacySettings = user.privacy_settings,
                !(privacySettings.show_listening_activity ?? true) {
-                print("🎵 [ListeningHistoryService] Filtering out listening activity for user: \(user.display_name ?? user.username ?? "Unknown") - privacy disabled")
                 return false
             }
             
@@ -900,7 +837,6 @@ final class ListeningHistoryService: ObservableObject {
     func storeRecentlyPlayed(_ song: Song, source: String, positionInList: Int? = nil, fetchTimestamp: Date? = nil) async -> Bool {
         
         guard let client = client else {
-            print("❌ ListeningHistoryService: Cannot store recently played song - service not initialized: \(initializationError ?? "Unknown error")")
             return false
         }
         

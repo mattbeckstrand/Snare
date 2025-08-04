@@ -254,7 +254,6 @@ struct RepostRowView: View {
             let liked = try await getLikeStatus(for: contentId)
             await MainActor.run { isLiked = liked }
         } catch {
-            print("❌ Error loading like status: \(error.localizedDescription)")
         }
     }
     
@@ -264,7 +263,6 @@ struct RepostRowView: View {
             let count = try await getLikeCount(for: contentId)
             await MainActor.run { likeCount = count }
         } catch {
-            print("❌ Error loading like count: \(error.localizedDescription)")
         }
     }
     
@@ -274,7 +272,6 @@ struct RepostRowView: View {
             let count = try await getCommentCount(for: contentId)
             await MainActor.run { commentCount = count }
         } catch {
-            print("❌ Error loading comment count: \(error.localizedDescription)")
         }
     }
     
@@ -284,7 +281,6 @@ struct RepostRowView: View {
             let reposted = try await RepostService.shared.hasReposted(contentType: repost.contentType, contentId: contentId)
             await MainActor.run { isReposted = reposted }
         } catch {
-            print("❌ Error loading repost status: \(error.localizedDescription)")
         }
     }
     
@@ -294,7 +290,6 @@ struct RepostRowView: View {
             let count = try await RepostService.shared.getRepostCount(contentType: repost.contentType, contentId: contentId)
             await MainActor.run { repostCount = count }
         } catch {
-            print("❌ Error loading repost count: \(error.localizedDescription)")
         }
     }
     
@@ -326,7 +321,6 @@ struct RepostRowView: View {
                 
                 await MainActor.run { isLoadingLike = false }
             } catch {
-                print("❌ Error toggling like: \(error.localizedDescription)")
                 // Revert on error
                 await MainActor.run {
                     isLiked = wasLiked
@@ -363,7 +357,6 @@ struct RepostRowView: View {
                 
                 await MainActor.run { isLoadingRepost = false }
             } catch {
-                print("❌ Error toggling repost: \(error.localizedDescription)")
                 // Revert on error
                 await MainActor.run {
                     isReposted = wasReposted

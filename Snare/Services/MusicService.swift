@@ -226,7 +226,6 @@ class MusicService {
         )
         
         #if DEBUG
-        print("💾 [MusicService] Saving song '\(song.title)' with artist: '\(song.artist)' | artistNames: \(song.artistNames ?? []) | artistIDs: \(song.artistIDs ?? [])")
         #endif
         
         

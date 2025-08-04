@@ -150,7 +150,6 @@ private struct TextSegment {
                 Profile(id: "2", username: "alice", display_name: "Alice Smith", avatar_url: nil, bio: nil, created_at: nil, theme_preference: nil, notification_settings: nil, privacy_settings: nil, website_links: nil, name: nil, provider: nil, password: nil)
             ]
         ) { profile in
-            print("Tapped mention: \(profile.username ?? "")")
         }
         
         SimpleMentionText(
@@ -159,7 +158,6 @@ private struct TextSegment {
                 Profile(id: "1", username: "mention", display_name: "Valid User", avatar_url: nil, bio: nil, created_at: nil, theme_preference: nil, notification_settings: nil, privacy_settings: nil, website_links: nil, name: nil, provider: nil, password: nil)
             ]
         ) { username in
-            print("Tapped: \(username)")
         }
     }
     .padding()

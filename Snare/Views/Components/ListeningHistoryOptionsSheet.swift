@@ -10,7 +10,6 @@ struct ListeningHistoryOptionsSheet: View {
     var body: some View {
         VStack {
             Button {
-                print("🐛 [ListeningHistoryOptionsSheet] Edit Listening History button tapped")
                 showEditHistoryView = true
             } label: {
                 Label("Edit Listening History", systemImage: "pencil")
@@ -22,7 +21,6 @@ struct ListeningHistoryOptionsSheet: View {
             Divider()
 
             Button(role: .cancel) {
-                print("🐛 [ListeningHistoryOptionsSheet] Cancel button tapped")
                 dismiss()
             } label: {
                 Text("Cancel")
@@ -35,7 +33,6 @@ struct ListeningHistoryOptionsSheet: View {
         .padding(.top)
         .presentationDetents([.height(150)])
         .onAppear {
-            print("🐛 [ListeningHistoryOptionsSheet] Sheet appeared")
         }
         .fullScreenCover(isPresented: $showEditHistoryView) {
             if let profile = profile {

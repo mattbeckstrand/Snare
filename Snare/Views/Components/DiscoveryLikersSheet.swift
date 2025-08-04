@@ -55,7 +55,6 @@ struct DiscoveryLikersSheet: View {
                 self.isLoading = false
             }
         } catch {
-            print("Error loading likers: \(error)")
             await MainActor.run { self.isLoading = false }
         }
     }

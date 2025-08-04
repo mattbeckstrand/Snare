@@ -319,7 +319,6 @@ struct UnifiedProfileView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ClearReviewState"))) { _ in
             selectedReviewForDetail = nil
             activeDiscoveryForDetail = nil
-            print("🔗 [UnifiedProfileView] Review state cleared via notification")
         }
     }
     
@@ -350,7 +349,6 @@ struct UnifiedProfileView: View {
                                     .frame(width: 8, height: 8)
                                     .offset(x: 12, y: -12)
                                     .onAppear {
-                                        print("🔴🔴🔴 [UnifiedProfileView] Red dot appeared - unread count: \(notificationService.unreadCount)")
                                     }
                             }
                         }
@@ -1014,13 +1012,13 @@ struct UserFavoriteRow: View {
             Group {
                 // If it's an artist review, use the dedicated ArtistArtworkView
                 if favorite.itemType == "artist", let artistName = favorite.artist {
-                    let _ = print("🎨 [UserFavoriteRow] Using ArtistArtworkView for artist: '\(artistName)'")
+
                     ArtistArtworkView(artistName: artistName)
                         .frame(width: 56, height: 56)
                         .cornerRadius(12)
                         .clipped()
                 } else {
-                    let _ = print("🎨 [UserFavoriteRow] Using fallback for item: '\(favorite.title ?? "N/A")' with type '\(favorite.itemType)'")
+
                     // For songs and albums, use the existing metadata URL
                     let artworkUrl = extractArtworkUrlFromMetadata(favorite.itemMetadata)
                     if !artworkUrl.isEmpty {

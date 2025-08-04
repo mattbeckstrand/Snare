@@ -38,12 +38,10 @@ class FriendsViewModel: ObservableObject {
         
         do {
             // CRITICAL FIX: Force invalidate all caches on refresh to ensure fresh data
-            print("🔄 [FRIENDS VIEW MODEL] Force invalidating caches for refresh")
             SharedDataManager.shared.invalidatePopularCache()
             SharedDataManager.shared.invalidateFollowingCache()
             
             // NEW: Unified People to Follow approach
-            print("🎯 [FRIENDS VIEW MODEL] Loading unified people to follow")
             let people = try await friendsService.fetchPeopleToFollow(limit: 15)
             if !people.isEmpty {
                 recommendedPeople = people
@@ -91,7 +89,6 @@ class FriendsViewModel: ObservableObject {
             
             popularTastemakers = tastemakers
             
-            print("🎯 [FRIENDS VIEW MODEL] Loaded \(recommendedPeople.count) unified recommendations")
             
         } catch {
             // Ignore benign cancellation or networking cancelled errors
@@ -105,11 +102,9 @@ class FriendsViewModel: ObservableObject {
             
             // CRITICAL FIX: Don't clear existing data on error, just show error message
             errorMessage = "Failed to refresh recommendations: \(error.localizedDescription)"
-            print("❌ [FRIENDS VIEW MODEL] Error during refresh: \(error)")
             
             // If we have no existing data, at least try to load from cache
             if recommendedPeople.isEmpty {
-                print("🔄 [FRIENDS VIEW MODEL] No existing data, attempting cache fallback")
                 do {
                     // Try to load from cache without force refresh
                     async let popularFallback = SharedDataManager.shared.getPopularUsers(forceRefresh: false)
@@ -123,11 +118,9 @@ class FriendsViewModel: ObservableObject {
                                 contextDetails: "\(profile.followerCount ?? 0) followers"
                             )
                         }
-                        print("🔄 [FRIENDS VIEW MODEL] Loaded \(recommendedPeople.count) recommendations from cache fallback")
                         errorMessage = nil // Clear error if we successfully loaded fallback data
                     }
                 } catch {
-                    print("❌ [FRIENDS VIEW MODEL] Cache fallback also failed: \(error)")
                 }
             }
         }
@@ -156,7 +149,6 @@ class FriendsViewModel: ObservableObject {
         SharedDataManager.shared.suggestedUsers.removeAll { $0.id == id }
         SharedDataManager.shared.popularUsers.removeAll { $0.id == id }
         
-        print("🔧 [FRIENDS FIX] Removed user \(id) from all recommendations and cache")
     }
     
     /// Legacy method for backward compatibility

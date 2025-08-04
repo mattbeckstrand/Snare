@@ -248,14 +248,12 @@ struct DiscoverView: View {
     // Compute top songs data with a fallback to popularSongs if mostListenedToday is empty
     private var topSongsData: [PopularSongDaily] {
         if !viewModel.mostListenedToday.isEmpty {
-            print("🎧 [DiscoverView] Using mostListenedToday with count: \(viewModel.mostListenedToday.count)")
             return viewModel.mostListenedToday
         }
         // Map PopularSong -> PopularSongDaily so we can reuse the same row view
         let fallback = viewModel.popularSongs.map { popular in
             PopularSongDaily(song: popular.song, friendsWhoListened: popular.friendsWhoListened, metricCount: popular.listenCount)
         }
-        print("🎧 [DiscoverView] Fallback to popularSongs with count: \(fallback.count)")
         return fallback
     }
 
@@ -430,14 +428,11 @@ extension DiscoverView {
         for avatarUrl in tastemakerUrls {
             ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
         }
-        
         // Preload profile images for search results if available
         let searchResultUrls = viewModel.userSearchResults.compactMap { $0.avatar_url }.filter { !$0.isEmpty }
         for avatarUrl in searchResultUrls {
             ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
         }
-        
-        print("🔍 [DiscoverView] Preloaded \(tastemakerUrls.count + searchResultUrls.count) profile images")
     }
 }
 

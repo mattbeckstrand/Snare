@@ -308,9 +308,6 @@ struct ShareDiscoverySheet: View {
                         await MainActor.run {
                             NotificationCenter.default.post(name: .discoveryUpdated, object: disc)
                         }
-                        print("✅ [ShareDiscoverySheet] Posted detailed discovery notification with data")
-                    } else {
-                        print("⚠️ [ShareDiscoverySheet] Could not find newly created discovery")
                     }
                 }
             } catch {

@@ -147,7 +147,6 @@ struct MentionTextField: View {
                         self.showingSuggestions = false
                     }
                 }
-                print("Error searching users: \(error)")
             }
         }
     }

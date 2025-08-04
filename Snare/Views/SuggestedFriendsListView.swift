@@ -243,8 +243,6 @@ struct SuggestedFriendCard: View {
                     try await RelationshipService.shared.unfollow(userId: targetUUID)
                     relationshipStatus = .notFollowing
                 case .notFollowing:
-                    print("🔍 [SuggestedFriendsListView] handleFollowAction called for profile: \(profile.id)")
-                    // Get the current user's privacy setting (the person doing the following)
                     let currentUserId = try await RelationshipService.shared.client.auth.user().id
                     let currentUserProfile: [Profile] = try await RelationshipService.shared.client
                         .from("profiles")
@@ -255,11 +253,9 @@ struct SuggestedFriendCard: View {
                         .value
                     
                     let isPrivate = currentUserProfile.first?.privacy_settings?.is_private_account ?? false
-                    print("🔍 [SuggestedFriendsListView] Current user privacy setting: \(isPrivate)")
                     
                     try await RelationshipService.shared.follow(userId: targetUUID, isPrivate: isPrivate)
                     
-                    // The relationship status will be determined by the RelationshipService based on target user's privacy
                     let relationshipStatus = try await RelationshipService.shared.getRelationshipStatus(for: targetUUID)
                     
                     await MainActor.run {
@@ -270,7 +266,6 @@ struct SuggestedFriendCard: View {
                     break
                 }
             } catch {
-                print("Follow action error: \(error.localizedDescription)")
             }
             isProcessingFollow = false
         }

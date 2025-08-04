@@ -55,7 +55,6 @@ class PushNotificationService: NSObject, ObservableObject {
             
             return granted
         } catch {
-            print("❌ [PushNotificationService] Authorization error: \(error.localizedDescription)")
             await MainActor.run {
                 self.error = "Failed to request notification permissions: \(error.localizedDescription)"
                 self.isLoading = false
@@ -99,7 +98,6 @@ class PushNotificationService: NSObject, ObservableObject {
             
             return granted
         } catch {
-            print("❌ [PushNotificationService] Full authorization error: \(error.localizedDescription)")
             await MainActor.run {
                 self.error = "Failed to request full notification permissions: \(error.localizedDescription)"
                 self.isLoading = false
@@ -219,9 +217,7 @@ class PushNotificationService: NSObject, ObservableObject {
         
         notificationCenter.add(request) { error in
             if let error = error {
-                print("❌ [PushNotificationService] Failed to schedule notification: \(error.localizedDescription)")
             } else {
-                print("✅ [PushNotificationService] Local notification scheduled successfully")
             }
         }
     }
@@ -288,16 +284,13 @@ class PushNotificationService: NSObject, ObservableObject {
     
     /// Send a test notification (for debugging)
     func sendTestNotification() {
-        print("🔔 [PushNotificationService] Sending test notification...")
         
         // First check if we're authorized
         notificationCenter.getNotificationSettings { settings in
-            print("🔔 [PushNotificationService] Test notification - Authorization status: \(settings.authorizationStatus.rawValue)")
             
             // Get app state on main thread to avoid threading issues
             DispatchQueue.main.async {
                 let appState = UIApplication.shared.applicationState.rawValue
-                print("🔔 [PushNotificationService] Current app state: \(appState)")
             }
             
             if settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional {
@@ -309,7 +302,6 @@ class PushNotificationService: NSObject, ObservableObject {
                     userInfo: ["type": "test"],
                     timeInterval: 1
                 )
-                print("🔔 [PushNotificationService] Test notification scheduled")
                 
                 // Also schedule a delayed notification to test background delivery
                 self.scheduleLocalNotification(
@@ -319,11 +311,9 @@ class PushNotificationService: NSObject, ObservableObject {
                     userInfo: ["type": "delayed_test"],
                     timeInterval: 5
                 )
-                print("🔔 [PushNotificationService] Delayed test notification scheduled")
                 
                 // If provisional, suggest requesting full authorization
                 if settings.authorizationStatus == .provisional {
-                    print("🔔 [PushNotificationService] Provisional authorization detected - notifications may have limitations")
                     
                     // Try a different approach for provisional notifications
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
@@ -334,17 +324,14 @@ class PushNotificationService: NSObject, ObservableObject {
                             userInfo: ["type": "provisional_test"],
                             timeInterval: 0
                         )
-                        print("🔔 [PushNotificationService] Provisional test notification scheduled")
                     }
                 }
             } else if settings.authorizationStatus == .denied {
-                print("❌ [PushNotificationService] Notifications denied by user - need to open settings")
                 // Open settings to allow user to enable notifications
                 DispatchQueue.main.async {
                     self.openNotificationSettings()
                 }
             } else {
-                print("❌ [PushNotificationService] Not authorized for notifications - status: \(settings.authorizationStatus.rawValue)")
             }
         }
     }
@@ -359,11 +346,9 @@ class PushNotificationService: NSObject, ObservableObject {
     
     func registerDeviceTokenIfNeeded() async {
         guard let token = deviceToken else {
-            print("🔔 [PushNotificationService] No device token to register.")
             return
         }
         
-        print("🔔 [PushNotificationService] Attempting to register stored device token...")
         do {
             let session = try await SupabaseService.shared.client.auth.session
             let userId = session.user.id
@@ -387,7 +372,6 @@ class PushNotificationService: NSObject, ObservableObject {
                 .upsert(deviceTokenData, onConflict: "user_id,device_token")
                 .execute()
             
-            print("✅ [PushNotificationService] Device token successfully sent to backend: \(token)")
             
             // Clear the token so we don't re-register it unnecessarily
             await MainActor.run {
@@ -395,8 +379,6 @@ class PushNotificationService: NSObject, ObservableObject {
             }
             
         } catch {
-            print("❌ [PushNotificationService] Failed to send device token to backend: \(error.localizedDescription)")
-            print("❌ [PushNotificationService] Error details: \(error)")
         }
     }
     
@@ -414,10 +396,7 @@ class PushNotificationService: NSObject, ObservableObject {
                 .execute()
                 .value
             
-            print("🔍 [PushNotificationService] Found \(tokens.count) device tokens for user \(userId)")
-            
         } catch {
-            print("❌ [PushNotificationService] Failed to check device token registration: \(error)")
         }
     }
     
@@ -513,8 +492,6 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
     }
     
     private func handleDefaultAction(userInfo: [String: Any]) {
-        print("🔔 [PushNotificationService] Handling default notification tap")
-        print("🔔 [PushNotificationService] User info: \(userInfo)")
         
         // Create deep link for default notification tap
         createDeepLinkFromUserInfo(userInfo)
@@ -523,17 +500,13 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
     // MARK: - Deep Link Creation
     
     private func createDeepLinkFromUserInfo(_ userInfo: [String: Any]) {
-        print("🔗 [PushNotificationService] Creating deep link from user info: \(userInfo)")
         
         guard let notificationId = userInfo["notification_id"] as? String,
               let type = userInfo["type"] as? String,
               let target = userInfo["target"] as? String else {
-            print("❌ [PushNotificationService] Invalid userInfo for deep link creation")
-            print("❌ [PushNotificationService] Missing required fields: notification_id, type, or target")
             return
         }
         
-        print("🔗 [PushNotificationService] Valid notification data - ID: \(notificationId), Type: \(type), Target: \(target)")
         
         // Create simplified deep link
         var navigationData: [String: String] = [:]
@@ -543,7 +516,6 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
             }
         }
         
-        print("🔗 [PushNotificationService] Navigation data: \(navigationData)")
         
         // Create a simple URL for navigation
         var components = URLComponents()
@@ -562,10 +534,8 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
         // Navigate using the simplified system
         DispatchQueue.main.async {
             if let url = components.url {
-                print("🔗 [PushNotificationService] Navigating to URL: \(url)")
                 self.deepLinkService.handleURL(url)
             } else {
-                print("❌ [PushNotificationService] Failed to create URL from components")
             }
         }
     }
@@ -576,7 +546,6 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
         guard let reviewId = userInfo["reviewId"] as? String,
               let commentIdString = userInfo["commentId"] as? String,
               let commentId = UUID(uuidString: commentIdString) else {
-            print("❌ [PushNotificationService] Missing data for reply creation")
             return
         }
         
@@ -587,15 +556,12 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
                 content: reply,
                 parentId: commentId
             )
-            print("✅ [PushNotificationService] Reply created successfully")
         } catch {
-            print("❌ [PushNotificationService] Failed to create reply: \(error)")
         }
     }
     
     private func handleMessageCreation(userInfo: [String: Any], message: String) async {
         // TODO: Implement message creation when messaging is available
-        print("📝 [PushNotificationService] Message creation not implemented yet")
     }
     
     // MARK: - Direct Edge Function Calls
@@ -609,7 +575,6 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
         data: [String: Any] = [:],
         badge: Int = 1
     ) async throws {
-        print("🔔 [PushNotificationService] Sending push notification directly to edge function...")
         
         let payload: [String: Any] = [
             "userId": userId,
@@ -635,22 +600,17 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
         let (data, response) = try await URLSession.shared.data(for: request)
         
         if let httpResponse = response as? HTTPURLResponse {
-            print("🔔 [PushNotificationService] Edge function response: \(httpResponse.statusCode)")
             if let responseString = String(data: data, encoding: .utf8) {
-                print("🔔 [PushNotificationService] Response: \(responseString)")
             }
             
             if httpResponse.statusCode == 200 {
-                print("✅ [PushNotificationService] Push notification sent successfully")
             } else {
-                print("❌ [PushNotificationService] Push notification failed with status: \(httpResponse.statusCode)")
             }
         }
     }
     
     /// Test the edge function directly
     func testEdgeFunction() async {
-        print("🧪 [PushNotificationService] Testing edge function directly...")
         
         do {
             let session = try await SupabaseService.shared.client.auth.session
@@ -665,19 +625,16 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
                 badge: 1
             )
         } catch {
-            print("❌ [PushNotificationService] Edge function test failed: \(error)")
         }
     }
     
     /// Test push notification to current user
     func testPushNotificationToCurrentUser() async {
-        print("🧪 [PushNotificationService] Testing push notification to current user...")
         
         do {
             let session = try await SupabaseService.shared.client.auth.session
             let userId = session.user.id.uuidString
             
-            print("🧪 [PushNotificationService] Current user ID: \(userId)")
             
             try await SupabaseService.shared.sendPushNotification(
                 userId: userId,
@@ -688,9 +645,7 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
                 badge: 1
             )
             
-            print("✅ [PushNotificationService] Test notification sent successfully")
         } catch {
-            print("❌ [PushNotificationService] Test notification failed: \(error)")
         }
     }
 } 

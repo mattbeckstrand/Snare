@@ -95,30 +95,23 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         NotificationCenter.default.publisher(for: .discoveryDeleted)
             .sink { [weak self] notif in
                 guard let self = self, let deletedId = notif.object as? String else { 
-                    print("🐛 [HomeViewModel] Discovery deletion notification received but missing data")
                     return 
                 }
-                print("🐛 [HomeViewModel] Discovery deletion notification received for ID: \(deletedId)")
-                print("🐛 [HomeViewModel] Current followingActivity count: \(self.followingActivity.count)")
-                
                 Task { @MainActor in
                     let beforeCount = self.followingActivity.count
                     self.followingActivity.removeAll { item in
                         if case .discovery(let discovery, _) = item {
                             let shouldRemove = discovery.id.uuidString == deletedId
                             if shouldRemove {
-                                print("🐛 [HomeViewModel] Removing discovery: \(discovery.id)")
                             }
                             return shouldRemove
                         }
                         return false
                     }
                     let afterCount = self.followingActivity.count
-                    print("🐛 [HomeViewModel] Removed \(beforeCount - afterCount) items from feed")
                     
                     // Recompute displayed list
                     self.displayedFollowingActivity = Array(self.followingActivity.prefix(self.currentPage * self.pageSize))
-                    print("🐛 [HomeViewModel] Updated displayedFollowingActivity count: \(self.displayedFollowingActivity.count)")
                 }
             }
             .store(in: &cancellables)
@@ -184,7 +177,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             .sink { [weak self] notif in
                 guard let self = self else { return }
                 Task { @MainActor in
-                    print("🎵 [HomeViewModel] Received centralized recent plays update")
                     // Update from the centralized cache instead of fetching again
                     if let cachedSongs = self.loadCachedRecentlyPlayed() {
                         self.recentlyPlayed = cachedSongs
@@ -198,7 +190,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             .sink { [weak self] notif in
                 guard let self = self else { return }
                 Task { @MainActor in
-                    print("🎯 [HomeViewModel] Review creation completed, clearing posting state")
                     
                     // Trigger a refresh to get the latest data
                     Task {
@@ -215,7 +206,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 guard let self = self else { return }
                 Task { @MainActor in
                     guard let fav = notif.object as? UserFavorite else { return }
-                    print("🎯 [HomeViewModel] Received updated review data, adding to feed")
                     
                     // Ensure we have a profile attached
                     let profile: Profile
@@ -253,7 +243,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                     self.isPostingReview = false
                     self.pendingReviewId = nil
                     
-                    print("🎯 [HomeViewModel] Review added to feed, total items: \(self.followingActivity.count)")
                 }
             }
             .store(in: &cancellables)
@@ -263,7 +252,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             .sink { [weak self] notif in
                 guard let self = self else { return }
                 Task { @MainActor in
-                    print("🎯 [HomeViewModel] Discovery creation completed, clearing posting state")
+                    
                     // Clear posting state immediately for UI feedback
                     self.isPostingDiscovery = false
                     self.pendingDiscoveryId = nil
@@ -283,7 +272,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 guard let self = self else { return }
                 Task { @MainActor in
                     guard let disc = notif.object as? Discovery else { return }
-                    print("🎯 [HomeViewModel] Received updated discovery data, adding to feed")
                     
                     let profile: Profile
                     if let userProfile = disc.user {
@@ -303,7 +291,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                     self.followingActivity.insert(item, at: 0)
                     self.displayedFollowingActivity.insert(item, at: 0)
                     
-                    print("🎯 [HomeViewModel] Discovery added to feed, total items: \(self.followingActivity.count)")
                 }
             }
             .store(in: &cancellables)
@@ -319,11 +306,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 self.showFirstReviewPrompt = !firstReviewDone
                 self.tutorialPhase = self.showFirstReviewPrompt ? .feedIntro : .none
                 
-                print("🎯 [HomeViewModel] preloadCriticalData:")
-                print("  - userId: \(userId)")
-                print("  - firstReviewDone: \(firstReviewDone)")
-                print("  - showFirstReviewPrompt: \(self.showFirstReviewPrompt)")
-                print("  - tutorialPhase: \(self.tutorialPhase)")
             }
         }
         
@@ -351,7 +333,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         await loadAllDataParallel()
         
         let loadTime = Date().timeIntervalSince(startTime)
-        print("🚀 [HomeViewModel] Initial data loaded in \(loadTime)s")
         performanceMetrics["initial_load"] = loadTime
     }
     
@@ -385,7 +366,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         }
         
         let loadTime = Date().timeIntervalSince(startTime)
-        print("🚀 [HomeViewModel] Critical data loaded in \(loadTime)s")
         performanceMetrics["critical_load"] = loadTime
         isHomeFeedLoading = false
     }
@@ -420,7 +400,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     func loadAllDataParallel() async {
         // Check if we can use cached data
         if canUseCachedData() {
-            print("🚀 [HomeViewModel] Using cached data")
             return
         }
 
@@ -498,7 +477,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             UserDefaults.standard.set(data, forKey: "cached_recently_played")
             UserDefaults.standard.set(Date(), forKey: "cached_recently_played_time")
         } catch {
-            print("Failed to cache recently played: \(error)")
         }
     }
     
@@ -515,7 +493,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             
             let fetchTime = Date().timeIntervalSince(startTime)
             performanceMetrics["recently_played_fetch"] = fetchTime
-            print("🚀 [HomeViewModel] Recently played fetched in \(fetchTime)s")
         } catch {
             // Try to use cached data on error
             if let cachedSongs = loadCachedRecentlyPlayed() {
@@ -630,7 +607,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
 
                 let fetchTime = Date().timeIntervalSince(startTime)
                 performanceMetrics["following_activity_fetch"] = fetchTime
-                print("🚀 [HomeViewModel] Following activity fetched in \(fetchTime)s")
                 
                 // If successful, break the loop
                 return
@@ -749,7 +725,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             
             let refreshTime = Date().timeIntervalSince(startTime)
             performanceMetrics["refresh_time"] = refreshTime
-            print("🚀 [HomeViewModel] Refresh completed in \(refreshTime)s")
             
             // Mark the refresh as complete
             refreshTask = nil
@@ -805,7 +780,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             }
             
             let refreshTime = Date().timeIntervalSince(startTime)
-            print("🚀 [HomeViewModel] Post-creation refresh completed in \(refreshTime)s")
             
             refreshTask = nil
         }
@@ -903,7 +877,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             }
             return enriched
         } catch {
-            print("[HomeViewModel] Error fetching reposts: \(error)")
             return []
         }
     }

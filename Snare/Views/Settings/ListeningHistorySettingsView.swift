@@ -16,29 +16,22 @@ struct ListeningHistorySettingsView: View {
             
             Section("Data Management") {
                 Button(action: {
-                    print("🐛 [ListeningHistorySettingsView] Edit Listening History button tapped")
-                    print("🐛 [ListeningHistorySettingsView] authViewModel.user: \(String(describing: authViewModel.user?.display_name ?? authViewModel.user?.username))")
-                    print("🐛 [ListeningHistorySettingsView] authViewModel.user is nil: \(authViewModel.user == nil)")
                     
                     if authViewModel.user == nil {
                         // Load the user profile first
                         isLoadingProfile = true
                         Task {
-                            print("🐛 [ListeningHistorySettingsView] Loading user profile...")
                             await authViewModel.refreshUser()
                             await MainActor.run {
                                 isLoadingProfile = false
                                 if authViewModel.user != nil {
-                                    print("🐛 [ListeningHistorySettingsView] User loaded successfully, showing edit view")
                                     showEditHistoryView = true
                                 } else {
-                                    print("🐛 [ListeningHistorySettingsView] Failed to load user profile")
                                 }
                             }
                         }
                     } else {
                         showEditHistoryView = true
-                        print("🐛 [ListeningHistorySettingsView] showEditHistoryView set to: \(showEditHistoryView)")
                     }
                 }) {
                     HStack {
@@ -86,13 +79,8 @@ struct ListeningHistorySettingsView: View {
                     )
                     .environmentObject(authViewModel)
                     .onAppear {
-                        print("🐛 [ListeningHistorySettingsView] fullScreenCover triggered, showEditHistoryView: \(showEditHistoryView)")
-                        print("🐛 [ListeningHistorySettingsView] authViewModel.user in cover: \(String(describing: authViewModel.user?.display_name ?? authViewModel.user?.username))")
-                        print("🐛 [ListeningHistorySettingsView] Creating ListeningHistoryEditView for user: \(currentUser.display_name ?? currentUser.username ?? "Unknown")")
-                        print("🐛 [ListeningHistorySettingsView] ListeningHistoryEditView appeared")
                     }
                     .onDisappear {
-                        print("🐛 [ListeningHistorySettingsView] ListeningHistoryEditView disappeared")
                     }
                 } else {
                     Color.red
@@ -111,8 +99,6 @@ struct ListeningHistorySettingsView: View {
                             }
                         )
                         .onAppear {
-                            print("🐛 [ListeningHistorySettingsView] ERROR: authViewModel.user is nil, showing debug view")
-                            print("🐛 [ListeningHistorySettingsView] authViewModel.user is nil in cover: \(authViewModel.user == nil)")
                         }
                 }
             }

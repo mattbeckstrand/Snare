@@ -128,7 +128,6 @@ struct ReviewCommentsSheet: View {
                                                                 // Force refresh to ensure consistency
                                                                 await loadComments()
                                                             } catch {
-                                                                print("Error deleting comment: \(error)")
                                                                 // Revert UI change on error
                                                                 await loadComments()
                                                             }
@@ -175,7 +174,6 @@ struct ReviewCommentsSheet: View {
                                                                 // Force refresh to ensure consistency
                                                                 await loadComments()
                                                             } catch {
-                                                                print("Error deleting reply: \(error)")
                                                                 // Revert UI change on error
                                                                 await loadComments()
                                                             }
@@ -366,7 +364,6 @@ struct ReviewCommentsSheet: View {
                 await MainActor.run {
                     isLoading = false
                 }
-                print("Error loading comments: \(error)")
             }
         }
     }
@@ -408,7 +405,6 @@ struct ReviewCommentsSheet: View {
                 await MainActor.run {
                     isPostingComment = false
                 }
-                print("Error posting comment: \(error)")
             }
         }
     }

@@ -117,16 +117,7 @@ struct ContentView: View {
             }
             .badge(notificationService.unreadCount > 0 ? notificationService.unreadCount : 0)
             .onChange(of: notificationService.unreadCount) { count in
-                print("🔢🔢🔢 [ContentView] Tab badge count changed to: \(count)")
-                if count > 0 {
-                    print("🔴🔴🔴 [ContentView] RED DOTS REAPPEARED! Debugging state...")
-                    // Use Task to handle async operation
-                    Task {
-                        await MainActor.run {
-                            notificationService.debugNotificationState()
-                        }
-                    }
-                }
+                // Handle notification count changes
             }
             .tag(3)
         }
@@ -144,22 +135,14 @@ struct ContentView: View {
             get: { 
                 // Allow review detail presentation from any tab
                 let shouldShow = showReviewDetail && selectedReview != nil
-                if shouldShow {
-                    print("🔗 [ContentView] FullScreenCover should show - showReviewDetail: \(showReviewDetail), selectedReview: \(selectedReview?.id ?? UUID())")
-                } else {
-                    print("🔗 [ContentView] FullScreenCover should NOT show - showReviewDetail: \(showReviewDetail), selectedReview: \(selectedReview?.id.uuidString ?? "nil")")
-                }
                 return shouldShow
             },
             set: { 
                 showReviewDetail = $0
                 if !$0 {
-                    print("🔗 [ContentView] ReviewDetailView dismissed, clearing navigation state")
-                    
                     // Immediately clear deep link state to prevent persistence
                     deepLinkService.resetAllState()
                     isNavigating = false
-                    print("🔗 [ContentView] Deep link state cleared immediately after review dismissal")
                     
                     // Clear navigation state when user manually dismisses the view
                     // Add a longer delay to ensure the view is fully dismissed before clearing state
@@ -167,17 +150,13 @@ struct ContentView: View {
                         // Double-check that state is cleared
                         deepLinkService.resetAllState()
                         isNavigating = false
-                        print("🔗 [ContentView] All deep link state cleared after review dismissal")
-                        print("🔗 [ContentView] Final navigation state - isNavigating: \(isNavigating)")
                         
                         // Check if there are pending items to present
                         if let pendingReview = self.pendingReview {
-                            print("🔗 [ContentView] Presenting pending review: \(pendingReview.id)")
                             self.selectedReview = pendingReview
                             self.showReviewDetail = true
                             self.pendingReview = nil
                         } else if let pendingDiscovery = self.pendingDiscovery {
-                            print("🔗 [ContentView] Presenting pending discovery: \(pendingDiscovery.id)")
                             self.selectedDiscovery = pendingDiscovery
                             self.showDiscoveryDetail = true
                             self.pendingDiscovery = nil
@@ -194,12 +173,9 @@ struct ContentView: View {
             set: { 
                 showDiscoveryDetail = $0
                 if !$0 {
-                    print("🔗 [ContentView] DiscoveryDetailView dismissed, clearing navigation state")
-                    
                     // Immediately clear deep link state to prevent persistence
                     deepLinkService.resetAllState()
                     isNavigating = false
-                    print("🔗 [ContentView] Deep link state cleared immediately after discovery dismissal")
                     
                     // Clear navigation state when user manually dismisses the view
                     // Add a small delay to ensure the view is fully dismissed before clearing state
@@ -207,7 +183,6 @@ struct ContentView: View {
                         // Double-check that state is cleared
                         deepLinkService.resetAllState()
                         isNavigating = false
-                        print("🔗 [ContentView] All deep link state cleared after discovery dismissal")
                     }
                 }
             }
@@ -230,12 +205,10 @@ struct ContentView: View {
                 ReviewDetailView(favorite: review, profile: review.user, autoFocus: false, targetCommentId: deepLinkService.targetCommentId)
                     .environmentObject(authViewModel)
                     .onAppear {
-                        print("🔗 [ContentView] ReviewDetailView appeared")
                         // Clear deep link state when view appears to prevent persistence
                         deepLinkService.resetAllState()
                     }
                     .onDisappear {
-                        print("🔗 [ContentView] ReviewDetailView disappeared")
                     }
             }
         }
@@ -252,13 +225,8 @@ struct ContentView: View {
                 )
                 .environmentObject(authViewModel)
                 .onAppear {
-                    print("🔗 [ContentView] DiscoveryDetailView appeared for discovery: \(discovery.id)")
-                    print("🔗 [ContentView] Target comment ID: \(deepLinkService.targetCommentId?.uuidString ?? "nil")")
-                    print("🔗 [ContentView] Discovery user: \(discovery.user?.displayName ?? "nil")")
-                    
                     // Clear any stale deep link state when view appears
                     deepLinkService.resetAllState()
-                    print("🔗 [ContentView] Deep link state cleared when DiscoveryDetailView appeared")
                 }
             }
         }
@@ -292,7 +260,6 @@ struct ContentView: View {
             // First time after onboarding - go to Discovery tab
             selectedTab = 1 // Discovery tab
             isFirstLaunchAfterOnboarding = false
-            print("🎯 [ContentView] First time user - navigating to Discovery tab")
             
             // NOTE: Notification permissions are now handled in dedicated onboarding step
         } else {
@@ -300,44 +267,32 @@ struct ContentView: View {
             let savedTab = UserDefaults.standard.integer(forKey: "lastSelectedTab")
             if savedTab >= 0 && savedTab <= 3 {
                 selectedTab = savedTab
-                print("🎯 [ContentView] Restoring to saved tab: \(savedTab)")
             } else {
                 // Default to discovery tab for fresh installs or invalid saved tab
                 selectedTab = 1 // Discovery tab
-                print("🎯 [ContentView] No valid saved tab, defaulting to Discovery")
             }
         }
         
         // Clear any stale deep link state when app appears
         deepLinkService.resetAllState()
-        print("🎯 [ContentView] Deep link state cleared when app appeared")
         
         // PHASE 1 OPTIMIZATION: Fetch notifications in background
         Task.detached(priority: .background) {
             await notificationService.fetchNotifications()
-            // Debug the state after fetching
-            await MainActor.run {
-                notificationService.debugNotificationState()
-            }
         }
         
         // Start real-time notification subscription
-        print("🚀🚀🚀 [ContentView] Starting notification subscription...")
-        print("🚀🚀🚀 [ContentView] About to call subscribeToNotifications()...")
         notificationService.subscribeToNotifications()
-        print("🚀🚀🚀 [ContentView] subscribeToNotifications() called")
     }
     
     private func handleOnDisappear() {
         // Unsubscribe from real-time notifications when ContentView disappears
-        print("🛑🛑🛑 [ContentView] Stopping notification subscription...")
         notificationService.unsubscribeFromNotifications()
     }
     
     private func handleTabChange(_ newTab: Int) {
         // Save the selected tab for next app launch
         lastSelectedTab = newTab
-        print("🎯 [ContentView] Tab changed to: \(newTab)")
         
         // PHASE 2 OPTIMIZATION: Smart preloading based on tab selection
         Task.detached(priority: .background) {
@@ -363,7 +318,6 @@ struct ContentView: View {
         
         // Handle profile navigation when switching to home tab
         if newTab == 0 && selectedProfileId != nil {
-            print("🔗 [ContentView] Profile navigation triggered for: \(selectedProfileId?.uuidString ?? "nil")")
             // Set the active profile ID in DeepLinkService so HomeView can handle it
             deepLinkService.activeProfileID = selectedProfileId
             deepLinkService.shouldNavigate = true
@@ -373,10 +327,6 @@ struct ContentView: View {
         
         // Clear deep link state when switching to profile tab to prevent random reviews
         if newTab == 3 { // Profile tab
-            print("🎯 [ContentView] Profile tab selected, clearing deep link state")
-            deepLinkService.resetAllState()
-            isNavigating = false
-            
             // Also clear any stale review/discovery state
             selectedReview = nil
             selectedDiscovery = nil
@@ -390,90 +340,62 @@ struct ContentView: View {
             selectedDiscoveryId = nil
             selectedUserId = nil
             
-            print("🎯 [ContentView] All navigation state cleared for profile tab")
-            
             // Post notification to clear any other views that might have review state
             NotificationCenter.default.post(name: NSNotification.Name("ClearReviewState"), object: nil)
         }
     }
     
     private func handleDeepLinkNavigationChange(_ shouldNavigate: Bool) {
-        print("🔗 [ContentView] shouldNavigate changed to: \(shouldNavigate), activeProfileID = \(deepLinkService.activeProfileID?.uuidString ?? "nil")")
-        print("🔗 [ContentView] Current tab: \(selectedTab), activeReview: \(deepLinkService.activeReview?.0 ?? "nil"), activeDiscovery: \(deepLinkService.activeDiscovery?.0 ?? "nil")")
-        
         // Allow navigation from any tab, including profile tab
         if shouldNavigate {
-            print("🔗 [ContentView] shouldNavigate is true, calling handleDeepLinkNavigation")
             handleDeepLinkNavigation()
         }
     }
     
     private func handleTappedProfileIDChange(_ tappedProfileID: UUID?) {
-        print("🔍 [CONTENTVIEW DEBUG] onChange(tappedProfileID) triggered with: \(tappedProfileID?.uuidString ?? "nil")")
         if let profileID = tappedProfileID {
-            print("🔍 [CONTENTVIEW DEBUG] About to call loadProfileData for userId: \(profileID.uuidString)")
             Task {
                 await loadProfileData(userId: profileID.uuidString)
             }
-        } else {
-            print("🔍 [CONTENTVIEW DEBUG] tappedProfileID is nil, no action taken")
         }
     }
     
     private func handleSwitchToTabNotification(_ notification: Notification) {
         if let tabIndex = notification.userInfo?["tabIndex"] as? Int {
-            print("🎯 [ContentView] Received notification to switch to tab: \(tabIndex)")
             selectedTab = tabIndex
         }
     }
     
     private func handleShowNotificationsNotification(_ notification: Notification) {
-        print("🔔 [ContentView] Received notification to show notifications")
         showNotifications = true
     }
     
     private func handleShowNotificationsChange(_ isShowing: Bool) {
         if isShowing {
-            print("👁️👁️👁️ [ContentView] Notifications view opened - clearing badges")
             // Clear badges immediately when notifications are opened
             notificationService.unreadCount = 0
             PushNotificationService.shared.clearBadge()
-            print("🔢🔢🔢 [ContentView] Badge count cleared to 0")
-        } else {
-            print("👋👋👋 [ContentView] Notifications view dismissed")
         }
     }
     
     // MARK: - Deep Link Navigation Handler
     private func handleDeepLinkNavigation() {
         // Allow navigation from any tab - notifications should work from anywhere
-        print("🔗 [ContentView] Handling deep link navigation from tab \(selectedTab)")
         
         // Prevent multiple simultaneous navigation attempts
         guard !isNavigating else {
-            print("🔗 [ContentView] Navigation already in progress, skipping")
             return
         }
         
         // Additional check: don't start navigation if a view is already showing
         guard !showReviewDetail && !showDiscoveryDetail else {
-            print("🔗 [ContentView] View already showing, skipping navigation")
             return
         }
         
-        print("🔗 [ContentView] Starting navigation, selectedTab = \(selectedTab), isNavigating = \(isNavigating)")
         isNavigating = true
-        print("🔗 [ContentView] Navigation state - isNavigating: \(isNavigating)")
-        
-        print("🔗 [ContentView] Handling deep link navigation")
-        print("🔗 [ContentView] Active review: \(deepLinkService.activeReview?.0 ?? "nil")")
-        print("🔗 [ContentView] Active discovery: \(deepLinkService.activeDiscovery?.0 ?? "nil")")
-        print("🔗 [ContentView] Active comment: \(deepLinkService.activeComment?.0.uuidString ?? "nil")")
-        print("🔗 [ContentView] Active profile ID: \(deepLinkService.activeProfileID?.uuidString ?? "nil")")
         
         // Handle review navigation
         if let (reviewId, _) = deepLinkService.activeReview {
-            print("🔗 [ContentView] Navigating to review: \(reviewId)")
             selectedReviewId = reviewId
             Task {
                 await loadReviewData(reviewId: reviewId)
@@ -482,7 +404,6 @@ struct ContentView: View {
         
         // Handle discovery navigation
         if let (discoveryId, _) = deepLinkService.activeDiscovery {
-            print("🔗 [ContentView] Navigating to discovery: \(discoveryId)")
             selectedDiscoveryId = discoveryId
             Task {
                 await loadDiscoveryData(discoveryId: discoveryId)
@@ -492,15 +413,9 @@ struct ContentView: View {
         // Handle comment navigation
         if let (commentId, parentType) = deepLinkService.activeComment {
             // Allow comment navigation from any tab
-            print("🔗 [ContentView] Navigating to comment detail from tab \(selectedTab)")
-            
-            print("🔗 [ContentView] Navigating to comment detail")
-            print("🔗 [ContentView] Comment ID: \(commentId)")
-            print("🔗 [ContentView] Parent type: \(parentType)")
             
             // Comment navigation is now handled through review/discovery navigation
             // The comment ID will be passed as targetCommentId to the detail views
-            print("🔗 [ContentView] Comment navigation will be handled by detail views")
         }
         
         // Comment navigation is now handled through review/discovery navigation
@@ -508,55 +423,40 @@ struct ContentView: View {
         
         // Handle profile navigation
         if let profileId = deepLinkService.activeProfileID {
-            print("🔗 [ContentView] Navigating to profile: \(profileId)")
             selectedProfileId = profileId
             // Switch to the home tab where profile navigation is handled
             selectedTab = 0 // Home tab
             
             // Don't clear navigation state for profile navigation - let HomeView handle it
             // The state will be cleared when the profile view is dismissed
-            print("🔗 [ContentView] Profile navigation set up, not clearing state yet")
             return
         }
         
         // Clear navigation state after successful navigation for non-profile navigation
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             deepLinkService.resetAllState()
-            print("🔗 [ContentView] Deep link state cleared after successful navigation")
         }
-        
-        // Add debugging information
-        print("🔗 [ContentView] Deep link navigation completed")
-        print("🔗 [ContentView] Selected review ID: \(selectedReviewId ?? "nil")")
-        print("🔗 [ContentView] Selected discovery ID: \(selectedDiscoveryId ?? "nil")")
         
     }
     
     // MARK: - Data Loading Functions
     
         private func loadReviewData(reviewId: String) async {
-        // Allow review navigation from any tab, including profile tab
-        print("🔗 [ContentView] Loading review data for ID: \(reviewId) from tab: \(selectedTab)")
-        
-        print("🔗 [ContentView] Loading review data for ID: \(reviewId)")
         
         // Always reset state to ensure clean navigation
         await MainActor.run {
             // Dismiss any existing presentations first
             if showReviewDetail || showDiscoveryDetail {
-                print("🔗 [ContentView] Dismissing existing presentations before navigation")
                 showReviewDetail = false
                 showDiscoveryDetail = false
                 // Add a longer delay to ensure dismissal completes
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                     self.selectedReview = nil
                     self.selectedDiscovery = nil
-                    print("🔗 [ContentView] Existing presentations dismissed")
                 }
             } else {
                 selectedReview = nil
                 selectedDiscovery = nil
-                print("🔗 [ContentView] Reset state before loading new data")
             }
         }
         
@@ -574,23 +474,14 @@ struct ContentView: View {
                 .execute()
                 .value
             
-            print("🔗 [ContentView] Found \(reviews.count) reviews in reviews table")
-            
             if let reviewData = reviews.first {
-                print("🔗 [ContentView] Loading review: \(reviewData.title?.prefix(50) ?? "nil")...")
-                // Add a small delay to ensure data is fully loaded
-                try? await Task.sleep(nanoseconds: 100_000_000) // 0.1 seconds
                 await MainActor.run {
                     // Double-check that we're not already showing a view to prevent presentation conflicts
                     if !showReviewDetail && !showDiscoveryDetail {
                         // Allow review presentation from any tab
                         selectedReview = reviewData
                         showReviewDetail = true
-                        print("🔗 [ContentView] Set showReviewDetail = true for review: \(reviewData.id)")
-                        print("🔗 [ContentView] Review data - title: \(reviewData.title ?? "nil"), user: \(reviewData.user?.displayName ?? "nil")")
-                        print("🔗 [ContentView] Navigation state - isNavigating: \(isNavigating), targetCommentId: \(deepLinkService.targetCommentId?.uuidString ?? "nil")")
                     } else {
-                        print("🔗 [ContentView] Skipping presentation - another view is already showing, storing as pending")
                         // Store the review to present after the current view is dismissed
                         pendingReview = reviewData
                     }
@@ -598,11 +489,9 @@ struct ContentView: View {
                 return
             }
         } catch {
-            print("❌ [ContentView] Failed to load from reviews table: \(error)")
         }
         
         // If not found in reviews, try discoveries table
-        print("🔗 [ContentView] Review not found in reviews table, trying discoveries table")
         do {
             let discoveries: [Discovery] = try await SupabaseService.shared.client.database
                 .from("discoveries")
@@ -611,12 +500,7 @@ struct ContentView: View {
                 .execute()
                 .value
             
-            print("🔗 [ContentView] Found \(discoveries.count) discoveries")
-            
             if let discovery = discoveries.first {
-                print("🔗 [ContentView] Loading discovery: \(discovery.title?.prefix(50) ?? "nil")...")
-                // Add a small delay to ensure data is fully loaded
-                try? await Task.sleep(nanoseconds: 100_000_000) // 0.1 seconds
                 await MainActor.run {
                     selectedDiscovery = discovery
                     showDiscoveryDetail = true
@@ -624,10 +508,8 @@ struct ContentView: View {
                 return
             }
         } catch {
-            print("❌ [ContentView] Failed to load from discoveries table: \(error)")
         }
         
-        print("❌ [ContentView] Could not find review or discovery with ID: \(reviewId) in any table")
         await MainActor.run {
             // Show user feedback that the content couldn't be found
             showReviewNotFoundAlertState()
@@ -638,28 +520,21 @@ struct ContentView: View {
     }
     
         private func loadDiscoveryData(discoveryId: String) async {
-        // Allow discovery data loading from any tab
-        print("🔗 [ContentView] Loading discovery data from tab \(selectedTab)")
-        
-        print("🔗 [ContentView] Loading discovery data for ID: \(discoveryId)")
         
         // Always reset state to ensure clean navigation
         await MainActor.run {
             // Dismiss any existing presentations first
             if showReviewDetail || showDiscoveryDetail {
-                print("🔗 [ContentView] Dismissing existing presentations before discovery navigation")
                 showReviewDetail = false
                 showDiscoveryDetail = false
                 // Add a longer delay to ensure dismissal completes
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                     self.selectedReview = nil
                     self.selectedDiscovery = nil
-                    print("🔗 [ContentView] Existing presentations dismissed for discovery")
                 }
             } else {
                 selectedReview = nil
                 selectedDiscovery = nil
-                print("🔗 [ContentView] Reset state before loading discovery data")
             }
         }
         
@@ -677,18 +552,13 @@ struct ContentView: View {
                 .execute()
                 .value
             
-            print("🔗 [ContentView] Found \(discoveries.count) discoveries")
-            
             if let discoveryData = discoveries.first {
-                print("🔗 [ContentView] Loading discovery: \(discoveryData.title?.prefix(50) ?? "nil")...")
                 await MainActor.run {
                     // Double-check that we're not already showing a view to prevent presentation conflicts
                     if !showReviewDetail && !showDiscoveryDetail {
                         selectedDiscovery = discoveryData
                         showDiscoveryDetail = true
-                        print("🔗 [ContentView] Set showDiscoveryDetail = true for discovery: \(discoveryData.id)")
                     } else {
-                        print("🔗 [ContentView] Skipping discovery presentation - another view is already showing, storing as pending")
                         // Store the discovery to present after the current view is dismissed
                         pendingDiscovery = discoveryData
                     }
@@ -696,11 +566,9 @@ struct ContentView: View {
                 return
             }
         } catch {
-            print("❌ [ContentView] Failed to load from discoveries table: \(error)")
         }
         
         // If not found in discoveries, try reviews table (in case it's actually a review)
-        print("🔗 [ContentView] Discovery not found, trying reviews table")
         do {
             let reviews: [UserFavorite] = try await SupabaseService.shared.client.database
                 .from("reviews")
@@ -709,23 +577,17 @@ struct ContentView: View {
                 .execute()
                 .value
             
-            print("🔗 [ContentView] Found \(reviews.count) reviews in reviews table")
-            
             if let reviewData = reviews.first {
-                print("🔗 [ContentView] Loading review instead: \(reviewData.title?.prefix(50) ?? "nil")...")
                 await MainActor.run {
                     // Allow review presentation from any tab, including profile tab
                     selectedReview = reviewData
                     showReviewDetail = true
-                    print("🔗 [ContentView] Set showReviewDetail = true for review from discovery path: \(reviewData.id)")
                 }
                 return
             }
         } catch {
-            print("❌ [ContentView] Failed to load from reviews table: \(error)")
         }
         
-        print("❌ [ContentView] Could not find discovery with ID: \(discoveryId)")
         await MainActor.run {
             // Show user feedback that the discovery couldn't be found
             showDiscoveryNotFoundAlertState()
@@ -736,9 +598,7 @@ struct ContentView: View {
     }
     
     private func loadProfileData(userId: String) async {
-        print("🔍 [CONTENTVIEW DEBUG] loadProfileData called with userId: \(userId)")
         do {
-            print("🔍 [CONTENTVIEW DEBUG] About to query profiles table")
             let profiles: [Profile] = try await SupabaseService.shared.client.database
                 .from("profiles")
                 .select("*")
@@ -746,22 +606,13 @@ struct ContentView: View {
                 .execute()
                 .value
             
-            print("🔍 [CONTENTVIEW DEBUG] Query returned \(profiles.count) profiles")
-            
             if let profile = profiles.first {
-                print("🔍 [CONTENTVIEW DEBUG] Found profile: \(profile.username ?? "nil")")
                 await MainActor.run {
-                    print("🔍 [CONTENTVIEW DEBUG] Setting selectedProfile and showUserProfile = true")
                     selectedProfile = profile
                     showUserProfile = true
-                    print("🔍 [CONTENTVIEW DEBUG] selectedProfile set to: \(selectedProfile?.username ?? "nil")")
-                    print("🔍 [CONTENTVIEW DEBUG] showUserProfile is now: \(showUserProfile)")
                 }
-            } else {
-                print("❌ [CONTENTVIEW DEBUG] Could not find profile with ID: \(userId)")
             }
         } catch {
-            print("❌ [CONTENTVIEW DEBUG] Failed to load profile data: \(error)")
         }
     }
     

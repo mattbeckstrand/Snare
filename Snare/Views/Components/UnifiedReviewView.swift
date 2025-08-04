@@ -351,7 +351,6 @@ struct UnifiedReviewView: View {
                     rating: $rating,
                     size: 32,
                     onRatingChanged: { newRating in
-                        print("⭐ [UnifiedReviewView] Rating changed to: \(newRating)")
                         // Optional: Add haptic feedback
                         let impactFeedback = UIImpactFeedbackGenerator(style: .light)
                         impactFeedback.impactOccurred()

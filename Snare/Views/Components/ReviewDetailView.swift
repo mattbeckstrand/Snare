@@ -111,7 +111,6 @@ struct ReviewDetailView: View {
                     .padding(.top, 2)
                 }
                 .refreshable {
-                    print("🔄 [REVIEW DETAIL] Pull-to-refresh triggered")
                     await forceRefreshComments()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ScrollToComment"))) { notification in
@@ -154,10 +153,8 @@ struct ReviewDetailView: View {
         .onAppear {
             // Set sheet context flag
             DeepLinkService.shared.isInSheetContext = true
-            print("🔗 [ReviewDetailView] Set isInSheetContext = true")
             
             Task {
-                print("🔄 [REVIEW DETAIL] onAppear - fetching fresh comments")
                 // Tip #2 - run in parallel
                 // Always fetch fresh comments when entering detail view
                 async let commentsTask = forceRefreshComments()
@@ -186,11 +183,9 @@ struct ReviewDetailView: View {
         .onDisappear {
             // Clear sheet context flag
             DeepLinkService.shared.isInSheetContext = false
-            print("🔗 [ReviewDetailView] Set isInSheetContext = false")
         }
         .onReceive(DeepLinkService.shared.$shouldDismissCurrentSheet) { shouldDismiss in
             if shouldDismiss {
-                print("🔗 [ReviewDetailView] Received dismiss signal, dismissing sheet")
                 DeepLinkService.shared.shouldDismissCurrentSheet = false
                 dismiss()
             }
@@ -312,7 +307,6 @@ struct ReviewDetailView: View {
                     }
                 }
             } catch {
-                print("Error refreshing favorite: \(error)")
             }
         }
     }
@@ -806,7 +800,6 @@ struct ReviewDetailView: View {
                 await MainActor.run { comments = roots }
             }
         } catch {
-            print("Error loading comments: \(error)")
         }
     }
     
@@ -827,7 +820,6 @@ struct ReviewDetailView: View {
                 await MainActor.run { comments = roots }
             }
         } catch {
-            print("Error force refreshing comments: \(error)")
         }
     }
     private func loadLikeStatus() async {
@@ -835,7 +827,6 @@ struct ReviewDetailView: View {
             let liked = try await (isDiscovery ? DiscoveryService.shared.hasLikedDiscovery(favorite.id.uuidString) : supabaseService.hasLikedReview(favorite.id.uuidString))
             await MainActor.run { isLiked = liked }
         } catch {
-            print("Error loading like status: \(error)")
         }
     }
     private func loadLikeCount() async {
@@ -843,7 +834,6 @@ struct ReviewDetailView: View {
             let count = try await (isDiscovery ? DiscoveryService.shared.getLikeCount(for: favorite.id.uuidString) : supabaseService.getLikeCount(for: favorite.id.uuidString))
             await MainActor.run { likeCount = count }
         } catch {
-            print("Error loading like count: \(error)")
         }
     }
     private func loadCommentCount() async {
@@ -856,7 +846,6 @@ struct ReviewDetailView: View {
                 await MainActor.run { commentCount = count }
             }
         } catch {
-            print("Error loading comment count: \(error)")
         }
     }
     
@@ -865,7 +854,6 @@ struct ReviewDetailView: View {
             let reposted = try await RepostService.shared.hasReposted(contentType: .review, contentId: favorite.id)
             await MainActor.run { isReposted = reposted }
         } catch {
-            print("❌ Error loading repost status: \(error.localizedDescription)")
         }
     }
     
@@ -874,7 +862,6 @@ struct ReviewDetailView: View {
             let count = try await RepostService.shared.getRepostCount(contentType: .review, contentId: favorite.id)
             await MainActor.run { repostCount = count }
         } catch {
-            print("❌ Error loading repost count: \(error.localizedDescription)")
         }
     }
     
@@ -902,7 +889,6 @@ struct ReviewDetailView: View {
                 
                 await MainActor.run { isLoadingRepost = false }
             } catch {
-                print("❌ Error toggling repost: \(error.localizedDescription)")
                 // Revert on error
                 await MainActor.run {
                     isReposted = wasReposted
@@ -941,7 +927,6 @@ struct ReviewDetailView: View {
                 await loadLikeCount()
                 await MainActor.run { isLoadingLike = false }
             } catch {
-                print("Error toggling like: \(error.localizedDescription)")
                 // Revert on error
                 await MainActor.run {
                     isLiked = wasLiked
@@ -963,10 +948,8 @@ struct ReviewDetailView: View {
             do {
                 if isDiscovery {
                     // Handle discovery deletion
-                    print("🐛 [ReviewDetailView] Deleting discovery: \(favorite.id)")
                     try await DiscoveryService.shared.deleteDiscovery(discoveryId: favorite.id)
                     NotificationCenter.default.post(name: .discoveryDeleted, object: favorite.id.uuidString)
-                    print("🐛 [ReviewDetailView] Discovery deleted and notification posted")
                 } else {
                     // Handle review deletion
                     switch favorite.itemType {
@@ -990,7 +973,6 @@ struct ReviewDetailView: View {
                 }
                 await MainActor.run { dismiss() }
             } catch {
-                print("🐛 [ReviewDetailView] Error deleting post: \(error)")
             }
         }
     }
@@ -1028,7 +1010,6 @@ struct ReviewDetailView: View {
                     commentCount += 1
                 }
             } catch {
-                print("Error posting comment: \(error)")
             }
         }
     }
@@ -1036,6 +1017,5 @@ struct ReviewDetailView: View {
     // Add stub for editing posts
     private func editPost() {
         // TODO: Implement edit post functionality
-        print("[DEBUG] editPost called for review id: \(favorite.id)")
     }
 } 

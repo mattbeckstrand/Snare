@@ -305,7 +305,7 @@ struct ArtistDetailView: View {
             do {
                 let fetched = try await UnifiedReviewService.shared.fetchReviewsForArtist(artistName)
                 await MainActor.run { self.reviews = fetched }
-            } catch { print("Error loading artist reviews: \(error)") }
+            } catch { }
         }
     }
 

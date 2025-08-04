@@ -57,7 +57,6 @@ class AlbumArtworkLoader: ObservableObject {
     // MARK: - Debug helper
     private func log(_ message: String) {
 #if DEBUG
-        print("💿 [AlbumArtworkLoader] " + message)
 #endif
     }
     

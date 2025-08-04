@@ -34,7 +34,6 @@ class ReportService: ObservableObject {
     
     /// Submits a report for a specific comment.
     func submitCommentReport(commentId: UUID, reason: String, comments: String) async throws {
-        print("[DEBUG] ReportService: Submitting report for commentId: \(commentId.uuidString)")
         isSubmitting = true
         defer { isSubmitting = false }
 
@@ -49,15 +48,12 @@ class ReportService: ObservableObject {
             reason: reason,
             comments: comments
         )
-        print("[DEBUG] ReportService: Payload: \(reportDetails)")
 
         _ = try await client.functions.invoke("create-comment-report", options: FunctionInvokeOptions(body: reportDetails))
-        print("[DEBUG] ReportService: Invocation successful for commentId: \(commentId.uuidString)")
     }
     
     /// Submits a report for a specific discovery.
     func submitDiscoveryReport(discoveryId: UUID, reason: String, comments: String) async throws {
-        print("[DEBUG] ReportService: Submitting report for discoveryId: \(discoveryId.uuidString)")
         isSubmitting = true
         defer { isSubmitting = false }
 
@@ -72,9 +68,7 @@ class ReportService: ObservableObject {
             reason: reason,
             comments: comments
         )
-        print("[DEBUG] ReportService: Payload: \(reportDetails)")
 
         _ = try await client.functions.invoke("create-discovery-report", options: FunctionInvokeOptions(body: reportDetails))
-        print("[DEBUG] ReportService: Invocation successful for discoveryId: \(discoveryId.uuidString)")
     }
 } 

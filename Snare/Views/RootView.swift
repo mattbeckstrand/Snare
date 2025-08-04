@@ -94,7 +94,6 @@ struct RootView: View {
         // Allow a downward swipe anywhere to dismiss the keyboard globally.
         .dismissKeyboardOnSwipeDown()
         .onOpenURL { url in
-            print("🔗 [RootView] Received URL: \(url)")
             deepLinkService.handleURL(url)
         }
         .onAppear {

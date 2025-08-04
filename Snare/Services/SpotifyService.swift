@@ -317,7 +317,6 @@ final class SpotifyService {
         let album = track.album.name
         
         #if DEBUG
-        print("🎵 [SpotifyDebug] Converting track '\(title)' - Raw artists from API: \(artistNamesArr) - Using primary artist: '\(artist)'")
         #endif
         
         // Prioritize Spotify's native artwork (fast), fallback to MusicBrainz only if needed
@@ -547,14 +546,11 @@ final class SpotifyService {
     // MARK: - New Releases
     
     func fetchNewReleases(limit: Int = 20, offset: Int = 0) async throws -> [Album] {
-        print("🎵 Spotify: Starting fetchNewReleases...")
         // Use client credentials flow for public data (no user auth required)
         let accessToken: String
         do {
             accessToken = try await getClientCredentialsToken()
-            print("✅ Spotify: Got client credentials token")
         } catch {
-            print("❌ Spotify: Failed to get client credentials token: \(error)")
             return []
         }
         
@@ -566,10 +562,7 @@ final class SpotifyService {
         request.httpMethod = "GET"
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         
-        print("🌐 Spotify: Making request to \(url)")
         let (data, _) = try await URLSession.shared.data(for: request)
-        
-        print("📦 Spotify: Got response data (\(data.count) bytes)")
         
         struct NewReleasesResponse: Codable {
             let albums: AlbumsContainer
@@ -600,8 +593,6 @@ final class SpotifyService {
         
         let response = try JSONDecoder().decode(NewReleasesResponse.self, from: data)
         
-        print("🎵 Spotify: Decoded \(response.albums.items.count) albums")
-        
         // Filter and prioritize recent releases
         let dateFormatter = DateFormatter()
         dateFormatter.dateFormat = "yyyy-MM-dd"
@@ -626,7 +617,6 @@ final class SpotifyService {
                 externalUrls: nil
             )
             
-            print("🎵 Album '\(album.name)' by \(album.artists.first?.name ?? "Unknown") - released \(album.release_date) (\(daysSinceRelease) days ago)")
             return (albumObj, daysSinceRelease)
         }
         
@@ -634,16 +624,13 @@ final class SpotifyService {
         let sortedAlbums = albums.sorted { $0.1 < $1.1 } // Sort by days since release (ascending = most recent first)
         let recentAlbums = Array(sortedAlbums.prefix(limit)).map { $0.0 }
         
-        print("🎵 Spotify: Returning \(recentAlbums.count) albums, most recent from \(sortedAlbums.first?.1 ?? 999) days ago")
         return recentAlbums
     }
     
     // MARK: - Popular Albums
     
     func fetchPopularAlbums(limit: Int = 20, offset: Int = 0) async throws -> [Album] {
-        print("🔥 Spotify: Starting fetchPopularAlbums...")
         let accessToken = try await getClientCredentialsToken()
-        print("✅ Spotify: Got client credentials token for popular albums")
         
         // Get featured playlists first
         let playlistsUrl = "https://api.spotify.com/v1/browse/featured-playlists?limit=10"
@@ -652,7 +639,6 @@ final class SpotifyService {
         playlistRequest.httpMethod = "GET"
         playlistRequest.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         
-        print("🌐 Spotify: Getting featured playlists...")
         let (playlistData, _) = try await URLSession.shared.data(for: playlistRequest)
         
         struct FeaturedPlaylistsResponse: Codable {
@@ -669,7 +655,6 @@ final class SpotifyService {
         }
         
         let playlistResponse = try JSONDecoder().decode(FeaturedPlaylistsResponse.self, from: playlistData)
-        print("🎵 Spotify: Found \(playlistResponse.playlists.items.count) featured playlists")
         
         var allAlbums: [Album] = []
         
@@ -742,10 +727,8 @@ final class SpotifyService {
                 }
                 
                 allAlbums.append(contentsOf: albumsFromPlaylist)
-                print("🎵 Added \(albumsFromPlaylist.count) albums from playlist '\(playlist.name)'")
                 
             } catch {
-                print("❌ Error getting tracks for playlist \(playlist.name): \(error)")
             }
         }
         
@@ -756,7 +739,6 @@ final class SpotifyService {
         let sliced = Array(deduped.dropFirst(offset).prefix(limit))
         let uniqueAlbums = sliced
         
-        print("🔥 Spotify: Returning \(uniqueAlbums.count) popular albums")
         return uniqueAlbums
     }
     
@@ -777,13 +759,11 @@ final class SpotifyService {
         if let bodyData = request.httpBody,
            let bodyStr = String(data: bodyData, encoding: .utf8) {
             let ct = request.value(forHTTPHeaderField: "Content-Type") ?? "nil"
-            print("🎧 [SpotifyService] client-cred CT=\(ct) body=\(bodyStr)")
         }
         #endif
         let (data, response) = try await URLSession.shared.data(for: request)
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
             let bodyPreview = String(data: data, encoding: .utf8) ?? "<non-utf8 body>"
-            print("❌ Spotify token edge fn failed: status=\(http.statusCode) body=\(bodyPreview)")
             throw SpotifyError.notAuthorized
         }
         struct Response: Decodable { let access_token: String }
@@ -933,11 +913,9 @@ final class SpotifyService {
     func addPlaylistToLibrary(name: String, description: String?, tracks: [Song]) async throws {
         guard let accessToken = await authService.getAccessToken(),
               let userId = await authService.getUserId() else {
-            print("[SpotifyService] addPlaylistToLibrary: Not authorized – missing user access token or userId")
             throw SpotifyError.notAuthorized
         }
 
-        print("[SpotifyService] addPlaylistToLibrary → Creating playlist '\(name)' for userId=\(userId). trackCount=\(tracks.count)")
 
         // 1. Create a new playlist
         let createPlaylistUrl = URL(string: "https://api.spotify.com/v1/users/\(userId)/playlists")!
@@ -954,11 +932,9 @@ final class SpotifyService {
         createRequest.httpBody = try JSONSerialization.data(withJSONObject: createBody)
 
         let (createData, createResponse) = try await URLSession.shared.data(for: createRequest)
-        print("[SpotifyService] create playlist response status: \((createResponse as? HTTPURLResponse)?.statusCode ?? 0)")
         
         guard let httpCreateResponse = createResponse as? HTTPURLResponse, httpCreateResponse.statusCode == 201 else {
             if let body = String(data: createData, encoding: .utf8) {
-                print("[SpotifyService] create playlist error body: \(body)")
             }
             let statusCode = (createResponse as? HTTPURLResponse)?.statusCode ?? 0
             throw SpotifyError.apiError("Failed to create playlist. Status: \(statusCode)")
@@ -966,10 +942,8 @@ final class SpotifyService {
 
         let createdPlaylist = try JSONDecoder().decode(SpotifyPlaylistObject.self, from: createData)
         let newPlaylistId = createdPlaylist.id
-        print("[SpotifyService] Playlist created – id=\(newPlaylistId)")
 
         // 2. Find Spotify URIs for the tracks
-        print("[SpotifyService] Resolving Spotify track URIs…")
         var trackUris: [String] = []
         for track in tracks {
             if let spotifyId = track.spotifyId {
@@ -984,7 +958,6 @@ final class SpotifyService {
         }
 
         // 3. Add tracks to the new playlist
-        print("[SpotifyService] Resolved \(trackUris.count) URIs, adding to playlist…")
 
         let addTracksUrl = URL(string: "https://api.spotify.com/v1/playlists/\(newPlaylistId)/tracks")!
         var addRequest = URLRequest(url: addTracksUrl)
@@ -996,21 +969,16 @@ final class SpotifyService {
         addRequest.httpBody = try JSONSerialization.data(withJSONObject: addBody)
 
         let (addData, addResponse) = try await URLSession.shared.data(for: addRequest)
-        print("[SpotifyService] add tracks response status: \((addResponse as? HTTPURLResponse)?.statusCode ?? 0)")
 
         guard let httpAddResponse = addResponse as? HTTPURLResponse, httpAddResponse.statusCode == 201 else {
             if let reqBody = String(data: addRequest.httpBody ?? Data(), encoding: .utf8) {
-                print("[SpotifyService] add tracks request body: \(reqBody)")
             }
             if let respBody = String(data: addData, encoding: .utf8) {
-                print("[SpotifyService] add tracks response body: \(respBody)")
             }
             let statusCode = (addResponse as? HTTPURLResponse)?.statusCode ?? 0
-            print("[SpotifyService] Failed to add tracks – status \(statusCode)")
             throw SpotifyError.apiError("Failed to add tracks to playlist. Status: \(statusCode)")
         }
 
-        print("[SpotifyService] Successfully created playlist and added tracks!")
     }
 }
 

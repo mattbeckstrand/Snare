@@ -19,8 +19,6 @@ class AppleMusicAuthService {
     /// Request authorization for Apple Music
     /// - Returns: The authorization status
     func requestAuthorization() async -> MusicAuthorization.Status {
-        print("🚨 [AppleMusicAuthService] requestAuthorization() called - THIS TRIGGERS THE PERMISSION PROMPT!")
-        print("🚨 [AppleMusicAuthService] Call stack: \(Thread.callStackSymbols.prefix(10))")
         let status = await MusicAuthorization.request()
         
         if await isAuthorized() {
@@ -33,11 +31,8 @@ class AppleMusicAuthService {
     /// Check if the user is authorized for Apple Music
     /// - Returns: Boolean indicating if the user is authorized
     func isAuthorized() async -> Bool {
-        print("🎵 [AppleMusicAuthService] isAuthorized() called - checking MusicAuthorization.currentStatus")
-        print("🎵 [AppleMusicAuthService] Call stack: \(Thread.callStackSymbols.prefix(5))")
         let status = await MusicAuthorization.currentStatus
         let authorized = status == .authorized
-        print("🎵 [AppleMusicAuthService] MusicAuthorization.currentStatus = \(status), authorized = \(authorized)")
         return authorized
     }
     

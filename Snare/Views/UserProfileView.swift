@@ -225,12 +225,10 @@ struct UserProfileView: View {
             .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ClearReviewState"))) { _ in
                 selectedReviewForDetail = nil
                 activeDiscoveryForDetail = nil
-                print("🔗 [UserProfileView] Review state cleared via notification")
             }
             // Listen for profile navigation from mentions
             .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("NavigateToProfile"))) { notification in
                 if let userId = notification.userInfo?["userId"] as? UUID {
-                    print("🔗 [UserProfileView] Received navigation request for profile: \(userId)")
                     // Navigate to the profile - this will be handled by the parent view
                     // For now, we'll just log it since this view is already showing a profile
                 }
@@ -806,7 +804,7 @@ struct UserProfileView: View {
                 showingBlockAlert = false
             }
         } catch {
-            print("[UserProfileView] Error blocking user: \(error)")
+            // Error blocking user
         }
     }
     
@@ -823,7 +821,7 @@ struct UserProfileView: View {
                 showingUnblockAlert = false
             }
         } catch {
-            print("[UserProfileView] Error unblocking user: \(error)")
+            // Error unblocking user
         }
     }
     
@@ -1124,7 +1122,7 @@ struct UserProfileHeaderView: View {
                 // Refresh the relationship status
                 await viewModel.loadRelationshipStatus(for: userID)
             } catch {
-                print("Error accepting follow request: \(error)")
+                // Error accepting follow request
             }
         }
     }
@@ -1136,7 +1134,7 @@ struct UserProfileHeaderView: View {
                 // Refresh the relationship status
                 await viewModel.loadRelationshipStatus(for: userID)
             } catch {
-                print("Error declining follow request: \(error)")
+                // Error declining follow request
             }
         }
     }
@@ -2509,7 +2507,6 @@ struct ImprovedCommentRow: View {
         guard let commentId = commentId else { return }
         
         guard !Self.deletingComments.contains(commentId) else {
-            print("[DEBUG] UserProfileView: Comment \(commentId.uuidString) is already being deleted, skipping")
             return
         }
         
@@ -2529,7 +2526,6 @@ struct ImprovedCommentRow: View {
                     Self.deletingComments.remove(commentId)
                 }
             } catch {
-                print("Error deleting comment: \(error)")
                 await MainActor.run {
                     // Remove from deleting set on error
                     Self.deletingComments.remove(commentId)
@@ -2626,7 +2622,7 @@ struct ImprovedCommentRow: View {
                     self.likeCount = count
                 }
             } catch {
-                print("Error loading like state: \(error)")
+                // Error loading like state
             }
         }
     }
@@ -2644,7 +2640,6 @@ struct ImprovedCommentRow: View {
                 }
                 await MainActor.run { self.commentCount = count }
             } catch {
-                print("Error loading comment count: \(error.localizedDescription)")
                 await MainActor.run { self.commentCount = 0 }
             }
         }
@@ -2838,11 +2833,9 @@ struct UserRecentlyPlayedRow: View {
         )
         .contentShape(Rectangle())
         .onTapGesture {
-            print("🎵 User row tapped for song: \(song.title)")
             onArtworkTap()
         }
         .onLongPressGesture {
-            print("📱 User long press for song: \(song.title)")
             onCardTap()
         }
     }

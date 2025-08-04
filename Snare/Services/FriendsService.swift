@@ -31,7 +31,6 @@ class FriendsService {
         filtered = await filterUsersWhoBlockedMe(from: filtered, currentUserId: currentUserId)
         
         let sorted = filtered.sorted { ($0.followerCount ?? 0) > ($1.followerCount ?? 0) }
-        print("🔧 [TASTEMAKERS] Returning \(sorted.count) popular users for tastemakers (shows all regardless of follow status)")
         return sorted
     }
 
@@ -56,8 +55,6 @@ class FriendsService {
         let followingUsers = try await relationshipService.fetchFollowing(for: currentUserId)
         let followingIds = Set(followingUsers.map { $0.id.lowercased() }) // FIX: Lowercase following IDs too
         
-        print("🔧 [SUGGESTIONS] Filtering out \(followingIds.count) already-followed users from \(profiles.count) total profiles")
-
         // Filter out current user, already-followed users, and blocked users
         var filtered = profiles.filter { profile in
             profile.id.lowercased() != currentUserIdString && !followingIds.contains(profile.id.lowercased())
@@ -71,7 +68,6 @@ class FriendsService {
         
         let sorted = filtered.sorted { ($0.followerCount ?? 0) > ($1.followerCount ?? 0) }
         let result = Array(sorted.prefix(limit))
-        print("🔧 [SUGGESTIONS] Returning \(result.count) filtered popular users for suggestions (excludes followed users)")
         return result
     }
 
@@ -85,14 +81,11 @@ class FriendsService {
         let followingUsers = try await relationshipService.fetchFollowing(for: currentUserId)
         let followingCount = followingUsers.count
         
-        print("🎯 [PEOPLE TO FOLLOW] User follows \(followingCount) people - adapting algorithm")
-        
         var recommendedPeople: [RecommendedPerson] = []
         
         switch followingCount {
         case 0...5:
             // New users: Bootstrap with popular tastemakers
-            print("🎯 [PEOPLE TO FOLLOW] New user path - showing popular curators")
             let popularProfiles = try await fetchPopularUsers(limit: limit)
             recommendedPeople = popularProfiles.map { profile in
                 RecommendedPerson(
@@ -104,7 +97,6 @@ class FriendsService {
             
         case 6...15:
             // Growing network: Mix popular curators + friends-of-friends
-            print("🎯 [PEOPLE TO FOLLOW] Growing user path - mixing popular + friends-of-friends")
             let popularLimit = max(1, limit / 3) // ~33% popular
             let friendsLimit = limit - popularLimit // ~67% friends-of-friends
             
@@ -152,7 +144,6 @@ class FriendsService {
             
         default:
             // Established users: Mostly friends-of-friends + recently active
-            print("🎯 [PEOPLE TO FOLLOW] Established user path - friends-of-friends + active users")
             let friendsLimit = max(1, (limit * 2) / 3) // ~67% friends-of-friends
             let activeLimit = limit - min(friendsLimit, limit - 1) // ~33% recently active
             
@@ -201,8 +192,6 @@ class FriendsService {
         
         // Shuffle to avoid predictable ordering and take requested limit
         let shuffled = recommendedPeople.shuffled().prefix(limit)
-        print("🎯 [PEOPLE TO FOLLOW] Returning \(shuffled.count) recommendations")
-        
         return Array(shuffled)
     }
     
@@ -388,7 +377,6 @@ class FriendsService {
                 return !blockedUserIds.contains(profileUserId)
             }
         } catch {
-            print("[FriendsService] Error filtering blocked users: \(error)")
             // If filtering fails, return original profiles
             return profiles
         }
@@ -411,7 +399,6 @@ class FriendsService {
                 return !usersWhoBlockedMeSet.contains(profileUserId)
             }
         } catch {
-            print("[FriendsService] Error filtering users who blocked me: \(error)")
             // If filtering fails, return original profiles
             return profiles
         }
@@ -441,7 +428,6 @@ class FriendsService {
                 return !pendingUserIds.contains(profileUserId)
             }
         } catch {
-            print("[FriendsService] Error filtering pending follow requests: \(error)")
             // If filtering fails, return original profiles
             return profiles
         }

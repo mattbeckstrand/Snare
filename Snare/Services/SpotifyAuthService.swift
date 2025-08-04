@@ -37,16 +37,13 @@ final class SpotifyAuthService: @unchecked Sendable {
     
     /// Start the Spotify OAuth flow - now checks quota first
     func authorize() async -> SpotifyAuthResult {
-        print("[SpotifyAuth] Checking Spotify quota before starting OAuth...")
         
         let quotaStatus = await checkSpotifyQuota()
         
         if quotaStatus == "available" {
-            print("[SpotifyAuth] Quota available - proceeding with full OAuth")
             openSpotifyOAuth()
             return .fullAccess
         } else {
-            print("[SpotifyAuth] Quota full - user will be waitlisted")
             return .waitlisted
         }
     }
@@ -61,10 +58,8 @@ final class SpotifyAuthService: @unchecked Sendable {
             let (data, _) = try await URLSession.shared.data(for: request)
             let response = try JSONDecoder().decode(SpotifyQuotaResponse.self, from: data)
             
-            print("[SpotifyAuth] Quota check result: \(response.status), count: \(response.count)/\(response.limit)")
             return response.status
         } catch {
-            print("[SpotifyAuth] ❌ Error checking quota: \(error)")
             // On error, default to allowing (fail open)
             return "available"
         }
@@ -130,18 +125,15 @@ final class SpotifyAuthService: @unchecked Sendable {
             status: "waitlisted"
         )
         
-        print("[SpotifyAuth] User added to waitlist: \(userId)")
     }
     
     /// Get the tokens from the database
     func getTokens() async throws -> PlatformConnection? {
         guard let userId = authService.session?.user.id else {
-            print("[SpotifyAuthService] getTokens: No session user – returning nil")
             return nil
         }
         let connection = try await connectionService.getConnection(userId: userId, platform: "spotify")
         let found = connection != nil
-        print("[SpotifyAuthService] getTokens: userId=\(userId) | connectionFound=\(found)")
         if found {
             await MainActor.run { self.isAuthorized = true }
         }
@@ -197,9 +189,7 @@ final class SpotifyAuthService: @unchecked Sendable {
     
     func getAccessToken() async -> String? {
         do {
-            print("[SpotifyAuthService] getAccessToken called")
             if let connection = try await getTokens() {
-                print("[SpotifyAuthService] getAccessToken: Found connection, expiresAt=\(String(describing: connection.tokenExpiresAt))")
                 if shouldRefreshToken(connection: connection) {
                     do {
                         guard let refreshToken = connection.refreshToken else {
@@ -316,11 +306,9 @@ final class SpotifyAuthService: @unchecked Sendable {
     func getAppAccessToken() async -> String? {
         // If we have a valid, non-expired token, return it
         if let token = appAccessToken, let expiration = appTokenExpiration, expiration > Date() {
-            print("[SpotifyAuth] Using cached app token, expires: \(expiration)")
             return token
         }
         
-        print("[SpotifyAuth] Requesting new app access token...")
         // Request a new token via edge function
         let url = URL(string: "https://azxbkaquruqaqralmiaz.supabase.co/functions/v1/spotify-token")!
         var request = URLRequest(url: url)
@@ -335,23 +323,18 @@ final class SpotifyAuthService: @unchecked Sendable {
             
             // Debug: Log what we're sending
             if let bodyString = String(data: request.httpBody ?? Data(), encoding: .utf8) {
-                print("[SpotifyAuth] Sending JSON: \(bodyString)")
             }
             
             let (data, response) = try await URLSession.shared.data(for: request)
             if let httpResponse = response as? HTTPURLResponse {
-                print("[SpotifyAuth] Edge function response status: \(httpResponse.statusCode)")
             }
             if let responseString = String(data: data, encoding: .utf8) {
-                print("[SpotifyAuth] Edge function response: \(responseString)")
             }
             let tokenResponse = try JSONDecoder().decode(SpotifyAppTokenResponse.self, from: data)
             self.appAccessToken = tokenResponse.accessToken
             self.appTokenExpiration = Date().addingTimeInterval(TimeInterval(tokenResponse.expiresIn - 60)) // 60s buffer
-            print("[SpotifyAuth] ✅ Successfully got app token, expires in \(tokenResponse.expiresIn)s")
             return tokenResponse.accessToken
         } catch {
-            print("[SpotifyAuth] ❌ Failed to get app token: \(error)")
             return nil
         }
     }

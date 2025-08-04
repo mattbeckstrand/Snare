@@ -228,7 +228,6 @@ struct EnhancedPersonCard: View {
             await MainActor.run {
                 self.isProcessingFollow = false
             }
-            print("❌ Error following user: \(error)")
         }
     }
     
@@ -249,7 +248,6 @@ struct EnhancedPersonCard: View {
             await MainActor.run {
                 self.isProcessingFollow = false
             }
-            print("❌ Error unfollowing user: \(error)")
         }
     }
 }

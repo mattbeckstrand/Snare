@@ -159,7 +159,6 @@ struct PlaylistsView: View {
                     do {
                         try await UserPlaylistService.shared.syncUserPlaylistsFromUserDefaults(for: userId.uuidString)
                     } catch {
-                        print("Failed to sync playlists to database: \(error)")
                     }
                 }
             }
@@ -219,8 +218,6 @@ struct PlaylistsView: View {
                 }
                 
                 // Log error
-                print("❌ Failed to load playlist songs for \(playlist.name): \(error.localizedDescription)")
-                print("   Platform: \(playlist.platform), ID: \(playlist.platformId)")
             }
         }
     }
@@ -449,18 +446,11 @@ struct PlaylistDetailModalView: View {
             }
         }
         .onAppear {
-            print("🔍 PlaylistDetailModalView: Appeared with playlist: \(playlist.name)")
-            print("   Songs count: \(songs.count)")
-            print("   Is loading: \(isLoading)")
-            print("   Songs: \(songs.map { $0.title })")
             
             // Debug which condition is being met
             if isLoading {
-                print("🔍 PlaylistDetailModalView: Showing loading state")
             } else if songs.isEmpty {
-                print("🔍 PlaylistDetailModalView: Showing empty state (no songs)")
             } else {
-                print("🔍 PlaylistDetailModalView: Showing songs list with \(songs.count) songs")
             }
         }
     }
@@ -535,8 +525,6 @@ struct AddToPlatformButton: View {
                 let spotifyAuthFlag = SpotifyAuthService.shared.isAuthorized
                 let spotifyTokens = try? await SpotifyAuthService.shared.getTokens()
                 let appleAuthFlag = await AppleMusicAuthService.shared.isAuthorized()
-                print("[AddToPlatformButton] onAppear: isSpotifyAuthorized flag=\(spotifyAuthFlag) | tokenRowExists=\(spotifyTokens != nil)")
-                print("[AddToPlatformButton] onAppear: isAppleMusicAuthorized flag=\(appleAuthFlag)")
                 isSpotifyAuthorized = spotifyAuthFlag
                 isAppleMusicAuthorized = appleAuthFlag
             }
@@ -846,8 +834,6 @@ struct PlaylistSelectorSheet: View {
                 }
                 
                 // Log error
-                print("❌ Failed to load playlist songs in selector for \(playlist.name): \(error.localizedDescription)")
-                print("   Platform: \(playlist.platform), ID: \(playlist.platformId)")
             }
         }
     }

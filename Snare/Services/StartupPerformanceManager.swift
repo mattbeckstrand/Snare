@@ -66,20 +66,17 @@ class StartupPerformanceManager: ObservableObject {
         startAggressivePreloading()
         
         let totalTime = Date().timeIntervalSince(startTime)
-        print("🚀 [StartupPerformanceManager] Startup completed in \(String(format: "%.2f", totalTime))s")
     }
     
     /// PHASE 1 OPTIMIZATION: Start aggressive preloading after Discovery page loads
     private func startAggressivePreloading() {
         let preloadTask = Task.detached(priority: .background) {
-            print("🚀 [StartupPerformanceManager] Starting aggressive preloading...")
             
             // Don't preload user-specific data if not authenticated
             let hasSession = await MainActor.run {
                 AuthService.shared.session != nil
             }
             guard hasSession else {
-                print("🔒 [StartupPerformanceManager] Skipping preloading - user not authenticated")
                 return
             }
             
@@ -87,7 +84,6 @@ class StartupPerformanceManager: ObservableObject {
             await withTaskGroup(of: Void.self) { group in
                 // Priority 1: Home feed cache (most commonly used after Discovery)
                 group.addTask {
-                    print("🚀 [Preload] Loading Home feed cache...")
                     let _ = await HomeViewCacheManager.shared.getFollowingActivity()
                     let _ = await HomeViewCacheManager.shared.getFollowingUsers()
                     let _ = await HomeViewCacheManager.shared.getRecentlyPlayed()
@@ -95,25 +91,21 @@ class StartupPerformanceManager: ObservableObject {
                 
                 // Priority 2: Shared data (profile, following, popular users)
                 group.addTask {
-                    print("🚀 [Preload] Loading shared data...")
                     await SharedDataManager.shared.preloadAllData()
                 }
                 
                 // Priority 3: Friends list and activity (using shared data)
                 group.addTask {
-                    print("🚀 [Preload] Loading Friends data...")
                     await FriendsViewModel.shared.refreshAll()
                 }
                 
                 // Priority 4: Enhancement data for Discovery
                 group.addTask {
-                    print("🚀 [Preload] Loading Discovery enhancement data...")
                     await DiscoverViewModel.shared.loadEnhancementContentInBackground()
                 }
                 
                 // Priority 5: Background sync
                 group.addTask {
-                    print("🚀 [Preload] Running background sync...")
                     if await SyncManager.shared.needsSync {
                         await SyncManager.shared.quickSync()
                     }
@@ -121,24 +113,20 @@ class StartupPerformanceManager: ObservableObject {
                 
                 // Priority 6: New music indicators
                 group.addTask {
-                    print("🚀 [Preload] Updating new music indicators...")
                     await NewMusicIndicatorService.shared.quickUpdateIndicators()
                 }
                 
                 // Priority 7: Following music data (using shared data)
                 group.addTask {
-                    print("🚀 [Preload] Loading following music data...")
                     await FollowingMusicViewModel().loadFollowing()
                 }
                 
                 // Priority 8: Preload profile avatars for better UX
                 group.addTask {
-                    print("🚀 [Preload] Preloading profile avatars...")
                     await self.preloadProfileAvatars()
                 }
             }
             
-            print("🚀 [StartupPerformanceManager] Aggressive preloading completed!")
         }
         
         backgroundTasks.append(preloadTask)
@@ -180,7 +168,6 @@ class StartupPerformanceManager: ObservableObject {
     private func performBackgroundSync() async {
         // Don't sync if user is not authenticated
         guard AuthService.shared.session != nil else { 
-            print("🔒 [StartupPerformanceManager] Skipping background sync - user not authenticated")
             return 
         }
         
@@ -196,7 +183,6 @@ class StartupPerformanceManager: ObservableObject {
             self.startupPhase = phase
             self.startupProgress = phase.progress
         }
-        print("🚀 [StartupPerformanceManager] Phase: \(phase.rawValue)")
     }
     
     /// PHASE 1 OPTIMIZATION: Fast auth check

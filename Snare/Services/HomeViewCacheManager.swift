@@ -46,11 +46,8 @@ class HomeViewCacheManager: ObservableObject {
             
             while retryCount < maxRetries {
                 if authService.session?.user.id != nil {
-                    print("✅ [HomeViewCache] Auth service ready after \(retryCount) retries")
                     break
                 }
-                
-                print("⏳ [HomeViewCache] Waiting for auth service to be ready (attempt \(retryCount + 1)/\(maxRetries))")
                 try? await Task.sleep(nanoseconds: 2_000_000_000) // 2 seconds
                 retryCount += 1
             }
@@ -77,7 +74,6 @@ class HomeViewCacheManager: ObservableObject {
         if !cachedFollowingActivity.isEmpty,
            let lastFetch = lastFeedFetch,
            Date().timeIntervalSince(lastFetch) < feedCacheDuration {
-            print("🚀 [HomeViewCache] Using cached feed data (\(cachedFollowingActivity.count) items)")
             return cachedFollowingActivity
         }
         
@@ -112,35 +108,20 @@ class HomeViewCacheManager: ObservableObject {
                 // Only add sample profile if tutorial not completed AND user has no real followings
                 if !firstReviewDone && !hasRealFollowings && !followingUsers.contains(where: { $0.id == SampleContent.sampleUserId }) {
                     followingUsers.append(SampleContent.sampleProfile)
-                    print("🎯 [HomeViewCache] Added Snare sample profile to following users for onboarding")
-                } else if hasRealFollowings || firstReviewDone {
-                    print("🎯 [HomeViewCache] NOT adding sample profile - user has real followings (\(hasRealFollowings)) or tutorial completed (\(firstReviewDone))")
                 }
             }
             // If brand-new user (no real followings) return empty feed immediately
             let realFollowings = followingUsers.filter { $0.id != SampleContent.sampleUserId }
             if realFollowings.isEmpty { // brand-new
-                print("🎯 [HomeViewCache] Brand-new user – skipping activity fetch")
-                
                 // Check if we need to add sample data for new users
                 var feedData: [FeedItem] = []
                 if let userId = authService.session?.user.id {
                     let firstReviewDone = UserDefaults.standard.bool(forKey: "first_review_completed_\(userId.uuidString)")
                     let showFirstReviewPrompt = !firstReviewDone
                     
-                    print("🎯 [HomeViewCache] Brand-new user sample data check:")
-                    print("  - userId: \(userId)")
-                    print("  - firstReviewDone: \(firstReviewDone)")
-                    print("  - showFirstReviewPrompt: \(showFirstReviewPrompt)")
-                    
                     if showFirstReviewPrompt {
                         feedData = SampleContent.items
-                        print("🎯 [HomeViewCache] ✅ Added sample content for brand-new user (\(SampleContent.items.count) items)")
-                    } else {
-                        print("🎯 [HomeViewCache] ❌ NOT adding sample content (tutorial completed)")
                     }
-                } else {
-                    print("🎯 [HomeViewCache] ❌ No userId found for brand-new user")
                 }
                 
                 await MainActor.run {
@@ -171,7 +152,6 @@ class HomeViewCacheManager: ObservableObject {
                         }
                         return ("history", history)
                     } catch {
-                        print("⚠️ [HomeViewCache] History fetch failed: \(error)")
                         return ("history", [])
                     }
                 }
@@ -186,7 +166,6 @@ class HomeViewCacheManager: ObservableObject {
                         }
                         return ("reviews", reviews)
                     } catch {
-                        print("⚠️ [HomeViewCache] Reviews fetch failed: \(error)")
                         return ("reviews", [])
                     }
                 }
@@ -201,7 +180,6 @@ class HomeViewCacheManager: ObservableObject {
                         }
                         return ("discoveries", discoveries)
                     } catch {
-                        print("⚠️ [HomeViewCache] Discoveries fetch failed: \(error)")
                         return ("discoveries", [])
                     }
                 }
@@ -213,7 +191,6 @@ class HomeViewCacheManager: ObservableObject {
                         }
                         return ("reposts", reposts)
                     } catch {
-                        print("⚠️ [HomeViewCache] Reposts fetch failed: \(error)")
                         return ("reposts", [])
                     }
                 }
@@ -249,11 +226,8 @@ class HomeViewCacheManager: ObservableObject {
             // Cache the processed feed
             cacheService.save(object: processedFeed, for: key("homeview_feed_cache"))
             
-            let loadTime = Date().timeIntervalSince(startTime)
-            print("🚀 [HomeViewCache] Feed loaded in \(loadTime)s (\(processedFeed.count) items)")
-            
         } catch {
-            print("❌ [HomeViewCache] Failed to load feed: \(error)")
+            // Handle error silently
         }
         
         // Only reset loading state if we set it
@@ -296,7 +270,6 @@ class HomeViewCacheManager: ObservableObject {
         
         // Don't load recently played if user is not authenticated
         guard AuthService.shared.session != nil else { 
-            print("🔒 [HomeViewCache] Skipping loadRecentlyPlayed - user not authenticated")
             return 
         }
         
@@ -315,10 +288,8 @@ class HomeViewCacheManager: ObservableObject {
             // Cache the recently played
             cacheService.save(object: songs, for: key("homeview_recently_played_cache"))
             
-            print("🚀 [HomeViewCache] Recently played loaded (\(songs.count) songs)")
-            
         } catch {
-            print("❌ [HomeViewCache] Failed to load recently played: \(error)")
+            // Handle error silently
         }
         
         isRecentlyPlayedLoading = false
@@ -330,11 +301,8 @@ class HomeViewCacheManager: ObservableObject {
     func updateRecentPlaysData() async {
         // Prevent multiple simultaneous updates
         guard !isRecentlyPlayedLoading else { 
-            print("🔄 [HomeViewCache] Recent plays update already in progress, skipping")
             return 
         }
-        
-        print("🔄 [HomeViewCache] Starting centralized recent plays update")
         
         // Update the cache
         await loadRecentlyPlayed()
@@ -343,8 +311,6 @@ class HomeViewCacheManager: ObservableObject {
         await MainActor.run {
             NotificationCenter.default.post(name: .recentPlaysUpdated, object: nil)
         }
-        
-        print("🔄 [HomeViewCache] Centralized recent plays update completed")
     }
     
     /// CENTRALIZED: Get recent plays with option to force update
@@ -429,10 +395,8 @@ class HomeViewCacheManager: ObservableObject {
             // Safety check: ensure current user is always in the list (case-insensitive comparison)
             if !allUsers.contains(where: { $0.id.lowercased() == currentProfile.id.lowercased() }) {
                 allUsers.insert(currentProfile, at: 0)
-                print("🎵 [HomeViewCache] Added current user to list (safety check)")
             }
             
-            print("🎵 [HomeViewCache] Combined \(allUsers.count) users for sorting")
             
             // Get recent activity for sorting
             let userIds = allUsers.compactMap { UUID(uuidString: $0.id) }
@@ -451,7 +415,6 @@ class HomeViewCacheManager: ObservableObject {
             
             // CRITICAL: Ensure current user is always first, regardless of any other sorting
             guard let currentUserId = authService.session?.user.id.uuidString else {
-                print("❌ [HomeViewCache] No current user ID found - cannot ensure proper ordering")
                 return allUsers
             }
             
@@ -459,9 +422,6 @@ class HomeViewCacheManager: ObservableObject {
             let currentUser = allUsers.first { $0.id.lowercased() == currentUserId.lowercased() }
             let otherUsers = allUsers.filter { $0.id.lowercased() != currentUserId.lowercased() }
             
-            print("🎵 [HomeViewCache] Current user ID: \(currentUserId)")
-            print("🎵 [HomeViewCache] Found current user: \(currentUser?.display_name ?? currentUser?.username ?? "nil")")
-            print("🎵 [HomeViewCache] Other users count: \(otherUsers.count)")
             
             // Sort only the other users (current user will be added back first)
             var sortedOtherUsers = otherUsers.sorted { user1, user2 in
@@ -485,7 +445,6 @@ class HomeViewCacheManager: ObservableObject {
                 // Users who haven't been viewed recently (or never viewed) should come first
                 if lastViewed1 != lastViewed2 {
                     let result = lastViewed1 < lastViewed2
-                    print("🎵 [HomeViewCache] Last viewed priority: \(user1.display_name ?? user1.username ?? "Unknown") (\(lastViewed1)) vs \(user2.display_name ?? user2.username ?? "Unknown") (\(lastViewed2)) -> \(result)")
                     return result
                 }
                 
@@ -515,7 +474,6 @@ class HomeViewCacheManager: ObservableObject {
                 if !firstReviewDone {
                     let alreadyHasSample = allUsers.contains { $0.id == SampleContent.sampleUserId }
                     if !alreadyHasSample {
-                        print("🎯 [HomeViewCache] Inserting Snare sample profile into carousel list")
                         sortedOtherUsers.append(SampleContent.sampleProfile)
                     }
                 }
@@ -524,9 +482,7 @@ class HomeViewCacheManager: ObservableObject {
             var finalSortedUsers: [Profile] = []
             if let currentUser = currentUser {
                 finalSortedUsers.append(currentUser)
-                print("✅ [HomeViewCache] Current user added first: \(currentUser.display_name ?? currentUser.username ?? "Unknown")")
             } else {
-                print("❌ [HomeViewCache] Current user not found in allUsers list!")
             }
             finalSortedUsers.append(contentsOf: sortedOtherUsers)
             
@@ -545,30 +501,23 @@ class HomeViewCacheManager: ObservableObject {
             // Cache the following users
             cacheService.save(object: verifiedUsers, for: key("homeview_following_users_cache"))
             
-            // print("🎵 [HomeViewCache] Final verification complete - \(verifiedUsers.count) users")
-            // print("🎵 [HomeViewCache] Current user is first: \(verifiedUsers.first?.display_name ?? verifiedUsers.first?.username ?? "Unknown")")
             
             // Detailed order debugging
-            // print("🎵 [HomeViewCache] Final order:")
             for (index, user) in verifiedUsers.enumerated() {
                 let hasNewMusic = NewMusicIndicatorService.shared.hasNewMusic(for: user.id)
                 let lastViewed = NewMusicIndicatorService.shared.getLastViewedTime(for: user.id)
                 let indicator = hasNewMusic ? "🔵" : "⚪"
                 let lastViewedText = lastViewed == Date.distantPast ? "never" : "\(Int(Date().timeIntervalSince(lastViewed)/60))m ago"
-                // print("   \(index + 1). \(indicator) \(user.display_name ?? user.username ?? "Unknown") (last viewed: \(lastViewedText))")
             }
             
             let usersWithBlueCircles = verifiedUsers.filter { NewMusicIndicatorService.shared.hasNewMusic(for: $0.id) }
-            // print("🎵 [HomeViewCache] Users with blue circles (\(usersWithBlueCircles.count)): \(usersWithBlueCircles.map { $0.display_name ?? $0.username ?? "Unknown" })")
             
             // Show users who haven't been viewed recently
             let neverViewedUsers = verifiedUsers.filter { NewMusicIndicatorService.shared.getLastViewedTime(for: $0.id) == Date.distantPast }
-            // print("🎵 [HomeViewCache] Users never viewed (\(neverViewedUsers.count)): \(neverViewedUsers.map { $0.display_name ?? $0.username ?? "Unknown" })")
             
             return verifiedUsers
             
         } catch {
-            print("❌ [HomeViewCache] Failed to load and sort following users: \(error)")
             return cachedFollowingUsers // Return cached data if available
         }
     }
@@ -585,7 +534,6 @@ class HomeViewCacheManager: ObservableObject {
     private func loadCachedData() {
         // Ensure we have a user id; otherwise skip initial cache load to avoid leaking previous user data
         guard let _ = authService.session?.user.id else {
-            print("🚫 [HomeViewCache] Skipping cache load – no authenticated user yet")
             return
         }
 
@@ -596,13 +544,11 @@ class HomeViewCacheManager: ObservableObject {
         // Load cached feed
         if let cachedFeed: [FeedItem] = cacheService.load(type: [FeedItem].self, for: key("homeview_feed_cache")) {
             cachedFollowingActivity = cachedFeed
-            print("🚀 [HomeViewCache] Loaded cached feed (\(cachedFeed.count) items)")
         }
         
         // Load cached recently played
         if let cachedSongs: [Song] = cacheService.load(type: [Song].self, for: key("homeview_recently_played_cache")) {
             cachedRecentlyPlayed = cachedSongs
-            print("🚀 [HomeViewCache] Loaded cached recently played (\(cachedSongs.count) songs)")
         }
         
         // Load cached following users and ensure current user is first
@@ -621,13 +567,11 @@ class HomeViewCacheManager: ObservableObject {
                         self.cachedFollowingUsers = correctedUsers
                     }
                     self.cacheService.save(object: correctedUsers, for: key("homeview_following_users_cache"))
-                    // print("🎵 [HomeViewCache] Corrected cached following users order - current user is now first")
                     // Notify that following users have been updated
                     NotificationCenter.default.post(name: .followingUsersUpdated, object: nil)
                 }
             }
             
-            print("🚀 [HomeViewCache] Loaded cached following users (\(cachedUsers.count) users)")
         }
     }
     
@@ -660,16 +604,13 @@ class HomeViewCacheManager: ObservableObject {
         
         // Second try: try to get it from the profile service as a fallback
         if currentUserId == nil {
-            print("⚠️ [HomeViewCache] Auth service not ready, trying profile service...")
             if let currentProfile = try? await profileService.fetchCurrentUserProfileAsync() {
                 currentUserId = currentProfile.id
-                print("✅ [HomeViewCache] Got current user ID from profile service: \(currentUserId ?? "nil")")
             }
         }
         
         // Third try: look for a profile that matches the current user's characteristics
         if currentUserId == nil {
-            print("⚠️ [HomeViewCache] Still no current user ID, trying to identify by profile characteristics")
             // Look for a profile that might be the current user based on common patterns
             // This is a fallback for when auth service is completely unavailable
             for user in users {
@@ -678,7 +619,6 @@ class HomeViewCacheManager: ObservableObject {
                 if user.display_name != nil && user.avatar_url != nil {
                     // This is a heuristic - assume the most complete profile might be the current user
                     currentUserId = user.id
-                    print("🎯 [HomeViewCache] Identified potential current user by profile completeness: \(user.display_name ?? user.username ?? "Unknown")")
                     break
                 }
             }
@@ -686,16 +626,12 @@ class HomeViewCacheManager: ObservableObject {
         
         // If we still can't find the current user, return the list as-is but log the issue
         guard let currentUserId = currentUserId else {
-            print("❌ [HomeViewCache] Could not identify current user - returning list unchanged")
-            print("🎵 [HomeViewCache] Available users: \(users.map { $0.display_name ?? $0.username ?? "Unknown" })")
             return users
         }
         
-        print("🎵 [HomeViewCache] Ensuring current user (\(currentUserId)) is first in list of \(users.count) users")
         
         // Check if current user is already first (case-insensitive comparison)
         if let firstUser = users.first, firstUser.id.lowercased() == currentUserId.lowercased() {
-            print("✅ [HomeViewCache] Current user is already first: \(firstUser.display_name ?? firstUser.username ?? "Unknown")")
             return users
         }
         
@@ -705,14 +641,9 @@ class HomeViewCacheManager: ObservableObject {
             let currentUser = reorderedUsers.remove(at: currentUserIndex)
             reorderedUsers.insert(currentUser, at: 0)
             
-            print("🔄 [HomeViewCache] Reordered list - current user (\(currentUser.display_name ?? currentUser.username ?? "Unknown")) is now first")
-            print("🎵 [HomeViewCache] New order: \(reorderedUsers.map { $0.display_name ?? $0.username ?? "Unknown" })")
             return reorderedUsers
         }
         
-        print("⚠️ [HomeViewCache] Current user not found in list, cannot reorder")
-        print("🎵 [HomeViewCache] Available user IDs: \(users.map { $0.id })")
-        print("🎵 [HomeViewCache] Looking for: \(currentUserId)")
         return users
     }
     
@@ -742,7 +673,6 @@ class HomeViewCacheManager: ObservableObject {
     
     /// Force refresh the following users cache and ensure current user is first
     func forceRefreshFollowingUsers() async {
-        print("🔄 [HomeViewCache] Force refreshing following users cache")
         await loadAndSortFollowingUsers(forceRefresh: true)
     }
     
@@ -810,38 +740,20 @@ class HomeViewCacheManager: ObservableObject {
             let realFollowings = userIdsToFetch.filter { $0 != SampleContent.sampleUserId && $0 != userId.uuidString }
             let hasRealFollowings = !realFollowings.isEmpty
             
-            print("🎯 [HomeViewCache] Sample data check:")
-            print("  - userId: \(userId)")
-            print("  - firstReviewDone: \(firstReviewDone)")
-            print("  - showFirstReviewPrompt: \(showFirstReviewPrompt)")
-            print("  - userIdsToFetch: \(userIdsToFetch)")
-            print("  - SampleContent.sampleUserId: \(SampleContent.sampleUserId)")
-            print("  - realFollowings: \(realFollowings)")
-            print("  - hasRealFollowings: \(hasRealFollowings)")
-            print("  - realFollowings.count: \(realFollowings.count)")
-            print("  - sorted.count before: \(sorted.count)")
-            print("  - SampleContent.items.count: \(SampleContent.items.count)")
             
             // Only show sample data if tutorial not completed AND user has no real followings
             if showFirstReviewPrompt && !hasRealFollowings {
                 // Ensure sample items are present and not duplicated
                 sorted.removeAll { $0.isSample }
                 sorted.insert(contentsOf: SampleContent.items, at: 0)
-                print("🎯 [HomeViewCache] ✅ Added sample content for new user (\(SampleContent.items.count) items)")
-                print("  - sorted.count after: \(sorted.count)")
-                print("  - first item: \(sorted.first?.id ?? "none")")
             } else {
                 // Remove sample items if tutorial completed OR user has real followings
                 let beforeCount = sorted.count
                 sorted.removeAll { $0.isSample }
                 let afterCount = sorted.count
                 let reason = hasRealFollowings ? "user has real followings" : "tutorial completed"
-                print("🎯 [HomeViewCache] ❌ Removed sample content (\(reason))")
-                print("  - Removed \(beforeCount - afterCount) sample items")
-                print("  - sorted.count after: \(afterCount)")
             }
         } else {
-            print("🎯 [HomeViewCache] ❌ No userId found, cannot check sample data")
         }
         
         return sorted

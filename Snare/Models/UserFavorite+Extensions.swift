@@ -10,7 +10,6 @@ extension UserFavorite {
         guard let title = self.title,
               let artist = self.artist,
               let album = self.album else { 
-            print("❌ [UserFavorite] Missing required fields - title: \(self.title ?? "nil"), artist: \(self.artist ?? "nil"), album: \(self.album ?? "nil")")
             return nil 
         }
         
@@ -21,9 +20,6 @@ extension UserFavorite {
            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            let artUrl = json["albumArtUrl"] as? String {
             albumArtUrl = artUrl
-            print("✅ [UserFavorite] Found albumArtUrl in metadata: \(artUrl)")
-        } else {
-            print("❌ [UserFavorite] No albumArtUrl found in metadata for: \(title) by \(artist)")
         }
         
         let song = Song(
@@ -44,12 +40,7 @@ extension UserFavorite {
             isrc: nil
         )
         
-        #if DEBUG
-        // Only log in debug and reduce frequency
-        if Bool.random() && albumArtUrl.isEmpty {
-            print("🎵 [UserFavorite] Created song: \(title) by \(artist) (album: \(album), artwork: \(albumArtUrl.isEmpty ? "empty" : "present"))")
-        }
-        #endif
+
         return song
     }
     
