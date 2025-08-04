@@ -250,6 +250,13 @@ class SocialNotificationService: ObservableObject {
         commentId: String,
         commentContent: String
     ) async {
+        print("🔔 [SocialNotificationService] sendMentionNotification called")
+        print("🔔 [SocialNotificationService] userId: \(userId)")
+        print("🔔 [SocialNotificationService] mentionerName: \(mentionerName)")
+        print("🔔 [SocialNotificationService] contentType: \(contentType)")
+        print("🔔 [SocialNotificationService] contentId: \(contentId)")
+        print("🔔 [SocialNotificationService] commentId: \(commentId)")
+        
         let title = "\(mentionerName) mentioned you in a comment"
         let body = commentContent.count > 50 ? String(commentContent.prefix(50)) + "..." : commentContent
         
@@ -263,6 +270,7 @@ class SocialNotificationService: ObservableObject {
             "commentContent": commentContent
         ]
         
+        print("🔔 [SocialNotificationService] About to call sendNotificationToUser")
         await sendNotificationToUser(
             userId: userId,
             title: title,
@@ -270,6 +278,7 @@ class SocialNotificationService: ObservableObject {
             type: "mention",
             data: data
         )
+        print("🔔 [SocialNotificationService] sendNotificationToUser completed")
     }
     
     // MARK: - Helper Methods
@@ -317,31 +326,44 @@ class SocialNotificationService: ObservableObject {
     
     /// Check if user has notifications enabled for this type
     private func checkNotificationPreference(userId: String, type: String) async -> Bool {
+        print("🔔 [SocialNotificationService] checkNotificationPreference called for userId: \(userId), type: \(type)")
+        
         do {
             let profile = try await SupabaseService.shared.fetchUserProfileAsync(userId: userId)
+            print("🔔 [SocialNotificationService] Fetched profile for user: \(profile.username ?? "nil")")
+            
             guard let notificationSettings = profile.notification_settings else {
+                print("🔔 [SocialNotificationService] No notification settings found, defaulting to enabled")
                 return true // Default to enabled if no settings
             }
             
+            print("🔔 [SocialNotificationService] Notification settings: \(notificationSettings)")
+            
+            let result: Bool
             switch type {
             case "like":
-                return notificationSettings.likes ?? true
+                result = notificationSettings.likes ?? true
             case "comment":
-                return notificationSettings.comments ?? true
+                result = notificationSettings.comments ?? true
             case "follow":
-                return true // Always enabled for follows
+                result = true // Always enabled for follows
             case "follow_request":
-                return true // Always enabled for follow requests
+                result = true // Always enabled for follow requests
             case "message":
-                return notificationSettings.messages ?? true
+                result = notificationSettings.messages ?? true
             case "repost":
-                return notificationSettings.likes ?? true // Use likes setting for reposts
+                result = notificationSettings.likes ?? true // Use likes setting for reposts
             case "mention":
-                return notificationSettings.comments ?? true
+                result = notificationSettings.comments ?? true
             default:
-                return true
+                result = true
             }
+            
+            print("🔔 [SocialNotificationService] Notification preference result for type '\(type)': \(result)")
+            return result
+            
         } catch {
+            print("❌ [SocialNotificationService] Error checking notification preference: \(error)")
             return true // Default to enabled on error
         }
     }
