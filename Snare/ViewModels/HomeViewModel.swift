@@ -305,14 +305,64 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 let firstReviewDone = UserDefaults.standard.bool(forKey: "first_review_completed_\(userId.uuidString)")
                 self.showFirstReviewPrompt = !firstReviewDone
                 self.tutorialPhase = self.showFirstReviewPrompt ? .feedIntro : .none
-                
+
             }
+            
+            // Check first review completion status with database as source of truth
+            await checkFirstReviewCompletionStatus(userId: userId)
         }
         
         // Preload recently played from cache if available
         if let cachedSongs = loadCachedRecentlyPlayed() {
             await MainActor.run {
                 self.recentlyPlayed = cachedSongs
+            }
+        }
+    }
+    
+    /// Check first review completion status with database as source of truth
+    private func checkFirstReviewCompletionStatus(userId: UUID) async {
+        let userDefaultsKey = "first_review_completed_\(userId.uuidString)"
+        let userDefaultsValue = UserDefaults.standard.bool(forKey: userDefaultsKey)
+        
+        print("🎯 [HomeViewModel] checkFirstReviewCompletionStatus:")
+        print("  - userId: \(userId)")
+        print("  - UserDefaults value: \(userDefaultsValue)")
+        
+        do {
+            // Fetch current user profile to get database value
+            let profile = try await ProfileService.shared.fetchCurrentUserProfileAsync()
+            let databaseValue = profile.first_review_completed ?? false
+            
+            print("  - Database value: \(databaseValue)")
+            
+            // Use database as source of truth
+            let firstReviewDone = databaseValue
+            
+            // Sync UserDefaults with database if they differ
+            if userDefaultsValue != databaseValue {
+                UserDefaults.standard.set(databaseValue, forKey: userDefaultsKey)
+                print("  - Synced UserDefaults: \(userDefaultsValue) -> \(databaseValue)")
+            }
+            
+            await MainActor.run {
+                self.showFirstReviewPrompt = !firstReviewDone
+                self.tutorialPhase = self.showFirstReviewPrompt ? .feedIntro : .none
+                
+                print("  - showFirstReviewPrompt: \(self.showFirstReviewPrompt)")
+                print("  - tutorialPhase: \(self.tutorialPhase)")
+            }
+            
+        } catch {
+            print("❌ [HomeViewModel] Failed to fetch profile for tutorial check: \(error)")
+            // Fallback to UserDefaults on error
+            await MainActor.run {
+                self.showFirstReviewPrompt = !userDefaultsValue
+                self.tutorialPhase = self.showFirstReviewPrompt ? .feedIntro : .none
+                
+                print("  - Fallback to UserDefaults: \(userDefaultsValue)")
+                print("  - showFirstReviewPrompt: \(self.showFirstReviewPrompt)")
+                print("  - tutorialPhase: \(self.tutorialPhase)")
             }
         }
     }
