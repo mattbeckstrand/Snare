@@ -758,6 +758,9 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             await MainActor.run {
                 self.playlists = playlists
             }
+            
+            // Sync selected playlists to database so other users can see them
+            await syncPlaylistsToDatabase()
         } catch {
             await MainActor.run {
                 self.playlistError = error.localizedDescription

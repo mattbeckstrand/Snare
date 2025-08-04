@@ -431,6 +431,12 @@ struct ProfileView: View {
                             print("[DEBUG] ProfileView: Refreshed reply count, current value: \(viewModel.replyCount)")
                         }
                     }
+                    // Sync playlists to database when playlists tab is selected
+                    if tab == .playlists {
+                        Task {
+                            await viewModel.syncPlaylistsToDatabase()
+                        }
+                    }
                 }) {
                     VStack(spacing: 1) {
                         // Show number above label
@@ -527,6 +533,12 @@ struct ProfileView: View {
                 print("[DEBUG] ProfileView: Refreshed reply count, current value: \(viewModel.replyCount)")
             }
         }
+        // Sync playlists to database when switching to playlists tab
+        if selectedProfileTab == .playlists {
+            Task {
+                await viewModel.syncPlaylistsToDatabase()
+            }
+        }
     }
     
     private func navigateToPreviousTab() {
@@ -541,6 +553,12 @@ struct ProfileView: View {
             Task {
                 await viewModel.forceRefreshReplyCount()
                 print("[DEBUG] ProfileView: Refreshed reply count, current value: \(viewModel.replyCount)")
+            }
+        }
+        // Sync playlists to database when switching to playlists tab
+        if selectedProfileTab == .playlists {
+            Task {
+                await viewModel.syncPlaylistsToDatabase()
             }
         }
     }
@@ -581,6 +599,7 @@ struct ProfileView: View {
                 await viewModel.forceRefreshAll()
                 await viewModel.fetchUserFavorites()
                 await viewModel.fetchReplyCount()
+                await viewModel.syncPlaylistsToDatabase()
                 await loadAllRatings()
             }
         }

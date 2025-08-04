@@ -116,7 +116,7 @@ class UserPlaylistService: ObservableObject {
         }
         
         let userPlaylist = UserPlaylistRecord(
-            user_id: UUID(uuidString: userId) ?? UUID(),
+            user_id: userId,  // Use string directly instead of UUID
             playlist_id: playlist.id,
             playlist_name: playlist.name,
             playlist_description: playlist.description,
@@ -147,9 +147,25 @@ class UserPlaylistService: ObservableObject {
             throw NSError(domain: "UserPlaylistService", code: -1, userInfo: [NSLocalizedDescriptionKey: "Service not initialized"])
         }
         
-        let userPlaylists = playlists.map { playlist in
-            UserPlaylistRecord(
-                user_id: UUID(uuidString: userId) ?? UUID(),
+        print("💾 [UserPlaylistService] Saving \(playlists.count) playlists for user \(userId)")
+        
+        // Validate user ID format
+        guard !userId.isEmpty else {
+            throw NSError(domain: "UserPlaylistService", code: -1, userInfo: [NSLocalizedDescriptionKey: "Empty user ID"])
+        }
+        
+        let userPlaylists = playlists.compactMap { playlist -> UserPlaylistRecord? in
+            // Validate required fields
+            guard !playlist.id.isEmpty,
+                  !playlist.name.isEmpty,
+                  !playlist.platform.isEmpty,
+                  !playlist.platformId.isEmpty else {
+                print("⚠️ [UserPlaylistService] Skipping playlist with missing required fields: \(playlist.name)")
+                return nil
+            }
+            
+            return UserPlaylistRecord(
+                user_id: userId,  // Use string directly instead of UUID
                 playlist_id: playlist.id,
                 playlist_name: playlist.name,
                 playlist_description: playlist.description,
@@ -164,10 +180,27 @@ class UserPlaylistService: ObservableObject {
             )
         }
         
-        try await client.database
-            .from("user_playlists")
-            .upsert(userPlaylists, onConflict: "user_id, playlist_id")
-            .execute()
+        print("💾 [UserPlaylistService] Created \(userPlaylists.count) UserPlaylistRecord objects")
+        
+        // Check if we have valid data to insert
+        guard !userPlaylists.isEmpty else {
+            print("⚠️ [UserPlaylistService] No valid playlists to save, clearing existing entries")
+            try await clearUserPlaylists(for: userId)
+            return
+        }
+        
+        do {
+            try await client.database
+                .from("user_playlists")
+                .upsert(userPlaylists, onConflict: "user_id, playlist_id")
+                .execute()
+            
+            print("✅ [UserPlaylistService] Successfully saved playlists to database")
+        } catch {
+            print("❌ [UserPlaylistService] Failed to save playlists: \(error)")
+            print("   Error details: \(error.localizedDescription)")
+            throw error
+        }
 
         // Cache tracks in background
         Task {
@@ -253,21 +286,46 @@ class UserPlaylistService: ObservableObject {
     func syncUserPlaylistsFromUserDefaults(for userId: String) async throws {
         let selectedPlaylistIds = UserDefaults.standard.stringArray(forKey: "selectedPlaylistIds") ?? []
         
-        // Get all available playlists from music platforms
-        let allPlaylists = try await MusicServiceManager.shared.getUserPlaylists()
+        print("🔄 [UserPlaylistService] Syncing playlists for user \(userId)")
+        print("   Selected playlist IDs: \(selectedPlaylistIds)")
         
-        // Filter to only selected playlists
-        let selectedPlaylists = allPlaylists.filter { selectedPlaylistIds.contains($0.id) }
+        // Validate user ID first
+        guard !userId.isEmpty else {
+            print("❌ [UserPlaylistService] Empty user ID provided")
+            throw NSError(domain: "UserPlaylistService", code: -1, userInfo: [NSLocalizedDescriptionKey: "Empty user ID"])
+        }
         
-        // Save selected playlists to database
-        try await saveUserPlaylists(selectedPlaylists, for: userId)
+        // Handle case where no playlists are selected
+        if selectedPlaylistIds.isEmpty {
+            print("🔄 [UserPlaylistService] No playlists selected, clearing database entries")
+            try await clearUserPlaylists(for: userId)
+            return
+        }
+        
+        do {
+            // Get all available playlists from music platforms
+            let allPlaylists = try await MusicServiceManager.shared.getUserPlaylists()
+            print("   Available playlists: \(allPlaylists.count)")
+            
+            // Filter to only selected playlists
+            let selectedPlaylists = allPlaylists.filter { selectedPlaylistIds.contains($0.id) }
+            print("   Selected playlists to sync: \(selectedPlaylists.count)")
+            
+            // Save selected playlists to database
+            try await saveUserPlaylists(selectedPlaylists, for: userId)
+            print("✅ [UserPlaylistService] Successfully synced \(selectedPlaylists.count) playlists")
+            
+        } catch {
+            print("❌ [UserPlaylistService] Error during sync: \(error.localizedDescription)")
+            throw error
+        }
     }
 }
 
 // MARK: - Database Record Structure
 
 struct UserPlaylistRecord: Codable {
-    let user_id: UUID
+    let user_id: String  // Changed from UUID to String to match database expectations
     let playlist_id: String
     let playlist_name: String
     let playlist_description: String?
