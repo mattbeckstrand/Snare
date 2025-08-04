@@ -12,6 +12,7 @@ struct NotificationSettingsView: View {
     @State private var commentsEnabled = true
     @State private var followsEnabled = true
     @State private var repostsEnabled = true
+    @State private var mentionsEnabled = true
     
     // Track initial load to prevent saving on first appearance
     @State private var hasLoaded = false
@@ -108,6 +109,14 @@ struct NotificationSettingsView: View {
                         }
                     }
                     .disabled(!pushNotificationsEnabled)
+                
+                Toggle("Mentions", isOn: $mentionsEnabled)
+                    .onChange(of: mentionsEnabled) { newValue in
+                        if hasLoaded {
+                            saveNotificationSettings()
+                        }
+                    }
+                    .disabled(!pushNotificationsEnabled)
             } header: {
                 Text("Notification Types")
             } footer: {
@@ -126,6 +135,8 @@ struct NotificationSettingsView: View {
                 .foregroundColor(.blue)
             } header: {
                 Text("Management")
+            } footer: {
+                Text("Clear all notifications from your device.")
             }
         }
         .navigationTitle("Notifications")
@@ -194,6 +205,7 @@ struct NotificationSettingsView: View {
         print("💬 Comments: \(notificationSettings.comments ?? true)")
         print("👥 Follows: \(notificationSettings.follows ?? true)")
         print("🔄 Reposts: \(notificationSettings.reposts ?? true)")
+        print("📢 Mentions: \(notificationSettings.mentions ?? true)")
         
         // Load existing settings from database
         pushNotificationsEnabled = notificationSettings.push_notifications_enabled ?? true
@@ -201,6 +213,7 @@ struct NotificationSettingsView: View {
         commentsEnabled = notificationSettings.comments ?? true
         followsEnabled = notificationSettings.follows ?? true
         repostsEnabled = notificationSettings.reposts ?? true
+        mentionsEnabled = notificationSettings.mentions ?? true
         
         print("✅ [NotificationSettingsView] Settings loaded into local state")
         hasLoaded = true
@@ -212,6 +225,7 @@ struct NotificationSettingsView: View {
         commentsEnabled = true
         followsEnabled = true
         repostsEnabled = true
+        mentionsEnabled = true
     }
     
     private func saveNotificationSettings() {
@@ -224,13 +238,15 @@ struct NotificationSettingsView: View {
         print("💬 Comments: \(commentsEnabled)")
         print("👥 Follows: \(followsEnabled)")
         print("🔄 Reposts: \(repostsEnabled)")
+        print("📢 Mentions: \(mentionsEnabled)")
         
         let notificationSettings = NotificationSettings(
             push_notifications_enabled: pushNotificationsEnabled,
             likes: likesEnabled,
             comments: commentsEnabled,
             follows: followsEnabled,
-            reposts: repostsEnabled
+            reposts: repostsEnabled,
+            mentions: mentionsEnabled
         )
         
         print("💾 [NotificationSettingsView] Created NotificationSettings object")
@@ -269,6 +285,8 @@ struct NotificationSettingsView: View {
             PushNotificationService.shared.clearBadge()
         }
     }
+    
+
     
 
 }

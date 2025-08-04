@@ -338,6 +338,13 @@ class SocialNotificationService: ObservableObject {
             }
             
             print("🔔 [SocialNotificationService] Notification settings: \(notificationSettings)")
+            print("🔔 [SocialNotificationService] Detailed settings:")
+            print("  - likes: \(notificationSettings.likes ?? true)")
+            print("  - comments: \(notificationSettings.comments ?? true)")
+            print("  - mentions: \(notificationSettings.mentions ?? true)")
+            print("  - follows: \(notificationSettings.follows ?? true)")
+            print("  - reposts: \(notificationSettings.reposts ?? true)")
+            print("  - messages: \(notificationSettings.messages ?? true)")
             
             let result: Bool
             switch type {
@@ -346,15 +353,15 @@ class SocialNotificationService: ObservableObject {
             case "comment":
                 result = notificationSettings.comments ?? true
             case "follow":
-                result = true // Always enabled for follows
+                result = notificationSettings.follows ?? true
             case "follow_request":
-                result = true // Always enabled for follow requests
+                result = notificationSettings.follows ?? true
             case "message":
                 result = notificationSettings.messages ?? true
             case "repost":
-                result = notificationSettings.likes ?? true // Use likes setting for reposts
+                result = notificationSettings.reposts ?? true
             case "mention":
-                result = notificationSettings.comments ?? true
+                result = notificationSettings.mentions ?? true
             default:
                 result = true
             }

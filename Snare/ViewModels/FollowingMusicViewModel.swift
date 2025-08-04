@@ -171,6 +171,17 @@ class FollowingMusicViewModel: ObservableObject {
                 }
                 
                 print("🎵 [FollowingMusicViewModel] Loading history for user: \(user.display_name ?? user.username ?? "Unknown")")
+                
+                // Check privacy settings - if show_listening_activity is false, don't show any history
+                if let privacySettings = user.privacy_settings,
+                   !(privacySettings.show_listening_activity ?? true) {
+                    print("🎵 [FollowingMusicViewModel] Listening activity is disabled for user: \(user.display_name ?? user.username ?? "Unknown")")
+                    selectedUser = user
+                    userHistory = []
+                    isLoading = false
+                    return
+                }
+                
                 let history = try await supabaseService.fetchListeningHistory(userId: userId, limit: 25)
                 
                 // Only update if task wasn't cancelled
@@ -215,6 +226,18 @@ class FollowingMusicViewModel: ObservableObject {
             }
             
             print("🎵 [FollowingMusicViewModel] Loading history for user: \(user.display_name ?? user.username ?? "Unknown")")
+            
+            // Check privacy settings - if show_listening_activity is false, don't show any history
+            if let privacySettings = user.privacy_settings,
+               !(privacySettings.show_listening_activity ?? true) {
+                print("🎵 [FollowingMusicViewModel] Listening activity is disabled for user: \(user.display_name ?? user.username ?? "Unknown")")
+                userHistory = []
+                if shouldShowLoading {
+                    isLoading = false
+                }
+                return
+            }
+            
             userHistory = try await supabaseService.fetchListeningHistory(userId: userId, limit: 25)
             print("🎵 [FollowingMusicViewModel] Loaded \(userHistory.count) history entries for user: \(user.display_name ?? user.username ?? "Unknown")")
             
@@ -256,6 +279,15 @@ class FollowingMusicViewModel: ObservableObject {
         do {
             guard let userId = UUID(uuidString: user.id) else {
                 self.error = "Invalid user ID"
+                isLoading = false
+                return
+            }
+            
+            // Check privacy settings - if show_listening_activity is false, don't show any history
+            if let privacySettings = user.privacy_settings,
+               !(privacySettings.show_listening_activity ?? true) {
+                print("🎵 [FollowingMusicViewModel] Listening activity is disabled for user: \(user.display_name ?? user.username ?? "Unknown")")
+                userHistory = []
                 isLoading = false
                 return
             }
@@ -323,6 +355,15 @@ class ProfileListeningHistoryViewModel: ObservableObject {
                 
                 print("🎵 [ProfileListeningHistoryViewModel] Loading history for: \(profile.display_name ?? profile.username ?? "Unknown")")
                 print("🐛 [ProfileListeningHistoryViewModel] Mode: \(mode)")
+                
+                // Check privacy settings - if show_listening_activity is false, don't show any history
+                if let privacySettings = profile.privacy_settings,
+                   !(privacySettings.show_listening_activity ?? true) {
+                    print("🎵 [ProfileListeningHistoryViewModel] Listening activity is disabled for user: \(profile.display_name ?? profile.username ?? "Unknown")")
+                    listeningHistory = []
+                    isLoading = false
+                    return
+                }
                 
                 let limit = mode == .full ? 500 : 25  // Load many more songs in full mode
                 print("🐛 [ProfileListeningHistoryViewModel] About to call supabaseService.fetchListeningHistory with userId: \(userId), limit: \(limit)")

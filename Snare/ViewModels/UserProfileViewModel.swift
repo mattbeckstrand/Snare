@@ -303,6 +303,27 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
     
     func fetchListeningHistory(for userID: UUID) async {
         do {
+            // First, check if the user has listening activity privacy enabled
+            guard let user = self.user else {
+                self.error = "User profile not available"
+                return
+            }
+            
+            // Check privacy settings - if show_listening_activity is false, don't show any history
+            if let privacySettings = user.privacy_settings,
+               !(privacySettings.show_listening_activity ?? true) {
+                // User has disabled listening activity visibility
+                await MainActor.run {
+                    self.listeningHistory = []
+                    self.totalListeningHistoryCount = 0
+                    self.songDisplayItems = []
+                    self.artistDisplayItems = []
+                    self.albumDisplayItems = []
+                }
+                print("[DEBUG] UserProfileViewModel: Listening activity is disabled for user \(userID)")
+                return
+            }
+            
             // Get the actual total count from the database
             let totalCount = try await supabaseService.getListeningHistoryCount(userId: userID)
             self.totalListeningHistoryCount = totalCount
