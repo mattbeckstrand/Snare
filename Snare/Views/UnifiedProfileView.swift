@@ -724,8 +724,14 @@ struct UnifiedProfileView: View {
             }
         } else if selectedProfileTab == .replies && isCurrentUser {
 
-            RepliesView(viewModel: viewModel, searchText: repliesSearchText, navigationState: $repliesNavigationState)
-                .padding(.top, 8)
+            RepliesView(
+                viewModel: viewModel, 
+                searchText: repliesSearchText, 
+                navigationState: $repliesNavigationState,
+                selectedReviewForDetail: $selectedReviewForDetail,
+                activeDiscoveryForDetail: $activeDiscoveryForDetail
+            )
+            .padding(.top, 8)
         }
     }
     

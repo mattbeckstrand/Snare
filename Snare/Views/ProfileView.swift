@@ -511,8 +511,14 @@ struct ProfileView: View {
                 PlaylistsView(viewModel: viewModel)
                     .padding(.top, 0)
             } else if selectedProfileTab == .replies {
-                RepliesView(viewModel: viewModel, searchText: repliesSearchText, navigationState: $repliesNavigationState)
-                    .padding(.top, 0)
+                RepliesView(
+                    viewModel: viewModel, 
+                    searchText: repliesSearchText, 
+                    navigationState: $repliesNavigationState,
+                    selectedReviewForDetail: $selectedReviewForDetail,
+                    activeDiscoveryForDetail: $activeDiscoveryForDetail
+                )
+                .padding(.top, 0)
             }
         }
     }
@@ -918,6 +924,7 @@ struct ProfileView: View {
         Task {
             switch state {
             case .review(let reviewId):
+                // Fallback to async fetch since we're using direct bindings for faster navigation
                 if let review = await viewModel.fetchReview(byId: reviewId) {
                     await MainActor.run {
                         self.selectedReviewForDetail = review
@@ -925,6 +932,7 @@ struct ProfileView: View {
                     }
                 }
             case .discovery(let discoveryId):
+                // Fallback to async fetch since we're using direct bindings for faster navigation
                 if let discoveryIdUUID = UUID(uuidString: discoveryId),
                    let discovery = try? await DiscoveryService.shared.fetchDiscoveryById(discoveryIdUUID) {
                     await MainActor.run {
@@ -936,6 +944,7 @@ struct ProfileView: View {
                 // For comments, we need to navigate to the parent content first
                 switch parentType {
                 case .review(let reviewId):
+                    // Fallback to async fetch since we're using direct bindings for faster navigation
                     if let review = await viewModel.fetchReview(byId: reviewId) {
                         await MainActor.run {
                             self.selectedReviewForDetail = review
@@ -943,6 +952,7 @@ struct ProfileView: View {
                         }
                     }
                 case .discovery(let discoveryId):
+                    // Fallback to async fetch since we're using direct bindings for faster navigation
                     if let discoveryIdUUID = UUID(uuidString: discoveryId),
                        let discovery = try? await DiscoveryService.shared.fetchDiscoveryById(discoveryIdUUID) {
                         await MainActor.run {
@@ -2267,6 +2277,8 @@ struct RepliesView: View {
     @ObservedObject var viewModel: ProfileViewModel
     let searchText: String
     @Binding var navigationState: ProfileView.RepliesNavigationState?
+    @Binding var selectedReviewForDetail: UserFavorite?
+    @Binding var activeDiscoveryForDetail: Discovery?
     @State private var replies: [Codable] = []
     @State private var reposts: [Repost] = []
     @State private var reviews: [UserFavorite] = []
@@ -2392,16 +2404,16 @@ struct RepliesView: View {
                         }
                     },
                     onCardTapped: {
-                        // Navigate to review detail with original author's profile
-                        navigationState = .review(review.id.uuidString)
+                        // Directly set the review detail for instant navigation
+                        selectedReviewForDetail = review
                     },
                     onAlbumArtTapped: {
-                        // Navigate to review detail with original author's profile
-                        navigationState = .review(review.id.uuidString)
+                        // Directly set the review detail for instant navigation
+                        selectedReviewForDetail = review
                     },
                     onCommentTapped: {
-                        // Navigate to review detail with original author's profile
-                        navigationState = .review(review.id.uuidString)
+                        // Directly set the review detail for instant navigation
+                        selectedReviewForDetail = review
                     }
                 )
             }
@@ -2420,12 +2432,12 @@ struct RepliesView: View {
                         }
                     },
                     onCardTapped: {
-                        // Navigate to discovery detail with original author's profile
-                        navigationState = .discovery(disc.id.uuidString)
+                        // Directly set the discovery detail for instant navigation
+                        activeDiscoveryForDetail = disc
                     },
                     onAlbumArtTapped: {
-                        // Navigate to discovery detail with original author's profile
-                        navigationState = .discovery(disc.id.uuidString)
+                        // Directly set the discovery detail for instant navigation
+                        activeDiscoveryForDetail = disc
                     }
                 )
             }
@@ -2477,18 +2489,18 @@ struct RepliesView: View {
                     DeepLinkService.shared.shouldNavigate = true
                 }
             },
-                                onCardTapped: {
-                        // Navigate to review detail
-                        navigationState = .review(review.id.uuidString)
-                    },
-                                onAlbumArtTapped: {
-                        // Navigate to review detail (same as card tap for consistency)
-                        navigationState = .review(review.id.uuidString)
-                    },
-                                onCommentTapped: {
-                        // Navigate to review detail with comment focus
-                        navigationState = .review(review.id.uuidString)
-                    }
+            onCardTapped: {
+                // Directly set the review detail for instant navigation
+                selectedReviewForDetail = review
+            },
+            onAlbumArtTapped: {
+                // Directly set the review detail for instant navigation
+                selectedReviewForDetail = review
+            },
+            onCommentTapped: {
+                // Directly set the review detail for instant navigation
+                selectedReviewForDetail = review
+            }
         )
     }
     
@@ -2506,15 +2518,20 @@ struct RepliesView: View {
                     DeepLinkService.shared.shouldNavigate = true
                 }
             },
-                                onCardTapped: {
-                        // Navigate to discovery detail
-                        navigationState = .discovery(discovery.id.uuidString)
-                    },
-                                onAlbumArtTapped: {
-                        // Navigate to discovery detail (same as card tap for consistency)
-                        navigationState = .discovery(discovery.id.uuidString)
-                    }
+            onCardTapped: {
+                // Directly set the discovery detail for instant navigation
+                activeDiscoveryForDetail = discovery
+            },
+            onAlbumArtTapped: {
+                // Directly set the discovery detail for instant navigation
+                activeDiscoveryForDetail = discovery
+            }
         )
+        .contentShape(Rectangle())
+        .onTapGesture {
+            // Directly set the discovery detail for instant navigation when tapping anywhere on the row
+            activeDiscoveryForDetail = discovery
+        }
     }
     
     @ViewBuilder
@@ -2533,6 +2550,29 @@ struct RepliesView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .padding(.top, index == 0 ? 16 : 0)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            // Navigate to the parent content when comment is tapped
+            let parentType = getParentType(for: item)
+            switch parentType {
+            case .review(let reviewId):
+                // Try to find the review in existing data for instant navigation
+                if let existingReview = reviews.first(where: { $0.id.uuidString == reviewId }) {
+                    selectedReviewForDetail = existingReview
+                } else {
+                    // Fallback to navigation state if not found
+                    navigationState = .review(reviewId)
+                }
+            case .discovery(let discoveryId):
+                // Try to find the discovery in existing data for instant navigation
+                if let existingDiscovery = discoveries.first(where: { $0.id.uuidString == discoveryId }) {
+                    activeDiscoveryForDetail = existingDiscovery
+                } else {
+                    // Fallback to navigation state if not found
+                    navigationState = .discovery(discoveryId)
+                }
+            }
+        }
     }
     
     // MARK: - Helper Functions
