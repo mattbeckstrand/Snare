@@ -177,35 +177,19 @@ struct NotificationSettingsView: View {
     }
     
     private func loadNotificationSettings() {
-        print("🔄 [NotificationSettingsView] loadNotificationSettings() called")
-        print("🔄 [NotificationSettingsView] ProfileViewModel.user exists: \(profileViewModel.user != nil)")
-        
         guard let user = profileViewModel.user else {
-            print("⚠️ [NotificationSettingsView] No user data available in ProfileViewModel")
             // Set default values if no user data exists
             setDefaultNotificationSettings()
             hasLoaded = true
             return
         }
         
-        print("🔄 [NotificationSettingsView] User ID: \(user.id)")
-        print("🔄 [NotificationSettingsView] User notification_settings exists: \(user.notification_settings != nil)")
-        
         guard let notificationSettings = user.notification_settings else {
-            print("⚠️ [NotificationSettingsView] No notification settings found for user, using defaults")
             // Set default values if no notification settings exist
             setDefaultNotificationSettings()
             hasLoaded = true
             return
         }
-        
-        print("✅ [NotificationSettingsView] Loading notification settings from ProfileViewModel")
-        print("📱 Push notifications: \(notificationSettings.push_notifications_enabled ?? true)")
-        print("❤️ Likes: \(notificationSettings.likes ?? true)")
-        print("💬 Comments: \(notificationSettings.comments ?? true)")
-        print("👥 Follows: \(notificationSettings.follows ?? true)")
-        print("🔄 Reposts: \(notificationSettings.reposts ?? true)")
-        print("📢 Mentions: \(notificationSettings.mentions ?? true)")
         
         // Load existing settings from database
         pushNotificationsEnabled = notificationSettings.push_notifications_enabled ?? true
@@ -215,7 +199,6 @@ struct NotificationSettingsView: View {
         repostsEnabled = notificationSettings.reposts ?? true
         mentionsEnabled = notificationSettings.mentions ?? true
         
-        print("✅ [NotificationSettingsView] Settings loaded into local state")
         hasLoaded = true
     }
     
@@ -229,16 +212,7 @@ struct NotificationSettingsView: View {
     }
     
     private func saveNotificationSettings() {
-        print("💾 [NotificationSettingsView] saveNotificationSettings() called")
         isLoading = true
-        
-        print("💾 [NotificationSettingsView] Saving notification settings...")
-        print("📱 Push notifications: \(pushNotificationsEnabled)")
-        print("❤️ Likes: \(likesEnabled)")
-        print("💬 Comments: \(commentsEnabled)")
-        print("👥 Follows: \(followsEnabled)")
-        print("🔄 Reposts: \(repostsEnabled)")
-        print("📢 Mentions: \(mentionsEnabled)")
         
         let notificationSettings = NotificationSettings(
             push_notifications_enabled: pushNotificationsEnabled,
@@ -249,27 +223,20 @@ struct NotificationSettingsView: View {
             mentions: mentionsEnabled
         )
         
-        print("💾 [NotificationSettingsView] Created NotificationSettings object")
-        
         Task {
-            print("💾 [NotificationSettingsView] Calling ProfileViewModel.updateNotificationSettings...")
             await profileViewModel.updateNotificationSettings(notificationSettings)
             
             await MainActor.run {
                 isLoading = false
                 
                 if profileViewModel.error != nil {
-                    print("❌ [NotificationSettingsView] Failed to save notification settings: \(profileViewModel.error ?? "Unknown error")")
                     alertMessage = "Failed to update notification settings. Please try again."
                     showingAlert = true
                 } else {
-                    print("✅ [NotificationSettingsView] Notification settings saved successfully")
                     
                     // Clear profile cache to ensure fresh data on next load
                     CacheService.shared.remove(for: "profile_cache")
                     CacheService.shared.remove(for: "current_user_profile")
-                    
-                    print("🗑️ [NotificationSettingsView] Profile cache cleared")
                     
                     // Optionally show success message
                     // alertMessage = "Notification settings updated successfully!"

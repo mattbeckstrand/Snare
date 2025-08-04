@@ -19,9 +19,6 @@ class PerformanceTracker {
         
         await shared.recordMetric(label: label, duration: duration)
         
-        let emoji = duration < 1.0 ? "⚡" : duration < 3.0 ? "⏱️" : "🐌"
-        print("\(emoji) [Perf] \(label): \(String(format: "%.2f", duration))s")
-        
         return result
     }
     
@@ -34,9 +31,6 @@ class PerformanceTracker {
         Task { @MainActor in
             await shared.recordMetric(label: label, duration: duration)
         }
-        
-        let emoji = duration < 0.1 ? "⚡" : duration < 0.5 ? "⏱️" : "🐌"
-        print("\(emoji) [Perf] \(label): \(String(format: "%.3f", duration))s")
         
         return result
     }
@@ -63,16 +57,6 @@ class PerformanceTracker {
     
     /// Print performance summary
     func printSummary() {
-        print("\n📊 [Perf] Performance Summary:")
-        print("================================")
-        
-        for (label, times) in metrics.sorted(by: { $0.key < $1.key }) {
-            let average = times.reduce(0, +) / Double(times.count)
-            let latest = times.last ?? 0
-            print("  \(label):")
-            print("    Latest: \(String(format: "%.2f", latest))s")
-            print("    Average: \(String(format: "%.2f", average))s (\(times.count) samples)")
-        }
-        print("================================\n")
+        // Performance summary disabled
     }
 } 

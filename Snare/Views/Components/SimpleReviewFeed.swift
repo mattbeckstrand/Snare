@@ -225,7 +225,6 @@ struct SimpleReviewFeed: View {
                 }
                 .onAppear {
                     if let targetId = targetReviewId {
-                        print("🎯 [SimpleReviewFeed] Attempting to scroll to target review: \(targetId)")
                         // Add a small delay to ensure the view is fully loaded
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                             proxy.scrollTo(targetId, anchor: .top)
@@ -235,7 +234,6 @@ struct SimpleReviewFeed: View {
                 }
                 .onChange(of: shouldScrollToTarget) { scroll in
                     if scroll, let targetId = targetReviewId {
-                        print("🎯 [SimpleReviewFeed] Scrolling to target review: \(targetId) (attempt \(scrollRetryCount + 1))")
                         // Add a small delay to ensure the view is fully loaded
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                             proxy.scrollTo(targetId, anchor: .top)
@@ -245,7 +243,6 @@ struct SimpleReviewFeed: View {
                         
                         // If we've tried multiple times and still haven't found it, try loading more content
                         if scrollRetryCount >= maxScrollRetries && !hasSearchedForDeepLink {
-                            print("🔄 [SimpleReviewFeed] Scroll retries exhausted, attempting to load more content")
                             Task {
                                 loadMoreReviews()
                             }
@@ -264,7 +261,6 @@ struct SimpleReviewFeed: View {
         // Set up deep linking target
         if let targetId = initialTargetReviewId {
             deepLinkReviewId = targetId
-            print("🎯 [SimpleReviewFeed] Deep linking to review ID: \(targetId)")
         }
         
         loadReviews(isInitial: true)
@@ -275,7 +271,6 @@ struct SimpleReviewFeed: View {
         
         // If we're searching for a deep link target and haven't found it yet, load more aggressively
         if let targetId = deepLinkReviewId, targetReviewId == nil, !hasSearchedForDeepLink {
-            print("🔍 [SimpleReviewFeed] Loading more reviews to find deep link target: \(targetId)")
         }
         
         loadReviews()
@@ -297,12 +292,10 @@ struct SimpleReviewFeed: View {
                         // Handle deep linking with priority for targetReviewId
                         if let targetId = deepLinkReviewId {
                             if let index = newReviews.firstIndex(where: { $0.id.uuidString == targetId }) {
-                                print("🎯 [SimpleReviewFeed] Found target review at index \(index)")
                                 targetReviewId = newReviews[index].id.uuidString
                                 shouldScrollToTarget = true
                                 scrollRetryCount = 0 // Reset retry count when found
                             } else {
-                                print("🎯 [SimpleReviewFeed] Target review not found in initial batch, will search more pages")
                                 // Continue searching in subsequent pages
                             }
                         } else if let item = startingItem {
@@ -319,13 +312,11 @@ struct SimpleReviewFeed: View {
                         // Continue searching for deep link target in subsequent pages
                         if let targetId = deepLinkReviewId, targetReviewId == nil, !hasSearchedForDeepLink {
                             if let index = reviews.firstIndex(where: { $0.id.uuidString == targetId }) {
-                                print("🎯 [SimpleReviewFeed] Found target review in page \(pageToLoad) at index \(index)")
                                 targetReviewId = reviews[index].id.uuidString
                                 shouldScrollToTarget = true
                                 hasSearchedForDeepLink = true
                                 scrollRetryCount = 0 // Reset retry count when found
                             } else if pageToLoad >= maxSearchPages {
-                                print("🎯 [SimpleReviewFeed] Reached max search pages, stopping deep link search")
                                 hasSearchedForDeepLink = true
                                 // Fallback: try to fetch the specific review directly
                                 // Note: This will be called outside of MainActor.run
@@ -354,7 +345,6 @@ struct SimpleReviewFeed: View {
         let limit = (page == 0 && (startingItem != nil || initialTargetReviewId != nil)) ? pageSize * 15 : pageSize
         let offset = page * pageSize
         
-        print("📄 [SimpleReviewFeed] Fetching page \(page) with limit \(limit), offset \(offset)")
         
         switch filter {
         case .all:
@@ -404,32 +394,25 @@ struct SimpleReviewFeed: View {
     }
 
     private func fetchSpecificReview(targetId: String) async {
-        print("🔍 [SimpleReviewFeed] Attempting to fetch specific review with ID: \(targetId) after max search pages reached.")
         do {
             guard let targetUUID = UUID(uuidString: targetId) else {
-                print("❌ [SimpleReviewFeed] Invalid UUID format for targetId: \(targetId)")
                 return
             }
             if let specificReview = try await reviewService.fetchReviewById(targetUUID) {
                 await MainActor.run {
                     if let index = reviews.firstIndex(where: { $0.id.uuidString == targetId }) {
                         reviews[index] = specificReview
-                        print("✅ [SimpleReviewFeed] Found specific review at index \(index) and updated feed.")
                     } else {
-                        print("✅ [SimpleReviewFeed] Adding specific review to the beginning of the feed.")
                         // Add it to the beginning so it's visible
                         reviews.insert(specificReview, at: 0)
                     }
                     targetReviewId = targetId
                     shouldScrollToTarget = true
                     scrollRetryCount = 0 // Reset retry count when found
-                    print("✅ [SimpleReviewFeed] Deep linking target review found after fallback.")
                 }
             } else {
-                print("❌ [SimpleReviewFeed] Specific review not found in database.")
             }
         } catch {
-            print("❌ [SimpleReviewFeed] Failed to fetch specific review with ID \(targetId): \(error.localizedDescription)")
         }
     }
 }

@@ -192,13 +192,10 @@ struct FavoriteSongsSection: View {
                     for: song,
                     isPresented: $showReviewModal,
                     onSuccess: {
-                        print("🔄 [FavoriteSongsSection] onSuccess callback triggered")
                         Task {
-                            print("🔄 [FavoriteSongsSection] Starting refresh tasks")
                             await profileViewModel.fetchFavorites()
                             await loadSongRatings()
                             await homeViewModel.refresh(force: true)
-                            print("✅ [FavoriteSongsSection] Refresh tasks completed")
                         }
                     }
                 )

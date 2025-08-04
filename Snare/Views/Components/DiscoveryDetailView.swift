@@ -37,7 +37,6 @@ struct DiscoveryDetailView: View {
     // Check if current user is the creator
     private var isCurrentUserCreator: Bool {
         guard let currentUserId = AuthService.shared.session?.user.id else { 
-            print("🐛 [DiscoveryDetailView] No current user ID found")
             return false 
         }
         let discoveryUserIdLower = discovery.userId.lowercased()
@@ -45,10 +44,6 @@ struct DiscoveryDetailView: View {
         let altCurrentIdLower = String(describing: currentUserId).lowercased()
         let isCreator = discoveryUserIdLower == currentIdLower || discoveryUserIdLower == altCurrentIdLower
         
-        print("🐛 [DiscoveryDetailView] Ownership check:")
-        print("🐛   Discovery user ID: \(discovery.userId)")
-        print("🐛   Current user ID: \(currentUserId.uuidString)")
-        print("🐛   Is creator: \(isCreator)")
         
         return isCreator
     }
@@ -66,7 +61,7 @@ struct DiscoveryDetailView: View {
             
         ScrollViewReader { scrollProxy in
             ScrollView {
-                let _ = print("🐛 [DiscoveryDetailView] body rendering, likeCount: \(likeCount)")
+
                 VStack(alignment: .leading, spacing: 6) {
                 headerRow
                 // Discovery pill (matches feed style)
@@ -172,7 +167,6 @@ struct DiscoveryDetailView: View {
                 }
             }
             .refreshable {
-                print("🔄 [DISCOVERY DETAIL] Pull-to-refresh triggered")
                 await forceRefreshComments()
             }
         }
@@ -205,14 +199,11 @@ struct DiscoveryDetailView: View {
         }
         // Comments are now shown inline in the main view
         .onAppear {
-            print("🐛 [DiscoveryDetailView] View appeared for discovery: \(discovery.id)")
             
             // Set sheet context flag
             DeepLinkService.shared.isInSheetContext = true
-            print("🔗 [DiscoveryDetailView] Set isInSheetContext = true")
             
             Task {
-                print("🔄 [DISCOVERY DETAIL] onAppear - fetching fresh comments")
                 // Always fetch fresh comments when entering detail view
                 await forceRefreshComments()
                 await loadSocialData()
@@ -235,11 +226,9 @@ struct DiscoveryDetailView: View {
         .onDisappear {
             // Clear sheet context flag
             DeepLinkService.shared.isInSheetContext = false
-            print("🔗 [DiscoveryDetailView] Set isInSheetContext = false")
         }
         .onReceive(DeepLinkService.shared.$shouldDismissCurrentSheet) { shouldDismiss in
             if shouldDismiss {
-                print("🔗 [DiscoveryDetailView] Received dismiss signal, dismissing sheet")
                 DeepLinkService.shared.shouldDismissCurrentSheet = false
                 dismiss()
             }
@@ -267,8 +256,6 @@ struct DiscoveryDetailView: View {
             Spacer()
             // Ellipsis menu for post options
             Button {
-                print("🐛 [DiscoveryDetailView] Three-dot menu tapped")
-                print("🐛   Is current user creator: \(isCurrentUserCreator)")
                 showOptionsSheet = true
             } label: {
                 Image(systemName: "ellipsis")
@@ -298,13 +285,10 @@ struct DiscoveryDetailView: View {
         .foregroundColor(.secondary)
         .padding(.top, 8)
         .onAppear {
-            print("🐛 [DiscoveryDetailView] Social actions bar rendered - likeCount: \(likeCount), isLiked: \(isLiked)")
         }
         .onChange(of: isLiked) { _, newValue in
-            print("🐛 [DiscoveryDetailView] Social actions bar detected isLiked change: \(newValue)")
         }
         .onChange(of: likeCount) { _, newValue in
-            print("🐛 [DiscoveryDetailView] Social actions bar detected likeCount change: \(newValue)")
         }
     }
     
@@ -342,9 +326,7 @@ struct DiscoveryDetailView: View {
         .scaleEffect(isLoading ? 0.95 : 1.0)
         .animation(.easeInOut(duration: 0.1), value: isLoading)
         .onTapGesture {
-            print("🐛 [DiscoveryDetailView] \(systemName) button tap gesture detected!")
             if !isLoading {
-                print("🐛 [DiscoveryDetailView] \(systemName) button action executing...")
                 
                 // Add haptic feedback for like button
                 if systemName == "heart" {
@@ -354,7 +336,6 @@ struct DiscoveryDetailView: View {
                 
                 action()
             } else {
-                print("🐛 [DiscoveryDetailView] \(systemName) button blocked - loading")
             }
         }
     }
@@ -394,7 +375,6 @@ struct DiscoveryDetailView: View {
                 
                 await MainActor.run { isLoadingRepost = false }
             } catch {
-                print("❌ Error toggling repost: \(error.localizedDescription)")
                 // Revert on error
                 await MainActor.run {
                     isReposted = wasReposted
@@ -407,12 +387,8 @@ struct DiscoveryDetailView: View {
     
     private func toggleLike() {
         guard !isLoadingLike else { 
-            print("🐛 [DiscoveryDetailView] toggleLike blocked - already loading")
             return 
         }
-        print("🐛 [DiscoveryDetailView] toggleLike called for discovery: \(discovery.id)")
-        print("🐛 [DiscoveryDetailView] Current like state: \(isLiked)")
-        print("🐛 [DiscoveryDetailView] Current like count: \(likeCount)")
         
         isLoadingLike = true
         let wasLiked = isLiked
@@ -423,19 +399,13 @@ struct DiscoveryDetailView: View {
             likeCount += isLiked ? 1 : -1
         }
         
-        print("🐛 [DiscoveryDetailView] Optimistic update - isLiked: \(isLiked), likeCount: \(likeCount)")
         
         Task {
             do {
-                print("🐛 [DiscoveryDetailView] Starting backend operation...")
                 if wasLiked {
-                    print("🐛 [DiscoveryDetailView] Unliking discovery...")
                     try await discoveryService.unlikeDiscovery(discovery.id.uuidString)
-                    print("🐛 [DiscoveryDetailView] Discovery unliked successfully")
                 } else {
-                    print("🐛 [DiscoveryDetailView] Liking discovery...")
                     try await discoveryService.likeDiscovery(discovery.id.uuidString)
-                    print("🐛 [DiscoveryDetailView] Discovery liked successfully")
                 }
                 
                 // Refresh the actual state from the database
@@ -444,17 +414,12 @@ struct DiscoveryDetailView: View {
                 
                 await MainActor.run { 
                     isLoadingLike = false
-                    print("🐛 [DiscoveryDetailView] Loading completed, isLoadingLike: false")
                 }
             } catch {
-                print("🐛 [DiscoveryDetailView] ❌ Error toggling like: \(error)")
-                print("🐛 [DiscoveryDetailView] ❌ Error type: \(type(of: error))")
-                print("🐛 [DiscoveryDetailView] ❌ Error description: \(String(describing: error))")
                 
                 // If it's a database error, show a helpful message
                 if let error = error as? NSError {
                     if error.localizedDescription.contains("relation") || error.localizedDescription.contains("does not exist") {
-                        print("🐛 [DiscoveryDetailView] ❌ Database table issue detected - discovery_likes table may not exist")
                     }
                 }
                 
@@ -465,33 +430,25 @@ struct DiscoveryDetailView: View {
                         likeCount += wasLiked ? 1 : -1
                     }
                     isLoadingLike = false
-                    print("🐛 [DiscoveryDetailView] Reverted optimistic update due to error")
                 }
             }
         }
     }
     
     private func deleteDiscovery() {
-        print("🐛 [DiscoveryDetailView] deleteDiscovery called for discovery: \(discovery.id)")
         
         // Immediately notify for UI updates
         NotificationCenter.default.post(name: .discoveryDeleted, object: discovery.id)
-        print("🐛 [DiscoveryDetailView] Posted discoveryDeleted notification")
         
         Task {
             do {
-                print("🐛 [DiscoveryDetailView] Starting backend deletion")
                 try await DiscoveryService.shared.deleteDiscovery(discoveryId: discovery.id)
-                print("🐛 [DiscoveryDetailView] Backend deletion successful")
                 await MainActor.run {
-                    print("🐛 [DiscoveryDetailView] Dismissing view")
                     dismiss()
                 }
             } catch {
-                print("🐛 [DiscoveryDetailView] Error deleting discovery: \(error)")
                 // If deletion fails, we should probably show an error or refresh
                 await MainActor.run {
-                    print("🐛 [DiscoveryDetailView] Dismissing view after error")
                     dismiss()
                 }
             }
@@ -499,38 +456,30 @@ struct DiscoveryDetailView: View {
     }
 
     private func loadSocialData() async {
-        print("🐛 [DiscoveryDetailView] Loading social data for discovery: \(discovery.id)")
         await loadLikeStatus()
         await loadLikeCount()
         await loadCommentCount()
         await loadRepostStatus()
         await loadRepostCount()
-        print("🐛 [DiscoveryDetailView] Social data loading completed")
     }
 
     private func loadLikeStatus() async {
         do {
-            print("🐛 [DiscoveryDetailView] Loading like status...")
             let liked = try await discoveryService.hasLikedDiscovery(discovery.id.uuidString)
             await MainActor.run { 
                 isLiked = liked
-                print("🐛 [DiscoveryDetailView] Like status loaded: \(liked)")
             }
         } catch {
-            print("🐛 [DiscoveryDetailView] Error loading like status: \(error)")
         }
     }
     
     private func loadLikeCount() async {
         do {
-            print("🐛 [DiscoveryDetailView] Loading like count...")
             let count = try await discoveryService.getLikeCount(for: discovery.id.uuidString)
             await MainActor.run { 
                 likeCount = count
-                print("🐛 [DiscoveryDetailView] Like count loaded: \(count)")
             }
         } catch {
-            print("🐛 [DiscoveryDetailView] Error loading like count: \(error)")
         }
     }
 
@@ -539,7 +488,6 @@ struct DiscoveryDetailView: View {
             let count = try await discoveryCommentService.getCommentCount(for: discovery.id.uuidString)
             await MainActor.run { commentCount = count }
         } catch {
-            print("Error loading comment count: \(error)")
             await MainActor.run { commentCount = 0 }
         }
     }
@@ -549,7 +497,6 @@ struct DiscoveryDetailView: View {
             let reposted = try await RepostService.shared.hasReposted(contentType: .discovery, contentId: discovery.id)
             await MainActor.run { isReposted = reposted }
         } catch {
-            print("❌ Error loading repost status: \(error.localizedDescription)")
         }
     }
     
@@ -558,7 +505,6 @@ struct DiscoveryDetailView: View {
             let count = try await RepostService.shared.getRepostCount(contentType: .discovery, contentId: discovery.id)
             await MainActor.run { repostCount = count }
         } catch {
-            print("❌ Error loading repost count: \(error.localizedDescription)")
         }
     }
 
@@ -610,25 +556,19 @@ struct DiscoveryDetailView: View {
     
     // MARK: - Load & Post Comments
     private func loadComments() async {
-        print("🔍 [DISCOVERY DEBUG] loadComments called for discovery: \(discovery.id.uuidString)")
         do {
             let rawComments = try await discoveryCommentService.fetchComments(for: discovery.id.uuidString)
-            print("🔍 [DISCOVERY DEBUG] Fetched \(rawComments.count) raw comments")
             
             for (index, comment) in rawComments.enumerated() {
-                print("🔍 [DISCOVERY DEBUG] Comment \(index): id=\(comment.id), mentionedUsers=\(comment.mentionedUsers?.count ?? 0)")
                 if let mentionedUsers = comment.mentionedUsers {
                     for user in mentionedUsers {
-                        print("🔍 [DISCOVERY DEBUG]   - Mentioned user: \(user.username ?? "nil") (\(user.id))")
                     }
                 }
             }
             
             let roots = rawComments.filter { $0.parentId == nil }
-            print("🔍 [DISCOVERY DEBUG] Filtered to \(roots.count) root comments")
             await MainActor.run { comments = roots }
         } catch {
-            print("❌ [DISCOVERY DEBUG] Error loading comments: \(error)")
         }
     }
     
@@ -640,7 +580,6 @@ struct DiscoveryDetailView: View {
             let roots = rawComments.filter { $0.parentId == nil }
             await MainActor.run { comments = roots }
         } catch {
-            print("Error force refreshing comments: \(error)")
         }
     }
     private func postComment() async {
@@ -667,7 +606,6 @@ struct DiscoveryDetailView: View {
                 commentCount += 1
             }
         } catch {
-            print("Error posting comment: \(error)")
         }
     }
 }

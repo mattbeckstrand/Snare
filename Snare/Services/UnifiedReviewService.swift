@@ -46,8 +46,6 @@ class UnifiedReviewService: ObservableObject {
             throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
         }
         
-        print("🔄 [UnifiedReviewService] Starting updateReview")
-        print("📊 [UnifiedReviewService] Parameters - review: \(review?.prefix(50) ?? "nil"), rating: \(rating ?? 0)")
         
         // Post notification that review posting has started
         let reviewId = UUID().uuidString
@@ -58,7 +56,6 @@ class UnifiedReviewService: ObservableObject {
         isLoading = true
         defer { 
             isLoading = false 
-            print("✅ [UnifiedReviewService] Finished updateReview, isLoading set to false")
         }
         
         do {
@@ -110,7 +107,6 @@ class UnifiedReviewService: ObservableObject {
             
         } catch {
             let errorMessage = "Failed to update review: \(error.localizedDescription)"
-            print("❌ [UnifiedReviewService] ERROR: \(errorMessage)")
             self.error = errorMessage
             
             // Post notification that review posting failed
@@ -396,7 +392,6 @@ class UnifiedReviewService: ObservableObject {
                 return !blockedUserIds.contains(reviewUserId)
             }
         } catch {
-            print("[UnifiedReviewService] Error filtering blocked users: \(error)")
             // If filtering fails, return original reviews
             return reviews
         }
@@ -422,7 +417,6 @@ class UnifiedReviewService: ObservableObject {
                 return !usersWhoBlockedMeSet.contains(reviewUserId)
             }
         } catch {
-            print("[UnifiedReviewService] Error filtering users who blocked me: \(error)")
             // If filtering fails, return original reviews
             return reviews
         }
@@ -471,11 +465,8 @@ class UnifiedReviewService: ObservableObject {
         guard let client = client else {
             throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
         }
-        print("🔄 [UnifiedReviewService] Starting updateSongReviewAndRating")
-        print("📊 [UnifiedReviewService] Song: \(song.title), review: \(review?.prefix(50) ?? "nil"), rating: \(rating ?? 0)")
         
         let userId = try await client.auth.session.user.id
-        print("👤 [UnifiedReviewService] User ID: \(userId)")
         
         // Ensure the song exists in the songs table first
         let canonicalSongId = try await ensureSongExists(song)

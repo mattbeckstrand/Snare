@@ -16,8 +16,6 @@ final class AppleMusicService {
     private let logger = Logger(subsystem: "com.snare.app", category: "AppleMusicService")
     
     private init() {
-        // Apple Music service initialized
-        logger.info("Apple Music service initialized")
     }
     
     // MARK: - Authorization & Subscription
@@ -648,9 +646,7 @@ final class AppleMusicService {
         let artist = artistNamesArr.first ?? rawArtist
         let album = track.albumTitle ?? ""
         
-        #if DEBUG
-        print("🎵 [AppleMusicDebug] Converting track '\(title)' - Raw artist from API: '\(rawArtist)' - Parsed artists: \(artistNamesArr) - Primary: '\(artist)'")
-        #endif
+
         
         // Prioritize Apple Music's native artwork (fast), fallback to MusicBrainz only if needed
         let albumArtUrl = await getAppleMusicTrackArtworkUrl(from: track, artist: artist, album: album)
@@ -695,9 +691,7 @@ final class AppleMusicService {
         let artist = artistNamesArr.first ?? rawArtist
         let album = appleSong.albumTitle ?? ""
         
-        #if DEBUG
-        print("🎵 [AppleMusicDebug] Converting song '\(title)' - Raw artist from API: '\(rawArtist)' - Parsed artists: \(artistNamesArr) - Primary: '\(artist)'")
-        #endif
+
         
         // Prioritize Apple Music's native artwork (fast), fallback to MusicBrainz only if needed
         let albumArtUrl = await getAppleMusicArtworkUrl(from: appleSong, artist: artist, album: album)
@@ -1157,7 +1151,6 @@ final class AppleMusicService {
     }
 
     func fetchNewReleases(limit: Int = 20, offset: Int = 0) async throws -> [Album] {
-        print("📱 Apple Music: Starting fetchNewReleases...")
         
         do {
             // Use Apple Music's Charts API for new releases - much better than Spotify's stale data
@@ -1196,7 +1189,6 @@ final class AppleMusicService {
                     )
                     
                     let recentFlag = isRecent ? "🔥" : "📅"
-                    print("📱 \(recentFlag) Apple Music album '\(appleMusicAlbum.title)' by \(appleMusicAlbum.artistName) - released \(daysSinceRelease) days ago")
                     
                     // Return with priority score (recent albums get higher priority)
                     let priorityScore = isRecent ? daysSinceRelease : daysSinceRelease + 1000
@@ -1211,11 +1203,9 @@ final class AppleMusicService {
             let finalAlbums = startIndex < sortedAlbums.count ? Array(sortedAlbums[startIndex..<endIndex]).map { $0.0 } : []
             
             let mostRecentDays = sortedAlbums.first.map { Calendar.current.dateComponents([.day], from: $0.1, to: currentDate).day ?? 999 } ?? 999
-            print("📱 Apple Music: Returning \(finalAlbums.count) albums from charts, most recent from \(mostRecentDays) days ago")
             return finalAlbums
             
         } catch {
-            print("❌ Apple Music: Charts failed, falling back to search: \(error)")
             
             // Fallback to search if charts fail
             var searchRequest = MusicCatalogSearchRequest(term: "2025 new album", types: [MusicKit.Album.self])
@@ -1246,7 +1236,6 @@ final class AppleMusicService {
                     externalUrls: nil
                 )
                 
-                print("📱 🔍 Apple Music search result '\(appleMusicAlbum.title)' by \(appleMusicAlbum.artistName) - released \(daysSinceRelease) days ago")
                 return (album, releaseDate)
             }
             
@@ -1255,17 +1244,14 @@ final class AppleMusicService {
             let endIndex = min(startIndex + limit, sortedAlbums.count)
             let finalAlbums = startIndex < sortedAlbums.count ? Array(sortedAlbums[startIndex..<endIndex]).map { $0.0 } : []
             
-            print("📱 Apple Music: Search fallback returning \(finalAlbums.count) albums")
             return finalAlbums
         }
     }
     
     func fetchPopularAlbums(limit: Int = 20, offset: Int = 0) async throws -> [Album] {
-        print("🔥 Apple Music: Starting fetchPopularAlbums...")
         
         // Don't check authorization for public data like popular albums
         // This prevents triggering Apple Music permission prompts for public content
-        print("✅ Apple Music: Skipping auth check for public data, returning empty array for now")
         
         // For now, return empty array - Spotify will provide the popular albums
         // Apple Music's charts API is complex and requires more setup

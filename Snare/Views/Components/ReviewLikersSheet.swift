@@ -71,7 +71,6 @@ struct ReviewLikersSheet: View {
                 self.isLoading = false
             }
         } catch {
-            print("Error loading review likers: \(error)")
             await MainActor.run { self.isLoading = false }
         }
     }

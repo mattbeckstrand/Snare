@@ -163,7 +163,6 @@ class DiscoverViewModel: ObservableObject {
         
         let loadTime = Date().timeIntervalSince(startTime)
         performanceMetrics["initial_load"] = loadTime
-        print("🚀 [DiscoverViewModel] Critical content loaded in \(loadTime)s")
     }
     
     // PHASE 1 OPTIMIZATION: Load critical content first for immediate display
@@ -184,7 +183,6 @@ class DiscoverViewModel: ObservableObject {
         
         let loadTime = Date().timeIntervalSince(startTime)
         performanceMetrics["critical_content_load"] = loadTime
-        print("🚀 [DiscoverViewModel] Critical content loaded in \(loadTime)s")
         
         isLoading = false
     }
@@ -209,7 +207,6 @@ class DiscoverViewModel: ObservableObject {
         
         let loadTime = Date().timeIntervalSince(startTime)
         performanceMetrics["enhancement_content_load"] = loadTime
-        print("🚀 [DiscoverViewModel] Enhancement content loaded in \(loadTime)s")
     }
     
     func loadCurrentUser() async {
@@ -271,7 +268,6 @@ class DiscoverViewModel: ObservableObject {
         
         let refreshTime = Date().timeIntervalSince(startTime)
         performanceMetrics["refresh_time"] = refreshTime
-        print("🚀 [DiscoverViewModel] Content refreshed in \(refreshTime)s")
         
         isLoading = false
     }
@@ -332,7 +328,6 @@ class DiscoverViewModel: ObservableObject {
             let fetchTime = Date().timeIntervalSince(startTime)
             performanceMetrics["tastemakers_fetch"] = fetchTime
         } catch {
-            print("Error fetching tastemakers: \(error)")
         }
     }
     
@@ -345,7 +340,6 @@ class DiscoverViewModel: ObservableObject {
                 self.tastemakerRelationshipStatuses = statuses
             }
         } catch {
-            print("Error loading tastemaker relationship statuses: \(error)")
         }
     }
     
@@ -569,7 +563,6 @@ class DiscoverViewModel: ObservableObject {
                     } catch {
                         // Fallback: still return songs but with empty friends list
                         #if DEBUG
-                        print("⚠️ [DiscoverViewModel] fetchFriendsWhoListened failed: \(error.localizedDescription). Returning songs without friends list.")
                         #endif
                         let songs = listenedSongCounts.map { pair in
                             PopularSongDaily(song: pair.song, friendsWhoListened: [], metricCount: pair.count)
@@ -592,7 +585,6 @@ class DiscoverViewModel: ObservableObject {
                         return ("reviewed", songs)
                     } catch {
                         #if DEBUG
-                        print("⚠️ [DiscoverViewModel] fetchFriendsWhoReviewed failed: \(error.localizedDescription). Returning songs without friends list.")
                         #endif
                         let songs = reviewedSongCounts.map { pair in
                             PopularSongDaily(song: pair.song, friendsWhoListened: [], metricCount: pair.count)
@@ -614,9 +606,6 @@ class DiscoverViewModel: ObservableObject {
             
             await MainActor.run {
                 // DEBUG: Log results for most listened / reviewed content
-                print("🎧 [DiscoverViewModel] Updating top-songs data. mostListenedToday=")
-                print("   • listenedSongsWeekly count: \(listenedSongsWeekly.count)")
-                print("   • reviewedSongsWeekly count: \(reviewedSongsWeekly.count)")
                 if !listenedSongsWeekly.isEmpty {
                     self.mostListenedToday = listenedSongsWeekly
                     self.cacheDiscoverData(key: "mostListenedToday", data: listenedSongsWeekly as [PopularSongDaily])
@@ -716,7 +705,6 @@ class DiscoverViewModel: ObservableObject {
             UserDefaults.standard.set(encoded, forKey: "discover_\(key)")
             UserDefaults.standard.set(Date(), forKey: "discover_\(key)_time")
         } catch {
-            print("Failed to cache \(key): \(error)")
         }
     }
     

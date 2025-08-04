@@ -105,7 +105,6 @@ struct DiscoveryCommentsSheet: View {
                                                         // Force refresh to ensure consistency
                                                         await loadComments()
                                                     } catch {
-                                                        print("Error deleting comment: \(error)")
                                                         // Revert UI change on error
                                                         await loadComments()
                                                     }
@@ -150,7 +149,6 @@ struct DiscoveryCommentsSheet: View {
                                                                 // Force refresh to ensure consistency
                                                                 await loadComments()
                                                             } catch {
-                                                                print("Error deleting reply: \(error)")
                                                                 // Revert UI change on error
                                                                 await loadComments()
                                                             }
@@ -307,7 +305,6 @@ struct DiscoveryCommentsSheet: View {
                     isLoading = false
                 }
             } catch {
-                print("Error loading comments: \(error)")
                 await MainActor.run {
                     isLoading = false
                 }
@@ -340,7 +337,6 @@ struct DiscoveryCommentsSheet: View {
                 isInputFocused = false // Dismiss keyboard
             }
         } catch {
-            print("Error posting comment: \(error)")
             await MainActor.run {
                 isPostingComment = false
             }

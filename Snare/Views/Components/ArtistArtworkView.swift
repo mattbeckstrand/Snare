@@ -172,16 +172,13 @@ class ArtistArtworkLoader: ObservableObject {
                     return
                 }
                 #if DEBUG
-                print("🎨 [ArtworkLoader] raw size: \(rawImage.size)")
                 #endif
 
                 // 1️⃣ Remove transparent border
                 let step1 = rawImage.trimmedTransparentBorders()
                 #if DEBUG
                 if step1.size != rawImage.size {
-                    print("🎨 [ArtworkLoader] trimmed transparent ⇒ \(step1.size)")
                 } else {
-                    print("🎨 [ArtworkLoader] no transparent border detected")
                 }
                 #endif
 
@@ -189,16 +186,13 @@ class ArtistArtworkLoader: ObservableObject {
                 let step2 = step1.trimmedUniformColorBorders()
                 #if DEBUG
                 if step2.size != step1.size {
-                    print("🎨 [ArtworkLoader] trimmed uniform colour ⇒ \(step2.size)")
                 } else {
-                    print("🎨 [ArtworkLoader] no uniform colour border detected")
                 }
                 #endif
 
                 // 3️⃣ Centre-crop to square
                 let image = step2.croppedToSquare()
                 #if DEBUG
-                print("🎨 [ArtworkLoader] final square size: \(image.size)\n——————")
                 #endif
 
                 await MainActor.run {

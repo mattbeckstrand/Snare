@@ -218,7 +218,6 @@ struct CurrentUserRecentlyPlayedView: View {
             Button("Cancel", role: .cancel) { }
         }
         .onChange(of: selectedSongForDetail) { newValue in
-            print("🎵 selectedSongForDetail changed to: \(newValue?.title ?? "nil")")
         }
     }
     
@@ -299,11 +298,9 @@ struct CurrentUserRecentlyPlayedView: View {
         )
         .contentShape(Rectangle())
         .onTapGesture {
-            print("🎵 Row tapped for song: \(song.title)")
             selectedSongForDetail = song
         }
         .onLongPressGesture {
-            print("📱 Long press for song: \(song.title)")
             selectedSong = song
             showActionDialog = true
         }

@@ -102,21 +102,11 @@ struct CommentDetailView: View {
             isInputFocused = false
         }
         .onAppear {
-            print("🔗 [CommentDetailView] onAppear")
-            print("🔗 [CommentDetailView] Comment type: \(type(of: comment))")
-            print("🔗 [CommentDetailView] Parent type: \(parent)")
-            print("🔗 [CommentDetailView] Auto focus: \(autoFocus)")
-            
-            // Set sheet context flag
             DeepLinkService.shared.isInSheetContext = true
-            print("🔗 [CommentDetailView] Set isInSheetContext = true")
             
             if let reviewComment = comment as? ReviewComment {
-                print("🔗 [CommentDetailView] Review comment - ID: \(reviewComment.id), content: \(reviewComment.content.prefix(50))")
             } else if let discoveryComment = comment as? DiscoveryComment {
-                print("🔗 [CommentDetailView] Discovery comment - ID: \(discoveryComment.id), content: \(discoveryComment.content.prefix(50))")
             } else {
-                print("❌ [CommentDetailView] Unknown comment type: \(type(of: comment))")
             }
             
             Task {
@@ -133,11 +123,9 @@ struct CommentDetailView: View {
         .onDisappear {
             // Clear sheet context flag
             DeepLinkService.shared.isInSheetContext = false
-            print("🔗 [CommentDetailView] Set isInSheetContext = false")
         }
         .onReceive(DeepLinkService.shared.$shouldDismissCurrentSheet) { shouldDismiss in
             if shouldDismiss {
-                print("🔗 [CommentDetailView] Received dismiss signal, dismissing sheet")
                 DeepLinkService.shared.shouldDismissCurrentSheet = false
                 dismiss()
             }
@@ -263,30 +251,21 @@ struct CommentDetailView: View {
     }
     
     private func handleMentionTap(username: String) {
-        print("🔍 [COMMENT DETAIL DEBUG] handleMentionTap called with username: '\(username)'")
-        print("🔍 [COMMENT DETAIL DEBUG] mentionedUsers count: \(mentionedUsers.count)")
-        
         // Strip the @ symbol from the username for lookup
         let cleanUsername = username.hasPrefix("@") ? String(username.dropFirst()) : username
-        print("🔍 [COMMENT DETAIL DEBUG] Clean username for lookup: '\(cleanUsername)'")
         
         // Find the mentioned user and navigate to their profile
         if let mentionedUser = mentionedUsers.first(where: { $0.username == cleanUsername }) {
-            print("🔍 [COMMENT DETAIL DEBUG] Found mentionedUser: \(mentionedUser.username ?? "nil") with id: \(mentionedUser.id)")
             
             // Use DeepLinkService for navigation - this is the correct approach for this app
             if let userId = UUID(uuidString: mentionedUser.id) {
-                print("🔍 [COMMENT DETAIL DEBUG] Successfully converted to UUID: \(userId)")
                 
                 // Use the new navigation method that handles sheet presentation conflicts
                 DeepLinkService.shared.navigateToProfile(userId: userId)
                 
-                print("🔍 [COMMENT DETAIL DEBUG] Called DeepLinkService.navigateToProfile with: \(userId)")
             } else {
-                print("❌ [COMMENT DETAIL DEBUG] Failed to convert mentionedUser.id to UUID: '\(mentionedUser.id)'")
             }
         } else {
-            print("❌ [COMMENT DETAIL DEBUG] Could not find mentionedUser for username: '\(cleanUsername)'")
         }
     }
 
@@ -493,7 +472,6 @@ struct CommentDetailView: View {
         guard let commentId = commentId else { return }
         
         guard !Self.deletingComments.contains(commentId) else {
-            print("[DEBUG] CommentDetailView: Comment \(commentId.uuidString) is already being deleted, skipping")
             return
         }
         
@@ -513,7 +491,6 @@ struct CommentDetailView: View {
                     Self.deletingComments.remove(commentId)
                 }
             } catch {
-                print("Error deleting comment: \(error)")
                 await MainActor.run {
                     // Remove from deleting set on error
                     Self.deletingComments.remove(commentId)
@@ -524,7 +501,6 @@ struct CommentDetailView: View {
     
     private func reportComment() {
         // TODO: Implement report functionality
-        print("Report comment: \(commentId?.uuidString ?? "")")
     }
 
     // MARK: - Social helpers
@@ -655,7 +631,6 @@ struct CommentDetailView: View {
             let reposted = try await RepostService.shared.hasReposted(contentType: .comment, contentId: commentId)
             await MainActor.run { isReposted = reposted }
         } catch {
-            print("❌ Error loading repost status: \(error.localizedDescription)")
         }
     }
     
@@ -665,7 +640,6 @@ struct CommentDetailView: View {
             let count = try await RepostService.shared.getRepostCount(contentType: .comment, contentId: commentId)
             await MainActor.run { repostCount = count }
         } catch {
-            print("❌ Error loading repost count: \(error.localizedDescription)")
         }
     }
     
@@ -695,7 +669,6 @@ struct CommentDetailView: View {
                 
                 await MainActor.run { isLoadingRepost = false }
             } catch {
-                print("❌ Error toggling repost: \(error.localizedDescription)")
                 // Revert on error
                 await MainActor.run {
                     isReposted = wasReposted
@@ -753,6 +726,5 @@ struct CommentDetailView: View {
     // Add stub for editing comments
     private func editComment() {
         // TODO: Implement edit comment functionality
-        print("[DEBUG] editComment called for comment id: \(commentId?.uuidString ?? "")")
     }
 } 

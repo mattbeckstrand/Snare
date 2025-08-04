@@ -313,7 +313,6 @@ struct StatsView: View {
     
     // MARK: - Helper Methods
     private func loadStats() {
-        print("[StatsView] 🔄 loadStats started for range: \(selectedRange)")
         guard let userId = authViewModel.user?.id else {
             return
         }

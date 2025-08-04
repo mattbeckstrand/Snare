@@ -153,16 +153,12 @@ struct ReviewYourMusicView: View {
         .onAppear {
             // Load user profile and listening history when view appears
             Task {
-                print("🎵 [ReviewYourMusicView] View appeared, loading data...")
                 // Ensure user profile is loaded first
                 if viewModel.user == nil {
-                    print("🎵 [ReviewYourMusicView] Loading user profile...")
                     await viewModel.fetchUserProfile()
                 }
                 // Then load listening history
-                print("🎵 [ReviewYourMusicView] Loading listening history...")
                 await viewModel.fetchListeningHistory()
-                print("🎵 [ReviewYourMusicView] Data loading complete. History count: \(viewModel.listeningHistory.count)")
             }
         }
     }
@@ -209,7 +205,6 @@ struct ReviewYourMusicView: View {
             .padding(.vertical, 20)
         }
         .refreshable {
-            print("🎵 [ReviewYourMusicView] Pull-to-refresh triggered")
             await viewModel.fetchListeningHistory()
         }
     }
@@ -253,12 +248,10 @@ struct ReviewYourMusicView: View {
         )
         .contentShape(Rectangle())
         .onTapGesture {
-            print("🎵 Row tapped for song: \(song.title)")
             selectedSong = song
             showActionDialog = true
         }
         .onLongPressGesture {
-            print("📱 Long press for song: \(song.title)")
             selectedSong = song
             showActionDialog = true
         }
@@ -376,7 +369,6 @@ struct ReviewYourMusicView: View {
         )
         .contentShape(Rectangle())
         .onTapGesture {
-            print("🎵 Search result tapped for song: \(song.title)")
             selectedSong = song
             showActionDialog = true
         }
@@ -392,19 +384,16 @@ struct ReviewYourMusicView: View {
             showSearchResults = true
             
             do {
-                print("🔍 [ReviewYourMusicView] Searching for: \(searchText)")
                 let results = try await musicServiceManager.search(query: searchText)
                 
                 await MainActor.run {
                     searchResults = results
                     isSearching = false
-                    print("🔍 [ReviewYourMusicView] Found \(results.count) search results")
                 }
             } catch {
                 await MainActor.run {
                     searchResults = []
                     isSearching = false
-                    print("❌ [ReviewYourMusicView] Search error: \(error)")
                 }
             }
         }

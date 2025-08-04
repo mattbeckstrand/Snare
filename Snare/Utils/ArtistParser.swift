@@ -13,9 +13,6 @@ struct ArtistParser {
            let data = try? Data(contentsOf: url),
            let list = try? JSONDecoder().decode([String].self, from: data) {
             let result = Set(list.map { $0.lowercased() })
-            #if DEBUG
-            print("🎨 [ArtistParser] Loaded compound artists from JSON: \(result)")
-            #endif
             return result
         }
         // Fallback build-in few classics
@@ -28,30 +25,17 @@ struct ArtistParser {
             "huey lewis & the news",
             "dream, ivory"
         ]
-        #if DEBUG
-        print("🎨 [ArtistParser] Could not load JSON, using fallback list: \(fallback)")
-        #endif
         return fallback
     }()
 
     static func split(_ raw: String) -> [String] {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { 
-            #if DEBUG
-            print("🎨 [ArtistParser] Empty input, returning empty array")
-            #endif
             return [] 
         }
 
-        #if DEBUG
-        print("🎨 [ArtistParser] Processing: '\(trimmed)'")
-        #endif
-
         // 1. whitelist
         if compoundNames.contains(trimmed.lowercased()) {
-            #if DEBUG
-            print("🎨 [ArtistParser] Found in compound list, keeping as single artist: '\(trimmed)'")
-            #endif
             return [trimmed]
         }
 
@@ -66,10 +50,6 @@ struct ArtistParser {
             .filter { $0.count > 2 }
 
         let result = tokens.isEmpty ? [trimmed] : tokens
-        
-        #if DEBUG
-        print("🎨 [ArtistParser] Final result: \(result)")
-        #endif
         
         return result
     }

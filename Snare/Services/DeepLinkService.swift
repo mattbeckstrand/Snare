@@ -110,10 +110,6 @@ class DeepLinkService: ObservableObject {
     // MARK: - URL Handling
     
     func handleURL(_ url: URL) {
-        print("🔗 [DeepLinkService] Handling URL: \(url)")
-        print("🔗 [DeepLinkService] URL scheme: \(url.scheme ?? "nil")")
-        print("🔗 [DeepLinkService] URL host: \(url.host ?? "nil")")
-        print("🔗 [DeepLinkService] URL query: \(url.query ?? "nil")")
         
         if url.scheme == "snare" {
             if url.host == "callback" {
@@ -126,24 +122,22 @@ class DeepLinkService: ObservableObject {
                 // Handle password reset deep link
                 handlePasswordResetURL(url)
             } else {
-                print("⚠️ [DeepLinkService] Unknown host: \(url.host ?? "nil")")
+                // Unknown host
             }
         } else {
-            print("⚠️ [DeepLinkService] Unknown scheme: \(url.scheme ?? "nil")")
+            // Unknown scheme
         }
     }
     
     private func handleOAuthCallback(url: URL) {
         // Try to find the MusicPlatformAuthViewModel or handle OAuth callback
         // This is a placeholder - you may need to adjust based on your actual OAuth implementation
-        print("🔗 [DeepLinkService] Handling OAuth callback: \(url)")
         
         // If you have a specific OAuth handler, call it here
         // For example: MusicPlatformAuthViewModel.shared.handleSpotifyCallback(url: url)
     }
     
     private func handleNotificationURL(_ url: URL) {
-        print("🔗 [DeepLinkService] Handling notification URL: \(url)")
         
         // Parse query parameters
         let components = URLComponents(url: url, resolvingAgainstBaseURL: true)
@@ -173,9 +167,9 @@ class DeepLinkService: ObservableObject {
                 if let commentId = navigationData["commentId"] ?? navigationData["comment_id"] {
                     targetCommentId = UUID(uuidString: commentId)
                 }
-                print("🔗 [DeepLinkService] Navigating to review: \(reviewId)")
+                // Navigating to review
             } else {
-                print("❌ [DeepLinkService] No valid review ID found for review navigation")
+                // No valid review ID found for review navigation
             }
         case "discovery_detail":
             // Handle both discoveryId and discovery_id field names
@@ -185,16 +179,16 @@ class DeepLinkService: ObservableObject {
                 if let commentId = navigationData["commentId"] ?? navigationData["comment_id"] {
                     targetCommentId = UUID(uuidString: commentId)
                 }
-                print("🔗 [DeepLinkService] Navigating to discovery: \(discoveryId)")
+                // Navigating to discovery
             } else {
-                print("❌ [DeepLinkService] No valid discovery ID found for discovery navigation")
+                // No valid discovery ID found for discovery navigation
             }
         case "comment_detail":
             if let commentId = navigationData["commentId"],
                let parentId = navigationData["parentId"],
                let parentType = navigationData["parentType"] {
                 navigateToCommentDetail(commentId: commentId, parentId: parentId, parentType: parentType)
-                print("🔗 [DeepLinkService] Navigating to comment: \(commentId)")
+                // Navigating to comment
             }
         case "user_profile":
             // Handle both userId and user_id field names for profile navigation
@@ -202,19 +196,18 @@ class DeepLinkService: ObservableObject {
             if let userId = userId, !userId.isEmpty {
                 if let profileId = UUID(uuidString: userId) {
                     navigateToProfile(userId: profileId)
-                    print("🔗 [DeepLinkService] Navigating to user profile: \(userId)")
+                    // Navigating to user profile
                 } else {
-                    print("❌ [DeepLinkService] Invalid user ID format: \(userId)")
+                    // Invalid user ID format
                 }
             } else {
-                print("❌ [DeepLinkService] No valid user ID found for profile navigation")
+                // No valid user ID found for profile navigation
             }
         case "messages":
             // Navigate to messages - you may need to implement this based on your app structure
-            print("🔗 [DeepLinkService] Navigating to messages")
             break
         default:
-            print("⚠️ [DeepLinkService] Unknown navigation target: \(target)")
+            // Unknown navigation target
             break
         }
         
@@ -222,7 +215,6 @@ class DeepLinkService: ObservableObject {
     }
     
     private func handlePasswordResetURL(_ url: URL) {
-        print("🔑 [DeepLinkService] Handling password reset URL: \(url)")
         
         // Extract code from URL (Supabase PKCE flow)
         let urlComponents = URLComponents(url: url, resolvingAgainstBaseURL: false)
@@ -230,7 +222,6 @@ class DeepLinkService: ObservableObject {
         // Check for direct tokens first (fallback)
         if let accessToken = urlComponents?.queryItems?.first(where: { $0.name == "access_token" })?.value,
            let refreshToken = urlComponents?.queryItems?.first(where: { $0.name == "refresh_token" })?.value {
-            print("🔑 [DeepLinkService] Found direct tokens in URL")
             self.passwordResetTokens = ["access_token": accessToken, "refresh_token": refreshToken]
             self.shouldShowPasswordReset = true
             return
@@ -238,11 +229,8 @@ class DeepLinkService: ObservableObject {
         
         // Handle PKCE flow with code
         guard let code = urlComponents?.queryItems?.first(where: { $0.name == "code" })?.value else {
-            print("❌ [DeepLinkService] Missing code or tokens in password reset URL")
             return
         }
-        
-        print("🔑 [DeepLinkService] Found reset code, exchanging for session: \(code)")
         
         // Exchange code for session
         Task {
@@ -252,22 +240,17 @@ class DeepLinkService: ObservableObject {
     
     private func exchangeCodeForSession(code: String) async {
         do {
-            print("🔑 [DeepLinkService] Exchanging code for session...")
-            
             // Use AuthService to exchange the code for a session
             let session = try await AuthService.shared.exchangeCodeForSession(code: code)
-            
-            print("🔑 [DeepLinkService] Successfully exchanged code for session")
             
             await MainActor.run {
                 // Store the tokens and trigger navigation
                 self.passwordResetTokens = ["access_token": session.accessToken, "refresh_token": session.refreshToken]
                 self.shouldShowPasswordReset = true
-                print("🔑 [DeepLinkService] Password reset tokens set, showing view")
             }
             
         } catch {
-            print("❌ [DeepLinkService] Failed to exchange code for session: \(error)")
+            // Failed to exchange code for session
         }
     }
     
@@ -278,7 +261,6 @@ class DeepLinkService: ObservableObject {
 
     
     func navigateToNotification(_ deepLinkData: [String: Any]) {
-        print("🔗 [DeepLinkService] Navigating to notification with data: \(deepLinkData)")
         
         // Clear existing navigation state
         clearPendingNavigation()
@@ -286,11 +268,8 @@ class DeepLinkService: ObservableObject {
         // Parse notification data and navigate accordingly
         guard let type = deepLinkData["type"] as? String,
               let navigationTarget = deepLinkData["navigation_target"] as? String else {
-            print("❌ [DeepLinkService] Invalid notification data")
             return
         }
-        
-        print("🔗 [DeepLinkService] Notification type: \(type), target: \(navigationTarget)")
         
         switch navigationTarget {
         case "review_detail":
@@ -302,9 +281,9 @@ class DeepLinkService: ObservableObject {
                 if type == "comment", let commentId = deepLinkData["content_id"] as? String {
                     targetCommentId = UUID(uuidString: commentId)
                 }
-                print("🔗 [DeepLinkService] Navigating to review: \(reviewId)")
+                // Navigating to review
             } else {
-                print("❌ [DeepLinkService] No valid review ID found for review navigation")
+                // No valid review ID found for review navigation
             }
         case "discovery_detail":
             // Handle likes, comments, and reposts of discoveries
@@ -315,9 +294,9 @@ class DeepLinkService: ObservableObject {
                 if type == "comment", let commentId = deepLinkData["content_id"] as? String {
                     targetCommentId = UUID(uuidString: commentId)
                 }
-                print("🔗 [DeepLinkService] Navigating to discovery: \(discoveryId)")
+                // Navigating to discovery
             } else {
-                print("❌ [DeepLinkService] No valid discovery ID found for discovery navigation")
+                // No valid discovery ID found for discovery navigation
             }
         case "comment_detail":
             // Handle mentions in comments
@@ -336,7 +315,7 @@ class DeepLinkService: ObservableObject {
                     // Fallback to review
                     navigateToCommentDetail(commentId: commentId, parentId: parentId, parentType: "review")
                 }
-                print("🔗 [DeepLinkService] Navigating to comment: \(commentId)")
+                // Navigating to comment
             }
         case "user_profile":
             // Handle follow notifications - check multiple field names for user ID
@@ -344,15 +323,15 @@ class DeepLinkService: ObservableObject {
             if let actorId = actorId, !actorId.isEmpty {
                 if let userId = UUID(uuidString: actorId) {
                     navigateToProfile(userId: userId)
-                    print("🔗 [DeepLinkService] Navigating to user profile: \(actorId)")
+                    // Navigating to user profile
                 } else {
-                    print("❌ [DeepLinkService] Invalid user ID format: \(actorId)")
+                    // Invalid user ID format
                 }
             } else {
-                print("❌ [DeepLinkService] No valid user ID found for profile navigation")
+                // No valid user ID found for profile navigation
             }
         default:
-            print("⚠️ [DeepLinkService] Unknown navigation target: \(navigationTarget)")
+            // Unknown navigation target
             break
         }
         
@@ -374,17 +353,15 @@ class DeepLinkService: ObservableObject {
     
     /// Navigate to a user profile, handling sheet presentation conflicts
     func navigateToProfile(userId: UUID) {
-        print("🔗 [DeepLinkService] navigateToProfile called with userId: \(userId)")
         
         if isInSheetContext {
             // We're in a sheet, trigger dismissal first
             pendingProfileNavigation = userId
             shouldDismissCurrentSheet = true
-            print("🔗 [DeepLinkService] In sheet context - set pendingProfileNavigation to: \(userId) and shouldDismissCurrentSheet = true")
         } else {
             // We're not in a sheet, use direct navigation
             activeProfileID = userId
-            print("🔗 [DeepLinkService] Not in sheet context - set activeProfileID to: \(userId)")
+            // Not in sheet context - set activeProfileID
         }
     }
     
@@ -398,7 +375,6 @@ class DeepLinkService: ObservableObject {
         shouldDismissCurrentSheet = false
         targetCommentId = nil
         shouldNavigate = false
-        print("🔗 [DeepLinkService] All state reset")
         
         // Clear any persisted deep link state
         UserDefaults.standard.removeObject(forKey: "pendingDeepLinkData")
@@ -441,17 +417,13 @@ class DeepLinkService: ObservableObject {
         stateData["shouldNavigate"] = shouldNavigate
         
         UserDefaults.standard.set(stateData, forKey: "pendingDeepLinkData")
-        print("🔗 [DeepLinkService] Deep link state persisted")
     }
     
     /// Restore deep link state when app is relaunched
     func restoreDeepLinkState() {
         guard let stateData = UserDefaults.standard.dictionary(forKey: "pendingDeepLinkData") else {
-            print("🔗 [DeepLinkService] No persisted deep link state found")
             return
         }
-        
-        print("🔗 [DeepLinkService] Restoring deep link state: \(stateData)")
         
         if let reviewId = stateData["activeReview"] as? String {
             activeReview = (reviewId, nil)
@@ -485,8 +457,6 @@ class DeepLinkService: ObservableObject {
         
         // Clear the persisted state after restoring
         UserDefaults.standard.removeObject(forKey: "pendingDeepLinkData")
-        
-        print("🔗 [DeepLinkService] Deep link state restored")
     }
     
     // MARK: - Testing Utilities
@@ -495,7 +465,6 @@ class DeepLinkService: ObservableObject {
     private func navigateToCommentDetail(commentId: String, parentId: String, parentType: String) {
         // Convert string IDs to UUIDs
         guard let commentUUID = UUID(uuidString: commentId) else { 
-            print("❌ [DeepLinkService] Invalid comment ID: \(commentId)")
             return 
         }
         
@@ -505,7 +474,6 @@ class DeepLinkService: ObservableObject {
         // Set up comment detail navigation
         activeComment = (commentUUID, parentTypeEnum)
         shouldNavigate = true
-        print("🔗 [DeepLinkService] Set up comment detail navigation: \(commentId) in \(parentType)")
     }
     
 
@@ -514,12 +482,10 @@ class DeepLinkService: ObservableObject {
     func verifyInteractiveElements() {
         // Removed the refreshReviewData notification as it was causing random reviews to appear
         // The views should handle their own data loading without this global notification
-        print("🔗 [DeepLinkService] Interactive elements verification completed")
     }
     
     /// Test database queries directly to help debug data loading issues
     func testDatabaseQueries() async {
-        print("🧪 [DeepLinkService] Testing database queries...")
         
         // Test reviews table
         do {
@@ -529,9 +495,7 @@ class DeepLinkService: ObservableObject {
                 .limit(1)
                 .execute()
                 .value
-            print("✅ [DeepLinkService] reviews query successful: \(reviews.count) results")
         } catch {
-            print("❌ [DeepLinkService] reviews query failed: \(error)")
         }
         
         // Test discoveries table
@@ -542,9 +506,7 @@ class DeepLinkService: ObservableObject {
                 .limit(1)
                 .execute()
                 .value
-            print("✅ [DeepLinkService] discoveries query successful: \(discoveries.count) results")
         } catch {
-            print("❌ [DeepLinkService] discoveries query failed: \(error)")
         }
         
         // Test review_comments table
@@ -555,9 +517,7 @@ class DeepLinkService: ObservableObject {
                 .limit(1)
                 .execute()
                 .value
-            print("✅ [DeepLinkService] review_comments query successful: \(comments.count) results")
         } catch {
-            print("❌ [DeepLinkService] review_comments query failed: \(error)")
         }
         
         // Test discovery_comments table
@@ -568,9 +528,7 @@ class DeepLinkService: ObservableObject {
                 .limit(1)
                 .execute()
                 .value
-            print("✅ [DeepLinkService] discovery_comments query successful: \(comments.count) results")
         } catch {
-            print("❌ [DeepLinkService] discovery_comments query failed: \(error)")
         }
     }
 }

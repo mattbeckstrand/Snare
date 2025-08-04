@@ -223,11 +223,9 @@ struct AlbumDetailView: View {
     
     private func loadStats() {
         #if DEBUG
-        print("[AlbumDetailView] loadStats called")
         #endif
         guard !isLoadingStats else {
             #if DEBUG
-            print("[AlbumDetailView] loadStats skipped because already loading")
             #endif
             return
         }
@@ -243,7 +241,6 @@ struct AlbumDetailView: View {
                 await MainActor.run {
                     self.stats = albumStats
                     #if DEBUG
-                    print("[AlbumDetailView] stats updated listenCount", albumStats.listenCount)
                     #endif
                     self.isLoadingStats = false
                 }
@@ -251,7 +248,6 @@ struct AlbumDetailView: View {
                 await MainActor.run {
                     self.isLoadingStats = false
                     #if DEBUG
-                    print("[AlbumDetailView] loadStats error", error.localizedDescription)
                     #endif
                 }
             }
@@ -304,7 +300,6 @@ struct AlbumDetailView: View {
                 let fetched = try await UnifiedReviewService.shared.fetchReviewsForAlbum(album)
                 await MainActor.run { self.reviews = fetched }
             } catch {
-                print("Error loading album reviews: \(error)")
             }
         }
     }

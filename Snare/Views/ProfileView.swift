@@ -242,7 +242,6 @@ struct ProfileView: View {
                                 .frame(width: 8, height: 8)
                                 .offset(x: 12, y: -12)
                                 .onAppear {
-                                    print("🔴🔴🔴 [ProfileView] Red dot appeared - unread count: \(notificationService.unreadCount)")
                                 }
                         }
                     }
@@ -428,7 +427,12 @@ struct ProfileView: View {
                     if tab == .replies {
                         Task {
                             await viewModel.forceRefreshReplyCount()
-                            print("[DEBUG] ProfileView: Refreshed reply count, current value: \(viewModel.replyCount)")
+                        }
+                    }
+                    // Sync playlists to database when playlists tab is selected
+                    if tab == .playlists {
+                        Task {
+                            await viewModel.syncPlaylistsToDatabase()
                         }
                     }
                 }) {
@@ -524,7 +528,12 @@ struct ProfileView: View {
         if selectedProfileTab == .replies {
             Task {
                 await viewModel.forceRefreshReplyCount()
-                print("[DEBUG] ProfileView: Refreshed reply count, current value: \(viewModel.replyCount)")
+            }
+        }
+        // Sync playlists to database when switching to playlists tab
+        if selectedProfileTab == .playlists {
+            Task {
+                await viewModel.syncPlaylistsToDatabase()
             }
         }
     }
@@ -540,7 +549,12 @@ struct ProfileView: View {
         if selectedProfileTab == .replies {
             Task {
                 await viewModel.forceRefreshReplyCount()
-                print("[DEBUG] ProfileView: Refreshed reply count, current value: \(viewModel.replyCount)")
+            }
+        }
+        // Sync playlists to database when switching to playlists tab
+        if selectedProfileTab == .playlists {
+            Task {
+                await viewModel.syncPlaylistsToDatabase()
             }
         }
     }
@@ -581,6 +595,7 @@ struct ProfileView: View {
                 await viewModel.forceRefreshAll()
                 await viewModel.fetchUserFavorites()
                 await viewModel.fetchReplyCount()
+                await viewModel.syncPlaylistsToDatabase()
                 await loadAllRatings()
             }
         }
@@ -674,7 +689,6 @@ struct ProfileView: View {
                                 do {
                                     try await UserPlaylistService.shared.syncUserPlaylistsFromUserDefaults(for: userId.uuidString)
                                 } catch {
-                                    print("Failed to sync playlists to database: \(error)")
                                 }
                             }
                         }
@@ -892,7 +906,6 @@ struct ProfileView: View {
             .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ClearReviewState"))) { _ in
                 selectedReviewForDetail = nil
                 activeDiscoveryForDetail = nil
-                print("🔗 [ProfileView] Review state cleared via notification")
             }
     }
     
@@ -1237,7 +1250,6 @@ struct UnifiedReviewsView: View {
                     self.searchResults = results
                 }
             } catch {
-                print("Search error: \(error)")
                 await MainActor.run {
                     self.searchResults = []
                 }
@@ -1267,7 +1279,6 @@ struct UnifiedReviewsView: View {
             // Refresh the user favorites after deletion
             await viewModel.fetchUserFavorites()
         } catch {
-            print("Error deleting review: \(error)")
         }
     }
 }
@@ -1940,13 +1951,10 @@ struct TopFollowersRow: View {
     }
     
     private func followUser() async {
-        print("🔍 [ProfileView] followUser() called for profile: \(profile.id)")
         guard let userId = UUID(uuidString: profile.id) else { 
-            print("❌ [ProfileView] Invalid UUID for profile: \(profile.id)")
             return 
         }
         
-        print("🔍 [ProfileView] About to call RelationshipService.follow for user: \(userId)")
         isLoadingRelationship = true
         
         do {
@@ -1963,9 +1971,7 @@ struct TopFollowersRow: View {
             
             let isPrivate = currentUserProfile.first?.privacy_settings?.is_private_account ?? false
             
-            print("🔍 [ProfileView] Calling RelationshipService.follow with isPrivate: \(isPrivate)")
             try await RelationshipService.shared.follow(userId: userId, isPrivate: isPrivate)
-            print("🔍 [ProfileView] RelationshipService.follow completed successfully")
             
             // The relationship status will be determined by the RelationshipService based on target user's privacy
             // We need to fetch the actual relationship status after the follow
@@ -2214,11 +2220,9 @@ struct RecentlyPlayedView: View {
         )
         .contentShape(Rectangle())
         .onTapGesture {
-            print("🎵 Row tapped for song: \(song.title)")
             selectedSongForDetail = song
         }
         .onLongPressGesture {
-            print("📱 Long press for song: \(song.title)")
             selectedSong = song
             showActionDialog = true
         }
@@ -2659,7 +2663,6 @@ struct RepliesView: View {
                 await MainActor.run {
                     self.isLoading = false
                 }
-                print("Error loading replies: \(error)")
             }
         }
     }
@@ -2698,7 +2701,6 @@ struct RepliesView: View {
                 await MainActor.run {
                     self.isLoading = false
                 }
-                print("Error loading more replies: \(error)")
             }
         }
     }
@@ -2717,7 +2719,6 @@ struct RepliesView: View {
                 self.reposts = newReposts
             }
         } catch {
-            print("Error refreshing reposts: \(error)")
         }
     }
 }

@@ -65,7 +65,6 @@ class ProfileImagePreloader: ObservableObject {
                     preloadProfileImage(urlString: avatarUrl)
                 }
             } catch {
-                print("⚠️ [ProfileImagePreloader] Failed to fetch current user profile: \(error)")
             }
         }
     }
@@ -86,7 +85,6 @@ class ProfileImagePreloader: ObservableObject {
             let avatarUrls = followingVM.following.compactMap { $0.avatar_url }.filter { !$0.isEmpty }
             batchPreloadProfileImages(urls: avatarUrls)
         } catch {
-            print("⚠️ [ProfileImagePreloader] Failed to fetch following users: \(error)")
         }
     }
     
@@ -110,7 +108,6 @@ class ProfileImagePreloader: ObservableObject {
     
     /// ULTRA-FAST: Preload all critical profile images
     func preloadAllCriticalProfileImages() async {
-        print("🚀 [ProfileImagePreloader] Starting aggressive profile image preloading")
         
         // Preload in parallel for maximum speed
         async let currentUserTask = preloadCurrentUserProfile()
@@ -121,7 +118,6 @@ class ProfileImagePreloader: ObservableObject {
         // Wait for all to complete
         await (currentUserTask, followingTask, popularTask, suggestedTask)
         
-        print("✅ [ProfileImagePreloader] Completed aggressive profile image preloading")
     }
     
     /// ULTRA-FAST: Preload profile images from feed items

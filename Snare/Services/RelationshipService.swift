@@ -104,9 +104,7 @@ class RelationshipService {
                 .from("user_relationships")
                 .insert(relationship)
                 .execute()
-            print("✅ [RelationshipService] Follow relationship created successfully")
         } catch {
-            print("❌ [RelationshipService] Error creating follow relationship: \(error)")
             throw error
         }
 
@@ -171,13 +169,10 @@ class RelationshipService {
         // Notify UI to refresh friend-related data
         NotificationCenter.default.post(name: .friendsDataChanged, object: nil)
         
-        print("🔧 [RELATIONSHIP FIX] Invalidated caches after unfollowing user: \(userId)")
     }
 
     func acceptFollowRequest(from followerId: UUID) async throws {
         let currentUserId = try await client.auth.user().id
-        
-        print("🔄 [RelationshipService] Accepting follow request from: \(followerId)")
         
         _ = try await client
             .from("user_relationships")
@@ -194,12 +189,10 @@ class RelationshipService {
 
         // NO notification sent to the follower when accepting their request
         // They can now see the profile, but no notification is sent
-        print("🔄 [RelationshipService] Follow request accepted - no notification sent to follower")
 
         // Notify UI to refresh friend-related data
         NotificationCenter.default.post(name: .friendsDataChanged, object: nil)
         
-        print("✅ [RelationshipService] Follow request accepted and notification sent")
     }
     
     func declineFollowRequest(from followerId: UUID) async throws {
@@ -249,8 +242,6 @@ class RelationshipService {
     func convertPendingRequestsToFollows() async throws {
         let currentUserId = try await client.auth.user().id
         
-        print("🔄 [RelationshipService] Converting pending follow requests to follows for user: \(currentUserId)")
-        
         // Get all pending follow requests for the current user
         let pendingRequests: [UserRelationship] = try await client
             .from("user_relationships")
@@ -261,11 +252,8 @@ class RelationshipService {
             .value
         
         if pendingRequests.isEmpty {
-            print("🔄 [RelationshipService] No pending requests to convert")
             return
         }
-        
-        print("🔄 [RelationshipService] Found \(pendingRequests.count) pending requests to convert")
         
         // Update all pending requests to following status
         for request in pendingRequests {
@@ -276,7 +264,6 @@ class RelationshipService {
                 .eq("following_id", value: request.followingId)
                 .execute()
             
-            print("🔄 [RelationshipService] Converted pending request from \(request.followerId) to following (no notification sent)")
         }
         
         // Invalidate cache for all affected relationships
@@ -285,7 +272,6 @@ class RelationshipService {
             invalidateCache(for: cacheKey)
         }
         
-        print("🔄 [RelationshipService] Successfully converted all pending requests to follows")
     }
 
     func fetchFollowers(for userId: UUID, currentUserId: UUID? = nil) async throws -> [Profile] {

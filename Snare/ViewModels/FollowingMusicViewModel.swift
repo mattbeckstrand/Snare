@@ -57,11 +57,9 @@ class FollowingMusicViewModel: ObservableObject {
             let sortedUsers = await sortUsersByActivity(allUsers)
             
             #if DEBUG
-            print("🎵 [FollowingMusicViewModel] Sorted \(sortedUsers.count) users by activity")
             // Only log first few users to reduce noise
             for (index, user) in sortedUsers.prefix(3).enumerated() {
                 let hasNewMusic = NewMusicIndicatorService.shared.hasNewMusic(for: user.id)
-                print("🎵 [FollowingMusicViewModel] \(index + 1). \(user.display_name ?? user.username ?? "Unknown") - New music: \(hasNewMusic)")
             }
             #endif
             following = sortedUsers
@@ -138,7 +136,6 @@ class FollowingMusicViewModel: ObservableObject {
             
             return sortedUsers
         } catch {
-            print("❌ [FollowingMusicViewModel] Error sorting users by activity: \(error)")
             return users
         }
     }
@@ -152,13 +149,11 @@ class FollowingMusicViewModel: ObservableObject {
             do {
                 // ULTRA-FAST: Use cached following users if available, load in background if needed
                 if following.isEmpty {
-                    print("🎵 [FollowingMusicViewModel] Following list is empty, loading it first")
                     await loadFollowing()
                 }
                 
                 // Ensure the user is in the following list
                 if !following.contains(where: { $0.id == user.id }) {
-                    print("🎵 [FollowingMusicViewModel] User not in following list, adding them")
                     following.append(user)
                     // Re-sort the list to maintain proper order
                     following = await sortUsersByActivity(following)
@@ -170,12 +165,10 @@ class FollowingMusicViewModel: ObservableObject {
                     return
                 }
                 
-                print("🎵 [FollowingMusicViewModel] Loading history for user: \(user.display_name ?? user.username ?? "Unknown")")
                 
                 // Check privacy settings - if show_listening_activity is false, don't show any history
                 if let privacySettings = user.privacy_settings,
                    !(privacySettings.show_listening_activity ?? true) {
-                    print("🎵 [FollowingMusicViewModel] Listening activity is disabled for user: \(user.display_name ?? user.username ?? "Unknown")")
                     selectedUser = user
                     userHistory = []
                     isLoading = false
@@ -187,17 +180,14 @@ class FollowingMusicViewModel: ObservableObject {
                 // Only update if task wasn't cancelled
                 guard !Task.isCancelled else { return }
                 
-                print("🎵 [FollowingMusicViewModel] Loaded \(history.count) history entries for user: \(user.display_name ?? user.username ?? "Unknown")")
                 
                 // Atomic update - both user and history together
                 selectedUser = user
-                print("🎵 [FollowingMusicViewModel] Set selectedUser to: \(user.display_name ?? user.username ?? "Unknown") with \(history.count) history entries")
                 userHistory = history
 
                 isLoading = false
             } catch {
                 guard !Task.isCancelled else { return }
-                print("❌ [FollowingMusicViewModel] Error loading history: \(error)")
                 self.error = error.localizedDescription
                 isLoading = false
             }
@@ -225,12 +215,10 @@ class FollowingMusicViewModel: ObservableObject {
                 return
             }
             
-            print("🎵 [FollowingMusicViewModel] Loading history for user: \(user.display_name ?? user.username ?? "Unknown")")
             
             // Check privacy settings - if show_listening_activity is false, don't show any history
             if let privacySettings = user.privacy_settings,
                !(privacySettings.show_listening_activity ?? true) {
-                print("🎵 [FollowingMusicViewModel] Listening activity is disabled for user: \(user.display_name ?? user.username ?? "Unknown")")
                 userHistory = []
                 if shouldShowLoading {
                     isLoading = false
@@ -239,13 +227,11 @@ class FollowingMusicViewModel: ObservableObject {
             }
             
             userHistory = try await supabaseService.fetchListeningHistory(userId: userId, limit: 25)
-            print("🎵 [FollowingMusicViewModel] Loaded \(userHistory.count) history entries for user: \(user.display_name ?? user.username ?? "Unknown")")
             
             if shouldShowLoading {
                 isLoading = false
             }
         } catch {
-            print("❌ [FollowingMusicViewModel] Error loading history: \(error)")
             self.error = error.localizedDescription
             if shouldShowLoading {
                 isLoading = false
@@ -258,7 +244,6 @@ class FollowingMusicViewModel: ObservableObject {
     func syncSelectedUser(_ user: Profile) {
         if selectedUser?.id != user.id {
             selectedUser = user
-            print("🎵 [FollowingMusicViewModel] Synced selectedUser to: \(user.display_name ?? user.username ?? "Unknown")")
             
             // ULTRA-FAST: Preload history for this user in background
             Task.detached {
@@ -286,7 +271,6 @@ class FollowingMusicViewModel: ObservableObject {
             // Check privacy settings - if show_listening_activity is false, don't show any history
             if let privacySettings = user.privacy_settings,
                !(privacySettings.show_listening_activity ?? true) {
-                print("🎵 [FollowingMusicViewModel] Listening activity is disabled for user: \(user.display_name ?? user.username ?? "Unknown")")
                 userHistory = []
                 isLoading = false
                 return
@@ -337,65 +321,49 @@ class ProfileListeningHistoryViewModel: ObservableObject {
     
     /// Load listening history for this specific profile
     func loadHistory() async {
-        print("🐛 [ProfileListeningHistoryViewModel] loadHistory() called for: \(profile.display_name ?? profile.username ?? "Unknown")")
         currentTask?.cancel()
         
         currentTask = Task {
-            print("🐛 [ProfileListeningHistoryViewModel] Setting isLoading = true")
             isLoading = true
             error = nil
             
             do {
                 guard let userId = UUID(uuidString: profile.id) else {
-                    print("🐛 [ProfileListeningHistoryViewModel] ERROR: Invalid user ID: \(profile.id)")
                     self.error = "Invalid user ID"
                     isLoading = false
                     return
                 }
                 
-                print("🎵 [ProfileListeningHistoryViewModel] Loading history for: \(profile.display_name ?? profile.username ?? "Unknown")")
-                print("🐛 [ProfileListeningHistoryViewModel] Mode: \(mode)")
                 
                 // Check privacy settings - if show_listening_activity is false, don't show any history
                 if let privacySettings = profile.privacy_settings,
                    !(privacySettings.show_listening_activity ?? true) {
-                    print("🎵 [ProfileListeningHistoryViewModel] Listening activity is disabled for user: \(profile.display_name ?? profile.username ?? "Unknown")")
                     listeningHistory = []
                     isLoading = false
                     return
                 }
                 
                 let limit = mode == .full ? 500 : 25  // Load many more songs in full mode
-                print("🐛 [ProfileListeningHistoryViewModel] About to call supabaseService.fetchListeningHistory with userId: \(userId), limit: \(limit)")
                 
                 let history = try await supabaseService.fetchListeningHistory(userId: userId, limit: limit)
                 
                 // Only update if task wasn't cancelled
                 guard !Task.isCancelled else { 
-                    print("🐛 [ProfileListeningHistoryViewModel] Task was cancelled, returning")
                     return 
                 }
                 
-                print("🎵 [ProfileListeningHistoryViewModel] Loaded \(history.count) entries for: \(profile.display_name ?? profile.username ?? "Unknown")")
-                print("🐛 [ProfileListeningHistoryViewModel] Setting listeningHistory and isLoading = false")
                 listeningHistory = history
                 isLoading = false
             } catch {
                 guard !Task.isCancelled else { 
-                    print("🐛 [ProfileListeningHistoryViewModel] Task was cancelled in catch block, returning")
                     return 
                 }
-                print("❌ [ProfileListeningHistoryViewModel] Error loading history: \(error)")
-                print("🐛 [ProfileListeningHistoryViewModel] Error type: \(type(of: error))")
-                print("🐛 [ProfileListeningHistoryViewModel] Setting error and isLoading = false")
                 self.error = error.localizedDescription
                 isLoading = false
             }
         }
         
-        print("🐛 [ProfileListeningHistoryViewModel] Awaiting currentTask...")
         await currentTask?.value
-        print("🐛 [ProfileListeningHistoryViewModel] currentTask completed")
     }
     
     /// Refresh the listening history

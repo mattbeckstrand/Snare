@@ -40,7 +40,6 @@ final class PopularAlbumsViewModel: ObservableObject {
             currentOffset += pageSize
             hasMore = fetched.count == pageSize
         } catch {
-            print("❌ Failed to fetch popular albums page: \(error)")
             hasMore = false
         }
     }

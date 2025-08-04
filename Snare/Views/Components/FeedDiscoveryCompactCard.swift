@@ -224,7 +224,6 @@ struct FeedDiscoveryCompactCard: View {
                     likeCount += wasLiked ? 1 : -1
                     isLoadingLike = false
                 }
-                print("[FeedDiscoveryCompactCard] Like error: \(error)")
             }
         }
     }
@@ -259,7 +258,6 @@ struct FeedDiscoveryCompactCard: View {
                     self.repostCount += wasReposted ? 1 : -1
                     self.isLoadingRepost = false
                 }
-                print("[FeedDiscoveryCompactCard] Repost error: \(error)")
             }
         }
     }
@@ -277,7 +275,6 @@ struct FeedDiscoveryCompactCard: View {
             let liked = try await discoveryService.hasLikedDiscovery(discovery.id.uuidString)
             await MainActor.run { isLiked = liked }
         } catch {
-            print("[FeedDiscoveryCompactCard] Error loading like status: \(error)")
         }
     }
 
@@ -286,7 +283,6 @@ struct FeedDiscoveryCompactCard: View {
             let count = try await discoveryService.getLikeCount(for: discovery.id.uuidString)
             await MainActor.run { likeCount = count }
         } catch {
-            print("[FeedDiscoveryCompactCard] Error loading like count: \(error)")
         }
     }
 
@@ -295,7 +291,6 @@ struct FeedDiscoveryCompactCard: View {
             let count = try await discoveryCommentService.getCommentCount(for: discovery.id.uuidString)
             await MainActor.run { commentCount = count }
         } catch {
-            print("[FeedDiscoveryCompactCard] Error loading comment count: \(error)")
         }
     }
 
@@ -304,7 +299,6 @@ struct FeedDiscoveryCompactCard: View {
             let reposted = try await RepostService.shared.hasReposted(contentType: .discovery, contentId: discovery.id)
             await MainActor.run { isReposted = reposted }
         } catch {
-            print("[FeedDiscoveryCompactCard] Error loading repost status: \(error)")
         }
     }
 
@@ -313,7 +307,6 @@ struct FeedDiscoveryCompactCard: View {
             let count = try await RepostService.shared.getRepostCount(contentType: .discovery, contentId: discovery.id)
             await MainActor.run { repostCount = count }
         } catch {
-            print("[FeedDiscoveryCompactCard] Error loading repost count: \(error)")
         }
     }
 

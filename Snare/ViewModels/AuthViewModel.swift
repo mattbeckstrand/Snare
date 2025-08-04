@@ -144,7 +144,6 @@ class AuthViewModel: ObservableObject {
             await MainActor.run {
                 self.user = profile
             }
-            print("[Onboarding] profile.onboarding_completed: \(profile.onboarding_completed ?? false)")
             
             // If onboarding is already completed on the server, finish immediately and cache the result locally.
             if profile.onboarding_completed == true {
@@ -159,7 +158,6 @@ class AuthViewModel: ObservableObject {
                 return
             } else {
                 // Profile not complete – start onboarding at the profile step.
-                print("[Onboarding] Profile not complete, going to onboardingProfile")
                 await MainActor.run {
                     self.isLoadingOnboarding = false
                     self.authState = .onboardingProfile
@@ -172,7 +170,6 @@ class AuthViewModel: ObservableObject {
             let nsError = error as NSError
             if nsError.domain == "ProfileService" && nsError.code == 404 {
                 // Profile not found - try refreshing session first
-                print("🔄 [AuthViewModel] Profile not found, attempting session refresh...")
                 
                 do {
                     await authService.restoreSession()
@@ -219,32 +216,26 @@ class AuthViewModel: ObservableObject {
     
     // Call this after profile creation
     func didCreateProfile() async {
-        print("[Onboarding] didCreateProfile called - moving to platform connection")
         await MainActor.run {
             self.authState = .onboardingPlatform
             self.cachedAuthState = .onboardingPlatform
         }
-        print("[Onboarding] didCreateProfile completed, auth state: \(self.authState)")
     }
     
     // Continue from loading screen to welcome slides
     func continueFromLoading() async {
-        print("[Onboarding] continueFromLoading called - moving to welcome slides")
         await MainActor.run {
             self.authState = .onboardingWelcome
             self.cachedAuthState = .onboardingWelcome
         }
-        print("[Onboarding] continueFromLoading completed, auth state: \(self.authState)")
     }
     
     // Call this after platform connection
     func didConnectPlatform() async {
-        print("[Onboarding] didConnectPlatform called - moving to notification permissions")
         await MainActor.run {
             self.authState = .onboardingNotifications
             self.cachedAuthState = .onboardingNotifications
         }
-        print("[Onboarding] didConnectPlatform completed, auth state: \(self.authState)")
     }
     
     func refreshUser() async {
@@ -531,7 +522,6 @@ class AuthViewModel: ObservableObject {
                 self.cachedAuthState = .onboardingWelcome
             }
             
-            print("🎉 [AuthViewModel] Moving to welcome slides")
         }
     }
     
@@ -554,7 +544,6 @@ class AuthViewModel: ObservableObject {
                 self.authState = .complete
                 self.cachedAuthState = .complete
             }
-            print("🎉 [AuthViewModel] Onboarding fully completed - user ready to use app")
         }
     }
     
@@ -614,11 +603,9 @@ class AuthViewModel: ObservableObject {
     private func handleSessionRestorationFailure(_ errorMessage: String) {
         // Only show session restoration error if user was previously authenticated
         guard isAuthenticated || authState != .signedOut else {
-            print("🔄 [AuthViewModel] Session restoration failed but user not authenticated, skipping error message")
             return
         }
         
-        print("🔄 [AuthViewModel] Session restoration failed, offering retry option")
         self.error = "Your session has expired. This often happens when the app is backgrounded for a while."
         // Don't immediately logout - user can retry or manually sign in
     }

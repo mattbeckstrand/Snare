@@ -96,7 +96,6 @@ struct ProfileAvatar: View {
 
                         .allowsHitTesting(true)
                         .onAppear {
-                            print("✅ [ProfileAvatar] Successfully loaded image for: \(avatarUrl)")
                         }
                 } placeholder: {
                     // ULTRA-FAST: Always show placeholder instead of loading circles
@@ -104,7 +103,6 @@ struct ProfileAvatar: View {
                         .onAppear {
                             // ULTRA-FAST: If we're showing placeholder but should have an image, preload it aggressively
                             if !avatarUrl.isEmpty {
-                                print("🔄 [ProfileAvatar] Preloading image for: \(avatarUrl)")
                                 
                                 // ULTRA-FAST: Use immediate preloading for profile avatars
                                 ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
@@ -113,7 +111,6 @@ struct ProfileAvatar: View {
                                 if retryCount < 2 { // ULTRA-FAST: Increased from 1 to 2 retries
                                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { // ULTRA-FAST: Faster retry from 0.2 to 0.1
                                         retryCount += 1
-                                        print("🔄 [ProfileAvatar] Retrying load (\(retryCount)/2) for: \(avatarUrl)")
                                         ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
                                     }
                                 }
@@ -125,7 +122,6 @@ struct ProfileAvatar: View {
                 avatarPlaceholder
                     .onAppear {
                         if let avatarUrl = avatarUrl, !avatarUrl.isEmpty {
-                            print("❌ [ProfileAvatar] No avatar URL or load failed for: \(avatarUrl)")
                         }
                     }
             }

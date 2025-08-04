@@ -154,7 +154,6 @@ class ImageCacheService: ObservableObject {
         // ULTRA-FAST: Create new loading task with higher priority for profile avatars
         let loadingTask = Task.detached(priority: .userInitiated) { () -> UIImage in
             if Thread.isMainThread {
-                print("[ImageCacheService] ⚠️ performImageLoad starting on MAIN thread despite detached – will continue but prefer background")
             }
             do {
                 return try await withTimeout(seconds: 5) { // ULTRA-FAST: Reduced timeout from 8 to 5 seconds
@@ -194,12 +193,10 @@ class ImageCacheService: ObservableObject {
         // ULTRA-FAST: Use higher priority for profile avatars
         let preloadTask = Task.detached(priority: priority) { () -> UIImage in
             if Thread.isMainThread {
-                print("[ImageCacheService] ⚠️ preloadImage starting on MAIN thread despite detached – will continue but prefer background")
             }
             do {
                 return try await withTimeout(seconds: 5) { // ULTRA-FAST: Reduced timeout
                     let image = try await self.performImageLoad(urlString: urlString)
-                    print("✅ [ImageCacheService] Preloaded image: \(urlString)")
                     return image
                 }
             } catch {
@@ -219,7 +216,6 @@ class ImageCacheService: ObservableObject {
                     self.loadingTasks.removeValue(forKey: urlString)
                 }
             } catch {
-                print("❌ [ImageCacheService] Failed to preload image: \(urlString) - \(error)")
                 await MainActor.run {
                     self.loadingTasks.removeValue(forKey: urlString)
                 }
@@ -243,7 +239,6 @@ class ImageCacheService: ObservableObject {
             do {
                 return try await withTimeout(seconds: 2) { // ULTRA-FAST: Even shorter timeout for seamless loading
                     let image = try await self.performImageLoad(urlString: urlString)
-                    print("⚡ [ImageCacheService] Seamless preload completed: \(urlString)")
                     return image
                 }
             } catch {
@@ -263,7 +258,6 @@ class ImageCacheService: ObservableObject {
                     self.loadingTasks.removeValue(forKey: urlString)
                 }
             } catch {
-                print("❌ [ImageCacheService] Failed to seamless preload: \(urlString) - \(error)")
                 await MainActor.run {
                     self.loadingTasks.removeValue(forKey: urlString)
                 }
@@ -285,7 +279,6 @@ class ImageCacheService: ObservableObject {
                 immediatePreloadProfileImage(urlString: url)
             }
             
-            // print("⚡ [ImageCacheService] Batch preloading \(newUrls.count) profile images (immediate: \(immediateUrls.count))")
         }
     }
     
@@ -300,13 +293,11 @@ class ImageCacheService: ObservableObject {
         if !upcomingUrls.isEmpty {
             // Add to preload queue with medium priority
             preloadQueue.formUnion(upcomingUrls)
-            // print("🔄 [ImageCacheService] Preloading \(upcomingUrls.count) upcoming images from index \(currentIndex)")
         }
     }
     
     /// ULTRA-FAST: Enhanced image loading with better error handling for profile avatars
     private func performImageLoad(urlString: String) async throws -> UIImage {
-        // print("[ImageCacheService] 🚚 performImageLoad BEGIN url=\(urlString) | main? \(Thread.isMainThread)")
         
         // Handle SVG data URLs
         if urlString.hasPrefix("data:image/svg+xml;base64,") {
@@ -331,15 +322,12 @@ class ImageCacheService: ObservableObject {
         // Throttle concurrently with async limiter (does NOT block the main thread)
         await downloadLimiter.acquire()
         defer { Task { await downloadLimiter.release() } }
-        // print("[ImageCacheService] 🔓 Limiter acquired url=\(urlString) | main? \(Thread.isMainThread)")
 
         let (data, response) = try await URLSession.shared.data(from: url)
-        // print("[ImageCacheService] 📡 HTTP response for url=\(urlString) received | size=\(data.count) bytes")
         
         // Check HTTP response status
         if let httpResponse = response as? HTTPURLResponse {
             if httpResponse.statusCode != 200 {
-                print("[ImageCacheService] ❌ HTTP error \(httpResponse.statusCode) for url=\(urlString)")
                 throw URLError(.badServerResponse)
             }
         }
@@ -347,17 +335,14 @@ class ImageCacheService: ObservableObject {
         // Debug small responses that might be error messages
         if data.count < 1000 {
             if let responseString = String(data: data, encoding: .utf8) {
-                print("[ImageCacheService] 🔍 Small response content (\(data.count) bytes): \(responseString)")
             }
         }
         
         guard let image = UIImage(data: data) else {
-            print("[ImageCacheService] ❌ Failed to decode image data url=\(urlString)")
             // Log first 200 bytes of response to help debug
             if data.count > 0 {
                 let previewData = data.prefix(200)
                 if let preview = String(data: previewData, encoding: .utf8) {
-                    print("[ImageCacheService] 🔍 Response preview: \(preview)")
                 }
             }
             throw URLError(.badServerResponse)
@@ -377,7 +362,6 @@ class ImageCacheService: ObservableObject {
         
         // Cache the image
         await MainActor.run {
-            // print("[ImageCacheService] 💾 Caching image & exit url=\(urlString)")
             self.cache.setObject(optimizedImage, forKey: urlString as NSString, cost: cost)
         }
         
@@ -420,7 +404,6 @@ class ImageCacheService: ObservableObject {
                         do {
                             _ = try await loadImage(from: url)
                         } catch {
-                            print("❌ [ImageCacheService] Failed to preload: \(url) - \(error)")
                         }
                         activePreloads -= 1
                     }
@@ -530,7 +513,6 @@ extension UIImage {
 private class CacheDelegate: NSObject, NSCacheDelegate {
     func cache(_ cache: NSCache<AnyObject, AnyObject>, willEvictObject obj: AnyObject) {
         // Log cache evictions to understand pressure
-        print("🗑️ [ImageCache] Evicting cached image - cache is full")
     }
 }
 
@@ -623,11 +605,9 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
         
         loadingTask = Task.detached(priority: .userInitiated) { // ULTRA-FAST: Higher priority for profile images
             let logPrefix = "[CachedAsyncImage]"
-            print("\(logPrefix) ⏳ Start load for URL: \(urlString) | thread main? \(Thread.isMainThread)")
             // Ensure loading flag reset on completion (without async in defer)
             defer {
                 Task { @MainActor in
-                    print("\(logPrefix) ✅ Finished load for URL: \(urlString) | thread main? \(Thread.isMainThread)")
                     isLoading = false
                 }
             }
@@ -639,12 +619,10 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
                 do {
                     // Heavy work off the main thread
                     let loadedImage = try await ImageCacheService.shared.loadImage(from: urlString)
-                    print("\(logPrefix) 📥 Image data downloaded for URL: \(urlString)")
 
                     // Switch back to the main actor for UI update & identity checks
                     try Task.checkCancellation()
                     await MainActor.run {
-                        print("\(logPrefix) 🎨 Applying image to UI for URL: \(urlString) | thread main? \(Thread.isMainThread)")
                         guard self.urlString == urlString else { return }
                         self.image = loadedImage
                     }
@@ -653,7 +631,6 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
                 } catch is CancellationError {
                     return   // Task was cancelled; just exit
                 } catch {
-                    print("\(logPrefix) ⚠️ Error loading URL: \(urlString) – retry \(retryCount + 1)")
                     retryCount += 1
                     if retryCount < maxRetries {
                         // ULTRA-FAST: Faster retry for better performance

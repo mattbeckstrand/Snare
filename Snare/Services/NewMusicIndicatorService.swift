@@ -27,7 +27,6 @@ class NewMusicIndicatorService: ObservableObject {
            let cachedUsers = try? JSONDecoder().decode(Set<String>.self, from: data) {
             usersWithNewMusic = cachedUsers
             hasNewMusicIndicators = !cachedUsers.isEmpty
-            print("🎵 [NewMusicIndicator] Loaded \(cachedUsers.count) cached indicators")
         }
     }
     
@@ -108,11 +107,9 @@ class NewMusicIndicatorService: ObservableObject {
                 
                 // Save to cache for instant loading next time
                 saveIndicatorsToCache()
-                
-                        print("🎵 [NewMusicIndicator] Updated indicators: \(newUsersWithNewMusic.count) users with new music")
             }
         } catch {
-            print("❌ [NewMusicIndicator] Failed to update indicators: \(error)")
+            // Failed to update indicators
         }
     }
     
@@ -141,9 +138,6 @@ class NewMusicIndicatorService: ObservableObject {
             // Check if any of the recent plays are newer than the last viewed time
             let hasNewMusic = recentHistory.contains { history in
                 history.timestamp > since
-            }
-            
-            if hasNewMusic {
             }
             
             return hasNewMusic

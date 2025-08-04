@@ -36,7 +36,6 @@ final class ItunesArtworkService {
         } catch {
             // Only log critical network errors in DEBUG builds
             #if DEBUG
-            print("❌ [ItunesArtworkService] Network error: \(error.localizedDescription)")
             #endif
         }
         

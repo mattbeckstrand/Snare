@@ -217,7 +217,6 @@ struct TastemakerCardView: View {
         guard !isProcessingFollow,
               let targetUUID = UUID(uuidString: tastemaker.profile.id) else { return }
 
-        print("🔍 [TastemakerCardView] handleFollowAction called for profile: \(tastemaker.profile.id)")
 
         let originalStatus = relationshipStatus
         isProcessingFollow = true
@@ -245,7 +244,6 @@ struct TastemakerCardView: View {
                         .value
                     
                     let isPrivate = currentUserProfile.first?.privacy_settings?.is_private_account ?? false
-                    print("🔍 [TastemakerCardView] Current user privacy setting: \(isPrivate)")
                     
                     try await RelationshipService.shared.follow(userId: targetUUID, isPrivate: isPrivate)
                     
@@ -265,7 +263,6 @@ struct TastemakerCardView: View {
                 await MainActor.run {
                     relationshipStatus = originalStatus
                 }
-                print("Follow action error: \(error.localizedDescription)")
             }
             await MainActor.run {
                 isProcessingFollow = false

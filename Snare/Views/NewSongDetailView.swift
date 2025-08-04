@@ -222,7 +222,6 @@ struct NewSongDetailView: View {
                     self.reviews = fetchedReviews
                 }
             } catch {
-                print("Error loading reviews: \(error)")
             }
         }
     }
@@ -414,7 +413,6 @@ struct SongReviewRow: View {
                     self.profile = try await ProfileService.shared.fetchUserProfile(userId: userId.uuidString)
                 }
             } catch {
-                print("Failed to load profile for review: \(error)")
             }
         }
     }

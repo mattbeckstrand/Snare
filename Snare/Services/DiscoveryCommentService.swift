@@ -130,7 +130,6 @@ class DiscoveryCommentService: ObservableObject {
                         contentId: discoveryId
                     )
                 } catch {
-                    print("❌ [DiscoveryCommentService] Failed to save mentions for discovery comment: \(error)")
                 }
             }
             
@@ -146,7 +145,6 @@ class DiscoveryCommentService: ObservableObject {
             
             return new
         } catch {
-            print("❌ [DiscoveryCommentService] Error adding comment: \(error)")
             throw error
         }
     }
@@ -154,8 +152,6 @@ class DiscoveryCommentService: ObservableObject {
     func deleteComment(commentId: UUID) async throws {
         let userId = try await client.auth.session.user.id
         
-        print("🔍 [DiscoveryCommentService] Attempting to delete comment: \(commentId)")
-        print("🔍 [DiscoveryCommentService] Current user ID: \(userId.uuidString)")
         
         // Get the comment details before deletion to update cache
         let commentToDelete: [DiscoveryComment] = try await client.database
@@ -166,13 +162,9 @@ class DiscoveryCommentService: ObservableObject {
             .value
         
         guard let comment = commentToDelete.first else {
-            print("❌ [DiscoveryCommentService] Comment not found for deletion")
             throw NSError(domain: "DiscoveryCommentService", code: 404, userInfo: [NSLocalizedDescriptionKey: "Comment not found"])
         }
         
-        print("🔍 [DiscoveryCommentService] Comment author ID: \(comment.authorId.uuidString)")
-        print("🔍 [DiscoveryCommentService] Current user ID: \(userId.uuidString)")
-        print("🔍 [DiscoveryCommentService] IDs match: \(comment.authorId == userId)")
         
         // Use case-insensitive comparison for the database query
         try await client.database
@@ -182,7 +174,6 @@ class DiscoveryCommentService: ObservableObject {
             .eq("author_id", value: userId.uuidString.lowercased()) // Use lowercase for consistency
             .execute()
         
-        print("✅ [DiscoveryCommentService] Comment deleted successfully")
         
         // Update cache by removing the deleted comment
         if var cachedComments = commentCache[comment.discoveryId] {
@@ -210,7 +201,6 @@ class DiscoveryCommentService: ObservableObject {
                 .execute()
             
         } catch {
-            print("❌ [DiscoveryCommentService] Error creating comment like: \(error)")
             
             // Check for duplicate error (code 23505)
             if error.localizedDescription.contains("23505") || error.localizedDescription.contains("duplicate") {
@@ -301,13 +291,11 @@ class DiscoveryCommentService: ObservableObject {
             
             guard let discovery = discoveries.first,
                   let discoveryAuthor = discovery.user else {
-                print("❌ [DiscoveryCommentService] Could not find discovery or author")
                 return
             }
             
             // Don't send notification if commenting on own discovery
             if discoveryAuthor.id.lowercased() == comment.authorId.uuidString.lowercased() {
-                print("🔔 [DiscoveryCommentService] User commenting on their own discovery, skipping notification")
                 return
             }
             
@@ -320,7 +308,6 @@ class DiscoveryCommentService: ObservableObject {
                 .value
             
             guard let commenter = commenterProfile.first else {
-                print("❌ [DiscoveryCommentService] Could not find commenter profile")
                 return
             }
             
@@ -339,10 +326,8 @@ class DiscoveryCommentService: ObservableObject {
                 contentArtist: discovery.artist
             )
             
-            print("✅ [DiscoveryCommentService] Comment notification sent to \(discoveryAuthor.displayName ?? discoveryAuthor.username ?? "unknown")")
             
         } catch {
-            print("❌ [DiscoveryCommentService] Failed to send comment notification: \(error)")
         }
     }
     

@@ -225,17 +225,11 @@ struct FeedDiscoveryCard: View {
         .shadow(color: showShadow ? Color.black.opacity(0.08) : .clear, radius: showShadow ? 6 : 0, x: 0, y: 4)
         .contentShape(Rectangle())
         .onTapGesture {
-            print("🐛 [FeedDiscoveryCard] Card tap gesture triggered")
             onCardTapped?()
         }
         .onLongPressGesture(minimumDuration: 0.5) {
-            print("🐛 [FeedDiscoveryCard] Long press detected")
-            print("🐛   Is current user creator: \(isCurrentUserCreator)")
             if isCurrentUserCreator {
-                print("🐛   Showing options sheet")
                 showOptionsSheet = true
-            } else {
-                print("🐛   Not showing options sheet - user is not creator")
             }
         }
         .contextMenu {
@@ -324,7 +318,6 @@ struct FeedDiscoveryCard: View {
 
     private func toggleLike() {
         guard !isLoadingLike else { return }
-        print("🐛 [FeedDiscoveryCard] toggleLike called for discovery: \(discovery.id)")
         
         isLoadingLike = true
         let wasLiked = isLiked
@@ -346,7 +339,6 @@ struct FeedDiscoveryCard: View {
                 
                 await MainActor.run { isLoadingLike = false }
             } catch {
-                print("❌ Error toggling like: \(error.localizedDescription)")
                 // Revert on error
                 await MainActor.run {
                     isLiked = wasLiked
@@ -381,7 +373,6 @@ struct FeedDiscoveryCard: View {
                 
                 await MainActor.run { isLoadingRepost = false }
             } catch {
-                print("❌ Error toggling repost: \(error.localizedDescription)")
                 // Revert on error
                 await MainActor.run {
                     isReposted = wasReposted
@@ -405,7 +396,6 @@ struct FeedDiscoveryCard: View {
             let liked = try await discoveryService.hasLikedDiscovery(discovery.id.uuidString)
             await MainActor.run { isLiked = liked }
         } catch {
-            print("❌ Error loading like status: \(error.localizedDescription)")
         }
     }
     
@@ -414,7 +404,6 @@ struct FeedDiscoveryCard: View {
             let count = try await discoveryService.getLikeCount(for: discovery.id.uuidString)
             await MainActor.run { likeCount = count }
         } catch {
-            print("❌ Error loading like count: \(error.localizedDescription)")
         }
     }
     
@@ -423,7 +412,6 @@ struct FeedDiscoveryCard: View {
             let count = try await discoveryCommentService.getCommentCount(for: discovery.id.uuidString)
             await MainActor.run { commentCount = count }
         } catch {
-            print("❌ Error loading comment count: \(error.localizedDescription)")
         }
     }
     
@@ -432,7 +420,6 @@ struct FeedDiscoveryCard: View {
             let reposted = try await RepostService.shared.hasReposted(contentType: .discovery, contentId: discovery.id)
             await MainActor.run { isReposted = reposted }
         } catch {
-            print("❌ Error loading repost status: \(error.localizedDescription)")
         }
     }
     
@@ -441,7 +428,6 @@ struct FeedDiscoveryCard: View {
             let count = try await RepostService.shared.getRepostCount(contentType: .discovery, contentId: discovery.id)
             await MainActor.run { repostCount = count }
         } catch {
-            print("❌ Error loading repost count: \(error.localizedDescription)")
         }
     }
 } 

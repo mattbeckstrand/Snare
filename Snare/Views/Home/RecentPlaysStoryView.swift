@@ -129,7 +129,6 @@ struct RecentPlaysStoryView: View {
             }
             
         } catch {
-            print("❌ [RecentPlaysStoryView] Error loading following users: \(error)")
         }
     }
     
@@ -190,7 +189,6 @@ struct RecentPlaysStoryView: View {
             
             return sortedUsers
         } catch {
-            print("❌ [RecentPlaysStoryView] Error sorting users by activity: \(error)")
             return users
         }
     }

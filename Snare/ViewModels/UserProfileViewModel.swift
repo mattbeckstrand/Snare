@@ -98,7 +98,6 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
             }
         } catch {
             // Silently ignore errors in background refresh
-            print("[UserProfileViewModel] Failed to refresh profile after update: \(error)")
         }
     }
     
@@ -116,7 +115,6 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
                 self.following = fetchedFollowing
             }
         } catch {
-            print("Error refreshing follower info: \(error)")
         }
     }
     
@@ -126,11 +124,9 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
     }
 
     func loadData(for userID: UUID, currentUserID: String) async {
-        print("👤 [UserProfileViewModel] loadData called - userID: \(userID), currentUserID: \(currentUserID)")
         
         // Prevent multiple simultaneous fetches
         guard loadDataTask == nil else { 
-            print("👤 [UserProfileViewModel] Load data task already in progress, skipping")
             return 
         }
         
@@ -158,8 +154,6 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
                     let profile = try await userProfileTask
                     let status = try await relationshipStatusTask
 
-                    print("👤 [UserProfileViewModel] Loaded profile: \(profile.display_name ?? profile.username ?? "Unknown") (ID: \(profile.id))")
-                    print("👤 [UserProfileViewModel] Relationship status: \(status)")
 
                     // Update published properties from phase 1
                     self.user = profile
@@ -212,7 +206,6 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
                     
                     let loadTime = Date().timeIntervalSince(startTime)
                     performanceMetrics["user_profile_load"] = loadTime
-                    print("🚀 [UserProfileViewModel] Profile data loaded in \(loadTime)s")
                     
                 } catch let fetchError {
                     self.error = "Failed to load profile: \(fetchError.localizedDescription)"
@@ -227,7 +220,6 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
     }
 
     func followUser(targetUserID: UUID) async {
-        print("🔍 [UserProfileViewModel] followUser called for target user: \(targetUserID)")
         
         do {
             // Get the current user's privacy setting (the person doing the following)
@@ -241,7 +233,6 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
                 .value
             
             let isPrivate = currentUserProfile.first?.privacy_settings?.is_private_account ?? false
-            print("🔍 [UserProfileViewModel] Current user privacy setting: \(isPrivate)")
             
             try await relationshipService.follow(userId: targetUserID, isPrivate: isPrivate)
             
@@ -275,7 +266,6 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
                 self.relationshipStatus = status
             }
         } catch {
-            print("Error loading relationship status: \(error)")
         }
     }
     
@@ -320,7 +310,6 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
                     self.artistDisplayItems = []
                     self.albumDisplayItems = []
                 }
-                print("[DEBUG] UserProfileViewModel: Listening activity is disabled for user \(userID)")
                 return
             }
             
@@ -341,7 +330,6 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
                     self.artistDisplayItems = []
                     self.albumDisplayItems = []
                 }
-                print("[DEBUG] UserProfileViewModel: Listening history is disabled for current user")
                 return
             }
             
@@ -353,7 +341,7 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
             let history = try await supabaseService.fetchListeningHistory(userId: userID, limit: 1000)
             self.listeningHistory = history
             
-            print("[DEBUG] UserProfileViewModel: Total listening history count: \(totalCount), Recent history items: \(history.count)")
+
             
             // Create song display items only (artists now come from RPC)
             updateSongDisplayItems()
@@ -363,7 +351,6 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
             await fetchAggregatedTopAlbums(for: userID)
         } catch {
             self.error = "Failed to load listening history: \(error.localizedDescription)"
-            print("[DEBUG] UserProfileViewModel: Error fetching listening history: \(error)")
         }
     }
     
@@ -385,7 +372,6 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
                 }
             }
         } catch {
-            print("[UserProfileViewModel] Error fetching top artists from RPC: \(error.localizedDescription)")
         }
     }
     
@@ -407,7 +393,6 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
                 self.albumDisplayItems = items
             }
         } catch {
-            print("[UserProfileViewModel] Error fetching aggregated top albums: \(error.localizedDescription)")
         }
     }
 
@@ -422,33 +407,16 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
 
     func fetchPlatformConnections(for userID: UUID) async {
         do {
-            print("[DEBUG] UserProfileViewModel: Fetching platform connections for user \(userID)")
-            
             // First check if there are any connections at all (active or inactive)
             let allConnections = try await supabaseService.fetchAllPlatformConnections(userId: userID)
-            print("[DEBUG] UserProfileViewModel: Found \(allConnections.count) total platform connections (active and inactive)")
-            
-            for connection in allConnections {
-                print("[DEBUG] All Platform connection: \(connection.platformId) - Platform: \(connection.platform?.name ?? "nil") - IsActive: \(connection.isActive)")
-            }
             
             // Then fetch only active connections
             let connections = try await supabaseService.fetchPlatformConnections(userId: userID)
-            print("[DEBUG] UserProfileViewModel: Fetched \(connections.count) active platform connections for user \(userID)")
             
             await MainActor.run {
                 self.platformConnections = connections
             }
-            
-            if connections.isEmpty {
-                print("[DEBUG] UserProfileViewModel: No active platform connections found for user \(userID)")
-            } else {
-                for connection in connections {
-                    print("[DEBUG] Active Platform connection: \(connection.platformId) - Platform: \(connection.platform?.name ?? "nil") - IsActive: \(connection.isActive)")
-                }
-            }
         } catch {
-            print("[DEBUG] UserProfileViewModel: Failed to fetch platform connections: \(error)")
             await MainActor.run {
                 self.platformConnections = []
             }
@@ -465,7 +433,6 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
                 self.playlists = fetchedPlaylists
             }
         } catch {
-            print("[UserProfileViewModel] Error fetching playlists: \(error.localizedDescription)")
             await MainActor.run {
                 self.playlists = []
             }

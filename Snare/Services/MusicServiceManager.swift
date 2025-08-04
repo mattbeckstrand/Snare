@@ -168,9 +168,6 @@ class MusicServiceManager: ObservableObject {
     
     var hasAnyConnection: Bool {
         let result = !connectedPlatforms.isEmpty
-        #if DEBUG
-        print("🎵 [PlayDebug] hasAnyConnection=\(result) | connectedPlatforms=\(connectedPlatforms.map { $0.rawValue })")
-        #endif
         return result
     }
     
@@ -246,9 +243,6 @@ class MusicServiceManager: ObservableObject {
     
     /// Play a song on any connected platform. If the song's native platform isn't connected, we try to find the same track on another connected platform (by ISRC first, then title+artist search).
     func playSong(_ song: Song) async throws {
-        #if DEBUG
-        print("🎵 [PlayDebug] Attempting to play '\(song.title)' by \(song.artist) | connectedPlatforms=\(connectedPlatforms.map { $0.rawValue }) | hasAnyConnection=\(hasAnyConnection)")
-        #endif
          // If the requested song is already playing, toggle pause
         if let current = currentSong, current.id == song.id, isPlaying {
             try await pausePlayback()

@@ -37,7 +37,6 @@ final class NewReleasesViewModel: ObservableObject {
             currentOffset += pageSize
             hasMore = fetched.count == pageSize
         } catch {
-            print("❌ Failed to fetch new releases page: \(error)")
             hasMore = false
         }
     }

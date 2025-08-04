@@ -96,7 +96,6 @@ class DiscoveryService: ObservableObject {
                 .value
             return discoveries.first
         } catch {
-            print("Failed to fetch latest discovery for user \(userId): \(error)")
             return nil
         }
     }
@@ -132,13 +131,11 @@ class DiscoveryService: ObservableObject {
                 .from("discovery_likes")
                 .upsert(like, onConflict: "user_id,discovery_id")
                 .execute()
-            print("✅ [DiscoveryService] Discovery like created successfully")
             
             // Send notification to discovery author (Swift-based approach like reposts)
             await sendLikeNotification(discoveryId: discoveryId, from: user.id.uuidString)
             
         } catch {
-            print("❌ [DiscoveryService] Failed to like discovery: \(error)")
             throw error
         }
     }
@@ -146,7 +143,6 @@ class DiscoveryService: ObservableObject {
     /// Unlike a discovery
     func unlikeDiscovery(_ discoveryId: String) async throws {
         guard let user = AuthService.shared.session?.user else {
-            print("❌ [DiscoveryService] User not authenticated")
             throw NSError(domain: "DiscoveryService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
         }
         
@@ -157,9 +153,7 @@ class DiscoveryService: ObservableObject {
                 .eq("user_id", value: user.id.uuidString)
                 .eq("discovery_id", value: discoveryId)
                 .execute()
-            print("✅ [DiscoveryService] Discovery unlike successful")
         } catch {
-            print("❌ [DiscoveryService] Error unliking discovery: \(error)")
             throw error
         }
     }
@@ -226,7 +220,6 @@ class DiscoveryService: ObservableObject {
     }
     
     func fetchPopularAlbums(limit: Int = 20, offset: Int = 0) async throws -> [Album] {
-        print("🔄 Starting to fetch popular albums...")
         
         // Fetch from both services
         async let spotifyAlbums = try await SpotifyService.shared.fetchPopularAlbums(limit: limit, offset: offset)
@@ -237,20 +230,15 @@ class DiscoveryService: ObservableObject {
         do {
             let spotify = try await spotifyAlbums
             allAlbums.append(contentsOf: spotify)
-            print("🎵 Spotify returned \(spotify.count) popular albums")
         } catch {
-            print("❌ Spotify popular albums failed: \(error)")
         }
         
         do {
             let appleMusic = try await appleMusicAlbums
             allAlbums.append(contentsOf: appleMusic)
-            print("📱 Apple Music returned \(appleMusic.count) popular albums")
         } catch {
-            print("❌ Apple Music popular albums failed: \(error)")
         }
         
-        print("🔗 Combined popular albums: \(allAlbums.count)")
         
         // Remove duplicates and apply offset/limit correctly
         let uniqueAlbums = allAlbums.removingDuplicates { a, b in a.title == b.title && a.artist == b.artist }
@@ -260,8 +248,6 @@ class DiscoveryService: ObservableObject {
         let endIndex = min(startIndex + limit, uniqueAlbums.count)
         let finalAlbums = startIndex < uniqueAlbums.count ? Array(uniqueAlbums[startIndex..<endIndex]) : []
         
-        print("📋 Popular albums debug → total=\(allAlbums.count) unique=\(uniqueAlbums.count) offset=\(offset) final=\(finalAlbums.count)")
-        print("✅ Popular albums updated: \(finalAlbums.count) albums")
         
         return finalAlbums
     }
@@ -295,10 +281,8 @@ class DiscoveryService: ObservableObject {
         let endIndex = min(startIndex + limit, sortedAlbums.count)
         let finalAlbums = startIndex < sortedAlbums.count ? Array(sortedAlbums[startIndex..<endIndex]) : []
         
-        print("🪄 NewReleases debug → combined=\(allAlbums.count) unique=\(uniqueAlbums.count) sorted=\(sortedAlbums.count) offset=\(offset) final=\(finalAlbums.count)")
         
         // Logs removed
-        // print("✅ New releases updated: \(finalAlbums.count) albums")
         
         return finalAlbums
     }
@@ -333,7 +317,6 @@ class DiscoveryService: ObservableObject {
                 return !blockedUserIds.contains(discoveryUserId)
             }
         } catch {
-            print("[DiscoveryService] Error filtering blocked users: \(error)")
             // If filtering fails, return original discoveries
             return discoveries
         }
@@ -386,7 +369,6 @@ class DiscoveryService: ObservableObject {
                 contentArtist: discoveryData.artist
             )
         } catch {
-            print("❌ [DiscoveryService] Error sending like notification: \(error)")
         }
     }
 }

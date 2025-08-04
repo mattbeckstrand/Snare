@@ -57,8 +57,6 @@ class BlockService: ObservableObject {
             
             // Clear relevant caches
             clearBlockCaches(for: blockerId)
-            
-            print("[BlockService] Successfully blocked user \(blockedId)")
         } catch {
             // Check for duplicate key error
             let errorMessage = error.localizedDescription.lowercased()
@@ -87,8 +85,6 @@ class BlockService: ObservableObject {
             
             // Clear relevant caches
             clearBlockCaches(for: blockerId)
-            
-            print("[BlockService] Successfully unblocked user \(blockedId)")
         } catch {
             throw error
         }
