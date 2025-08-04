@@ -225,7 +225,7 @@ final class AppleMusicService {
         do {
             let libraryPlaylists = try await getUserLibraryPlaylists()
             allPlaylists.append(contentsOf: libraryPlaylists)
-            logger.info("Apple Music: Found \(libraryPlaylists.count) library playlists")
+
         } catch {
             logger.warning("Apple Music: Could not fetch library playlists: \(error.localizedDescription)")
         }
@@ -234,12 +234,12 @@ final class AppleMusicService {
         do {
             let curatedPlaylists = try await getFallbackPublicPlaylists()
             allPlaylists.append(contentsOf: curatedPlaylists)
-            logger.info("Apple Music: Found \(curatedPlaylists.count) curated playlists")
+
         } catch {
             logger.warning("Apple Music: Could not fetch curated playlists: \(error.localizedDescription)")
         }
         
-        logger.info("Apple Music: Total playlists available: \(allPlaylists.count)")
+
         return allPlaylists
     }
     
@@ -398,7 +398,7 @@ final class AppleMusicService {
                     }
                 }
                 
-                logger.info("Apple Music: Loaded \(songs.count) tracks from library playlist")
+
                 return songs
             }
         } catch {
@@ -425,7 +425,7 @@ final class AppleMusicService {
                 }
             }
             
-            logger.info("Apple Music: Loaded \(songs.count) tracks from catalog playlist")
+
             return songs
             
         } catch let musicError as MusicDataRequest.Error {
@@ -477,7 +477,7 @@ final class AppleMusicService {
                 }
             }
             
-            logger.info("Apple Music: Loaded \(songs.count) tracks from public catalog playlist")
+
             return songs
             
         } catch let musicError as MusicDataRequest.Error {

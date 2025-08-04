@@ -64,7 +64,7 @@ class UserPlaylistService: ObservableObject {
             .upsert(rows, onConflict: "playlist_id, position")
             .execute()
 
-        logger.debug("Cached \(rows.count) tracks for playlist \(playlist.id)")
+
     }
 
     /// Fetch cached tracks for a playlist (friend access path)

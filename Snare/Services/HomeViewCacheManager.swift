@@ -423,50 +423,8 @@ class HomeViewCacheManager: ObservableObject {
             let otherUsers = allUsers.filter { $0.id.lowercased() != currentUserId.lowercased() }
             
             
-            // Sort only the other users (current user will be added back first)
-            var sortedOtherUsers = otherUsers.sorted { user1, user2 in
-                // Priority 1 & 2: Combine blue ring and avatar presence
-                // Ranking logic:
-                // rank = (hasNewMusic ? 0 : 2) + (hasAvatar ? 0 : 1)
-                let hasNewMusic1 = NewMusicIndicatorService.shared.hasNewMusic(for: user1.id)
-                let hasNewMusic2 = NewMusicIndicatorService.shared.hasNewMusic(for: user2.id)
-                let hasAvatar1 = user1.avatar_url != nil && !user1.avatar_url!.isEmpty
-                let hasAvatar2 = user2.avatar_url != nil && !user2.avatar_url!.isEmpty
-                let rank1 = (hasNewMusic1 ? 0 : 2) + (hasAvatar1 ? 0 : 1)
-                let rank2 = (hasNewMusic2 ? 0 : 2) + (hasAvatar2 ? 0 : 1)
-                if rank1 != rank2 {
-                    return rank1 < rank2
-                }
-                // If ranks are equal, fall back to secondary logic
-                // Second priority: last viewed time (least recently viewed first)
-                let lastViewed1 = NewMusicIndicatorService.shared.getLastViewedTime(for: user1.id)
-                let lastViewed2 = NewMusicIndicatorService.shared.getLastViewedTime(for: user2.id)
-                
-                // Users who haven't been viewed recently (or never viewed) should come first
-                if lastViewed1 != lastViewed2 {
-                    let result = lastViewed1 < lastViewed2
-                    return result
-                }
-                
-                // Third priority: activity count (most active first)
-                let count1 = userActivityCounts[user1.id] ?? 0
-                let count2 = userActivityCounts[user2.id] ?? 0
-                
-                if count1 != count2 {
-                    return count1 > count2
-                }
-                
-                // Fourth priority already evaluated via rank; no additional avatar comparison needed here
-                
-                // Final priority: most recent activity
-                let user1RecentActivity = recentActivity.filter { $0.userId.uuidString == user1.id }.max { $0.timestamp < $1.timestamp }
-                let user2RecentActivity = recentActivity.filter { $0.userId.uuidString == user2.id }.max { $0.timestamp < $1.timestamp }
-                
-                let timestamp1 = user1RecentActivity?.timestamp ?? Date.distantPast
-                let timestamp2 = user2RecentActivity?.timestamp ?? Date.distantPast
-                
-                return timestamp1 > timestamp2
-            }
+            // Use centralized sorting logic for consistent ordering
+            var sortedOtherUsers = HomeViewCacheManager.sortProfilesByPriority(otherUsers, currentUserId: currentUserId)
             
             // Inject Snare sample profile for onboarding if user follows no one else
             if let userId = authService.session?.user.id {
@@ -488,6 +446,8 @@ class HomeViewCacheManager: ObservableObject {
             
             // FINAL VERIFICATION: Ensure current user is absolutely first
             let verifiedUsers = await ensureCurrentUserFirst(finalSortedUsers)
+            
+
             
             // Update cache with verified users
             await MainActor.run {
@@ -520,6 +480,222 @@ class HomeViewCacheManager: ObservableObject {
         } catch {
             return cachedFollowingUsers // Return cached data if available
         }
+    }
+    
+    // MARK: - Centralized Sorting Logic
+    
+    /// Centralized sorting function that all components should use
+    /// This ensures consistent ordering across the entire app
+    static func sortProfilesByPriority(_ profiles: [Profile], currentUserId: String? = nil) -> [Profile] {
+        guard profiles.count > 1 else { return profiles }
+        
+        let currentUserId = currentUserId ?? AuthService.shared.session?.user.id.uuidString
+        
+        return profiles.sorted { user1, user2 in
+            // First priority: current user always comes first
+            if let currentUserId = currentUserId {
+                let isCurrentUser1 = user1.id.lowercased() == currentUserId.lowercased()
+                let isCurrentUser2 = user2.id.lowercased() == currentUserId.lowercased()
+                
+                if isCurrentUser1 != isCurrentUser2 {
+                    return isCurrentUser1 && !isCurrentUser2
+                }
+            }
+            
+            // Second priority: Blue circles (new music) come first
+            let hasNewMusic1 = NewMusicIndicatorService.shared.hasNewMusic(for: user1.id)
+            let hasNewMusic2 = NewMusicIndicatorService.shared.hasNewMusic(for: user2.id)
+            
+            if hasNewMusic1 != hasNewMusic2 {
+                return hasNewMusic1 && !hasNewMusic2
+            }
+            
+            // Third priority: Within each group (blue circle or no blue circle), custom avatars first
+            let hasCustomAvatar1 = HomeViewCacheManager.hasRealCustomAvatar(user1)
+            let hasCustomAvatar2 = HomeViewCacheManager.hasRealCustomAvatar(user2)
+            
+            if hasCustomAvatar1 != hasCustomAvatar2 {
+                return hasCustomAvatar1 && !hasCustomAvatar2
+            }
+            
+            // Fourth priority: last viewed time (least recently viewed first)
+            let lastViewed1 = NewMusicIndicatorService.shared.getLastViewedTime(for: user1.id)
+            let lastViewed2 = NewMusicIndicatorService.shared.getLastViewedTime(for: user2.id)
+            
+            if lastViewed1 != lastViewed2 {
+                return lastViewed1 < lastViewed2
+            }
+            
+            // Final priority: alphabetical by display name or username
+            let name1 = user1.display_name ?? user1.username ?? ""
+            let name2 = user2.display_name ?? user2.username ?? ""
+            
+            return name1.localizedCaseInsensitiveCompare(name2) == .orderedAscending
+        }
+    }
+    
+    /// Improved avatar detection that distinguishes between real custom avatars and default/generic ones
+    internal static func hasRealCustomAvatar(_ user: Profile) -> Bool {
+        guard let avatarUrl = user.avatar_url, !avatarUrl.isEmpty else {
+            return false
+        }
+        
+        // Check for known default/generic avatar patterns
+        let lowercasedUrl = avatarUrl.lowercased()
+        
+        // Common default avatar patterns - expanded list
+        let defaultPatterns = [
+            "default",
+            "placeholder",
+            "generic",
+            "anonymous",
+            "unknown",
+            "avatar_default",
+            "default_avatar",
+            "placeholder_avatar",
+            "user_default",
+            "default_user",
+            "anonymous_user",
+            "unknown_user",
+            "gravatar",
+            "identicon",
+            "monsterid",
+            "wavatar",
+            "retro",
+            "robohash",
+            "initials",
+            "profile_default",
+            "default_profile",
+            "user_placeholder",
+            "avatar_placeholder",
+            "profile_placeholder",
+            "empty_avatar",
+            "no_avatar",
+            "missing_avatar",
+            "fallback_avatar",
+            "system_avatar",
+            "auto_avatar",
+            "generated_avatar"
+        ]
+        
+        // Check if URL contains any default patterns
+        for pattern in defaultPatterns {
+            if lowercasedUrl.contains(pattern) {
+                return false
+            }
+        }
+        
+        // Check for common default avatar URLs and services
+        let defaultUrls = [
+            "https://example.com/default-avatar.png",
+            "https://example.com/placeholder.png",
+            "https://example.com/generic-avatar.jpg",
+            "https://www.gravatar.com/avatar/",
+            "https://api.dicebear.com/",
+            "https://ui-avatars.com/",
+            "https://robohash.org/",
+            "https://avatars.dicebear.com/",
+            "https://api.multiavatar.com/",
+            "https://avatars.io/",
+            "https://www.avatarapi.com/",
+            "https://api.adorable.io/",
+            "https://api.avataaars.com/"
+        ]
+        
+        for defaultUrl in defaultUrls {
+            if lowercasedUrl.contains(defaultUrl.lowercased()) {
+                return false
+            }
+        }
+        
+        // Check for common default avatar file names
+        let defaultFileNames = [
+            "default.png",
+            "default.jpg",
+            "default.jpeg",
+            "placeholder.png",
+            "placeholder.jpg",
+            "placeholder.jpeg",
+            "avatar.png",
+            "avatar.jpg",
+            "avatar.jpeg",
+            "user.png",
+            "user.jpg",
+            "user.jpeg",
+            "profile.png",
+            "profile.jpg",
+            "profile.jpeg",
+            "icon.png",
+            "icon.jpg",
+            "icon.jpeg"
+        ]
+        
+        for fileName in defaultFileNames {
+            if lowercasedUrl.contains(fileName.lowercased()) {
+                return false
+            }
+        }
+        
+        // If it's a local asset like "logo_bw", it's a custom avatar
+        if avatarUrl == "logo_bw" {
+            return true
+        }
+        
+        // Check for very short URLs that might be default avatars
+        if avatarUrl.count < 10 {
+            return false
+        }
+        
+        // Check for URLs that end with common default extensions without meaningful paths
+        if lowercasedUrl.hasSuffix("/avatar.png") || 
+           lowercasedUrl.hasSuffix("/avatar.jpg") || 
+           lowercasedUrl.hasSuffix("/avatar.jpeg") ||
+           lowercasedUrl.hasSuffix("/default.png") ||
+           lowercasedUrl.hasSuffix("/default.jpg") ||
+           lowercasedUrl.hasSuffix("/default.jpeg") {
+            return false
+        }
+        
+        // STRICT MODE: Only consider it a custom avatar if it has a clear, meaningful URL
+        // This is more conservative and will push more avatars to the "default" category
+        
+        // Check if URL looks like a real image service (not a default service)
+        let realImageServices = [
+            "supabase.co",
+            "cloudinary.com",
+            "imgur.com",
+            "flickr.com",
+            "instagram.com",
+            "facebook.com",
+            "googleusercontent.com",
+            "amazonaws.com",
+            "digitaloceanspaces.com",
+            "cloudflare.com",
+            "fastly.com",
+            "cdn.jsdelivr.net",
+            "unpkg.com"
+        ]
+        
+        var hasRealImageService = false
+        for service in realImageServices {
+            if lowercasedUrl.contains(service.lowercased()) {
+                hasRealImageService = true
+                break
+            }
+        }
+        
+        // If it doesn't have a real image service, it's likely a default avatar
+        if !hasRealImageService {
+            return false
+        }
+        
+        // Additional check: URL should be reasonably long (real images usually have longer URLs)
+        if avatarUrl.count < 30 {
+            return false
+        }
+        
+        // For now, only consider it a custom avatar if it passes all these strict checks
+        return true
     }
     
     // MARK: - Cache Management
@@ -576,23 +752,9 @@ class HomeViewCacheManager: ObservableObject {
     }
     
     // Helper function to ensure current user is always first
-    // Lightweight resort that mirrors the main comparator but without network calls
+    // Lightweight resort that uses centralized sorting logic
     private func resortUsers(_ users: [Profile]) async -> [Profile] {
-        guard users.count > 1 else { return users }
-        let sorted = users.sorted { u1, u2 in
-            if u1.id == authService.session?.user.id.uuidString { return true }
-            if u2.id == authService.session?.user.id.uuidString { return false }
-            let hasRing1 = NewMusicIndicatorService.shared.hasNewMusic(for: u1.id)
-            let hasRing2 = NewMusicIndicatorService.shared.hasNewMusic(for: u2.id)
-            if hasRing1 != hasRing2 { return hasRing1 }
-            let hasAvatar1 = !(u1.avatar_url ?? "").isEmpty
-            let hasAvatar2 = !(u2.avatar_url ?? "").isEmpty
-            if hasAvatar1 != hasAvatar2 { return hasAvatar1 }
-            let lv1 = NewMusicIndicatorService.shared.getLastViewedTime(for: u1.id)
-            let lv2 = NewMusicIndicatorService.shared.getLastViewedTime(for: u2.id)
-            return lv1 < lv2
-        }
-        return sorted
+        return HomeViewCacheManager.sortProfilesByPriority(users)
     }
     
     private func ensureCurrentUserFirst(_ users: [Profile]) async -> [Profile] {
@@ -673,7 +835,25 @@ class HomeViewCacheManager: ObservableObject {
     
     /// Force refresh the following users cache and ensure current user is first
     func forceRefreshFollowingUsers() async {
+        // Invalidate all caches first
+        invalidateFollowingUsersCache()
+        
+        // Force a complete refresh
         await loadAndSortFollowingUsers(forceRefresh: true)
+        
+        // Notify that following users have been updated
+        NotificationCenter.default.post(name: .followingUsersUpdated, object: nil)
+    }
+    
+    /// Force refresh all caches and reload data
+    func forceRefreshAllData() async {
+        invalidateAllCaches()
+        await loadAndSortFollowingUsers(forceRefresh: true)
+        await loadFollowingActivity()
+        await loadRecentlyPlayed()
+        
+        // Notify that data has been refreshed
+        NotificationCenter.default.post(name: .followingUsersUpdated, object: nil)
     }
     
     // MARK: - Helper Methods

@@ -160,6 +160,9 @@ HStack(alignment: .bottom, spacing: 8) {
                     
                     // ULTRA-FAST: Preload additional profile images from feed
                     await preloadFeedProfileImages()
+                    
+                    // Force refresh all data to ensure correct avatar ordering
+                    await homeViewCache.forceRefreshAllData()
                 }
             }
             .onChange(of: newMusicService.hasNewMusicIndicators) { hasIndicators in
@@ -465,9 +468,6 @@ HStack(alignment: .bottom, spacing: 8) {
                                 ForEach(Array(homeViewCache.cachedFollowingUsers.enumerated()), id: \.element.id) { index, user in
                                     Button(action: {
                                         
-                                        // Mark this user's profile as viewed to move them to the back
-                                        NewMusicIndicatorService.shared.markProfileAsViewed(for: user.id)
-                                        
                                         // ULTRA-FAST: Preload listening history immediately for instant sheet opening
                                         Task {
                                             // Preload the user's listening history in background
@@ -476,11 +476,6 @@ HStack(alignment: .bottom, spacing: 8) {
                                                     try? await SupabaseService.shared.fetchListeningHistory(userId: userId, limit: 25)
                                                 }
                                             }
-                                        }
-                                        
-                                        // Refresh the carousel order in background (non-blocking)
-                                        Task {
-                                            await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true)
                                         }
                                         
                                         // ULTRA-FAST: Use cached following users for instant sheet opening

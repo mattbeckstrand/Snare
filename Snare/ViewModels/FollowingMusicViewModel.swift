@@ -70,74 +70,11 @@ class FollowingMusicViewModel: ObservableObject {
         }
     }
     
-    /// Sort users by their recent listening activity
+    /// Sort users using centralized sorting logic for consistency
     /// - Parameter users: Array of users to sort
-    /// - Returns: Sorted array with most active users first
+    /// - Returns: Sorted array using consistent priority system
     private func sortUsersByActivity(_ users: [Profile]) async -> [Profile] {
-        do {
-            // Get recent listening activity for all users
-            let userIds = users.compactMap { UUID(uuidString: $0.id) }
-            let recentActivity = try await ListeningHistoryService.shared.getRecentActivityForUsers(userIds: userIds)
-            
-            // Group activity by user and count recent plays (last 7 days)
-            let sevenDaysAgo = Date().addingTimeInterval(-7 * 24 * 60 * 60)
-            var userActivityCounts: [String: Int] = [:]
-            
-            for activity in recentActivity {
-                if activity.timestamp > sevenDaysAgo {
-                    let userId = activity.userId.uuidString
-                    userActivityCounts[userId, default: 0] += 1
-                }
-            }
-            
-            // Sort users by priority: current user first, then new music indicators, then activity count
-            let sortedUsers = users.sorted { user1, user2 in
-                // First priority: current user always comes first
-                            let isCurrentUser1 = user1.id.lowercased() == authService.session?.user.id.uuidString.lowercased()
-            let isCurrentUser2 = user2.id.lowercased() == authService.session?.user.id.uuidString.lowercased()
-                
-                if isCurrentUser1 != isCurrentUser2 {
-                    return isCurrentUser1 && !isCurrentUser2
-                }
-                
-                // Second priority: users with new music indicators (blue circles)
-                let hasNewMusic1 = NewMusicIndicatorService.shared.hasNewMusic(for: user1.id)
-                let hasNewMusic2 = NewMusicIndicatorService.shared.hasNewMusic(for: user2.id)
-                
-                if hasNewMusic1 != hasNewMusic2 {
-                    return hasNewMusic1 && !hasNewMusic2
-                }
-                
-                // Third priority: activity count (most active first)
-                let count1 = userActivityCounts[user1.id] ?? 0
-                let count2 = userActivityCounts[user2.id] ?? 0
-                
-                if count1 != count2 {
-                    return count1 > count2
-                }
-                
-                // Fourth priority: users with profile pictures
-                let hasAvatar1 = user1.avatar_url != nil && !user1.avatar_url!.isEmpty
-                let hasAvatar2 = user2.avatar_url != nil && !user2.avatar_url!.isEmpty
-                
-                if hasAvatar1 != hasAvatar2 {
-                    return hasAvatar1 && !hasAvatar2
-                }
-                
-                // Final priority: most recent activity
-                let user1RecentActivity = recentActivity.filter { $0.userId.uuidString == user1.id }.max { $0.timestamp < $1.timestamp }
-                let user2RecentActivity = recentActivity.filter { $0.userId.uuidString == user2.id }.max { $0.timestamp < $1.timestamp }
-                
-                let timestamp1 = user1RecentActivity?.timestamp ?? Date.distantPast
-                let timestamp2 = user2RecentActivity?.timestamp ?? Date.distantPast
-                
-                return timestamp1 > timestamp2
-            }
-            
-            return sortedUsers
-        } catch {
-            return users
-        }
+        return HomeViewCacheManager.sortProfilesByPriority(users)
     }
 
     func selectUser(_ user: Profile) async {

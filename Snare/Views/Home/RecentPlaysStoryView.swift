@@ -13,6 +13,7 @@ struct RecentPlaysStoryView: View {
     // Index of the currently visible page in the TabView
     @State private var selectedIndex: Int = 0
     @State private var showOptionsSheet = false
+    @State private var viewedProfiles: Set<String> = []
 
     init(initialProfile: Profile, followingUsers: [Profile]) {
         self.initialProfile = initialProfile
@@ -48,10 +49,10 @@ struct RecentPlaysStoryView: View {
             // Hide the default page dots – we don't want any visual indicator
             .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
             .onChange(of: selectedIndex) { newIndex in
-                // When user swipes to a new profile, mark it as viewed
+                // When user swipes to a new profile, track it as viewed
                 if newIndex < followingUsers.count {
                     let newProfile = followingUsers[newIndex]
-                    NewMusicIndicatorService.shared.markProfileAsViewed(for: newProfile.id)
+                    viewedProfiles.insert(newProfile.id)
                 }
             }
 
@@ -83,6 +84,9 @@ struct RecentPlaysStoryView: View {
                 selectedIndex = idx
             }
             
+            // Mark the initial profile as viewed
+            viewedProfiles.insert(initialProfile.id)
+            
             // ULTRA-FAST: Preload listening history for adjacent users in background
             Task.detached {
                 await self.preloadAdjacentUserHistory(allUsers: followingUsers, currentIndex: selectedIndex)
@@ -90,6 +94,18 @@ struct RecentPlaysStoryView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .dismissRecentPlays)) { _ in
             dismiss()
+        }
+        .onDisappear {
+            // Mark all viewed profiles as viewed and refresh the carousel order
+            Task {
+                // Mark all profiles that were viewed during this session
+                for profileId in viewedProfiles {
+                    NewMusicIndicatorService.shared.markProfileAsViewed(for: profileId)
+                }
+                
+                // Refresh the carousel order in background
+                await HomeViewCacheManager.shared.loadAndSortFollowingUsers(forceRefresh: true)
+            }
         }
         .sheet(isPresented: $showOptionsSheet) {
             if let currentProfile = currentProfile {
@@ -118,50 +134,8 @@ struct RecentPlaysStoryView: View {
         }
     }
     
-    /// Sort users by their recent listening activity
+    /// Sort users using centralized sorting logic for consistency
     private func sortUsersByActivity(_ users: [Profile]) async -> [Profile] {
-        do {
-            // Get recent listening activity for all users
-            let userIds = users.compactMap { UUID(uuidString: $0.id) }
-            let recentActivity = try await ListeningHistoryService.shared.getRecentActivityForUsers(userIds: userIds)
-            
-            // Group activity by user and count recent plays (last 7 days)
-            let sevenDaysAgo = Date().addingTimeInterval(-7 * 24 * 60 * 60)
-            var userActivityCounts: [String: Int] = [:]
-            
-            for activity in recentActivity {
-                if activity.timestamp > sevenDaysAgo {
-                    let userId = activity.userId.uuidString
-                    userActivityCounts[userId, default: 0] += 1
-                }
-            }
-            
-            // Sort users by priority: current user first, then new music indicators, then activity count
-            let sortedUsers = users.sorted { user1, user2 in
-                // First priority: current user always comes first
-                let isCurrentUser1 = user1.id.lowercased() == AuthService.shared.session?.user.id.uuidString.lowercased()
-                let isCurrentUser2 = user2.id.lowercased() == AuthService.shared.session?.user.id.uuidString.lowercased()
-                
-                if isCurrentUser1 && !isCurrentUser2 { return true }
-                if !isCurrentUser1 && isCurrentUser2 { return false }
-                
-                // Second priority: new music indicators
-                let hasNewMusic1 = NewMusicIndicatorService.shared.hasNewMusic(for: user1.id)
-                let hasNewMusic2 = NewMusicIndicatorService.shared.hasNewMusic(for: user2.id)
-                
-                if hasNewMusic1 && !hasNewMusic2 { return true }
-                if !hasNewMusic1 && hasNewMusic2 { return false }
-                
-                // Third priority: activity count
-                let activity1 = userActivityCounts[user1.id, default: 0]
-                let activity2 = userActivityCounts[user2.id, default: 0]
-                
-                return activity1 > activity2
-            }
-            
-            return sortedUsers
-        } catch {
-            return users
-        }
+        return HomeViewCacheManager.sortProfilesByPriority(users)
     }
 }
