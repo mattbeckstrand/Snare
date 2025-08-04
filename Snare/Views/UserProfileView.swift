@@ -2417,6 +2417,7 @@ struct ImprovedCommentRow: View {
     let onDelete: () -> Void
     
     @State private var showActionSheet = false
+    @State private var showReportSheet = false
     @State private var isLiked = false
     @State private var likeCount = 0
     @State private var isLoadingLike = false
@@ -2575,9 +2576,23 @@ struct ImprovedCommentRow: View {
             if isCurrentUserComment {
                 Button("Delete", role: .destructive, action: deleteComment)
             } else {
-                Button("Report", action: { /* Handle report */ })
+                Button("Report", action: { showReportSheet = true })
             }
             Button("Cancel", role: .cancel) {}
+        }
+        .sheet(isPresented: $showReportSheet) {
+            ReportCommentSheet(
+                comment: comment,
+                parentType: {
+                    switch parent {
+                    case .review(let id): return .review(id: id)
+                    case .discovery(let id): return .discovery(id: id)
+                    }
+                }(),
+                onDismiss: {
+                    showReportSheet = false
+                }
+            )
         }
     }
     

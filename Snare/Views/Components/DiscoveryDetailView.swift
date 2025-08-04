@@ -16,6 +16,7 @@ struct DiscoveryDetailView: View {
     @State private var showShareSheet = false
     @State private var showOptionsSheet = false
     @State private var showLikersSheet = false
+    @State private var showReportSheet = false
     
     // Repost state
     @State private var isReposted = false
@@ -183,7 +184,7 @@ struct DiscoveryDetailView: View {
             DiscoveryOptionsSheet(
                 isCurrentUserCreator: isCurrentUserCreator,
                 onDelete: { deleteDiscovery() },
-                onReport: { /* TODO report */ }
+                onReport: { showReportSheet = true }
             )
         }
         .sheet(isPresented: $showLikersSheet) {
@@ -194,6 +195,14 @@ struct DiscoveryDetailView: View {
                 discovery: discovery,
                 onDismiss: {
                     showShareSheet = false
+                }
+            )
+        }
+        .sheet(isPresented: $showReportSheet) {
+            ReportDiscoverySheet(
+                discovery: discovery,
+                onDismiss: {
+                    showReportSheet = false
                 }
             )
         }

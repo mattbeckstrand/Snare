@@ -271,8 +271,18 @@ struct TwitterCommentRow: View {
             Button("Cancel", role: .cancel) {}
         }
         .sheet(isPresented: $showReportSheet) {
-            // You can replace this with your actual Report Sheet
-            Text("Report Sheet for comment \(commentId?.uuidString ?? "")")
+            ReportCommentSheet(
+                comment: comment,
+                parentType: {
+                    switch parent {
+                    case .review(let id): return .review(id: id)
+                    case .discovery(let id): return .discovery(id: id)
+                    }
+                }(),
+                onDismiss: {
+                    showReportSheet = false
+                }
+            )
         }
         .sheet(isPresented: $showShareSheet) {
             shareSheetView
