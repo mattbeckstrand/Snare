@@ -236,6 +236,7 @@ struct ContentView: View {
     private func userProfileSheet() -> some View {
         if let profile = selectedProfile {
             UserProfileView(userID: UUID(uuidString: profile.id) ?? UUID())
+                .environmentObject(authViewModel)
         }
     }
     

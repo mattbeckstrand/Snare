@@ -51,6 +51,9 @@ struct UserProfileView: View {
     
     // Replies tab navigation state (separate from DeepLinkService to avoid conflicts)
     @State private var repliesNavigationState: ProfileView.RepliesNavigationState? = nil
+    
+    // Profile navigation for nested fullScreenCover presentation
+    @State private var selectedProfileForNavigation: UUID? = nil
 
     // New: Interactive stats tab (matching ProfileView)
     enum ProfileTab: String, CaseIterable {
@@ -214,6 +217,11 @@ struct UserProfileView: View {
                         .environmentObject(authViewModel)
                 }
             }
+            // Present nested UserProfileView for profile navigation
+            .fullScreenCover(item: $selectedProfileForNavigation) { profileId in
+                UserProfileView(userID: profileId, showCustomNavBar: true)
+                    .environmentObject(authViewModel)
+            }
             // Removed deep link listeners to prevent conflicts with ContentView navigation
             // Handle replies tab navigation state
             .onChange(of: repliesNavigationState) { newState in
@@ -269,6 +277,12 @@ struct UserProfileView: View {
                 
                 // Mark this profile as viewed for new music indicator
                 NewMusicIndicatorService.shared.markProfileAsViewed(for: userID.uuidString)
+                
+                // Aggressively preload profile image if we have cached profile data
+                if let cachedProfile = CacheService.shared.load(type: Profile.self, for: "user_profile_\(userID.uuidString)"),
+                   let avatarUrl = cachedProfile.avatarURL, !avatarUrl.isEmpty {
+                    ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+                }
                 
                 Task {
                     // Load data in background for faster initial display
@@ -731,7 +745,9 @@ struct UserProfileView: View {
                 UserPlaylistsView(viewModel: viewModel)
                     .padding(.top, 4)
             } else if selectedProfileTab == .replies {
-                UserRepliesView(viewModel: viewModel, searchText: repliesSearchText, navigationState: $repliesNavigationState)
+                UserRepliesView(viewModel: viewModel, searchText: repliesSearchText, navigationState: $repliesNavigationState, onProfileTapped: { profileId in
+                    selectedProfileForNavigation = profileId
+                })
                     .padding(.top, 4)
             }
         }
@@ -928,8 +944,14 @@ struct UserProfileHeaderView: View {
             HStack(alignment: .top, spacing: 16) {
                 // Profile image
                 profileImage
-                    .frame(width: 72, height: 72)
-                    .clipShape(Circle())
+                    .environmentObject(viewModel)
+                    .environmentObject(authViewModel)
+                    .onChange(of: user.avatarURL) { _, newAvatarUrl in
+                        // Aggressively preload avatar when it changes
+                        if let newAvatarUrl = newAvatarUrl, !newAvatarUrl.isEmpty {
+                            ImageCacheService.shared.immediatePreloadProfileImage(urlString: newAvatarUrl)
+                        }
+                    }
                 
                 VStack(alignment: .leading, spacing: 2) {
                     // Display name and username
@@ -1093,13 +1115,14 @@ struct UserProfileHeaderView: View {
     // MARK: - Profile Image
     private var profileImage: some View {
         ProfileAvatar(
-            avatarUrl: viewModel.user?.avatarURL,
+            avatarUrl: user.avatarURL,
             size: 72,
-            enablePreview: true,
-            allowEdit: viewModel.relationshipStatus == .isSelf
+            enablePreview: false,
+            allowEdit: false,
+            showNewMusicIndicator: false,
+            userId: user.id,
+            isCurrentUser: false
         )
-            .environmentObject(viewModel)
-            .environmentObject(authViewModel)
     }
     
     private func handleRelationshipAction(for status: RelationshipStatus) {
@@ -1905,6 +1928,7 @@ struct UserRepliesView: View {
     @ObservedObject var viewModel: UserProfileViewModel
     let searchText: String
     @Binding var navigationState: ProfileView.RepliesNavigationState?
+    let onProfileTapped: (UUID) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var replies: [Codable] = []
     @State private var reposts: [Repost] = []
@@ -2062,11 +2086,8 @@ struct UserRepliesView: View {
                                             
                                             if let userId = UUID(uuidString: reposter.id) {
                                                 Button(action: {
-                                                    // Use DeepLinkService for profile navigation when in fullScreenCover context
-                                                    DeepLinkService.shared.activeProfileID = userId
-                                                    DeepLinkService.shared.shouldNavigate = true
-                                                    // Dismiss this view to allow navigation
-                                                    dismiss()
+                                                    // Navigate to profile using nested fullScreenCover
+                                                    onProfileTapped(userId)
                                                 }) {
                                                     Text("\(reposter.displayName ?? reposter.username ?? "Someone") reposted")
                                                         .font(.caption)
@@ -2090,12 +2111,9 @@ struct UserRepliesView: View {
                                                 favorite: review,
                                                 profile: origProfile,
                                                 onUserTapped: {
-                                                    // Use DeepLinkService for profile navigation when in fullScreenCover context
+                                                    // Navigate to profile using nested fullScreenCover
                                                     if let userId = UUID(uuidString: origProfile.id) {
-                                                        DeepLinkService.shared.activeProfileID = userId
-                                                        DeepLinkService.shared.shouldNavigate = true
-                                                        // Dismiss this view to allow navigation
-                                                        dismiss()
+                                                        onProfileTapped(userId)
                                                     }
                                                 },
                                                 onCardTapped: {
@@ -2122,12 +2140,9 @@ struct UserRepliesView: View {
                                                 discovery: disc,
                                                 profile: origProfile,
                                                 onUserTapped: {
-                                                    // Use DeepLinkService for profile navigation when in fullScreenCover context
+                                                    // Navigate to profile using nested fullScreenCover
                                                     if let userId = UUID(uuidString: origProfile.id) {
-                                                        DeepLinkService.shared.activeProfileID = userId
-                                                        DeepLinkService.shared.shouldNavigate = true
-                                                        // Dismiss this view to allow navigation
-                                                        dismiss()
+                                                        onProfileTapped(userId)
                                                     }
                                                 },
                                                 onCardTapped: {
@@ -2189,12 +2204,9 @@ struct UserRepliesView: View {
                                     favorite: review, 
                                     profile: viewModel.user,
                                     onUserTapped: {
-                                        // Use DeepLinkService for profile navigation when in fullScreenCover context
+                                        // Navigate to profile using nested fullScreenCover
                                         if let userId = UUID(uuidString: viewModel.user?.id ?? "") {
-                                            DeepLinkService.shared.activeProfileID = userId
-                                            DeepLinkService.shared.shouldNavigate = true
-                                            // Dismiss this view to allow navigation
-                                            dismiss()
+                                            onProfileTapped(userId)
                                         }
                                     },
                                     onCardTapped: {
@@ -2220,12 +2232,9 @@ struct UserRepliesView: View {
                                     discovery: discovery, 
                                     profile: viewModel.user,
                                     onUserTapped: {
-                                        // Use DeepLinkService for profile navigation when in fullScreenCover context
+                                        // Navigate to profile using nested fullScreenCover
                                         if let userId = UUID(uuidString: viewModel.user?.id ?? "") {
-                                            DeepLinkService.shared.activeProfileID = userId
-                                            DeepLinkService.shared.shouldNavigate = true
-                                            // Dismiss this view to allow navigation
-                                            dismiss()
+                                            onProfileTapped(userId)
                                         }
                                     },
                                     onCardTapped: {

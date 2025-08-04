@@ -159,6 +159,14 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
                     self.user = profile
                     self.relationshipStatus = status
                     self.lastDataFetch["profile"] = Date()
+                    
+                    // Save profile to cache for faster subsequent loads
+                    CacheService.shared.save(object: profile, for: "user_profile_\(userID.uuidString)")
+                    
+                    // Preload the avatar image if available for faster display
+                    if let avatarUrl = profile.avatarURL, !avatarUrl.isEmpty {
+                        ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+                    }
 
                     // Determine if viewer can see full content
                     let isPrivate = profile.privacy_settings?.is_private_account ?? false
