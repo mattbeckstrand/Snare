@@ -877,6 +877,10 @@ HStack(alignment: .bottom, spacing: 8) {
     }
     
     private func deleteReview(_ review: UserFavorite) {
+        
+        // Immediately remove from UI for instant feedback
+        NotificationCenter.default.post(name: .reviewDeleted, object: review.id.uuidString)
+        
         Task {
             do {
                 switch review.itemType {
@@ -895,15 +899,14 @@ HStack(alignment: .bottom, spacing: 8) {
                 default:
                     break
                 }
-                // Post notification for deletion
-                NotificationCenter.default.post(name: .reviewDeleted, object: review.id.uuidString)
+                // No need to refresh since we already removed it from the UI
+            } catch {
+                // If deletion fails, refresh to restore the item
                 await MainActor.run {
-                    // Refresh the feed after deletion
                     Task {
                         await viewModel.refresh(force: true)
                     }
                 }
-            } catch {
             }
         }
     }

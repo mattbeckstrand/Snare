@@ -686,8 +686,11 @@ struct UnifiedReviewView: View {
     }
     
     private var isCurrentUserReview: Bool {
-        guard let favorite = currentUserFavorite else { return false }
-        return favorite.userId == AuthService.shared.session?.user.id.uuidString
+        guard let favorite = currentUserFavorite, 
+              let currentUserId = AuthService.shared.session?.user.id else { return false }
+        let reviewUserIdLower = favorite.userId.lowercased()
+        let currentIdLower = currentUserId.uuidString.lowercased()
+        return reviewUserIdLower == currentIdLower
     }
     
     private var reviewTextLineLimit: Int? {

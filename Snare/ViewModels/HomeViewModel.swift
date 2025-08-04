@@ -85,6 +85,13 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                         }
                         return false
                     }
+                    // Also update the cache that the UI actually renders from
+                    HomeViewCacheManager.shared.cachedFollowingActivity.removeAll { item in
+                        if case .review(let fav, _) = item {
+                            return fav.id.uuidString == deletedId
+                        }
+                        return false
+                    }
                     // Recompute displayed list
                     self.displayedFollowingActivity = Array(self.followingActivity.prefix(self.currentPage * self.pageSize))
                 }
@@ -105,6 +112,13 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                             if shouldRemove {
                             }
                             return shouldRemove
+                        }
+                        return false
+                    }
+                    // Also update the cache that the UI actually renders from
+                    HomeViewCacheManager.shared.cachedFollowingActivity.removeAll { item in
+                        if case .discovery(let discovery, _) = item {
+                            return discovery.id.uuidString == deletedId
                         }
                         return false
                     }
@@ -185,20 +199,26 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             }
             .store(in: &cancellables)
 
-        // Observe when a review creation completes (immediate feedback)
+        // Observe when a review creation completes (fallback refresh if targeted update fails)
         NotificationCenter.default.publisher(for: .reviewCreated)
             .sink { [weak self] notif in
                 guard let self = self else { return }
                 print("🟣 HomeViewModel: RECEIVED reviewCreated notification")
                 Task { @MainActor in
-                    
-                    // Trigger a refresh to get the latest data
+                    // Wait longer for the targeted reviewUpdated notification to handle this
+                    // Only refresh as fallback if targeted update doesn't work
                     Task {
-                        print("🟣 HomeViewModel: Waiting 1 second before refreshing home feed...")
-                        try? await Task.sleep(nanoseconds: 1_000_000_000) // 1 second
-                        print("🟣 HomeViewModel: Starting home feed refresh (force: true)")
-                        await self.refresh(force: true)
-                        print("🟣 HomeViewModel: Home feed refresh completed")
+                        print("🟣 HomeViewModel: Waiting 3 seconds for reviewUpdated notification...")
+                        try? await Task.sleep(nanoseconds: 3_000_000_000) // 3 seconds
+                        
+                        // Only refresh if we're still in posting state (means targeted update failed)
+                        if self.isPostingReview {
+                            print("🟣 HomeViewModel: reviewUpdated didn't fire, using fallback refresh")
+                            await self.refresh(force: true)
+                            print("🟣 HomeViewModel: Fallback refresh completed")
+                        } else {
+                            print("🟣 HomeViewModel: reviewUpdated succeeded, no fallback needed")
+                        }
                     }
                 }
             }
@@ -234,6 +254,14 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                     // Insert at the top
                     self.followingActivity.insert(newItem, at: 0)
                     self.displayedFollowingActivity.insert(newItem, at: 0)
+                    
+                    // CRITICAL FIX: Also update the cache that the UI actually renders from
+                    HomeViewCacheManager.shared.cachedFollowingActivity.removeAll { $0.id == newItem.id }
+                    HomeViewCacheManager.shared.cachedFollowingActivity.insert(newItem, at: 0)
+                    
+                    // Clear posting state now that review has been successfully inserted
+                    self.isPostingReview = false
+                    self.pendingReviewId = nil
                     
                     // Mark first review completed
                     if let uid = self.currentUserID {

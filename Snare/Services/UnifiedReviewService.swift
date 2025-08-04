@@ -82,17 +82,17 @@ class UnifiedReviewService: ObservableObject {
             Task.detached(priority: .background) {
                 do {
                     // Wait a moment for database consistency
-                    try await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
+                    try await Task.sleep(nanoseconds: 1_000_000_000) // 1 second for better consistency
                     
                     let currentUserId = try await client.auth.session.user.id.uuidString
                     let latestReview: UserFavorite?
                     switch item {
                     case let song as Song:
-                        latestReview = try await self.fetchReviewsForSong(song, limit: 10).first { $0.userId == currentUserId }
+                        latestReview = try await self.fetchReviewsForSong(song, limit: 10).first { $0.userId.lowercased() == currentUserId.lowercased() }
                     case let album as Album:
-                        latestReview = try await self.fetchReviewsForAlbum(album, limit: 10).first { $0.userId == currentUserId }
+                        latestReview = try await self.fetchReviewsForAlbum(album, limit: 10).first { $0.userId.lowercased() == currentUserId.lowercased() }
                     case let artist as String:
-                        latestReview = try await self.fetchReviewsForArtist(artist, limit: 10).first { $0.userId == currentUserId }
+                        latestReview = try await self.fetchReviewsForArtist(artist, limit: 10).first { $0.userId.lowercased() == currentUserId.lowercased() }
                     default:
                         latestReview = nil
                     }
@@ -103,9 +103,18 @@ class UnifiedReviewService: ObservableObject {
                         }
                     } else {
                         print("🔴 UnifiedReviewService: Could not find latest review to post reviewUpdated notification")
+                        print("🔴 UnifiedReviewService: Current user ID: \(currentUserId)")
+                        // Post a fallback notification to ensure UI state is cleared
+                        await MainActor.run {
+                            NotificationCenter.default.post(name: .reviewPostingFailed, object: nil)
+                        }
                     }
                 } catch {
-                    // Silently handle background fetch errors
+                    print("🔴 UnifiedReviewService: Background fetch failed: \(error)")
+                    // Post failure notification to ensure UI state is cleared
+                    await MainActor.run {
+                        NotificationCenter.default.post(name: .reviewPostingFailed, object: error)
+                    }
                 }
             }
             

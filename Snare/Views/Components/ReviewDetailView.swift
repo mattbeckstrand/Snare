@@ -23,6 +23,14 @@ struct ReviewDetailView: View {
     @State private var showLikersSheet = false
     @State private var isEditing = false
     @State private var artistArtworkUrl: String = ""
+    @State private var showDeleteConfirmation = false
+    @State private var showSuccessAlert = false
+    
+    // Animation state for deletion
+    @State private var isDeleting = false
+    @State private var deleteScale: CGFloat = 1.0
+    @State private var deleteRotation: Double = 0.0
+    @State private var deleteOpacity: Double = 1.0
 
     // Inline comments & composer
     // Comments arrays for reviews and discoveries
@@ -208,7 +216,7 @@ struct ReviewDetailView: View {
                 if !isDiscovery {
                     Button("Edit") { isEditing = true }
                 }
-                Button("Delete", role: .destructive, action: deletePost)
+                Button("Delete", role: .destructive) { showDeleteConfirmation = true }
             } else {
                 Button("Report", action: reportPost)
             }
@@ -283,6 +291,23 @@ struct ReviewDetailView: View {
                 }
             )
         }
+        .alert("Delete Review", isPresented: $showDeleteConfirmation) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete", role: .destructive) {
+                animatedDelete()
+            }
+        } message: {
+            Text("Are you sure you want to delete this review? This action cannot be undone.")
+        }
+        .alert("Review Deleted", isPresented: $showSuccessAlert) {
+            Button("OK") {}
+        } message: {
+            Text("Your review has been successfully deleted.")
+        }
+        // Bubble burst animation modifiers
+        .scaleEffect(deleteScale)
+        .rotationEffect(.degrees(deleteRotation))
+        .opacity(deleteOpacity)
     }
 
     private func refreshFavorite() {
@@ -293,15 +318,18 @@ struct ReviewDetailView: View {
                 } else {
                     // Fallback: fetch by item identity
                     if favorite.itemType == "song", let song = favorite.toSong() {
-                        if let latest = try await reviewService.fetchReviewsForSong(song, limit: 1).first(where: { $0.userId == AuthService.shared.session?.user.id.uuidString }) {
+                        if let currentUserId = AuthService.shared.session?.user.id.uuidString,
+                           let latest = try await reviewService.fetchReviewsForSong(song, limit: 1).first(where: { $0.userId.lowercased() == currentUserId.lowercased() }) {
                             await MainActor.run { self.favorite = latest }
                         }
                     } else if favorite.itemType == "album", let album = favorite.toAlbum() {
-                        if let latest = try await reviewService.fetchReviewsForAlbum(album, limit: 1).first(where: { $0.userId == AuthService.shared.session?.user.id.uuidString }) {
+                        if let currentUserId = AuthService.shared.session?.user.id.uuidString,
+                           let latest = try await reviewService.fetchReviewsForAlbum(album, limit: 1).first(where: { $0.userId.lowercased() == currentUserId.lowercased() }) {
                             await MainActor.run { self.favorite = latest }
                         }
                     } else if favorite.itemType == "artist", let artistName = favorite.title {
-                        if let latest = try await reviewService.fetchReviewsForArtist(artistName, limit: 1).first(where: { $0.userId == AuthService.shared.session?.user.id.uuidString }) {
+                        if let currentUserId = AuthService.shared.session?.user.id.uuidString,
+                           let latest = try await reviewService.fetchReviewsForArtist(artistName, limit: 1).first(where: { $0.userId.lowercased() == currentUserId.lowercased() }) {
                             await MainActor.run { self.favorite = latest }
                         }
                     }
@@ -939,8 +967,44 @@ struct ReviewDetailView: View {
 
     // MARK: - Action Helpers
     private var isCurrentUserPost: Bool {
-        guard let currentUserId = AuthService.shared.session?.user.id.uuidString else { return false }
-        return favorite.userId == currentUserId
+        guard let currentUserId = AuthService.shared.session?.user.id else { return false }
+        let reviewUserIdLower = favorite.userId.lowercased()
+        let currentIdLower = currentUserId.uuidString.lowercased()
+        return reviewUserIdLower == currentIdLower
+    }
+    
+    // MARK: - Animated Deletion
+    private func animatedDelete() {
+        guard !isDeleting else { return } // Prevent multiple triggers
+        
+        // Phase 1: Bubble expand with flash (0.15s)
+        withAnimation(.easeOut(duration: 0.15)) {
+            deleteScale = 1.1
+            deleteRotation = 5.0
+            deleteOpacity = 1.2 // Brief bright flash
+        }
+        
+        // Phase 2: Quick opacity correction (0.05s delay)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            withAnimation(.easeOut(duration: 0.05)) {
+                deleteOpacity = 0.95
+            }
+        }
+        
+        // Phase 3: Burst collapse (0.2s delay)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                isDeleting = true
+                deleteScale = 0.0
+                deleteRotation = 25.0
+                deleteOpacity = 0.0
+            }
+        }
+        
+        // Phase 4: Trigger actual deletion
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            deletePost()
+        }
     }
     
     private func deletePost() {
@@ -971,8 +1035,17 @@ struct ReviewDetailView: View {
                     }
                     NotificationCenter.default.post(name: .reviewDeleted, object: favorite.id.uuidString)
                 }
-                await MainActor.run { dismiss() }
+                
+                await MainActor.run { 
+                    showSuccessAlert = true
+                    // Dismiss after a short delay to allow user to see the success message
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                        dismiss()
+                    }
+                }
             } catch {
+                // Handle error - could add error alert here in the future
+                print("Failed to delete: \(error)")
             }
         }
     }

@@ -17,6 +17,12 @@ struct FeedReviewCard: View {
 
     // Local cache for artist artwork URL so we can reuse CachedAsyncImage like albums
     @State private var artistArtworkUrl: String = ""
+    
+    // Animation state for deletion
+    @State private var isDeleting = false
+    @State private var deleteScale: CGFloat = 1.0
+    @State private var deleteRotation: Double = 0.0
+    @State private var deleteOpacity: Double = 1.0
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -200,6 +206,10 @@ struct FeedReviewCard: View {
             .cornerRadius(showBackground ? 16 : 0)
             .shadow(color: showShadow ? shadowColor : .clear, radius: showShadow ? 4 : 0, x: 0, y: 2)
             .contentShape(Rectangle())
+            // Bubble burst animation modifiers
+            .scaleEffect(deleteScale)
+            .rotationEffect(.degrees(deleteRotation))
+            .opacity(deleteOpacity)
             .onTapGesture { 
                 // Prefetch comments to speed up detail view
                 Task.detached {
@@ -216,7 +226,7 @@ struct FeedReviewCard: View {
             .contextMenu {
                 if isCurrentUserCreator {
                     Button(role: .destructive) {
-                        onDelete?()
+                        animatedDelete()
                     } label: {
                         Label("Delete Review", systemImage: "trash")
                     }
@@ -233,7 +243,7 @@ struct FeedReviewCard: View {
                 ReviewOptionsSheet(
                     isCurrentUserCreator: isCurrentUserCreator,
                     onDelete: { 
-                        onDelete?() 
+                        animatedDelete()
                     },
                     onReport: { 
                         showReportSheet = true
@@ -446,6 +456,41 @@ struct FeedReviewCard: View {
                     isLoadingRepost = false
                 }
             }
+        }
+    }
+    
+    // MARK: - Animated Deletion
+    private func animatedDelete() {
+        guard !isDeleting else { return } // Prevent multiple triggers
+        
+        // Phase 1: Bubble expand with flash (0.15s)
+        withAnimation(.easeOut(duration: 0.15)) {
+            deleteScale = 1.2
+            deleteRotation = 8.0
+            deleteOpacity = 1.3 // Brief bright flash
+        }
+        
+        // Phase 2: Quick opacity correction (0.05s delay)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            withAnimation(.easeOut(duration: 0.05)) {
+                deleteOpacity = 0.9
+            }
+        }
+        
+        // Phase 3: Burst collapse (0.4s delay)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
+                isDeleting = true
+                deleteScale = 0.0
+                deleteRotation = 45.0
+                deleteOpacity = 0.0
+            }
+        }
+        
+        // Phase 4: Trigger data removal early (animation will continue)
+        // This allows the optimistic deletion to work while animation finishes
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            onDelete?()
         }
     }
 
