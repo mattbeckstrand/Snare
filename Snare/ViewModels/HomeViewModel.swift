@@ -189,12 +189,16 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         NotificationCenter.default.publisher(for: .reviewCreated)
             .sink { [weak self] notif in
                 guard let self = self else { return }
+                print("🟣 HomeViewModel: RECEIVED reviewCreated notification")
                 Task { @MainActor in
                     
                     // Trigger a refresh to get the latest data
                     Task {
+                        print("🟣 HomeViewModel: Waiting 1 second before refreshing home feed...")
                         try? await Task.sleep(nanoseconds: 1_000_000_000) // 1 second
+                        print("🟣 HomeViewModel: Starting home feed refresh (force: true)")
                         await self.refresh(force: true)
+                        print("🟣 HomeViewModel: Home feed refresh completed")
                     }
                 }
             }
@@ -204,8 +208,13 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         NotificationCenter.default.publisher(for: .reviewUpdated)
             .sink { [weak self] notif in
                 guard let self = self else { return }
+                print("🟣 HomeViewModel: RECEIVED reviewUpdated notification")
                 Task { @MainActor in
-                    guard let fav = notif.object as? UserFavorite else { return }
+                    guard let fav = notif.object as? UserFavorite else { 
+                        print("🔴 HomeViewModel: reviewUpdated notification missing UserFavorite object")
+                        return 
+                    }
+                    print("🟣 HomeViewModel: Processing reviewUpdated with review: \(fav.review ?? "no review text")")
                     
                     // Ensure we have a profile attached
                     let profile: Profile
@@ -228,15 +237,38 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                     
                     // Mark first review completed
                     if let uid = self.currentUserID {
+                        print("🟡 HomeViewModel: First review detected - marking as completed")
+                        print("🟡 HomeViewModel: Setting UserDefaults first_review_completed_\(uid.uuidString) = true")
                         UserDefaults.standard.set(true, forKey: "first_review_completed_\(uid.uuidString)")
+                        print("🟡 HomeViewModel: Setting showFirstReviewPrompt = false, tutorialPhase = .none")
                         self.showFirstReviewPrompt = false
                         self.tutorialPhase = .none
+                        
+                        // Invalidate profile cache to ensure fresh tutorial state is fetched
+                        ProfileService.shared.invalidateCurrentUserProfileCache()
+                        SharedDataManager.shared.invalidateProfileCache()
+                        
+                        // Force cache refresh to remove tutorial content immediately
+                        Task {
+                            await HomeViewCacheManager.shared.forceRefreshAllData()
+                        }
+                        
                         Task.detached(priority: .background) {
-                            try? await SupabaseService.shared.client
-                                .from("profiles")
-                                .update(["first_review_completed": true])
-                                .eq("id", value: uid.uuidString)
-                                .execute()
+                            print("🟡 HomeViewModel: Starting background database update for first_review_completed")
+                            do {
+                                try await SupabaseService.shared.client
+                                    .from("profiles")
+                                    .update(["first_review_completed": true])
+                                    .eq("id", value: uid.uuidString)
+                                    .execute()
+                                print("🟡 HomeViewModel: Successfully updated database first_review_completed = true")
+                                // Clear any previous database failure flag since this update succeeded
+                                UserDefaults.standard.removeObject(forKey: "db_update_failed_\(uid.uuidString)")
+                            } catch {
+                                print("🔴 HomeViewModel: Failed to update database first_review_completed: \(error)")
+                                // Mark that database update failed so we don't override UserDefaults later
+                                UserDefaults.standard.set(true, forKey: "db_update_failed_\(uid.uuidString)")
+                            }
                         }
                     }
                     // Posting complete – clear indicator
@@ -303,8 +335,10 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             await MainActor.run {
                 self.currentUserID = userId
                 let firstReviewDone = UserDefaults.standard.bool(forKey: "first_review_completed_\(userId.uuidString)")
+                print("🟠 HomeViewModel: preloadCriticalData - UserDefaults first_review_completed = \(firstReviewDone)")
                 self.showFirstReviewPrompt = !firstReviewDone
                 self.tutorialPhase = self.showFirstReviewPrompt ? .feedIntro : .none
+                print("🟠 HomeViewModel: preloadCriticalData - Set showFirstReviewPrompt = \(self.showFirstReviewPrompt), tutorialPhase = \(self.tutorialPhase)")
 
             }
             
@@ -324,28 +358,54 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     private func checkFirstReviewCompletionStatus(userId: UUID) async {
         let userDefaultsKey = "first_review_completed_\(userId.uuidString)"
         let userDefaultsValue = UserDefaults.standard.bool(forKey: userDefaultsKey)
+        let dbUpdateFailed = UserDefaults.standard.bool(forKey: "db_update_failed_\(userId.uuidString)")
+        print("🔵 HomeViewModel: checkFirstReviewCompletionStatus - UserDefaults value = \(userDefaultsValue), dbUpdateFailed = \(dbUpdateFailed)")
+        
+        // If we know the database update failed, trust UserDefaults instead
+        if dbUpdateFailed && userDefaultsValue {
+            print("🔵 HomeViewModel: checkFirstReviewCompletionStatus - Database update previously failed, trusting UserDefaults")
+            await MainActor.run {
+                self.showFirstReviewPrompt = false
+                self.tutorialPhase = .none
+            }
+            return
+        }
         
         do {
             // Fetch current user profile to get database value
+            print("🔵 HomeViewModel: checkFirstReviewCompletionStatus - Fetching from database...")
             let profile = try await ProfileService.shared.fetchCurrentUserProfileAsync()
             let databaseValue = profile.first_review_completed ?? false
+            print("🔵 HomeViewModel: checkFirstReviewCompletionStatus - Database value = \(databaseValue)")
             
             // Use database as source of truth
             let firstReviewDone = databaseValue
             
-            // Sync UserDefaults with database if they differ
-            if userDefaultsValue != databaseValue {
+            // Sync UserDefaults with database if they differ (but only if database wasn't previously failing)
+            if userDefaultsValue != databaseValue && !dbUpdateFailed {
+                print("🔵 HomeViewModel: checkFirstReviewCompletionStatus - Values differ! Syncing UserDefaults to database value: \(databaseValue)")
                 UserDefaults.standard.set(databaseValue, forKey: userDefaultsKey)
+            } else if userDefaultsValue != databaseValue && dbUpdateFailed {
+                print("🔵 HomeViewModel: checkFirstReviewCompletionStatus - Values differ but database updates are failing, keeping UserDefaults")
+            } else {
+                print("🔵 HomeViewModel: checkFirstReviewCompletionStatus - Values match, no sync needed")
             }
             
+            // If database updates have been failing, trust UserDefaults
+            let finalDecision = dbUpdateFailed ? userDefaultsValue : firstReviewDone
+            
             await MainActor.run {
-                self.showFirstReviewPrompt = !firstReviewDone
+                let phaseDescription = !finalDecision ? "feedIntro" : "none"
+                print("🔵 HomeViewModel: checkFirstReviewCompletionStatus - Final decision: showFirstReviewPrompt = \(!finalDecision), tutorialPhase = \(phaseDescription)")
+                self.showFirstReviewPrompt = !finalDecision
                 self.tutorialPhase = self.showFirstReviewPrompt ? .feedIntro : .none
             }
             
         } catch {
+            print("🔴 HomeViewModel: checkFirstReviewCompletionStatus - Database fetch failed: \(error)")
             // Fallback to UserDefaults on error
             await MainActor.run {
+                print("🔵 HomeViewModel: checkFirstReviewCompletionStatus - Using UserDefaults fallback: showFirstReviewPrompt = \(!userDefaultsValue)")
                 self.showFirstReviewPrompt = !userDefaultsValue
                 self.tutorialPhase = self.showFirstReviewPrompt ? .feedIntro : .none
             }

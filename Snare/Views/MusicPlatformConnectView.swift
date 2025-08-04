@@ -46,10 +46,23 @@ struct MusicPlatformConnectView: View {
             SpotifyWaitlistView(authViewModel: viewModel)
         }
         .onReceive(viewModel.$isSpotifyAuthorized) { isAuthorized in
-            if isAuthorized && showingSpotifyAuth {
-                showingSpotifyAuth = false
+            if isAuthorized {
+                // Dismiss any showing auth sheet (in case it was used)
+                if showingSpotifyAuth {
+                    showingSpotifyAuth = false
+                }
                 Task {
                     await handleSuccessfulConnection(platform: "spotify")
+                }
+            }
+        }
+        .onReceive(viewModel.$error) { error in
+            if let error = error {
+                errorMessage = error
+                isConnecting = false
+                // Clear the error from the view model after displaying it
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                    viewModel.error = nil
                 }
             }
         }

@@ -28,9 +28,6 @@ struct SnareApp: App {
                     StartupPerformanceManager.shared.startOptimizedStartup()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
-                    // Start notification subscription when app becomes active
-                    NotificationService.shared.subscribeToNotifications()
-                    
                     // Handle any pending deep link navigation
                     if let deepLink = pendingDeepLinkNavigation {
                         // For now, just clear the pending navigation

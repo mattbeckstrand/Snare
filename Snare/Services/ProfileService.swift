@@ -470,4 +470,11 @@ class ProfileService {
         // Invalidate per-user profile cache (used when viewing profiles by ID)
         cacheService.remove(for: "user_profile_\(userId.uuidString)")
     }
+    
+    // MARK: - Cache Management
+    
+    /// Invalidate the current user's profile cache to force fresh data fetch
+    func invalidateCurrentUserProfileCache() {
+        cacheService.remove(for: currentUserProfileKey())
+    }
 } 

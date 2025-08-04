@@ -130,11 +130,10 @@ class DeepLinkService: ObservableObject {
     }
     
     private func handleOAuthCallback(url: URL) {
-        // Try to find the MusicPlatformAuthViewModel or handle OAuth callback
-        // This is a placeholder - you may need to adjust based on your actual OAuth implementation
+        // Handle OAuth callback from Spotify
         
-        // If you have a specific OAuth handler, call it here
-        // For example: MusicPlatformAuthViewModel.shared.handleSpotifyCallback(url: url)
+        // Route the callback to the appropriate auth handler
+        MusicPlatformAuthViewModel.shared.handleSpotifyCallback(url: url)
     }
     
     private func handleNotificationURL(_ url: URL) {

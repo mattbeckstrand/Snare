@@ -62,8 +62,8 @@ class HomeViewCacheManager: ObservableObject {
     func getFollowingActivity(forceRefresh: Bool = false) async -> [FeedItem] {
         // If force refresh is requested, load fresh data in background but return cached immediately
         if forceRefresh {
-            // Start loading fresh data in background
-            Task.detached(priority: .background) {
+            // Start loading fresh data with higher priority for better responsiveness
+            Task.detached(priority: .userInitiated) {
                 await self.loadFollowingActivity()
             }
             // Return cached data immediately (even if stale) for instant UI
@@ -77,8 +77,8 @@ class HomeViewCacheManager: ObservableObject {
             return cachedFollowingActivity
         }
         
-        // Load fresh data in background
-        Task.detached(priority: .background) {
+        // Load fresh data in background with higher priority
+        Task.detached(priority: .userInitiated) {
             await self.loadFollowingActivity()
         }
         
@@ -112,25 +112,35 @@ class HomeViewCacheManager: ObservableObject {
             }
             // If brand-new user (no real followings) return empty feed immediately
             let realFollowings = followingUsers.filter { $0.id != SampleContent.sampleUserId }
-            if realFollowings.isEmpty { // brand-new
-                // Check if we need to add sample data for new users
-                var feedData: [FeedItem] = []
-                if let userId = authService.session?.user.id {
-                    let firstReviewDone = UserDefaults.standard.bool(forKey: "first_review_completed_\(userId.uuidString)")
-                    let showFirstReviewPrompt = !firstReviewDone
-                    
-                    if showFirstReviewPrompt {
-                        feedData = SampleContent.items
+            if realFollowings.isEmpty { 
+                // REFRESH FIX: Only clear feed if we've never had any feed data before
+                // This prevents clearing existing feed during temporary API failures
+                let hasExistingFeedData = !cachedFollowingActivity.isEmpty
+                
+                if !hasExistingFeedData {
+                    // Truly brand-new user - check if we need to add sample data
+                    var feedData: [FeedItem] = []
+                    if let userId = authService.session?.user.id {
+                        let firstReviewDone = UserDefaults.standard.bool(forKey: "first_review_completed_\(userId.uuidString)")
+                        let showFirstReviewPrompt = !firstReviewDone
+                        
+                        if showFirstReviewPrompt {
+                            feedData = SampleContent.items
+                        }
                     }
+                    
+                    await MainActor.run {
+                        self.cachedFollowingActivity = feedData
+                        self.cachedRecentlyPlayed = SampleContent.sampleSongs
+                        self.lastFeedFetch = Date()
+                    }
+                    // Remove any stale per-user cache that might linger
+                    cacheService.remove(for: key("homeview_feed_cache"))
+                } else {
+                    // Keep existing feed data during temporary API issues
+                    print("⚠️ API returned no followings but we have existing feed data - keeping existing data")
                 }
                 
-                await MainActor.run {
-                    self.cachedFollowingActivity = feedData
-                    self.cachedRecentlyPlayed = SampleContent.sampleSongs
-                    self.lastFeedFetch = Date()
-                }
-                // Remove any stale per-user cache that might linger
-                cacheService.remove(for: key("homeview_feed_cache"))
                 if shouldSetLoading { isFeedLoading = false }
                 return
             }
@@ -845,12 +855,28 @@ class HomeViewCacheManager: ObservableObject {
         NotificationCenter.default.post(name: .followingUsersUpdated, object: nil)
     }
     
-    /// Force refresh all caches and reload data
+    /// Force refresh all caches and reload data (without clearing existing data until fresh data is ready)
     func forceRefreshAllData() async {
-        invalidateAllCaches()
-        await loadAndSortFollowingUsers(forceRefresh: true)
-        await loadFollowingActivity()
-        await loadRecentlyPlayed()
+        // REFRESH FIX: Don't clear existing data - just mark as stale and reload in background
+        // This prevents the jarring empty state during refresh
+        
+        // Mark caches as stale by clearing timestamps (but keep the data)
+        lastFeedFetch = nil
+        lastRecentlyPlayedFetch = nil
+        lastFollowingUsersFetch = nil
+        
+        // Load fresh data in parallel (data will be updated when ready)
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                await self.loadAndSortFollowingUsers(forceRefresh: true)
+            }
+            group.addTask {
+                await self.loadFollowingActivity()
+            }
+            group.addTask {
+                await self.loadRecentlyPlayed()
+            }
+        }
         
         // Notify that data has been refreshed
         NotificationCenter.default.post(name: .followingUsersUpdated, object: nil)
@@ -915,14 +941,17 @@ class HomeViewCacheManager: ObservableObject {
         if let userId = authService.session?.user.id {
             let firstReviewDone = UserDefaults.standard.bool(forKey: "first_review_completed_\(userId.uuidString)")
             let showFirstReviewPrompt = !firstReviewDone
+            print("🟣 HomeViewCacheManager: Sample items check - firstReviewDone = \(firstReviewDone), showFirstReviewPrompt = \(showFirstReviewPrompt)")
             
             // Check if user has real followings (excluding sample profile)
             let realFollowings = userIdsToFetch.filter { $0 != SampleContent.sampleUserId && $0 != userId.uuidString }
             let hasRealFollowings = !realFollowings.isEmpty
+            print("🟣 HomeViewCacheManager: Sample items check - hasRealFollowings = \(hasRealFollowings), realFollowings count = \(realFollowings.count)")
             
             
             // Only show sample data if tutorial not completed AND user has no real followings
             if showFirstReviewPrompt && !hasRealFollowings {
+                print("🟣 HomeViewCacheManager: Adding sample items (tutorial not completed and no real followings)")
                 // Ensure sample items are present and not duplicated
                 sorted.removeAll { $0.isSample }
                 sorted.insert(contentsOf: SampleContent.items, at: 0)
@@ -932,8 +961,10 @@ class HomeViewCacheManager: ObservableObject {
                 sorted.removeAll { $0.isSample }
                 let afterCount = sorted.count
                 let reason = hasRealFollowings ? "user has real followings" : "tutorial completed"
+                print("🟣 HomeViewCacheManager: Removing sample items (\(reason)) - removed \(beforeCount - afterCount) items")
             }
         } else {
+            print("🟣 HomeViewCacheManager: Sample items check - no user session")
         }
         
         return sorted

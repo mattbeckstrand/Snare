@@ -1,7 +1,7 @@
 import SwiftUI
 import Foundation
 
-@MainActor 
+@MainActor
 class SyncManager: ObservableObject {
     static let shared = SyncManager()
     
@@ -12,6 +12,7 @@ class SyncManager: ObservableObject {
     private let spotifyService = SpotifyService.shared
     private let appleMusicService = AppleMusicService.shared
     private let musicService = MusicService.shared
+    private let musicServiceManager = MusicServiceManager.shared
     private let loadingStateManager = LoadingStateManager.shared
     
     // Enhanced sync management
@@ -376,10 +377,26 @@ class SyncManager: ObservableObject {
         let timeSinceActivity = Date().timeIntervalSince(lastUserActivity)
         let userActiveRecently = timeSinceActivity < 600 // 10 minutes
         
-        // More frequent syncs when user is active
-        let syncInterval: TimeInterval = userActiveRecently ? 300 : 1800 // 5 minutes vs 30 minutes
+        // Check if user has platform connections (more aggressive sync for connected users)
+        let hasConnections = musicServiceManager.hasAnyConnection
         
-        return Date().timeIntervalSince(lastSync) > syncInterval
+        // STARTUP FIX: Be more aggressive on app startup (when user was inactive for >30 minutes)
+        let isAppStartup = timeSinceActivity > 1800 // 30 minutes of inactivity suggests app restart
+        let timeSinceLastSync = Date().timeIntervalSince(lastSync)
+        
+        if isAppStartup && hasConnections {
+            // On startup with connections, sync if it's been more than 5 minutes (very aggressive)
+            return timeSinceLastSync > 300 // 5 minutes
+        } else if isAppStartup {
+            // On startup without connections, sync if it's been more than 10 minutes
+            return timeSinceLastSync > 600 // 10 minutes
+        }
+        
+        // More frequent syncs when user is active and has connections
+        let baseInterval: TimeInterval = userActiveRecently ? 300 : 1800 // 5 minutes vs 30 minutes
+        let syncInterval = hasConnections ? baseInterval : baseInterval * 2 // Double interval if no connections
+        
+        return timeSinceLastSync > syncInterval
     }
     
     /// Get performance metrics for debugging

@@ -21,7 +21,7 @@ class MusicServiceManager: ObservableObject {
     let spotifyService = SpotifyService.shared
     let appleMusicService = AppleMusicService.shared
     private let musicService = MusicService.shared
-    private let syncManager = SyncManager.shared
+    private lazy var syncManager = SyncManager.shared
     private let loadingStateManager = LoadingStateManager.shared
 
     // Keep Combine cancellables for observing other view models

@@ -813,6 +813,9 @@ struct UnifiedReviewView: View {
 
                     // Ask any RecentPlays sheet / story view to close
                     NotificationCenter.default.post(name: .dismissRecentPlays, object: nil)
+                    
+                    // Dismiss the song selection modal (the plus button modal)
+                    NotificationCenter.default.post(name: NSNotification.Name("dismissSongSelection"), object: nil)
                 }
             } catch {
                 await MainActor.run {

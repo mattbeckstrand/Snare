@@ -119,9 +119,11 @@ struct ReviewYourMusicView: View {
                     for: song,
                     isPresented: $showReviewModal,
                     onSuccess: {
+                        print("🟡 ReviewYourMusicView: onSuccess callback called - refreshing listening history")
                         // Refresh data after review is added
                         Task {
                             await viewModel.fetchListeningHistory()
+                            print("🟡 ReviewYourMusicView: Listening history refresh completed")
                         }
                     }
                 )

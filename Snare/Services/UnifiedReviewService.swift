@@ -74,6 +74,7 @@ class UnifiedReviewService: ObservableObject {
 
             // Post success notification immediately - we'll fetch the full review in the background
             await MainActor.run {
+                print("🟠 UnifiedReviewService: Posting reviewCreated notification")
                 NotificationCenter.default.post(name: .reviewCreated, object: nil)
             }
             
@@ -97,8 +98,11 @@ class UnifiedReviewService: ObservableObject {
                     }
                     if let fav = latestReview {
                         await MainActor.run {
+                            print("🟠 UnifiedReviewService: Posting reviewUpdated notification with review data")
                             NotificationCenter.default.post(name: .reviewUpdated, object: fav)
                         }
+                    } else {
+                        print("🔴 UnifiedReviewService: Could not find latest review to post reviewUpdated notification")
                     }
                 } catch {
                     // Silently handle background fetch errors

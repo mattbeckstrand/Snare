@@ -362,8 +362,13 @@ struct ContentView: View {
     }
     
     private func handleSwitchToTabNotification(_ notification: Notification) {
+        print("🟢 ContentView: RECEIVED SwitchToTab notification")
         if let tabIndex = notification.userInfo?["tabIndex"] as? Int {
+            print("🟢 ContentView: Switching to tab: \(tabIndex), current tab: \(selectedTab)")
             selectedTab = tabIndex
+            print("🟢 ContentView: Tab switched to: \(selectedTab)")
+        } else {
+            print("🔴 ContentView: No tabIndex in notification userInfo")
         }
     }
     

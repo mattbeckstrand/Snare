@@ -122,47 +122,58 @@ HStack(alignment: .bottom, spacing: 8) {
             .coordinateSpace(name: "homeOverlay")
             .navigationBarHidden(true)
             .onAppear {
-                // ULTRA-FAST: Ultra-fast loading using cache manager
-                // Load cached data immediately for instant display
+                // COORDINATION FIX: Better coordination between cache loading and sync
                 Task {
-                    // Load cached feed data (instant)
+                    // Phase 1: Load cached data immediately for instant display
                     let feedData = await homeViewCache.getFollowingActivity()
-                    if !feedData.isEmpty {
-                    }
-                    
-                    // Load cached following users (instant)
                     let followingUsers = await homeViewCache.getFollowingUsers()
+                    let _ = await homeViewCache.getRecentlyPlayed()
                     
-                    // CRITICAL FIX: Force refresh following users to ensure current user is first
-                    await homeViewCache.forceRefreshFollowingUsers()
-                    
-                    // ULTRA-FAST: Aggressive preloading for profile carousel
-                    let avatarUrls = followingUsers.compactMap { $0.avatar_url }.filter { !$0.isEmpty }
-                    if !avatarUrls.isEmpty {
-                        // ULTRA-FAST: Preload all profile images with highest priority
-                        for avatarUrl in avatarUrls {
-                            ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+                    // Phase 2: Aggressive sync if user has platform connections
+                    if AuthService.shared.session != nil {
+                        // Check if we should sync based on platform connections and timing
+                        if SyncManager.shared.needsSync {
+                            await SyncManager.shared.quickSync()
                         }
                     }
                     
-                    // ULTRA-FAST: Highest priority for current user's avatar
-                    if let currentUser = AuthService.shared.session?.user,
-                       let currentProfile = followingUsers.first(where: { $0.id.lowercased() == currentUser.id.uuidString.lowercased() }),
+                    // Phase 3: Refresh data after sync (without clearing existing content)
+                    await homeViewCache.forceRefreshAllData()
+                    
+                    // Phase 4: UI optimizations (preloading and indicators)
+                    // Capture values before task group to avoid concurrency issues
+                    let avatarUrls = followingUsers.compactMap { $0.avatar_url }.filter { !$0.isEmpty }
+                    // Capture current user's profile on MainActor to avoid cross-actor access
+                    let currentUserIdLower = await MainActor.run { () -> String? in
+                        if let user = AuthService.shared.session?.user {
+                            return user.id.uuidString.lowercased()
+                        }
+                        return nil
+                    }
+                    let currentProfile = followingUsers.first(where: { $0.id.lowercased() == (currentUserIdLower ?? "") })
+                    
+                    // Preload profile images synchronously (before async tasks)
+                    for avatarUrl in avatarUrls {
+                        ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+                    }
+                    
+                    // Highest priority for current user's avatar
+                    if let currentProfile = currentProfile,
                        let avatarUrl = currentProfile.avatar_url, !avatarUrl.isEmpty {
                         ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
                     }
                     
-                    // Load cached recently played (instant)
-                    let _ = await homeViewCache.getRecentlyPlayed()
-                    
-                    // ULTRA-FAST: Quick update of new music indicators
-                    await NewMusicIndicatorService.shared.quickUpdateIndicators()
-                    
-                    // ULTRA-FAST: Preload additional profile images from feed
-                    await preloadFeedProfileImages()
-                    
-                    // Force refresh all data to ensure correct avatar ordering
-                    await homeViewCache.forceRefreshAllData()
+                    await withTaskGroup(of: Void.self) { group in
+                        // Update new music indicators
+                        group.addTask {
+                            await NewMusicIndicatorService.shared.quickUpdateIndicators()
+                        }
+                        
+                        // Preload feed profile images
+                        group.addTask {
+                            await self.preloadFeedProfileImages()
+                        }
+                    }
                 }
             }
             .onChange(of: newMusicService.hasNewMusicIndicators) { hasIndicators in
@@ -182,6 +193,9 @@ HStack(alignment: .bottom, spacing: 8) {
             .onReceive(NotificationCenter.default.publisher(for: .followingUsersUpdated)) { _ in
                 // Force UI refresh when following users are updated
                 // The @StateObject should automatically trigger a UI update, but we can force it if needed
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("dismissSongSelection"))) { _ in
+                showSongSelectionForReview = false
             }
             // Hidden NavigationLink for programmatic profile navigation
             .background(
