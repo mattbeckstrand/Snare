@@ -313,25 +313,8 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
                 return
             }
             
-            // Check if listening history is enabled for the current user
-            let enableHistory: Bool = {
-                if UserDefaults.standard.object(forKey: "enableListeningHistory") == nil {
-                    return true
-                }
-                return UserDefaults.standard.bool(forKey: "enableListeningHistory")
-            }()
-            
-            // If listening history is disabled, don't show any history
-            if !enableHistory {
-                await MainActor.run {
-                    self.listeningHistory = []
-                    self.totalListeningHistoryCount = 0
-                    self.songDisplayItems = []
-                    self.artistDisplayItems = []
-                    self.albumDisplayItems = []
-                }
-                return
-            }
+            // Note: For viewing other users' profiles, we don't check the current user's listening history setting
+            // The privacy check above (show_listening_activity) is sufficient to determine if we should show the data
             
             // Get the actual total count from the database
             let totalCount = try await supabaseService.getListeningHistoryCount(userId: userID)
@@ -359,19 +342,64 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
             // Use the same RPC function as ProfileViewModel
             let topArtists = try await ListeningStatsService.shared.getTopArtists(userId: userID.uuidString, limit: 50)
             
-            await MainActor.run {
-                self.artistDisplayItems = topArtists.map { artistWithPlays in
-                    ArtistDisplayItem(
-                        id: UUID(),
-                        artistName: artistWithPlays.artistDisplay,
-                        playCount: artistWithPlays.playCount,
-                        lastPlayed: Date(), // Placeholder, as this data is not available from RPC
-                        topSong: "", // Placeholder, as this data is not available from RPC
-                        sources: [] // Placeholder, as this data is not available from RPC
-                    )
+            if topArtists.isEmpty && !self.listeningHistory.isEmpty {
+                // Fallback: manually process listening history to get top artists
+                await createTopArtistsFromListeningHistory()
+            } else {
+                await MainActor.run {
+                    self.artistDisplayItems = topArtists.map { artistWithPlays in
+                        ArtistDisplayItem(
+                            id: UUID(),
+                            artistName: artistWithPlays.artistDisplay,
+                            playCount: artistWithPlays.playCount,
+                            lastPlayed: Date(), // Placeholder, as this data is not available from RPC
+                            topSong: "", // Placeholder, as this data is not available from RPC
+                            sources: [] // Placeholder, as this data is not available from RPC
+                        )
+                    }
                 }
             }
         } catch {
+            // Fallback: manually process listening history to get top artists
+            await createTopArtistsFromListeningHistory()
+        }
+    }
+    
+    private func createTopArtistsFromListeningHistory() async {
+        // Group listening history by artist and count plays
+        var artistPlayCounts: [String: Int] = [:]
+        var artistLastPlayed: [String: Date] = [:]
+        
+        for entry in self.listeningHistory {
+            if let song = entry.song {
+                let artist = song.artist
+                artistPlayCounts[artist, default: 0] += 1
+                
+                // Track the most recent play for each artist
+                if let lastPlayed = artistLastPlayed[artist] {
+                    if entry.timestamp > lastPlayed {
+                        artistLastPlayed[artist] = entry.timestamp
+                    }
+                } else {
+                    artistLastPlayed[artist] = entry.timestamp
+                }
+            }
+        }
+        
+        // Convert to ArtistDisplayItems, sorted by play count
+        let sortedArtists = artistPlayCounts.sorted { $0.value > $1.value }
+        
+        await MainActor.run {
+            self.artistDisplayItems = sortedArtists.prefix(50).map { artist, playCount in
+                ArtistDisplayItem(
+                    id: UUID(),
+                    artistName: artist,
+                    playCount: playCount,
+                    lastPlayed: artistLastPlayed[artist] ?? Date(),
+                    topSong: "", // We could find the top song for each artist if needed
+                    sources: Set(["listening_history"])
+                )
+            }
         }
     }
     
@@ -393,6 +421,9 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
                 self.albumDisplayItems = items
             }
         } catch {
+            await MainActor.run {
+                self.albumDisplayItems = []
+            }
         }
     }
 
