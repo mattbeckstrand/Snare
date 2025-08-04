@@ -107,6 +107,10 @@ struct CommentDetailView: View {
             print("🔗 [CommentDetailView] Parent type: \(parent)")
             print("🔗 [CommentDetailView] Auto focus: \(autoFocus)")
             
+            // Set sheet context flag
+            DeepLinkService.shared.isInSheetContext = true
+            print("🔗 [CommentDetailView] Set isInSheetContext = true")
+            
             if let reviewComment = comment as? ReviewComment {
                 print("🔗 [CommentDetailView] Review comment - ID: \(reviewComment.id), content: \(reviewComment.content.prefix(50))")
             } else if let discoveryComment = comment as? DiscoveryComment {
@@ -124,6 +128,18 @@ struct CommentDetailView: View {
                         self.isInputFocused = true
                     }
                 }
+            }
+        }
+        .onDisappear {
+            // Clear sheet context flag
+            DeepLinkService.shared.isInSheetContext = false
+            print("🔗 [CommentDetailView] Set isInSheetContext = false")
+        }
+        .onReceive(DeepLinkService.shared.$shouldDismissCurrentSheet) { shouldDismiss in
+            if shouldDismiss {
+                print("🔗 [CommentDetailView] Received dismiss signal, dismissing sheet")
+                DeepLinkService.shared.shouldDismissCurrentSheet = false
+                dismiss()
             }
         }
         .swipeToGoBack()
@@ -234,13 +250,16 @@ struct CommentDetailView: View {
     }
     
     private var mentionedUsers: [Profile] {
+        let users: [Profile]
         if let reviewComment = comment as? ReviewComment {
-            return reviewComment.mentionedUsers ?? []
+            users = reviewComment.mentionedUsers ?? []
+        } else if let discoveryComment = comment as? DiscoveryComment {
+            users = discoveryComment.mentionedUsers ?? []
+        } else {
+            users = []
         }
-        if let discoveryComment = comment as? DiscoveryComment {
-            return discoveryComment.mentionedUsers ?? []
-        }
-        return []
+        
+        return users
     }
     
     private func handleMentionTap(username: String) {
@@ -255,31 +274,19 @@ struct CommentDetailView: View {
         if let mentionedUser = mentionedUsers.first(where: { $0.username == cleanUsername }) {
             print("🔍 [COMMENT DETAIL DEBUG] Found mentionedUser: \(mentionedUser.username ?? "nil") with id: \(mentionedUser.id)")
             
+            // Use DeepLinkService for navigation - this is the correct approach for this app
             if let userId = UUID(uuidString: mentionedUser.id) {
                 print("🔍 [COMMENT DETAIL DEBUG] Successfully converted to UUID: \(userId)")
                 
-                // Dismiss this view first, then navigate
-                print("🔍 [COMMENT DETAIL DEBUG] Dismissing CommentDetailView before navigation")
-                dismiss()
+                // Use the new navigation method that handles sheet presentation conflicts
+                DeepLinkService.shared.navigateToProfile(userId: userId)
                 
-                // Add a small delay to ensure the dismiss completes
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    print("🔍 [COMMENT DETAIL DEBUG] Setting tappedProfileID after dismiss")
-                    // Clear first to ensure onChange triggers even if it's the same user
-                    DeepLinkService.shared.tappedProfileID = nil
-                    // Small delay to ensure the nil is processed
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                        DeepLinkService.shared.tappedProfileID = userId
-                        DeepLinkService.shared.shouldNavigate = true
-                        print("🔍 [COMMENT DETAIL DEBUG] Set tappedProfileID: \(userId) and shouldNavigate: true")
-                    }
-                }
+                print("🔍 [COMMENT DETAIL DEBUG] Called DeepLinkService.navigateToProfile with: \(userId)")
             } else {
                 print("❌ [COMMENT DETAIL DEBUG] Failed to convert mentionedUser.id to UUID: '\(mentionedUser.id)'")
             }
         } else {
-            print("❌ [COMMENT DETAIL DEBUG] No mentionedUser found for username: '\(cleanUsername)'")
-            print("❌ [COMMENT DETAIL DEBUG] Available usernames: \(mentionedUsers.compactMap { $0.username })")
+            print("❌ [COMMENT DETAIL DEBUG] Could not find mentionedUser for username: '\(cleanUsername)'")
         }
     }
 

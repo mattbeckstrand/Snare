@@ -46,9 +46,11 @@ class ReviewCommentService: ObservableObject {
     
     /// Add a comment to a review
     func addComment(reviewId: String, content: String, parentId: UUID? = nil) async throws -> ReviewComment {
-        guard let user = authService.session?.user else {
-            throw NSError(domain: "CommentService", code: -1, userInfo: [NSLocalizedDescriptionKey: "User not authenticated"])
-        }
+        let user = try await client.auth.session.user
+        
+        // Extract and validate mentions
+        let mentionedUsernames = MentionService.shared.extractMentions(from: content)
+        let validatedUsers = try await MentionService.shared.validateMentions(mentionedUsernames)
         
         let comment = ReviewCommentInsert(
             review_id: reviewId,
@@ -67,6 +69,28 @@ class ReviewCommentService: ObservableObject {
             
             guard let newComment = result.first else {
                 throw NSError(domain: "CommentService", code: 500, userInfo: [NSLocalizedDescriptionKey: "Failed to create comment"])
+            }
+            
+            // Save mentions if any were found
+            if !validatedUsers.isEmpty {
+                do {
+                    try await MentionService.shared.saveMentions(
+                        mentionedUsers: validatedUsers,
+                        mentioningUserId: user.id,
+                        contentType: .reviewComment,
+                        contentId: newComment.id
+                    )
+                    
+                    await sendMentionNotifications(
+                        to: validatedUsers,
+                        from: user.id,
+                        comment: newComment,
+                        contentType: "review",
+                        contentId: reviewId
+                    )
+                } catch {
+                    print("❌ [CommentService] Failed to save mentions for review comment: \(error)")
+                }
             }
             
             // Send notification to review author (Swift-based approach like reposts)
@@ -456,7 +480,7 @@ class ReviewCommentService: ObservableObject {
     
     private func sendMentionNotifications(
         to mentionedUsers: [Profile],
-        from mentioner: Supabase.User,
+        from mentionerId: UUID,
         comment: ReviewComment,
         contentType: String,
         contentId: String
@@ -465,7 +489,7 @@ class ReviewCommentService: ObservableObject {
         let mentionerProfile = try? await client.database
             .from("profiles")
             .select()
-            .eq("id", value: mentioner.id.uuidString)
+            .eq("id", value: mentionerId.uuidString)
             .execute()
             .value as [Profile]
         
@@ -473,7 +497,21 @@ class ReviewCommentService: ObservableObject {
                            mentionerProfile?.first?.username ?? 
                            "Someone"
         
-        // Notifications are now handled by database trigger
-        // No need to manually send notifications here
+        // Send notifications to each mentioned user
+        for mentionedUser in mentionedUsers {
+            // Don't send notification if mentioning yourself
+            if mentionedUser.id == mentionerId.uuidString {
+                continue
+            }
+            
+            await SocialNotificationService.shared.sendMentionNotification(
+                to: mentionedUser.id,
+                from: mentionerName,
+                contentType: contentType,
+                contentId: contentId,
+                commentId: comment.id.uuidString,
+                commentContent: comment.content
+            )
+        }
     }
 } 

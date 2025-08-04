@@ -152,6 +152,10 @@ struct ReviewDetailView: View {
         .navigationBarHidden(true)
         .navigationBarBackButtonHidden(true)
         .onAppear {
+            // Set sheet context flag
+            DeepLinkService.shared.isInSheetContext = true
+            print("🔗 [ReviewDetailView] Set isInSheetContext = true")
+            
             Task {
                 print("🔄 [REVIEW DETAIL] onAppear - fetching fresh comments")
                 // Tip #2 - run in parallel
@@ -177,6 +181,18 @@ struct ReviewDetailView: View {
                         }
                     }
                 }
+            }
+        }
+        .onDisappear {
+            // Clear sheet context flag
+            DeepLinkService.shared.isInSheetContext = false
+            print("🔗 [ReviewDetailView] Set isInSheetContext = false")
+        }
+        .onReceive(DeepLinkService.shared.$shouldDismissCurrentSheet) { shouldDismiss in
+            if shouldDismiss {
+                print("🔗 [ReviewDetailView] Received dismiss signal, dismissing sheet")
+                DeepLinkService.shared.shouldDismissCurrentSheet = false
+                dismiss()
             }
         }
         .sheet(item: $commentToReplyInSheet) { comment in

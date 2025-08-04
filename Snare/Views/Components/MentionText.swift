@@ -89,7 +89,8 @@ struct SimpleMentionText: View {
     
     private var textSegments: [TextSegment] {
         var segments: [TextSegment] = []
-        let usernameLookup = Set(mentionedUsers.compactMap { $0.username })
+        var currentIndex = text.startIndex
+        let usernameLookup = Dictionary(uniqueKeysWithValues: mentionedUsers.map { ($0.username ?? "", $0) })
         
         let pattern = #"@([a-zA-Z0-9_]{3,20})"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else {
@@ -97,33 +98,32 @@ struct SimpleMentionText: View {
         }
         
         let matches = regex.matches(in: text, range: NSRange(text.startIndex..., in: text))
-        var lastEndIndex = text.startIndex
         
         for match in matches {
-            guard let range = Range(match.range, in: text),
-                  let usernameRange = Range(match.range(at: 1), in: text) else { continue }
-            
-            let username = String(text[usernameRange])
-            
-            // Add text before mention
-            if lastEndIndex < range.lowerBound {
-                let beforeText = String(text[lastEndIndex..<range.lowerBound])
-                if !beforeText.isEmpty {
-                    segments.append(TextSegment(id: UUID(), text: beforeText, isMention: false))
+            // Add text before the mention
+            if let range = Range(match.range, in: text) {
+                if currentIndex < range.lowerBound {
+                    let beforeText = String(text[currentIndex..<range.lowerBound])
+                    if !beforeText.isEmpty {
+                        segments.append(TextSegment(id: UUID(), text: beforeText, isMention: false))
+                    }
                 }
+                
+                // Add the mention
+                let mentionText = String(text[range])
+                if let usernameRange = Range(match.range(at: 1), in: text) {
+                    let username = String(text[usernameRange])
+                    let isMention = usernameLookup[username] != nil
+                    segments.append(TextSegment(id: UUID(), text: mentionText, isMention: isMention))
+                }
+                
+                currentIndex = range.upperBound
             }
-            
-            // Add mention
-            let mentionText = String(text[range])
-            let isValidMention = usernameLookup.contains(username)
-            segments.append(TextSegment(id: UUID(), text: mentionText, isMention: isValidMention))
-            
-            lastEndIndex = range.upperBound
         }
         
-        // Add remaining text
-        if lastEndIndex < text.endIndex {
-            let remainingText = String(text[lastEndIndex...])
+        // Add remaining text after the last mention
+        if currentIndex < text.endIndex {
+            let remainingText = String(text[currentIndex...])
             if !remainingText.isEmpty {
                 segments.append(TextSegment(id: UUID(), text: remainingText, isMention: false))
             }

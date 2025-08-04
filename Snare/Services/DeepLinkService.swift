@@ -65,6 +65,21 @@ class DeepLinkService: ObservableObject {
             }
         }
     }
+    
+    // New property to handle profile navigation from within sheets
+    @Published var pendingProfileNavigation: UUID? {
+        didSet {
+            if oldValue != pendingProfileNavigation {
+                // This will be used to trigger navigation after sheet dismissal
+            }
+        }
+    }
+    
+    // Flag to indicate if we're currently in a sheet context
+    @Published var isInSheetContext: Bool = false
+    
+    // Property to trigger sheet dismissal
+    @Published var shouldDismissCurrentSheet: Bool = false
     @Published var tappedProfileID: UUID? {
         didSet {
             if oldValue != tappedProfileID {
@@ -185,8 +200,12 @@ class DeepLinkService: ObservableObject {
             // Handle both userId and user_id field names for profile navigation
             let userId = navigationData["userId"] ?? navigationData["user_id"]
             if let userId = userId, !userId.isEmpty {
-                activeProfileID = UUID(uuidString: userId)
-                print("🔗 [DeepLinkService] Navigating to user profile: \(userId)")
+                if let profileId = UUID(uuidString: userId) {
+                    navigateToProfile(userId: profileId)
+                    print("🔗 [DeepLinkService] Navigating to user profile: \(userId)")
+                } else {
+                    print("❌ [DeepLinkService] Invalid user ID format: \(userId)")
+                }
             } else {
                 print("❌ [DeepLinkService] No valid user ID found for profile navigation")
             }
@@ -323,8 +342,12 @@ class DeepLinkService: ObservableObject {
             // Handle follow notifications - check multiple field names for user ID
             let actorId = deepLinkData["actor_id"] as? String ?? deepLinkData["user_id"] as? String ?? deepLinkData["follower_id"] as? String
             if let actorId = actorId, !actorId.isEmpty {
-                activeProfileID = UUID(uuidString: actorId)
-                print("🔗 [DeepLinkService] Navigating to user profile: \(actorId)")
+                if let userId = UUID(uuidString: actorId) {
+                    navigateToProfile(userId: userId)
+                    print("🔗 [DeepLinkService] Navigating to user profile: \(actorId)")
+                } else {
+                    print("❌ [DeepLinkService] Invalid user ID format: \(actorId)")
+                }
             } else {
                 print("❌ [DeepLinkService] No valid user ID found for profile navigation")
             }
@@ -343,8 +366,26 @@ class DeepLinkService: ObservableObject {
         activeDiscovery = nil
         activeComment = nil
         activeProfileID = nil
+        pendingProfileNavigation = nil
+        shouldDismissCurrentSheet = false
         // Don't clear targetCommentId here - let the detail views handle it when the sheet is dismissed
         shouldNavigate = false
+    }
+    
+    /// Navigate to a user profile, handling sheet presentation conflicts
+    func navigateToProfile(userId: UUID) {
+        print("🔗 [DeepLinkService] navigateToProfile called with userId: \(userId)")
+        
+        if isInSheetContext {
+            // We're in a sheet, trigger dismissal first
+            pendingProfileNavigation = userId
+            shouldDismissCurrentSheet = true
+            print("🔗 [DeepLinkService] In sheet context - set pendingProfileNavigation to: \(userId) and shouldDismissCurrentSheet = true")
+        } else {
+            // We're not in a sheet, use direct navigation
+            activeProfileID = userId
+            print("🔗 [DeepLinkService] Not in sheet context - set activeProfileID to: \(userId)")
+        }
     }
     
     /// Completely reset all deep link state to prevent any stale navigation
@@ -353,6 +394,8 @@ class DeepLinkService: ObservableObject {
         activeDiscovery = nil
         activeComment = nil
         activeProfileID = nil
+        pendingProfileNavigation = nil
+        shouldDismissCurrentSheet = false
         targetCommentId = nil
         shouldNavigate = false
         print("🔗 [DeepLinkService] All state reset")
