@@ -18,7 +18,6 @@ struct ProfileAvatar: View {
     let isCurrentUser: Bool
     
     @StateObject private var newMusicService = NewMusicIndicatorService.shared
-    @State private var isPreviewPresented = false
 
     init(
         avatarUrl: String?, 
@@ -55,14 +54,6 @@ struct ProfileAvatar: View {
             .frame(width: size, height: size)
             .clipShape(Circle())
             .overlay(circleOverlays)
-            .onTapGesture {
-                if enablePreview, let avatarUrl = avatarUrl, !avatarUrl.isEmpty {
-                    isPreviewPresented = true
-                }
-            }
-            .fullScreenCover(isPresented: $isPreviewPresented) {
-                AvatarFullScreenView(avatarUrl: avatarUrl, allowEdit: allowEdit)
-            }
     }
     
     @ViewBuilder

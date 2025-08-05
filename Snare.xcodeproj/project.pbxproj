@@ -8,7 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		F122B0DE2E143FF100BA2D36 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = F122B0DD2E143FF100BA2D36 /* Supabase */; };
-		F122B0DF2E143FF100BA2D37 /* Kingfisher in Frameworks */ = {isa = PBXBuildFile; productRef = F122B0DE2E143FF100BA2D37 /* Kingfisher */; };
+		F1B5765E2E427D13009BCA58 /* Kingfisher in Frameworks */ = {isa = PBXBuildFile; productRef = F1B5765D2E427D13009BCA58 /* Kingfisher */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -73,8 +73,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F1B5765E2E427D13009BCA58 /* Kingfisher in Frameworks */,
 				F122B0DE2E143FF100BA2D36 /* Supabase in Frameworks */,
-				F122B0DF2E143FF100BA2D37 /* Kingfisher in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -147,7 +147,7 @@
 			name = Snare;
 			packageProductDependencies = (
 				F122B0DD2E143FF100BA2D36 /* Supabase */,
-				F122B0DE2E143FF100BA2D37 /* Kingfisher */,
+				F1B5765D2E427D13009BCA58 /* Kingfisher */,
 			);
 			productName = Snare;
 			productReference = F122AFAF2E143E0F00BA2D36 /* Snare.app */;
@@ -428,7 +428,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = ACT2996D3M;
+				DEVELOPMENT_TEAM = RCGWX9FZ7P;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Snare/Info.plist;
@@ -444,7 +444,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.jackqcook.snare;
+				PRODUCT_BUNDLE_IDENTIFIER = com.snaremusic.snare;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SDKROOT = iphoneos;
@@ -465,7 +465,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = ACT2996D3M;
+				DEVELOPMENT_TEAM = RCGWX9FZ7P;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Snare/Info.plist;
@@ -482,7 +482,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.jackqcook.snare;
+				PRODUCT_BUNDLE_IDENTIFIER = com.snaremusic.snare;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SDKROOT = iphoneos;
@@ -639,7 +639,7 @@
 			package = EBE325892DC72A3100784985 /* XCRemoteSwiftPackageReference "supabase-swift" */;
 			productName = Supabase;
 		};
-		F122B0DE2E143FF100BA2D37 /* Kingfisher */ = {
+		F1B5765D2E427D13009BCA58 /* Kingfisher */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = F1226AB82E131FBE00EF3863 /* XCRemoteSwiftPackageReference "Kingfisher" */;
 			productName = Kingfisher;
