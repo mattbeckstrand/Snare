@@ -2,16 +2,46 @@ import SwiftUI
 
 struct ThreadedReplySheet: View {
     let review: UserFavorite
-    let parentComment: ReviewComment
+    let parentComment: Codable // Changed from ReviewComment to Codable to support both types
     let currentUserProfile: Profile?
-    var onPost: (ReviewComment) -> Void
+    var onPost: (Codable) -> Void // Changed to accept Codable
     
     @Environment(\.dismiss) private var dismiss
     @StateObject private var reviewCommentService = ReviewCommentService.shared
+    @StateObject private var discoveryCommentService = DiscoveryCommentService.shared
     
     @State private var replyContent: String = ""
     @State private var isPosting = false
     @FocusState private var isComposerFocused: Bool
+    
+    // Helper computed properties to work with both comment types
+    private var parentCommentId: UUID? {
+        if let reviewComment = parentComment as? ReviewComment { return reviewComment.id }
+        if let discoveryComment = parentComment as? DiscoveryComment { return discoveryComment.id }
+        return nil
+    }
+    
+    private var parentCommentAuthor: Profile? {
+        if let reviewComment = parentComment as? ReviewComment { return reviewComment.author }
+        if let discoveryComment = parentComment as? DiscoveryComment { return discoveryComment.author }
+        return nil
+    }
+    
+    private var parentCommentContent: String {
+        if let reviewComment = parentComment as? ReviewComment { return reviewComment.content }
+        if let discoveryComment = parentComment as? DiscoveryComment { return discoveryComment.content }
+        return ""
+    }
+    
+    private var parentCommentAuthorId: UUID? {
+        if let reviewComment = parentComment as? ReviewComment { return reviewComment.authorId }
+        if let discoveryComment = parentComment as? DiscoveryComment { return discoveryComment.authorId }
+        return nil
+    }
+    
+    private var isReviewComment: Bool {
+        return parentComment is ReviewComment
+    }
     
     var body: some View {
         NavigationView {
@@ -48,8 +78,8 @@ struct ThreadedReplySheet: View {
         HStack(alignment: .top, spacing: 12) {
             VStack {
                 ProfileAvatar.tappable(
-                    avatarUrl: parentComment.author?.avatar_url,
-                    authorId: parentComment.authorId,
+                    avatarUrl: parentCommentAuthor?.avatar_url,
+                    authorId: parentCommentAuthorId,
                     size: 40
                 )
                 Rectangle()
@@ -59,8 +89,8 @@ struct ThreadedReplySheet: View {
             
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
-                    if let author = parentComment.author {
-                        NavigationLink(destination: ProfileNavigationHelper.profileView(for: parentComment.authorId)) {
+                    if let author = parentCommentAuthor {
+                        NavigationLink(destination: ProfileNavigationHelper.profileView(for: parentCommentAuthorId ?? UUID())) {
                             HStack {
                                 Text(author.displayName ?? "User")
                                     .fontWeight(.semibold)
@@ -71,14 +101,14 @@ struct ThreadedReplySheet: View {
                         .buttonStyle(PlainButtonStyle())
                     } else {
                         HStack {
-                            Text(parentComment.author?.displayName ?? "User")
+                            Text(parentCommentAuthor?.displayName ?? "User")
                                 .fontWeight(.semibold)
-                            Text("@\(parentComment.author?.username ?? "user")")
+                            Text("@\(parentCommentAuthor?.username ?? "user")")
                                 .foregroundColor(.secondary)
                         }
                     }
                 }
-                Text(parentComment.content)
+                Text(parentCommentContent)
             }
         }
     }
@@ -86,7 +116,7 @@ struct ThreadedReplySheet: View {
     private var replyingToView: some View {
         HStack {
             Spacer().frame(width: 40 + 12 + 2) // Avatar width + spacing + line width
-            Text("Replying to @\(parentComment.author?.username ?? "user")")
+            Text("Replying to @\(parentCommentAuthor?.username ?? "user")")
                 .foregroundColor(.secondary)
                 .font(.footnote)
         }
@@ -113,15 +143,32 @@ struct ThreadedReplySheet: View {
     
     private func postReply() async {
         let content = replyContent.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !content.isEmpty else { return }
+        guard !content.isEmpty, let parentId = parentCommentId else { return }
         
         isPosting = true
         do {
-            let newComment = try await reviewCommentService.addComment(
-                reviewId: review.id.uuidString,
-                content: content,
-                parentId: parentComment.id
-            )
+            let newComment: Codable
+            if isReviewComment {
+                if let reviewComment = parentComment as? ReviewComment {
+                    newComment = try await reviewCommentService.addComment(
+                        reviewId: reviewComment.reviewId,
+                        content: content,
+                        parentId: parentId
+                    )
+                } else {
+                    throw NSError(domain: "ThreadedReplySheet", code: 400, userInfo: [NSLocalizedDescriptionKey: "Invalid comment type"])
+                }
+            } else {
+                if let discoveryComment = parentComment as? DiscoveryComment {
+                    newComment = try await discoveryCommentService.addComment(
+                        discoveryId: discoveryComment.discoveryId,
+                        content: content,
+                        parentId: parentId
+                    )
+                } else {
+                    throw NSError(domain: "ThreadedReplySheet", code: 400, userInfo: [NSLocalizedDescriptionKey: "Invalid comment type"])
+                }
+            }
             onPost(newComment)
             dismiss()
         } catch {

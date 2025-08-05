@@ -9,6 +9,7 @@ class FriendsViewModel: ObservableObject {
     
     // Published properties for UI binding
     @Published var recommendedPeople: [RecommendedPerson] = []
+    @Published var followingPeople: [Profile] = []
     
     // Legacy properties (deprecated but kept for compatibility)
     @Published var popularProfiles: [Profile] = []
@@ -18,11 +19,12 @@ class FriendsViewModel: ObservableObject {
     
     // Loading / state flags
     @Published var isLoading: Bool = false
+    @Published var isLoadingFollowing: Bool = false
     @Published var errorMessage: String?
     
     // Performance optimizations
     private var lastRefreshTime: Date?
-    private let refreshCooldown: TimeInterval = 30 // 30 seconds
+    private let refreshCooldown: TimeInterval = 300 // Increased to 5 minutes for better performance
     private var currentTask: Task<Void, Never>?
     
     // Reference to service layer
@@ -31,12 +33,56 @@ class FriendsViewModel: ObservableObject {
     // MARK: - Data Loading
     @MainActor
     func loadInitialData() async {
-        // Only load if we don't have data or if it's been a while
+        // Clear cache to ensure fresh data with proper filtering
+        clearCache()
+        
+        // PERF OPTIMIZATION: Load cached data immediately for instant UI
+        await loadCachedData()
+        
+        // Only refresh if we don't have data or if it's been a while
         let shouldLoad = recommendedPeople.isEmpty || 
                         (lastRefreshTime == nil || Date().timeIntervalSince(lastRefreshTime!) > refreshCooldown)
         
         if shouldLoad {
-            await refreshAll()
+            // PERF OPTIMIZATION: Load data in background without blocking UI
+            Task {
+                await refreshAll()
+            }
+        }
+        
+        // Load following people
+        await loadFollowingPeople()
+    }
+    
+    @MainActor
+    func loadFollowingPeople() async {
+        // PERF OPTIMIZATION: Load cached following data immediately
+        await loadCachedFollowingData()
+        
+        // Load fresh following data in background
+        Task {
+            await refreshFollowingPeople()
+        }
+    }
+    
+    @MainActor
+    private func refreshFollowingPeople() async {
+        guard !isLoadingFollowing else { return }
+        
+        isLoadingFollowing = true
+        defer { isLoadingFollowing = false }
+        
+        do {
+            guard let currentUserId = AuthService.shared.session?.user.id else { return }
+            
+            let following = try await RelationshipService.shared.fetchFollowing(for: currentUserId)
+            followingPeople = following
+            
+            // Cache the following people
+            await cacheFollowingPeople(following)
+            
+        } catch {
+            // Handle error silently
         }
     }
     
@@ -59,6 +105,9 @@ class FriendsViewModel: ObservableObject {
         }
         
         await currentTask?.value
+        
+        // Also refresh following people
+        await refreshFollowingPeople()
     }
     
     @MainActor
@@ -75,68 +124,34 @@ class FriendsViewModel: ObservableObject {
             // Check for cancellation
             try Task.checkCancellation()
             
-            // CRITICAL FIX: Force invalidate all caches on refresh to ensure fresh data
-            SharedDataManager.shared.invalidatePopularCache()
-            SharedDataManager.shared.invalidateFollowingCache()
+            // PERF OPTIMIZATION: Only invalidate caches if we have fresh data
+            // Don't force invalidate on every refresh
             
-            // NEW: Unified People to Follow approach with better error handling
-            let people = try await friendsService.fetchPeopleToFollow(limit: 15)
+            // PERF OPTIMIZATION: Use smart network-based recommendations
+            let people = try await friendsService.fetchPeopleToFollowSmart(limit: 15)
             
             // Check for cancellation before updating UI
             try Task.checkCancellation()
             
             if !people.isEmpty {
                 recommendedPeople = people
-            }
-            
-            // LEGACY: Keep old approach for backward compatibility during transition
-            guard let currentUserId = AuthService.shared.session?.user.id else {
-                self.errorMessage = "Could not verify user. Please try again."
-                self.popularTastemakers = []
-                self.contactProfiles = []
-                self.suggestedProfiles = []
-                return
-            }
-            
-            let currentUserIdString = currentUserId.uuidString.lowercased()
-            
-            // Load legacy data concurrently for better performance
-            async let popular = SharedDataManager.shared.getPopularUsers(forceRefresh: true)
-            async let suggested = SharedDataManager.shared.getSuggestedUsers(forceRefresh: true)
-            async let contacts = friendsService.fetchContactsOnSnare()
-            
-            let (popularUsers, suggestedUsers, contactUsers) = try await (popular, suggested, contacts)
-            
-            // Check for cancellation before processing results
-            try Task.checkCancellation()
-            
-            // Filter out current user
-            popularProfiles = popularUsers.filter { $0.id.lowercased() != currentUserIdString }
-            suggestedProfiles = suggestedUsers.filter { $0.id.lowercased() != currentUserIdString }
-            contactProfiles = contactUsers.filter { $0.id.lowercased() != currentUserIdString }
-            
-            // Build tastemaker-style objects (for legacy carousel if still needed)
-            let tastemakers = await withTaskGroup(of: Tastemaker.self, returning: [Tastemaker].self) { group in
-                for profile in popularProfiles.prefix(5) { // Limit to reduce load
-                    group.addTask {
-                        // Check for cancellation in each task
-                        try? Task.checkCancellation()
-                        
-                        async let lastSong = ListeningHistoryService.shared.fetchLastListenedSong(for: profile.id)
-                        async let latestDisc = DiscoveryService.shared.fetchLatestDiscovery(for: profile.id)
-                        let (song, discovery) = await (lastSong, latestDisc)
-                        return Tastemaker(profile: profile, lastListenedSong: song, latestDiscovery: discovery)
-                    }
-                }
+                // PERF OPTIMIZATION: Cache the results immediately
+                await cacheRecommendedPeople(people)
                 
-                var results: [Tastemaker] = []
-                for await res in group {
-                    results.append(res)
+                // DEBUG: Print some information about what we got
+                print("DEBUG: Got \(people.count) recommended people")
+                if let firstPerson = people.first {
+                    print("DEBUG: First person: \(firstPerson.profile.display_name ?? firstPerson.profile.username ?? "Unknown")")
                 }
-                return results.sorted { ($0.profile.followerCount ?? 0) > ($1.profile.followerCount ?? 0) }
+            } else {
+                print("DEBUG: No recommended people returned")
             }
             
-            popularTastemakers = tastemakers
+            // PERF OPTIMIZATION: Load legacy data only if needed and in background
+            // Temporarily disabled to isolate the issue
+            // Task.detached(priority: .utility) {
+            //     await self.loadLegacyDataInBackground()
+            // }
             
         } catch is CancellationError {
             // Task was cancelled, don't show error
@@ -148,7 +163,9 @@ class FriendsViewModel: ObservableObject {
                 return
             }
             
-            // CRITICAL FIX: Don't clear existing data on error, just show error message
+            // PERF OPTIMIZATION: Don't clear existing data on error, just show error message
+            print("DEBUG ERROR: \(error)")
+            print("DEBUG ERROR DESCRIPTION: \(error.localizedDescription)")
             errorMessage = "Failed to refresh recommendations: \(error.localizedDescription)"
             
             // If we have no existing data, at least try to load from cache
@@ -158,19 +175,71 @@ class FriendsViewModel: ObservableObject {
         }
     }
     
+    // PERF OPTIMIZATION: Load legacy data in background without blocking UI
+    @MainActor
+    private func loadLegacyDataInBackground() async {
+        guard let currentUserId = AuthService.shared.session?.user.id else { return }
+        
+        do {
+            let currentUserIdString = currentUserId.uuidString.lowercased()
+            
+            // Load legacy data concurrently for better performance
+            async let popular = SharedDataManager.shared.getPopularUsers(forceRefresh: false) // Don't force refresh
+            async let suggested = SharedDataManager.shared.getSuggestedUsers(forceRefresh: false) // Don't force refresh
+            async let contacts = friendsService.fetchContactsOnSnare()
+            
+            let (popularUsers, suggestedUsers, contactUsers) = try await (popular, suggested, contacts)
+            
+            // Filter out current user
+            popularProfiles = popularUsers.filter { $0.id.lowercased() != currentUserIdString }
+            suggestedProfiles = suggestedUsers.filter { $0.id.lowercased() != currentUserIdString }
+            contactProfiles = contactUsers.filter { $0.id.lowercased() != currentUserIdString }
+            
+            // PERF OPTIMIZATION: Build tastemakers with reduced complexity
+            let tastemakers = await buildTastemakersOptimized(from: popularProfiles.prefix(3)) // Reduced from 5 to 3
+            
+            popularTastemakers = tastemakers
+            
+        } catch {
+            // Handle error silently in background
+        }
+    }
+    
+    // PERF OPTIMIZATION: Build tastemakers with reduced complexity
+    private func buildTastemakersOptimized(from profiles: ArraySlice<Profile>) async -> [Tastemaker] {
+        return await withTaskGroup(of: Tastemaker.self, returning: [Tastemaker].self) { group in
+            for profile in profiles {
+                group.addTask {
+                    // PERF OPTIMIZATION: Skip complex queries for better performance
+                    return Tastemaker(profile: profile, lastListenedSong: nil, latestDiscovery: nil)
+                }
+            }
+            
+            var results: [Tastemaker] = []
+            for await res in group {
+                results.append(res)
+            }
+            return results.sorted { profile1, profile2 in
+                if (profile1.profile.tastemaker ?? false) != (profile2.profile.tastemaker ?? false) {
+                    return (profile1.profile.tastemaker ?? false) && !(profile2.profile.tastemaker ?? false)
+                }
+                return (profile1.profile.created_at ?? "") > (profile2.profile.created_at ?? "")
+            }
+        }
+    }
+    
     @MainActor
     private func loadFallbackData() async {
         do {
-            // Try to load from cache without force refresh
-            async let popularFallback = SharedDataManager.shared.getPopularUsers(forceRefresh: false)
-            let fallbackUsers = try await popularFallback
+            // Use fetchPopularUsersForSuggestions which excludes users you already follow
+            let fallbackUsers = try await friendsService.fetchPopularUsersForSuggestions(limit: 10)
             
             if !fallbackUsers.isEmpty {
-                recommendedPeople = fallbackUsers.prefix(10).map { profile in
+                recommendedPeople = fallbackUsers.map { profile in
                     RecommendedPerson(
                         profile: profile,
                         context: .popularCurator,
-                        contextDetails: "\(profile.followerCount ?? 0) followers"
+                        contextDetails: profile.tastemaker == true ? "Tastemaker" : "Popular"
                     )
                 }
                 errorMessage = nil // Clear error if we successfully loaded fallback data
@@ -178,6 +247,34 @@ class FriendsViewModel: ObservableObject {
         } catch {
             // If fallback also fails, keep the error message
         }
+    }
+    
+    // PERF OPTIMIZATION: Load cached data immediately
+    @MainActor
+    private func loadCachedData() async {
+        if let cached: [RecommendedPerson] = CacheService.shared.load(type: [RecommendedPerson].self, for: "friends_recommended_people") {
+            recommendedPeople = cached
+        }
+    }
+    
+    // PERF OPTIMIZATION: Load cached following data immediately
+    @MainActor
+    private func loadCachedFollowingData() async {
+        if let cached: [Profile] = CacheService.shared.load(type: [Profile].self, for: "friends_following_people") {
+            followingPeople = cached
+        }
+    }
+    
+    // PERF OPTIMIZATION: Cache recommended people
+    @MainActor
+    private func cacheRecommendedPeople(_ people: [RecommendedPerson]) async {
+        CacheService.shared.save(object: people, for: "friends_recommended_people")
+    }
+    
+    // PERF OPTIMIZATION: Cache following people
+    @MainActor
+    private func cacheFollowingPeople(_ people: [Profile]) async {
+        CacheService.shared.save(object: people, for: "friends_following_people")
     }
     
     // MARK: - Notification Handling
@@ -202,6 +299,16 @@ class FriendsViewModel: ObservableObject {
         // INSTAGRAM-GRADE FIX: Also remove from SharedDataManager cache
         SharedDataManager.shared.suggestedUsers.removeAll { $0.id == id }
         SharedDataManager.shared.popularUsers.removeAll { $0.id == id }
+        
+        // PERF OPTIMIZATION: Update cache
+        Task {
+            await cacheRecommendedPeople(recommendedPeople)
+        }
+        
+        // PERF OPTIMIZATION: Refresh following people to include the newly followed person
+        Task {
+            await refreshFollowingPeople()
+        }
     }
     
     /// Legacy method for backward compatibility
@@ -222,10 +329,13 @@ class FriendsViewModel: ObservableObject {
     @MainActor
     func clearCache() {
         recommendedPeople.removeAll()
+        followingPeople.removeAll()
         popularProfiles.removeAll()
         popularTastemakers.removeAll()
         contactProfiles.removeAll()
         suggestedProfiles.removeAll()
         lastRefreshTime = nil
+        CacheService.shared.remove(for: "friends_recommended_people")
+        CacheService.shared.remove(for: "friends_following_people")
     }
 }

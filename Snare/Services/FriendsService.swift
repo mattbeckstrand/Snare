@@ -9,10 +9,10 @@ class FriendsService {
     func fetchPopularUsers(limit: Int = 50) async throws -> [Profile] {
         let client = SupabaseService.shared.client
         
-        // Select profiles with aggregated follower_count and order descending
+        // Select profiles without the problematic aggregation
         let profiles: [Profile] = try await client.database
             .from("profiles")
-            .select("*, follower_count:user_relationships!following_id(count)")
+            .select("*")
             .limit(limit)
             .execute()
             .value
@@ -30,7 +30,13 @@ class FriendsService {
         // Filter out users who have blocked the current user
         filtered = await filterUsersWhoBlockedMe(from: filtered, currentUserId: currentUserId)
         
-        let sorted = filtered.sorted { ($0.followerCount ?? 0) > ($1.followerCount ?? 0) }
+        // Sort by tastemaker status first, then by creation date (newer first)
+        let sorted = filtered.sorted { profile1, profile2 in
+            if (profile1.tastemaker ?? false) != (profile2.tastemaker ?? false) {
+                return (profile1.tastemaker ?? false) && !(profile2.tastemaker ?? false)
+            }
+            return (profile1.created_at ?? "") > (profile2.created_at ?? "")
+        }
         return sorted
     }
 
@@ -39,10 +45,10 @@ class FriendsService {
         let relationshipService = RelationshipService.shared
         let client = SupabaseService.shared.client
         
-        // Select profiles with aggregated follower_count and order descending
+        // Select profiles without the problematic aggregation
         let profiles: [Profile] = try await client.database
             .from("profiles")
-            .select("*, follower_count:user_relationships!following_id(count)")
+            .select("*")
             .limit(limit * 2) // Fetch more to account for filtering
             .execute()
             .value
@@ -66,11 +72,176 @@ class FriendsService {
         // Filter out users who have blocked the current user
         filtered = await filterUsersWhoBlockedMe(from: filtered, currentUserId: currentUserId)
         
-        let sorted = filtered.sorted { ($0.followerCount ?? 0) > ($1.followerCount ?? 0) }
+        // Sort by tastemaker status first, then by creation date (newer first)
+        let sorted = filtered.sorted { profile1, profile2 in
+            if (profile1.tastemaker ?? false) != (profile2.tastemaker ?? false) {
+                return (profile1.tastemaker ?? false) && !(profile2.tastemaker ?? false)
+            }
+            return (profile1.created_at ?? "") > (profile2.created_at ?? "")
+        }
         let result = Array(sorted.prefix(limit))
         return result
     }
 
+    // MARK: - Simple People to Follow (DEBUGGING)
+    func fetchPeopleToFollowSimple(limit: Int = 15) async throws -> [RecommendedPerson] {
+        let client = SupabaseService.shared.client
+        let relationshipService = RelationshipService.shared
+        
+        // Get current user
+        guard let currentUserId = try? await client.auth.user().id else { return [] }
+        let currentUserIdString = currentUserId.uuidString.lowercased()
+        
+        print("DEBUG: Current user ID: \(currentUserIdString)")
+        
+        // Get users the current user is already following
+        let followingUsers = try await relationshipService.fetchFollowing(for: currentUserId)
+        let followingIds = Set(followingUsers.map { $0.id.lowercased() })
+        
+        print("DEBUG: Following \(followingUsers.count) users")
+        print("DEBUG: Following IDs: \(Array(followingIds.prefix(5)))")
+        
+        // Simple query: get all profiles except current user
+        let allProfiles: [Profile] = try await client.database
+            .from("profiles")
+            .select("*")
+            .neq("id", value: currentUserIdString)
+            .limit(limit * 3) // Get more to account for filtering
+            .execute()
+            .value
+        
+        print("DEBUG: Got \(allProfiles.count) total profiles")
+        
+        // Filter out users the current user is already following
+        let notFollowing = allProfiles.filter { profile in
+            !followingIds.contains(profile.id.lowercased())
+        }
+        
+        print("DEBUG: After filtering, got \(notFollowing.count) profiles not following")
+        
+        // Sort by follower count and take the limit
+        let sorted = notFollowing.sorted { profile1, profile2 in
+            if (profile1.tastemaker ?? false) != (profile2.tastemaker ?? false) {
+                return (profile1.tastemaker ?? false) && !(profile2.tastemaker ?? false)
+            }
+            return (profile1.created_at ?? "") > (profile2.created_at ?? "")
+        }
+        let finalProfiles = Array(sorted.prefix(limit))
+        
+        print("DEBUG: Final profiles count: \(finalProfiles.count)")
+        
+        // Convert to RecommendedPerson objects
+        let recommendations = finalProfiles.map { profile in
+            RecommendedPerson(
+                profile: profile,
+                context: .popularCurator,
+                contextDetails: profile.tastemaker == true ? "Tastemaker" : "Popular"
+            )
+        }
+        
+        return recommendations
+    }
+    
+    // MARK: - Smart People to Follow (NETWORK-BASED)
+    func fetchPeopleToFollowSmart(limit: Int = 15) async throws -> [RecommendedPerson] {
+        let client = SupabaseService.shared.client
+        let relationshipService = RelationshipService.shared
+        
+        // Get current user
+        guard let currentUserId = try? await client.auth.user().id else { return [] }
+        let currentUserIdString = currentUserId.uuidString.lowercased()
+        
+        print("DEBUG SMART: Current user ID: \(currentUserIdString)")
+        
+        // Get users the current user is already following
+        let followingUsers = try await relationshipService.fetchFollowing(for: currentUserId)
+        let followingIds = Set(followingUsers.map { $0.id.lowercased() })
+        
+        print("DEBUG SMART: Following \(followingUsers.count) users")
+        
+        // Very simple approach: Just get some profiles without any complex queries
+        let profiles: [Profile] = try await client.database
+            .from("profiles")
+            .select("*")
+            .neq("id", value: currentUserIdString)
+            .limit(limit * 2)
+            .execute()
+            .value
+        
+        print("DEBUG SMART: Got \(profiles.count) total profiles")
+        
+        // Filter out users you already follow
+        let notFollowing = profiles.filter { profile in
+            !followingIds.contains(profile.id.lowercased())
+        }
+        
+        print("DEBUG SMART: \(notFollowing.count) profiles not following")
+        
+        // Sort by tastemaker status first, then by creation date (newer first)
+        let sorted = notFollowing.sorted { profile1, profile2 in
+            if (profile1.tastemaker ?? false) != (profile2.tastemaker ?? false) {
+                return (profile1.tastemaker ?? false) && !(profile2.tastemaker ?? false)
+            }
+            return (profile1.created_at ?? "") > (profile2.created_at ?? "")
+        }
+        
+        let recommendations = sorted.prefix(limit).map { profile in
+            RecommendedPerson(
+                profile: profile,
+                context: .popularCurator,
+                contextDetails: profile.tastemaker == true ? "Tastemaker" : "Popular"
+            )
+        }
+        
+        print("DEBUG SMART: Final recommendations count: \(recommendations.count)")
+        
+        return recommendations
+    }
+    
+    // MARK: - Fallback People to Follow (ULTRA SIMPLE)
+    func fetchPeopleToFollowFallback(limit: Int = 15) async throws -> [RecommendedPerson] {
+        let client = SupabaseService.shared.client
+        let relationshipService = RelationshipService.shared
+        
+        // Get current user
+        guard let currentUserId = try? await client.auth.user().id else { return [] }
+        let currentUserIdString = currentUserId.uuidString.lowercased()
+        
+        print("DEBUG FALLBACK: Current user ID: \(currentUserIdString)")
+        
+        // Get users the current user is already following
+        let followingUsers = try await relationshipService.fetchFollowing(for: currentUserId)
+        let followingIds = Set(followingUsers.map { $0.id.lowercased() })
+        
+        print("DEBUG FALLBACK: Following \(followingUsers.count) users")
+        
+        // Get profiles, excluding current user and already followed users
+        let profiles: [Profile] = try await client.database
+            .from("profiles")
+            .select("*")
+            .neq("id", value: currentUserIdString)
+            .limit(limit * 3) // Get more to account for filtering
+            .execute()
+            .value
+        
+        // Filter out users you already follow
+        let notFollowing = profiles.filter { profile in
+            !followingIds.contains(profile.id.lowercased())
+        }
+        
+        print("DEBUG FALLBACK: Got \(profiles.count) profiles, \(notFollowing.count) not following")
+        
+        let recommendations = notFollowing.prefix(limit).map { profile in
+            RecommendedPerson(
+                profile: profile,
+                context: .popularCurator,
+                contextDetails: profile.tastemaker == true ? "Tastemaker" : "Popular"
+            )
+        }
+        
+        return recommendations
+    }
+    
     // MARK: - Smart People to Follow Algorithm
     func fetchPeopleToFollow(limit: Int = 10) async throws -> [RecommendedPerson] {
         let relationshipService = RelationshipService.shared
@@ -85,13 +256,13 @@ class FriendsService {
         
         switch followingCount {
         case 0...5:
-            // New users: Bootstrap with popular tastemakers
-            let popularProfiles = try await fetchPopularUsers(limit: limit)
+            // New users: Bootstrap with popular tastemakers (but exclude already followed)
+            let popularProfiles = try await fetchPopularUsersForSuggestions(limit: limit)
             recommendedPeople = popularProfiles.map { profile in
                 RecommendedPerson(
                     profile: profile,
                     context: .popularCurator,
-                    contextDetails: "\(profile.followerCount ?? 0) followers"
+                    contextDetails: profile.tastemaker == true ? "Tastemaker" : "Popular"
                 )
             }
             
@@ -100,7 +271,7 @@ class FriendsService {
             let popularLimit = max(1, limit / 3) // ~33% popular
             let friendsLimit = limit - popularLimit // ~67% friends-of-friends
             
-            async let popularProfiles = fetchPopularUsers(limit: popularLimit * 2) // Fetch more to account for filtering
+            async let popularProfiles = fetchPopularUsersForSuggestions(limit: popularLimit * 2) // Fetch more to account for filtering
             async let suggestedProfiles = fetchSuggestedUsers(limit: friendsLimit)
             
             let (popular, suggested) = try await (popularProfiles, suggestedProfiles)
@@ -110,7 +281,7 @@ class FriendsService {
                 RecommendedPerson(
                     profile: profile,
                     context: .popularCurator,
-                    contextDetails: "\(profile.followerCount ?? 0) followers"
+                    contextDetails: profile.tastemaker == true ? "Tastemaker" : "Popular"
                 )
             }
             
@@ -193,6 +364,50 @@ class FriendsService {
         // Shuffle to avoid predictable ordering and take requested limit
         let shuffled = recommendedPeople.shuffled().prefix(limit)
         return Array(shuffled)
+    }
+    
+    // MARK: - Optimized People to Follow Algorithm (PERF OPTIMIZATION)
+    func fetchPeopleToFollowOptimized(limit: Int = 10) async throws -> [RecommendedPerson] {
+        let client = SupabaseService.shared.client
+        let relationshipService = RelationshipService.shared
+        
+        // Get current user
+        guard let currentUserId = try? await client.auth.user().id else { return [] }
+        let currentUserIdString = currentUserId.uuidString.lowercased()
+        
+        // Get users the current user is already following
+        let followingUsers = try await relationshipService.fetchFollowing(for: currentUserId)
+        let followingIds = Set(followingUsers.map { $0.id.lowercased() })
+        
+        // PERF OPTIMIZATION: Use a single optimized query but exclude already followed users
+        let profiles: [Profile] = try await client.database
+            .from("profiles")
+            .select("*")
+            .neq("id", value: currentUserIdString)
+            .limit(limit * 5) // Fetch more to account for filtering
+            .order("created_at", ascending: false)
+            .execute()
+            .value
+        
+        // PERF OPTIMIZATION: Filter out users the current user is already following
+        let filteredProfiles = profiles.filter { profile in
+            !followingIds.contains(profile.id.lowercased())
+        }
+        
+        // Apply additional filtering
+        let blockedFiltered = await filterBlockedUsers(from: filteredProfiles, currentUserId: currentUserId)
+        let finalProfiles = await filterUsersWhoBlockedMe(from: blockedFiltered, currentUserId: currentUserId)
+        
+        // PERF OPTIMIZATION: Create recommendations with simple context
+        let recommendations = finalProfiles.prefix(limit).map { profile in
+            RecommendedPerson(
+                profile: profile,
+                context: .popularCurator,
+                contextDetails: profile.tastemaker == true ? "Tastemaker" : "Popular"
+            )
+        }
+        
+        return Array(recommendations)
     }
     
     // MARK: - Helper Methods

@@ -29,7 +29,7 @@ class SharedDataManager: ObservableObject {
     // Cache durations (increased for better performance)
     private let profileCacheDuration: TimeInterval = 3600 // 1 hour
     private let followingCacheDuration: TimeInterval = 1800 // 30 minutes
-    private let popularCacheDuration: TimeInterval = 3600 // 1 hour
+    private let popularCacheDuration: TimeInterval = 7200 // PERF OPTIMIZATION: Increased to 2 hours for better performance
     private let favoritesCacheDuration: TimeInterval = 900 // 15 minutes
     
     // Services
@@ -127,11 +127,20 @@ class SharedDataManager: ObservableObject {
     // MARK: - Popular Users Management
     
     func getPopularUsers(forceRefresh: Bool = false) async -> [Profile] {
-        // Return cached if available and fresh (unless force refresh)
+        // PERF OPTIMIZATION: Return cached if available and fresh (unless force refresh)
         if !forceRefresh && !popularUsers.isEmpty,
            let lastFetch = lastPopularFetch,
            Date().timeIntervalSince(lastFetch) < popularCacheDuration {
             return popularUsers
+        }
+        
+        // PERF OPTIMIZATION: Try to load from cache first if no fresh data
+        if !forceRefresh && popularUsers.isEmpty {
+            if let cachedPopular: [Profile] = cacheService.load(type: [Profile].self, for: key("shared_popular_users")) {
+                popularUsers = cachedPopular
+                lastPopularFetch = Date()
+                return popularUsers
+            }
         }
         
         // Load fresh data
@@ -162,11 +171,20 @@ class SharedDataManager: ObservableObject {
     // MARK: - Suggested Users Management
     
     func getSuggestedUsers(forceRefresh: Bool = false) async -> [Profile] {
-        // CRITICAL FIX: Use separate timestamp for suggestions (unless force refresh)
+        // PERF OPTIMIZATION: Use separate timestamp for suggestions (unless force refresh)
         if !forceRefresh && !suggestedUsers.isEmpty,
            let lastFetch = lastSuggestedFetch,
            Date().timeIntervalSince(lastFetch) < popularCacheDuration {
             return suggestedUsers
+        }
+        
+        // PERF OPTIMIZATION: Try to load from cache first if no fresh data
+        if !forceRefresh && suggestedUsers.isEmpty {
+            if let cachedSuggested: [Profile] = cacheService.load(type: [Profile].self, for: key("shared_suggested_users")) {
+                suggestedUsers = cachedSuggested
+                lastSuggestedFetch = Date()
+                return suggestedUsers
+            }
         }
         
         // Load fresh data

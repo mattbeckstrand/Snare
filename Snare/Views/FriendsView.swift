@@ -8,25 +8,27 @@ struct FriendsView: View {
     @State private var isSearching = false
     @State private var searchError: String?
     @State private var searchTask: Task<Void, Never>?
+    @State private var selectedTab: FriendsTab = .peopleToFollow
+    
+    enum FriendsTab: String, CaseIterable {
+        case peopleToFollow = "People to Follow"
+        case following = "Following"
+    }
     
     var body: some View {
         NavigationView {
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    // Header Section
-                    headerSection
-                    
-                    // Content based on state
-                    if viewModel.isLoading && searchText.isEmpty {
-                        loadingSection
-                    } else if let error = viewModel.errorMessage, searchText.isEmpty {
-                        errorSection(error)
-                    } else if !searchText.isEmpty {
-                        searchResultsSection
-                    } else if !viewModel.recommendedPeople.isEmpty {
-                        recommendationsSection
-                    } else {
-                        emptyStateSection
+            VStack(spacing: 0) {
+                // Tab Selector
+                tabSelector
+                
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        // Content based on selected tab and state
+                        if selectedTab == .peopleToFollow {
+                            peopleToFollowContent
+                        } else {
+                            followingContent
+                        }
                     }
                 }
             }
@@ -50,12 +52,79 @@ struct FriendsView: View {
             }
             .onAppear {
                 Task {
-                    await preloadFriendsProfileImages()
+                    // PERF OPTIMIZATION: Load data first, then preload images in background
                     await viewModel.loadInitialData()
+                    
+                    // PERF OPTIMIZATION: Preload images asynchronously without blocking UI
+                    Task.detached(priority: .utility) {
+                        await self.preloadFriendsProfileImages()
+                    }
                 }
             }
             .sheet(isPresented: $showAllSuggested) {
                 PeopleToFollowListView(recommendedPeople: viewModel.recommendedPeople)
+            }
+        }
+    }
+    
+    // MARK: - Tab Selector
+    private var tabSelector: some View {
+        HStack(spacing: 0) {
+            ForEach(FriendsTab.allCases, id: \.self) { tab in
+                Button(action: {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        selectedTab = tab
+                    }
+                }) {
+                    VStack(spacing: 4) {
+                        Text(tab.rawValue)
+                            .font(.system(size: 16, weight: selectedTab == tab ? .semibold : .medium))
+                            .foregroundColor(selectedTab == tab ? .primary : .secondary)
+                        
+                        // Underline indicator
+                        Rectangle()
+                            .fill(selectedTab == tab ? Color.blue : Color.clear)
+                            .frame(height: 2)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 8)
+        .padding(.bottom, 16)
+    }
+    
+    // MARK: - People to Follow Content
+    private var peopleToFollowContent: some View {
+        VStack(spacing: 0) {
+            // Content based on state
+            if viewModel.isLoading && viewModel.recommendedPeople.isEmpty && searchText.isEmpty {
+                loadingSection
+            } else if let error = viewModel.errorMessage, searchText.isEmpty {
+                errorSection(error)
+            } else if !searchText.isEmpty {
+                searchResultsSection
+            } else if !viewModel.recommendedPeople.isEmpty {
+                recommendationsSection
+            } else {
+                emptyStateSection
+            }
+        }
+    }
+    
+    // MARK: - Following Content
+    private var followingContent: some View {
+        VStack(spacing: 0) {
+            // Content based on state
+            if viewModel.isLoadingFollowing && viewModel.followingPeople.isEmpty && searchText.isEmpty {
+                followingLoadingSection
+            } else if !searchText.isEmpty {
+                searchResultsSection
+            } else if !viewModel.followingPeople.isEmpty {
+                followingSection
+            } else {
+                followingEmptyStateSection
             }
         }
     }
@@ -77,6 +146,23 @@ struct FriendsView: View {
         }
     }
     
+    // MARK: - Following Header Section
+    private var followingHeaderSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("People You Follow")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundColor(.primary)
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+            
+            Text("\(viewModel.followingPeople.count) people you're following")
+                .font(.system(size: 14, weight: .regular))
+                .foregroundColor(.secondary)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 16)
+        }
+    }
+    
     // MARK: - Loading Section
     private var loadingSection: some View {
         VStack(spacing: 16) {
@@ -85,6 +171,21 @@ struct FriendsView: View {
                 .padding(.top, 40)
             
             Text("Finding people for you...")
+                .font(.system(size: 16, weight: .medium))
+                .foregroundColor(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.top, 60)
+    }
+    
+    // MARK: - Following Loading Section
+    private var followingLoadingSection: some View {
+        VStack(spacing: 16) {
+            ProgressView()
+                .scaleEffect(1.2)
+                .padding(.top, 40)
+            
+            Text("Loading your following...")
                 .font(.system(size: 16, weight: .medium))
                 .foregroundColor(.secondary)
         }
@@ -207,7 +308,7 @@ struct FriendsView: View {
     private var recommendationsSection: some View {
         VStack(spacing: 0) {
             LazyVStack(spacing: 12) {
-                ForEach(viewModel.recommendedPeople.prefix(10)) { recommendedPerson in
+                ForEach(viewModel.recommendedPeople) { recommendedPerson in
                     if let userID = UUID(uuidString: recommendedPerson.profile.id) {
                         NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID)) {
                             EnhancedPersonCard(recommendedPerson: recommendedPerson)
@@ -217,20 +318,63 @@ struct FriendsView: View {
                         EnhancedPersonCard(recommendedPerson: recommendedPerson)
                     }
                 }
-                
-                // Show "See More" if there are more recommendations
-                if viewModel.recommendedPeople.count > 10 {
-                    seeMoreButton
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 16)
-                        .background(Color(.systemBackground))
-                        .cornerRadius(16)
-                        .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 20)
+        }
+    }
+    
+    // MARK: - Following Section
+    private var followingSection: some View {
+        VStack(spacing: 0) {
+            LazyVStack(spacing: 12) {
+                ForEach(viewModel.followingPeople) { profile in
+                    if let userID = UUID(uuidString: profile.id) {
+                        NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID)) {
+                            FollowingUserRowView(user: profile)
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    } else {
+                        FollowingUserRowView(user: profile)
+                    }
                 }
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 20)
         }
+    }
+    
+    // MARK: - Following Empty State Section
+    private var followingEmptyStateSection: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "person.2.circle")
+                .font(.system(size: 60))
+                .foregroundColor(.secondary)
+                .padding(.top, 60)
+            
+            Text("Not following anyone yet")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundColor(.primary)
+            
+            Text("Start following people to see their activity here")
+                .font(.system(size: 16, weight: .regular))
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 40)
+            
+            Button("Find People") {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    selectedTab = .peopleToFollow
+                }
+            }
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundColor(.white)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 12)
+            .background(Color.blue)
+            .cornerRadius(8)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     
     // MARK: - See More Button
@@ -342,6 +486,34 @@ struct FriendsView: View {
     }
 }
 
+// MARK: - Following User Row View
+struct FollowingUserRowView: View {
+    let user: Profile
+    
+    var body: some View {
+        HStack(spacing: 12) {
+            if let userID = UUID(uuidString: user.id) {
+                NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID)) {
+                    ProfileAvatar.small(avatarUrl: user.avatar_url)
+                }
+                .buttonStyle(PlainButtonStyle())
+            } else {
+                ProfileAvatar.small(avatarUrl: user.avatar_url)
+            }
+            
+            VStack(alignment: .leading) {
+                Text(user.display_name ?? user.username ?? "Unknown")
+                    .font(.headline)
+                Text(user.username ?? "")
+                    .font(.subheadline)
+                    .foregroundColor(.gray)
+            }
+            
+            Spacer()
+        }
+    }
+}
+
 // MARK: - Search Result Card
 struct SearchResultCard: View {
     let profile: Profile
@@ -363,7 +535,7 @@ struct SearchResultCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 // Name and username
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(profile.displayName ?? profile.username ?? "Unknown")
+                    Text(profile.display_name ?? profile.username ?? "Unknown")
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundColor(.primary)
                         .lineLimit(1)
@@ -599,25 +771,8 @@ struct SearchResultCard: View {
 
 extension FriendsView {
     private func preloadFriendsProfileImages() async {
-        // Preload profile images for recommended people
-        let recommendedUrls = viewModel.recommendedPeople.compactMap { $0.profile.avatar_url }.filter { !$0.isEmpty }
-        for avatarUrl in recommendedUrls {
-
-        }
-        
-        // Legacy: Preload profile images for popular tastemakers (if still being used)
-        let tastemakerUrls = viewModel.popularTastemakers.compactMap { $0.profile.avatar_url }.filter { !$0.isEmpty }
-        for avatarUrl in tastemakerUrls {
-
-        }
-        
-        // Legacy: Preload profile images for suggested profiles (if still being used)
-        let suggestedUrls = viewModel.suggestedProfiles.compactMap { $0.avatar_url }.filter { !$0.isEmpty }
-        for avatarUrl in suggestedUrls {
-
-        }
-        
-        let totalPreloaded = recommendedUrls.count + tastemakerUrls.count + suggestedUrls.count
+        // Image preloading temporarily disabled - ImageCacheService was removed
+        // This will be reimplemented when the new image caching system is ready
     }
 }
 

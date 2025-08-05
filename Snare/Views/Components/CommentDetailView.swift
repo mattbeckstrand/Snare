@@ -24,13 +24,13 @@ struct CommentDetailView: View {
     @State private var discoveryReplies: [DiscoveryComment] = []
     @State private var newReply: String = ""
     @State private var replyTarget: ReviewComment? = nil
-    @State private var commentToReplyInSheet: ReviewComment?
+    @State private var commentToReplyInSheet: IdentifiableComment?
+    @State private var selectedReviewReply: ReviewComment? = nil
+    @State private var selectedDiscoveryReply: DiscoveryComment? = nil
     @FocusState private var isInputFocused: Bool
     @State private var isLoadingLike = false
 
-    // Nested reply navigation
-    @State private var selectedReviewReply: ReviewComment? = nil
-    @State private var selectedDiscoveryReply: DiscoveryComment? = nil
+
 
     @StateObject private var supabaseService = SupabaseService.shared
     @StateObject private var reviewCommentService = ReviewCommentService.shared
@@ -140,14 +140,7 @@ struct CommentDetailView: View {
             }
             Button("Cancel", role: .cancel) {}
         }
-        .fullScreenCover(item: $selectedReviewReply) { com in
-            CommentDetailView(comment: com, parent: parent, autoFocus: true)
-                .environmentObject(authViewModel)
-        }
-        .fullScreenCover(item: $selectedDiscoveryReply) { com in
-            CommentDetailView(comment: com, parent: parent, autoFocus: true)
-                .environmentObject(authViewModel)
-        }
+
         .sheet(isPresented: $showShareSheet) {
             shareSheetView
         }
@@ -165,7 +158,7 @@ struct CommentDetailView: View {
                 }
             )
         }
-        .sheet(item: $commentToReplyInSheet) { replyComment in
+        .sheet(item: $commentToReplyInSheet) { (replyComment: IdentifiableComment) in
             let reviewId: String = {
                 switch parent {
                 case .review(let id): return id
@@ -189,14 +182,22 @@ struct CommentDetailView: View {
             )
             ThreadedReplySheet(
                 review: dummyReview,
-                parentComment: replyComment,
+                parentComment: replyComment.comment as Codable,
                 currentUserProfile: authViewModel.profile,
-                onPost: { newReply in
+                onPost: { _ in
                     Task {
                         await loadReplies()
                     }
                 }
             )
+        }
+        .fullScreenCover(item: $selectedReviewReply) { com in
+            CommentDetailView(comment: com, parent: parent, autoFocus: true)
+                .environmentObject(authViewModel)
+        }
+        .fullScreenCover(item: $selectedDiscoveryReply) { com in
+            CommentDetailView(comment: com, parent: parent, autoFocus: true)
+                .environmentObject(authViewModel)
         }
     }
     
@@ -363,12 +364,12 @@ struct CommentDetailView: View {
                         parent: parent,
                         comment: reply,
                         onReply: {
-                            selectedReviewReply = reply
+                            commentToReplyInSheet = IdentifiableComment(reply)
                         },
                         onDelete: {
                             Task { await loadReplies() }
                         },
-                        navigateToParent: true
+                        navigateToParent: false
                     )
                     .padding(.vertical, 8)
                     // Replies now align flush left (no indentation or guideline)
@@ -380,12 +381,12 @@ struct CommentDetailView: View {
                         parent: parent,
                         comment: reply,
                         onReply: {
-                            selectedDiscoveryReply = reply
+                            commentToReplyInSheet = IdentifiableComment(reply)
                         },
                         onDelete: {
                             Task { await loadReplies() }
                         },
-                        navigateToParent: true
+                        navigateToParent: false
                     )
                     .padding(.vertical, 8)
                     // Flush left alignment
@@ -540,11 +541,13 @@ struct CommentDetailView: View {
             case .review:
                 if let reviewComment = comment as? ReviewComment {
                     let allComments = try await reviewCommentService.fetchComments(for: reviewComment.reviewId)
+                    // Get all replies that have this comment as a parent (direct replies)
                     fetchedReview = allComments.filter { $0.parentId == commentId }
                 }
             case .discovery:
                 if let discoveryComment = comment as? DiscoveryComment {
                     let allComments = try await discoveryCommentService.fetchComments(for: discoveryComment.discoveryId)
+                    // Get all replies that have this comment as a parent (direct replies)
                     fetchedDiscovery = allComments.filter { $0.parentId == commentId }
                 }
             }
