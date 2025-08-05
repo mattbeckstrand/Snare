@@ -285,6 +285,14 @@ struct PriorityFeedCard: View {
         .onAppear {
             loadCounts()
         }
+        .onReceive(socialStateManager.reviewStatePublisher(for: userFavorite?.id.uuidString ?? "")) { state in
+            // Update local state from social state manager
+            likeCount = state.likeCount
+            commentCount = state.commentCount
+            isLiked = state.isLiked
+            isReposted = state.isReposted
+            repostCount = state.repostCount
+        }
 
     }
     
@@ -700,7 +708,10 @@ struct PriorityFeedCard: View {
     @State private var commentCount = 0
     @State private var isLiked = false
     @State private var isLoadingLike = false
+    @State private var isReposted = false
+    @State private var repostCount = 0
     @StateObject private var reviewCommentService = ReviewCommentService.shared
+    @StateObject private var socialStateManager = SocialStateManager.shared
     @StateObject private var supabaseService = SupabaseService.shared
 
     private func loadCounts() {

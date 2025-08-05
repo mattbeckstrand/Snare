@@ -22,6 +22,7 @@ struct RepostRowView: View {
     @StateObject private var commentLikeService = CommentLikeService.shared
     @StateObject private var reviewCommentService = ReviewCommentService.shared
     @StateObject private var discoveryCommentService = DiscoveryCommentService.shared
+    @StateObject private var socialStateManager = SocialStateManager.shared
     
     // Check if this is a self-repost
     private var isSelfRepost: Bool {
@@ -92,6 +93,22 @@ struct RepostRowView: View {
         .padding(.vertical, 12) // Consistent vertical padding with other components
         .onAppear {
             loadSocialData()
+        }
+        .onReceive(socialStateManager.reviewStatePublisher(for: repost.content?.id.uuidString ?? "")) { state in
+            // Update local state from social state manager for reviews
+            likeCount = state.likeCount
+            commentCount = state.commentCount
+            isLiked = state.isLiked
+            isReposted = state.isReposted
+            repostCount = state.repostCount
+        }
+        .onReceive(socialStateManager.discoveryStatePublisher(for: repost.discovery?.id.uuidString ?? "")) { state in
+            // Update local state from social state manager for discoveries
+            likeCount = state.likeCount
+            commentCount = state.commentCount
+            isLiked = state.isLiked
+            isReposted = state.isReposted
+            repostCount = state.repostCount
         }
         .fullScreenCover(isPresented: $showCommentDetail) {
             NavigationView {
@@ -271,7 +288,19 @@ struct RepostRowView: View {
         do {
             let contentId = getContentId()
             let count = try await getCommentCount(for: contentId)
-            await MainActor.run { commentCount = count }
+            await MainActor.run { 
+                commentCount = count
+                // Update social state manager
+                switch repost.contentType {
+                case .review:
+                    socialStateManager.updateReviewCommentCount(for: contentId.uuidString, commentCount: count)
+                case .discovery:
+                    socialStateManager.updateDiscoveryCommentCount(for: contentId.uuidString, commentCount: count)
+                case .comment:
+                    // Comments don't have comment counts on themselves
+                    break
+                }
+            }
         } catch {
         }
     }
@@ -320,7 +349,31 @@ struct RepostRowView: View {
                 await loadLikeStatus()
                 await loadLikeCount()
                 
-                await MainActor.run { isLoadingLike = false }
+                await MainActor.run { 
+                    isLoadingLike = false
+                    // Update social state manager
+                    let contentId = getContentId()
+                    switch repost.contentType {
+                    case .review:
+                        socialStateManager.updateReviewLikeState(
+                            for: contentId.uuidString,
+                            isLiked: isLiked,
+                            likeCount: likeCount
+                        )
+                    case .discovery:
+                        socialStateManager.updateDiscoveryLikeState(
+                            for: contentId.uuidString,
+                            isLiked: isLiked,
+                            likeCount: likeCount
+                        )
+                    case .comment:
+                        socialStateManager.updateCommentLikeState(
+                            for: contentId.uuidString,
+                            isLiked: isLiked,
+                            likeCount: likeCount
+                        )
+                    }
+                }
             } catch {
                 // Revert on error
                 await MainActor.run {
@@ -356,7 +409,28 @@ struct RepostRowView: View {
                 await loadRepostStatus()
                 await loadRepostCount()
                 
-                await MainActor.run { isLoadingRepost = false }
+                await MainActor.run { 
+                    isLoadingRepost = false
+                    // Update social state manager
+                    let contentId = getContentId()
+                    switch repost.contentType {
+                    case .review:
+                        socialStateManager.updateReviewRepostState(
+                            for: contentId.uuidString,
+                            isReposted: isReposted,
+                            repostCount: repostCount
+                        )
+                    case .discovery:
+                        socialStateManager.updateDiscoveryRepostState(
+                            for: contentId.uuidString,
+                            isReposted: isReposted,
+                            repostCount: repostCount
+                        )
+                    case .comment:
+                        // Comments don't have repost functionality yet
+                        break
+                    }
+                }
             } catch {
                 // Revert on error
                 await MainActor.run {
