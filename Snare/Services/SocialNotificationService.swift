@@ -124,21 +124,20 @@ class SocialNotificationService: ObservableObject {
         contentTitle: String? = nil,
         contentArtist: String? = nil
     ) async {
-        let title = "New Reply"
-        let body = "\(replierName) replied to your comment"
+        let title = "New Comment"
+        let body = "\(replierName) commented on your comment"
         
         var data: [String: Any] = [
-            "type": "comment_reply",
-            "contentType": contentType,
-            "contentId": parentCommentId, // Use parent comment ID for navigation
-            "parentCommentId": parentCommentId,
-            "replyCommentId": replyCommentId,
-            "replierName": replierName,
-            "replyContent": replyContent
+            "type": "comment",
+            "contentType": "comment", // This is a comment on a comment
+            "contentId": parentCommentId, // The comment being replied to
+            "commentId": replyCommentId, // The new reply comment
+            "commentContent": replyContent,
+            "commenterName": replierName
         ]
         
         if let replierId = replierId {
-            data["replierId"] = replierId
+            data["commenterId"] = replierId
         }
         
         if let title = contentTitle {
@@ -152,7 +151,7 @@ class SocialNotificationService: ObservableObject {
             userId: userId,
             title: title,
             body: body,
-            type: "comment_reply",
+            type: "comment",
             data: data
         )
     }
@@ -328,6 +327,15 @@ class SocialNotificationService: ObservableObject {
             // Get current unread count for badge
             let unreadCount = await getUnreadNotificationCount(userId: userId)
             
+            // Create database notification record
+            await createDatabaseNotification(
+                userId: userId,
+                title: title,
+                body: body,
+                type: type,
+                data: data
+            )
+            
             // Send the push notification
             try await SupabaseService.shared.sendPushNotification(
                 userId: userId,
@@ -339,6 +347,7 @@ class SocialNotificationService: ObservableObject {
             )
             
         } catch {
+            print("🔗 SocialNotificationService: Error sending notification: \(error)")
         }
     }
     
@@ -357,6 +366,8 @@ class SocialNotificationService: ObservableObject {
             case "like":
                 result = notificationSettings.likes ?? true
             case "comment":
+                result = notificationSettings.comments ?? true
+            case "comment_reply":
                 result = notificationSettings.comments ?? true
             case "follow":
                 result = notificationSettings.follows ?? true
@@ -392,6 +403,82 @@ class SocialNotificationService: ObservableObject {
             return response.count ?? 0
         } catch {
             return 0
+        }
+    }
+    
+    /// Create database notification record
+    private func createDatabaseNotification(
+        userId: String,
+        title: String,
+        body: String,
+        type: String,
+        data: [String: Any]
+    ) async {
+        do {
+            // Extract relevant data for the notification
+            let actorId = data["likerId"] as? String ?? 
+                         data["commenterId"] as? String ?? 
+                         data["replierId"] as? String ?? 
+                         data["followerId"] as? String ?? 
+                         data["actorId"] as? String ?? ""
+            
+            let contentId = data["contentId"] as? String ?? 
+                           data["reviewId"] as? String ?? 
+                           data["discoveryId"] as? String ?? 
+                           data["commentId"] as? String ?? 
+                           data["parentCommentId"] as? String
+            
+            let contentType = data["contentType"] as? String
+            
+            let contentTitle = data["contentTitle"] as? String
+            
+            // Create notification record using a proper struct
+            struct NotificationInsert: Codable {
+                let user_id: String
+                let type: String
+                let title: String
+                let message: String
+                let actor_id: String
+                let content_id: String?
+                let content_type: String?
+                let content_title: String?
+                let is_read: Bool
+                let unified_data: [String: String]?
+            }
+            
+            // Convert data to [String: String] for unified_data
+            let unifiedData = data.compactMapValues { value in
+                if let stringValue = value as? String {
+                    return stringValue
+                } else if let intValue = value as? Int {
+                    return String(intValue)
+                } else if let boolValue = value as? Bool {
+                    return String(boolValue)
+                }
+                return nil
+            }
+            
+            let notificationData = NotificationInsert(
+                user_id: userId,
+                type: type,
+                title: title,
+                message: body,
+                actor_id: actorId,
+                content_id: contentId,
+                content_type: contentType,
+                content_title: contentTitle,
+                is_read: false,
+                unified_data: unifiedData
+            )
+            
+            // Insert into database
+            try await SupabaseService.shared.client
+                .from("notifications")
+                .insert(notificationData)
+                .execute()
+            
+        } catch {
+            print("🔗 SocialNotificationService: Error creating database notification: \(error)")
         }
     }
 } 

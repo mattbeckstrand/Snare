@@ -16,6 +16,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
             if let error = error {
                 // Handle error silently
             }
+            // Update the PushNotificationService authorization status
+            DispatchQueue.main.async {
+                PushNotificationService.shared.checkAuthorizationStatus()
+            }
         }
         
         return true
@@ -29,8 +33,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         // Store the device token
         UserDefaults.standard.set(tokenString, forKey: "deviceToken")
         
-        // Send token to your server if needed
-        // sendDeviceTokenToServer(tokenString)
+        // Send token to server
+        Task {
+            await PushNotificationService.shared.registerDeviceToken(tokenString)
+        }
     }
     
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
@@ -39,34 +45,14 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
     
     // Handle notification when app is in background/closed
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
-        let userInfo = response.notification.request.content.userInfo
-        
-        // Process the notification data
-        if let notificationData = userInfo["notification_data"] as? [String: Any] {
-            // Handle notification data
-            processNotificationData(notificationData)
-        }
-        
-        completionHandler()
+        // Delegate to PushNotificationService for proper handling
+        PushNotificationService.shared.userNotificationCenter(center, didReceive: response, withCompletionHandler: completionHandler)
     }
     
     // Handle notification when app is in foreground
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        let userInfo = notification.request.content.userInfo
-        
-        // Process the notification data
-        if let notificationData = userInfo["notification_data"] as? [String: Any] {
-            // Handle notification data
-            processNotificationData(notificationData)
-        }
-        
-        // Show notification even when app is in foreground
-        completionHandler([.banner, .sound, .badge])
-    }
-    
-    private func processNotificationData(_ notificationData: [String: Any]) {
-        // Process notification data as needed
-        // This could include navigation, data updates, etc.
+        // Delegate to PushNotificationService for proper handling
+        PushNotificationService.shared.userNotificationCenter(center, willPresent: notification, withCompletionHandler: completionHandler)
     }
 }
     

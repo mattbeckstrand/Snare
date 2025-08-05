@@ -2,6 +2,7 @@ import Foundation
 import Supabase
 
 // Import required models and services
+import SwiftUI
 
 @MainActor
 class DiscoveryCommentService: ObservableObject {
@@ -212,6 +213,9 @@ class DiscoveryCommentService: ObservableObject {
                 .insert(likeData)
                 .execute()
             
+            // Send notification for comment like using the centralized CommentLikeService
+            await CommentLikeService.shared.sendCommentLikeNotification(commentId: commentId, from: userId.uuidString)
+            
         } catch {
             
             // Check for duplicate error (code 23505)
@@ -408,6 +412,8 @@ class DiscoveryCommentService: ObservableObject {
         } catch {
         }
     }
+    
+
     
     // MARK: - Mention Notifications
     

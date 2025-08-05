@@ -14,7 +14,6 @@ extension Optional where Wrapped == String {
 enum NotificationType: String, CaseIterable, Codable {
     case like = "like"
     case comment = "comment"
-    case commentReply = "comment_reply"
     case follow = "follow"
     case followRequest = "follow_request"
     case repost = "repost"
@@ -26,7 +25,6 @@ enum NotificationType: String, CaseIterable, Codable {
         switch self {
         case .like: return "heart.fill"
         case .comment: return "message.fill"
-        case .commentReply: return "message.fill"
         case .follow: return "person.badge.plus"
         case .followRequest: return "person.badge.plus"
         case .repost: return "arrow.triangle.2.circlepath"
@@ -40,7 +38,6 @@ enum NotificationType: String, CaseIterable, Codable {
         switch self {
         case .like: return .red
         case .comment: return .blue
-        case .commentReply: return .blue
         case .follow: return .green
         case .followRequest: return .orange
         case .repost: return .blue
@@ -220,10 +217,11 @@ struct IndividualNotification: Identifiable, Codable {
     
     var navigationTarget: String {
         switch type {
-        case .like, .comment, .repost:
+        case .like, .repost:
             return contentType == "review" ? "review_detail" : "discovery_detail"
-        case .commentReply:
-            return "comment_detail"
+        case .comment:
+            // For comments, check if it's a comment on a comment (reply) or comment on content
+            return contentType == "comment" ? "comment_detail" : (contentType == "review" ? "review_detail" : "discovery_detail")
         case .follow, .followRequest:
             return "user_profile"
         case .mention:
@@ -237,7 +235,7 @@ struct IndividualNotification: Identifiable, Codable {
         var data: [String: String] = [:]
         
         switch type {
-        case .like, .comment, .repost:
+        case .like, .repost:
             if let contentId = contentId {
                 if contentType == "review" {
                     data["review_id"] = contentId.uuidString
@@ -245,9 +243,16 @@ struct IndividualNotification: Identifiable, Codable {
                     data["discovery_id"] = contentId.uuidString
                 }
             }
-        case .commentReply:
+        case .comment:
             if let contentId = contentId {
-                data["comment_id"] = contentId.uuidString
+                if contentType == "comment" {
+                    // This is a comment on a comment (reply)
+                    data["comment_id"] = contentId.uuidString
+                } else if contentType == "review" {
+                    data["review_id"] = contentId.uuidString
+                } else if contentType == "discovery" {
+                    data["discovery_id"] = contentId.uuidString
+                }
             }
         case .follow, .followRequest:
             data["user_id"] = actorId.uuidString

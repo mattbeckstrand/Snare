@@ -383,28 +383,21 @@ struct NotificationView: View {
                         requiresSheetDismissal: true,
                         asyncValidation: nil
                     )
+                case "comment":
+                    // This is a comment on a comment (reply)
+                    request = NavigationRequest(
+                        destination: .comment(contentId.uuidString),
+                        requiredTab: nil,
+                        requiresSheetDismissal: true,
+                        asyncValidation: nil
+                    )
                 default:
                     print("🔗 NotificationView: Unknown content type for comment/mention: \(type)")
                     await MainActor.run { isProcessingAction = false }
                     return
                 }
                 
-            case .commentReply:
-                // For comment replies, we need to navigate to the comment detail view
-                // The contentId should be the comment ID that was replied to
-                guard let commentId = notification.contentId else {
-                    print("🔗 NotificationView: Missing contentId for comment reply notification")
-                    await MainActor.run { isProcessingAction = false }
-                    return
-                }
-                
-                print("🔗 NotificationView: Creating comment reply navigation request")
-                request = NavigationRequest(
-                    destination: .comment(commentId.uuidString),
-                    requiredTab: nil,
-                    requiresSheetDismissal: true,
-                    asyncValidation: nil
-                )
+
                 
             default:
                 print("🔗 NotificationView: Unhandled notification type: \(notification.type)")

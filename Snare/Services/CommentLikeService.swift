@@ -72,7 +72,7 @@ class CommentLikeService: ObservableObject {
     
     // MARK: - Comment Like Notifications
     
-    private func sendCommentLikeNotification(commentId: UUID, from likerId: String) async {
+    func sendCommentLikeNotification(commentId: UUID, from likerId: String) async {
         do {
             // First, try to find the comment in review_comments
             let reviewComment: [ReviewComment] = try await client.database
@@ -122,7 +122,7 @@ class CommentLikeService: ObservableObject {
                     from: likerName,
                     likerId: likerId,
                     contentType: "comment",
-                    contentId: reviewData.id.uuidString,
+                    contentId: commentId.uuidString, // Use comment ID for navigation
                     commentId: commentId.uuidString,
                     contentTitle: reviewData.title,
                     contentArtist: reviewData.artist
@@ -178,7 +178,7 @@ class CommentLikeService: ObservableObject {
                     from: likerName,
                     likerId: likerId,
                     contentType: "comment",
-                    contentId: discoveryData.id.uuidString,
+                    contentId: commentId.uuidString, // Use comment ID for navigation
                     commentId: commentId.uuidString,
                     contentTitle: discoveryData.title,
                     contentArtist: discoveryData.artist
