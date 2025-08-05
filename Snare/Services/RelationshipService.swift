@@ -513,45 +513,19 @@ class RelationshipService {
     func searchUsers(query: String, currentUserId: UUID? = nil) async throws -> [Profile] {
         guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
         
-        // Search by both username and display_name using OR condition
-        // First, search by username
-        let usernameProfiles: [Profile] = try await client
+        // Simple search by username and display_name
+        let profiles: [Profile] = try await client
             .from("profiles")
-            .select()
-            .ilike("username", value: "%\(query)%")
-            // .eq("privacy_settings->>show_in_discovery", value: "true") // TEMPORARILY REMOVED
-            .limit(10)
-            .execute()
-            .value
-        print("DEBUG: usernameProfiles count: \(usernameProfiles.count)")
-        
-        // Then, search by display_name
-        let displayNameProfiles: [Profile] = try await client
-            .from("profiles")
-            .select()
+            .select("*")
             .or("username.ilike.%\(query)%,display_name.ilike.%\(query)%")
-            // .eq("privacy_settings->>show_in_discovery", value: "true") // TEMPORARILY REMOVED
-            .limit(10)
+            .limit(20)
             .execute()
             .value
-        print("DEBUG: displayNameProfiles count: \(displayNameProfiles.count)")
         
-        // Combine and deduplicate results
-        var allProfiles = usernameProfiles + displayNameProfiles
-        print("DEBUG: allProfiles count before deduplication: \(allProfiles.count)")
-        var uniqueProfiles: [Profile] = []
-        var seenIds = Set<String>()
-        
-        for profile in allProfiles {
-            if !seenIds.contains(profile.id) {
-                uniqueProfiles.append(profile)
-                seenIds.insert(profile.id)
-            }
-        }
-        print("DEBUG: uniqueProfiles count after deduplication: \(uniqueProfiles.count)")
+        print("DEBUG: Found \(profiles.count) profiles for query: \(query)")
         
         // Sort by relevance (exact matches first, then partial matches)
-        let sortedProfiles = uniqueProfiles.sorted { profile1, profile2 in
+        let sortedProfiles = profiles.sorted { profile1, profile2 in
             let queryLower = query.lowercased()
             let username1 = profile1.username?.lowercased() ?? ""
             let username2 = profile2.username?.lowercased() ?? ""
@@ -577,7 +551,6 @@ class RelationshipService {
             // Finally, sort by username
             return username1 < username2
         }
-        print("DEBUG: sortedProfiles count: \(sortedProfiles.count)")
         
         // Filter out blocked users if currentUserId is provided
         var finalProfiles = sortedProfiles
@@ -585,8 +558,8 @@ class RelationshipService {
             finalProfiles = await filterBlockedUsers(from: finalProfiles, currentUserId: currentUserId)
             finalProfiles = await filterUsersWhoBlockedMe(from: finalProfiles, currentUserId: currentUserId)
         }
-        print("DEBUG: finalProfiles count after filtering: \(finalProfiles.count)")
         
+        print("DEBUG: Final search results: \(finalProfiles.count)")
         return Array(finalProfiles.prefix(10))
     }
 }

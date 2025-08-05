@@ -771,23 +771,8 @@ struct SearchResultCard: View {
 
 extension FriendsView {
     private func preloadFriendsProfileImages() async {
-        // PERF OPTIMIZATION: Only preload images for visible recommendations (first 10)
-        let visibleRecommendedUrls = viewModel.recommendedPeople.prefix(10).compactMap { $0.profile.avatar_url }.filter { !$0.isEmpty }
-        
-        // PERF OPTIMIZATION: Preload following people images
-        let followingUrls = viewModel.followingPeople.prefix(10).compactMap { $0.avatar_url }.filter { !$0.isEmpty }
-        
-        // PERF OPTIMIZATION: Use batch preloading for better performance
-        let allUrls = Array(visibleRecommendedUrls) + Array(followingUrls)
-        ImageCacheService.shared.batchPreloadProfileImages(urls: allUrls)
-        
-        // PERF OPTIMIZATION: Skip legacy preloading for better performance
-        // Only preload if absolutely necessary
-        if visibleRecommendedUrls.isEmpty && followingUrls.isEmpty {
-            // Fallback: preload a few popular tastemaker images
-            let tastemakerUrls = viewModel.popularTastemakers.prefix(3).compactMap { $0.profile.avatar_url }.filter { !$0.isEmpty }
-            ImageCacheService.shared.batchPreloadProfileImages(urls: Array(tastemakerUrls))
-        }
+        // Image preloading temporarily disabled - ImageCacheService was removed
+        // This will be reimplemented when the new image caching system is ready
     }
 }
 

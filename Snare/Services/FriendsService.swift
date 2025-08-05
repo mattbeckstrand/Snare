@@ -135,7 +135,7 @@ class FriendsService {
             RecommendedPerson(
                 profile: profile,
                 context: .popularCurator,
-                contextDetails: profile.tastemaker == true ? "Tastemaker" : "Music lover"
+                contextDetails: profile.tastemaker == true ? "Tastemaker" : "Popular"
             )
         }
         
@@ -162,7 +162,7 @@ class FriendsService {
         // Very simple approach: Just get some profiles without any complex queries
         let profiles: [Profile] = try await client.database
             .from("profiles")
-            .select("id, username, first_name, last_name, avatar_url, bio, created_at, tastemaker")
+            .select("*")
             .neq("id", value: currentUserIdString)
             .limit(limit * 2)
             .execute()
