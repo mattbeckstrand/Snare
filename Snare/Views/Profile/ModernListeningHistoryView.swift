@@ -1127,10 +1127,6 @@ private struct ContentTypeButton: View {
                     Text(artistName)
                         .appTextStyle(.body)
                         .appForeground(AppColors.primary)
-                    
-                    Text("Top song: \(topSong)")
-                        .appTextStyle(.secondary)
-                        .appForeground(AppColors.secondary)
                 }
                 
                 Spacer()

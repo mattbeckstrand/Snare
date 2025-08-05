@@ -14,13 +14,27 @@ class CrossPlatformLinkService {
     
     private init() {}
     
+    // MARK: - Region Detection
+    
+    /// Get the user's Apple Music region for constructing URLs
+    /// - Returns: Country code (e.g., "us", "uk", "ca") for Apple Music URLs
+    private func getAppleMusicRegion() -> String {
+        // Try to get the user's current region
+        if let regionCode = Locale.current.region?.identifier.lowercased() {
+            return regionCode
+        }
+        
+        // Fallback to US if we can't determine region
+        return "us"
+    }
+    
     /// Gets the appropriate URL and platform name for a song based on the user's preferred platform
     func getSongLink(for song: Song) async -> (url: URL?, platformName: String) {
         // Get user's preferred platform
         let preferredPlatform = await getUserPreferredPlatform()
         let preferredPlatformName = preferredPlatform == .spotify ? "Spotify" : "Apple Music"
         
-        // Ensure song has ISRC for cross-platform lookup
+        // Ensure song has ISRC for cross-platform lookup (adds it once via Spotify if missing)
         let _ = await ensureSongHasISRC(song)
         
         // Try to get the URL for the preferred platform
@@ -71,15 +85,13 @@ class CrossPlatformLinkService {
             return isrc
         }
         
-        // Try to find ISRC via Spotify search
-        if let foundISRC = await findISRCViaSpotify(for: song) {
-            // Update the database with the found ISRC
-            do {
-                try await musicService.updateSongISRC(songId: song.id, isrc: foundISRC)
-                return foundISRC
-            } catch {
-                print("❌ Failed to update song ISRC in database: \(error)")
+        // Discover ISRC once via Spotify API
+        if let foundISRC = await ISRCService.shared.fetchISRC(for: song) {
+            // Persist asynchronously (no await on caller path)
+            Task {
+                try? await SupabaseService.shared.updateSongISRC(id: song.id, isrc: foundISRC)
             }
+            return foundISRC
         }
         
         return nil // Return nil if ISRC lookup failed
@@ -106,27 +118,48 @@ class CrossPlatformLinkService {
     }
     
     private func getSongURL(for song: Song, on platform: MusicServiceManager.MusicPlatform) async -> URL? {
+        // Always make sure we have ISRC first
+        let isrc = await ensureSongHasISRC(song)
+
         switch platform {
         case .spotify:
-            // If song already has Spotify ID, use it
-            if let spotifyId = song.spotifyId {
-                return getSpotifyURL(trackId: spotifyId)
+            // 1. Direct Spotify ID stored in database
+            if let id = song.spotifyId {
+                return getSpotifyURL(trackId: id)
             }
-            
-            // Try to find Spotify ID using ISRC or search
-            if let spotifyId = await findSpotifyId(for: song) {
-                return getSpotifyURL(trackId: spotifyId)
+            // 2. Attempt to resolve catalog ID via Spotify Web API (user token required)
+            if let resolvedId = await findSpotifyId(for: song) {
+                return getSpotifyURL(trackId: resolvedId)
+            }
+            // 3. Fallback: open Spotify search for ISRC so user can still find the track
+            if let code = isrc {
+                if let deep = URL(string: "spotify:search:isrc:\(code)") {
+                    return deep
+                }
+                return URL(string: "https://open.spotify.com/search/isrc%3A\(code)")
             }
             
         case .appleMusic:
-            // If song already has Apple Music ID, use it
-            if let appleMusicId = song.appleMusicId {
-                return URL(string: "https://music.apple.com/us/song/\(appleMusicId)")
+            // 1. Use stored Apple Music ID only if it's a valid numeric ID
+            if let id = song.appleMusicId, id.range(of: "^\\d{7,12}$", options: .regularExpression) != nil {
+                let url = URL(string: "https://music.apple.com/\(getAppleMusicRegion())/song/\(id)")
+                print("🍎 Using stored Apple Music ID: \(url?.absoluteString ?? "nil") for song \(song.title)")
+                return url
             }
             
-            // Try to find Apple Music ID using ISRC or search
-            if let appleMusicId = await findAppleMusicId(for: song) {
-                return URL(string: "https://music.apple.com/us/song/\(appleMusicId)")
+            // 2. Attempt to resolve catalog ID via Apple Music API (developer token)
+            if let resolvedId = await findAppleMusicId(for: song) {
+                let direct = URL(string: "https://music.apple.com/\(getAppleMusicRegion())/song/\(resolvedId)")
+                print("🍎 Resolved Apple Music ID via API: \(direct?.absoluteString ?? "nil") for song \(song.title)")
+                return direct
+            }
+            
+            // 3. Fallback: open search results with ISRC so the user can still reach the track
+            if let code = isrc {
+                let reg = getAppleMusicRegion()
+                let url = URL(string: "https://music.apple.com/\(reg)/search?term=\(code)")
+                print("🔍 Using ISRC search results link: \(url?.absoluteString ?? "nil") for song \(song.title)")
+                return url
             }
         }
         
@@ -143,7 +176,7 @@ class CrossPlatformLinkService {
             
         case .appleMusic:
             if let appleMusicId = album.appleMusicId {
-                return URL(string: "https://music.apple.com/us/album/\(appleMusicId)")
+                return URL(string: "https://music.apple.com/\(getAppleMusicRegion())/album/\(appleMusicId)")
             }
             // Could add album search here if needed
         }
@@ -206,8 +239,7 @@ class CrossPlatformLinkService {
     }
     
     private func findAppleMusicId(for song: Song) async -> String? {
-        guard musicServiceManager.isConnected(to: .appleMusic) else { return nil }
-        
+
         do {
             // Try ISRC first if available
             if let isrc = song.isrc, !isrc.isEmpty {
@@ -291,7 +323,7 @@ class CrossPlatformLinkService {
             return (getSpotifyURL(trackId: spotifyId), "Spotify")
         }
         if let appleMusicId = song.appleMusicId {
-            return (URL(string: "https://music.apple.com/us/song/\(appleMusicId)"), "Apple Music")
+            return (URL(string: "https://music.apple.com/\(getAppleMusicRegion())/song/\(appleMusicId)"), "Apple Music")
         }
         return (nil, "Music App")
     }
@@ -301,7 +333,7 @@ class CrossPlatformLinkService {
             return (URL(string: "https://open.spotify.com/album/\(spotifyId)"), "Spotify")
         }
         if let appleMusicId = album.appleMusicId {
-            return (URL(string: "https://music.apple.com/us/album/\(appleMusicId)"), "Apple Music")
+            return (URL(string: "https://music.apple.com/\(getAppleMusicRegion())/album/\(appleMusicId)"), "Apple Music")
         }
         return (nil, "Music App")
     }
