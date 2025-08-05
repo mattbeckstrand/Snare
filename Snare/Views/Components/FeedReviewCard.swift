@@ -180,7 +180,7 @@ struct FeedReviewCard: View {
                     // Review snippet if available
                     if let snippet = reviewSnippet {
                         Text(snippet)
-                            .font(.system(size: 13))
+                            .appTextStyle(.secondary)
                             .foregroundColor(.primary)
                             .lineLimit(2)
                     }

@@ -373,7 +373,14 @@ struct ProfileView: View {
             followersFollowingCounts
             connectedPlatforms
             Spacer()
-            Button(action: { showPlaylistSelector = true }) {
+            Button(action: { 
+                print("🔗 ProfileView: Add Playlists button tapped")
+                // Ensure playlists are loaded before showing selector
+                Task {
+                    await viewModel.fetchPlaylists()
+                }
+                showPlaylistSelector = true 
+            }) {
                 HStack(spacing: 6) {
                     Image(systemName: "plus")
                         .appTextStyle(.secondary)

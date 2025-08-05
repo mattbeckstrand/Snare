@@ -69,7 +69,7 @@ struct GroupedListeningRow: View {
                 ForEach(items.prefix(4)) { item in
                     HStack {
                         Text(item.song?.title ?? "Unknown Track")
-                            .font(.system(size: 13, weight: .medium))
+                            .appTextStyle(.secondary)
                             .lineLimit(1)
                         Spacer()
                         Text(item.timestamp.timeAgoDisplay())

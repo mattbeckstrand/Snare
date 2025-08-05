@@ -91,6 +91,12 @@ class DiscoveryCommentService: ObservableObject {
     func addComment(discoveryId: String, content: String, parentId: UUID? = nil) async throws -> DiscoveryComment {
         let userId = try await client.auth.session.user.id
         
+        // Content filtering
+        let filterResult = ContentFilterService.shared.filterContent(content)
+        if !filterResult.isAppropriate {
+            throw NSError(domain: "DiscoveryCommentService", code: 400, userInfo: [NSLocalizedDescriptionKey: filterResult.errorMessage ?? "Content contains inappropriate material"])
+        }
+        
         let mentionedUsernames = MentionService.shared.extractMentions(from: content)
         
         let validatedUsers = try await MentionService.shared.validateMentions(mentionedUsernames)

@@ -179,7 +179,7 @@ struct FeedDiscoveryCompactCard: View {
                     }
                     if let message = discovery.message, !message.isEmpty {
                         Text(message)
-                            .font(.system(size: 13))
+                            .appTextStyle(.secondary)
                             .lineLimit(2)
                             .truncationMode(.tail)
                             .fixedSize(horizontal: false, vertical: true)

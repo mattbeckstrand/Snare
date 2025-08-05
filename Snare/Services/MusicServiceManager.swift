@@ -322,6 +322,7 @@ class MusicServiceManager: ObservableObject {
     /// Get user's playlists from all connected platforms
     /// - Returns: Array of playlists from all connected platforms
     func getUserPlaylists() async throws -> [Playlist] {
+        print("🔗 MusicServiceManager: Starting getUserPlaylists")
         loadingStateManager.startLoading("playlists", message: "Loading playlists...")
         defer { loadingStateManager.stopLoading("playlists") }
         
@@ -329,29 +330,42 @@ class MusicServiceManager: ObservableObject {
             var allPlaylists: [Playlist] = []
             
             if isPlatformConnected(.spotify) {
+                print("🔗 MusicServiceManager: Spotify is connected, fetching playlists...")
                 group.addTask {
                     do {
-                        return try await self.spotifyService.getUserPlaylists()
+                        let spotifyPlaylists = try await self.spotifyService.getUserPlaylists()
+                        print("🔗 MusicServiceManager: Successfully fetched \(spotifyPlaylists.count) Spotify playlists")
+                        return spotifyPlaylists
                     } catch {
+                        print("🔗 MusicServiceManager: Error fetching Spotify playlists: \(error)")
                         return []
                     }
                 }
+            } else {
+                print("🔗 MusicServiceManager: Spotify is not connected")
             }
             
             if isPlatformConnected(.appleMusic) {
+                print("🔗 MusicServiceManager: Apple Music is connected, fetching playlists...")
                 group.addTask {
                     do {
-                        return try await self.appleMusicService.getUserPlaylists()
+                        let appleMusicPlaylists = try await self.appleMusicService.getUserPlaylists()
+                        print("🔗 MusicServiceManager: Successfully fetched \(appleMusicPlaylists.count) Apple Music playlists")
+                        return appleMusicPlaylists
                     } catch {
+                        print("🔗 MusicServiceManager: Error fetching Apple Music playlists: \(error)")
                         return []
                     }
                 }
+            } else {
+                print("🔗 MusicServiceManager: Apple Music is not connected")
             }
             
             for await playlists in group {
                 allPlaylists.append(contentsOf: playlists)
             }
             
+            print("🔗 MusicServiceManager: Total playlists fetched: \(allPlaylists.count)")
             return allPlaylists
         }
         

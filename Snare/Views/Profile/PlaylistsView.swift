@@ -83,6 +83,23 @@ struct PlaylistsView: View {
                         .appTextStyle(.secondary)
                         .foregroundColor(.gray.opacity(0.7))
                         .multilineTextAlignment(.center)
+                    
+                    // Debug info for platform connections
+                    VStack(spacing: 8) {
+                        Text("Debug Info:")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(.orange)
+                        Text("Total playlists loaded: \(viewModel.playlists.count)")
+                            .font(.system(size: 12))
+                            .foregroundColor(.orange)
+                        if let error = viewModel.playlistError {
+                            Text("Error: \(error)")
+                                .font(.system(size: 12))
+                                .foregroundColor(.red)
+                                .multilineTextAlignment(.center)
+                        }
+                    }
+                    .padding(.top, 8)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.vertical, 40)
@@ -734,9 +751,20 @@ struct PlaylistSelectorSheet: View {
                 
                 // Playlists List - exact same design as ListensWrappedView
                 if allPlaylists.isEmpty {
-                    EmptyStateView(title: "Playlists")
-                        .padding(.horizontal, 20)
-                        .padding(.top, 40)
+                    VStack(spacing: 16) {
+                        Image(systemName: "music.note.list")
+                            .font(.system(size: 32))
+                            .foregroundColor(.gray.opacity(0.5))
+                        Text("No playlists found")
+                            .appTextStyle(.body)
+                            .foregroundColor(.gray)
+                        Text("Connect your music platforms to see your playlists. Apple Music includes both personal and curated playlists.")
+                            .appTextStyle(.secondary)
+                            .foregroundColor(.gray.opacity(0.7))
+                            .multilineTextAlignment(.center)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 40)
                 } else {
                     ScrollView {
                         VStack(spacing: 8) {
@@ -804,6 +832,15 @@ struct PlaylistSelectorSheet: View {
                     songs: playlistSongs,
                     isLoading: isLoadingPlaylistSongs
                 )
+            }
+        }
+        .onAppear {
+            print("🔗 PlaylistSelectorSheet: Sheet appeared with \(allPlaylists.count) playlists")
+            print("🔗 PlaylistSelectorSheet: Selected IDs: \(selectedIds)")
+            
+            // Log playlist details for debugging
+            for (index, playlist) in allPlaylists.enumerated() {
+                print("🔗 PlaylistSelectorSheet: Playlist \(index + 1): \(playlist.name) (\(playlist.platform))")
             }
         }
     }

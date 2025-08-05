@@ -119,7 +119,7 @@ struct FeedDiscoveryCard: View {
                 // User's message/comment (if any)
                 if let message = discovery.message, !message.isEmpty {
                     Text(message)
-                        .font(.system(size: 13, weight: .regular))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.primary)
                         .lineLimit(3)
                         .padding(.top, 2)

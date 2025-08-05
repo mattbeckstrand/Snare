@@ -749,17 +749,44 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     }
     /// Optimized playlists fetching
     private func fetchPlaylistsOptimized() async {
-        guard let session = AuthService.shared.session else { return }
+        print("🔗 ProfileViewModel: Starting fetchPlaylistsOptimized")
+        guard let session = AuthService.shared.session else { 
+            print("🔗 ProfileViewModel: No active session found")
+            return 
+        }
+        
+        print("🔗 ProfileViewModel: Session found, checking platform connections...")
+        
+        // Check platform connections first
+        let spotifyConnected = SpotifyAuthService.shared.isAuthorized
+        let appleMusicConnected = await AppleMusicAuthService.shared.isAuthorized()
+        
+        print("🔗 ProfileViewModel: Spotify connected: \(spotifyConnected)")
+        print("🔗 ProfileViewModel: Apple Music connected: \(appleMusicConnected)")
+        
+        if !spotifyConnected && !appleMusicConnected {
+            print("🔗 ProfileViewModel: No music platforms connected")
+            await MainActor.run {
+                self.playlistError = "No music platforms connected. Please connect Spotify or Apple Music first."
+            }
+            return
+        }
+        
         do {
+            print("🔗 ProfileViewModel: Fetching playlists from MusicServiceManager...")
             let playlists = try await MusicServiceManager.shared.getUserPlaylists()
+            
+            print("🔗 ProfileViewModel: Successfully fetched \(playlists.count) playlists")
             
             await MainActor.run {
                 self.playlists = playlists
+                self.playlistError = nil
             }
             
             // Sync selected playlists to database so other users can see them
             await syncPlaylistsToDatabase()
         } catch {
+            print("🔗 ProfileViewModel: Error fetching playlists: \(error)")
             await MainActor.run {
                 self.playlistError = error.localizedDescription
             }

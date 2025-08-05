@@ -786,6 +786,15 @@ struct UnifiedReviewView: View {
             return
         }
         
+        // Content filtering
+        if !reviewText.isEmpty {
+            let filterResult = ContentFilterService.shared.filterContent(reviewText)
+            if !filterResult.isAppropriate {
+                validationMessage = filterResult.errorMessage ?? "Content contains inappropriate material."
+                return
+            }
+        }
+        
         Task {
             await MainActor.run {
                 isSubmitting = true
