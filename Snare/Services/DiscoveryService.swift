@@ -18,6 +18,14 @@ class DiscoveryService: ObservableObject {
         message: String?,
         metadata: String?
     ) async throws {
+        // Content filtering for discovery messages
+        if let message = message, !message.isEmpty {
+            let filterResult = ContentFilterService.shared.filterContent(message)
+            if !filterResult.isAppropriate {
+                throw NSError(domain: "DiscoveryService", code: 400, userInfo: [NSLocalizedDescriptionKey: filterResult.errorMessage ?? "Discovery message contains inappropriate content"])
+            }
+        }
+        
         let discovery = [
             "user_id": userId,
             "item_type": itemType,

@@ -30,6 +30,12 @@ struct WelcomeSlidesView: View {
             title: "Build Your Taste Profile",
             subtitle: "Show your musical identity",
             description: "Your profile grows with every review and discovery you post."
+        ),
+        SlideContent(
+            icon: "heart.fill",
+            title: "Community Guidelines",
+            subtitle: "Keep Snare welcoming for everyone",
+            description: "We're committed to creating a respectful community. Please review our guidelines to help keep Snare a positive space for music lovers."
         )
     ]
 
@@ -78,7 +84,18 @@ struct WelcomeSlidesView: View {
                         .cornerRadius(16)
                 }
                 .padding(.horizontal, 30)
-                .padding(.bottom, 30)
+                .padding(.bottom, 10)
+                
+                // Community Guidelines link on last slide
+                if currentSlide == slides.count - 1 {
+                    Button("View Community Guidelines") {
+                        // Present community guidelines sheet
+                        // This will be handled by the parent view
+                    }
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+                    .padding(.bottom, 20)
+                }
             }
         }
     }

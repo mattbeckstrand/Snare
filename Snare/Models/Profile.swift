@@ -77,6 +77,7 @@ public struct Profile: Identifiable, Codable, Equatable, Hashable {
     public var first_review_completed: Bool?
     public var is_active: Bool?
     public var tastemaker: Bool?
+    public var is_admin: Bool?
     
     private var follower_count: [FollowerCountWrapper]?
 
@@ -90,7 +91,8 @@ public struct Profile: Identifiable, Codable, Equatable, Hashable {
         lhs.display_name == rhs.display_name &&
         lhs.avatar_url == rhs.avatar_url &&
         lhs.bio == rhs.bio &&
-        lhs.tastemaker == rhs.tastemaker
+        lhs.tastemaker == rhs.tastemaker &&
+        lhs.is_admin == rhs.is_admin
     }
     
     public func hash(into hasher: inout Hasher) {
@@ -100,6 +102,7 @@ public struct Profile: Identifiable, Codable, Equatable, Hashable {
         hasher.combine(avatar_url)
         hasher.combine(bio)
         hasher.combine(tastemaker)
+        hasher.combine(is_admin)
     }
 
     public enum CodingKeys: String, CodingKey {
@@ -122,6 +125,7 @@ public struct Profile: Identifiable, Codable, Equatable, Hashable {
         case first_review_completed
         case is_active
         case tastemaker
+        case is_admin
         case follower_count
     }
 
@@ -137,7 +141,7 @@ public struct Profile: Identifiable, Codable, Equatable, Hashable {
     public var favoriteAlbum: String? { nil }
     public var favoriteSong: String? { nil }
 
-    public init(id: String, username: String?, first_name: String?, last_name: String?, avatar_url: String?, bio: String?, created_at: String?, theme_preference: String?, notification_settings: NotificationSettings?, privacy_settings: PrivacySettings?, website_links: [String]?, name: String?, provider: String?, password: String?, onboarding_completed: Bool? = false, first_review_completed: Bool? = false, is_active: Bool? = true, tastemaker: Bool? = false) {
+    public init(id: String, username: String?, first_name: String?, last_name: String?, avatar_url: String?, bio: String?, created_at: String?, theme_preference: String?, notification_settings: NotificationSettings?, privacy_settings: PrivacySettings?, website_links: [String]?, name: String?, provider: String?, password: String?, onboarding_completed: Bool? = false, first_review_completed: Bool? = false, is_active: Bool? = true, tastemaker: Bool? = false, is_admin: Bool? = false) {
         self.id = id
         self.username = username
         self.first_name = first_name
@@ -156,6 +160,7 @@ public struct Profile: Identifiable, Codable, Equatable, Hashable {
         self.first_review_completed = first_review_completed
         self.is_active = is_active
         self.tastemaker = tastemaker
+        self.is_admin = is_admin
     }
 
     // Legacy initializer keeping display_name for existing call sites

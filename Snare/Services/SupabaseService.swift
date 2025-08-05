@@ -287,6 +287,13 @@ class SupabaseService: ObservableObject {
                 .eraseToAnyPublisher()
         }
         
+        // Content filtering for direct messages
+        let filterResult = ContentFilterService.shared.filterContent(content)
+        if !filterResult.isAppropriate {
+            return Fail(error: NSError(domain: "SupabaseService", code: 400, userInfo: [NSLocalizedDescriptionKey: filterResult.errorMessage ?? "Message contains inappropriate content"]))
+                .eraseToAnyPublisher()
+        }
+        
         let url = URL(string: "\(supabaseUrl)/rest/v1/direct_messages")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"

@@ -227,6 +227,23 @@ struct ProfileCreationView: View {
         let trimmedUsername = username.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedBio = bio.trimmingCharacters(in: .whitespacesAndNewlines)
         
+        // Content filtering for username and bio
+        let usernameFilterResult = ContentFilterService.shared.filterContent(trimmedUsername)
+        if !usernameFilterResult.isAppropriate {
+            error = usernameFilterResult.errorMessage ?? "Username contains inappropriate content"
+            isSaving = false
+            return
+        }
+        
+        if !trimmedBio.isEmpty {
+            let bioFilterResult = ContentFilterService.shared.filterContent(trimmedBio)
+            if !bioFilterResult.isAppropriate {
+                error = bioFilterResult.errorMessage ?? "Bio contains inappropriate content"
+                isSaving = false
+                return
+            }
+        }
+        
         guard let userId = authViewModel.user?.id else {
             error = "Session error. Please try again."
             isSaving = false

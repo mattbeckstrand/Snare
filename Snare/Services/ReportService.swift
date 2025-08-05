@@ -17,19 +17,29 @@ class ReportService: ObservableObject {
         isSubmitting = true
         defer { isSubmitting = false }
 
-        struct Payload: Encodable {
+        // Get current user ID
+        guard let userId = try? await client.auth.session.user.id else {
+            throw NSError(domain: "ReportService", code: 401, userInfo: [NSLocalizedDescriptionKey: "User not authenticated"])
+        }
+
+        struct ReviewReportPayload: Encodable {
             let review_id: String
             let reason: String
             let comments: String
+            let reported_by_user_id: String
         }
 
-        let reportDetails = Payload(
+        let reportDetails = ReviewReportPayload(
             review_id: reviewId.uuidString,
             reason: reason,
-            comments: comments
+            comments: comments,
+            reported_by_user_id: userId.uuidString
         )
 
-        _ = try await client.functions.invoke("create-report", options: FunctionInvokeOptions(body: reportDetails))
+        _ = try await client.database
+            .from("review_reports")
+            .insert(reportDetails)
+            .execute()
     }
     
     /// Submits a report for a specific comment.
@@ -37,19 +47,29 @@ class ReportService: ObservableObject {
         isSubmitting = true
         defer { isSubmitting = false }
 
+        // Get current user ID
+        guard let userId = try? await client.auth.session.user.id else {
+            throw NSError(domain: "ReportService", code: 401, userInfo: [NSLocalizedDescriptionKey: "User not authenticated"])
+        }
+
         struct CommentReportPayload: Encodable {
-            let comment_id: String
             let reason: String
             let comments: String
+            let reported_by_user_id: String
+            let comment_id: String
         }
 
         let reportDetails = CommentReportPayload(
-            comment_id: commentId.uuidString,
             reason: reason,
-            comments: comments
+            comments: comments,
+            reported_by_user_id: userId.uuidString,
+            comment_id: commentId.uuidString
         )
 
-        _ = try await client.functions.invoke("create-comment-report", options: FunctionInvokeOptions(body: reportDetails))
+        _ = try await client.database
+            .from("comment_reports")
+            .insert(reportDetails)
+            .execute()
     }
     
     /// Submits a report for a specific discovery.
@@ -57,18 +77,28 @@ class ReportService: ObservableObject {
         isSubmitting = true
         defer { isSubmitting = false }
 
+        // Get current user ID
+        guard let userId = try? await client.auth.session.user.id else {
+            throw NSError(domain: "ReportService", code: 401, userInfo: [NSLocalizedDescriptionKey: "User not authenticated"])
+        }
+
         struct DiscoveryReportPayload: Encodable {
             let discovery_id: String
             let reason: String
             let comments: String
+            let reported_by_user_id: String
         }
 
         let reportDetails = DiscoveryReportPayload(
             discovery_id: discoveryId.uuidString,
             reason: reason,
-            comments: comments
+            comments: comments,
+            reported_by_user_id: userId.uuidString
         )
 
-        _ = try await client.functions.invoke("create-discovery-report", options: FunctionInvokeOptions(body: reportDetails))
+        _ = try await client.database
+            .from("review_reports")
+            .insert(reportDetails)
+            .execute()
     }
 } 
