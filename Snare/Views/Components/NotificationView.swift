@@ -147,7 +147,10 @@ struct NotificationView: View {
                     .frame(maxWidth: .infinity, alignment: .center)
                     .listRowBackground(Color.clear)
             } else {
-                ForEach(notificationService.individualNotifications) { notification in
+                ForEach(notificationService.individualNotifications.filter { notification in
+                    // Filter out generic "Tap to see their profile" notifications
+                    !notification.message.contains("Tap to see their profile")
+                }) { notification in
                     NotificationRow(notification: notification) {
                         handleNotificationTap(notification)
                     }

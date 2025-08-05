@@ -127,14 +127,7 @@ struct SettingsView: View {
                         )
                     }
                     
-                    NavigationLink(destination: ContentFilterSettingsView()) {
-                        SettingsRow(
-                            icon: "textformat.abc.dottedunderline",
-                            title: "Content Filtering",
-                            subtitle: "Test and learn about content filters",
-                            hasDisclosure: false
-                        )
-                    }
+
                 } header: {
                     Text("Privacy & Security").appTextStyle(.sectionTitle).textCase(nil)
                 }
