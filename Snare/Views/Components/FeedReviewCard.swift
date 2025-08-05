@@ -1,4 +1,5 @@
 import SwiftUI
+import Kingfisher
 
 /// A lightweight review card optimised for feed usage.
 /// Emphasises the media artwork and title; user avatar is a small overlay.
@@ -15,7 +16,7 @@ struct FeedReviewCard: View {
     var onReport: (() -> Void)? = nil
     // Removed options sheet button per design request
 
-    // Local cache for artist artwork URL so we can reuse CachedAsyncImage like albums
+    // Local cache for artist artwork URL so we can reuse KFImage like albums
     @State private var artistArtworkUrl: String = ""
     
     // Animation state for deletion
@@ -112,13 +113,13 @@ struct FeedReviewCard: View {
                         MusicArtworkView(song: song)
                             .aspectRatio(contentMode: .fill)
                     } else if favorite.itemType == "album", let album = favorite.toAlbum() {
-                        CachedAsyncImage(urlString: album.artworkUrl) { img in
-                            img.resizable().aspectRatio(contentMode: .fill)
-                        } placeholder: {
-                            Color(.secondarySystemBackground)
-                                .onAppear {
-                                }
-                        }
+                        KFImage(URL(string: album.artworkUrl))
+                            .placeholder {
+                                Color(.secondarySystemBackground)
+                            }
+                            .fade(duration: 0.25)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
                     } else if favorite.itemType == "artist" {
                         // Always use ArtistArtworkView to ensure trimming/cropping logic runs
                         ArtistArtworkView(artistName: favorite.artist ?? favorite.title ?? favorite.itemId, artworkUrl: artistArtworkUrl.isEmpty ? nil : artistArtworkUrl)

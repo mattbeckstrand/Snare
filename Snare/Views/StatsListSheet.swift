@@ -1,4 +1,5 @@
 import SwiftUI
+import Kingfisher
 
 // Shared sheet view for displaying stats
 struct StatsListSheet: View {
@@ -173,18 +174,18 @@ struct StatsListItemView: View {
         switch item {
         case .song(let song):
             if !song.albumArtUrl.isEmpty {
-                CachedAsyncImage(urlString: song.albumArtUrl) { image in
-                    image
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    ZStack {
-                        Color(.systemGray5)
-                        Image(systemName: "music.note")
-                            .appTextStyle(.body)
-                            .foregroundColor(.secondary)
+                KFImage(URL(string: song.albumArtUrl))
+                    .placeholder {
+                        ZStack {
+                            Color(.systemGray5)
+                            Image(systemName: "music.note")
+                                .appTextStyle(.body)
+                                .foregroundColor(.secondary)
                     }
                 }
+                    .fade(duration: 0.25)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
                 .frame(width: 56, height: 56)
                 .cornerRadius(12)
             } else {
@@ -193,18 +194,18 @@ struct StatsListItemView: View {
             
         case .album(let album):
             if !album.artworkUrl.isEmpty {
-                CachedAsyncImage(urlString: album.artworkUrl) { image in
-                    image
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    ZStack {
-                        Color(.systemGray5)
-                        Image(systemName: "opticaldisc")
-                            .appTextStyle(.body)
+                KFImage(URL(string: album.artworkUrl))
+                    .placeholder {
+                        ZStack {
+                            Color(.systemGray5)
+                            Image(systemName: "opticaldisc")
+                                .appTextStyle(.body)
                             .foregroundColor(.secondary)
                     }
                 }
+                    .fade(duration: 0.25)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
                 .frame(width: 56, height: 56)
                 .cornerRadius(12)
             } else {

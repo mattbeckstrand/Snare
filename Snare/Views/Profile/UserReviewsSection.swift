@@ -1,4 +1,5 @@
 import SwiftUI
+import Kingfisher
 
 struct UserReviewsSection: View {
     @ObservedObject var viewModel: ProfileViewModel
@@ -340,11 +341,13 @@ struct ReviewSearchResultsView: View {
                     Button(action: { onResultSelected(result) }) {
                         HStack {
                             if !result.artworkUrl.isEmpty {
-                                CachedAsyncImage(urlString: result.artworkUrl) { image in
-                                    image.resizable().aspectRatio(contentMode: .fill)
-                                } placeholder: {
-                                    Color(.systemGray5)
-                                }
+                                KFImage(URL(string: result.artworkUrl))
+                                    .placeholder {
+                                        Color(.systemGray5)
+                                    }
+                                    .fade(duration: 0.25)
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fill)
                                 .frame(width: 40, height: 40)
                                 .cornerRadius(6)
                             }

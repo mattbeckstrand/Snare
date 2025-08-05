@@ -165,7 +165,7 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
                     
                     // Preload the avatar image if available for faster display
                     if let avatarUrl = profile.avatarURL, !avatarUrl.isEmpty {
-                        ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+
                     }
 
                     // Determine if viewer can see full content

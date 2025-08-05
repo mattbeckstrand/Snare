@@ -1,4 +1,5 @@
 import SwiftUI
+import Kingfisher
 
 struct FavoriteAlbumsView: View {
     @Binding var favoriteAlbums: [Album]
@@ -20,16 +21,18 @@ struct FavoriteAlbumsView: View {
                     ForEach(favoriteAlbums, id: \.id) { album in
                         VStack(spacing: 8) {
                             Button(action: { onSelect(album) }) {
-                                CachedAsyncImage(urlString: album.artworkUrl) { image in
-                                    image.resizable().aspectRatio(contentMode: .fill)
-                                } placeholder: {
-                                    Color(.systemGray5)
-                                        .overlay(
-                                            Image(systemName: "opticaldisc")
-                                                .font(.largeTitle)
-                                                .foregroundColor(.gray)
+                                                                KFImage(URL(string: album.artworkUrl))
+                                    .placeholder {
+                                        Color(.systemGray5)
+                                            .overlay(
+                                                Image(systemName: "opticaldisc")
+                                                    .font(.largeTitle)
+                                                    .foregroundColor(.gray)
                                         )
-                                }
+                                    }
+                                    .fade(duration: 0.25)
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fill)
                                 .frame(width: 110, height: 110)
                                 .cornerRadius(12)
                             }

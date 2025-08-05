@@ -241,13 +241,14 @@ class MusicServiceManager: ObservableObject {
         try await musicService.storeSong(song)
     }
     
-    /// Play a song on any connected platform. If the song's native platform isn't connected, we try to find the same track on another connected platform (by ISRC first, then title+artist search).
+    /// Play a song on any connected platform. Enhanced with ISRC lookup via Spotify for better cross-platform matching.
     func playSong(_ song: Song) async throws {
-         // If the requested song is already playing, toggle pause
+        // If the requested song is already playing, toggle pause
         if let current = currentSong, current.id == song.id, isPlaying {
             try await pausePlayback()
             return
         }
+        
         // 1. Try native playback first
         if let _ = song.spotifyId, isPlatformConnected(.spotify) {
             do {
@@ -256,7 +257,7 @@ class MusicServiceManager: ObservableObject {
                 isPlaying = true
                 return
             } catch {
-                // Fall through to fallback logic
+                print("Native Spotify playback failed, trying fallback")
             }
         }
         if let _ = song.appleMusicId, isPlatformConnected(.appleMusic) {
@@ -266,40 +267,61 @@ class MusicServiceManager: ObservableObject {
                 isPlaying = true
                 return
             } catch {
-                // Fall through to fallback logic
+                print("Native Apple Music playback failed, trying fallback")
             }
         }
 
-        // 2. Fallback: search on other connected platforms
-        let searchQuery: String = {
-            if let isrc = song.isrc, !isrc.isEmpty { return isrc }
-            return "\(song.title) \(song.artist)"
-        }()
-
-        // Attempt Apple Music if connected
+        // 2. Enhanced fallback: try to get ISRC first, then use title+artist
+        let isrcQuery = await findISRCViaSpotify(for: song)
+        let titleArtistQuery = "\(song.title) \(song.artist)"
+        
+        // 3. Try Apple Music with both search strategies
         if isPlatformConnected(.appleMusic) {
+            // Try ISRC first if we found one
+            if let isrc = isrcQuery {
+                do {
+                    let matches = try await appleMusicService.searchSongs(query: isrc, limit: 1)
+                    if let match = matches.first {
+                        try await appleMusicService.playSong(match)
+                        currentSong = match
+                        isPlaying = true
+                        print("✅ Apple Music playback via ISRC")
+                        return
+                    }
+                } catch {
+                    print("Apple Music ISRC search failed, trying title+artist")
+                }
+            }
+            
+            // Fallback to title+artist search
             do {
-                let matches = try await appleMusicService.searchSongs(query: searchQuery, limit: 1)
+                let matches = try await appleMusicService.searchSongs(query: titleArtistQuery, limit: 1)
                 if let match = matches.first {
                     try await appleMusicService.playSong(match)
                     currentSong = match
                     isPlaying = true
+                    print("✅ Apple Music playback via title+artist")
                     return
                 }
-            } catch { }
+            } catch {
+                print("Apple Music title+artist search failed")
+            }
         }
 
-        // Attempt Spotify if connected
-        if isPlatformConnected(.spotify) {
+        // 4. Try Spotify (avoid searching again if we already did)
+        if isPlatformConnected(.spotify) && song.spotifyId == nil {
             do {
-                let matches = try await spotifyService.searchSongs(query: searchQuery, limit: 1)
+                let matches = try await spotifyService.searchSongs(query: titleArtistQuery, limit: 1)
                 if let match = matches.first {
                     try await spotifyService.playSong(match)
                     currentSong = match
                     isPlaying = true
+                    print("✅ Spotify playback via title+artist")
                     return
                 }
-            } catch { }
+            } catch {
+                print("Spotify title+artist search failed")
+            }
         }
 
         throw NSError(domain: "MusicServiceManager", code: 2, userInfo: [NSLocalizedDescriptionKey: "Unable to play this track on connected platforms."])
@@ -507,5 +529,90 @@ class MusicServiceManager: ObservableObject {
         case .appleMusic:
             return MusicPlatformAuthViewModel.shared.isAppleMusicAuthorized
         }
+    }
+    
+    // Public accessor for cross-platform services
+    func isConnected(to platform: MusicPlatform) -> Bool {
+        return isPlatformConnected(platform)
+    }
+    
+    // MARK: - Enhanced Cross-Platform Matching
+    
+    /// Attempts to find ISRC code for a song by searching Spotify
+    private func findISRCViaSpotify(for song: Song) async -> String? {
+        // Skip if we already have an ISRC
+        if let existingISRC = song.isrc, !existingISRC.isEmpty {
+            return existingISRC
+        }
+        
+        // Only try if Spotify is connected
+        guard isPlatformConnected(.spotify) else { return nil }
+        
+        do {
+            // Search Spotify with song metadata
+            let searchQuery = "\(song.title) \(song.artist)"
+            let spotifyResults = try await spotifyService.searchSongs(query: searchQuery, limit: 5)
+            
+            // Look for the best match using fuzzy matching
+            for result in spotifyResults {
+                if isGoodMatch(song: song, candidate: result), 
+                   let isrc = result.isrc, !isrc.isEmpty {
+                    print("✅ Found ISRC via Spotify: \(isrc)")
+                    return isrc
+                }
+            }
+            
+            return nil
+            
+        } catch {
+            print("❌ Spotify ISRC lookup failed: \(error)")
+            return nil
+        }
+    }
+    
+    /// Helper to determine if a candidate song is a good match
+    private func isGoodMatch(song: Song, candidate: Song) -> Bool {
+        let titleSimilarity = stringSimilarity(song.title.lowercased(), candidate.title.lowercased())
+        let artistSimilarity = stringSimilarity(song.artist.lowercased(), candidate.artist.lowercased())
+        
+        // Require at least 80% similarity for both title and artist
+        return titleSimilarity > 0.8 && artistSimilarity > 0.7
+    }
+    
+    /// Simple string similarity using normalized Levenshtein distance
+    private func stringSimilarity(_ s1: String, _ s2: String) -> Double {
+        let longer = s1.count > s2.count ? s1 : s2
+        let shorter = s1.count > s2.count ? s2 : s1
+        
+        if longer.isEmpty { return 1.0 }
+        
+        let editDistance = levenshteinDistance(longer, shorter)
+        return (Double(longer.count) - Double(editDistance)) / Double(longer.count)
+    }
+    
+    /// Calculate Levenshtein distance between two strings
+    private func levenshteinDistance(_ s1: String, _ s2: String) -> Int {
+        let s1Array = Array(s1)
+        let s2Array = Array(s2)
+        let s1Count = s1Array.count
+        let s2Count = s2Array.count
+        
+        var matrix = Array(repeating: Array(repeating: 0, count: s2Count + 1), count: s1Count + 1)
+        
+        for i in 0...s1Count { matrix[i][0] = i }
+        for j in 0...s2Count { matrix[0][j] = j }
+        
+        for i in 1...s1Count {
+            for j in 1...s2Count {
+                let cost = s1Array[i-1] == s2Array[j-1] ? 0 : 1
+                matrix[i][j] = min(
+                    matrix[i-1][j] + 1,      // deletion
+                    matrix[i][j-1] + 1,      // insertion
+                    matrix[i-1][j-1] + cost  // substitution
+                )
+            }
+        }
+        
+        return matrix[s1Count][s2Count]
     }
 }

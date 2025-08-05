@@ -602,19 +602,19 @@ extension FriendsView {
         // Preload profile images for recommended people
         let recommendedUrls = viewModel.recommendedPeople.compactMap { $0.profile.avatar_url }.filter { !$0.isEmpty }
         for avatarUrl in recommendedUrls {
-            ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+
         }
         
         // Legacy: Preload profile images for popular tastemakers (if still being used)
         let tastemakerUrls = viewModel.popularTastemakers.compactMap { $0.profile.avatar_url }.filter { !$0.isEmpty }
         for avatarUrl in tastemakerUrls {
-            ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+
         }
         
         // Legacy: Preload profile images for suggested profiles (if still being used)
         let suggestedUrls = viewModel.suggestedProfiles.compactMap { $0.avatar_url }.filter { !$0.isEmpty }
         for avatarUrl in suggestedUrls {
-            ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+
         }
         
         let totalPreloaded = recommendedUrls.count + tastemakerUrls.count + suggestedUrls.count

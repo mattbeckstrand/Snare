@@ -18,6 +18,20 @@ final class AppleMusicService {
     private init() {
     }
     
+    // MARK: - Region Detection
+    
+    /// Get the user's Apple Music region for constructing URLs
+    /// - Returns: Country code (e.g., "us", "uk", "ca") for Apple Music URLs
+    private func getAppleMusicRegion() -> String {
+        // Try to get the user's current region
+        if let regionCode = Locale.current.region?.identifier.lowercased() {
+            return regionCode
+        }
+        
+        // Fallback to US if we can't determine region
+        return "us"
+    }
+    
     // MARK: - Authorization & Subscription
     
     /// Check if user has an active Apple Music subscription
@@ -669,7 +683,7 @@ final class AppleMusicService {
             spotifyId: nil,
             appleMusicId: track.id.rawValue,
             previewUrl: track.previewAssets?.first?.url?.absoluteString ?? "",
-            externalUrls: ["apple_music": "https://music.apple.com/us/song/\(track.id.rawValue)"],
+            externalUrls: ["apple_music": "https://music.apple.com/\(getAppleMusicRegion())/song/\(track.id.rawValue)"],
             playedAt: nil,
             isrc: nil, // Apple Music doesn't provide ISRC through MusicKit
             artistIDs: nil,
@@ -714,7 +728,7 @@ final class AppleMusicService {
             spotifyId: nil,
             appleMusicId: appleSong.id.rawValue,
             previewUrl: appleSong.previewAssets?.first?.url?.absoluteString ?? "",
-            externalUrls: ["apple_music": "https://music.apple.com/us/song/\(appleSong.id.rawValue)"],
+            externalUrls: ["apple_music": "https://music.apple.com/\(getAppleMusicRegion())/song/\(appleSong.id.rawValue)"],
             playedAt: playedAt,
             isrc: nil, // Apple Music doesn't provide ISRC through MusicKit
             artistIDs: nil,
@@ -738,7 +752,7 @@ final class AppleMusicService {
             appleMusicId: album.id.rawValue,
             spotifyId: nil,
             previewUrl: nil,
-            externalUrls: ["apple_music": "https://music.apple.com/us/album/\(album.id.rawValue)"]
+            externalUrls: ["apple_music": "https://music.apple.com/\(getAppleMusicRegion())/album/\(album.id.rawValue)"]
         )
     }
     
@@ -826,7 +840,7 @@ final class AppleMusicService {
                                     spotifyId: nil,
                                     appleMusicId: event.id,
                                     previewUrl: nil,
-                                    externalUrls: ["apple_music": "https://music.apple.com/us/song/\(event.id)"],
+                                    externalUrls: ["apple_music": "https://music.apple.com/\(await self.getAppleMusicRegion())/song/\(event.id)"],
                                     playedAt: playedAt,
                                     isrc: nil // Apple Music doesn't provide ISRC through backend API
                                 )
