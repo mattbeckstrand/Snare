@@ -221,7 +221,16 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         }
 
         do {
-            let profile = try await profileService.fetchCurrentUserProfileAsync()
+            // Get current user ID and fetch profile using the same method as AdminService
+            guard let userId = AuthService.shared.session?.user.id.uuidString else {
+                throw NSError(domain: "ProfileViewModel", code: 401, userInfo: [NSLocalizedDescriptionKey: "User not authenticated"])
+            }
+            
+            let profile = try await profileService.fetchUserProfile(userId: userId)
+            #if DEBUG
+            print("🔍 ProfileViewModel - Fetched profile: \(profile.username ?? "unknown"), is_admin: \(profile.is_admin ?? false)")
+            #endif
+            
             if profile != self.user {
                 await MainActor.run {
                     self.user = profile
@@ -1425,6 +1434,14 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         isLoading = true
         defer { isLoading = false }
         do {
+            // Content filtering for bio
+            if !bio.isEmpty {
+                let bioFilterResult = ContentFilterService.shared.filterContent(bio)
+                if !bioFilterResult.isAppropriate {
+                    throw NSError(domain: "Profile", code: 400, userInfo: [NSLocalizedDescriptionKey: bioFilterResult.errorMessage ?? "Bio contains inappropriate content"])
+                }
+            }
+            
             var avatarUrl: String? = nil
             if let image = profileImage {
                 avatarUrl = try await profileService.uploadProfileImage(image)

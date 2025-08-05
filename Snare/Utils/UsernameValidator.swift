@@ -102,8 +102,10 @@ struct UsernameValidator {
     
     static func isValid(_ username: String) -> Bool {
         switch validate(username) {
-        case .success:
-            return true
+        case .success(let validatedUsername):
+            // Additional content filtering check
+            let filterResult = ContentFilterService.shared.filterContent(validatedUsername)
+            return filterResult.isAppropriate
         case .failure:
             return false
         }

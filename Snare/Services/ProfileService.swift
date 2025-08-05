@@ -36,20 +36,22 @@ class ProfileService {
         }
         
         let userId = try await client.auth.session.user.id
-        let url = URL(string: "\(AppConfig.shared.supabaseUrl)/rest/v1/profiles?id=eq.\(userId)")!
-        var request = URLRequest(url: url)
         
-        // Get access token from session properly
-        let session = try await client.auth.session
-        let accessToken = session.accessToken
+        // Use the Supabase client's select method to ensure all fields are included
+        let response: [Profile] = try await client
+            .from("profiles")
+            .select()
+            .eq("id", value: userId)
+            .execute()
+            .value
         
-        request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.addValue(AppConfig.shared.supabaseAnonKey, forHTTPHeaderField: "apikey")
-        let (data, _) = try await URLSession.shared.data(for: request)
-        let profiles = try JSONDecoder().decode([Profile].self, from: data)
-        guard let profile = profiles.first else {
+        guard let profile = response.first else {
             throw NSError(domain: "ProfileService", code: 404, userInfo: [NSLocalizedDescriptionKey: "User not found"])
         }
+        
+        #if DEBUG
+        print("🔍 ProfileService - Fetched profile for user: \(profile.username ?? "unknown"), is_admin: \(profile.is_admin ?? false)")
+        #endif
         
         // Cache the profile
         cacheService.save(object: profile, for: currentUserProfileKey())

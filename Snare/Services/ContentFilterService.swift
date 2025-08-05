@@ -1,6 +1,5 @@
 import Foundation
 
-@MainActor
 class ContentFilterService: ObservableObject {
     static let shared = ContentFilterService()
     

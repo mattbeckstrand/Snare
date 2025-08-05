@@ -7,6 +7,15 @@ struct SettingsView: View {
     @AppStorage("colorSchemePreference") private var colorSchemePreference = "system"
     @State private var showingDeleteAccountAlert = false
     @State private var showingSignOutAlert = false
+    
+    // Admin check - check if user has admin role in profile
+    private var isAdmin: Bool {
+        let adminStatus = profileViewModel.user?.is_admin == true
+        #if DEBUG
+        print("🔍 Admin check - User: \(profileViewModel.user?.username ?? "unknown"), is_admin: \(profileViewModel.user?.is_admin ?? false), result: \(adminStatus)")
+        #endif
+        return adminStatus
+    }
 
     private var displayTheme: String {
         switch colorSchemePreference {
@@ -117,6 +126,15 @@ struct SettingsView: View {
                             hasDisclosure: false
                         )
                     }
+                    
+                    NavigationLink(destination: ContentFilterSettingsView()) {
+                        SettingsRow(
+                            icon: "textformat.abc.dottedunderline",
+                            title: "Content Filtering",
+                            subtitle: "Test and learn about content filters",
+                            hasDisclosure: false
+                        )
+                    }
                 } header: {
                     Text("Privacy & Security").appTextStyle(.sectionTitle).textCase(nil)
                 }
@@ -141,6 +159,18 @@ struct SettingsView: View {
                             subtitle: "Version info, terms, privacy",
                             hasDisclosure: false
                         )
+                    }
+                    
+                    // Admin Dashboard (only show for admins)
+                    if isAdmin {
+                        NavigationLink(destination: AdminDashboardView()) {
+                            SettingsRow(
+                                icon: "shield.checkered",
+                                title: "Admin Dashboard",
+                                subtitle: "Content moderation and reports",
+                                hasDisclosure: false
+                            )
+                        }
                     }
                 } header: {
                     Text("Support & Legal").appTextStyle(.sectionTitle).textCase(nil)
@@ -176,6 +206,12 @@ struct SettingsView: View {
             .navigationBarItems(
                 trailing: Button("Done") { dismiss() }
             )
+            .onAppear {
+                // Refresh profile to ensure admin status is up to date
+                Task {
+                    await profileViewModel.fetchUserProfile()
+                }
+            }
             
             #if DEBUG
             Section("Debug") {
@@ -185,6 +221,75 @@ struct SettingsView: View {
                     }
                 }
                 .foregroundColor(.blue)
+                
+                Button("Clear Profile Cache & Refresh") {
+                    Task {
+                        ProfileService.shared.invalidateCurrentUserProfileCache()
+                        await profileViewModel.fetchUserProfile()
+                    }
+                }
+                .foregroundColor(.orange)
+                
+                Button("Show Admin Status") {
+                    print("🔍 Current admin status: \(isAdmin)")
+                    print("🔍 User: \(profileViewModel.user?.username ?? "unknown")")
+                    print("🔍 is_admin field: \(profileViewModel.user?.is_admin ?? false)")
+                }
+                .foregroundColor(.purple)
+                
+                Button("Test AdminService Check") {
+                    Task {
+                        let adminStatus = await AdminService.shared.checkCurrentUserAdminStatus()
+                        print("🔍 AdminService check result: \(adminStatus)")
+                    }
+                }
+                .foregroundColor(.green)
+                
+                Button("Make Current User Admin") {
+                    Task {
+                        guard let userId = AuthService.shared.session?.user.id.uuidString else {
+                            print("🔍 No authenticated user found")
+                            return
+                        }
+                        do {
+                            try await AdminService.shared.makeUserAdmin(userId: userId)
+                            print("🔍 Successfully made user admin")
+                            // Refresh profile to get updated admin status
+                            await profileViewModel.fetchUserProfile()
+                        } catch {
+                            print("🔍 Error making user admin: \(error)")
+                        }
+                    }
+                }
+                .foregroundColor(.red)
+                
+                Button("Check Database Schema") {
+                    Task {
+                        let schemaExists = await AdminService.shared.checkDatabaseSchema()
+                        print("🔍 Database schema check result: \(schemaExists)")
+                    }
+                }
+                .foregroundColor(.brown)
+                
+                Button("Check Report Tables") {
+                    Task {
+                        let tableResults = await AdminService.shared.checkReportTables()
+                        print("🔍 Report tables check: \(tableResults)")
+                    }
+                }
+                .foregroundColor(.cyan)
+                
+                Button("Test Admin Reports") {
+                    Task {
+                        do {
+                            let reports = try await AdminService.shared.fetchReports()
+                            print("🔍 Admin reports test successful: \(reports.totalCount) total reports")
+                        } catch {
+                            print("🔍 Admin reports test failed: \(error)")
+                        }
+                    }
+                }
+                .foregroundColor(.indigo)
             }
             #endif
         }
