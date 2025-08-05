@@ -379,6 +379,7 @@ class AdminService: ObservableObject {
             let is_admin: Bool
         }
         
+        
         let updateData = AdminUpdate(is_admin: false)
         
         _ = try await client.database
