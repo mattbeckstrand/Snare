@@ -182,29 +182,7 @@ struct ProfileHeaderView: View {
                     .foregroundColor(.gray)
             }
             
-            HStack {
-                Button("Test Cache") {
-                    Task {
-                        if let url = viewModel.user?.avatarURL {
-                            let cached = await ImageCacheService.shared.getImage(from: url)
-                        }
-                    }
-                }
-                .font(.caption2)
-                .padding(4)
-                .background(Color.blue)
-                .foregroundColor(.white)
-                .cornerRadius(4)
-                
-                Button("Clear Cache") {
-                    ImageCacheService.shared.clearCache()
-                }
-                .font(.caption2)
-                .padding(4)
-                .background(Color.red)
-                .foregroundColor(.white)
-                .cornerRadius(4)
-            }
+
         }
         .padding(8)
         .background(Color.yellow.opacity(0.1))

@@ -1,4 +1,5 @@
 import SwiftUI
+import Kingfisher
 
 struct ArtistArtworkView: View {
     let artistName: String
@@ -65,9 +66,16 @@ class ArtistArtworkLoader: ObservableObject {
             isLoading = false
         }
         
-        // Priority 1: Check cache first (for both provided URL and artist name)
+        // Priority 1: Check Kingfisher cache first (for both provided URL and artist name)
         if let artworkUrl = artworkUrl, !artworkUrl.isEmpty {
-            if let cached = await ImageCacheService.shared.getImage(from: artworkUrl) {
+            let cache = KingfisherManager.shared.cache
+            let cacheResult = await withCheckedContinuation { continuation in
+                cache.retrieveImage(forKey: artworkUrl) { result in
+                    continuation.resume(returning: result)
+                }
+            }
+            
+            if case .success(let cacheResult) = cacheResult, let cached = cacheResult.image {
                 await MainActor.run {
                     self.image = cached
                 }
@@ -77,7 +85,14 @@ class ArtistArtworkLoader: ObservableObject {
         
         // Also check cache for artist name-based lookup
         let cacheKey = "artist:\(artistName)"
-        if let cached = await ImageCacheService.shared.getImage(from: cacheKey) {
+        let cache = KingfisherManager.shared.cache
+        let cacheKeyResult = await withCheckedContinuation { continuation in
+            cache.retrieveImage(forKey: cacheKey) { result in
+                continuation.resume(returning: result)
+            }
+        }
+        
+        if case .success(let cacheResult) = cacheKeyResult, let cached = cacheResult.image {
             await MainActor.run {
                 self.image = cached
             }
@@ -140,12 +155,16 @@ class ArtistArtworkLoader: ObservableObject {
         if url.absoluteString.hasPrefix("data:image/svg+xml;base64,") {
             Task {
                 do {
-                    let image = try await ImageCacheService.shared.loadImage(from: url.absoluteString)
+                    let image = try await withCheckedThrowingContinuation { continuation in
+                        KingfisherManager.shared.retrieveImage(with: url) { result in
+                            continuation.resume(with: result.map { $0.image })
+                        }
+                    }
                     await MainActor.run {
                         self.image = image
                         self.isLoading = false
-                        // Cache under artist key as well
-                        ImageCacheService.shared.cacheImage(image, for: cacheKey)
+                        // Cache under artist key as well in Kingfisher
+                        KingfisherManager.shared.cache.store(image, forKey: cacheKey)
                     }
                 } catch {
                     await MainActor.run {
@@ -198,10 +217,10 @@ class ArtistArtworkLoader: ObservableObject {
                 await MainActor.run {
                     self.image = image
                     self.isLoading = false
-                    // Cache the successfully loaded (square) image
-                    ImageCacheService.shared.cacheImage(image, for: cacheKey)
+                    // Cache the successfully loaded (square) image in Kingfisher
+                    KingfisherManager.shared.cache.store(image, forKey: cacheKey)
                     // Also cache with the URL for future direct lookups
-                    ImageCacheService.shared.cacheImage(image, for: url.absoluteString)
+                    KingfisherManager.shared.cache.store(image, forKey: url.absoluteString)
                 }
                 
             } catch {

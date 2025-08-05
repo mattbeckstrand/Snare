@@ -1,4 +1,5 @@
 import SwiftUI
+import Kingfisher
 import Supabase
 import UIKit
 
@@ -438,9 +439,13 @@ struct AlbumHeroHeaderView: View {
         ZStack(alignment: .bottomTrailing) {
             // Base layer: artist backdrop (if available) for a nice fallback
             if !artistImageURL.isEmpty {
-                CachedAsyncImage(urlString: artistImageURL) { image in
-                    image.resizable().aspectRatio(contentMode: .fill)
-                } placeholder: { Color(.systemGray5) }
+                KFImage(URL(string: artistImageURL))
+                    .placeholder {
+                        Color(.systemGray5)
+                    }
+                    .fade(duration: 0.25)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
             }
 
             // Foreground: album artwork view – replaces backdrop once it resolves/caches

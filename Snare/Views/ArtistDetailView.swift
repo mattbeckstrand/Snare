@@ -1,4 +1,5 @@
 import SwiftUI
+import Kingfisher
 import Supabase
 
 // MARK: - Artist Detail
@@ -446,11 +447,13 @@ struct ArtistHeroHeaderView: View {
         ZStack(alignment: .bottomTrailing) {
             Group {
                 if !artistImageURL.isEmpty {
-                    CachedAsyncImage(urlString: artistImageURL) { image in
-                        image.resizable().aspectRatio(contentMode: .fill)
-                    } placeholder: {
-                        ArtistPlaceholderView()
-                    }
+                    KFImage(URL(string: artistImageURL))
+                        .placeholder {
+                            ArtistPlaceholderView()
+                        }
+                        .fade(duration: 0.25)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
                 } else {
                     ArtistPlaceholderView()
                 }
@@ -573,11 +576,13 @@ struct ArtistAvatarView: View {
     var body: some View {
         Group {
             if !artistImageURL.isEmpty {
-                CachedAsyncImage(urlString: artistImageURL) { image in
-                    image.resizable().aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    ArtistPlaceholderView()
-                }
+                KFImage(URL(string: artistImageURL))
+                    .placeholder {
+                        ArtistPlaceholderView()
+                    }
+                    .fade(duration: 0.25)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
             } else {
                 ArtistPlaceholderView()
             }

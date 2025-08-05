@@ -1,4 +1,5 @@
 import SwiftUI
+import Kingfisher
 
 struct SongCard: View {
     let song: Song
@@ -143,19 +144,19 @@ struct AlbumCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             ZStack {
-                CachedAsyncImage(urlString: album.artworkUrl) { image in
-                    image
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    Rectangle()
-                        .fill(Color.gray.opacity(0.15))
-                        .overlay(
-                            Image(systemName: "opticaldisc")
-                                .font(.system(size: width * 0.25))
-                                .foregroundColor(.gray.opacity(0.5))
-                        )
-                }
+                KFImage(URL(string: album.artworkUrl))
+                    .placeholder {
+                        Rectangle()
+                            .fill(Color.gray.opacity(0.15))
+                            .overlay(
+                                Image(systemName: "opticaldisc")
+                                    .font(.system(size: width * 0.25))
+                                    .foregroundColor(.gray.opacity(0.5))
+                            )
+                    }
+                    .fade(duration: 0.25)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
                 .frame(width: width, height: height)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .overlay(
@@ -300,19 +301,19 @@ struct AlbumCardWithReview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             ZStack {
-                CachedAsyncImage(urlString: album.artworkUrl) { image in
-                    image
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    Rectangle()
-                        .fill(Color.gray.opacity(0.15))
-                        .overlay(
-                            Image(systemName: "opticaldisc")
-                                .font(.system(size: width * 0.25))
-                                .foregroundColor(.gray.opacity(0.5))
-                        )
-                }
+                KFImage(URL(string: album.artworkUrl))
+                    .placeholder {
+                        Rectangle()
+                            .fill(Color.gray.opacity(0.15))
+                            .overlay(
+                                Image(systemName: "opticaldisc")
+                                    .font(.system(size: width * 0.25))
+                                    .foregroundColor(.gray.opacity(0.5))
+                            )
+                    }
+                    .fade(duration: 0.25)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
                 .frame(width: width, height: height)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .overlay(

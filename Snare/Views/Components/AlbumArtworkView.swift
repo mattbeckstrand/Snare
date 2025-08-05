@@ -1,4 +1,5 @@
 import SwiftUI
+import Kingfisher
 
 struct AlbumArtworkView: View {
     let albumName: String
@@ -67,9 +68,16 @@ class AlbumArtworkLoader: ObservableObject {
             isLoading = false
         }
         
-        // Priority 1: Check cache first (for both provided URL and album key)
+        // Priority 1: Check Kingfisher cache first (for both provided URL and album key)
         if let artworkUrl = artworkUrl, !artworkUrl.isEmpty {
-            if let cached = await ImageCacheService.shared.getImage(from: artworkUrl) {
+            let cache = KingfisherManager.shared.cache
+            let cacheResult = await withCheckedContinuation { continuation in
+                cache.retrieveImage(forKey: artworkUrl) { result in
+                    continuation.resume(returning: result)
+                }
+            }
+            
+            if case .success(let cacheResult) = cacheResult, let cached = cacheResult.image {
                 log("✅ Cache hit for provided URL")
                 await MainActor.run {
                     self.image = cached
@@ -79,7 +87,14 @@ class AlbumArtworkLoader: ObservableObject {
         }
         
         let cacheKey = "album:\(artist)-\(album)"
-        if let cached = await ImageCacheService.shared.getImage(from: cacheKey) {
+        let cache = KingfisherManager.shared.cache
+        let cacheKeyResult = await withCheckedContinuation { continuation in
+            cache.retrieveImage(forKey: cacheKey) { result in
+                continuation.resume(returning: result)
+            }
+        }
+        
+        if case .success(let cacheResult) = cacheKeyResult, let cached = cacheResult.image {
             log("✅ Cache hit for cacheKey")
             await MainActor.run {
                 self.image = cached
@@ -227,10 +242,10 @@ class AlbumArtworkLoader: ObservableObject {
                 await MainActor.run {
                     self.image = image
                     self.isLoading = false
-                    // Cache the successfully loaded image
-                    ImageCacheService.shared.cacheImage(image, for: cacheKey)
+                    // Cache the successfully loaded image in Kingfisher
+                    KingfisherManager.shared.cache.store(image, forKey: cacheKey)
                     // Also cache with the URL for future direct lookups
-                    ImageCacheService.shared.cacheImage(image, for: url.absoluteString)
+                    KingfisherManager.shared.cache.store(image, forKey: url.absoluteString)
                 }
                 
             } catch {

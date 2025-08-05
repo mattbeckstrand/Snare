@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		F122B0DE2E143FF100BA2D36 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = F122B0DD2E143FF100BA2D36 /* Supabase */; };
+		F122B0DF2E143FF100BA2D37 /* Kingfisher in Frameworks */ = {isa = PBXBuildFile; productRef = F122B0DE2E143FF100BA2D37 /* Kingfisher */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -73,6 +74,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				F122B0DE2E143FF100BA2D36 /* Supabase in Frameworks */,
+				F122B0DF2E143FF100BA2D37 /* Kingfisher in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -145,6 +147,7 @@
 			name = Snare;
 			packageProductDependencies = (
 				F122B0DD2E143FF100BA2D36 /* Supabase */,
+				F122B0DE2E143FF100BA2D37 /* Kingfisher */,
 			);
 			productName = Snare;
 			productReference = F122AFAF2E143E0F00BA2D36 /* Snare.app */;
@@ -635,6 +638,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = EBE325892DC72A3100784985 /* XCRemoteSwiftPackageReference "supabase-swift" */;
 			productName = Supabase;
+		};
+		F122B0DE2E143FF100BA2D37 /* Kingfisher */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F1226AB82E131FBE00EF3863 /* XCRemoteSwiftPackageReference "Kingfisher" */;
+			productName = Kingfisher;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -1,4 +1,5 @@
 import SwiftUI
+import Kingfisher
 
 /// Twitter-style detailed view of a single review.
 struct ReviewDetailView: View {
@@ -682,11 +683,13 @@ struct ReviewDetailView: View {
             .buttonStyle(PlainButtonStyle())
         } else if favorite.itemType == "album", let album = favorite.toAlbum() {
             NavigationLink(destination: AlbumDetailView(album: album)) {
-                CachedAsyncImage(urlString: album.artworkUrl) { img in
-                    img.resizable().aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    Color(.secondarySystemBackground)
-                }
+                KFImage(URL(string: album.artworkUrl))
+                        .placeholder {
+                            Color(.secondarySystemBackground)
+                        }
+                        .fade(duration: 0.25)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
                 .frame(maxWidth: .infinity)
                 .aspectRatio(1, contentMode: .fit)
                 .clipped()

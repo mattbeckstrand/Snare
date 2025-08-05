@@ -1,4 +1,5 @@
 import SwiftUI
+import Kingfisher
 
 struct ProfileAvatar: View {
     let avatarUrl: String?
@@ -16,12 +17,9 @@ struct ProfileAvatar: View {
     /// When true, shows a special indicator for the current user
     let isCurrentUser: Bool
     
-    @State private var imageLoadFailed = false
-    // Controls presentation of the full-screen image viewer
-    @State private var isPreviewPresented = false
-    @State private var retryCount = 0
     @StateObject private var newMusicService = NewMusicIndicatorService.shared
-    
+    @State private var isPreviewPresented = false
+
     init(
         avatarUrl: String?, 
         size: CGFloat = 56,
@@ -45,149 +43,50 @@ struct ProfileAvatar: View {
     }
     
     var body: some View {
-        let avatarContent = Group {
-            if let avatarUrl = avatarUrl, !avatarUrl.isEmpty, !imageLoadFailed {
-                // Check if this is a local asset (like "logo_bw" for Snare dummy data)
-                if avatarUrl == "logo_bw" {
-                    Image("logo_bw")
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .frame(width: size, height: size)
-                        .clipShape(Circle())
-                        .overlay(
-                            Circle()
-                                .stroke(borderColor, lineWidth: borderWidth)
-                        )
-                        .overlay(
-                            // Blue circle indicator for new music
-                            Group {
-                                if showNewMusicIndicator, 
-                                   let userId = userId,
-                                   newMusicService.hasNewMusic(for: userId) {
-                                    Circle()
-                                        .stroke(Color.blue, lineWidth: 2)
-                                        .frame(width: size + 6, height: size + 6)
-                                }
-                            }
-                        )
-                } else {
-                    CachedAsyncImage(urlString: avatarUrl) { image in
-                    image
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .frame(width: size, height: size)
-                        .clipShape(Circle())
-                        .overlay(
-                            Circle()
-                                .stroke(borderColor, lineWidth: borderWidth)
-                        )
-                        .overlay(
-                            // Blue circle indicator for new music
-                            Group {
-                                if showNewMusicIndicator, 
-                                   let userId = userId,
-                                   newMusicService.hasNewMusic(for: userId) {
-                                    Circle()
-                                        .stroke(Color.blue, lineWidth: 2)
-                                        .frame(width: size + 6, height: size + 6)
-                                }
-                            }
-                        )
-
-                        .allowsHitTesting(true)
-                        .onAppear {
-                        }
-                } placeholder: {
-                    // ULTRA-FAST: Always show placeholder instead of loading circles
-                    avatarPlaceholder
-                        .onAppear {
-                            // ULTRA-FAST: If we're showing placeholder but should have an image, preload it aggressively
-                            if !avatarUrl.isEmpty {
-                                
-                                // ULTRA-FAST: Use immediate preloading for profile avatars
-                                ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
-                                
-                                // ULTRA-FAST: More aggressive retry strategy
-                                if retryCount < 2 { // ULTRA-FAST: Increased from 1 to 2 retries
-                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { // ULTRA-FAST: Faster retry from 0.2 to 0.1
-                                        retryCount += 1
-                                        ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
-                                    }
-                                }
-                                                    }
-                    }
-                    }
-                }
-            } else {
+        KFImage(URL(string: avatarUrl ?? ""))
+            .placeholder {
                 avatarPlaceholder
-                    .onAppear {
-                        if let avatarUrl = avatarUrl, !avatarUrl.isEmpty {
-                        }
-                    }
             }
-        }
-        .id(avatarUrl ?? "placeholder")
-        // ULTRA-FAST: Preload image as soon as URL is available
-        .onAppear {
-            if let avatarUrl = avatarUrl, !avatarUrl.isEmpty {
-                // ULTRA-FAST: Start preloading immediately when view appears
-                ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+            .setProcessor(DownsamplingImageProcessor(size: CGSize(width: size * UIScreen.main.scale, height: size * UIScreen.main.scale)))
+            .scaleFactor(UIScreen.main.scale)
+            .fade(duration: 0.25)
+            .resizable()
+            .aspectRatio(contentMode: .fill)
+            .frame(width: size, height: size)
+            .clipShape(Circle())
+            .overlay(circleOverlays)
+            .onTapGesture {
+                if enablePreview, let avatarUrl = avatarUrl, !avatarUrl.isEmpty {
+                    isPreviewPresented = true
+                }
             }
-        }
-
-        Group {
-            if enablePreview {
-                avatarContent
-                    .onTapGesture {
-                        if let avatarUrl = avatarUrl, !avatarUrl.isEmpty {
-                            isPreviewPresented = true
-                        }
-                    }
-                    .fullScreenCover(isPresented: $isPreviewPresented) {
-                        AvatarFullScreenView(avatarUrl: avatarUrl, allowEdit: allowEdit)
-                    }
-            } else {
-                avatarContent
+            .fullScreenCover(isPresented: $isPreviewPresented) {
+                AvatarFullScreenView(avatarUrl: avatarUrl, allowEdit: allowEdit)
             }
-        }
-        .onChange(of: avatarUrl) { _, newUrl in
-            // ULTRA-FAST: Reset failed state when URL changes and preload new image
-            imageLoadFailed = false
-            retryCount = 0
-            
-            // ULTRA-FAST: Preload new image immediately when URL changes
-            if let newUrl = newUrl, !newUrl.isEmpty {
-                ImageCacheService.shared.immediatePreloadProfileImage(urlString: newUrl)
-            }
-        }
     }
     
+    @ViewBuilder
+    private var circleOverlays: some View {
+        Circle()
+            .stroke(borderColor, lineWidth: borderWidth)
+        
+        if showNewMusicIndicator, let userId = userId, newMusicService.hasNewMusic(for: userId) {
+            Circle()
+                .stroke(Color.blue, lineWidth: 2)
+                .frame(width: size + 6, height: size + 6)
+        }
+    }
+
     private var avatarPlaceholder: some View {
         Circle()
-            .fill(Color(.systemGray6))
+            .fill(Color(.systemGray4))
             .frame(width: size, height: size)
             .overlay(
                 Image(systemName: "person.fill")
                     .font(.system(size: size * 0.4))
                     .foregroundColor(.gray)
             )
-            .overlay(
-                Circle()
-                    .stroke(borderColor, lineWidth: borderWidth)
-            )
-            .overlay(
-                // Blue circle indicator for new music (placeholder version)
-                Group {
-                    if showNewMusicIndicator, 
-                       let userId = userId,
-                       newMusicService.hasNewMusic(for: userId) {
-                        Circle()
-                            .stroke(Color.blue, lineWidth: 2)
-                            .frame(width: size + 6, height: size + 6)
-                    }
-                }
-            )
-
+            .overlay(circleOverlays)
     }
 }
 
@@ -206,16 +105,15 @@ private struct AvatarFullScreenView: View {
         ZStack(alignment: .topTrailing) {
             Color.black.ignoresSafeArea()
 
-            if let avatarUrl = avatarUrl, !avatarUrl.isEmpty {
-                CachedAsyncImage(urlString: avatarUrl) { image in
-                    image
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } placeholder: {
-                    ProgressView()
-                        .progressViewStyle(CircularProgressViewStyle(tint: .white))
-                }
+            if let avatarUrlString = avatarUrl, let url = URL(string: avatarUrlString), !avatarUrlString.isEmpty {
+                KFImage(url)
+                    .fade(duration: 0.25)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ProgressView()
+                    .progressViewStyle(CircularProgressViewStyle(tint: .white))
             }
 
             Button(action: { dismiss() }) {
@@ -242,15 +140,6 @@ private struct AvatarFullScreenView: View {
                 }
             }
         }
-        // Allow swiping up to dismiss in addition to the close button.
-        .gesture(
-            DragGesture()
-                .onEnded { value in
-                    if value.translation.height < -100 {
-                        dismiss()
-                    }
-                }
-        )
         .sheet(isPresented: $isEditProfilePresented, onDismiss: {
             Task {
                 await profileViewModel.fetchUserProfile()
@@ -284,13 +173,6 @@ extension ProfileAvatar {
 
 // MARK: - Convenience Extensions for Comment Contexts
 extension ProfileAvatar {
-    /// Creates a tappable profile avatar specifically for comment contexts
-    /// - Parameters:
-    ///   - avatarUrl: The URL of the avatar image
-    ///   - authorId: The UUID of the author for navigation
-    ///   - size: The size of the avatar
-    ///   - onUserTapped: Optional callback for custom navigation (useful in sheet contexts)
-    /// - Returns: A view with the profile avatar that can be tapped for navigation
     static func tappable(
         avatarUrl: String?,
         authorId: UUID?,
@@ -300,31 +182,22 @@ extension ProfileAvatar {
         Group {
             if let authorId = authorId {
                 if let onUserTapped = onUserTapped {
-                    // Use callback when provided (for sheet/fullScreenCover contexts)
                     Button(action: onUserTapped) {
                         ProfileAvatar(avatarUrl: avatarUrl, size: size)
                     }
                     .buttonStyle(PlainButtonStyle())
                 } else {
-                    // Use NavigationLink when no callback provided (for normal navigation contexts)
                     NavigationLink(destination: ProfileNavigationHelper.profileView(for: authorId)) {
                         ProfileAvatar(avatarUrl: avatarUrl, size: size)
                     }
                     .buttonStyle(PlainButtonStyle())
                 }
             } else {
-                // Fallback: non-tappable avatar if no author ID
                 ProfileAvatar(avatarUrl: avatarUrl, size: size)
             }
         }
     }
     
-    /// Creates a small tappable profile avatar for comment contexts
-    /// - Parameters:
-    ///   - avatarUrl: The URL of the avatar image
-    ///   - authorId: The UUID of the author for navigation
-    ///   - onUserTapped: Optional callback for custom navigation
-    /// - Returns: A small tappable profile avatar
     static func smallTappable(
         avatarUrl: String?,
         authorId: UUID?,
@@ -332,4 +205,4 @@ extension ProfileAvatar {
     ) -> some View {
         tappable(avatarUrl: avatarUrl, authorId: authorId, size: 32, onUserTapped: onUserTapped)
     }
-} 
+}

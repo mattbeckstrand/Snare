@@ -1,4 +1,5 @@
 import SwiftUI
+import Kingfisher
 
 struct ReviewCreationModal: View {
     @Binding var isPresented: Bool
@@ -327,19 +328,19 @@ struct SearchResultRow: View {
         Button(action: onTap) {
             HStack(spacing: 12) {
                 // Artwork
-                CachedAsyncImage(urlString: result.artworkUrl) { image in
-                    image
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    Rectangle()
-                        .fill(Color.gray.opacity(0.1))
-                        .overlay(
-                            Image(systemName: iconName)
-                                .font(.system(size: 20))
-                                .foregroundColor(.gray)
+                KFImage(URL(string: result.artworkUrl))
+                    .placeholder {
+                        Rectangle()
+                            .fill(Color.gray.opacity(0.1))
+                            .overlay(
+                                Image(systemName: iconName)
+                                    .font(.system(size: 20))
+                                    .foregroundColor(.gray)
                         )
-                }
+                    }
+                    .fade(duration: 0.25)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
                 .frame(width: 50, height: 50)
                 .cornerRadius(8)
                 

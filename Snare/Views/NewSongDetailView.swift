@@ -1,6 +1,7 @@
 import SwiftUI
 import Supabase
 import UIKit
+import Kingfisher
 
 // Global helper to get Apple Music region
 fileprivate func userAppleMusicRegion() -> String {
@@ -323,7 +324,7 @@ struct NewSongDetailView: View {
         OpenInProviderButtonView(song: song)
     }
     
-
+    
     // MARK: - Helper Functions
 
 
@@ -598,19 +599,14 @@ struct HeroHeaderView: View {
         ZStack(alignment: .bottomTrailing) {
             // Artist image or fallback to album artwork
             Group {
-                if !artistImageURL.isEmpty {
-                    CachedAsyncImage(urlString: artistImageURL) { image in
-                        image.resizable().aspectRatio(contentMode: .fill)
-                    } placeholder: {
-                        // Show a loading state instead of album art
-                        Rectangle()
-                            .fill(Color.gray.opacity(0.3))
-                            .overlay(
-                                ProgressView()
-                                    .scaleEffect(1.2)
-                                    .foregroundColor(.white)
-                            )
-                    }
+                if let url = URL(string: artistImageURL) {
+                    KFImage(url)
+                        .fade(duration: 0.25)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 300)
+                        .clipped()
                 } else {
                     // Show a loading state instead of album art
                     Rectangle()
@@ -622,9 +618,7 @@ struct HeroHeaderView: View {
                         )
                 }
             }
-            .frame(maxWidth: .infinity)
             .frame(height: 300)
-            .clipped()
             .overlay(
                 LinearGradient(
                     gradient: Gradient(colors: [.clear, Color(.systemBackground)]),
@@ -778,4 +772,3 @@ private struct InfoRow: View {
         .padding(.horizontal)
     }
 }
-
