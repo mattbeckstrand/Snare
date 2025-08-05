@@ -386,18 +386,18 @@ struct UnifiedReviewView: View {
                 .padding(.top, 10)
             
             ZStack(alignment: .topLeading) {
+                // Background with flexible height
                 RoundedRectangle(cornerRadius: 16)
                     .fill(Color(.systemGray6).opacity(0.5))
-                    .frame(height: 100)
-                
+
+                // Large, centered placeholder
                 if reviewText.isEmpty {
                     Text("Share your thoughts...")
-                        .appTextStyle(.body)
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 16)
-                        .padding(.top, 12)
+                        .font(.system(size: 24, weight: .regular))
+                        .foregroundColor(.gray.opacity(0.6))
+                        .padding(.horizontal, 20)
+                        .padding(.top, 20)
                 }
-                
                 
                 TextEditor(text: $reviewText)
                     .appTextStyle(.body)
@@ -406,8 +406,8 @@ struct UnifiedReviewView: View {
                     .background(Color.clear)
                     .scrollContentBackground(.hidden)
                     .focused($isTextFieldFocused)
+                    .frame(minHeight: 150, maxHeight: 350) // Dynamic height
             }
-            
         }
     }
     
