@@ -387,17 +387,21 @@ final class ListeningHistoryService: ObservableObject {
     // PHASE 1 OPTIMIZATION: Updated to support limit parameter for quick sync
     private func performSpotifySync(limit: Int? = nil) async -> Int {
         guard let client = client else {
+            print("[SpotifySync] performSpotifySync: client is nil, aborting.")
             return 0
         }
         
+        print("[SpotifySync] performSpotifySync: Starting sync.")
         do {
             if let connection = try await SpotifyAuthService.shared.getTokens() {
                 // Check if user has full access (not waitlisted)
                 if connection.status == "waitlisted" {
+                    print("[SpotifySync] performSpotifySync: User is on waitlist, aborting sync.")
                     return 0
                 }
                 
                 let spotifyPlays = try await syncSpotify(limit: limit)
+                print("[SpotifySync] performSpotifySync: syncSpotify returned \(spotifyPlays) new plays.")
                 
                 Task {
                     await SupabaseService.shared.logSyncEvent(
@@ -409,9 +413,11 @@ final class ListeningHistoryService: ObservableObject {
 
                 return spotifyPlays
             } else {
+                print("[SpotifySync] performSpotifySync: SpotifyAuthService.shared.getTokens() returned nil. Aborting sync.")
                 return 0
             }
         } catch {
+            print("[SpotifySync] performSpotifySync: Caught error - \(error.localizedDescription). Aborting sync.")
             Task {
                 await SupabaseService.shared.logSyncEvent(
                     platform: "spotify",
@@ -522,8 +528,13 @@ final class ListeningHistoryService: ObservableObject {
 
         // PHASE 1 OPTIMIZATION: Use provided limit or default to 50
         let syncLimit = limit ?? 50
-        let recentlyPlayed = try await SpotifyService.shared.getRecentlyPlayed(limit: syncLimit)
+        print("[SpotifySync] syncSpotify: Calling SpotifyService.shared.getRecentlyPlayed with limit \(syncLimit).")
 
+        // Fetch the timestamp of the last successfully synced Spotify track
+        let lastSyncTimestamp = await getLastSpotifySyncTimestamp()
+
+        let recentlyPlayed = try await SpotifyService.shared.getRecentlyPlayed(limit: syncLimit, after: lastSyncTimestamp)
+        print("[SpotifySync] syncSpotify: Received \(recentlyPlayed.count) tracks from SpotifyService.")
 
 
         // Process all recently played songs. The storeRecentlyPlayed function now handles
@@ -534,6 +545,7 @@ final class ListeningHistoryService: ObservableObject {
             }
         }
         
+        print("[SpotifySync] syncSpotify: Stored \(newPlaysCount) new tracks.")
         return newPlaysCount
     }
     
@@ -718,6 +730,31 @@ final class ListeningHistoryService: ObservableObject {
         }
         return try await musicService.getSongsByAlbum(album)
     }
+
+    /// Fetches the timestamp of the most recent Spotify play for the current user.
+    /// - Returns: The most recent `Date`, or `nil` if no history is found.
+    func getLastSpotifySyncTimestamp() async -> Date? {
+        guard let client = client, let userId = try? await profileService.getCurrentUserId() else {
+            return nil
+        }
+        
+        do {
+            let response: [ListeningHistory] = try await client.database
+                .from("listening_history")
+                .select("*")
+                .eq("user_id", value: userId.uuidString)
+                .eq("platform_id", value: spotifyPlatformId) // Assuming spotifyPlatformId is available
+                .order("timestamp", ascending: false)
+                .limit(1)
+                .execute()
+                .value
+            
+            return response.first?.timestamp
+        } catch {
+            print("Failed to get last Spotify sync timestamp: \(error.localizedDescription)")
+            return nil
+        }
+    }
     
     func getRecentActivityForUsers(userIds: [UUID]) async throws -> [ListeningHistory] {
         guard let client = client else {
@@ -866,16 +903,19 @@ final class ListeningHistoryService: ObservableObject {
     func storeRecentlyPlayed(_ song: Song, source: String, positionInList: Int? = nil, fetchTimestamp: Date? = nil) async -> Bool {
         
         guard let client = client else {
+            print("[SpotifySync] storeRecentlyPlayed: client is nil, aborting for song '\(song.title)'.")
             return false
         }
         
         // Only count plays longer than 15 seconds
         if song.duration < 15 {
+            print("[SpotifySync] storeRecentlyPlayed: Song '\(song.title)' has duration \(song.duration)s, which is less than 15s. Skipping.")
             return false
         }
         
         // Only store if playedAt is present
         guard let playedAt = song.playedAt else {
+            print("[SpotifySync] storeRecentlyPlayed: Song '\(song.title)' has no playedAt timestamp. Skipping.")
             return false
         }
         
@@ -887,6 +927,7 @@ final class ListeningHistoryService: ObservableObject {
                 try await musicService.storeSong(song)
                 let verifiedAfterStore = try await musicService.verifySongExists(song: song)
                 if !verifiedAfterStore {
+                    print("[SpotifySync] storeRecentlyPlayed: Failed to verify song '\(song.title)' even after attempting to store it. Aborting.")
                     return false
                 }
             } else {
@@ -896,6 +937,7 @@ final class ListeningHistoryService: ObservableObject {
             let canonicalSongId = try await musicService.getCanonicalSongId(for: song)
             
             guard let user = try? await profileService.fetchCurrentUserProfileAsync() else { 
+                print("[SpotifySync] storeRecentlyPlayed: Could not fetch current user profile. Aborting for song '\(song.title)'.")
                 return false
             }
             
@@ -903,6 +945,7 @@ final class ListeningHistoryService: ObservableObject {
             // of relying on hard-coded UUIDs that may be out of date between
             // environments. We cache lookups to keep this call lightweight.
             guard let platformId = await resolvePlatformId(apiIdentifier: source) else {
+                print("[SpotifySync] storeRecentlyPlayed: Could not resolve platformId for source '\(source)'. Aborting for song '\(song.title)'.")
                 return false
             }
             
@@ -913,6 +956,7 @@ final class ListeningHistoryService: ObservableObject {
             // Check if this exact play has already been recorded
             let exists = try await listeningHistoryExternalReferenceExists(externalReference: externalReference)
             if exists {
+                print("[SpotifySync] storeRecentlyPlayed: Exact play for song '\(song.title)' with reference '\(externalReference)' already exists. Skipping.")
                 return false
             }
             
@@ -924,9 +968,11 @@ final class ListeningHistoryService: ObservableObject {
                     withinSeconds: 30
                 )
                 if !recentPlays.isEmpty {
+                    print("[SpotifySync] storeRecentlyPlayed: Song '\(song.title)' was played within the last 30 seconds. Skipping to avoid duplicates.")
                     return false
                 }
             } catch {
+                print("[SpotifySync] storeRecentlyPlayed: Could not check for recent plays of song '\(song.title)'. Continuing with storing the play.")
                 // Continue with storing the play even if we can't check recent plays
             }
             let history = ListeningHistoryInsert(
@@ -944,15 +990,19 @@ final class ListeningHistoryService: ObservableObject {
             )
             do {
                 try await supabaseService.saveListeningHistory(history)
+                print("[SpotifySync] storeRecentlyPlayed: Successfully stored song '\(song.title)'.")
                 return true
             } catch let error as NSError {
                 if error.domain == "PostgrestError" && error.code == 23505 {
+                    print("[SpotifySync] storeRecentlyPlayed: Duplicate play detected for song '\(song.title)' (PostgrestError 23505). Not a fatal error.")
                     // Duplicate play detected, not a fatal error
                 } else {
+                    print("[SpotifySync] storeRecentlyPlayed: Failed to store recently played song '\(song.title)' - \(error.localizedDescription)")
                     // Failed to store recently played song
                 }
             }
         } catch {
+            print("[SpotifySync] storeRecentlyPlayed: General failure to store recently played song '\(song.title)' - \(error.localizedDescription)")
             // Failed to store recently played song
         }
         return false
