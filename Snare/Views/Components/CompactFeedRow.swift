@@ -35,7 +35,7 @@ struct CompactFeedRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 
                 // Timestamp
-                Text(listeningHistory.timestamp, style: .time)
+                Text(listeningHistory.timestamp.smartTimeAgoDisplay())
                     .appTextStyle(.caption)
                     .appForeground(AppColors.secondary)
             }
