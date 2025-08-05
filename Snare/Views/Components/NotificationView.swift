@@ -524,15 +524,15 @@ struct NotificationRow: View {
         if isLoadingRelationship {
             ProgressView()
                 .scaleEffect(0.8)
+                .frame(width: 88, height: 32)
         } else {
             Button(action: handleFollowAction) {
                 Text(relationshipButtonText)
-                    .font(.system(size: 14, weight: .medium))
+                    .appTextStyle(.secondary)
                     .foregroundColor(relationshipButtonForegroundColor)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
+                    .frame(width: 88, height: 32)
                     .background(
-                        RoundedRectangle(cornerRadius: 16)
+                        RoundedRectangle(cornerRadius: 8)
                             .fill(relationshipButtonBackgroundColor)
                     )
             }
@@ -596,7 +596,7 @@ struct NotificationRow: View {
         case .notFollowing:
             return .blue
         case .following, .pending, .hasPendingRequest:
-            return Color(.systemGray6)
+            return Color(.systemGray5)
         case .isSelf:
             return .clear
         }

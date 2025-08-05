@@ -465,11 +465,9 @@ HStack(alignment: .bottom, spacing: 8) {
                                         
                                         // ULTRA-FAST: Use cached following users for instant sheet opening
                                         Task {
+                                            print("[HomeView] Avatar tapped for user: \(user.username ?? "Unknown")")
                                             // Use existing cached data for immediate response
-                                            followingMusicVM.syncSelectedUser(user)
-                                            
-                                            // Load history in background if not already cached
-                                            await followingMusicVM.loadHistory(for: user)
+                                            await followingMusicVM.selectUser(user)
                                         }
                                     }) {
                                             VStack(spacing: 4) {

@@ -40,6 +40,7 @@ struct FeedDiscoveryCompactCard: View {
 
     @StateObject private var discoveryService = DiscoveryService.shared
     @StateObject private var discoveryCommentService = DiscoveryCommentService.shared
+    @StateObject private var socialStateManager = SocialStateManager.shared
 
     private var isCurrentUserCreator: Bool {
         guard let currentUserId = AuthService.shared.session?.user.id else { return false }
@@ -64,6 +65,14 @@ struct FeedDiscoveryCompactCard: View {
         }
         .onAppear {
             Task { await loadSocialData() }
+        }
+        .onReceive(socialStateManager.discoveryStatePublisher(for: discovery.id.uuidString)) { state in
+            // Update local state from social state manager
+            isLiked = state.isLiked
+            likeCount = state.likeCount
+            isReposted = state.isReposted
+            repostCount = state.repostCount
+            commentCount = state.commentCount
         }
         .contextMenu {
             if isCurrentUserCreator {
@@ -259,6 +268,13 @@ struct FeedDiscoveryCompactCard: View {
         // Optimistic UI update
         isLiked.toggle()
         likeCount += isLiked ? 1 : -1
+        
+        // Update social state manager immediately for optimistic UI
+        socialStateManager.updateDiscoveryLikeState(
+            for: discovery.id.uuidString,
+            isLiked: isLiked,
+            likeCount: likeCount
+        )
 
         Task {
             do {
@@ -277,6 +293,12 @@ struct FeedDiscoveryCompactCard: View {
                     isLiked = wasLiked
                     likeCount += wasLiked ? 1 : -1
                     isLoadingLike = false
+                    // Revert social state manager on error
+                    socialStateManager.updateDiscoveryLikeState(
+                        for: discovery.id.uuidString,
+                        isLiked: wasLiked,
+                        likeCount: likeCount
+                    )
                 }
             }
         }
@@ -290,6 +312,13 @@ struct FeedDiscoveryCompactCard: View {
         // Optimistic update
         isReposted.toggle()
         repostCount += isReposted ? 1 : -1
+        
+        // Update social state manager immediately for optimistic UI
+        socialStateManager.updateDiscoveryRepostState(
+            for: discovery.id.uuidString,
+            isReposted: isReposted,
+            repostCount: repostCount
+        )
 
         Task {
             do {
@@ -311,6 +340,12 @@ struct FeedDiscoveryCompactCard: View {
                     self.isReposted = wasReposted
                     self.repostCount += wasReposted ? 1 : -1
                     self.isLoadingRepost = false
+                    // Revert social state manager on error
+                    socialStateManager.updateDiscoveryRepostState(
+                        for: discovery.id.uuidString,
+                        isReposted: wasReposted,
+                        repostCount: repostCount
+                    )
                 }
             }
         }
@@ -327,7 +362,15 @@ struct FeedDiscoveryCompactCard: View {
     private func loadLikeStatus() async {
         do {
             let liked = try await discoveryService.hasLikedDiscovery(discovery.id.uuidString)
-            await MainActor.run { isLiked = liked }
+            await MainActor.run { 
+                isLiked = liked
+                // Update social state manager
+                socialStateManager.updateDiscoveryLikeState(
+                    for: discovery.id.uuidString,
+                    isLiked: liked,
+                    likeCount: likeCount
+                )
+            }
         } catch {
         }
     }
@@ -335,7 +378,15 @@ struct FeedDiscoveryCompactCard: View {
     private func loadLikeCount() async {
         do {
             let count = try await discoveryService.getLikeCount(for: discovery.id.uuidString)
-            await MainActor.run { likeCount = count }
+            await MainActor.run { 
+                likeCount = count
+                // Update social state manager
+                socialStateManager.updateDiscoveryLikeState(
+                    for: discovery.id.uuidString,
+                    isLiked: isLiked,
+                    likeCount: count
+                )
+            }
         } catch {
         }
     }
@@ -343,7 +394,11 @@ struct FeedDiscoveryCompactCard: View {
     private func loadCommentCount() async {
         do {
             let count = try await discoveryCommentService.getCommentCount(for: discovery.id.uuidString)
-            await MainActor.run { commentCount = count }
+            await MainActor.run { 
+                commentCount = count
+                // Update social state manager
+                socialStateManager.updateDiscoveryCommentCount(for: discovery.id.uuidString, commentCount: count)
+            }
         } catch {
         }
     }
@@ -351,7 +406,15 @@ struct FeedDiscoveryCompactCard: View {
     private func loadRepostStatus() async {
         do {
             let reposted = try await RepostService.shared.hasReposted(contentType: .discovery, contentId: discovery.id)
-            await MainActor.run { isReposted = reposted }
+            await MainActor.run { 
+                isReposted = reposted
+                // Update social state manager
+                socialStateManager.updateDiscoveryRepostState(
+                    for: discovery.id.uuidString,
+                    isReposted: reposted,
+                    repostCount: repostCount
+                )
+            }
         } catch {
         }
     }
@@ -359,7 +422,15 @@ struct FeedDiscoveryCompactCard: View {
     private func loadRepostCount() async {
         do {
             let count = try await RepostService.shared.getRepostCount(contentType: .discovery, contentId: discovery.id)
-            await MainActor.run { repostCount = count }
+            await MainActor.run { 
+                repostCount = count
+                // Update social state manager
+                socialStateManager.updateDiscoveryRepostState(
+                    for: discovery.id.uuidString,
+                    isReposted: isReposted,
+                    repostCount: count
+                )
+            }
         } catch {
         }
     }

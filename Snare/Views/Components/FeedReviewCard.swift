@@ -240,6 +240,14 @@ struct FeedReviewCard: View {
                 }
             }
             .onAppear(perform: loadSocialData)
+            .onReceive(socialStateManager.reviewStatePublisher(for: favorite.id.uuidString)) { state in
+                // Update local state from social state manager
+                isLiked = state.isLiked
+                likeCount = state.likeCount
+                isReposted = state.isReposted
+                repostCount = state.repostCount
+                commentCount = state.commentCount
+            }
             .sheet(isPresented: $showOptionsSheet) {
                 ReviewOptionsSheet(
                     isCurrentUserCreator: isCurrentUserCreator,
@@ -281,6 +289,7 @@ struct FeedReviewCard: View {
     @State private var showReportSheet = false
     @StateObject private var supabaseService = SupabaseService.shared
     @StateObject private var reviewCommentService = ReviewCommentService.shared
+    @StateObject private var socialStateManager = SocialStateManager.shared
     @State private var showShareSheet = false
 
     private var likeButton: some View {
@@ -378,6 +387,17 @@ struct FeedReviewCard: View {
                     isLiked = liked
                     likeCount = likes
                     commentCount = comments
+                    // Update social state manager with initial data
+                    socialStateManager.updateReviewState(
+                        for: favorite.id.uuidString,
+                        state: SocialStateManager.SocialState(
+                            isLiked: liked,
+                            likeCount: likes,
+                            isReposted: isReposted,
+                            repostCount: repostCount,
+                            commentCount: comments
+                        )
+                    )
                 }
             } catch {}
             
@@ -389,7 +409,15 @@ struct FeedReviewCard: View {
     private func loadRepostStatus() async {
         do {
             let reposted = try await RepostService.shared.hasReposted(contentType: .review, contentId: favorite.id)
-            await MainActor.run { isReposted = reposted }
+            await MainActor.run { 
+                isReposted = reposted
+                // Update social state manager
+                socialStateManager.updateReviewRepostState(
+                    for: favorite.id.uuidString,
+                    isReposted: reposted,
+                    repostCount: repostCount
+                )
+            }
         } catch {
         }
     }
@@ -397,7 +425,15 @@ struct FeedReviewCard: View {
     private func loadRepostCount() async {
         do {
             let count = try await RepostService.shared.getRepostCount(contentType: .review, contentId: favorite.id)
-            await MainActor.run { repostCount = count }
+            await MainActor.run { 
+                repostCount = count
+                // Update social state manager
+                socialStateManager.updateReviewRepostState(
+                    for: favorite.id.uuidString,
+                    isReposted: isReposted,
+                    repostCount: count
+                )
+            }
         } catch {
         }
     }
@@ -408,6 +444,14 @@ struct FeedReviewCard: View {
         let prev = isLiked
         isLiked.toggle()
         likeCount += isLiked ? 1 : -1
+        
+        // Update social state manager immediately for optimistic UI
+        socialStateManager.updateReviewLikeState(
+            for: favorite.id.uuidString,
+            isLiked: isLiked,
+            likeCount: likeCount
+        )
+        
         Task {
             do {
                 if prev {
@@ -421,6 +465,12 @@ struct FeedReviewCard: View {
                     isLiked = prev
                     likeCount += prev ? 1 : -1
                     isLoadingLike = false
+                    // Revert social state manager on error
+                    socialStateManager.updateReviewLikeState(
+                        for: favorite.id.uuidString,
+                        isLiked: prev,
+                        likeCount: likeCount
+                    )
                 }
             }
         }
@@ -435,6 +485,13 @@ struct FeedReviewCard: View {
         // Optimistic UI update
         isReposted.toggle()
         repostCount += isReposted ? 1 : -1
+        
+        // Update social state manager immediately for optimistic UI
+        socialStateManager.updateReviewRepostState(
+            for: favorite.id.uuidString,
+            isReposted: isReposted,
+            repostCount: repostCount
+        )
         
         Task {
             do {
@@ -455,6 +512,12 @@ struct FeedReviewCard: View {
                     isReposted = wasReposted
                     repostCount += wasReposted ? 1 : -1
                     isLoadingRepost = false
+                    // Revert social state manager on error
+                    socialStateManager.updateReviewRepostState(
+                        for: favorite.id.uuidString,
+                        isReposted: wasReposted,
+                        repostCount: repostCount
+                    )
                 }
             }
         }

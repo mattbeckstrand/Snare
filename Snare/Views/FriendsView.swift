@@ -579,7 +579,7 @@ struct SearchResultCard: View {
         if isLoadingRelationship {
             ProgressView()
                 .scaleEffect(0.8)
-                .frame(width: 84, height: 36)
+                .frame(width: 88, height: 32)
         } else {
             switch relationshipStatus {
             case .following:
@@ -587,11 +587,11 @@ struct SearchResultCard: View {
                     Task { await unfollowUser() }
                 }) {
                     Text("Following")
-                        .font(.system(size: 15, weight: .semibold))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.primary)
-                        .frame(width: 84, height: 36)
-                        .background(Color(.systemGray6))
-                        .cornerRadius(18)
+                        .frame(width: 88, height: 32)
+                        .background(Color(.systemGray5))
+                        .cornerRadius(8)
                 }
                 .disabled(isProcessingFollow)
                 .allowsHitTesting(true)
@@ -603,11 +603,11 @@ struct SearchResultCard: View {
                     Task { await followUser() }
                 }) {
                     Text("Follow")
-                        .font(.system(size: 15, weight: .semibold))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.white)
-                        .frame(width: 84, height: 36)
+                        .frame(width: 88, height: 32)
                         .background(Color.blue)
-                        .cornerRadius(18)
+                        .cornerRadius(8)
                 }
                 .disabled(isProcessingFollow)
                 .allowsHitTesting(true)
@@ -617,11 +617,11 @@ struct SearchResultCard: View {
             case .pending:
                 Button(action: {}) {
                     Text("Requested")
-                        .font(.system(size: 15, weight: .semibold))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.primary)
-                        .frame(width: 84, height: 36)
-                        .background(Color(.systemGray6))
-                        .cornerRadius(18)
+                        .frame(width: 88, height: 32)
+                        .background(Color(.systemGray5))
+                        .cornerRadius(8)
                 }
                 .disabled(true)
                 
@@ -631,11 +631,11 @@ struct SearchResultCard: View {
             case .hasPendingRequest:
                 Button(action: {}) {
                     Text("Requested")
-                        .font(.system(size: 15, weight: .semibold))
+                        .appTextStyle(.secondary)
                         .foregroundColor(.primary)
-                        .frame(width: 84, height: 36)
-                        .background(Color(.systemGray6))
-                        .cornerRadius(18)
+                        .frame(width: 88, height: 32)
+                        .background(Color(.systemGray5))
+                        .cornerRadius(8)
                 }
                 .disabled(true)
             }

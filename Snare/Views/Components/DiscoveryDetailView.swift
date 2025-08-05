@@ -32,6 +32,7 @@ struct DiscoveryDetailView: View {
 
     @StateObject private var discoveryService = DiscoveryService.shared
     @StateObject private var discoveryCommentService = DiscoveryCommentService.shared
+    @StateObject private var socialStateManager = SocialStateManager.shared
     
     private var song: Song? { discovery.toSong() }
     
@@ -134,6 +135,8 @@ struct DiscoveryDetailView: View {
                                 if let index = comments.firstIndex(where: { $0.id == comment.id }) {
                                     comments.remove(at: index)
                                     commentCount = max(0, commentCount - 1)
+                                    // Update social state manager
+                                    socialStateManager.updateDiscoveryCommentCount(for: discovery.id.uuidString, commentCount: commentCount)
                                 }
                                 // Force refresh from server to ensure consistency
                                 Task { await forceRefreshComments() }
@@ -214,8 +217,10 @@ struct DiscoveryDetailView: View {
             
             Task {
                 // Always fetch fresh comments when entering detail view
-                await forceRefreshComments()
-                await loadSocialData()
+                async let commentsTask = forceRefreshComments()
+                async let socialTask = loadSocialData()
+                await commentsTask
+                await socialTask
                 
                 // Handle target comment ID for inline scrolling
                 if targetCommentId != nil {
@@ -229,6 +234,20 @@ struct DiscoveryDetailView: View {
                             // The highlighting will be handled by the isHighlighted parameter
                         }
                     }
+                }
+                
+                // Update social state manager with current state
+                await MainActor.run {
+                    socialStateManager.updateDiscoveryState(
+                        for: discovery.id.uuidString,
+                        state: SocialStateManager.SocialState(
+                            isLiked: isLiked,
+                            likeCount: likeCount,
+                            isReposted: isReposted,
+                            repostCount: repostCount,
+                            commentCount: commentCount
+                        )
+                    )
                 }
             }
         }
@@ -384,7 +403,15 @@ struct DiscoveryDetailView: View {
                 await loadRepostStatus()
                 await loadRepostCount()
                 
-                await MainActor.run { isLoadingRepost = false }
+                await MainActor.run { 
+                    isLoadingRepost = false
+                    // Update social state manager
+                    socialStateManager.updateDiscoveryRepostState(
+                        for: discovery.id.uuidString,
+                        isReposted: isReposted,
+                        repostCount: repostCount
+                    )
+                }
             } catch {
                 // Revert on error
                 await MainActor.run {
@@ -425,6 +452,12 @@ struct DiscoveryDetailView: View {
                 
                 await MainActor.run { 
                     isLoadingLike = false
+                    // Update social state manager
+                    socialStateManager.updateDiscoveryLikeState(
+                        for: discovery.id.uuidString,
+                        isLiked: isLiked,
+                        likeCount: likeCount
+                    )
                 }
             } catch {
                 
@@ -497,9 +530,17 @@ struct DiscoveryDetailView: View {
     private func loadCommentCount() async {
         do {
             let count = try await discoveryCommentService.getCommentCount(for: discovery.id.uuidString)
-            await MainActor.run { commentCount = count }
+            await MainActor.run { 
+                commentCount = count
+                // Update social state manager
+                socialStateManager.updateDiscoveryCommentCount(for: discovery.id.uuidString, commentCount: count)
+            }
         } catch {
-            await MainActor.run { commentCount = 0 }
+            await MainActor.run { 
+                commentCount = 0
+                // Update social state manager
+                socialStateManager.updateDiscoveryCommentCount(for: discovery.id.uuidString, commentCount: 0)
+            }
         }
     }
     
@@ -635,6 +676,8 @@ struct DiscoveryDetailView: View {
             
             await MainActor.run {
                 commentCount += 1
+                // Update social state manager
+                socialStateManager.updateDiscoveryCommentCount(for: discovery.id.uuidString, commentCount: commentCount)
             }
         } catch {
         }

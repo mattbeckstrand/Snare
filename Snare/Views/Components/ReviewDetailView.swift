@@ -49,6 +49,7 @@ struct ReviewDetailView: View {
     @StateObject private var reviewCommentService = ReviewCommentService.shared
     @StateObject private var discoveryCommentService = DiscoveryCommentService.shared
     @StateObject private var reviewService = UnifiedReviewService.shared
+    @StateObject private var socialStateManager = SocialStateManager.shared
 
     private let isDiscovery: Bool
 
@@ -183,6 +184,33 @@ struct ReviewDetailView: View {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
                             // The highlighting will be handled by the isHighlighted parameter
                         }
+                    }
+                }
+                
+                // Update social state manager with current state
+                await MainActor.run {
+                    if isDiscovery {
+                        socialStateManager.updateDiscoveryState(
+                            for: favorite.id.uuidString,
+                            state: SocialStateManager.SocialState(
+                                isLiked: isLiked,
+                                likeCount: likeCount,
+                                isReposted: isReposted,
+                                repostCount: repostCount,
+                                commentCount: commentCount
+                            )
+                        )
+                    } else {
+                        socialStateManager.updateReviewState(
+                            for: favorite.id.uuidString,
+                            state: SocialStateManager.SocialState(
+                                isLiked: isLiked,
+                                likeCount: likeCount,
+                                isReposted: isReposted,
+                                repostCount: repostCount,
+                                commentCount: commentCount
+                            )
+                        )
                     }
                 }
             }
@@ -543,6 +571,8 @@ struct ReviewDetailView: View {
                             if let index = discoveryComments.firstIndex(where: { $0.id == comment.id }) {
                                 discoveryComments.remove(at: index)
                                 commentCount = max(0, commentCount - 1)
+                                // Update social state manager
+                                socialStateManager.updateDiscoveryCommentCount(for: favorite.id.uuidString, commentCount: commentCount)
                             }
                             // Force refresh from server to ensure consistency
                             Task {
@@ -566,6 +596,8 @@ struct ReviewDetailView: View {
                             if let index = comments.firstIndex(where: { $0.id == comment.id }) {
                                 comments.remove(at: index)
                                 commentCount = max(0, commentCount - 1)
+                                // Update social state manager
+                                socialStateManager.updateReviewCommentCount(for: favorite.id.uuidString, commentCount: commentCount)
                             }
                             // Force refresh from server to ensure consistency
                             Task {
@@ -877,10 +909,18 @@ struct ReviewDetailView: View {
         do {
             if isDiscovery {
                 let count = try await discoveryCommentService.getCommentCount(for: favorite.id.uuidString)
-                await MainActor.run { commentCount = count }
+                await MainActor.run { 
+                    commentCount = count
+                    // Update social state manager
+                    socialStateManager.updateDiscoveryCommentCount(for: favorite.id.uuidString, commentCount: count)
+                }
             } else {
                 let count = try await reviewCommentService.getCommentCount(for: favorite.id.uuidString)
-                await MainActor.run { commentCount = count }
+                await MainActor.run { 
+                    commentCount = count
+                    // Update social state manager
+                    socialStateManager.updateReviewCommentCount(for: favorite.id.uuidString, commentCount: count)
+                }
             }
         } catch {
         }
@@ -925,6 +965,23 @@ struct ReviewDetailView: View {
                 await loadRepostCount()
                 
                 await MainActor.run { isLoadingRepost = false }
+                
+                // Update social state manager
+                await MainActor.run {
+                    if isDiscovery {
+                        socialStateManager.updateDiscoveryRepostState(
+                            for: favorite.id.uuidString,
+                            isReposted: isReposted,
+                            repostCount: repostCount
+                        )
+                    } else {
+                        socialStateManager.updateReviewRepostState(
+                            for: favorite.id.uuidString,
+                            isReposted: isReposted,
+                            repostCount: repostCount
+                        )
+                    }
+                }
             } catch {
                 // Revert on error
                 await MainActor.run {
@@ -963,6 +1020,23 @@ struct ReviewDetailView: View {
                 await loadLikeStatus()
                 await loadLikeCount()
                 await MainActor.run { isLoadingLike = false }
+                
+                // Update social state manager
+                await MainActor.run {
+                    if isDiscovery {
+                        socialStateManager.updateDiscoveryLikeState(
+                            for: favorite.id.uuidString,
+                            isLiked: isLiked,
+                            likeCount: likeCount
+                        )
+                    } else {
+                        socialStateManager.updateReviewLikeState(
+                            for: favorite.id.uuidString,
+                            isLiked: isLiked,
+                            likeCount: likeCount
+                        )
+                    }
+                }
             } catch {
                 // Revert on error
                 await MainActor.run {
@@ -1090,6 +1164,12 @@ struct ReviewDetailView: View {
                 
                 await MainActor.run {
                     commentCount += 1
+                    // Update social state manager
+                    if isDiscovery {
+                        socialStateManager.updateDiscoveryCommentCount(for: favorite.id.uuidString, commentCount: commentCount)
+                    } else {
+                        socialStateManager.updateReviewCommentCount(for: favorite.id.uuidString, commentCount: commentCount)
+                    }
                 }
             } catch {
             }
