@@ -344,6 +344,14 @@ class PushNotificationService: NSObject, ObservableObject {
     
     // MARK: - Token Registration
     
+    /// Set the device token and register it with the server
+    func registerDeviceToken(_ token: String) async {
+        await MainActor.run {
+            self.deviceToken = token
+        }
+        await registerDeviceTokenIfNeeded()
+    }
+    
     func registerDeviceTokenIfNeeded() async {
         guard let token = deviceToken else {
             return
