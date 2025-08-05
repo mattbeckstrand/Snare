@@ -1,4 +1,5 @@
 import SwiftUI
+import Kingfisher
 
 // MARK: - Unified Media Detail View
 // Single view for displaying Song, Album, and Artist details with unified review functionality
@@ -124,6 +125,12 @@ struct MediaDetailView: View {
                 shareButton
             }
             
+            // Open in Provider button (for songs only)
+            if case .song(let song) = mediaType {
+                OpenInProviderButtonView(song: song)
+                    .padding(.horizontal)
+            }
+            
             Spacer()
         }
         .padding(.top)
@@ -196,11 +203,13 @@ struct MediaDetailView: View {
     private var artworkSection: some View {
         Group {
             if let artworkUrl = mediaType.artworkUrl, !artworkUrl.isEmpty {
-                CachedAsyncImage(urlString: artworkUrl) { image in
-                    image.resizable().aspectRatio(contentMode: .fit)
-                } placeholder: {
-                    Color(.systemGray5)
-                }
+                KFImage(URL(string: artworkUrl))
+                    .placeholder {
+                        Color(.systemGray5)
+                    }
+                    .fade(duration: 0.25)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
                 .frame(width: 180, height: 180)
                 .cornerRadius(16)
             } else {

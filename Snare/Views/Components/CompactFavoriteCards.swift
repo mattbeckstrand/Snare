@@ -1,4 +1,5 @@
 import SwiftUI
+import Kingfisher
 
 // MARK: - Compact Favorite Song Card
 struct CompactFavoriteSongCard: View {
@@ -92,19 +93,19 @@ struct CompactFavoriteAlbumCard: View {
             ZStack {
                 // Album art or placeholder - Instagram style square image
                 if !album.artworkUrl.isEmpty {
-                    CachedAsyncImage(urlString: album.artworkUrl) { image in
-                        image
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                    } placeholder: {
-                        Rectangle()
-                            .fill(Color.gray.opacity(0.1))
-                            .overlay(
-                                Image(systemName: "opticaldisc")
-                                    .font(.system(size: 20))
-                                    .foregroundColor(.gray)
-                            )
-                    }
+                    KFImage(URL(string: album.artworkUrl))
+                        .placeholder {
+                            Rectangle()
+                                .fill(Color.gray.opacity(0.1))
+                                .overlay(
+                                    Image(systemName: "opticaldisc")
+                                        .font(.system(size: 20))
+                                        .foregroundColor(.gray)
+                                )
+                        }
+                        .fade(duration: 0.25)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
                 } else {
                     Rectangle()
                         .fill(Color.gray.opacity(0.1))

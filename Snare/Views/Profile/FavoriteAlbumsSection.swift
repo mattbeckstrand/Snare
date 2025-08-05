@@ -1,4 +1,5 @@
 import SwiftUI
+import Kingfisher
 
 // MARK: - Favorite Albums Section
 struct FavoriteAlbumsSection: View {
@@ -198,11 +199,13 @@ struct AlbumSearchRow: View {
             }
         }) {
             HStack {
-                CachedAsyncImage(urlString: album.artworkUrl) { image in
-                    image.resizable().aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    Color(.systemGray5)
-                }
+                KFImage(URL(string: album.artworkUrl))
+                    .placeholder {
+                        Color(.systemGray5)
+                    }
+                    .fade(duration: 0.25)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
                 .frame(width: 40, height: 40)
                 .cornerRadius(6)
                 VStack(alignment: .leading, spacing: 2) {

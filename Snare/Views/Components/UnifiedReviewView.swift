@@ -1,4 +1,5 @@
 import SwiftUI
+import Kingfisher
 
 // MARK: - Unified Review View (Simplified)
 // Single component for all review scenarios - reduced from 941 to ~400 lines
@@ -417,17 +418,19 @@ struct UnifiedReviewView: View {
             return AnyView(MusicArtworkView(song: song))
         case .album(let album):
             return AnyView(
-                CachedAsyncImage(urlString: album.artworkUrl) { image in
-                    image.resizable().aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(Color.gray.opacity(0.1))
-                        .overlay(
-                            Image(systemName: "opticaldisc")
-                                .font(.system(size: 30))
-                                .foregroundColor(.gray)
-                        )
-                }
+                KFImage(URL(string: album.artworkUrl))
+                    .placeholder {
+                        RoundedRectangle(cornerRadius: 12)
+                            .fill(Color.gray.opacity(0.1))
+                            .overlay(
+                                Image(systemName: "opticaldisc")
+                                    .font(.system(size: 30))
+                                    .foregroundColor(.gray)
+                            )
+                    }
+                    .fade(duration: 0.25)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
             )
         case .artist:
             return AnyView(ArtistArtworkView(artistName: contentTitle))
@@ -587,10 +590,8 @@ struct UnifiedReviewView: View {
     }
     
     private var hasChanges: Bool {
-        if !reviewText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return rating > 0
-        }
-        return rating > 0
+        // A change is either a new rating or a new review text
+        return rating != originalRating || reviewText != originalReview
     }
     
     private var hasExistingReview: Bool {

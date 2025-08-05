@@ -1,4 +1,5 @@
 import SwiftUI
+import Kingfisher
 import Combine
 
 struct UnifiedProfileView: View {
@@ -1031,13 +1032,13 @@ struct UserFavoriteRow: View {
                     // For songs and albums, use the existing metadata URL
                     let artworkUrl = extractArtworkUrlFromMetadata(favorite.itemMetadata)
                     if !artworkUrl.isEmpty {
-                        CachedAsyncImage(urlString: artworkUrl) { image in
-                            image
-                                .resizable()
-                                .aspectRatio(contentMode: .fill)
-                        } placeholder: {
-                            placeholderView
-                        }
+                        KFImage(URL(string: artworkUrl))
+                            .placeholder {
+                                placeholderView
+                            }
+                            .fade(duration: 0.25)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
                         .frame(width: 56, height: 56)
                         .cornerRadius(12)
                         .clipped()

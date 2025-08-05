@@ -364,8 +364,22 @@ final class ListeningHistoryService: ObservableObject {
         
         do {
             let applePlays = try await syncAppleMusic(limit: limit)
+            Task {
+                await SupabaseService.shared.logSyncEvent(
+                    platform: "apple_music",
+                    status: "success",
+                    tracksProcessed: applePlays
+                )
+            }
             return applePlays
         } catch {
+            Task {
+                await SupabaseService.shared.logSyncEvent(
+                    platform: "apple_music",
+                    status: "failed",
+                    errorMessage: error.localizedDescription
+                )
+            }
             return 0
         }
     }
@@ -383,13 +397,28 @@ final class ListeningHistoryService: ObservableObject {
                     return 0
                 }
                 
-                let spotifyPlays = try await syncSpotify()
+                let spotifyPlays = try await syncSpotify(limit: limit)
+                
+                Task {
+                    await SupabaseService.shared.logSyncEvent(
+                        platform: "spotify",
+                        status: "success",
+                        tracksProcessed: spotifyPlays
+                    )
+                }
 
                 return spotifyPlays
             } else {
                 return 0
             }
         } catch {
+            Task {
+                await SupabaseService.shared.logSyncEvent(
+                    platform: "spotify",
+                    status: "failed",
+                    errorMessage: error.localizedDescription
+                )
+            }
             return 0
         }
     }

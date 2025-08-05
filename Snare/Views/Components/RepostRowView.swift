@@ -1,4 +1,5 @@
 import SwiftUI
+import Kingfisher
 
 struct RepostRowView: View {
     let repost: Repost
@@ -601,11 +602,13 @@ struct RepostRowView: View {
                         Button(action: {
                             showReviewDetail = true
                         }) {
-                            CachedAsyncImage(urlString: album.artworkUrl) { img in
-                                img.resizable().aspectRatio(contentMode: .fill)
-                            } placeholder: {
+                            KFImage(URL(string: album.artworkUrl))
+                            .placeholder {
                                 Color(.secondarySystemBackground)
                             }
+                            .fade(duration: 0.25)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
                             .frame(maxWidth: .infinity)
                             .aspectRatio(1, contentMode: .fit)
                             .clipped()

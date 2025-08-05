@@ -274,6 +274,23 @@ class MusicService {
         return songs.first
     }
     
+    /// Update a song's ISRC code in the database
+    func updateSongISRC(songId: UUID, isrc: String) async throws {
+        guard let client = client else {
+            throw NSError(domain: "MusicService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
+        
+        let updateData = ["isrc": isrc]
+        
+        try await client.database
+            .from("songs")
+            .update(updateData)
+            .eq("id", value: songId.uuidString)
+            .execute()
+        
+        print("✅ Updated ISRC for song \(songId): \(isrc)")
+    }
+    
     /// Simple method to find existing songs by title/artist match (for compatibility)
     func findExistingSongs(title: String, artist: String) async throws -> [Song] {
         return try await findExactMatchingSongs(title: title, artist: artist)
