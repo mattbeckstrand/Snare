@@ -163,66 +163,19 @@ struct TwitterCommentRow: View {
             }
             
             HStack(alignment: .top, spacing: 12) {
-                // Profile Avatar
-                if let authorId = authorId {
-                    if let onUserTapped = onUserTapped {
-                        // Use callback when provided (for fullScreenCover contexts)
-                        Button(action: onUserTapped) {
-                            ProfileAvatar.small(avatarUrl: author?.avatar_url)
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                    } else {
-                        // Use NavigationLink when no callback provided (for normal navigation contexts)
-                        NavigationLink(destination: ProfileNavigationHelper.profileView(for: authorId)) {
-                            ProfileAvatar.small(avatarUrl: author?.avatar_url)
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                    }
-                } else if let author = author, let authorUUID = UUID(uuidString: author.id) {
-                    // Fallback: try to create UUID from author.id if authorId is nil
-                    if let onUserTapped = onUserTapped {
-                        // Use callback when provided (for fullScreenCover contexts)
-                        Button(action: onUserTapped) {
-                            ProfileAvatar.small(avatarUrl: author.avatar_url)
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                    } else {
-                        // Use NavigationLink when no callback provided (for normal navigation contexts)
-                        NavigationLink(destination: ProfileNavigationHelper.profileView(for: authorUUID)) {
-                            ProfileAvatar.small(avatarUrl: author.avatar_url)
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                    }
-                } else {
-                    ProfileAvatar.small(avatarUrl: author?.avatar_url)
-                }
+                // Profile Avatar with enhanced navigation using new tappable method
+                ProfileAvatar.smallTappable(
+                    avatarUrl: author?.avatar_url,
+                    authorId: authorId ?? (author.flatMap { UUID(uuidString: $0.id) }),
+                    onUserTapped: onUserTapped
+                )
                 
                 // Main content
                 VStack(alignment: .leading, spacing: 2) {
                     // Header with ... menu
                     HStack(alignment: .top) {
-                        // Tappable header/content area
                         VStack(alignment: .leading, spacing: 3) {
                             commentHeader
-                                .contentShape(Rectangle())
-                                .onTapGesture {
-                                    if navigateToParent {
-                                        if let parentId = parentId {
-                                            // Navigate to parent comment if it exists
-                                            Task {
-                                                await fetchParentComment(parentId: parentId)
-                                                await MainActor.run {
-                                                    navigateToParentComment = true
-                                                }
-                                            }
-                                        } else {
-                                            // Navigate to original post if no parent comment
-                                            navigateToParentContent = true
-                                        }
-                                    } else {
-                                        navigateToDetail = true
-                                    }
-                                }
                             SimpleMentionText(
                                 text: content,
                                 mentionedUsers: mentionedUsers
@@ -244,6 +197,25 @@ struct TwitterCommentRow: View {
                     
                     // Action buttons
                     actionButtons
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                if navigateToParent {
+                    if let parentId = parentId {
+                        // Navigate to parent comment if it exists
+                        Task {
+                            await fetchParentComment(parentId: parentId)
+                            await MainActor.run {
+                                navigateToParentComment = true
+                            }
+                        }
+                    } else {
+                        // Navigate to original post if no parent comment
+                        navigateToParentContent = true
+                    }
+                } else {
+                    navigateToDetail = true
                 }
             }
             .padding(.vertical, showTemporaryHighlight ? 12 : (isHighlighted ? 8 : 2))

@@ -217,8 +217,11 @@ struct IndividualNotification: Identifiable, Codable {
     
     var navigationTarget: String {
         switch type {
-        case .like, .comment, .repost:
+        case .like, .repost:
             return contentType == "review" ? "review_detail" : "discovery_detail"
+        case .comment:
+            // For comments, check if it's a comment on a comment (reply) or comment on content
+            return contentType == "comment" ? "comment_detail" : (contentType == "review" ? "review_detail" : "discovery_detail")
         case .follow, .followRequest:
             return "user_profile"
         case .mention:
@@ -232,9 +235,20 @@ struct IndividualNotification: Identifiable, Codable {
         var data: [String: String] = [:]
         
         switch type {
-        case .like, .comment, .repost:
+        case .like, .repost:
             if let contentId = contentId {
                 if contentType == "review" {
+                    data["review_id"] = contentId.uuidString
+                } else if contentType == "discovery" {
+                    data["discovery_id"] = contentId.uuidString
+                }
+            }
+        case .comment:
+            if let contentId = contentId {
+                if contentType == "comment" {
+                    // This is a comment on a comment (reply)
+                    data["comment_id"] = contentId.uuidString
+                } else if contentType == "review" {
                     data["review_id"] = contentId.uuidString
                 } else if contentType == "discovery" {
                     data["discovery_id"] = contentId.uuidString

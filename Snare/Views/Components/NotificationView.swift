@@ -344,6 +344,14 @@ struct NotificationView: View {
                         requiresSheetDismissal: true,
                         asyncValidation: nil
                     )
+                case "comment":
+                    // For comment likes/reposts, navigate to the comment detail view
+                    request = NavigationRequest(
+                        destination: .comment(contentId.uuidString),
+                        requiredTab: nil,
+                        requiresSheetDismissal: true,
+                        asyncValidation: nil
+                    )
                 default:
                     print("🔗 NotificationView: Unknown content type for like/repost: \(type)")
                     await MainActor.run { isProcessingAction = false }
@@ -375,11 +383,21 @@ struct NotificationView: View {
                         requiresSheetDismissal: true,
                         asyncValidation: nil
                     )
+                case "comment":
+                    // This is a comment on a comment (reply)
+                    request = NavigationRequest(
+                        destination: .comment(contentId.uuidString),
+                        requiredTab: nil,
+                        requiresSheetDismissal: true,
+                        asyncValidation: nil
+                    )
                 default:
                     print("🔗 NotificationView: Unknown content type for comment/mention: \(type)")
                     await MainActor.run { isProcessingAction = false }
                     return
                 }
+                
+
                 
             default:
                 print("🔗 NotificationView: Unhandled notification type: \(notification.type)")

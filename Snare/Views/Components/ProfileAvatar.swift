@@ -280,4 +280,56 @@ extension ProfileAvatar {
     static func extraLarge(avatarUrl: String?, userId: String? = nil, showNewMusicIndicator: Bool = false) -> ProfileAvatar {
         ProfileAvatar(avatarUrl: avatarUrl, size: 120, borderWidth: 2, borderColor: .black, showNewMusicIndicator: showNewMusicIndicator, userId: userId)
     }
+}
+
+// MARK: - Convenience Extensions for Comment Contexts
+extension ProfileAvatar {
+    /// Creates a tappable profile avatar specifically for comment contexts
+    /// - Parameters:
+    ///   - avatarUrl: The URL of the avatar image
+    ///   - authorId: The UUID of the author for navigation
+    ///   - size: The size of the avatar
+    ///   - onUserTapped: Optional callback for custom navigation (useful in sheet contexts)
+    /// - Returns: A view with the profile avatar that can be tapped for navigation
+    static func tappable(
+        avatarUrl: String?,
+        authorId: UUID?,
+        size: CGFloat = 40,
+        onUserTapped: (() -> Void)? = nil
+    ) -> some View {
+        Group {
+            if let authorId = authorId {
+                if let onUserTapped = onUserTapped {
+                    // Use callback when provided (for sheet/fullScreenCover contexts)
+                    Button(action: onUserTapped) {
+                        ProfileAvatar(avatarUrl: avatarUrl, size: size)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                } else {
+                    // Use NavigationLink when no callback provided (for normal navigation contexts)
+                    NavigationLink(destination: ProfileNavigationHelper.profileView(for: authorId)) {
+                        ProfileAvatar(avatarUrl: avatarUrl, size: size)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+            } else {
+                // Fallback: non-tappable avatar if no author ID
+                ProfileAvatar(avatarUrl: avatarUrl, size: size)
+            }
+        }
+    }
+    
+    /// Creates a small tappable profile avatar for comment contexts
+    /// - Parameters:
+    ///   - avatarUrl: The URL of the avatar image
+    ///   - authorId: The UUID of the author for navigation
+    ///   - onUserTapped: Optional callback for custom navigation
+    /// - Returns: A small tappable profile avatar
+    static func smallTappable(
+        avatarUrl: String?,
+        authorId: UUID?,
+        onUserTapped: (() -> Void)? = nil
+    ) -> some View {
+        tappable(avatarUrl: avatarUrl, authorId: authorId, size: 32, onUserTapped: onUserTapped)
+    }
 } 

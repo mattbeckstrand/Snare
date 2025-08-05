@@ -2,6 +2,7 @@ import Foundation
 import Supabase
 
 // Import required models and services
+import SwiftUI
 
 @MainActor
 class DiscoveryCommentService: ObservableObject {
@@ -138,8 +139,20 @@ class DiscoveryCommentService: ObservableObject {
                 commentCache[discoveryId] = cachedComments
             }
             
-            // Send notification to discovery author (if not commenting on own discovery)
-            await sendCommentNotification(comment: new, discoveryId: discoveryId)
+            // Send notification based on whether this is a reply or a new comment
+            if let parentId = parentId {
+                // This is a reply to a comment
+                await sendCommentReplyNotification(
+                    discoveryId: discoveryId,
+                    from: userId.uuidString,
+                    parentCommentId: parentId.uuidString,
+                    replyCommentId: new.id.uuidString,
+                    replyContent: content
+                )
+            } else {
+                // This is a new comment on the discovery
+                await sendCommentNotification(comment: new, discoveryId: discoveryId)
+            }
             
             notifyCommentAdded()
             
@@ -199,6 +212,9 @@ class DiscoveryCommentService: ObservableObject {
                 .from("comment_likes")
                 .insert(likeData)
                 .execute()
+            
+            // Send notification for comment like using the centralized CommentLikeService
+            await CommentLikeService.shared.sendCommentLikeNotification(commentId: commentId, from: userId.uuidString)
             
         } catch {
             
@@ -330,6 +346,74 @@ class DiscoveryCommentService: ObservableObject {
         } catch {
         }
     }
+    
+    // MARK: - Comment Reply Notifications
+    
+    private func sendCommentReplyNotification(discoveryId: String, from replierId: String, parentCommentId: String, replyCommentId: String, replyContent: String) async {
+        do {
+            // Get the parent comment to find its author
+            let parentComment: [DiscoveryComment] = try await client.database
+                .from("discovery_comments")
+                .select("*, author:profiles(*)")
+                .eq("id", value: parentCommentId)
+                .execute()
+                .value
+            
+            guard let parentCommentData = parentComment.first,
+                  let parentAuthor = parentCommentData.author else {
+                return
+            }
+            
+            // Don't send notification if replying to own comment
+            if parentAuthor.id == replierId {
+                return
+            }
+            
+            // Get replier profile
+            let replierProfile: [Profile] = try await client.database
+                .from("profiles")
+                .select()
+                .eq("id", value: replierId)
+                .execute()
+                .value
+            
+            guard let replier = replierProfile.first else {
+                return
+            }
+            
+            let replierName = replier.displayName ?? replier.username ?? "Someone"
+            
+            // Get discovery details for context
+            let discovery: [Discovery] = try await client.database
+                .from("discoveries")
+                .select()
+                .eq("id", value: discoveryId)
+                .execute()
+                .value
+            
+            guard let discoveryData = discovery.first else {
+                return
+            }
+            
+            // Send reply notification
+            await SocialNotificationService.shared.sendCommentReplyNotification(
+                to: parentAuthor.id,
+                from: replierName,
+                replierId: replierId,
+                contentType: "discovery",
+                contentId: discoveryId,
+                parentCommentId: parentCommentId,
+                replyCommentId: replyCommentId,
+                replyContent: replyContent,
+                contentTitle: discoveryData.title,
+                contentArtist: discoveryData.artist
+            )
+            
+        } catch {
+        }
+    }
+    
+
     
     // MARK: - Mention Notifications
     

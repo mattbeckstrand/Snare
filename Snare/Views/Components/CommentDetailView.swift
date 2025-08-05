@@ -400,9 +400,10 @@ struct CommentDetailView: View {
         VStack(spacing: 0) {
             Divider()
             HStack(spacing: 12) {
-                if let currentUser = authViewModel.profile {
-                    ProfileAvatar(avatarUrl: currentUser.avatar_url, size: 32)
-                }
+                ProfileAvatar.smallTappable(
+                    avatarUrl: authViewModel.profile?.avatar_url,
+                    authorId: AuthService.shared.session?.user.id
+                )
                 
                 MentionTextField(
                     text: $newReply,

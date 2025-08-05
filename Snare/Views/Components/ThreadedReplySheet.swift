@@ -47,14 +47,11 @@ struct ThreadedReplySheet: View {
     private var parentCommentView: some View {
         HStack(alignment: .top, spacing: 12) {
             VStack {
-                if let author = parentComment.author {
-                    NavigationLink(destination: ProfileNavigationHelper.profileView(for: parentComment.authorId)) {
-                        ProfileAvatar(avatarUrl: author.avatar_url, size: 40)
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                } else {
-                    ProfileAvatar(avatarUrl: parentComment.author?.avatar_url, size: 40)
-                }
+                ProfileAvatar.tappable(
+                    avatarUrl: parentComment.author?.avatar_url,
+                    authorId: parentComment.authorId,
+                    size: 40
+                )
                 Rectangle()
                     .fill(Color(.systemGray4))
                     .frame(width: 2, height: 30) // Line connecting to the reply
@@ -98,14 +95,11 @@ struct ThreadedReplySheet: View {
     
     private var composerView: some View {
         HStack(alignment: .top, spacing: 12) {
-            if let currentUser = currentUserProfile, let currentUserId = UUID(uuidString: currentUser.id) {
-                NavigationLink(destination: UserProfileView(userID: currentUserId)) {
-                    ProfileAvatar(avatarUrl: currentUser.avatar_url, size: 40)
-                }
-                .buttonStyle(PlainButtonStyle())
-            } else {
-                ProfileAvatar(avatarUrl: currentUserProfile?.avatar_url, size: 40)
-            }
+            ProfileAvatar.tappable(
+                avatarUrl: currentUserProfile?.avatar_url,
+                authorId: currentUserProfile.flatMap { UUID(uuidString: $0.id) },
+                size: 40
+            )
             
             MentionTextField(
                 text: $replyContent,

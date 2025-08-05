@@ -7,6 +7,7 @@ struct NavigationRequest: Identifiable {
         case review(String)
         case discovery(String)
         case profile(UUID)
+        case comment(String) // For comment detail navigation
         // Add more as needed
     }
     let id = UUID()
