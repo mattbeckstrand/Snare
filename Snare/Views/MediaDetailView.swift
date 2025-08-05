@@ -124,6 +124,12 @@ struct MediaDetailView: View {
                 shareButton
             }
             
+            // Open in Provider button (for songs only)
+            if case .song(let song) = mediaType {
+                OpenInProviderButtonView(song: song)
+                    .padding(.horizontal)
+            }
+            
             Spacer()
         }
         .padding(.top)

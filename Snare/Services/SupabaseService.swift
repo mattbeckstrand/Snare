@@ -2322,6 +2322,18 @@ extension SupabaseService {
     }
 }
 
+// MARK: - Song Updates
+extension SupabaseService {
+    /// Persist newly discovered ISRC for a song (fire-and-forget).
+    func updateSongISRC(id: UUID, isrc: String) async throws {
+        _ = try await client.database
+            .from("songs")
+            .update(["isrc": isrc])
+            .eq("id", value: id.uuidString)
+            .execute()
+    }
+}
+
 // MARK: - User Data Export
 extension SupabaseService {
     func exportUserData() async throws -> Data {
@@ -2345,6 +2357,52 @@ extension SupabaseService {
             return data
         } catch {
             throw DataExportError.exportFailed(error)
+        }
+    }
+}
+
+// MARK: - Sync Event Logging
+extension SupabaseService {
+    struct SyncEvent: Codable {
+        let id: String
+        let user_id: String
+        let platform: String
+        let status: String // "success", "failed"
+        let error_message: String?
+        let tracks_processed: Int?
+        let timestamp: Date
+        
+        init(userId: String, platform: String, status: String, errorMessage: String? = nil, tracksProcessed: Int? = nil) {
+            self.id = UUID().uuidString
+            self.user_id = userId
+            self.platform = platform
+            self.status = status
+            self.error_message = errorMessage
+            self.tracks_processed = tracksProcessed
+            self.timestamp = Date()
+        }
+    }
+    
+    /// Log sync events for debugging and monitoring
+    func logSyncEvent(platform: String, status: String, errorMessage: String? = nil, tracksProcessed: Int? = nil) async {
+        do {
+            guard let user = authService.session?.user else { return }
+            
+            let event = SyncEvent(
+                userId: user.id.uuidString,
+                platform: platform,
+                status: status,
+                errorMessage: errorMessage,
+                tracksProcessed: tracksProcessed
+            )
+            
+            try await client.database
+                .from("sync_events")
+                .insert(event)
+                .execute()
+        } catch {
+            // Silent fail for logging - we don't want logging errors to break sync
+            print("Failed to log sync event: \(error)")
         }
     }
 }
