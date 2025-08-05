@@ -274,7 +274,7 @@ class ImageCacheService: ObservableObject {
             preloadQueue.formUnion(newUrls)
             
             // ULTRA-FAST: Preload more images immediately for better performance
-            let immediateUrls = Array(newUrls.prefix(5)) // ULTRA-FAST: Increased from 2 to 5
+            let immediateUrls = Array(newUrls.prefix(8)) // PERF OPTIMIZATION: Increased from 5 to 8 for friends page
             for url in immediateUrls {
                 immediatePreloadProfileImage(urlString: url)
             }

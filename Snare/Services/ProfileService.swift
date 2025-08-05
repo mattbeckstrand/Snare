@@ -354,7 +354,7 @@ class ProfileService {
     func fetchTastemakers() async throws -> [Profile] {
         let profiles: [Profile] = try await client
             .from("profiles")
-            .select("*, follower_count:user_relationships!following_id(count)")
+            .select("*")
             .eq("tastemaker", value: true)
             .execute()
             .value

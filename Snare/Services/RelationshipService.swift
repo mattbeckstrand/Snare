@@ -513,24 +513,81 @@ class RelationshipService {
     func searchUsers(query: String, currentUserId: UUID? = nil) async throws -> [Profile] {
         guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
         
-        // Fetch profiles where username matches and discovery is enabled.
-        // The ->> operator casts the JSONB value to text.
-        var profiles: [Profile] = try await client
+        // Search by both username and display_name using OR condition
+        // First, search by username
+        let usernameProfiles: [Profile] = try await client
             .from("profiles")
             .select()
             .ilike("username", value: "%\(query)%")
-            .eq("privacy_settings->>show_in_discovery", value: "true")
+            // .eq("privacy_settings->>show_in_discovery", value: "true") // TEMPORARILY REMOVED
             .limit(10)
             .execute()
             .value
+        print("DEBUG: usernameProfiles count: \(usernameProfiles.count)")
+        
+        // Then, search by display_name
+        let displayNameProfiles: [Profile] = try await client
+            .from("profiles")
+            .select()
+            .or("username.ilike.%\(query)%,display_name.ilike.%\(query)%")
+            // .eq("privacy_settings->>show_in_discovery", value: "true") // TEMPORARILY REMOVED
+            .limit(10)
+            .execute()
+            .value
+        print("DEBUG: displayNameProfiles count: \(displayNameProfiles.count)")
+        
+        // Combine and deduplicate results
+        var allProfiles = usernameProfiles + displayNameProfiles
+        print("DEBUG: allProfiles count before deduplication: \(allProfiles.count)")
+        var uniqueProfiles: [Profile] = []
+        var seenIds = Set<String>()
+        
+        for profile in allProfiles {
+            if !seenIds.contains(profile.id) {
+                uniqueProfiles.append(profile)
+                seenIds.insert(profile.id)
+            }
+        }
+        print("DEBUG: uniqueProfiles count after deduplication: \(uniqueProfiles.count)")
+        
+        // Sort by relevance (exact matches first, then partial matches)
+        let sortedProfiles = uniqueProfiles.sorted { profile1, profile2 in
+            let queryLower = query.lowercased()
+            let username1 = profile1.username?.lowercased() ?? ""
+            let username2 = profile2.username?.lowercased() ?? ""
+            let displayName1 = profile1.display_name?.lowercased() ?? ""
+            let displayName2 = profile2.display_name?.lowercased() ?? ""
+            
+            // Check for exact matches first
+            let exactMatch1 = username1 == queryLower || displayName1 == queryLower
+            let exactMatch2 = username2 == queryLower || displayName2 == queryLower
+            
+            if exactMatch1 != exactMatch2 {
+                return exactMatch1 && !exactMatch2
+            }
+            
+            // Then check for starts with
+            let startsWith1 = username1.hasPrefix(queryLower) || displayName1.hasPrefix(queryLower)
+            let startsWith2 = username2.hasPrefix(queryLower) || displayName2.hasPrefix(queryLower)
+            
+            if startsWith1 != startsWith2 {
+                return startsWith1 && !startsWith2
+            }
+            
+            // Finally, sort by username
+            return username1 < username2
+        }
+        print("DEBUG: sortedProfiles count: \(sortedProfiles.count)")
         
         // Filter out blocked users if currentUserId is provided
+        var finalProfiles = sortedProfiles
         if let currentUserId = currentUserId {
-            profiles = await filterBlockedUsers(from: profiles, currentUserId: currentUserId)
-            profiles = await filterUsersWhoBlockedMe(from: profiles, currentUserId: currentUserId)
+            finalProfiles = await filterBlockedUsers(from: finalProfiles, currentUserId: currentUserId)
+            finalProfiles = await filterUsersWhoBlockedMe(from: finalProfiles, currentUserId: currentUserId)
         }
+        print("DEBUG: finalProfiles count after filtering: \(finalProfiles.count)")
         
-        return profiles
+        return Array(finalProfiles.prefix(10))
     }
 }
 
