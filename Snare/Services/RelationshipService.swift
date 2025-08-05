@@ -513,24 +513,54 @@ class RelationshipService {
     func searchUsers(query: String, currentUserId: UUID? = nil) async throws -> [Profile] {
         guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
         
-        // Fetch profiles where username matches and discovery is enabled.
-        // The ->> operator casts the JSONB value to text.
-        var profiles: [Profile] = try await client
+        // Simple search by username and display_name
+        let profiles: [Profile] = try await client
             .from("profiles")
-            .select()
-            .ilike("username", value: "%\(query)%")
-            .eq("privacy_settings->>show_in_discovery", value: "true")
-            .limit(10)
+            .select("*")
+            .or("username.ilike.%\(query)%,display_name.ilike.%\(query)%")
+            .limit(20)
             .execute()
             .value
         
-        // Filter out blocked users if currentUserId is provided
-        if let currentUserId = currentUserId {
-            profiles = await filterBlockedUsers(from: profiles, currentUserId: currentUserId)
-            profiles = await filterUsersWhoBlockedMe(from: profiles, currentUserId: currentUserId)
+        print("DEBUG: Found \(profiles.count) profiles for query: \(query)")
+        
+        // Sort by relevance (exact matches first, then partial matches)
+        let sortedProfiles = profiles.sorted { profile1, profile2 in
+            let queryLower = query.lowercased()
+            let username1 = profile1.username?.lowercased() ?? ""
+            let username2 = profile2.username?.lowercased() ?? ""
+            let displayName1 = profile1.display_name?.lowercased() ?? ""
+            let displayName2 = profile2.display_name?.lowercased() ?? ""
+            
+            // Check for exact matches first
+            let exactMatch1 = username1 == queryLower || displayName1 == queryLower
+            let exactMatch2 = username2 == queryLower || displayName2 == queryLower
+            
+            if exactMatch1 != exactMatch2 {
+                return exactMatch1 && !exactMatch2
+            }
+            
+            // Then check for starts with
+            let startsWith1 = username1.hasPrefix(queryLower) || displayName1.hasPrefix(queryLower)
+            let startsWith2 = username2.hasPrefix(queryLower) || displayName2.hasPrefix(queryLower)
+            
+            if startsWith1 != startsWith2 {
+                return startsWith1 && !startsWith2
+            }
+            
+            // Finally, sort by username
+            return username1 < username2
         }
         
-        return profiles
+        // Filter out blocked users if currentUserId is provided
+        var finalProfiles = sortedProfiles
+        if let currentUserId = currentUserId {
+            finalProfiles = await filterBlockedUsers(from: finalProfiles, currentUserId: currentUserId)
+            finalProfiles = await filterUsersWhoBlockedMe(from: finalProfiles, currentUserId: currentUserId)
+        }
+        
+        print("DEBUG: Final search results: \(finalProfiles.count)")
+        return Array(finalProfiles.prefix(10))
     }
 }
 

@@ -39,13 +39,11 @@ struct ReviewDetailView: View {
     @State private var discoveryComments: [DiscoveryComment] = []
     @State private var newComment: String = ""
     @State private var replyTarget: ReviewComment? = nil
-    @State private var commentToReplyInSheet: ReviewComment?
+    @State private var commentToReplyInSheet: IdentifiableComment?
     @FocusState private var isInputFocused: Bool
     @State private var isLoadingLike = false
 
-    // State for navigating to comment detail to reply
-    @State private var selectedReviewComment: ReviewComment? = nil
-    @State private var selectedDiscoveryComment: DiscoveryComment? = nil
+
 
     @StateObject private var supabaseService = SupabaseService.shared
     @StateObject private var reviewCommentService = ReviewCommentService.shared
@@ -199,12 +197,12 @@ struct ReviewDetailView: View {
                 dismiss()
             }
         }
-        .sheet(item: $commentToReplyInSheet) { comment in
+        .sheet(item: $commentToReplyInSheet) { (comment: IdentifiableComment) in
             ThreadedReplySheet(
                 review: favorite,
-                parentComment: comment,
+                parentComment: comment.comment as Codable,
                 currentUserProfile: authViewModel.profile,
-                onPost: { newReply in
+                onPost: { _ in
                     Task {
                         await loadComments()
                     }
@@ -240,15 +238,7 @@ struct ReviewDetailView: View {
                 }
             }
         }
-        // Sheets for comment detail
-        .fullScreenCover(item: $selectedReviewComment) { com in
-            CommentDetailView(comment: com, parent: .review(id: favorite.id.uuidString), autoFocus: true)
-                .environmentObject(authViewModel)
-        }
-        .fullScreenCover(item: $selectedDiscoveryComment) { com in
-            CommentDetailView(comment: com, parent: .discovery(id: favorite.id.uuidString), autoFocus: true)
-                .environmentObject(authViewModel)
-        }
+
         // Comments are now shown inline in the repliesSection
         .sheet(isPresented: $showReportSheet) {
             if isDiscovery {
@@ -546,7 +536,7 @@ struct ReviewDetailView: View {
                         parent: .discovery(id: favorite.id.uuidString),
                         comment: comment,
                         onReply: {
-                            selectedDiscoveryComment = comment
+                            commentToReplyInSheet = IdentifiableComment(comment)
                         },
                         onDelete: {
                             // Immediately remove comment from UI for instant feedback
@@ -569,7 +559,7 @@ struct ReviewDetailView: View {
                         parent: .review(id: favorite.id.uuidString),
                         comment: comment,
                         onReply: {
-                            selectedReviewComment = comment
+                            commentToReplyInSheet = IdentifiableComment(comment)
                         },
                         onDelete: {
                             // Immediately remove comment from UI for instant feedback

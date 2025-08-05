@@ -82,7 +82,7 @@ struct PostDetailSheet: View {
                         .appTextStyle(.body)
                 }
                 Text(feedItem.timestamp, style: .time)
-                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .appTextStyle(.caption)
                     .foregroundColor(.secondary)
             }
             Spacer()

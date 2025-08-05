@@ -19,6 +19,9 @@ struct AboutView: View {
                 NavigationLink("Privacy Policy") {
                     PrivacyPolicyView()
                 }
+                NavigationLink("Community Guidelines") {
+                    CommunityGuidelinesView()
+                }
             }
         }
         .navigationTitle("About")

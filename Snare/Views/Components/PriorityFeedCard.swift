@@ -258,13 +258,13 @@ struct PriorityFeedCard: View {
                         .font(.system(size: 14))
                         .foregroundColor(.red)
                     Text("\(likeCount)")
-                        .font(.system(size: 13, weight: .medium))
+                        .appTextStyle(.caption)
 
                     Image(systemName: "message")
                         .font(.system(size: 14))
                         .foregroundColor(.secondary)
                     Text("\(commentCount)")
-                        .font(.system(size: 13, weight: .medium))
+                        .appTextStyle(.caption)
                     Spacer()
                 }
                 .padding(.horizontal, 20)
@@ -303,9 +303,9 @@ struct PriorityFeedCard: View {
                                 Text(profile.display_name ?? profile.username ?? "Unknown")
                                     .appTextStyle(.secondary)
                                     .foregroundColor(.primary)
-                                Text(timestamp, style: .time)
-                                    .font(.system(size: 13, weight: .medium, design: .rounded))
-                                    .foregroundColor(.secondary)
+                                                            Text(timestamp, style: .time)
+                                .appTextStyle(.caption)
+                                .foregroundColor(.secondary)
                             }
                         }
                     }
@@ -321,7 +321,7 @@ struct PriorityFeedCard: View {
                                 .appTextStyle(.secondary)
                                 .foregroundColor(.primary)
                             Text(timestamp, style: .time)
-                                .font(.system(size: 13, weight: .medium, design: .rounded))
+                                .appTextStyle(.caption)
                                 .foregroundColor(.secondary)
                         }
                     }

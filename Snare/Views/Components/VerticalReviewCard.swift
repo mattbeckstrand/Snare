@@ -99,7 +99,7 @@ struct VerticalReviewCard: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(reviewLabel).appTextStyle(.body)
-                Text(formatDate(review.createdAt)).font(.system(size: 13, weight: .medium)).opacity(0.8)
+                Text(formatDate(review.createdAt)).appTextStyle(.caption).opacity(0.8)
             }.shadow(color: .black.opacity(0.3), radius: 2)
             Spacer()
             itemTypeIndicator

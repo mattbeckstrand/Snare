@@ -18,6 +18,16 @@
     <key>APPLE_TEAM_ID</key>
     <string>YOUR_APPLE_TEAM_ID</string>
     
+    <!-- App Store Required Metadata -->
+    <key>ITSAppUsesNonExemptEncryption</key>
+    <false/>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.music</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Snare needs camera access to let you take profile pictures.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>Snare needs photo library access to let you choose profile pictures.</string>
+    
     <!-- Other standard Info.plist entries -->
     <key>CFBundleDevelopmentRegion</key>
     <string>$(DEVELOPMENT_LANGUAGE)</string>
