@@ -47,8 +47,9 @@ struct TwitterCommentRow: View {
     @State private var showTemporaryHighlight: Bool = false
 
     @EnvironmentObject private var authViewModel: AuthViewModel
-    private var reviewCommentService = ReviewCommentService.shared
-    private var discoveryCommentService = DiscoveryCommentService.shared
+    @StateObject private var reviewCommentService = ReviewCommentService.shared
+    @StateObject private var discoveryCommentService = DiscoveryCommentService.shared
+    @StateObject private var socialStateManager = SocialStateManager.shared
     private let commentLikeService = CommentLikeService.shared
     
     init(parent: ParentType, comment: Codable, onReply: @escaping () -> Void, onDelete: @escaping () -> Void, onUserTapped: (() -> Void)? = nil, isHighlighted: Bool = false, navigateToParent: Bool = false, mentionedUsers: [Profile] = []) {
@@ -144,141 +145,60 @@ struct TwitterCommentRow: View {
     }
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // Programmatic navigation link for comment detail
-            NavigationLink(destination: CommentDetailView(comment: comment, parent: parent), isActive: $navigateToDetail) {
-                EmptyView()
-            }
-            
-            // Programmatic navigation link for parent content
-            NavigationLink(destination: parentContentDestination, isActive: $navigateToParentContent) {
-                EmptyView()
-            }
-            
-            // Programmatic navigation link for parent comment
-            if let parentComment = parentComment {
-                NavigationLink(destination: CommentDetailView(comment: parentComment, parent: parent), isActive: $navigateToParentComment) {
-                    EmptyView()
-                }
-            }
-            
-            HStack(alignment: .top, spacing: 12) {
-                // Profile Avatar with enhanced navigation using new tappable method
-                ProfileAvatar.smallTappable(
-                    avatarUrl: author?.avatar_url,
-                    authorId: authorId ?? (author.flatMap { UUID(uuidString: $0.id) }),
-                    onUserTapped: onUserTapped
-                )
+        mainContentView
+            .background(backgroundView)
+            .scaleEffect(showTemporaryHighlight ? 1.03 : (isHighlighted ? 1.02 : 1.0))
+            .animation(.easeInOut(duration: 0.3), value: isHighlighted)
+            .onAppear {
+                loadSocialCounts()
                 
-                // Main content
-                VStack(alignment: .leading, spacing: 2) {
-                    // Header with ... menu
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            commentHeader
-                            SimpleMentionText(
-                                text: content,
-                                mentionedUsers: mentionedUsers
-                            ) { username in
-                                handleMentionTap(username: username)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        
-                        // Three-dot menu button
-                        Button(action: { showActionSheet = true }) {
-                            Image(systemName: "ellipsis")
-                                .appTextStyle(.secondary)
-                                .foregroundColor(.secondary)
-                                .padding(.horizontal, 4)
-                        }
-                        .buttonStyle(PlainButtonStyle())
+                // Show temporary highlight for notification navigation
+                if isHighlighted {
+                    showTemporaryHighlight = true
+                    // Fade out the temporary highlight after 3 seconds
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+                        showTemporaryHighlight = false
                     }
-                    
-                    // Action buttons
-                    actionButtons
                 }
             }
-            .contentShape(Rectangle())
-            .onTapGesture {
-                if navigateToParent {
-                    if let parentId = parentId {
-                        // Navigate to parent comment if it exists
-                        Task {
-                            await fetchParentComment(parentId: parentId)
-                            await MainActor.run {
-                                navigateToParentComment = true
-                            }
-                        }
-                    } else {
-                        // Navigate to original post if no parent comment
-                        navigateToParentContent = true
+            .onReceive(socialStateManager.commentCountPublisher(for: self.commentId?.uuidString ?? "")) { count in
+                // Update comment count from social state manager
+                commentCount = count
+            }
+            .onChange(of: isHighlighted) { highlighted in
+                if highlighted {
+                    showTemporaryHighlight = true
+                    // Fade out the temporary highlight after 3 seconds
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+                        showTemporaryHighlight = false
                     }
+                }
+            }
+            .confirmationDialog("Options", isPresented: $showActionSheet, titleVisibility: .hidden) {
+                if isCurrentUserComment {
+                    Button("Delete", role: .destructive, action: deleteComment)
                 } else {
-                    navigateToDetail = true
+                    Button("Report", action: { showReportSheet = true })
                 }
+                Button("Cancel", role: .cancel) {}
             }
-            .padding(.vertical, showTemporaryHighlight ? 12 : (isHighlighted ? 8 : 2))
-            .padding(.horizontal, showTemporaryHighlight ? 12 : (isHighlighted ? 8 : 0))
-            
-        }
-        
-        .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(showTemporaryHighlight ? Color.blue.opacity(0.25) : (isHighlighted ? Color.blue.opacity(0.15) : Color.clear))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8)
-                        .stroke(showTemporaryHighlight ? Color.blue.opacity(0.5) : (isHighlighted ? Color.blue.opacity(0.3) : Color.clear), lineWidth: showTemporaryHighlight ? 2 : 1)
-                )
-        )
-        .scaleEffect(showTemporaryHighlight ? 1.03 : (isHighlighted ? 1.02 : 1.0))
-        .animation(.easeInOut(duration: 0.3), value: isHighlighted)
-        .onAppear {
-            loadSocialCounts()
-            
-            // Show temporary highlight for notification navigation
-            if isHighlighted {
-                showTemporaryHighlight = true
-                // Fade out the temporary highlight after 3 seconds
-                DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
-                    showTemporaryHighlight = false
-                }
-            }
-        }
-        .onChange(of: isHighlighted) { highlighted in
-            if highlighted {
-                showTemporaryHighlight = true
-                // Fade out the temporary highlight after 3 seconds
-                DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
-                    showTemporaryHighlight = false
-                }
-            }
-        }
-        .confirmationDialog("Options", isPresented: $showActionSheet, titleVisibility: .hidden) {
-            if isCurrentUserComment {
-                Button("Delete", role: .destructive, action: deleteComment)
-            } else {
-                Button("Report", action: { showReportSheet = true })
-            }
-            Button("Cancel", role: .cancel) {}
-        }
-        .sheet(isPresented: $showReportSheet) {
-            ReportCommentSheet(
-                comment: comment,
-                parentType: {
-                    switch parent {
-                    case .review(let id): return .review(id: id)
-                    case .discovery(let id): return .discovery(id: id)
+            .sheet(isPresented: $showReportSheet) {
+                ReportCommentSheet(
+                    comment: comment,
+                    parentType: {
+                        switch parent {
+                        case .review(let id): return .review(id: id)
+                        case .discovery(let id): return .discovery(id: id)
+                        }
+                    }(),
+                    onDismiss: {
+                        showReportSheet = false
                     }
-                }(),
-                onDismiss: {
-                    showReportSheet = false
-                }
-            )
-        }
-        .sheet(isPresented: $showShareSheet) {
-            shareSheetView
-        }
+                )
+            }
+            .sheet(isPresented: $showShareSheet) {
+                shareSheetView
+            }
     }
     
     
@@ -295,6 +215,111 @@ struct TwitterCommentRow: View {
             }
             .navigationTitle("Share")
             .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+    
+    // MARK: - Helper Views
+    
+    private var mainContentView: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            navigationLinks
+            commentContent
+        }
+    }
+    
+    private var navigationLinks: some View {
+        Group {
+            // Programmatic navigation link for comment detail
+            NavigationLink(destination: CommentDetailView(comment: comment, parent: parent), isActive: $navigateToDetail) {
+                EmptyView()
+            }
+            
+            // Programmatic navigation link for parent content
+            NavigationLink(destination: parentContentDestination, isActive: $navigateToParentContent) {
+                EmptyView()
+            }
+            
+            // Programmatic navigation link for parent comment
+            if let parentComment = parentComment {
+                NavigationLink(destination: CommentDetailView(comment: parentComment, parent: parent), isActive: $navigateToParentComment) {
+                    EmptyView()
+                }
+            }
+        }
+    }
+    
+    private var commentContent: some View {
+        HStack(alignment: .top, spacing: 12) {
+            // Profile Avatar with enhanced navigation using new tappable method
+            ProfileAvatar.smallTappable(
+                avatarUrl: author?.avatar_url,
+                authorId: authorId ?? (author.flatMap { UUID(uuidString: $0.id) }),
+                onUserTapped: onUserTapped
+            )
+            
+            // Main content
+            VStack(alignment: .leading, spacing: 2) {
+                commentHeaderSection
+                actionButtons
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            handleTapGesture()
+        }
+        .padding(.vertical, showTemporaryHighlight ? 12 : (isHighlighted ? 8 : 2))
+        .padding(.horizontal, showTemporaryHighlight ? 12 : (isHighlighted ? 8 : 0))
+    }
+    
+    private var commentHeaderSection: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 3) {
+                commentHeader
+                SimpleMentionText(
+                    text: content,
+                    mentionedUsers: mentionedUsers
+                ) { username in
+                    handleMentionTap(username: username)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            
+            // Three-dot menu button
+            Button(action: { showActionSheet = true }) {
+                Image(systemName: "ellipsis")
+                    .appTextStyle(.secondary)
+                    .foregroundColor(.secondary)
+                    .padding(.horizontal, 4)
+            }
+            .buttonStyle(PlainButtonStyle())
+        }
+    }
+    
+    private var backgroundView: some View {
+        RoundedRectangle(cornerRadius: 8)
+            .fill(showTemporaryHighlight ? Color.blue.opacity(0.25) : (isHighlighted ? Color.blue.opacity(0.15) : Color.clear))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8)
+                    .stroke(showTemporaryHighlight ? Color.blue.opacity(0.5) : (isHighlighted ? Color.blue.opacity(0.3) : Color.clear), lineWidth: showTemporaryHighlight ? 2 : 1)
+            )
+    }
+    
+    private func handleTapGesture() {
+        if navigateToParent {
+            if let parentId = parentId {
+                // Navigate to parent comment if it exists
+                Task {
+                    await fetchParentComment(parentId: parentId)
+                    await MainActor.run {
+                        navigateToParentComment = true
+                    }
+                }
+            } else {
+                // Navigate to original post if no parent comment
+                navigateToParentContent = true
+            }
+        } else {
+            navigateToDetail = true
         }
     }
     
@@ -506,7 +531,7 @@ struct TwitterCommentRow: View {
     }
 
     private func toggleLike() {
-        guard let commentId = commentId, !isLoadingLike else { return }
+        guard let commentId = self.commentId, !isLoadingLike else { return }
         // Optimistic UI update
         let previousLiked = isLiked
         let delta = previousLiked ? -1 : 1
@@ -528,12 +553,20 @@ struct TwitterCommentRow: View {
                     self.likeCount -= delta
                 }
             }
-            await MainActor.run { self.isLoadingLike = false }
+            await MainActor.run { 
+                self.isLoadingLike = false
+                // Update social state manager
+                socialStateManager.updateCommentLikeState(
+                    for: commentId.uuidString,
+                    isLiked: isLiked,
+                    likeCount: likeCount
+                )
+            }
         }
     }
     
     private func getLikeCount() async throws -> Int {
-        guard let commentId = commentId else { return 0 }
+        guard let commentId = self.commentId else { return 0 }
         return try await commentLikeService.getLikeCount(for: commentId)
     }
     
@@ -555,13 +588,19 @@ struct TwitterCommentRow: View {
     private func loadLikeState() {
         Task {
             do {
-                guard let commentId = commentId else { return }
+                guard let commentId = self.commentId else { return }
                 async let likedResult = commentLikeService.hasLikedComment(commentId)
                 async let countResult = commentLikeService.getLikeCount(for: commentId)
                 let (liked, count) = await (try likedResult, try countResult)
                 await MainActor.run {
                     self.isLiked = liked
                     self.likeCount = count
+                    // Update social state manager
+                    socialStateManager.updateCommentLikeState(
+                        for: commentId.uuidString,
+                        isLiked: liked,
+                        likeCount: count
+                    )
                 }
             } catch {
             }
@@ -569,7 +608,7 @@ struct TwitterCommentRow: View {
     }
 
     private func loadCommentCount() async {
-        guard let commentId = commentId else { return }
+        guard let commentId = self.commentId else { return }
         do {
             let count: Int
             switch parent {
@@ -580,10 +619,14 @@ struct TwitterCommentRow: View {
             }
             await MainActor.run {
                 self.commentCount = count
+                // Update social state manager for comment count tracking
+                socialStateManager.updateCommentCount(for: commentId.uuidString, count: count)
             }
         } catch {
             await MainActor.run {
                 self.commentCount = 0
+                // Update social state manager for comment count tracking
+                socialStateManager.updateCommentCount(for: commentId.uuidString, count: 0)
             }
         }
     }
