@@ -231,7 +231,7 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             
             // Preload the avatar image if available
             if let avatarUrl = profile.avatarURL, !avatarUrl.isEmpty {
-                ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+
             }
         } catch {
             await MainActor.run {
@@ -412,7 +412,7 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             
             // Preload the avatar image if available
             if let avatarUrl = profile.avatarURL, !avatarUrl.isEmpty {
-                ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+
             }
         } catch {
             await MainActor.run {
@@ -1410,7 +1410,7 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
 
             // Clear old avatar from cache if changed
             if let oldUrl = currentUser.avatar_url, let newUrl = avatarUrl, oldUrl != newUrl {
-                ImageCacheService.shared.removeImage(for: oldUrl)
+
             }
 
             // Create updated profile with all fields

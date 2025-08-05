@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Kingfisher
 
 @MainActor
 class ArtworkLoader: ObservableObject {
@@ -13,12 +14,18 @@ class ArtworkLoader: ObservableObject {
         image = nil // Clear previously shown image to avoid stale artwork
         isLoading = false
         
-        // Priority 1: Check cache first
-        if !song.albumArtUrl.isEmpty {
-            if let cached = await ImageCacheService.shared.getImage(from: song.albumArtUrl) {
+        // Priority 1: Check Kingfisher cache first
+        if !song.albumArtUrl.isEmpty, let url = URL(string: song.albumArtUrl) {
+            let cache = KingfisherManager.shared.cache
+            let cacheResult = await withCheckedContinuation { continuation in
+                cache.retrieveImage(forKey: url.absoluteString) { result in
+                    continuation.resume(returning: result)
+                }
+            }
+            
+            if case .success(let cacheResult) = cacheResult, let cached = cacheResult.image {
                 self.image = cached
                 return
-            } else {
             }
         }
         
@@ -187,8 +194,8 @@ class ArtworkLoader: ObservableObject {
                 await MainActor.run {
                     self.image = image
                     self.isLoading = false
-                    // Cache the successfully loaded image
-                    ImageCacheService.shared.cacheImage(image, for: url.absoluteString)
+                    // Cache the successfully loaded image in Kingfisher
+                    KingfisherManager.shared.cache.store(image, forKey: url.absoluteString)
                 }
                 
             } catch {

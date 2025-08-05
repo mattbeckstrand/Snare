@@ -1,4 +1,5 @@
 import SwiftUI
+import Kingfisher
 import Foundation
 
 struct PriorityFeedCard: View {
@@ -364,16 +365,18 @@ struct PriorityFeedCard: View {
                 } else if userFavorite.itemType == "album" {
                     // Album review: use toAlbum() method for consistent loading
                     if let album = userFavorite.toAlbum() {
-                        CachedAsyncImage(urlString: album.artworkUrl) { image in
-                            image.resizable().aspectRatio(contentMode: .fill)
-                        } placeholder: {
-                            Rectangle().fill(Color.gray.opacity(0.1))
-                                .overlay(
-                                    Image(systemName: "opticaldisc")
-                                        .font(.system(size: 24))
-                                        .foregroundColor(.gray)
-                                )
-                        }
+                        KFImage(URL(string: album.artworkUrl))
+                            .placeholder {
+                                Rectangle().fill(Color.gray.opacity(0.1))
+                                    .overlay(
+                                        Image(systemName: "opticaldisc")
+                                            .font(.system(size: 24))
+                                            .foregroundColor(.gray)
+                                    )
+                            }
+                            .fade(duration: 0.25)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
                         .frame(width: 90, height: 90)
                         .cornerRadius(10)
                     } else {
@@ -897,7 +900,7 @@ struct FeedCardContent: View {
         VStack(alignment: .leading, spacing: 16) {
             // Song Info
             HStack(spacing: 16) {
-                // Use MusicArtworkView instead of CachedAsyncImage for proper music artwork handling
+                // Use MusicArtworkView instead of KFImage for proper music artwork handling
                 MusicArtworkView(
                     artworkURL: albumArtUrl,
                     appleMusicId: appleMusicId,

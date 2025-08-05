@@ -1,4 +1,5 @@
 import SwiftUI
+import Kingfisher
 
 // MARK: - Vertical Review Card
 struct VerticalReviewCard: View {
@@ -131,15 +132,20 @@ struct VerticalReviewCard: View {
                 MusicArtworkView(song: song)
                     .onAppear { imageLoaded = true }
             } else if review.itemType == "album", let album = review.toAlbum() {
-                CachedAsyncImage(urlString: album.artworkUrl) { img in
-                    img.resizable().aspectRatio(contentMode: .fill).onAppear { imageLoaded = true }
-                } placeholder: { 
-                    if isBackground {
-                        Rectangle().fill(Color.gray)
-                    } else {
-                        placeholderView
+                KFImage(URL(string: album.artworkUrl))
+                    .onSuccess { _ in
+                        imageLoaded = true
                     }
-                }
+                    .placeholder {
+                        if isBackground {
+                            Rectangle().fill(Color.gray)
+                        } else {
+                            placeholderView
+                        }
+                    }
+                    .fade(duration: 0.25)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
             } else if review.itemType == "artist" {
                 // Use simple artist name approach like working profile views
                 let artistName = review.artist ?? review.title ?? review.itemId

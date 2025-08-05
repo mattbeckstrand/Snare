@@ -132,10 +132,9 @@ class StartupPerformanceManager: ObservableObject {
         backgroundTasks.append(preloadTask)
     }
     
-    /// ULTRA-FAST: Preload profile avatars for better UX
+    /// Profile avatar preloading removed (was using old ImageCacheService). Keeping method for compatibility.
     private func preloadProfileAvatars() async {
-        // ULTRA-FAST: Use dedicated profile image preloader for maximum performance
-        await ProfileImagePreloader.shared.preloadAllCriticalProfileImages()
+        // No-op: Kingfisher handles progressive image loading & caching automatically.
     }
     
     /// PHASE 1 OPTIMIZATION: Load enhancement data in background

@@ -426,12 +426,12 @@ extension DiscoverView {
         // Preload profile images for tastemakers
         let tastemakerUrls = viewModel.tastemakers.compactMap { $0.profile.avatar_url }.filter { !$0.isEmpty }
         for avatarUrl in tastemakerUrls {
-            ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+
         }
         // Preload profile images for search results if available
         let searchResultUrls = viewModel.userSearchResults.compactMap { $0.avatar_url }.filter { !$0.isEmpty }
         for avatarUrl in searchResultUrls {
-            ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+
         }
     }
 }

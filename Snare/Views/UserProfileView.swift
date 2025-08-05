@@ -281,7 +281,7 @@ struct UserProfileView: View {
                 // Aggressively preload profile image if we have cached profile data
                 if let cachedProfile = CacheService.shared.load(type: Profile.self, for: "user_profile_\(userID.uuidString)"),
                    let avatarUrl = cachedProfile.avatarURL, !avatarUrl.isEmpty {
-                    ImageCacheService.shared.immediatePreloadProfileImage(urlString: avatarUrl)
+
                 }
                 
                 Task {
@@ -949,7 +949,7 @@ struct UserProfileHeaderView: View {
                     .onChange(of: user.avatarURL) { _, newAvatarUrl in
                         // Aggressively preload avatar when it changes
                         if let newAvatarUrl = newAvatarUrl, !newAvatarUrl.isEmpty {
-                            ImageCacheService.shared.immediatePreloadProfileImage(urlString: newAvatarUrl)
+
                         }
                     }
                 
