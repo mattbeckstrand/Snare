@@ -312,69 +312,7 @@ struct NewSongDetailView: View {
     // MARK: - Open in Provider Button
     @ViewBuilder
     private var openInProviderButton: some View {
-        // Choose URL and platform name based on user's connected platforms
-        let (providerURL, platformName): (URL?, String) = {
-            // If user has Spotify connected and song has Spotify ID, prefer Spotify
-            if platformAuth.isSpotifyAuthorized, let id = song.spotifyId {
-                let url: URL? = {
-                    if let deep = URL(string: "spotify:track:\(id)"), UIApplication.shared.canOpenURL(deep) {
-                        return deep
-                    } else {
-                        return URL(string: "https://open.spotify.com/track/\(id)")
-                    }
-                }()
-                return (url, "Spotify")
-            }
-            // If user has Apple Music connected and song has Apple Music ID, use Apple Music
-            if platformAuth.isAppleMusicAuthorized, let id = song.appleMusicId {
-                return (URL(string: "https://music.apple.com/us/song/\(id)"), "Apple Music")
-            }
-            // Fallback: try any available ID even if user isn't connected
-            if let id = song.spotifyId {
-                let url: URL? = {
-                    if let deep = URL(string: "spotify:track:\(id)"), UIApplication.shared.canOpenURL(deep) {
-                        return deep
-                    } else {
-                        return URL(string: "https://open.spotify.com/track/\(id)")
-                    }
-                }()
-                return (url, "Spotify")
-            }
-            if let id = song.appleMusicId {
-                return (URL(string: "https://music.apple.com/us/song/\(id)"), "Apple Music")
-            }
-            return (nil, "Music App")
-        }()
-        
-        if let url = providerURL {
-            Button(action: {
-                openURL(url)
-            }) {
-                HStack(spacing: 12) {
-                    // Platform-specific icon
-                    Image(systemName: platformName == "Spotify" ? "dot.radiowaves.left.and.right" : "applelogo")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(platformName == "Spotify" ? .green : .primary)
-                    
-                    Text("Open in \(platformName)")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(.primary)
-                    
-                    Spacer()
-                    
-                    Image(systemName: "arrow.up.forward.app")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundColor(.secondary)
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .background(
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(Color(.systemGray6))
-                )
-            }
-            .buttonStyle(PlainButtonStyle())
-        }
+        OpenInProviderButtonView(song: song)
     }
 }
 
