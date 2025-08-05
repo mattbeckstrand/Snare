@@ -41,7 +41,7 @@ public struct ActivityRow: View {
             
             // Right side - timestamp and type indicator
             VStack(alignment: .trailing, spacing: 8) {
-                Text(timestamp, style: .time)
+                Text(timestamp.smartTimeAgoDisplay())
                     .appTextStyle(.caption)
                     .foregroundColor(.secondary)
                 

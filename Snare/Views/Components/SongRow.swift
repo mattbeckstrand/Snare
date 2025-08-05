@@ -63,7 +63,7 @@ public struct SongRow: View {
             // Timestamp and Source (optional)
             if let timestamp = timestamp {
                 VStack(alignment: .trailing, spacing: 4) {
-                    Text(timestamp, style: .time)
+                    Text(timestamp.smartTimeAgoDisplay())
                         .appTextStyle(.caption)
                         .appForeground(AppColors.secondary)
                     

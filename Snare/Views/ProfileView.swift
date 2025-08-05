@@ -2212,7 +2212,7 @@ struct RecentlyPlayedView: View {
                     .lineLimit(1)
                 
                 HStack(spacing: 8) {
-                    Text(formatTimestamp(timestamp))
+                    Text(timestamp.smartTimeAgoDisplay())
                         .appTextStyle(.caption)
                         .foregroundColor(.secondary)
                     
