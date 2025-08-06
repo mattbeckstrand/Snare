@@ -18,6 +18,8 @@ struct RecentPlaysStoryView: View {
     init(initialProfile: Profile, followingUsers: [Profile]) {
         self.initialProfile = initialProfile
         self.followingUsers = followingUsers
+        print("🎭 RecentPlaysStoryView initialized with \(followingUsers.count) users")
+        print("🎯 Initial profile: \(initialProfile.display_name ?? initialProfile.username ?? "Unknown")")
         // Set the starting index based on the tapped avatar
         // We'll set the index in onAppear
     }
@@ -79,9 +81,13 @@ struct RecentPlaysStoryView: View {
             .padding()
         }
         .onAppear {
+            print("🎬 RecentPlaysStoryView appeared")
             // Set the starting index based on the tapped avatar
             if let idx = followingUsers.firstIndex(where: { $0.id == initialProfile.id }) {
                 selectedIndex = idx
+                print("🎯 Set selectedIndex to \(idx)")
+            } else {
+                print("⚠️ Could not find initial profile in following users list")
             }
             
             // Mark the initial profile as viewed

@@ -11,6 +11,7 @@ struct HomeView: View {
     @EnvironmentObject var deepLinkService: DeepLinkService
     @State private var scrollOffset: CGFloat = 0
     @State private var selectedProfileId: String? = nil
+    @State private var navigationPath = NavigationPath()
     @State private var selectedFeedItem: FeedItem? = nil
     @State private var selectedSongForPreview: Song? = nil
     @State private var showSongReviews = false
@@ -174,27 +175,18 @@ HStack(alignment: .bottom, spacing: 8) {
             .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("dismissSongSelection"))) { _ in
                 showSongSelectionForReview = false
             }
-            // Hidden NavigationLink for programmatic profile navigation
-            .background(
-                NavigationLink(
-                    destination: Group {
-                        if let profileId = selectedProfileId,
-                           let uuid = UUID(uuidString: profileId) {
-                            ProfileNavigationHelper.profileView(for: uuid)
-                                .environmentObject(authViewModel)
-                        } else {
-                            EmptyView()
-                        }
-                    },
-                    isActive: Binding(
-                        get: { selectedProfileId != nil },
-                        set: { if !$0 { selectedProfileId = nil } }
-                    )
-                ) {
-                    EmptyView()
+            // Modern navigation handling for profile navigation
+            .onChange(of: selectedProfileId) { profileId in
+                if let profileId = profileId,
+                   let uuid = UUID(uuidString: profileId) {
+                    // Navigate to profile using the modern approach
+                    activeProfileIdForDetail = uuid
+                    // Clear the selectedProfileId after navigation
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                        self.selectedProfileId = nil
+                    }
                 }
-                .hidden()
-            )
+            }
         }
         .navigationViewStyle(StackNavigationViewStyle())
 
@@ -452,7 +444,6 @@ HStack(alignment: .bottom, spacing: 8) {
                             LazyHStack(spacing: 16) {
                                 ForEach(Array(homeViewCache.cachedFollowingUsers.enumerated()), id: \.element.id) { index, user in
                                     Button(action: {
-                                        
                                         // ULTRA-FAST: Preload listening history immediately for instant sheet opening
                                         Task {
                                             // Preload the user's listening history in background
@@ -732,7 +723,9 @@ HStack(alignment: .bottom, spacing: 8) {
                         FeedReviewCard(
                             favorite: review,
                             profile: origProfile,
-                            onUserTapped: { selectedProfileId = origProfile.id },
+                            onUserTapped: { 
+                                selectedProfileId = origProfile.id 
+                            },
                             onCardTapped: {
                                 // Prefetch comments for reposted review
                                 Task.detached {
@@ -755,7 +748,9 @@ HStack(alignment: .bottom, spacing: 8) {
                         FeedDiscoveryCompactCard(
                             discovery: disc,
                             profile: origProfile,
-                            onUserTapped: { selectedProfileId = origProfile.id },
+                            onUserTapped: { 
+                                selectedProfileId = origProfile.id 
+                            },
                             onCardTapped: {
                                 // Prefetch discovery comments for reposted discovery
                                 Task.detached {

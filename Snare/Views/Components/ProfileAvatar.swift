@@ -55,11 +55,7 @@ struct ProfileAvatar: View {
             .frame(width: size, height: size)
             .clipShape(Circle())
             .overlay(circleOverlays)
-            .onTapGesture {
-                if enablePreview {
-                    showFullScreenPreview = true
-                }
-            }
+            .modifier(ProfileAvatarTapModifier(enablePreview: enablePreview, showFullScreenPreview: $showFullScreenPreview))
             .fullScreenCover(isPresented: $showFullScreenPreview) {
                 AvatarFullScreenView(
                     avatarUrl: avatarUrl,
@@ -151,6 +147,23 @@ private struct AvatarFullScreenView: View {
             EditProfileView()
                 .environmentObject(profileViewModel)
                 .environmentObject(authViewModel)
+        }
+    }
+}
+
+// MARK: - Custom Tap Modifier
+struct ProfileAvatarTapModifier: ViewModifier {
+    let enablePreview: Bool
+    @Binding var showFullScreenPreview: Bool
+    
+    func body(content: Content) -> some View {
+        if enablePreview {
+            content
+                .onTapGesture {
+                    showFullScreenPreview = true
+                }
+        } else {
+            content
         }
     }
 }
