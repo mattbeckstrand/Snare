@@ -257,7 +257,7 @@ class MusicServiceManager: ObservableObject {
                 isPlaying = true
                 return
             } catch {
-                print("Native Spotify playback failed, trying fallback")
+    
             }
         }
         if let _ = song.appleMusicId, isPlatformConnected(.appleMusic) {
@@ -267,7 +267,7 @@ class MusicServiceManager: ObservableObject {
                 isPlaying = true
                 return
             } catch {
-                print("Native Apple Music playback failed, trying fallback")
+    
             }
         }
 
@@ -285,11 +285,11 @@ class MusicServiceManager: ObservableObject {
                         try await appleMusicService.playSong(match)
                         currentSong = match
                         isPlaying = true
-                        print("✅ Apple Music playback via ISRC")
+            
                         return
                     }
                 } catch {
-                    print("Apple Music ISRC search failed, trying title+artist")
+        
                 }
             }
             
@@ -300,11 +300,11 @@ class MusicServiceManager: ObservableObject {
                     try await appleMusicService.playSong(match)
                     currentSong = match
                     isPlaying = true
-                    print("✅ Apple Music playback via title+artist")
+        
                     return
                 }
             } catch {
-                print("Apple Music title+artist search failed")
+    
             }
         }
 
@@ -316,11 +316,11 @@ class MusicServiceManager: ObservableObject {
                     try await spotifyService.playSong(match)
                     currentSong = match
                     isPlaying = true
-                    print("✅ Spotify playback via title+artist")
+        
                     return
                 }
             } catch {
-                print("Spotify title+artist search failed")
+    
             }
         }
 
@@ -344,7 +344,7 @@ class MusicServiceManager: ObservableObject {
     /// Get user's playlists from all connected platforms
     /// - Returns: Array of playlists from all connected platforms
     func getUserPlaylists() async throws -> [Playlist] {
-        print("🔗 MusicServiceManager: Starting getUserPlaylists")
+
         loadingStateManager.startLoading("playlists", message: "Loading playlists...")
         defer { loadingStateManager.stopLoading("playlists") }
         
@@ -352,42 +352,32 @@ class MusicServiceManager: ObservableObject {
             var allPlaylists: [Playlist] = []
             
             if isPlatformConnected(.spotify) {
-                print("🔗 MusicServiceManager: Spotify is connected, fetching playlists...")
                 group.addTask {
                     do {
                         let spotifyPlaylists = try await self.spotifyService.getUserPlaylists()
-                        print("🔗 MusicServiceManager: Successfully fetched \(spotifyPlaylists.count) Spotify playlists")
                         return spotifyPlaylists
                     } catch {
-                        print("🔗 MusicServiceManager: Error fetching Spotify playlists: \(error)")
                         return []
                     }
                 }
-            } else {
-                print("🔗 MusicServiceManager: Spotify is not connected")
             }
             
             if isPlatformConnected(.appleMusic) {
-                print("🔗 MusicServiceManager: Apple Music is connected, fetching playlists...")
                 group.addTask {
                     do {
                         let appleMusicPlaylists = try await self.appleMusicService.getUserPlaylists()
-                        print("🔗 MusicServiceManager: Successfully fetched \(appleMusicPlaylists.count) Apple Music playlists")
                         return appleMusicPlaylists
                     } catch {
-                        print("🔗 MusicServiceManager: Error fetching Apple Music playlists: \(error)")
                         return []
                     }
                 }
-            } else {
-                print("🔗 MusicServiceManager: Apple Music is not connected")
             }
             
             for await playlists in group {
                 allPlaylists.append(contentsOf: playlists)
             }
             
-            print("🔗 MusicServiceManager: Total playlists fetched: \(allPlaylists.count)")
+
             return allPlaylists
         }
         
@@ -557,7 +547,7 @@ class MusicServiceManager: ObservableObject {
             for result in spotifyResults {
                 if isGoodMatch(song: song, candidate: result), 
                    let isrc = result.isrc, !isrc.isEmpty {
-                    print("✅ Found ISRC via Spotify: \(isrc)")
+        
                     return isrc
                 }
             }
@@ -565,7 +555,6 @@ class MusicServiceManager: ObservableObject {
             return nil
             
         } catch {
-            print("❌ Spotify ISRC lookup failed: \(error)")
             return nil
         }
     }

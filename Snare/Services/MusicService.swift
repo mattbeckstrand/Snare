@@ -287,8 +287,6 @@ class MusicService {
             .update(updateData)
             .eq("id", value: songId.uuidString)
             .execute()
-        
-        print("✅ Updated ISRC for song \(songId): \(isrc)")
     }
     
     /// Simple method to find existing songs by title/artist match (for compatibility)

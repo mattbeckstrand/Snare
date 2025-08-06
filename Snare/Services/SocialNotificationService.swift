@@ -347,7 +347,7 @@ class SocialNotificationService: ObservableObject {
             )
             
         } catch {
-            print("🔗 SocialNotificationService: Error sending notification: \(error)")
+            // Handle error silently
         }
     }
     
@@ -478,7 +478,7 @@ class SocialNotificationService: ObservableObject {
                 .execute()
             
         } catch {
-            print("🔗 SocialNotificationService: Error creating database notification: \(error)")
+            // Handle error silently
         }
     }
 } 

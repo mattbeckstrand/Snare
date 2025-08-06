@@ -88,7 +88,7 @@ struct OpenInProviderArtistButtonView: View {
                 return platform.name.lowercased() == "spotify" ? .spotify : .appleMusic
             }
         } catch {
-            print("Failed to get user's preferred platform: \(error)")
+            // Failed to get user's preferred platform
         }
         
         // Fallback: prefer the platform they're currently connected to

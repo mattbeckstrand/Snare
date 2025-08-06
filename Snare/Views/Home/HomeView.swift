@@ -465,7 +465,6 @@ HStack(alignment: .bottom, spacing: 8) {
                                         
                                         // ULTRA-FAST: Use cached following users for instant sheet opening
                                         Task {
-                                            print("[HomeView] Avatar tapped for user: \(user.username ?? "Unknown")")
                                             // Use existing cached data for immediate response
                                             await followingMusicVM.selectUser(user)
                                         }

@@ -61,7 +61,7 @@ final class ISRCService {
                 return isrc
             }
         } catch {
-            print("ISRCService: Spotify track lookup failed - \(error.localizedDescription)")
+            // Spotify track lookup failed
         }
         return nil
     }
@@ -83,7 +83,7 @@ final class ISRCService {
                 return id
             }
         } catch {
-            print("ISRCService: Spotify search failed - \(error.localizedDescription)")
+            // Spotify search failed
         }
         return nil
     }

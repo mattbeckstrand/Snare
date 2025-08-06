@@ -522,7 +522,7 @@ class RelationshipService {
             .execute()
             .value
         
-        print("DEBUG: Found \(profiles.count) profiles for query: \(query)")
+
         
         // Sort by relevance (exact matches first, then partial matches)
         let sortedProfiles = profiles.sorted { profile1, profile2 in
@@ -559,7 +559,7 @@ class RelationshipService {
             finalProfiles = await filterUsersWhoBlockedMe(from: finalProfiles, currentUserId: currentUserId)
         }
         
-        print("DEBUG: Final search results: \(finalProfiles.count)")
+
         return Array(finalProfiles.prefix(10))
     }
 }

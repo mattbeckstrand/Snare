@@ -49,9 +49,7 @@ class ProfileService {
             throw NSError(domain: "ProfileService", code: 404, userInfo: [NSLocalizedDescriptionKey: "User not found"])
         }
         
-        #if DEBUG
-        print("🔍 ProfileService - Fetched profile for user: \(profile.username ?? "unknown"), is_admin: \(profile.is_admin ?? false)")
-        #endif
+
         
         // Cache the profile
         cacheService.save(object: profile, for: currentUserProfileKey())

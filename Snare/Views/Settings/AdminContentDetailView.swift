@@ -627,11 +627,9 @@ struct AdminContentDetailView: View {
     private func removeContent() {
         Task {
             do {
-                print("DEBUG: Removing content \(contentId) of type \(contentType)")
                 // Actually delete the content, not just dismiss the report
                 try await adminService.removeContent(contentType: contentType.lowercased(), contentId: contentId)
                 await MainActor.run {
-                    print("DEBUG: Content removed successfully, calling callback")
                     // Call the callback to refresh the parent view immediately
                     onReportDismissed?()
                 }
@@ -642,7 +640,6 @@ struct AdminContentDetailView: View {
                 }
             } catch {
                 await MainActor.run {
-                    print("DEBUG: Failed to remove content: \(error)")
                     self.error = "Failed to remove content: \(error.localizedDescription)"
                 }
             }
@@ -652,23 +649,18 @@ struct AdminContentDetailView: View {
     private func dismissReport() {
         Task {
             do {
-                print("DEBUG: Dismissing report \(reportId) for content type \(contentType)")
                 try await adminService.dismissReport(reportId: reportId, contentType: contentType.lowercased())
                 await MainActor.run {
-                    print("DEBUG: Report dismissed successfully, calling callback")
                     // Call the callback to refresh the parent view immediately
                     onReportDismissed?()
-                    print("DEBUG: Callback called successfully")
                 }
                 
                 // Close the sheet after a brief moment to ensure callback is processed
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                    print("DEBUG: Closing sheet after dismiss")
                     dismiss()
                 }
             } catch {
                 await MainActor.run {
-                    print("DEBUG: Failed to dismiss report: \(error)")
                     self.error = "Failed to dismiss report: \(error.localizedDescription)"
                 }
             }

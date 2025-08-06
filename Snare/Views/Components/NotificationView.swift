@@ -47,7 +47,6 @@ struct NotificationView: View {
         }
         .navigationBarHidden(true)
         .onAppear {
-            print("🔗 NotificationView: View appeared")
             
             // Reset processing state to handle edge cases
             isProcessingAction = false
@@ -58,10 +57,7 @@ struct NotificationView: View {
             Task {
                 // Only fetch notifications if we don't have any loaded
                 if notificationService.individualNotifications.isEmpty {
-                    print("🔗 NotificationView: No notifications loaded, fetching...")
                     await notificationService.fetchIndividualNotifications()
-                } else {
-                    print("🔗 NotificationView: Notifications already loaded (\(notificationService.individualNotifications.count) items)")
                 }
             }
         }
@@ -189,29 +185,21 @@ struct NotificationView: View {
     }
     
     private func deleteNotification(_ notification: IndividualNotification) async {
-        print("🔗 NotificationView: Deleting notification: \(notification.id)")
-        
         do {
             // Remove from local array first for immediate UI feedback
             await MainActor.run {
                 if let index = notificationService.individualNotifications.firstIndex(where: { $0.id == notification.id }) {
                     notificationService.individualNotifications.remove(at: index)
-                    print("🔗 NotificationView: Removed notification from local array")
-                } else {
-                    print("🔗 NotificationView: Warning - notification not found in local array")
                 }
             }
             
             // Delete from database
             try await notificationService.deleteIndividualNotification(notification.id)
-            print("🔗 NotificationView: Successfully deleted notification from database")
             
             // Refresh unread count
             await notificationService.fetchUnreadCount()
             
         } catch {
-            print("🔗 NotificationView: Error deleting notification: \(error)")
-            
             // If deletion failed, refresh the notifications to restore the deleted one
             await notificationService.fetchIndividualNotifications()
             
@@ -224,13 +212,11 @@ struct NotificationView: View {
     
     /// Refresh notifications with retry logic and improved error handling
     private func refreshNotificationsWithRetry() async {
-        print("🔗 NotificationView: Starting notification refresh with retry")
         var attempts = 0
         let maxAttempts = 3
         
         while attempts < maxAttempts {
             attempts += 1
-            print("🔗 NotificationView: Refresh attempt \(attempts)/\(maxAttempts)")
             
             // Clear any existing error state before this attempt
             await MainActor.run {
@@ -242,13 +228,9 @@ struct NotificationView: View {
                 
                 // Check if the refresh succeeded (no error was set)
                 if notificationService.error == nil {
-                    print("🔗 NotificationView: Refresh successful on attempt \(attempts)")
                     return
-                } else {
-                    print("🔗 NotificationView: Refresh failed with error: \(notificationService.error ?? "unknown")")
                 }
             } catch {
-                print("🔗 NotificationView: Refresh attempt \(attempts) failed with exception: \(error)")
                 // If there was an exception, set the error
                 await MainActor.run {
                     notificationService.error = "Failed to load notifications: \(error.localizedDescription)"
@@ -258,7 +240,6 @@ struct NotificationView: View {
             if attempts < maxAttempts {
                 // Wait before retry with exponential backoff: 0.5s, 1s, 2s
                 let delay = UInt64(500_000_000 * Int(pow(2.0, Double(attempts - 1))))
-                print("🔗 NotificationView: Waiting \(delay / 1_000_000_000) seconds before retry")
                 try? await Task.sleep(nanoseconds: delay)
             }
         }
@@ -269,36 +250,25 @@ struct NotificationView: View {
                 notificationService.error = "Failed to load notifications after multiple attempts. Please check your connection and try again."
             }
         }
-        print("🔗 NotificationView: All refresh attempts failed")
     }
     
     private func handleNotificationTap(_ notification: IndividualNotification) {
         // Prevent multiple simultaneous navigation attempts
         guard !isProcessingAction else {
-            print("🔗 NotificationView: Already processing navigation, ignoring tap")
             return
         }
         
-        print("🔗 NotificationView: handleNotificationTap called for notification type: \(notification.type)")
-        print("🔗 NotificationView: contentId: \(notification.contentId?.uuidString ?? "nil")")
-        print("🔗 NotificationView: contentType: \(notification.contentType ?? "nil")")
-        print("🔗 NotificationView: actorId: \(notification.actorId)")
-        print("🔗 NotificationView: Starting navigation process...")
-        
         // Don't trigger navigation for follow request notifications
         if notification.type == .followRequest {
-            print("🔗 NotificationView: Follow request - no navigation needed")
             return
         }
         
         // Set processing state
         isProcessingAction = true
-        print("🔗 NotificationView: Set processing state to true")
         
         // Set up a timeout to reset processing state (safety mechanism)
         DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) {
             if self.isProcessingAction {
-                print("🔗 NotificationView: Processing state timeout, resetting")
                 self.isProcessingAction = false
             }
         }
@@ -308,12 +278,9 @@ struct NotificationView: View {
             let coordinator = NavigationCoordinator.shared
             var request: NavigationRequest?
             
-            print("🔗 NotificationView: Creating navigation request...")
-            
             // Create navigation request based on notification type
             switch notification.type {
             case .follow:
-                print("🔗 NotificationView: Creating follow navigation request")
                 request = NavigationRequest(
                     destination: .profile(notification.actorId),
                     requiredTab: 0, // Home tab
@@ -326,12 +293,9 @@ struct NotificationView: View {
             case .like, .repost:
                 guard let contentId = notification.contentId,
                       let type = notification.contentType else {
-                    print("🔗 NotificationView: Missing contentId or contentType for like/repost notification")
                     await MainActor.run { isProcessingAction = false }
                     return
                 }
-                
-                print("🔗 NotificationView: Creating like/repost navigation request for type: \(type)")
                 
                 switch type {
                 case "review":
@@ -357,7 +321,6 @@ struct NotificationView: View {
                         asyncValidation: nil
                     )
                 default:
-                    print("🔗 NotificationView: Unknown content type for like/repost: \(type)")
                     await MainActor.run { isProcessingAction = false }
                     return
                 }
@@ -365,12 +328,9 @@ struct NotificationView: View {
             case .comment, .mention:
                 guard let contentId = notification.contentId,
                       let type = notification.contentType else {
-                    print("🔗 NotificationView: Missing contentId or contentType for comment/mention notification")
                     await MainActor.run { isProcessingAction = false }
                     return
                 }
-                
-                print("🔗 NotificationView: Creating comment/mention navigation request for type: \(type)")
                 
                 switch type {
                 case "review":
@@ -396,7 +356,6 @@ struct NotificationView: View {
                         asyncValidation: nil
                     )
                 default:
-                    print("🔗 NotificationView: Unknown content type for comment/mention: \(type)")
                     await MainActor.run { isProcessingAction = false }
                     return
                 }
@@ -404,19 +363,16 @@ struct NotificationView: View {
 
                 
             default:
-                print("🔗 NotificationView: Unhandled notification type: \(notification.type)")
                 await MainActor.run { isProcessingAction = false }
                 return
             }
             
             // Enqueue the navigation request if we have one
             if let navigationRequest = request {
-                print("🔗 NotificationView: Enqueuing navigation request for type: \(notification.type)")
                 coordinator.enqueue(navigationRequest)
                 
                 // Dismiss the notification view
                 await MainActor.run {
-                    print("🔗 NotificationView: Dismissing notification view")
                     dismiss()
                 }
                 
@@ -424,10 +380,8 @@ struct NotificationView: View {
                 // This ensures the notification can be tapped again when returning to the view
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
                     self.isProcessingAction = false
-                    print("🔗 NotificationView: Reset processing state, notification can be tapped again")
                 }
             } else {
-                print("🔗 NotificationView: Failed to create navigation request for notification type: \(notification.type)")
                 await MainActor.run { isProcessingAction = false }
             }
         }
@@ -513,10 +467,7 @@ struct NotificationRow: View {
     private func handleContentTap() {
         // Don't trigger navigation for follow request notifications
         if notification.type != .followRequest {
-            print("🔗 NotificationRow: Content area tapped for notification type: \(notification.type)")
             onTap()
-        } else {
-            print("🔗 NotificationRow: Follow request - not calling onTap for content area")
         }
     }
     
@@ -633,7 +584,6 @@ struct NotificationRow: View {
                     notificationService.cacheRelationshipStatus(status, for: notification.actorId)
                 }
             } catch {
-                print("🔗 NotificationRow: Error loading relationship status: \(error)")
                 // Keep the default status (.notFollowing) on error
             }
         }
@@ -680,9 +630,7 @@ struct NotificationRow: View {
                 }
                 
                 // Success - status is already updated optimistically
-                print("🔗 NotificationRow: Follow action completed successfully")
             } catch {
-                print("🔗 NotificationRow: Error handling follow action: \(error)")
                 // Revert optimistic update on error
                 await MainActor.run {
                     self.relationshipStatus = currentStatus
@@ -744,7 +692,6 @@ struct NotificationRow: View {
                 // Post notification to refresh other views that might show follow requests
                 NotificationCenter.default.post(name: .followRequestsChanged, object: nil)
             } catch {
-                print("🔗 NotificationRow: Error accepting follow request: \(error)")
                 // Could show a toast or alert here for user feedback
             }
             
@@ -786,7 +733,6 @@ struct NotificationRow: View {
                 // Post notification to refresh other views that might show follow requests
                 NotificationCenter.default.post(name: .followRequestsChanged, object: nil)
             } catch {
-                print("🔗 NotificationRow: Error declining follow request: \(error)")
                 // Could show a toast or alert here for user feedback
             }
             

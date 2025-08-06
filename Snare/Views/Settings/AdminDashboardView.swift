@@ -80,7 +80,6 @@ struct AdminDashboardView: View {
                         reportDate: selectedReportDate,
                         onReportDismissed: {
                             // Immediately remove the dismissed report from local state
-                            print("DEBUG: Report dismissed, removing from local state...")
                             removeDismissedReport(reportId: selectedReportId, contentType: selectedContentType)
                         }
                     )
@@ -287,23 +286,15 @@ struct AdminDashboardView: View {
                 let (reportsResult, statsResult) = try await (reportsTask, statsTask)
                 
                 await MainActor.run {
-                    print("DEBUG: Loaded \(reportsResult.totalCount) total reports")
-                    print("DEBUG: Review reports: \(reportsResult.reviewReports.count)")
-                    print("DEBUG: Comment reports: \(reportsResult.commentReports.count)")
-                    print("DEBUG: Discovery reports: \(reportsResult.discoveryReports.count)")
-                    
                     // Filter out dismissed reports
                     let filteredReports = self.filterOutDismissedReports(reportsResult)
                     
                     self.reports = filteredReports
                     self.stats = statsResult
                     self.isLoading = false
-                    
-                    print("DEBUG: After filtering dismissed reports: \(filteredReports.totalCount) total reports")
                 }
             } catch {
                 await MainActor.run {
-                    print("DEBUG: Error loading data: \(error)")
                     self.error = error.localizedDescription
                     self.isLoading = false
                 }
@@ -314,16 +305,13 @@ struct AdminDashboardView: View {
     private func removeContent(type: String, id: String) {
         Task {
             do {
-                print("DEBUG: Removing content \(id) of type \(type)")
                 try await adminService.removeContent(contentType: type, contentId: id)
                 await MainActor.run {
-                    print("DEBUG: Content removed, refreshing data...")
                     // Reload data after removal
                     loadData()
                 }
             } catch {
                 await MainActor.run {
-                    print("DEBUG: Failed to remove content: \(error)")
                     self.error = "Failed to remove content: \(error.localizedDescription)"
                 }
             }
@@ -333,16 +321,11 @@ struct AdminDashboardView: View {
     private func removeDismissedReport(reportId: String, contentType: String) {
         guard let currentReports = reports else { return }
         
-        print("DEBUG: Removing dismissed report \(reportId) of type \(contentType) from local state")
-        
         // Add the report ID to the dismissed set
         dismissedReportIds.insert(reportId)
         
         // Save to UserDefaults for persistence
         UserDefaults.standard.set(Array(dismissedReportIds), forKey: "AdminDashboardDismissedReportIds")
-        
-        print("DEBUG: Added report \(reportId) to dismissed set. Total dismissed: \(dismissedReportIds.count)")
-        print("DEBUG: Saved dismissed reports to UserDefaults")
         
         let newReviewReports: [ReviewReport]
         let newCommentReports: [CommentReport]
@@ -362,7 +345,6 @@ struct AdminDashboardView: View {
             newCommentReports = currentReports.commentReports
             newDiscoveryReports = currentReports.discoveryReports.filter { $0.id != reportId }
         default:
-            print("DEBUG: Unknown content type \(contentType) for report removal")
             return
         }
         
@@ -376,22 +358,14 @@ struct AdminDashboardView: View {
         
         // Update the local state immediately
         self.reports = updatedReports
-        
-        print("DEBUG: Updated local state - total reports: \(updatedReports.totalCount)")
     }
     
     private func filterOutDismissedReports(_ reports: AdminReports) -> AdminReports {
-        print("DEBUG: Filtering reports. Dismissed set contains: \(dismissedReportIds)")
-        
         let filteredReviewReports = reports.reviewReports.filter { !dismissedReportIds.contains($0.id) }
         let filteredCommentReports = reports.commentReports.filter { !dismissedReportIds.contains($0.id) }
         let filteredDiscoveryReports = reports.discoveryReports.filter { !dismissedReportIds.contains($0.id) }
         
         let totalCount = filteredReviewReports.count + filteredCommentReports.count + filteredDiscoveryReports.count
-        
-        print("DEBUG: Filtered out \(dismissedReportIds.count) dismissed reports")
-        print("DEBUG: Original: \(reports.totalCount), Filtered: \(totalCount)")
-        print("DEBUG: Dismissed IDs: \(Array(dismissedReportIds))")
         
         return AdminReports(
             reviewReports: filteredReviewReports,

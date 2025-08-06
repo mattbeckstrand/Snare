@@ -92,14 +92,9 @@ class FriendsService {
         guard let currentUserId = try? await client.auth.user().id else { return [] }
         let currentUserIdString = currentUserId.uuidString.lowercased()
         
-        print("DEBUG: Current user ID: \(currentUserIdString)")
-        
         // Get users the current user is already following
         let followingUsers = try await relationshipService.fetchFollowing(for: currentUserId)
         let followingIds = Set(followingUsers.map { $0.id.lowercased() })
-        
-        print("DEBUG: Following \(followingUsers.count) users")
-        print("DEBUG: Following IDs: \(Array(followingIds.prefix(5)))")
         
         // Simple query: get all profiles except current user
         let allProfiles: [Profile] = try await client.database
@@ -110,14 +105,10 @@ class FriendsService {
             .execute()
             .value
         
-        print("DEBUG: Got \(allProfiles.count) total profiles")
-        
         // Filter out users the current user is already following
         let notFollowing = allProfiles.filter { profile in
             !followingIds.contains(profile.id.lowercased())
         }
-        
-        print("DEBUG: After filtering, got \(notFollowing.count) profiles not following")
         
         // Sort by follower count and take the limit
         let sorted = notFollowing.sorted { profile1, profile2 in
@@ -127,8 +118,6 @@ class FriendsService {
             return (profile1.created_at ?? "") > (profile2.created_at ?? "")
         }
         let finalProfiles = Array(sorted.prefix(limit))
-        
-        print("DEBUG: Final profiles count: \(finalProfiles.count)")
         
         // Convert to RecommendedPerson objects
         let recommendations = finalProfiles.map { profile in
@@ -151,13 +140,9 @@ class FriendsService {
         guard let currentUserId = try? await client.auth.user().id else { return [] }
         let currentUserIdString = currentUserId.uuidString.lowercased()
         
-        print("DEBUG SMART: Current user ID: \(currentUserIdString)")
-        
         // Get users the current user is already following
         let followingUsers = try await relationshipService.fetchFollowing(for: currentUserId)
         let followingIds = Set(followingUsers.map { $0.id.lowercased() })
-        
-        print("DEBUG SMART: Following \(followingUsers.count) users")
         
         // Very simple approach: Just get some profiles without any complex queries
         let profiles: [Profile] = try await client.database
@@ -168,14 +153,10 @@ class FriendsService {
             .execute()
             .value
         
-        print("DEBUG SMART: Got \(profiles.count) total profiles")
-        
         // Filter out users you already follow
         let notFollowing = profiles.filter { profile in
             !followingIds.contains(profile.id.lowercased())
         }
-        
-        print("DEBUG SMART: \(notFollowing.count) profiles not following")
         
         // Sort by tastemaker status first, then by creation date (newer first)
         let sorted = notFollowing.sorted { profile1, profile2 in
@@ -193,7 +174,7 @@ class FriendsService {
             )
         }
         
-        print("DEBUG SMART: Final recommendations count: \(recommendations.count)")
+
         
         return recommendations
     }
@@ -207,13 +188,9 @@ class FriendsService {
         guard let currentUserId = try? await client.auth.user().id else { return [] }
         let currentUserIdString = currentUserId.uuidString.lowercased()
         
-        print("DEBUG FALLBACK: Current user ID: \(currentUserIdString)")
-        
         // Get users the current user is already following
         let followingUsers = try await relationshipService.fetchFollowing(for: currentUserId)
         let followingIds = Set(followingUsers.map { $0.id.lowercased() })
-        
-        print("DEBUG FALLBACK: Following \(followingUsers.count) users")
         
         // Get profiles, excluding current user and already followed users
         let profiles: [Profile] = try await client.database
@@ -229,7 +206,7 @@ class FriendsService {
             !followingIds.contains(profile.id.lowercased())
         }
         
-        print("DEBUG FALLBACK: Got \(profiles.count) profiles, \(notFollowing.count) not following")
+
         
         let recommendations = notFollowing.prefix(limit).map { profile in
             RecommendedPerson(

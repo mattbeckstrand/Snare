@@ -135,11 +135,9 @@ struct ContentView: View {
         .onChange(of: showNotifications) { isShowing in
             if !isShowing {
                 // When notification view is dismissed, check if we need to navigate
-                print("🔗 ContentView: Notification view dismissed, checking for pending navigation")
                 
                 // Check if navigation should happen after dismissal
                 if deepLinkService.shouldNavigateAfterDismissal {
-                    print("🔗 ContentView: Triggering navigation after dismissal")
                     deepLinkService.shouldNavigateAfterDismissal = false
                     deepLinkService.shouldNavigate = true
                     // Navigation is now handled by NavigationCoordinator, no need to call old handler
@@ -147,7 +145,6 @@ struct ContentView: View {
                 
                 // Clear navigation state after a delay to allow navigation to complete
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                    print("🔗 ContentView: Clearing navigation state after notification dismissal")
                     deepLinkService.resetAllState()
                 }
             }
@@ -362,13 +359,8 @@ struct ContentView: View {
     }
     
     private func handleSwitchToTabNotification(_ notification: Notification) {
-        print("🟢 ContentView: RECEIVED SwitchToTab notification")
         if let tabIndex = notification.userInfo?["tabIndex"] as? Int {
-            print("🟢 ContentView: Switching to tab: \(tabIndex), current tab: \(selectedTab)")
             selectedTab = tabIndex
-            print("🟢 ContentView: Tab switched to: \(selectedTab)")
-        } else {
-            print("🔴 ContentView: No tabIndex in notification userInfo")
         }
     }
     
@@ -386,7 +378,6 @@ struct ContentView: View {
     
     // MARK: - Deep Link Navigation Handler
     private func handleDeepLinkNavigation() {
-        print("🔗 ContentView: handleDeepLinkNavigation called")
         // This method is now deprecated - all navigation is handled by NavigationCoordinator
         // Keep for legacy support but don't add new logic here
     }
@@ -556,7 +547,7 @@ struct ContentView: View {
                 return
             }
         } catch {
-            print("🔗 ContentView: Error loading discovery: \(error)")
+            // Handle error silently
         }
         
         await MainActor.run {
@@ -628,13 +619,12 @@ struct ContentView: View {
             }
             
         } catch {
-            print("🔗 ContentView: Error loading comment data: \(error)")
+            // Handle error silently
         }
         
         // If we can't find the comment, show an error
         await MainActor.run {
             // Could show an alert here
-            print("🔗 ContentView: Comment not found")
         }
     }
     

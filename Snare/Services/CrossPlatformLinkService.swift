@@ -103,7 +103,7 @@ class CrossPlatformLinkService {
                 return platform.name.lowercased() == "spotify" ? .spotify : .appleMusic
             }
         } catch {
-            print("Failed to get user's preferred platform: \(error)")
+            // Handle error silently
         }
         
         // Fallback: prefer the platform they're currently connected to
@@ -143,14 +143,14 @@ class CrossPlatformLinkService {
             // 1. Use stored Apple Music ID only if it's a valid numeric ID
             if let id = song.appleMusicId, id.range(of: "^\\d{7,12}$", options: .regularExpression) != nil {
                 let url = URL(string: "https://music.apple.com/\(getAppleMusicRegion())/song/\(id)")
-                print("🍎 Using stored Apple Music ID: \(url?.absoluteString ?? "nil") for song \(song.title)")
+    
                 return url
             }
             
             // 2. Attempt to resolve catalog ID via Apple Music API (developer token)
             if let resolvedId = await findAppleMusicId(for: song) {
                 let direct = URL(string: "https://music.apple.com/\(getAppleMusicRegion())/song/\(resolvedId)")
-                print("🍎 Resolved Apple Music ID via API: \(direct?.absoluteString ?? "nil") for song \(song.title)")
+    
                 return direct
             }
             
@@ -158,7 +158,7 @@ class CrossPlatformLinkService {
             if let code = isrc {
                 let reg = getAppleMusicRegion()
                 let url = URL(string: "https://music.apple.com/\(reg)/search?term=\(code)")
-                print("🔍 Using ISRC search results link: \(url?.absoluteString ?? "nil") for song \(song.title)")
+    
                 return url
             }
         }
@@ -196,7 +196,7 @@ class CrossPlatformLinkService {
             for result in spotifyResults {
                 if isGoodMatch(song: song, candidate: result), 
                    let isrc = result.isrc, !isrc.isEmpty {
-                    print("✅ Found ISRC via Spotify: \(isrc)")
+        
                     return isrc
                 }
             }
@@ -204,7 +204,6 @@ class CrossPlatformLinkService {
             return nil
             
         } catch {
-            print("❌ Spotify ISRC lookup failed: \(error)")
             return nil
         }
     }
@@ -232,7 +231,7 @@ class CrossPlatformLinkService {
                 }
             }
         } catch {
-            print("Failed to search Spotify for song: \(error)")
+            // Handle error silently
         }
         
         return nil
@@ -259,7 +258,7 @@ class CrossPlatformLinkService {
                 }
             }
         } catch {
-            print("Failed to search Apple Music for song: \(error)")
+            // Handle error silently
         }
         
         return nil

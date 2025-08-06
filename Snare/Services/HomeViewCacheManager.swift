@@ -5,7 +5,7 @@ import SwiftUI
 /// PHASE 2 OPTIMIZATION: Ultra-fast HomeView caching for instant tab switching
 @MainActor
 class HomeViewCacheManager: ObservableObject {
-    static let shared = HomeViewCacheManager()
+    public static let shared = HomeViewCacheManager()
     
     // Cached feed data
     @Published var cachedFollowingActivity: [FeedItem] = []
@@ -138,7 +138,7 @@ class HomeViewCacheManager: ObservableObject {
                     cacheService.remove(for: key("homeview_feed_cache"))
                 } else {
                     // Keep existing feed data during temporary API issues
-                    print("⚠️ API returned no followings but we have existing feed data - keeping existing data")
+        
                 }
                 
                 if shouldSetLoading { isFeedLoading = false }
@@ -450,7 +450,6 @@ class HomeViewCacheManager: ObservableObject {
             var finalSortedUsers: [Profile] = []
             if let currentUser = currentUser {
                 finalSortedUsers.append(currentUser)
-            } else {
             }
             finalSortedUsers.append(contentsOf: sortedOtherUsers)
             
@@ -856,7 +855,7 @@ class HomeViewCacheManager: ObservableObject {
     }
     
     /// Force refresh all caches and reload data (without clearing existing data until fresh data is ready)
-    func forceRefreshAllData() async {
+    public func forceRefreshAllData() async {
         // REFRESH FIX: Don't clear existing data - just mark as stale and reload in background
         // This prevents the jarring empty state during refresh
         
@@ -941,30 +940,20 @@ class HomeViewCacheManager: ObservableObject {
         if let userId = authService.session?.user.id {
             let firstReviewDone = UserDefaults.standard.bool(forKey: "first_review_completed_\(userId.uuidString)")
             let showFirstReviewPrompt = !firstReviewDone
-            print("🟣 HomeViewCacheManager: Sample items check - firstReviewDone = \(firstReviewDone), showFirstReviewPrompt = \(showFirstReviewPrompt)")
             
             // Check if user has real followings (excluding sample profile)
             let realFollowings = userIdsToFetch.filter { $0 != SampleContent.sampleUserId && $0 != userId.uuidString }
             let hasRealFollowings = !realFollowings.isEmpty
-            print("🟣 HomeViewCacheManager: Sample items check - hasRealFollowings = \(hasRealFollowings), realFollowings count = \(realFollowings.count)")
-            
             
             // Only show sample data if tutorial not completed AND user has no real followings
             if showFirstReviewPrompt && !hasRealFollowings {
-                print("🟣 HomeViewCacheManager: Adding sample items (tutorial not completed and no real followings)")
                 // Ensure sample items are present and not duplicated
                 sorted.removeAll { $0.isSample }
                 sorted.insert(contentsOf: SampleContent.items, at: 0)
             } else {
                 // Remove sample items if tutorial completed OR user has real followings
-                let beforeCount = sorted.count
                 sorted.removeAll { $0.isSample }
-                let afterCount = sorted.count
-                let reason = hasRealFollowings ? "user has real followings" : "tutorial completed"
-                print("🟣 HomeViewCacheManager: Removing sample items (\(reason)) - removed \(beforeCount - afterCount) items")
             }
-        } else {
-            print("🟣 HomeViewCacheManager: Sample items check - no user session")
         }
         
         return sorted

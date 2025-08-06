@@ -59,7 +59,6 @@ final class SpotifyService {
     /// - Returns: Array of recently played songs
     func getRecentlyPlayed(limit: Int = 50, after: Date? = nil) async throws -> [Song] {
         guard let accessToken = await authService.getAccessToken() else {
-            print("[SpotifySync] getRecentlyPlayed: No access token. Aborting.")
             throw SpotifyError.notAuthorized
         }
         
@@ -74,7 +73,6 @@ final class SpotifyService {
         }
         
         guard let url = components.url else {
-            print("[SpotifySync] getRecentlyPlayed: Invalid URL.")
             throw SpotifyError.apiError("Invalid URL")
         }
         
@@ -82,19 +80,10 @@ final class SpotifyService {
         request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         request.timeoutInterval = 12
         
-        print("[SpotifySync] getRecentlyPlayed: Making request to Spotify API at \(url.absoluteString)")
         let (data, urlResponse) = try await URLSession.shared.data(for: request)
         
         guard let httpResponse = urlResponse as? HTTPURLResponse, httpResponse.statusCode == 200 else {
-            if let jsonString = String(data: data, encoding: .utf8) {
-                print("[SpotifySync] getRecentlyPlayed: Received non-200 response from Spotify API. Status: \((urlResponse as? HTTPURLResponse)?.statusCode ?? -1). Body: \(jsonString)")
-            }
             throw SpotifyError.apiError("Failed to fetch recently played tracks.")
-        }
-        
-        // Add detailed logging for the raw data
-        if let jsonString = String(data: data, encoding: .utf8) {
-            print("[SpotifySync] getRecentlyPlayed: Received successful response from Spotify API. Body: \(jsonString)")
         }
         
         let response = try JSONDecoder().decode(SpotifyRecentlyPlayedResponse.self, from: data)
@@ -107,7 +96,6 @@ final class SpotifyService {
             let song = await convertToAppSong(item.track, playedAt: playedAtDate)
             songs.append(song)
         }
-        print("[SpotifySync] getRecentlyPlayed: Successfully decoded \(songs.count) tracks.")
         return songs
     }
     
