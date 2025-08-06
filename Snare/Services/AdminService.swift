@@ -19,7 +19,7 @@ class AdminService: ObservableObject {
         isLoading = true
         defer { isLoading = false }
         
-        print("DEBUG: Fetching reports with cache busting...")
+
         
         // Check if user is admin
         guard try await isAdmin() else {
@@ -35,8 +35,7 @@ class AdminService: ObservableObject {
             .execute()
             .value
         
-        print("DEBUG: Fetched \(allReviewReports.count) review reports from database")
-        print("DEBUG: Review report IDs: \(allReviewReports.map { $0.id })")
+
         
         // Filter the reports
         let reviewReports = allReviewReports.filter { $0.reviewId != nil }
@@ -63,8 +62,7 @@ class AdminService: ObservableObject {
             .execute()
             .value
         
-        print("DEBUG: Fetched \(commentReports.count) comment reports from database")
-        print("DEBUG: Comment report IDs: \(commentReports.map { $0.id })")
+
         
         let result = AdminReports(
             reviewReports: reviewReports,
@@ -73,7 +71,7 @@ class AdminService: ObservableObject {
             totalCount: reviewReports.count + commentReports.count + discoveryReports.count
         )
         
-        print("DEBUG: Returning total of \(result.totalCount) reports")
+
         return result
     }
     
@@ -93,7 +91,7 @@ class AdminService: ObservableObject {
             return try await isAdmin()
         } catch {
             #if DEBUG
-            print("🔍 AdminService - Error checking admin status: \(error)")
+
             #endif
             return false
         }
@@ -111,12 +109,12 @@ class AdminService: ObservableObject {
                 .value
             
             #if DEBUG
-            print("🔍 Database schema check: is_admin field exists")
+
             #endif
             return true
         } catch {
             #if DEBUG
-            print("🔍 Database schema check failed: \(error)")
+
             #endif
             return false
         }
@@ -153,7 +151,7 @@ class AdminService: ObservableObject {
         }
         
         #if DEBUG
-        print("🔍 Report tables check: \(results)")
+
         #endif
         
         return results
@@ -322,7 +320,7 @@ class AdminService: ObservableObject {
         isLoading = true
         defer { isLoading = false }
         
-        print("DEBUG: Starting dismissReport for reportId: \(reportId), contentType: \(contentType)")
+
         
         guard try await isAdmin() else {
             throw NSError(domain: "AdminService", code: 403, userInfo: [NSLocalizedDescriptionKey: "Access denied. Admin privileges required."])
@@ -330,26 +328,22 @@ class AdminService: ObservableObject {
         
         switch contentType.lowercased() {
         case "review", "discovery":
-            print("DEBUG: Deleting from review_reports table with reportId: \(reportId)")
             let result = try await client.database
                 .from("review_reports")
                 .delete()
                 .eq("id", value: reportId)
                 .execute()
-            print("DEBUG: Delete result for review/discovery report: \(result)")
         case "comment":
-            print("DEBUG: Deleting from comment_reports table with reportId: \(reportId)")
             let result = try await client.database
                 .from("comment_reports")
                 .delete()
                 .eq("id", value: reportId)
                 .execute()
-            print("DEBUG: Delete result for comment report: \(result)")
         default:
             throw NSError(domain: "AdminService", code: 400, userInfo: [NSLocalizedDescriptionKey: "Invalid content type"])
         }
         
-        print("DEBUG: Report dismissed successfully")
+
     }
     
     /// Make a user an admin (use this to set up your first admin)
@@ -457,6 +451,7 @@ struct ReviewReport: Codable, Identifiable {
         case reportedByUserId = "reported_by_user_id"
     }
 }
+
 
 struct CommentReport: Codable, Identifiable {
     let id: String

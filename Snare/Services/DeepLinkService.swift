@@ -383,7 +383,6 @@ class DeepLinkService: ObservableObject {
     
     /// Validate that a profile exists before attempting navigation
     func validateProfileExists(_ profileId: UUID) async -> Bool {
-        print("🔗 DeepLinkService: Validating profile exists for: \(profileId)")
         do {
             let response: [Profile] = try await SupabaseService.shared.client
                 .from("profiles")
@@ -394,10 +393,8 @@ class DeepLinkService: ObservableObject {
                 .value
             
             let exists = !response.isEmpty
-            print("🔗 DeepLinkService: Profile validation result: \(exists)")
             return exists
         } catch {
-            print("🔗 DeepLinkService: Error validating profile: \(error)")
             // If we can't validate due to network issues, assume the profile exists
             // This prevents navigation from failing due to temporary network issues
             return true

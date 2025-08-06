@@ -497,33 +497,22 @@ class NotificationService: ObservableObject {
     func subscribeToNotifications() {
         // TEMPORARY: Disable realtime connections to prevent WebSocket errors
         // TODO: Re-enable once Supabase Realtime is properly configured
-        print("🟡 NotificationService: Realtime notifications temporarily disabled due to WebSocket connection issues")
-        print("🟡 NotificationService: The app will work normally but notifications won't be real-time")
         return
         
         guard realtimeChannel == nil else {
-            print("🔴 NotificationService: Already subscribed to notifications, skipping")
             return
         }
         
-        print("🟢 NotificationService: Starting realtime subscription...")
-        
         Task {
             do {
-                print("🟢 NotificationService: Getting auth session...")
                 let session = try await client.auth.session
                 let userId = session.user.id
-                print("🟢 NotificationService: Got session for user: \(userId)")
                 
                 // Check if already connected to realtime
                 let realtimeConnected = client.realtime.isConnected
-                print("🟢 NotificationService: Current realtime connected: \(realtimeConnected)")
                 
                 // Connect to realtime
-                print("🟢 NotificationService: Connecting to realtime...")
                 client.realtime.connect()
-                
-                print("🟢 NotificationService: Creating realtime channel...")
                 let channel = client.realtime.channel("realtime:public:notifications")
                 
                 // Listen for new notifications
@@ -536,7 +525,6 @@ class NotificationService: ObservableObject {
                         filter: "user_id=eq.\(userId.uuidString)"
                     )
                 ) { [weak self] message in
-                    print("🟢 NotificationService: Received new notification via realtime")
                     Task { @MainActor in
                         await self?.handleNewNotification()
                     }
@@ -552,26 +540,15 @@ class NotificationService: ObservableObject {
                         filter: "user_id=eq.\(userId.uuidString)"
                     )
                 ) { [weak self] message in
-                    print("🟢 NotificationService: Received notification update via realtime")
                     Task { @MainActor in
                         await self?.handleNotificationUpdate()
                     }
                 }
                 
-                print("🟢 NotificationService: Subscribing to channel...")
                 await channel.subscribe()
                 realtimeChannel = channel
-                print("🟢 NotificationService: Successfully subscribed to realtime notifications")
                 
             } catch {
-                print("🔴 NotificationService: Failed to subscribe to realtime notifications: \(error)")
-                print("🔴 NotificationService: Error details: \(error.localizedDescription)")
-                
-                // Check if this is an auth error
-                if error.localizedDescription.contains("session") || error.localizedDescription.contains("auth") {
-                    print("🔴 NotificationService: This appears to be an authentication error")
-                }
-                
                 // Reset channel on failure
                 realtimeChannel = nil
             }
@@ -580,14 +557,9 @@ class NotificationService: ObservableObject {
     
     /// Unsubscribe from real-time notifications
     func unsubscribeFromNotifications() {
-        print("🟢 NotificationService: Unsubscribing from realtime notifications...")
         if let channel = realtimeChannel {
-            print("🟢 NotificationService: Unsubscribing from channel...")
             channel.unsubscribe()
             realtimeChannel = nil
-            print("🟢 NotificationService: Successfully unsubscribed from realtime notifications")
-        } else {
-            print("🟢 NotificationService: No active realtime subscription to unsubscribe from")
         }
     }
     

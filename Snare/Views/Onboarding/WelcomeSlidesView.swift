@@ -4,6 +4,7 @@ import UIKit
 struct WelcomeSlidesView: View {
     let onComplete: () -> Void
     @State private var currentSlide = 0
+    @State private var showCommunityGuidelines = false
 
     // Intro animation state (slide 0)
     @State private var showLogo = true
@@ -89,14 +90,16 @@ struct WelcomeSlidesView: View {
                 // Community Guidelines link on last slide
                 if currentSlide == slides.count - 1 {
                     Button("View Community Guidelines") {
-                        // Present community guidelines sheet
-                        // This will be handled by the parent view
+                        showCommunityGuidelines = true
                     }
                     .font(.footnote)
                     .foregroundColor(.secondary)
                     .padding(.bottom, 20)
                 }
             }
+        }
+        .sheet(isPresented: $showCommunityGuidelines) {
+            CommunityGuidelinesView()
         }
     }
 

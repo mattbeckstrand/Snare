@@ -78,23 +78,19 @@ class FollowingMusicViewModel: ObservableObject {
     }
 
     func selectUser(_ user: Profile) async {
-        print("[FollowingMusicViewModel] selectUser called for \(user.username ?? "Unknown")")
         // Cancel any existing task to prevent race conditions
         currentTask?.cancel()
         
         currentTask = Task {
-            print("[FollowingMusicViewModel] Starting Task for selectUser")
             isLoading = true
             do {
                 // ULTRA-FAST: Use cached following users if available, load in background if needed
                 if following.isEmpty {
-                    print("[FollowingMusicViewModel] Following list is empty, loading...")
                     await loadFollowing()
                 }
                 
                 // Ensure the user is in the following list
                 if !following.contains(where: { $0.id == user.id }) {
-                    print("[FollowingMusicViewModel] User not in following list, adding and re-sorting.")
                     following.append(user)
                     // Re-sort the list to maintain proper order
                     following = await sortUsersByActivity(following)
@@ -103,7 +99,6 @@ class FollowingMusicViewModel: ObservableObject {
                 guard let userId = UUID(uuidString: user.id) else {
                     self.error = "Invalid user ID"
                     isLoading = false
-                    print("[FollowingMusicViewModel] Invalid user ID: \(user.id)")
                     return
                 }
                 
@@ -111,39 +106,31 @@ class FollowingMusicViewModel: ObservableObject {
                 // Check privacy settings - if show_listening_activity is false, don't show any history
                 if let privacySettings = user.privacy_settings,
                    !(privacySettings.show_listening_activity ?? true) {
-                    print("[FollowingMusicViewModel] User has privacy enabled. Setting empty history.")
                     selectedUser = user
                     userHistory = []
                     isLoading = false
                     return
                 }
                 
-                print("[FollowingMusicViewModel] Fetching listening history for user ID: \(userId)")
                 let history = try await supabaseService.fetchListeningHistory(userId: userId, limit: 25)
-                print("[FollowingMusicViewModel] Fetched \(history.count) items from history.")
                 
                 // Only update if task wasn't cancelled
                 guard !Task.isCancelled else { 
-                    print("[FollowingMusicViewModel] Task was cancelled before updating state.")
                     return 
                 }
                 
                 
                 // Atomic update - both user and history together
-                print("[FollowingMusicViewModel] Setting selectedUser and userHistory.")
                 selectedUser = user
                 userHistory = history
 
                 isLoading = false
-                print("[FollowingMusicViewModel] selectUser completed successfully.")
             } catch {
                 guard !Task.isCancelled else { 
-                    print("[FollowingMusicViewModel] Task was cancelled due to error.")
                     return 
                 }
                 self.error = error.localizedDescription
                 isLoading = false
-                print("[FollowingMusicViewModel] selectUser failed with error: \(error.localizedDescription)")
             }
         }
         

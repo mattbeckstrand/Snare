@@ -374,7 +374,6 @@ struct ProfileView: View {
             connectedPlatforms
             Spacer()
             Button(action: { 
-                print("🔗 ProfileView: Add Playlists button tapped")
                 // Ensure playlists are loaded before showing selector
                 Task {
                     await viewModel.fetchPlaylists()

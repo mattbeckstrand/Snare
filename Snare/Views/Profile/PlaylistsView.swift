@@ -835,13 +835,7 @@ struct PlaylistSelectorSheet: View {
             }
         }
         .onAppear {
-            print("🔗 PlaylistSelectorSheet: Sheet appeared with \(allPlaylists.count) playlists")
-            print("🔗 PlaylistSelectorSheet: Selected IDs: \(selectedIds)")
-            
-            // Log playlist details for debugging
-            for (index, playlist) in allPlaylists.enumerated() {
-                print("🔗 PlaylistSelectorSheet: Playlist \(index + 1): \(playlist.name) (\(playlist.platform))")
-            }
+            // Sheet appeared
         }
     }
     

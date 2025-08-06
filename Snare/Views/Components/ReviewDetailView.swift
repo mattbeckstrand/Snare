@@ -1163,7 +1163,6 @@ struct ReviewDetailView: View {
                 }
             } catch {
                 // Handle error - could add error alert here in the future
-                print("Failed to delete: \(error)")
             }
         }
     }

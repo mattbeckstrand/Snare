@@ -11,9 +11,6 @@ struct SettingsView: View {
     // Admin check - check if user has admin role in profile
     private var isAdmin: Bool {
         let adminStatus = profileViewModel.user?.is_admin == true
-        #if DEBUG
-        print("🔍 Admin check - User: \(profileViewModel.user?.username ?? "unknown"), is_admin: \(profileViewModel.user?.is_admin ?? false), result: \(adminStatus)")
-        #endif
         return adminStatus
     }
 
@@ -224,16 +221,13 @@ struct SettingsView: View {
                 .foregroundColor(.orange)
                 
                 Button("Show Admin Status") {
-                    print("🔍 Current admin status: \(isAdmin)")
-                    print("🔍 User: \(profileViewModel.user?.username ?? "unknown")")
-                    print("🔍 is_admin field: \(profileViewModel.user?.is_admin ?? false)")
+                    // Admin status check
                 }
                 .foregroundColor(.purple)
                 
                 Button("Test AdminService Check") {
                     Task {
                         let adminStatus = await AdminService.shared.checkCurrentUserAdminStatus()
-                        print("🔍 AdminService check result: \(adminStatus)")
                     }
                 }
                 .foregroundColor(.green)
@@ -241,16 +235,14 @@ struct SettingsView: View {
                 Button("Make Current User Admin") {
                     Task {
                         guard let userId = AuthService.shared.session?.user.id.uuidString else {
-                            print("🔍 No authenticated user found")
                             return
                         }
                         do {
                             try await AdminService.shared.makeUserAdmin(userId: userId)
-                            print("🔍 Successfully made user admin")
                             // Refresh profile to get updated admin status
                             await profileViewModel.fetchUserProfile()
                         } catch {
-                            print("🔍 Error making user admin: \(error)")
+                            // Error making user admin
                         }
                     }
                 }
@@ -259,7 +251,6 @@ struct SettingsView: View {
                 Button("Check Database Schema") {
                     Task {
                         let schemaExists = await AdminService.shared.checkDatabaseSchema()
-                        print("🔍 Database schema check result: \(schemaExists)")
                     }
                 }
                 .foregroundColor(.brown)
@@ -267,7 +258,6 @@ struct SettingsView: View {
                 Button("Check Report Tables") {
                     Task {
                         let tableResults = await AdminService.shared.checkReportTables()
-                        print("🔍 Report tables check: \(tableResults)")
                     }
                 }
                 .foregroundColor(.cyan)
@@ -276,9 +266,8 @@ struct SettingsView: View {
                     Task {
                         do {
                             let reports = try await AdminService.shared.fetchReports()
-                            print("🔍 Admin reports test successful: \(reports.totalCount) total reports")
                         } catch {
-                            print("🔍 Admin reports test failed: \(error)")
+                            // Admin reports test failed
                         }
                     }
                 }
