@@ -44,4 +44,7 @@ extension Notification.Name {
     
     // Home view related
     static let followingUsersUpdated = Notification.Name("followingUsersUpdated")
-} 
+    
+    // Comment related
+    static let didPostNewComment = Notification.Name("didPostNewComment")
+}
