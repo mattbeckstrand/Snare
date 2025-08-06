@@ -13,7 +13,6 @@ enum RelationshipActionError: Error {
     case alreadyExists
 }
 
-@MainActor
 class RelationshipService {
     static let shared = RelationshipService()
     let client = SupabaseService.shared.client
@@ -66,31 +65,37 @@ class RelationshipService {
     func follow(userId: UUID, isPrivate: Bool) async throws {
         let currentUserId = try await client.auth.user().id
 
-        // Check if a relationship already exists
-        let existingRelationship: [UserRelationship] = try await client.from("user_relationships")
-            .select()
-            .eq("follower_id", value: currentUserId)
-            .eq("following_id", value: userId)
-            .limit(1)
-            .execute()
-            .value
+        // PERF OPTIMIZATION: Run validation queries in parallel using Task with explicit types
+        let existingRelationshipTask = Task<[UserRelationship], Error> {
+            try await client.from("user_relationships")
+                .select()
+                .eq("follower_id", value: currentUserId)
+                .eq("following_id", value: userId)
+                .limit(1)
+                .execute()
+                .value
+        }
+        
+        let targetProfileTask = Task<[Profile], Error> {
+            try await client.from("profiles")
+                .select()
+                .eq("id", value: userId.uuidString)
+                .limit(1)
+                .execute()
+                .value
+        }
+        
+        // Wait for both queries to complete
+        let (existingRelationship, targetProfile) = try await (existingRelationshipTask.value, targetProfileTask.value)
 
         if !existingRelationship.isEmpty {
             throw RelationshipActionError.alreadyExists
         }
         
-        // Check if the target user allows follow requests
-        let targetProfile: [Profile] = try await client.from("profiles")
-            .select()
-            .eq("id", value: userId.uuidString)
-            .limit(1)
-            .execute()
-            .value
-        
         if let profile = targetProfile.first {
             let allowsFollowRequests = profile.privacy_settings?.allow_follow_requests ?? true
             if !allowsFollowRequests {
-                throw RelationshipActionError.alreadyExists // Reuse this error for now
+                throw RelationshipActionError.alreadyExists
             }
         }
         
@@ -99,100 +104,137 @@ class RelationshipService {
         let status: RelationshipStatus = targetUserIsPrivate ? .pending : .following
         let relationship = UserRelationship(followerId: currentUserId, followingId: userId, status: status)
         
-        do {
-            let result = try await client
-                .from("user_relationships")
-                .insert(relationship)
-                .execute()
-        } catch {
-            throw error
-        }
+        // PERF OPTIMIZATION: Insert relationship (critical operation)
+        try await client
+            .from("user_relationships")
+            .insert(relationship)
+            .execute()
 
-        // Update cache
+        // PERF OPTIMIZATION: Update cache immediately for instant UI feedback
         let cacheKey = self.cacheKey(currentUserId: currentUserId, targetUserId: userId)
         cacheStatus(status, for: cacheKey)
+        
+        // PERF OPTIMIZATION: Post notification immediately for UI updates
+        await MainActor.run {
+            NotificationCenter.default.post(name: .friendsDataChanged, object: nil)
+        }
 
-        // Send notification based on target user's privacy setting
-        let followerProfile: [Profile] = try await client.from("profiles").select().eq("id", value: currentUserId).execute().value
-        if let profile = followerProfile.first {
-            let followerName = profile.displayName ?? profile.username ?? "Someone"
+        // PERF OPTIMIZATION: Defer non-critical operations to background
+        Task.detached(priority: .utility) {
+            await self.performFollowBackgroundTasks(
+                currentUserId: currentUserId,
+                targetUserId: userId,
+                targetUserIsPrivate: targetUserIsPrivate,
+                status: status
+            )
+        }
+    }
+    
+    // PERF OPTIMIZATION: Separate background tasks to avoid blocking the main follow operation
+    private func performFollowBackgroundTasks(
+        currentUserId: UUID,
+        targetUserId: UUID,
+        targetUserIsPrivate: Bool,
+        status: RelationshipStatus
+    ) async {
+        do {
+            // Get follower profile for notification (background task)
+            let followerProfile: [Profile] = try await client.from("profiles")
+                .select()
+                .eq("id", value: currentUserId)
+                .execute()
+                .value
             
-            if targetUserIsPrivate {
-                // Send follow request notification for private accounts
-                await SocialNotificationService.shared.sendFollowRequestNotification(
-                    to: userId.uuidString,
-                    from: followerName,
-                    requesterId: currentUserId.uuidString
-                )
-            } else {
-                // Send follow notification for public accounts
-                await SocialNotificationService.shared.sendFollowNotification(
-                    to: userId.uuidString,
-                    from: followerName,
-                    followerId: currentUserId.uuidString
-                )
+            if let profile = followerProfile.first {
+                let followerName = profile.displayName ?? profile.username ?? "Someone"
+                
+                // Send notification (background task)
+                if targetUserIsPrivate {
+                    await SocialNotificationService.shared.sendFollowRequestNotification(
+                        to: targetUserId.uuidString,
+                        from: followerName,
+                        requesterId: currentUserId.uuidString
+                    )
+                } else {
+                    await SocialNotificationService.shared.sendFollowNotification(
+                        to: targetUserId.uuidString,
+                        from: followerName,
+                        followerId: currentUserId.uuidString
+                    )
+                }
             }
             
-            // INSTAGRAM-GRADE FIX: Invalidate all related caches immediately
+            // PERF OPTIMIZATION: Batch cache invalidation in background
             await MainActor.run {
                 SharedDataManager.shared.invalidateFollowingCache()
-                SharedDataManager.shared.invalidatePopularCache() // Also clears suggested users
-                HomeViewCacheManager.shared.invalidateAllCaches() // Clear feed cache when following changes
+                SharedDataManager.shared.invalidatePopularCache()
+                HomeViewCacheManager.shared.invalidateAllCaches()
             }
-            
-            // Notify UI to refresh friend-related data
-            NotificationCenter.default.post(name: .friendsDataChanged, object: nil)
+        } catch {
+            // Log error but don't fail the follow operation
+            print("Background follow tasks failed: \(error)")
         }
     }
     
     func unfollow(userId: UUID) async throws {
         let currentUserId = try await client.auth.user().id
         
-        _ = try await client
+        // PERF OPTIMIZATION: Delete relationship (critical operation)
+        try await client
             .from("user_relationships")
             .delete()
             .eq("follower_id", value: currentUserId)
             .eq("following_id", value: userId)
             .execute()
 
-        // Update cache
+        // PERF OPTIMIZATION: Update cache immediately for instant UI feedback
         let cacheKey = self.cacheKey(currentUserId: currentUserId, targetUserId: userId)
         cacheStatus(.notFollowing, for: cacheKey)
-
-        // INSTAGRAM-GRADE FIX: Invalidate all related caches immediately
+        
+        // PERF OPTIMIZATION: Post notification immediately for UI updates
         await MainActor.run {
-            SharedDataManager.shared.invalidateFollowingCache()
-            SharedDataManager.shared.invalidatePopularCache() // Also clears suggested users
-            HomeViewCacheManager.shared.invalidateAllCaches() // Clear feed cache when following changes
+            NotificationCenter.default.post(name: .friendsDataChanged, object: nil)
         }
-        
-        // Notify UI to refresh friend-related data
-        NotificationCenter.default.post(name: .friendsDataChanged, object: nil)
-        
+
+        // PERF OPTIMIZATION: Defer cache invalidation to background
+        Task.detached(priority: .utility) {
+            await MainActor.run {
+                SharedDataManager.shared.invalidateFollowingCache()
+                SharedDataManager.shared.invalidatePopularCache()
+                HomeViewCacheManager.shared.invalidateAllCaches()
+            }
+        }
     }
 
     func acceptFollowRequest(from followerId: UUID) async throws {
         let currentUserId = try await client.auth.user().id
         
-        _ = try await client
+        // PERF OPTIMIZATION: Update relationship status (critical operation)
+        try await client
             .from("user_relationships")
             .update(["status": "following"])
             .eq("follower_id", value: followerId)
             .eq("following_id", value: currentUserId)
             .select()
             .execute()
-            .value
 
-        // Update cache for the follower's perspective
+        // PERF OPTIMIZATION: Update cache immediately for instant UI feedback
         let cacheKey = self.cacheKey(currentUserId: followerId, targetUserId: currentUserId)
         cacheStatus(.following, for: cacheKey)
 
-        // NO notification sent to the follower when accepting their request
-        // They can now see the profile, but no notification is sent
-
-        // Notify UI to refresh friend-related data
-        NotificationCenter.default.post(name: .friendsDataChanged, object: nil)
+        // PERF OPTIMIZATION: Post notification immediately for UI updates
+        await MainActor.run {
+            NotificationCenter.default.post(name: .friendsDataChanged, object: nil)
+        }
         
+        // PERF OPTIMIZATION: Defer cache invalidation to background
+        Task.detached(priority: .utility) {
+            await MainActor.run {
+                SharedDataManager.shared.invalidateFollowingCache()
+                SharedDataManager.shared.invalidatePopularCache()
+                HomeViewCacheManager.shared.invalidateAllCaches()
+            }
+        }
     }
     
     func declineFollowRequest(from followerId: UUID) async throws {
@@ -340,22 +382,20 @@ class RelationshipService {
             return cachedStatus
         }
 
-        // Check if the current user is following the target user
-        let followingResponse: [UserRelationship] = try await client
-            .from("user_relationships")
-            .select()
-            .eq("follower_id", value: currentUserId)
-            .eq("following_id", value: userId)
-            .limit(1)
-            .execute()
-            .value
-
-        let status: RelationshipStatus
-        if let relationship = followingResponse.first {
-            status = relationship.status
-        } else {
-            // Check if the target user has a pending follow request to the current user
-            let pendingRequestResponse: [UserRelationship] = try await client
+        // PERF OPTIMIZATION: Run both queries in parallel using Task with explicit types
+        let followingResponseTask = Task<[UserRelationship], Error> {
+            try await client
+                .from("user_relationships")
+                .select()
+                .eq("follower_id", value: currentUserId)
+                .eq("following_id", value: userId)
+                .limit(1)
+                .execute()
+                .value
+        }
+        
+        let pendingRequestResponseTask = Task<[UserRelationship], Error> {
+            try await client
                 .from("user_relationships")
                 .select()
                 .eq("follower_id", value: userId)
@@ -364,12 +404,17 @@ class RelationshipService {
                 .limit(1)
                 .execute()
                 .value
-            
-            if !pendingRequestResponse.isEmpty {
-                status = .hasPendingRequest
-            } else {
-                status = .notFollowing
-            }
+        }
+
+        let (followingResponse, pendingRequestResponse) = try await (followingResponseTask.value, pendingRequestResponseTask.value)
+
+        let status: RelationshipStatus
+        if let relationship = followingResponse.first {
+            status = relationship.status
+        } else if !pendingRequestResponse.isEmpty {
+            status = .hasPendingRequest
+        } else {
+            status = .notFollowing
         }
         
         // Cache the result
@@ -388,22 +433,20 @@ class RelationshipService {
             return cachedStatus
         }
 
-        // Check if the current user is following the target user
-        let followingResponse: [UserRelationship] = try await client
-            .from("user_relationships")
-            .select()
-            .eq("follower_id", value: currentUserId)
-            .eq("following_id", value: userId)
-            .limit(1)
-            .execute()
-            .value
-
-        let status: RelationshipStatus
-        if let relationship = followingResponse.first {
-            status = relationship.status
-        } else {
-            // Check if the target user has a pending follow request to the current user
-            let pendingRequestResponse: [UserRelationship] = try await client
+        // PERF OPTIMIZATION: Run both queries in parallel using Task with explicit types
+        let followingResponseTask = Task<[UserRelationship], Error> {
+            try await client
+                .from("user_relationships")
+                .select()
+                .eq("follower_id", value: currentUserId)
+                .eq("following_id", value: userId)
+                .limit(1)
+                .execute()
+                .value
+        }
+        
+        let pendingRequestResponseTask = Task<[UserRelationship], Error> {
+            try await client
                 .from("user_relationships")
                 .select()
                 .eq("follower_id", value: userId)
@@ -412,12 +455,17 @@ class RelationshipService {
                 .limit(1)
                 .execute()
                 .value
-            
-            if !pendingRequestResponse.isEmpty {
-                status = .hasPendingRequest
-            } else {
-                status = .notFollowing
-            }
+        }
+
+        let (followingResponse, pendingRequestResponse) = try await (followingResponseTask.value, pendingRequestResponseTask.value)
+
+        let status: RelationshipStatus
+        if let relationship = followingResponse.first {
+            status = relationship.status
+        } else if !pendingRequestResponse.isEmpty {
+            status = .hasPendingRequest
+        } else {
+            status = .notFollowing
         }
         
         // Cache the result

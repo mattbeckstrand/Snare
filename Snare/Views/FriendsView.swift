@@ -309,14 +309,7 @@ struct FriendsView: View {
         VStack(spacing: 0) {
             LazyVStack(spacing: 12) {
                 ForEach(viewModel.recommendedPeople) { recommendedPerson in
-                    if let userID = UUID(uuidString: recommendedPerson.profile.id) {
-                        NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID)) {
-                            EnhancedPersonCard(recommendedPerson: recommendedPerson)
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                    } else {
-                        EnhancedPersonCard(recommendedPerson: recommendedPerson)
-                    }
+                    EnhancedPersonCardWithNavigation(recommendedPerson: recommendedPerson)
                 }
             }
             .padding(.horizontal, 20)
@@ -521,6 +514,7 @@ struct SearchResultCard: View {
     @State private var isProcessingFollow = false
     @State private var isLoadingRelationship = false
     @State private var buttonScale: CGFloat = 1.0
+    @State private var currentFollowTask: Task<Void, Never>?
     
     var body: some View {
         HStack(spacing: 16) {
@@ -596,11 +590,11 @@ struct SearchResultCard: View {
                 .disabled(isProcessingFollow)
                 .allowsHitTesting(true)
                 .scaleEffect(buttonScale)
-                .animation(.spring(response: 0.3, dampingFraction: 0.6), value: buttonScale)
+                .animation(.easeInOut(duration: 0.15), value: buttonScale)
                 
             case .notFollowing:
                 Button(action: { 
-                    Task { await followUser() }
+                    Task { await handleFollowAction() }
                 }) {
                     Text("Follow")
                         .appTextStyle(.secondary)
@@ -612,7 +606,7 @@ struct SearchResultCard: View {
                 .disabled(isProcessingFollow)
                 .allowsHitTesting(true)
                 .scaleEffect(buttonScale)
-                .animation(.spring(response: 0.3, dampingFraction: 0.6), value: buttonScale)
+                .animation(.easeInOut(duration: 0.15), value: buttonScale)
                 
             case .pending:
                 Button(action: {}) {
@@ -663,55 +657,89 @@ struct SearchResultCard: View {
         }
     }
     
+    private func handleFollowAction() async {
+        // If already processing, cancel the current request
+        if isProcessingFollow {
+            await cancelFollowRequest()
+            return
+        }
+        
+        // Otherwise, start a new follow request
+        await followUser()
+    }
+    
+    private func cancelFollowRequest() async {
+        // Cancel the current task
+        currentFollowTask?.cancel()
+        
+        // Reset UI state
+        await MainActor.run {
+            isProcessingFollow = false
+            relationshipStatus = .notFollowing
+            
+            withAnimation(.easeInOut(duration: 0.15)) {
+                buttonScale = 1.0
+            }
+        }
+        
+        // Light haptic feedback for cancellation
+        let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+        impactFeedback.impactOccurred()
+    }
+    
     private func followUser() async {
         guard let userId = UUID(uuidString: profile.id) else { return }
         
-        // Immediately update UI for instant feedback
+        // PERF OPTIMIZATION: Immediate UI update for instant feedback
         await MainActor.run {
             isProcessingFollow = true
             let isPrivate = profile.privacy_settings?.is_private_account ?? false
             self.relationshipStatus = isPrivate ? .pending : .following
         }
         
-        // Animate button press
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+        // PERF OPTIMIZATION: Faster, snappier animation
+        withAnimation(.easeInOut(duration: 0.15)) {
             buttonScale = 0.95
         }
         
-        // Haptic feedback
-        let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
+        // PERF OPTIMIZATION: Lighter haptic for faster feel
+        let impactFeedback = UIImpactFeedbackGenerator(style: .light)
         impactFeedback.impactOccurred()
         
-        do {
-            let isPrivate = profile.privacy_settings?.is_private_account ?? false
-            try await RelationshipService.shared.follow(userId: userId, isPrivate: isPrivate)
-            
-            await MainActor.run {
-                self.isProcessingFollow = false
+        // PERF OPTIMIZATION: Run API call in background without blocking UI
+        currentFollowTask = Task.detached(priority: .userInitiated) {
+            do {
+                let isPrivate = self.profile.privacy_settings?.is_private_account ?? false
+                try await RelationshipService.shared.follow(userId: userId, isPrivate: isPrivate)
                 
-                // Animate button back to normal size
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
-                    buttonScale = 1.0
+                // Check if task was cancelled
+                if Task.isCancelled { return }
+                
+                await MainActor.run {
+                    self.isProcessingFollow = false
+                    
+                    // PERF OPTIMIZATION: Quick animation back
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        buttonScale = 1.0
+                    }
                 }
+            } catch {
+                // Check if task was cancelled
+                if Task.isCancelled { return }
                 
-                // Success haptic feedback
-                let notificationFeedback = UINotificationFeedbackGenerator()
-                notificationFeedback.notificationOccurred(.success)
-            }
-        } catch {
-            await MainActor.run {
-                // Revert the UI change if the API call failed
-                self.relationshipStatus = .notFollowing
-                self.isProcessingFollow = false
-                
-                // Animate button back to normal size
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
-                    buttonScale = 1.0
+                await MainActor.run {
+                    // Revert the UI change if the API call failed
+                    self.relationshipStatus = .notFollowing
+                    self.isProcessingFollow = false
+                    
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        buttonScale = 1.0
+                    }
+                    
+                    // Error haptic feedback
+                    let notificationFeedback = UINotificationFeedbackGenerator()
+                    notificationFeedback.notificationOccurred(.error)
                 }
-                
-                // Error haptic feedback
-                let notificationFeedback = UINotificationFeedbackGenerator()
-                notificationFeedback.notificationOccurred(.error)
             }
         }
     }
@@ -719,49 +747,48 @@ struct SearchResultCard: View {
     private func unfollowUser() async {
         guard let userId = UUID(uuidString: profile.id) else { return }
         
-        // Immediately update UI for instant feedback
+        // PERF OPTIMIZATION: Immediate UI update for instant feedback
         await MainActor.run {
             isProcessingFollow = true
             self.relationshipStatus = .notFollowing
         }
         
-        // Animate button press
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+        // PERF OPTIMIZATION: Faster, snappier animation
+        withAnimation(.easeInOut(duration: 0.15)) {
             buttonScale = 0.95
         }
         
-        // Haptic feedback
-        let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
+        // PERF OPTIMIZATION: Lighter haptic for faster feel
+        let impactFeedback = UIImpactFeedbackGenerator(style: .light)
         impactFeedback.impactOccurred()
         
-        do {
-            try await RelationshipService.shared.unfollow(userId: userId)
-            await MainActor.run {
-                self.isProcessingFollow = false
+        // PERF OPTIMIZATION: Run API call in background without blocking UI
+        Task.detached(priority: .userInitiated) {
+            do {
+                try await RelationshipService.shared.unfollow(userId: userId)
                 
-                // Animate button back to normal size
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
-                    buttonScale = 1.0
+                await MainActor.run {
+                    self.isProcessingFollow = false
+                    
+                    // PERF OPTIMIZATION: Quick animation back
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        buttonScale = 1.0
+                    }
                 }
-                
-                // Success haptic feedback
-                let notificationFeedback = UINotificationFeedbackGenerator()
-                notificationFeedback.notificationOccurred(.success)
-            }
-        } catch {
-            await MainActor.run {
-                // Revert the UI change if the API call failed
-                self.relationshipStatus = .following
-                self.isProcessingFollow = false
-                
-                // Animate button back to normal size
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
-                    buttonScale = 1.0
+            } catch {
+                await MainActor.run {
+                    // Revert the UI change if the API call failed
+                    self.relationshipStatus = .following
+                    self.isProcessingFollow = false
+                    
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        buttonScale = 1.0
+                    }
+                    
+                    // Error haptic feedback
+                    let notificationFeedback = UINotificationFeedbackGenerator()
+                    notificationFeedback.notificationOccurred(.error)
                 }
-                
-                // Error haptic feedback
-                let notificationFeedback = UINotificationFeedbackGenerator()
-                notificationFeedback.notificationOccurred(.error)
             }
         }
     }
@@ -773,6 +800,401 @@ extension FriendsView {
     private func preloadFriendsProfileImages() async {
         // Image preloading temporarily disabled - ImageCacheService was removed
         // This will be reimplemented when the new image caching system is ready
+    }
+}
+
+// MARK: - Enhanced Person Card with Navigation
+struct EnhancedPersonCardWithNavigation: View {
+    let recommendedPerson: RecommendedPerson
+    
+    var body: some View {
+        if let userID = UUID(uuidString: recommendedPerson.profile.id) {
+            NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID)) {
+                cardContent
+            }
+            .buttonStyle(PlainButtonStyle())
+        } else {
+            cardContent
+        }
+    }
+    
+    private var cardContent: some View {
+        ZStack {
+            // Main card content (tappable for navigation)
+            HStack(spacing: 16) {
+                // Profile Avatar
+                ProfileAvatar(avatarUrl: recommendedPerson.profile.avatar_url, size: 60)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 30)
+                            .stroke(Color(.systemGray5), lineWidth: 1)
+                    )
+                
+                // User Info & Context (same as EnhancedPersonCard)
+                userInfoSection
+                
+                Spacer(minLength: 8)
+                
+                // Placeholder for button space
+                Rectangle()
+                    .fill(Color.clear)
+                    .frame(width: 88, height: 32)
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
+            .background(Color(.systemBackground))
+            .cornerRadius(16)
+            .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
+            
+            // Follow Button (overlaid on top to prevent navigation)
+            HStack {
+                Spacer()
+                followButton
+                    .padding(.trailing, 20)
+            }
+        }
+        .onAppear {
+            if !hasLoadedInitialData {
+                Task {
+                    await loadInitialData()
+                }
+            }
+        }
+    }
+    
+    // MARK: - User Info Section
+    private var userInfoSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            // Name and username
+            VStack(alignment: .leading, spacing: 2) {
+                Text(recommendedPerson.profile.displayName ?? recommendedPerson.profile.username ?? "Unknown")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundColor(.primary)
+                    .lineLimit(1)
+                
+                if let username = recommendedPerson.profile.username {
+                    Text("@\(username)")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            
+            // Context with icon
+            HStack(spacing: 6) {
+                Image(systemName: recommendedPerson.context.icon)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(.blue)
+                
+                Text(recommendedPerson.contextDetails)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(.blue)
+                    .lineLimit(1)
+            }
+            
+            // Recent activity or bio
+            if let activity = recentActivity {
+                Text(activity)
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+            } else if let bio = recommendedPerson.profile.bio, !bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(bio)
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundColor(.secondary)
+                    .lineLimit(2)
+            }
+        }
+    }
+    
+    // MARK: - Follow Button
+    @ViewBuilder
+    private var followButton: some View {
+        if isLoadingRelationship {
+            ProgressView()
+                .scaleEffect(0.8)
+                .frame(width: 88, height: 32)
+        } else {
+            switch relationshipStatus {
+            case .following:
+                Button(action: { 
+                    Task { await unfollowUser() }
+                }) {
+                    Text("Following")
+                        .appTextStyle(.secondary)
+                        .foregroundColor(.primary)
+                        .frame(width: 88, height: 32)
+                        .background(Color(.systemGray5))
+                        .cornerRadius(8)
+                }
+                .disabled(isProcessingFollow)
+                .allowsHitTesting(true)
+                .scaleEffect(buttonScale)
+                .animation(.easeInOut(duration: 0.15), value: buttonScale)
+                
+            case .notFollowing:
+                Button(action: { 
+                    Task { await handleFollowAction() }
+                }) {
+                    Text("Follow")
+                        .appTextStyle(.secondary)
+                        .foregroundColor(.white)
+                        .frame(width: 88, height: 32)
+                        .background(Color.blue)
+                        .cornerRadius(8)
+                }
+                .disabled(isProcessingFollow)
+                .allowsHitTesting(true)
+                .scaleEffect(buttonScale)
+                .animation(.easeInOut(duration: 0.15), value: buttonScale)
+                
+            case .pending:
+                Button(action: {}) {
+                    Text("Requested")
+                        .appTextStyle(.secondary)
+                        .foregroundColor(.primary)
+                        .frame(width: 88, height: 32)
+                        .background(Color(.systemGray5))
+                        .cornerRadius(8)
+                }
+                .disabled(true)
+                
+            case .isSelf:
+                EmptyView()
+                
+            case .hasPendingRequest:
+                Button(action: {}) {
+                    Text("Requested")
+                        .appTextStyle(.secondary)
+                        .foregroundColor(.primary)
+                        .frame(width: 88, height: 32)
+                        .background(Color(.systemGray5))
+                        .cornerRadius(8)
+                }
+                .disabled(true)
+            }
+        }
+    }
+    
+    // MARK: - State Variables
+    @State private var relationshipStatus: RelationshipStatus = .notFollowing
+    @State private var isProcessingFollow = false
+    @State private var isLoadingRelationship = false
+    @State private var recentActivity: String?
+    @State private var hasLoadedInitialData = false
+    @State private var buttonScale: CGFloat = 1.0
+    @State private var currentFollowTask: Task<Void, Never>?
+    
+    // MARK: - Data Loading
+    
+    private func loadInitialData() async {
+        hasLoadedInitialData = true
+        
+        // Load relationship status and recent activity concurrently
+        async let relationshipTask = loadRelationshipStatus()
+        async let activityTask = loadRecentActivity()
+        
+        await (relationshipTask, activityTask)
+    }
+    
+    private func loadRelationshipStatus() async {
+        guard let userId = UUID(uuidString: recommendedPerson.profile.id) else { return }
+        
+        await MainActor.run {
+            isLoadingRelationship = true
+        }
+        
+        do {
+            let status = try await RelationshipService.shared.getRelationshipStatus(for: userId)
+            await MainActor.run {
+                self.relationshipStatus = status
+                self.isLoadingRelationship = false
+            }
+        } catch {
+            await MainActor.run {
+                self.relationshipStatus = .notFollowing
+                self.isLoadingRelationship = false
+            }
+        }
+    }
+    
+    private func loadRecentActivity() async {
+        // Only load recent activity for certain contexts to improve performance
+        switch recommendedPerson.context {
+        case .recentlyActive:
+            await loadLastListenedSong()
+        case .popularCurator:
+            await loadRecentReview()
+        default:
+            break
+        }
+    }
+    
+    private func loadLastListenedSong() async {
+        do {
+            let song = try await ListeningHistoryService.shared.fetchLastListenedSong(for: recommendedPerson.profile.id)
+            await MainActor.run {
+                if let song = song {
+                    self.recentActivity = "Recently played: \(song.title)"
+                }
+            }
+        } catch {
+            // Ignore errors for recent activity
+        }
+    }
+    
+    private func loadRecentReview() async {
+        do {
+            let reviews = try await UnifiedReviewService.shared.fetchUserReviewsExcludingDiscoveries(
+                userId: recommendedPerson.profile.id, 
+                limit: 1, 
+                offset: 0
+            )
+            await MainActor.run {
+                if let review = reviews.first {
+                    self.recentActivity = "Recently reviewed: \(review.title ?? "Unknown")"
+                }
+            }
+        } catch {
+            // Ignore errors for recent activity
+        }
+    }
+    
+    // MARK: - Actions
+    
+    private func handleFollowAction() async {
+        // If already processing, cancel the current request
+        if isProcessingFollow {
+            await cancelFollowRequest()
+            return
+        }
+        
+        // Otherwise, start a new follow request
+        await followUser()
+    }
+    
+    private func cancelFollowRequest() async {
+        // Cancel the current task
+        currentFollowTask?.cancel()
+        
+        // Reset UI state
+        await MainActor.run {
+            isProcessingFollow = false
+            relationshipStatus = .notFollowing
+            
+            withAnimation(.easeInOut(duration: 0.15)) {
+                buttonScale = 1.0
+            }
+        }
+        
+        // Light haptic feedback for cancellation
+        let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+        impactFeedback.impactOccurred()
+    }
+    
+    private func followUser() async {
+        guard let userId = UUID(uuidString: recommendedPerson.profile.id) else { return }
+        
+        // PERF OPTIMIZATION: Immediate UI update for instant feedback
+        await MainActor.run {
+            isProcessingFollow = true
+            let isPrivate = recommendedPerson.profile.privacy_settings?.is_private_account ?? false
+            self.relationshipStatus = isPrivate ? .pending : .following
+        }
+        
+        // PERF OPTIMIZATION: Faster, snappier animation
+        withAnimation(.easeInOut(duration: 0.15)) {
+            buttonScale = 0.95
+        }
+        
+        // PERF OPTIMIZATION: Lighter haptic for faster feel
+        let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+        impactFeedback.impactOccurred()
+        
+        // PERF OPTIMIZATION: Run API call in background without blocking UI
+        currentFollowTask = Task.detached(priority: .userInitiated) {
+            do {
+                let isPrivate = self.recommendedPerson.profile.privacy_settings?.is_private_account ?? false
+                try await RelationshipService.shared.follow(userId: userId, isPrivate: isPrivate)
+                
+                // Check if task was cancelled
+                if Task.isCancelled { return }
+                
+                await MainActor.run {
+                    self.isProcessingFollow = false
+                    
+                    // PERF OPTIMIZATION: Quick animation back
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        buttonScale = 1.0
+                    }
+                }
+            } catch {
+                // Check if task was cancelled
+                if Task.isCancelled { return }
+                
+                await MainActor.run {
+                    // Revert the UI change if the API call failed
+                    self.relationshipStatus = .notFollowing
+                    self.isProcessingFollow = false
+                    
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        buttonScale = 1.0
+                    }
+                    
+                    // Error haptic feedback
+                    let notificationFeedback = UINotificationFeedbackGenerator()
+                    notificationFeedback.notificationOccurred(.error)
+                }
+            }
+        }
+    }
+    
+    private func unfollowUser() async {
+        guard let userId = UUID(uuidString: recommendedPerson.profile.id) else { return }
+        
+        // PERF OPTIMIZATION: Immediate UI update for instant feedback
+        await MainActor.run {
+            isProcessingFollow = true
+            self.relationshipStatus = .notFollowing
+        }
+        
+        // PERF OPTIMIZATION: Faster, snappier animation
+        withAnimation(.easeInOut(duration: 0.15)) {
+            buttonScale = 0.95
+        }
+        
+        // PERF OPTIMIZATION: Lighter haptic for faster feel
+        let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+        impactFeedback.impactOccurred()
+        
+        // PERF OPTIMIZATION: Run API call in background without blocking UI
+        Task.detached(priority: .userInitiated) {
+            do {
+                try await RelationshipService.shared.unfollow(userId: userId)
+                
+                await MainActor.run {
+                    self.isProcessingFollow = false
+                    
+                    // PERF OPTIMIZATION: Quick animation back
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        buttonScale = 1.0
+                    }
+                }
+            } catch {
+                await MainActor.run {
+                    // Revert the UI change if the API call failed
+                    self.relationshipStatus = .following
+                    self.isProcessingFollow = false
+                    
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        buttonScale = 1.0
+                    }
+                    
+                    // Error haptic feedback
+                    let notificationFeedback = UINotificationFeedbackGenerator()
+                    notificationFeedback.notificationOccurred(.error)
+                }
+            }
+        }
     }
 }
 
