@@ -13,6 +13,7 @@ struct FeedDiscoveryCompactCard: View {
     var onAlbumArtTapped: (() -> Void)? = nil
     var onDelete: (() -> Void)? = nil
     var onReport: (() -> Void)? = nil
+    var reposter: Profile? = nil
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -48,12 +49,22 @@ struct FeedDiscoveryCompactCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-            contentRow
+        VStack(alignment: .leading, spacing: 4) {
+            if let reposter = reposter {
+                RepostHeader(reposter: reposter)
+                    .padding(.bottom, 4) // Keep some space between header and card content
+            }
+            
+            VStack(alignment: .leading, spacing: 0) {
+                header
+                contentRow
+            }
+            
         }
-        .padding(12)
-        .background(showBackground ? cardBackground : Color.clear)
+        .padding(.horizontal, 12)
+            .padding(.top, 8)
+            .padding(.bottom, 12)
+            .background(showBackground ? cardBackground : Color.clear)
         .clipShape(RoundedRectangle(cornerRadius: showBackground ? 16 : 0, style: .continuous))
         .shadow(color: showShadow ? shadowColor : .clear, radius: showShadow ? 4 : 0, x: 0, y: 2)
         .onTapGesture { 

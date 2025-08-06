@@ -14,6 +14,7 @@ struct FeedReviewCard: View {
     var onCommentTapped: (() -> Void)? = nil
     var onDelete: (() -> Void)? = nil
     var onReport: (() -> Void)? = nil
+    var reposter: Profile? = nil // Add this line
     // Removed options sheet button per design request
 
     // Local cache for artist artwork URL so we can reuse KFImage like albums
@@ -44,237 +45,247 @@ struct FeedReviewCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // Header row
-            HStack(spacing: 6) {
-                if let userID = UUID(uuidString: profile?.id ?? "") {
-                    if let onUserTapped = onUserTapped {
-                        // Use callback when provided (for fullScreenCover contexts)
-                        Button(action: onUserTapped) {
-                            ProfileAvatar(
-                                avatarUrl: profile?.avatar_url, 
-                                size: 24
-                            )
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                    } else {
-                        // Use NavigationLink when no callback provided (for normal navigation contexts)
-                        NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID)) {
-                            ProfileAvatar(
-                                avatarUrl: profile?.avatar_url, 
-                                size: 24
-                            )
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                    }
-                } else {
-                    // Show avatar placeholder even without valid user ID
-                    ProfileAvatar(
-                        avatarUrl: profile?.avatar_url, 
-                        size: 24
-                    )
-                }
-                if let name = profile?.displayName ?? profile?.username {
+        VStack(alignment: .leading, spacing: 4) {
+            if let reposter = reposter {
+                RepostHeader(reposter: reposter)
+                    .padding(.bottom, 4)
+            }
+            
+            VStack(alignment: .leading, spacing: 8) {
+                // Header row
+                HStack(spacing: 6) {
                     if let userID = UUID(uuidString: profile?.id ?? "") {
                         if let onUserTapped = onUserTapped {
                             // Use callback when provided (for fullScreenCover contexts)
                             Button(action: onUserTapped) {
-                                Text(name)
-                                    .appTextStyle(.secondary)
-                                    .lineLimit(1)
+                                ProfileAvatar(
+                                    avatarUrl: profile?.avatar_url, 
+                                    size: 24
+                                )
                             }
                             .buttonStyle(PlainButtonStyle())
                         } else {
                             // Use NavigationLink when no callback provided (for normal navigation contexts)
                             NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID)) {
-                                Text(name)
-                                    .appTextStyle(.secondary)
-                                    .lineLimit(1)
+                                ProfileAvatar(
+                                    avatarUrl: profile?.avatar_url, 
+                                    size: 24
+                                )
                             }
                             .buttonStyle(PlainButtonStyle())
                         }
                     } else {
-                        Text(name)
-                            .appTextStyle(.secondary)
-                            .lineLimit(1)
+                        // Show avatar placeholder even without valid user ID
+                        ProfileAvatar(
+                            avatarUrl: profile?.avatar_url, 
+                            size: 24
+                        )
                     }
-                }
-                Spacer()
-                Text(favorite.createdAt.smartTimeAgoDisplay())
-                    .appTextStyle(.caption)
-                    .foregroundColor(.secondary)
-            }
-
-            HStack(spacing: 12) {
-                // Artwork with rating overlay
-                ZStack(alignment: .topLeading) {
-                    // Artwork content
-                    if favorite.itemType == "song", let song = favorite.toSong() {
-                        MusicArtworkView(song: song)
-                            .aspectRatio(contentMode: .fill)
-                    } else if favorite.itemType == "album", let album = favorite.toAlbum() {
-                        KFImage(URL(string: album.artworkUrl))
-                            .placeholder {
-                                Color(.secondarySystemBackground)
-                            }
-                            .fade(duration: 0.25)
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                    } else if favorite.itemType == "artist" {
-                        // Always use ArtistArtworkView to ensure trimming/cropping logic runs
-                        ArtistArtworkView(artistName: favorite.artist ?? favorite.title ?? favorite.itemId, artworkUrl: artistArtworkUrl.isEmpty ? nil : artistArtworkUrl)
-                            .aspectRatio(contentMode: .fill)
-                            .task {
-                                // Fetch artwork URL once and store for cache hit on re-render
-                                if artistArtworkUrl.isEmpty {
-                                    let url = await ArtistArtworkService.shared.getArtworkUrl(for: favorite.artist ?? favorite.title ?? favorite.itemId)
-                                    if !url.isEmpty {
-                                        artistArtworkUrl = url
-                                    }
+                    if let name = profile?.displayName ?? profile?.username {
+                        if let userID = UUID(uuidString: profile?.id ?? "") {
+                            if let onUserTapped = onUserTapped {
+                                // Use callback when provided (for fullScreenCover contexts)
+                                Button(action: onUserTapped) {
+                                    Text(name)
+                                        .appTextStyle(.secondary)
+                                        .lineLimit(1)
                                 }
+                                .buttonStyle(PlainButtonStyle())
+                            } else {
+                                // Use NavigationLink when no callback provided (for normal navigation contexts)
+                                NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID)) {
+                                    Text(name)
+                                        .appTextStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                                .buttonStyle(PlainButtonStyle())
                             }
-                    } else {
-                        Color(.secondarySystemBackground)
-                            .onAppear {
-                            }
-                    }
-                    // Star rating overlay
-                    if let rating = favorite.rating, rating > 0 {
-                        HStack(spacing: 2) {
-                            Image(systemName: "star.fill")
-                                .font(.system(size: 10))
-                                .foregroundColor(.yellow)
-                            Text(formatRating(rating))
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundColor(.white)
-                        }
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(Color.black.opacity(0.7))
-                        .cornerRadius(8)
-                        // Consistent 6pt inset now that all artwork is square
-                        .padding(6)
-                    }
-                }
-                .frame(width: 120, height: 120)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .onTapGesture {
-                    onAlbumArtTapped?()
-                }
-                // Details column
-                VStack(alignment: .leading, spacing: 6) {
-                    // (username/timestamp moved to headerRow)
-
-                    // Title & Artist
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(title)
-                            .appTextStyle(.body)
-                            .lineLimit(1)
-                        if !subtitle.isEmpty {
-                            Text(subtitle)
+                        } else {
+                            Text(name)
                                 .appTextStyle(.secondary)
-                                .foregroundColor(.secondary)
                                 .lineLimit(1)
                         }
                     }
-
-                    // Review snippet if available
-                    if let snippet = reviewSnippet {
-                        Text(snippet)
-                            .appTextStyle(.secondary)
-                            .foregroundColor(.primary)
-                            .lineLimit(2)
-                    }
-
-                    // Social bar
-                    // Align buttons with equal spacing across the full width, matching Discovery layout
-                    HStack {
-                        commentButton
-                        Spacer()
-                        repostButton
-                        Spacer()
-                        likeButton
-                        Spacer()
-                        shareButton
-                    }
-                    .foregroundColor(.secondary)
+                    Spacer()
+                    Text(favorite.createdAt.smartTimeAgoDisplay())
+                        .appTextStyle(.caption)
+                        .foregroundColor(.secondary)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+
+                HStack(spacing: 12) {
+                    // Artwork with rating overlay
+                    ZStack(alignment: .topLeading) {
+                        // Artwork content
+                        if favorite.itemType == "song", let song = favorite.toSong() {
+                            MusicArtworkView(song: song)
+                                .aspectRatio(contentMode: .fill)
+                        } else if favorite.itemType == "album", let album = favorite.toAlbum() {
+                            KFImage(URL(string: album.artworkUrl))
+                                .placeholder {
+                                    Color(.secondarySystemBackground)
+                                }
+                                .fade(duration: 0.25)
+                                .resizable()
+                                .aspectRatio(contentMode: .fill)
+                        } else if favorite.itemType == "artist" {
+                            // Always use ArtistArtworkView to ensure trimming/cropping logic runs
+                            ArtistArtworkView(artistName: favorite.artist ?? favorite.title ?? favorite.itemId, artworkUrl: artistArtworkUrl.isEmpty ? nil : artistArtworkUrl)
+                                .aspectRatio(contentMode: .fill)
+                                .task {
+                                    // Fetch artwork URL once and store for cache hit on re-render
+                                    if artistArtworkUrl.isEmpty {
+                                        let url = await ArtistArtworkService.shared.getArtworkUrl(for: favorite.artist ?? favorite.title ?? favorite.itemId)
+                                        if !url.isEmpty {
+                                            artistArtworkUrl = url
+                                        }
+                                    }
+                                }
+                        } else {
+                            Color(.secondarySystemBackground)
+                                .onAppear {
+                                }
+                        }
+                        // Star rating overlay
+                        if let rating = favorite.rating, rating > 0 {
+                            HStack(spacing: 2) {
+                                Image(systemName: "star.fill")
+                                    .font(.system(size: 10))
+                                    .foregroundColor(.yellow)
+                                Text(formatRating(rating))
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundColor(.white)
+                            }
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(Color.black.opacity(0.7))
+                            .cornerRadius(8)
+                            // Consistent 6pt inset now that all artwork is square
+                            .padding(6)
+                        }
+                    }
+                    .frame(width: 120, height: 120)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .onTapGesture {
+                        onAlbumArtTapped?()
+                    }
+                    // Details column
+                    VStack(alignment: .leading, spacing: 6) {
+                        // (username/timestamp moved to headerRow)
+
+                        // Title & Artist
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(title)
+                                .appTextStyle(.body)
+                                .lineLimit(1)
+                            if !subtitle.isEmpty {
+                                Text(subtitle)
+                                    .appTextStyle(.secondary)
+                                    .foregroundColor(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+
+                        // Review snippet if available
+                        if let snippet = reviewSnippet {
+                            Text(snippet)
+                                .appTextStyle(.secondary)
+                                .foregroundColor(.primary)
+                                .lineLimit(2)
+                        }
+
+                        // Social bar
+                        // Align buttons with equal spacing across the full width, matching Discovery layout
+                        HStack {
+                            commentButton
+                            Spacer()
+                            repostButton
+                            Spacer()
+                            likeButton
+                            Spacer()
+                            shareButton
+                        }
+                        .foregroundColor(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+                
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
+        .padding(.bottom, 12)
+        .background(showBackground ? cardBackground : Color.clear)
+        .cornerRadius(showBackground ? 16 : 0)
+        .shadow(color: showShadow ? shadowColor : .clear, radius: showShadow ? 4 : 0, x: 0, y: 2)
+        .contentShape(Rectangle())
+        // Bubble burst animation modifiers
+        .scaleEffect(deleteScale)
+        .rotationEffect(.degrees(deleteRotation))
+        .opacity(deleteOpacity)
+        .onTapGesture { 
+            // Prefetch comments to speed up detail view
+            Task.detached {
+                try? await ReviewCommentService.shared.prefetchComments(for: favorite.id.uuidString)
+            }
+            onCardTapped?() 
+        }
+        .onLongPressGesture(minimumDuration: 0.5) {
+            if isCurrentUserCreator {
+                showOptionsSheet = true
+            } else {
             }
         }
-            .padding(12)
-            .background(showBackground ? cardBackground : Color.clear)
-            .cornerRadius(showBackground ? 16 : 0)
-            .shadow(color: showShadow ? shadowColor : .clear, radius: showShadow ? 4 : 0, x: 0, y: 2)
-            .contentShape(Rectangle())
-            // Bubble burst animation modifiers
-            .scaleEffect(deleteScale)
-            .rotationEffect(.degrees(deleteRotation))
-            .opacity(deleteOpacity)
-            .onTapGesture { 
-                // Prefetch comments to speed up detail view
-                Task.detached {
-                    try? await ReviewCommentService.shared.prefetchComments(for: favorite.id.uuidString)
+        .contextMenu {
+            if isCurrentUserCreator {
+                Button(role: .destructive) {
+                    animatedDelete()
+                } label: {
+                    Label("Delete Review", systemImage: "trash")
                 }
-                onCardTapped?() 
-            }
-            .onLongPressGesture(minimumDuration: 0.5) {
-                if isCurrentUserCreator {
-                    showOptionsSheet = true
-                } else {
+            } else {
+                Button {
+                    showReportSheet = true
+                } label: {
+                    Label("Report Review", systemImage: "exclamationmark.bubble")
                 }
             }
-            .contextMenu {
-                if isCurrentUserCreator {
-                    Button(role: .destructive) {
-                        animatedDelete()
-                    } label: {
-                        Label("Delete Review", systemImage: "trash")
-                    }
-                } else {
-                    Button {
-                        showReportSheet = true
-                    } label: {
-                        Label("Report Review", systemImage: "exclamationmark.bubble")
-                    }
+        }
+        .onAppear(perform: loadSocialData)
+        .onReceive(socialStateManager.reviewStatePublisher(for: favorite.id.uuidString)) { state in
+            // Update local state from social state manager
+            isLiked = state.isLiked
+            likeCount = state.likeCount
+            isReposted = state.isReposted
+            repostCount = state.repostCount
+            commentCount = state.commentCount
+        }
+        .sheet(isPresented: $showOptionsSheet) {
+            ReviewOptionsSheet(
+                isCurrentUserCreator: isCurrentUserCreator,
+                onDelete: { 
+                    animatedDelete()
+                },
+                onReport: { 
+                    showReportSheet = true
                 }
-            }
-            .onAppear(perform: loadSocialData)
-            .onReceive(socialStateManager.reviewStatePublisher(for: favorite.id.uuidString)) { state in
-                // Update local state from social state manager
-                isLiked = state.isLiked
-                likeCount = state.likeCount
-                isReposted = state.isReposted
-                repostCount = state.repostCount
-                commentCount = state.commentCount
-            }
-            .sheet(isPresented: $showOptionsSheet) {
-                ReviewOptionsSheet(
-                    isCurrentUserCreator: isCurrentUserCreator,
-                    onDelete: { 
-                        animatedDelete()
-                    },
-                    onReport: { 
-                        showReportSheet = true
-                    }
-                )
-            }
-            .sheet(isPresented: $showReportSheet) {
-                ReportReviewSheet(
-                    review: favorite,
-                    onDismiss: {
-                        showReportSheet = false
-                    }
-                )
-            }
-            .sheet(isPresented: $showShareSheet) {
-                ReviewShareSheet(
-                    review: favorite,
-                    onDismiss: {
-                        showShareSheet = false
-                    }
-                )
-            }
+            )
+        }
+        .sheet(isPresented: $showReportSheet) {
+            ReportReviewSheet(
+                review: favorite,
+                onDismiss: {
+                    showReportSheet = false
+                }
+            )
+        }
+        .sheet(isPresented: $showShareSheet) {
+            ReviewShareSheet(
+                review: favorite,
+                onDismiss: {
+                    showShareSheet = false
+                }
+            )
+        }
     }
 
     // MARK: Social state & buttons

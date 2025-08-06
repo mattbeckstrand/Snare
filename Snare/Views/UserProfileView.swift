@@ -19,6 +19,10 @@ struct UserProfileView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var isDismissing = false
     
+    // Programmatic navigation state for follow lists
+    @State private var showFollowers = false
+    @State private var showFollowing = false
+    
     // State for showing various sheets
     @State private var activeSheet: ActiveSheet?
     @State private var selectedFavoritesTab: FavoritesTab = .songs
@@ -166,11 +170,14 @@ struct UserProfileView: View {
     }
     
     var body: some View {
-        mainBodyContent
-            .navigationBarHidden(true) // always hide system navigation bar
-            .navigationBarTitleDisplayMode(.inline)
-            .navigationBarBackButtonHidden(true)
-            .swipeToGoBack()
+        NavigationView {
+            mainBodyContent
+                .navigationBarHidden(true) // always hide system navigation bar
+                .navigationBarTitleDisplayMode(.inline)
+                .navigationBarBackButtonHidden(true)
+        }
+        .navigationViewStyle(StackNavigationViewStyle())
+        .swipeToGoBack()
             .sheet(item: $activeSheet) { sheet in
                 switch sheet {
                 case .listeningHistory:
@@ -272,6 +279,11 @@ struct UserProfileView: View {
                 Button("Cancel", role: .cancel) { }
             }
             .onAppear {
+                print("🔍 [UserProfileView] Main view appeared")
+                print("🔍 [UserProfileView] - userID: \(userID)")
+                print("🔍 [UserProfileView] - showCustomNavBar: \(showCustomNavBar)")
+                print("🔍 [UserProfileView] - viewModel.relationshipStatus: \(viewModel.relationshipStatus)")
+                
                 // Reset dismiss state when view appears
                 isDismissing = false
                 
@@ -305,6 +317,12 @@ struct UserProfileView: View {
                     do {
                         await viewModel.loadData(for: userID, currentUserID: currentUserIDString)
                         
+                        print("🔍 [UserProfileView] Data loaded")
+                        print("🔍 [UserProfileView] - viewModel.followers.count: \(viewModel.followers.count)")
+                        print("🔍 [UserProfileView] - viewModel.following.count: \(viewModel.following.count)")
+                        print("🔍 [UserProfileView] - viewModel.relationshipStatus: \(viewModel.relationshipStatus)")
+                        print("🔍 [UserProfileView] - viewModel.user?.privacy_settings?.is_private_account: \(viewModel.user?.privacy_settings?.is_private_account ?? false)")
+                        
                         // Check if current user has blocked this user
                         if let currentUserId = UUID(uuidString: currentUserIDString) {
                             isUserBlocked = (try? await BlockService.shared.isUserBlocked(by: currentUserId, blockedId: userID)) ?? false
@@ -333,6 +351,13 @@ struct UserProfileView: View {
             } else {
                 errorView
             }
+            
+            NavigationLink(destination: FollowListView(profiles: viewModel.followers, listType: .followers), isActive: $showFollowers) { EmptyView() }
+            NavigationLink(destination: FollowListView(profiles: viewModel.following, listType: .following), isActive: $showFollowing) { EmptyView() }
+        }
+        .onAppear {
+            print("🛣️ UserProfileView ZStack appeared - userID: \(userID)")
+            print("🛣️ UserProfileView: Checking NavigationLink functionality")
         }
     }
     
@@ -631,7 +656,10 @@ struct UserProfileView: View {
     @ViewBuilder
     private var followersFollowingButtons: some View {
         HStack(spacing: 16) {
-            NavigationLink(destination: FollowListView(profiles: viewModel.followers, listType: .followers)) {
+            NavigationLink(destination: FollowListView(profiles: viewModel.followers, listType: .followers)
+                .onAppear {
+                    print("🛣️ FollowListView (followers) appeared - profiles: \(viewModel.followers.count)")
+                }) {
                 HStack(spacing: 4) {
                     Text("\(viewModel.followers.count)")
                         .appTextStyle(.secondary)
@@ -642,8 +670,14 @@ struct UserProfileView: View {
                 }
             }
             .buttonStyle(PlainButtonStyle())
+            .onTapGesture {
+                print("🔍 [UserProfileView] Followers NavigationLink tapped")
+            }
             
-            NavigationLink(destination: FollowListView(profiles: viewModel.following, listType: .following)) {
+            NavigationLink(destination: FollowListView(profiles: viewModel.following, listType: .following)
+                .onAppear {
+                    print("🛣️ FollowListView (following) appeared - profiles: \(viewModel.following.count)")
+                }) {
                 HStack(spacing: 4) {
                     Text("\(viewModel.following.count)")
                         .appTextStyle(.secondary)
@@ -654,6 +688,9 @@ struct UserProfileView: View {
                 }
             }
             .buttonStyle(PlainButtonStyle())
+            .onTapGesture {
+                print("🔍 [UserProfileView] Following NavigationLink tapped")
+            }
         }
     }
     

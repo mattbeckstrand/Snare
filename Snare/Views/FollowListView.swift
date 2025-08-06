@@ -134,22 +134,8 @@ struct FollowListView: View {
             return 
         }
         
-        // For the "following" list, we know the status is always "following".
-        // This is a client-side assumption that simplifies the logic.
-        if listType == .following {
-            print("📋 FollowListView: Processing FOLLOWING list - setting all statuses to .following")
-            var statuses: [String: RelationshipStatus] = [:]
-            for profile in profiles {
-                statuses[profile.id.lowercased()] = .following
-                print("📋 FollowListView: Set status for \(profile.display_name ?? profile.username ?? "Unknown") (\(profile.id.lowercased())) = .following")
-            }
-            self.relationshipStatuses = statuses
-            print("📋 FollowListView: FOLLOWING list processing complete. Total statuses cached: \(statuses.count)")
-            return
-        }
-
-        // For the "followers" list, we need to fetch the actual relationship status.
-        print("📋 FollowListView: Processing FOLLOWERS list - fetching actual relationship statuses from server")
+        // Fetch the actual relationship status for all provided profiles
+        print("📋 FollowListView: Fetching relationship statuses from server")
         print("📋 FollowListView: Profile IDs to fetch: \(profileIDs.map { $0.uuidString })")
         
         do {

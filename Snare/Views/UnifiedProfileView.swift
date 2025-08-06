@@ -29,6 +29,9 @@ struct UnifiedProfileView: View {
     @State private var repliesSearchText = ""
     @State private var showPlaylistSelector = false
     
+    @State private var showFollowers = false
+    @State private var showFollowing = false
+    
     // Replies tab navigation state (separate from DeepLinkService to avoid conflicts)
     @State private var repliesNavigationState: ProfileView.RepliesNavigationState? = nil
     
@@ -225,12 +228,26 @@ struct UnifiedProfileView: View {
                     // Error or not found view
                     errorView
                 }
+                
+                NavigationLink(destination: FollowListView(profiles: followers, listType: .followers), isActive: $showFollowers) { EmptyView() }
+                NavigationLink(destination: FollowListView(profiles: following, listType: .following), isActive: $showFollowing) { EmptyView() }
+            }
+            .onAppear {
+                print("🛣️ UnifiedProfileView ZStack appeared - selectedTab: \(selectedProfileTab)")
+                print("🛣️ Navigation container: NavigationView is present")
             }
             .navigationBarHidden(true)
             .padding(.top, -16)
         }
         .navigationViewStyle(StackNavigationViewStyle())
         .onAppear {
+            print("🔍 [UnifiedProfileView] Main view appeared")
+            print("🔍 [UnifiedProfileView] - userID: \(userID)")
+            print("🔍 [UnifiedProfileView] - isCurrentUser: \(isCurrentUser)")
+            print("🔍 [UnifiedProfileView] - currentProfile?.id: \(currentProfile?.id ?? "nil")")
+            print("🔍 [UnifiedProfileView] - relationshipStatus: \(relationshipStatus)")
+            print("🔍 [UnifiedProfileView] - canViewProfile: \(canViewProfile)")
+            
             Task {
                 // Clear any stale deep link state to prevent random reviews from appearing
                 DeepLinkService.shared.clearPendingNavigation()
@@ -242,6 +259,10 @@ struct UnifiedProfileView: View {
                 
                 // Load data in background for faster initial display
                 await loadData()
+                
+                print("🔍 [UnifiedProfileView] Data loaded")
+                print("🔍 [UnifiedProfileView] - followers.count: \(followers.count)")
+                print("🔍 [UnifiedProfileView] - following.count: \(following.count)")
             }
         }
         .sheet(item: $activeSheet) { sheet in
@@ -423,6 +444,10 @@ struct UnifiedProfileView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
+                .onAppear {
+                    print("🔍 [UnifiedProfileView] Reviews tab action buttons appeared")
+                    print("🔍 [UnifiedProfileView] - isCurrentUser: \(isCurrentUser)")
+                }
             } else if selectedProfileTab == .listens {
                 HStack {
                     followersFollowingCounts
@@ -447,63 +472,83 @@ struct UnifiedProfileView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
-            } else if selectedProfileTab == .playlists && isCurrentUser {
+                .onAppear {
+                    print("🔍 [UnifiedProfileView] Listens tab action buttons appeared")
+                    print("🔍 [UnifiedProfileView] - isCurrentUser: \(isCurrentUser)")
+                }
+            } else if selectedProfileTab == .playlists {
                 HStack {
                     followersFollowingCounts
                     connectedPlatforms
                     
                     Spacer()
                     
-                    Button(action: { showPlaylistSelector = true }) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "plus")
-                                .appTextStyle(.secondary)
-                            Text("Add Playlists")
-                                .appTextStyle(.secondary)
+                    // Only show Add Playlists button for current user
+                    if isCurrentUser {
+                        Button(action: { showPlaylistSelector = true }) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "plus")
+                                    .appTextStyle(.secondary)
+                                Text("Add Playlists")
+                                    .appTextStyle(.secondary)
+                            }
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .background(
+                                RoundedRectangle(cornerRadius: 20)
+                                    .fill(Color(hex: "#007AFF"))
+                            )
                         }
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .background(
-                            RoundedRectangle(cornerRadius: 20)
-                                .fill(Color(hex: "#007AFF"))
-                        )
                     }
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
-            } else if selectedProfileTab == .replies && isCurrentUser {
+                .onAppear {
+                    print("🔍 [UnifiedProfileView] Playlists tab action buttons appeared")
+                    print("🔍 [UnifiedProfileView] - isCurrentUser: \(isCurrentUser)")
+                }
+            } else if selectedProfileTab == .replies {
                 HStack {
                     followersFollowingCounts
                     connectedPlatforms
                     
                     Spacer()
                     
-                    Button(action: { showRepliesSearch.toggle() }) {
-                        HStack(spacing: 6) {
-                            Image(systemName: showRepliesSearch ? "xmark" : "magnifyingglass")
-                                .appTextStyle(.secondary)
-                            Text(showRepliesSearch ? "Cancel" : "Search")
-                                .appTextStyle(.secondary)
+                    // Only show Search button for current user
+                    if isCurrentUser {
+                        Button(action: { showRepliesSearch.toggle() }) {
+                            HStack(spacing: 6) {
+                                Image(systemName: showRepliesSearch ? "xmark" : "magnifyingglass")
+                                    .appTextStyle(.secondary)
+                                Text(showRepliesSearch ? "Cancel" : "Search")
+                                    .appTextStyle(.secondary)
+                            }
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .background(
+                                RoundedRectangle(cornerRadius: 20)
+                                    .fill(Color(hex: "#007AFF"))
+                            )
                         }
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .background(
-                            RoundedRectangle(cornerRadius: 20)
-                                .fill(Color(hex: "#007AFF"))
-                        )
                     }
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
+                .onAppear {
+                    print("🔍 [UnifiedProfileView] Replies tab action buttons appeared")
+                    print("🔍 [UnifiedProfileView] - isCurrentUser: \(isCurrentUser)")
+                }
         }
     }
     
     // MARK: - Followers/Following Counts
     private var followersFollowingCounts: some View {
         HStack(spacing: 16) {
-            NavigationLink(destination: FollowListView(profiles: followers, listType: .followers)) {
+            Button(action: {
+                showFollowers = true
+            }) {
                 HStack(spacing: 4) {
                     Text("\(followers.count)")
                         .appTextStyle(.secondary)
@@ -515,7 +560,9 @@ struct UnifiedProfileView: View {
             }
             .buttonStyle(PlainButtonStyle())
             
-            NavigationLink(destination: FollowListView(profiles: following, listType: .following)) {
+            Button(action: {
+                showFollowing = true
+            }) {
                 HStack(spacing: 4) {
                     Text("\(following.count)")
                         .appTextStyle(.secondary)

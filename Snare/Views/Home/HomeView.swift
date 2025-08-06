@@ -713,63 +713,60 @@ HStack(alignment: .bottom, spacing: 8) {
                 }
             )
         case .repost(let repost):
-            VStack(alignment: .leading, spacing: 2) {
-                if let reposter = repost.user {
-                    RepostHeader(reposter: reposter)
-                }
-                switch repost.contentType {
-                case .review:
-                    if let review = repost.content, let origProfile = review.user {
-                        FeedReviewCard(
-                            favorite: review,
-                            profile: origProfile,
-                            onUserTapped: { 
-                                selectedProfileId = origProfile.id 
-                            },
-                            onCardTapped: {
-                                // Prefetch comments for reposted review
-                                Task.detached {
-                                    try? await ReviewCommentService.shared.prefetchComments(for: review.id.uuidString)
-                                }
-                                autoFocusComposer = false
-                                selectedReviewItem = .review(review, origProfile)
-                            },
-                            onAlbumArtTapped: {
-                                handleAlbumArtTap(for: review)
-                            },
-                            onDelete: {
-                                deleteReview(review)
+            switch repost.contentType {
+            case .review:
+                if let review = repost.content, let origProfile = review.user {
+                    FeedReviewCard(
+                        favorite: review,
+                        profile: origProfile,
+                        onUserTapped: { 
+                            selectedProfileId = origProfile.id 
+                        },
+                        onCardTapped: {
+                            // Prefetch comments for reposted review
+                            Task.detached {
+                                try? await ReviewCommentService.shared.prefetchComments(for: review.id.uuidString)
                             }
-                        )
-                        .buttonStyle(PlainButtonStyle())
-                    }
-                case .discovery:
-                    if let disc = repost.discovery, let origProfile = disc.user {
-                        FeedDiscoveryCompactCard(
-                            discovery: disc,
-                            profile: origProfile,
-                            onUserTapped: { 
-                                selectedProfileId = origProfile.id 
-                            },
-                            onCardTapped: {
-                                // Prefetch discovery comments for reposted discovery
-                                Task.detached {
-                                    try? await DiscoveryCommentService.shared.prefetchComments(for: disc.id.uuidString)
-                                }
-                                autoFocusComposer = false
-                                selectedReviewItem = .discovery(disc, origProfile)
-                            },
-                            onAlbumArtTapped: {
-                                handleAlbumArtTap(for: disc)
-                            },
-                            onDelete: {
-                                deleteDiscovery(disc)
-                            }
-                        )
-                    }
-                case .comment:
-                    EmptyView()
+                            autoFocusComposer = false
+                            selectedReviewItem = .review(review, origProfile)
+                        },
+                        onAlbumArtTapped: {
+                            handleAlbumArtTap(for: review)
+                        },
+                        onDelete: {
+                            deleteReview(review)
+                        },
+                        reposter: repost.user
+                    )
+                    .buttonStyle(PlainButtonStyle())
                 }
+            case .discovery:
+                if let disc = repost.discovery, let origProfile = disc.user {
+                    FeedDiscoveryCompactCard(
+                        discovery: disc,
+                        profile: origProfile,
+                        onUserTapped: { 
+                            selectedProfileId = origProfile.id 
+                        },
+                        onCardTapped: {
+                            // Prefetch discovery comments for reposted discovery
+                            Task.detached {
+                                try? await DiscoveryCommentService.shared.prefetchComments(for: disc.id.uuidString)
+                            }
+                            autoFocusComposer = false
+                            selectedReviewItem = .discovery(disc, origProfile)
+                        },
+                        onAlbumArtTapped: {
+                            handleAlbumArtTap(for: disc)
+                        },
+                        onDelete: {
+                            deleteDiscovery(disc)
+                        },
+                        reposter: repost.user
+                    )
+                }
+            case .comment:
+                EmptyView()
             }
         }
     }
