@@ -18,6 +18,7 @@ struct TastemakerCardView: View {
     @State private var isProcessingFollow = false
     @State private var reviewCount: Int? = nil
     @State private var discoveryCount: Int? = nil
+    @State private var followerCount: Int? = nil
     // Navigation helpers
     @State private var showProfile = false
     @Environment(\.colorScheme) private var colorScheme
@@ -157,6 +158,7 @@ struct TastemakerCardView: View {
             }
             loadReviewCount()
             loadDiscoveryCount()
+            loadFollowerCount()
         }
     }
 
@@ -281,9 +283,26 @@ struct TastemakerCardView: View {
             }
         }
     }
+    
+    private func loadFollowerCount() {
+        Task {
+            do {
+                guard let userId = UUID(uuidString: tastemaker.profile.id) else { return }
+                let followers = try await ProfileService.shared.getFollowers(userId: userId)
+                await MainActor.run {
+                    followerCount = followers.count
+                }
+            } catch {
+                await MainActor.run {
+                    followerCount = nil
+                }
+            }
+        }
+    }
 
     private var formattedFollowerCount: String {
-        let count = tastemaker.profile.followerCount ?? 0
+        // Use dynamically loaded follower count, fallback to profile data, then to 0
+        let count = followerCount ?? tastemaker.profile.followerCount ?? 0
         if count >= 1_000_000 {
             return String(format: "%.1fM", Double(count) / 1_000_000)
         } else if count >= 1_000 {

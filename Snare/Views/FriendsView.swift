@@ -240,7 +240,7 @@ struct FriendsView: View {
                 LazyVStack(spacing: 12) {
                     ForEach(searchResults) { profile in
                         if let userID = UUID(uuidString: profile.id) {
-                            NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID)) {
+                            NavigationLink(destination: FriendProfileView(userID: userID)) {
                                 SearchResultCard(profile: profile)
                             }
                             .buttonStyle(PlainButtonStyle())
@@ -323,7 +323,7 @@ struct FriendsView: View {
             LazyVStack(spacing: 12) {
                 ForEach(viewModel.followingPeople) { profile in
                     if let userID = UUID(uuidString: profile.id) {
-                        NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID)) {
+                        NavigationLink(destination: FriendProfileView(userID: userID)) {
                             FollowingUserRowView(user: profile)
                         }
                         .buttonStyle(PlainButtonStyle())
@@ -486,7 +486,7 @@ struct FollowingUserRowView: View {
     var body: some View {
         HStack(spacing: 12) {
             if let userID = UUID(uuidString: user.id) {
-                NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID)) {
+                NavigationLink(destination: FriendProfileView(userID: userID)) {
                     ProfileAvatar.small(avatarUrl: user.avatar_url)
                 }
                 .buttonStyle(PlainButtonStyle())
@@ -809,7 +809,7 @@ struct EnhancedPersonCardWithNavigation: View {
     
     var body: some View {
         if let userID = UUID(uuidString: recommendedPerson.profile.id) {
-            NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID)) {
+            NavigationLink(destination: FriendProfileView(userID: userID)) {
                 cardContent
             }
             .buttonStyle(PlainButtonStyle())
