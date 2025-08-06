@@ -1,11 +1,13 @@
 import SwiftUI
 
 struct RecentPlaysSheet: View {
-    @StateObject private var viewModel: ProfileListeningHistoryViewModel
+    @StateObject private var viewModel: UserProfileViewModel
     @EnvironmentObject var authViewModel: AuthViewModel
+    private let profile: Profile
     
     init(profile: Profile) {
-        self._viewModel = StateObject(wrappedValue: ProfileListeningHistoryViewModel(profile: profile))
+        self.profile = profile
+        self._viewModel = StateObject(wrappedValue: UserProfileViewModel())
     }
     
     // Local UI state
@@ -28,9 +30,12 @@ struct RecentPlaysSheet: View {
             .navigationBarHidden(true)
         }
         .onAppear {
-            // History is automatically loaded when the view model is initialized
+            Task {
+                guard let currentUserID = authViewModel.user?.id else { return }
+                await viewModel.loadData(for: UUID(uuidString: profile.id)!, currentUserID: currentUserID)
+            }
             // Mark this profile as viewed so its new-music ring disappears
-            NewMusicIndicatorService.shared.markProfileAsViewed(for: viewModel.profile.id)
+            NewMusicIndicatorService.shared.markProfileAsViewed(for: profile.id)
         }
         .fullScreenCover(item: $selectedSongForDetail) { song in
             NavigationView {
@@ -63,7 +68,7 @@ struct RecentPlaysSheet: View {
                     onSuccess: {
                         // Refresh data after review is added
                         Task {
-                            await viewModel.refresh()
+                            await viewModel.fetchListeningHistory()
                         }
                     }
                 )
@@ -77,7 +82,7 @@ struct RecentPlaysSheet: View {
             Button("Cancel", role: .cancel) { }
         }
         .fullScreenCover(isPresented: $showUserProfile) {
-            if let uuid = UUID(uuidString: viewModel.profile.id) {
+            if let uuid = UUID(uuidString: profile.id) {
                 ProfileNavigationHelper.profileView(for: uuid)
                     .environmentObject(authViewModel)
             }
@@ -90,12 +95,12 @@ struct RecentPlaysSheet: View {
             Button(action: {
                 showUserProfile = true
             }) {
-                ProfileAvatar.large(avatarUrl: viewModel.profile.avatar_url, userId: viewModel.profile.id, showNewMusicIndicator: true)
+                ProfileAvatar.large(avatarUrl: profile.avatar_url, userId: profile.id, showNewMusicIndicator: true)
             }
             .buttonStyle(PlainButtonStyle())
             
             // Name first
-            Text(viewModel.profile.display_name ?? viewModel.profile.username ?? "User")
+            Text(profile.display_name ?? profile.username ?? "User")
                 .appTextStyle(.headline)
             
             // View Profile button second

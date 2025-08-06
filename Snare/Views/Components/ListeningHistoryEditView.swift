@@ -8,7 +8,9 @@ enum ListeningHistoryEditMode {
 struct ListeningHistoryEditView: View {
     let profile: Profile
     let mode: ListeningHistoryEditMode
-    @StateObject private var viewModel: ProfileListeningHistoryViewModel
+
+
+    @StateObject private var viewModel: UserProfileViewModel
     @EnvironmentObject var authViewModel: AuthViewModel
     @Environment(\.dismiss) private var dismiss
     
@@ -25,7 +27,7 @@ struct ListeningHistoryEditView: View {
     init(profile: Profile, mode: ListeningHistoryEditMode = .limited) {
         self.profile = profile
         self.mode = mode
-        self._viewModel = StateObject(wrappedValue: ProfileListeningHistoryViewModel(profile: profile, mode: mode))
+        self._viewModel = StateObject(wrappedValue: UserProfileViewModel())
     }
     
     var body: some View {
@@ -39,13 +41,9 @@ struct ListeningHistoryEditView: View {
             .navigationBarHidden(true)
         }
         .onAppear {
-            
-            // Load history based on mode
-            if mode == .full && viewModel.listeningHistory.isEmpty {
-                Task {
-                    await viewModel.loadHistory()
-                }
-            } else {
+            Task {
+                guard let currentUserID = authViewModel.user?.id else { return }
+                await viewModel.loadData(for: UUID(uuidString: profile.id)!, currentUserID: currentUserID)
             }
         }
         .onDisappear {
@@ -244,7 +242,8 @@ struct ListeningHistoryEditView: View {
                         
                         Button("Try Again") {
                             Task {
-                                await viewModel.loadHistory()
+                                guard let currentUserID = authViewModel.user?.id else { return }
+                                await viewModel.loadData(for: UUID(uuidString: profile.id)!, currentUserID: currentUserID)
                             }
                         }
                         .buttonStyle(.bordered)
@@ -355,7 +354,8 @@ struct ListeningHistoryEditView: View {
         guard !isLoadingMore else { return }
         isLoadingMore = true
         
-        await viewModel.loadHistory()
+        guard let currentUserID = authViewModel.user?.id else { return }
+        await viewModel.loadData(for: UUID(uuidString: profile.id)!, currentUserID: currentUserID)
         
         isLoadingMore = false
     }
@@ -372,7 +372,8 @@ struct ListeningHistoryEditView: View {
                     if let userId = UUID(uuidString: profile.id) {
                         SupabaseService.shared.clearListeningHistoryCache(for: userId)
                     }
-                    await viewModel.loadHistory()
+                    guard let currentUserID = authViewModel.user?.id else { return }
+                    await viewModel.loadData(for: UUID(uuidString: profile.id)!, currentUserID: currentUserID)
                 } else {
                     // Just remove from the array in place to maintain scroll position
                     await MainActor.run {
@@ -382,6 +383,9 @@ struct ListeningHistoryEditView: View {
                 
                 selectedEntryForDeletion = nil
                 isDeleting = false
+                
+                NotificationCenter.default.post(name: .listeningHistoryDidChange, object: nil)
+
             } catch {
                 isDeleting = false
                 selectedEntryForDeletion = nil
@@ -412,24 +416,26 @@ struct ListeningHistoryEditView: View {
                     if let userId = UUID(uuidString: profile.id) {
                         SupabaseService.shared.clearListeningHistoryCache(for: userId)
                     }
-                    await viewModel.loadHistory()
+                    guard let currentUserID = authViewModel.user?.id else { return }
+                    await viewModel.loadData(for: UUID(uuidString: profile.id)!, currentUserID: currentUserID)
                     await MainActor.run {
                         selectedEntries.removeAll()
                         isSelectionMode = false
                     }
                 } else {
-                    // Just remove from the array in place
-                    await MainActor.run {
-                        viewModel.listeningHistory.removeAll { selectedEntries.contains($0.id) }
-                        selectedEntries.removeAll()
-                        isSelectionMode = false
-                    }
+                                    // Just remove from the array in place
+                await MainActor.run {
+                    viewModel.listeningHistory.removeAll { selectedEntries.contains($0.id) }
+                    selectedEntries.removeAll()
+                    isSelectionMode = false
                 }
-                
-                isDeleting = false
-            } catch {
-                isDeleting = false
             }
+            
+            isDeleting = false
+            NotificationCenter.default.post(name: .listeningHistoryDidChange, object: nil)
+        } catch {
+            isDeleting = false
+        }
         }
     }
 }

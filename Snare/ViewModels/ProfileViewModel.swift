@@ -964,6 +964,16 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             }
         }
         
+        NotificationCenter.default.addObserver(
+            forName: .listeningHistoryDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task {
+                await self?.forceRefreshListeningHistory()
+            }
+        }
+        
         // Listen for review creation to refresh user favorites
         NotificationCenter.default.addObserver(
             forName: NSNotification.Name("reviewCreated"),
@@ -1600,6 +1610,12 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         hasLoadedFollowerInfo = false
         await fetchFollowerInfo()
         await fetchReplyCount()
+    }
+    
+    func forceRefreshListeningHistory() async {
+        guard let userId = user?.id else { return }
+        SupabaseService.shared.clearListeningHistoryCache(for: UUID(uuidString: userId)!)
+        await fetchListeningHistoryOptimized()
     }
     
     func forceRefreshAll() async {

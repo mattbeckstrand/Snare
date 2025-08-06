@@ -76,6 +76,16 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
             }
         }
 
+        NotificationCenter.default.addObserver(
+            forName: .listeningHistoryDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task {
+                await self?.fetchListeningHistory()
+            }
+        }
+
         // Listen for current user's profile updates (e.g., avatar change)
         NotificationCenter.default.addObserver(forName: .userProfileUpdated, object: nil, queue: .main) { [weak self] _ in
             guard let self = self else { return }
@@ -441,6 +451,10 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
             self.error = "User ID not set for fetching listening history."
             return
         }
+        
+        // Clear cache before fetching new data
+        SupabaseService.shared.clearListeningHistoryCache(for: userID)
+        
         await fetchListeningHistory(for: userID)
     }
 
