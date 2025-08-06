@@ -1253,8 +1253,8 @@ struct ReviewDetailView: View {
                 print("🟢 ReviewDetailView: refreshing comments after post")
                 // Force refresh to get the complete data including mentions
                 await forceRefreshComments()
+                await loadCommentCount()
                 print("🟢 ReviewDetailView: refresh complete")
-                
 
             } catch {
                 print("🔴 ReviewDetailView: failed to post comment - \(error)")

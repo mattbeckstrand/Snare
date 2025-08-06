@@ -402,7 +402,7 @@ struct CommentDetailView: View {
             Divider()
             HStack(spacing: 12) {
                 ProfileAvatar.smallTappable(
-                    avatarUrl: authViewModel.profile?.avatar_url,
+                    avatarUrl: authViewModel.profile?.avatar_url ?? authViewModel.user?.avatar_url,
                     authorId: AuthService.shared.session?.user.id
                 )
                 
@@ -701,44 +701,106 @@ struct CommentDetailView: View {
     // MARK: - Composer
     private func postReply() async {
         let content = newReply.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !content.isEmpty, let commentId = commentId else { return }
-        let parentId = replyTarget?.id
+        guard !content.isEmpty,
+              let commentId = commentId,
+              let currentUser = authViewModel.profile ?? authViewModel.user,
+              let authorUUID = UUID(uuidString: currentUser.id) else { return }
+
+        // Immediately clear input and dismiss keyboard
+        let capturedReply = newReply
         await MainActor.run {
             newReply = ""
-            replyTarget = nil
             isInputFocused = false
         }
-        Task {
-            do {
-                switch parent {
-                case .review:
-                    // Get the review ID from the comment and add a reply
-                    if let reviewComment = comment as? ReviewComment {
-                        let reply = try await reviewCommentService.addComment(
-                            reviewId: reviewComment.reviewId,
-                            content: content,
-                            parentId: commentId
-                        )
-                        await MainActor.run {
-                            reviewReplies.append(reply)
-                            commentCount += 1
-                        }
+        
+        let tempId = UUID()
+
+        // Optimistic UI update
+        switch parent {
+        case .review:
+            if let reviewComment = comment as? ReviewComment {
+                let placeholder = ReviewComment(
+                    id: tempId,
+                    reviewId: reviewComment.reviewId,
+                    authorId: authorUUID,
+                    content: capturedReply,
+                    createdAt: Date(),
+                    parentId: commentId,
+                    author: currentUser,
+                    mentionedUsers: []
+                )
+                await MainActor.run {
+                    withAnimation(.easeOut) {
+                        reviewReplies.append(placeholder)
+                        commentCount += 1
                     }
-                case .discovery:
-                    // Get the discovery ID from the comment and add a reply
-                    if let discoveryComment = comment as? DiscoveryComment {
-                        let discoveryReply = try await discoveryCommentService.addComment(
-                            discoveryId: discoveryComment.discoveryId,
-                            content: content,
-                            parentId: commentId
-                        )
-                        await MainActor.run {
-                            discoveryReplies.append(discoveryReply)
-                            commentCount += 1
+                }
+            }
+        case .discovery:
+            if let discoveryComment = comment as? DiscoveryComment {
+                let placeholder = DiscoveryComment(
+                    id: tempId,
+                    discoveryId: discoveryComment.discoveryId,
+                    authorId: authorUUID,
+                    content: capturedReply,
+                    createdAt: Date(),
+                    parentId: commentId,
+                    author: currentUser,
+                    mentionedUsers: []
+                )
+                await MainActor.run {
+                    withAnimation(.easeOut) {
+                        discoveryReplies.append(placeholder)
+                        commentCount += 1
+                    }
+                }
+            }
+        }
+
+        do {
+            switch parent {
+            case .review:
+                if let reviewComment = comment as? ReviewComment {
+                    let newComment = try await reviewCommentService.addComment(
+                        reviewId: reviewComment.reviewId,
+                        content: content,
+                        parentId: commentId
+                    )
+                    // Replace placeholder with real data
+                    await MainActor.run {
+                        if let index = reviewReplies.firstIndex(where: { $0.id == tempId }) {
+                            reviewReplies[index] = newComment
                         }
                     }
                 }
-            } catch {}
+            case .discovery:
+                if let discoveryComment = comment as? DiscoveryComment {
+                    let newComment = try await discoveryCommentService.addComment(
+                        discoveryId: discoveryComment.discoveryId,
+                        content: content,
+                        parentId: commentId
+                    )
+                    // Replace placeholder with real data
+                    await MainActor.run {
+                        if let index = discoveryReplies.firstIndex(where: { $0.id == tempId }) {
+                            discoveryReplies[index] = newComment
+                        }
+                    }
+                }
+            }
+        } catch {
+            // Revert optimistic update on failure
+            await MainActor.run {
+                withAnimation(.easeOut) {
+                    switch parent {
+                    case .review:
+                        reviewReplies.removeAll { $0.id == tempId }
+                    case .discovery:
+                        discoveryReplies.removeAll { $0.id == tempId }
+                    }
+                    commentCount -= 1
+                }
+            }
         }
     }
 
@@ -747,3 +809,4 @@ struct CommentDetailView: View {
         // TODO: Implement edit comment functionality
     }
 } 
+
