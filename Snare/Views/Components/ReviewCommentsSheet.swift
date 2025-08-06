@@ -232,6 +232,14 @@ struct ReviewCommentsSheet: View {
                             }
                         }
                     }
+                    // NEW: Scroll to bottom anchor when a bottom-scroll notification is posted
+                    .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ScrollToBottomComment"))) { _ in
+                        DispatchQueue.main.async {
+                            withAnimation {
+                                scrollProxy.scrollTo("BottomAnchor", anchor: .bottom)
+                            }
+                        }
+                    }
                     .frame(maxWidth: .infinity)
                 }
                 .frame(maxHeight: .infinity)
@@ -366,11 +374,41 @@ struct ReviewCommentsSheet: View {
 
         isPostingComment = true
         let parentId: UUID? = replyParent?.id // always reply to top-level
-        let wasReplying = replyingTo != nil
+
+        // Build an optimistic placeholder comment that appears immediately
+        let tempId = UUID()
+        let currentUserUUID = AuthService.shared.session?.user.id ?? UUID()
+        let placeholderComment = ReviewComment(
+            id: tempId,
+            reviewId: review.id.uuidString,
+            authorId: currentUserUUID,
+            content: commentText,
+            createdAt: Date(),
+            parentId: parentId,
+            author: authViewModel.profile ?? authViewModel.user,
+            mentionedUsers: nil
+        )
+
+        // Immediately update UI with animation
+        withAnimation(.easeOut) {
+            comments.append(placeholderComment)
+            commentCount += 1
+            if let pid = parentId {
+                repliesShown[pid] = (repliesShown[pid] ?? 0) + 1
+                expandedComments.insert(pid)
+            }
+        }
+
+        // Clear input & dismiss keyboard
         newComment = ""
         replyingTo = nil
         replyParent = nil
         isInputFocused = false // Dismiss keyboard
+
+        // Scroll to the bottom so the user sees their new comment
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: NSNotification.Name("ScrollToBottomComment"), object: nil)
+        }
 
         Task {
             do {
@@ -380,21 +418,22 @@ struct ReviewCommentsSheet: View {
                     parentId: parentId // Pass parentId for replies (top-level)
                 )
                 await MainActor.run {
-                    comments.append(newCommentObj)
-                    commentCount += 1
-                    // Update repliesShown and auto-expand if this was a reply
-                    if let pid = newCommentObj.parentId {
-                        repliesShown[pid] = (repliesShown[pid] ?? 0) + 1
-                        expandedComments.insert(pid)
+                    // Replace placeholder with actual comment returned from server
+                    if let idx = comments.firstIndex(where: { $0.id == tempId }) {
+                        comments[idx] = newCommentObj
                     }
                     isPostingComment = false
                 }
-                // Scroll to bottom after posting
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                    NotificationCenter.default.post(name: NSNotification.Name("ScrollToBottomComment"), object: nil)
-                }
             } catch {
+                // On failure, remove optimistic comment and revert counts
                 await MainActor.run {
+                    if let idx = comments.firstIndex(where: { $0.id == tempId }) {
+                        comments.remove(at: idx)
+                        commentCount = max(0, commentCount - 1)
+                        if let pid = parentId {
+                            repliesShown[pid] = max(0, (repliesShown[pid] ?? 1) - 1)
+                        }
+                    }
                     isPostingComment = false
                 }
             }

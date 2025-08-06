@@ -9,6 +9,7 @@ struct ThreadedReplySheet: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var reviewCommentService = ReviewCommentService.shared
     @StateObject private var discoveryCommentService = DiscoveryCommentService.shared
+    @EnvironmentObject private var authViewModel: AuthViewModel
     
     @State private var replyContent: String = ""
     @State private var isPosting = false
@@ -126,7 +127,7 @@ struct ThreadedReplySheet: View {
     private var composerView: some View {
         HStack(alignment: .top, spacing: 12) {
             ProfileAvatar.tappable(
-                avatarUrl: currentUserProfile?.avatar_url,
+                avatarUrl: authViewModel.profile?.avatar_url ?? authViewModel.user?.avatar_url,
                 authorId: currentUserProfile.flatMap { UUID(uuidString: $0.id) },
                 size: 40
             )

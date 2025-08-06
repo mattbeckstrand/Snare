@@ -132,10 +132,23 @@ class AuthViewModel: ObservableObject {
         do {
             // Local flag – skip onboarding immediately if cached
             if let uid = authService.session?.user.id, UserDefaults.standard.bool(forKey: "onboarding_completed_\(uid.uuidString)") {
-                await MainActor.run {
-                    self.isLoadingOnboarding = false
-                    self.authState = .complete
-                    self.cachedAuthState = .complete
+                // The user's onboarding is marked as complete locally.
+                // We must still fetch their profile data to ensure the UI has the correct avatar and username.
+                do {
+                    let profile = try await profileService.fetchCurrentUserProfileAsync()
+                    await MainActor.run {
+                        self.user = profile
+                        self.isLoadingOnboarding = false
+                        self.authState = .complete
+                        self.cachedAuthState = .complete
+                    }
+                } catch {
+                    // If fetching fails, we have to sign them out as something is wrong with their state.
+                    await MainActor.run {
+                        self.isLoadingOnboarding = false
+                        self.authState = .signedOut
+                        self.cachedAuthState = .signedOut
+                    }
                 }
                 return
             }

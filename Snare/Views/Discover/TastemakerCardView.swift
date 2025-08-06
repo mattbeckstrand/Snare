@@ -41,41 +41,20 @@ struct TastemakerCardView: View {
 
             // Header
             HStack(alignment: .top, spacing: 12) {
-                // Avatar + name navigate to profile
-                if let userID = UUID(uuidString: tastemaker.profile.id) {
-                    NavigationLink(destination: UserProfileView(userID: userID)) {
-                        ProfileAvatar(avatarUrl: tastemaker.profile.avatar_url, size: 54)
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                } else {
-                    ProfileAvatar(avatarUrl: tastemaker.profile.avatar_url, size: 54)
-                }
+                // Avatar (no longer needs individual NavigationLink)
+                ProfileAvatar(avatarUrl: tastemaker.profile.avatar_url, size: 54)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    // Name with badges
+                    // Name with badges (no longer needs individual NavigationLink)
                     HStack(alignment: .center, spacing: 4) {
-                        if let userID = UUID(uuidString: tastemaker.profile.id) {
-                            NavigationLink(destination: UserProfileView(userID: userID)) {
-                                Text(tastemaker.profile.displayName ?? tastemaker.profile.username ?? "Tastemaker")
-                                    .appTextStyle(.secondary)
-                                    .appForeground(AppColors.primary)
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
-                                    .layoutPriority(1)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .minimumScaleFactor(0.8)
-                            }
-                            .buttonStyle(PlainButtonStyle())
-                        } else {
-                            Text(tastemaker.profile.displayName ?? tastemaker.profile.username ?? "Tastemaker")
-                                .appTextStyle(.secondary)
-                                .appForeground(AppColors.primary)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                                .layoutPriority(1)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .minimumScaleFactor(0.8)
-                        }
+                        Text(tastemaker.profile.displayName ?? tastemaker.profile.username ?? "Tastemaker")
+                            .appTextStyle(.secondary)
+                            .appForeground(AppColors.primary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .layoutPriority(1)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .minimumScaleFactor(0.8)
 
                         if tastemaker.profile.tastemaker == true {
                             Image(systemName: "checkmark.seal.fill")
@@ -163,6 +142,12 @@ struct TastemakerCardView: View {
                 .stroke(Color.primary.opacity(0.05), lineWidth: 0.5)
         )
         .shadow(color: .black.opacity(0.18), radius: 4, x: 0, y: 3)
+        .onTapGesture {
+            // Navigate to profile when tapping anywhere on the card
+            if UUID(uuidString: tastemaker.profile.id) != nil {
+                showProfile = true
+            }
+        }
         .onAppear {
             // Use preloaded status if available, otherwise load from API
             if let preloadedStatus = preloadedRelationshipStatus {

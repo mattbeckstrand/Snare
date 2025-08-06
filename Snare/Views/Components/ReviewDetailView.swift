@@ -40,6 +40,7 @@ struct ReviewDetailView: View {
     @State private var newComment: String = ""
     @State private var replyTarget: ReviewComment? = nil
     @State private var commentToReplyInSheet: IdentifiableComment?
+    @State private var navigateToThread: IdentifiableComment?
     @FocusState private var isInputFocused: Bool
     @State private var isLoadingLike = false
 
@@ -225,18 +226,20 @@ struct ReviewDetailView: View {
                 dismiss()
             }
         }
-        .sheet(item: $commentToReplyInSheet) { (comment: IdentifiableComment) in
-            ThreadedReplySheet(
-                review: favorite,
-                parentComment: comment.comment as Codable,
-                currentUserProfile: authViewModel.profile,
-                onPost: { _ in
-                    Task {
-                        await loadComments()
+                    .sheet(item: $commentToReplyInSheet) { (comment: IdentifiableComment) in
+                ThreadedReplySheet(
+                    review: favorite,
+                    parentComment: comment.comment as Codable,
+                    currentUserProfile: authViewModel.profile,
+                    onPost: { newReply in
+                        Task {
+                            await forceRefreshComments()
+                            // After posting, set the parent comment to trigger navigation
+                            self.navigateToThread = comment
+                        }
                     }
-                }
-            )
-        }
+                )
+            }
         .swipeToGoBack()
         .confirmationDialog("Options", isPresented: $showActionSheet, titleVisibility: .hidden) {
             if isCurrentUserPost {
@@ -327,6 +330,24 @@ struct ReviewDetailView: View {
         .scaleEffect(deleteScale)
         .rotationEffect(.degrees(deleteRotation))
         .opacity(deleteOpacity)
+        .background(
+            // Hidden navigation link
+            NavigationLink(
+                destination: navigateToThread.map {
+                    CommentDetailView(
+                        comment: $0.comment,
+                        parent: isDiscovery ? .discovery(id: favorite.id.uuidString) : .review(id: favorite.id.uuidString),
+                        autoFocus: true
+                    )
+                },
+                isActive: Binding(
+                    get: { navigateToThread != nil },
+                    set: { isActive in
+                        if !isActive { navigateToThread = nil }
+                    }
+                )
+            ) { EmptyView() }
+        )
     }
 
     private func refreshFavorite() {
@@ -642,10 +663,16 @@ struct ReviewDetailView: View {
             }
             
             HStack(spacing: 12) {
+                
+
                 ProfileAvatar.smallTappable(
-                    avatarUrl: authViewModel.profile?.avatar_url,
+                    avatarUrl: authViewModel.profile?.avatar_url ?? authViewModel.user?.avatar_url,
                     authorId: AuthService.shared.session?.user.id
                 )
+                .onAppear {
+                    let avatar = authViewModel.profile?.avatar_url ?? authViewModel.user?.avatar_url
+                    print("🟢 ReviewDetailView: composer avatarUrl = \(avatar ?? "nil")")
+                }
                 
                 MentionTextField(
                     text: $newComment,
@@ -656,13 +683,17 @@ struct ReviewDetailView: View {
                 .lineLimit(1...5)
                 
                 if !newComment.isEmpty {
-                    Button("Post") {
-                        Task {
-                            await postComment()
-                        }
+                    Button(action: {
+                        Task { await postComment() }
+                    }) {
+                        Text("Post")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .background(Color.blue)
+                            .clipShape(Capsule())
                     }
-                    .appTextStyle(.secondary)
-                    .foregroundColor(.blue)
                     .transition(.opacity.combined(with: .scale))
                 }
             }
@@ -874,6 +905,7 @@ struct ReviewDetailView: View {
     
     /// Force refresh comments by clearing cache and fetching fresh data
     private func forceRefreshComments() async {
+        print("🟢 ReviewDetailView: forceRefreshComments - isDiscovery=\(isDiscovery)")
         do {
             if isDiscovery {
                 let discoveryId = favorite.id.uuidString
@@ -881,14 +913,17 @@ struct ReviewDetailView: View {
                 let rawComments = try await discoveryCommentService.fetchComments(for: discoveryId)
                 let roots = rawComments.filter { $0.parentId == nil }
                 await MainActor.run { discoveryComments = roots }
+                print("🟢 ReviewDetailView: fetched \(rawComments.count) discovery comments, roots=\(roots.count)")
             } else {
                 let reviewId = favorite.id.uuidString
                 reviewCommentService.clearCache(for: reviewId)
                 let rawComments = try await reviewCommentService.fetchComments(for: reviewId)
                 let roots = rawComments.filter { $0.parentId == nil }
                 await MainActor.run { comments = roots }
+                print("🟢 ReviewDetailView: fetched \(rawComments.count) review comments, roots=\(roots.count)")
             }
         } catch {
+            print("🔴 ReviewDetailView: forceRefreshComments failed - \(error)")
         }
     }
     private func loadLikeStatus() async {
@@ -1142,7 +1177,50 @@ struct ReviewDetailView: View {
         let content = newComment.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !content.isEmpty else { return }
         let parentId = replyTarget?.id
-        // Optimistically clear input and dismiss keyboard
+        print("🟢 ReviewDetailView: postComment - content=\(content.prefix(40))..., parentId=\(parentId?.uuidString ?? "none"), isDiscovery=\(isDiscovery)")
+
+        // Build optimistic placeholder comment
+        let tempId = UUID()
+        let currentUserId = AuthService.shared.session?.user.id ?? UUID()
+        if isDiscovery {
+            let placeholder = DiscoveryComment(
+                id: tempId,
+                discoveryId: favorite.id.uuidString,
+                authorId: currentUserId,
+                content: content,
+                createdAt: Date(),
+                parentId: parentId,
+                author: authViewModel.profile ?? authViewModel.user,
+                mentionedUsers: nil
+            )
+            await MainActor.run {
+                withAnimation(.easeOut) {
+                    discoveryComments.append(placeholder)
+                }
+                if parentId == nil { commentCount += 1 }
+            }
+        } else {
+            let placeholder = ReviewComment(
+                id: tempId,
+                reviewId: favorite.id.uuidString,
+                authorId: currentUserId,
+                content: content,
+                createdAt: Date(),
+                parentId: parentId,
+                author: authViewModel.profile ?? authViewModel.user,
+                mentionedUsers: nil
+            )
+            await MainActor.run {
+                withAnimation(.easeOut) {
+                    comments.append(placeholder)
+                }
+                if parentId == nil { commentCount += 1 }
+            }
+        }
+        // Scroll to the new optimistic comment
+        NotificationCenter.default.post(name: NSNotification.Name("ScrollToComment"), object: tempId)
+
+        // Clear input and dismiss keyboard
         await MainActor.run {
             newComment = ""
             isInputFocused = false
@@ -1151,27 +1229,50 @@ struct ReviewDetailView: View {
         Task {
             do {
                 if isDiscovery {
+                    print("🟢 ReviewDetailView: posting discovery comment for discoveryId=\(favorite.id.uuidString)")
                     let newCommentObj = try await discoveryCommentService.addComment(discoveryId: favorite.id.uuidString, content: content, parentId: parentId)
+                    print("🟢 ReviewDetailView: discovery comment posted successfully id=\(newCommentObj.id)")
+                    await MainActor.run {
+                        if let idx = discoveryComments.firstIndex(where: { $0.id == tempId }) {
+                            discoveryComments[idx] = newCommentObj
+                        }
+                    }
                 } else {
+                    print("🟢 ReviewDetailView: posting review comment for reviewId=\(favorite.id.uuidString)")
                     let newCommentObj = try await reviewCommentService.addComment(reviewId: favorite.id.uuidString, content: content, parentId: parentId)
+                    print("🟢 ReviewDetailView: review comment posted successfully id=\(newCommentObj.id)")
+                    await MainActor.run {
+                        if let idx = comments.firstIndex(where: { $0.id == tempId }) {
+                            comments[idx] = newCommentObj
+                        }
+                    }
                 }
                 
                 // Add a small delay to ensure mentions are processed in the database
                 try? await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
                 
+                print("🟢 ReviewDetailView: refreshing comments after post")
                 // Force refresh to get the complete data including mentions
                 await forceRefreshComments()
+                print("🟢 ReviewDetailView: refresh complete")
                 
+
+            } catch {
+                print("🔴 ReviewDetailView: failed to post comment - \(error)")
                 await MainActor.run {
-                    commentCount += 1
-                    // Update social state manager
                     if isDiscovery {
-                        socialStateManager.updateDiscoveryCommentCount(for: favorite.id.uuidString, commentCount: commentCount)
+                        if let idx = discoveryComments.firstIndex(where: { $0.id == tempId }) {
+                            discoveryComments.remove(at: idx)
+                        }
                     } else {
-                        socialStateManager.updateReviewCommentCount(for: favorite.id.uuidString, commentCount: commentCount)
+                        if let idx = comments.firstIndex(where: { $0.id == tempId }) {
+                            comments.remove(at: idx)
+                        }
+                    }
+                    if parentId == nil {
+                        commentCount = max(0, commentCount - 1)
                     }
                 }
-            } catch {
             }
         }
     }
