@@ -86,7 +86,7 @@ class HomeViewCacheManager: ObservableObject {
         return cachedFollowingActivity
     }
     
-    private func loadFollowingActivity() async {
+            private func loadFollowingActivity() async {
         // Don't set loading state if we already have cached data (prevents feed from disappearing)
         let shouldSetLoading = cachedFollowingActivity.isEmpty
         if shouldSetLoading {
@@ -890,12 +890,55 @@ class HomeViewCacheManager: ObservableObject {
                !cachedFollowingUsers.isEmpty
     }
     
-    private func fetchRecentReposts(userIds: [String]) async throws -> [Repost] {
-        // Implement repost fetching with timeout
-        return []
+                private func fetchRecentReposts(userIds: [String]) async throws -> [Repost] {
+        do {
+            let client = SupabaseService.shared.client
+            let reposts: [Repost] = try await client.database
+                .from("reposts")
+                .select("id, user_id, content_type, content_id, created_at, user:profiles!user_id(*)")
+                .in("user_id", values: userIds)
+                .order("created_at", ascending: false)
+                .limit(50)
+                .execute()
+                .value
+
+            // Enrich with content in parallel
+            let enriched: [Repost] = await withTaskGroup(of: Repost?.self, returning: [Repost].self) { group in
+                for repost in reposts {
+                    group.addTask {
+                        switch repost.contentType {
+                        case .review:
+                            if let review = try? await UnifiedReviewService.shared.fetchReviewById(repost.contentId) {
+                                return Repost(id: repost.id, userId: repost.userId, contentType: repost.contentType, contentId: repost.contentId, createdAt: repost.createdAt, content: review, discovery: nil, comment: nil, discoveryComment: nil, user: repost.user)
+                            }
+                        case .discovery:
+                            if let disc = try? await DiscoveryService.shared.fetchDiscoveryById(repost.contentId) {
+                                return Repost(id: repost.id, userId: repost.userId, contentType: repost.contentType, contentId: repost.contentId, createdAt: repost.createdAt, content: nil, discovery: disc, comment: nil, discoveryComment: nil, user: repost.user)
+                            }
+                        case .comment:
+                            // Skip comments for home feed for now
+                           break
+                        }
+                        return nil
+                    }
+                }
+
+                var results: [Repost] = []
+                for await result in group {
+                    if let result = result {
+                        results.append(result)
+                    }
+                }
+                return results
+            }
+            
+            return enriched
+        } catch {
+            return []
+        }
     }
     
-    private func processActivityFeed(
+            private func processActivityFeed(
         history: [ListeningHistory],
         reviews: [UserFavorite],
         discoveries: [Discovery],

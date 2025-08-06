@@ -130,7 +130,7 @@ HStack(alignment: .bottom, spacing: 8) {
                 // COORDINATION FIX: Better coordination between cache loading and sync
                 Task {
                     // Phase 1: Load cached data immediately for instant display
-                    let feedData = await homeViewCache.getFollowingActivity()
+                    let feedData = await homeViewCache.getFollowingActivity(forceRefresh: true)
                     let followingUsers = await homeViewCache.getFollowingUsers()
                     let _ = await homeViewCache.getRecentlyPlayed()
                     
@@ -977,7 +977,7 @@ HStack(alignment: .bottom, spacing: 8) {
     
 
 
-    private func performRefresh() async {
+            private func performRefresh() async {
         // PHASE 3 OPTIMIZATION: Background refresh that keeps content visible
         // Don't invalidate caches immediately - keep existing content visible
         // Instead, load fresh data in background and update when ready

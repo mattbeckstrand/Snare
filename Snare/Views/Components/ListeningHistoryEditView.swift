@@ -407,7 +407,6 @@ struct ListeningHistoryEditView: View {
                 }
                 
                 // In full mode, refresh to show more songs; in limited mode, just remove locally
-                let deletedCount = selectedEntries.count
                 if mode == .full {
                     // Clear cache and refresh the entire list to show more songs
                     if let userId = UUID(uuidString: profile.id) {

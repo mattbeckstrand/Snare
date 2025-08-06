@@ -189,11 +189,13 @@ final class AppleMusicService {
             // Since Apple Music doesn't provide playedAt timestamps, we'll estimate them
             // by assigning recent timestamps in reverse chronological order
             let now = Date()
+            let timeInterval = floor(now.timeIntervalSinceReferenceDate / 300.0) * 300.0
+            let stableDate = Date(timeIntervalSinceReferenceDate: timeInterval)
             var songs: [Song] = []
             for (index, song) in response.items.enumerated() {
                 // Estimate playedAt by subtracting minutes from now for each song
                 // More recent songs (lower index) get more recent timestamps
-                let estimatedPlayedAt = now.addingTimeInterval(-Double(index * 3 * 60)) // 3 minutes apart
+                let estimatedPlayedAt = stableDate.addingTimeInterval(-Double(index * 3 * 60)) // 3 minutes apart
                 let convertedSong = await convertToAppSong(song, playedAt: estimatedPlayedAt)
                 songs.append(convertedSong)
             }
