@@ -472,7 +472,7 @@ HStack(alignment: .bottom, spacing: 8) {
                                                     .lineLimit(1)
                                                     .truncationMode(.tail)
                                                     .frame(maxWidth: 70)
-                                                    .foregroundColor(.black)
+                                                    .foregroundColor(.primary)
                                             }
                                             .frame(width: 70)
                                         }
