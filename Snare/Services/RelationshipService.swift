@@ -13,9 +13,19 @@ enum RelationshipActionError: Error {
     case alreadyExists
 }
 
-class RelationshipService {
+actor RelationshipService {
     static let shared = RelationshipService()
-    let client = SupabaseService.shared.client
+    
+    private var client: SupabaseClient?
+    
+    private func getClient() async -> SupabaseClient {
+        if let client = self.client {
+            return client
+        }
+        let client = await SupabaseService.shared.client
+        self.client = client
+        return client
+    }
     
     // MARK: - Caching
     private var relationshipCache: [String: RelationshipStatus] = [:]
@@ -62,7 +72,8 @@ class RelationshipService {
 
     // MARK: - Follow/Unfollow Operations
 
-    func follow(userId: UUID, isPrivate: Bool) async throws {
+    func follow(userId: UUID) async throws {
+        let client = await getClient()
         let currentUserId = try await client.auth.user().id
 
         // PERF OPTIMIZATION: Run validation queries in parallel using Task with explicit types
@@ -137,6 +148,7 @@ class RelationshipService {
         targetUserIsPrivate: Bool,
         status: RelationshipStatus
     ) async {
+        let client = await getClient()
         do {
             // Get follower profile for notification (background task)
             let followerProfile: [Profile] = try await client.from("profiles")
@@ -177,6 +189,7 @@ class RelationshipService {
     }
     
     func unfollow(userId: UUID) async throws {
+        let client = await getClient()
         let currentUserId = try await client.auth.user().id
         
         // PERF OPTIMIZATION: Delete relationship (critical operation)
@@ -207,6 +220,7 @@ class RelationshipService {
     }
 
     func acceptFollowRequest(from followerId: UUID) async throws {
+        let client = await getClient()
         let currentUserId = try await client.auth.user().id
         
         // PERF OPTIMIZATION: Update relationship status (critical operation)
@@ -238,6 +252,7 @@ class RelationshipService {
     }
     
     func declineFollowRequest(from followerId: UUID) async throws {
+        let client = await getClient()
         let currentUserId = try await client.auth.user().id
         
         // Delete the follow request
@@ -260,6 +275,7 @@ class RelationshipService {
     // MARK: - Fetch Operations
 
     func fetchPendingFollowRequests() async throws -> [Profile] {
+        let client = await getClient()
         let currentUserId = try await client.auth.user().id
         
         let pendingRequests: [UserRelationship] = try await client
@@ -282,6 +298,7 @@ class RelationshipService {
     }
     
     func convertPendingRequestsToFollows() async throws {
+        let client = await getClient()
         let currentUserId = try await client.auth.user().id
         
         // Get all pending follow requests for the current user
@@ -317,6 +334,7 @@ class RelationshipService {
     }
 
     func fetchFollowers(for userId: UUID, currentUserId: UUID? = nil) async throws -> [Profile] {
+        let client = await getClient()
         let followerIds: [UserRelationship] = try await client
             .from("user_relationships")
             .select("*")
@@ -345,6 +363,7 @@ class RelationshipService {
     }
     
     func fetchFollowing(for userId: UUID, currentUserId: UUID? = nil) async throws -> [Profile] {
+        let client = await getClient()
         let followingIds: [UserRelationship] = try await client
             .from("user_relationships")
             .select("*")
@@ -373,6 +392,7 @@ class RelationshipService {
     }
     
     func getRelationshipStatus(for userId: UUID) async throws -> RelationshipStatus {
+        let client = await getClient()
         let currentUserId = try await client.auth.user().id
         if currentUserId == userId { return .isSelf }
 
@@ -425,6 +445,7 @@ class RelationshipService {
     
     /// Get relationship status with explicit current user ID (for viewing other profiles)
     func getRelationshipStatus(for userId: UUID, currentUserId: UUID) async throws -> RelationshipStatus {
+        let client = await getClient()
         if currentUserId == userId { return .isSelf }
 
         // Check cache first
@@ -476,6 +497,7 @@ class RelationshipService {
     
     /// Batch load relationship statuses for multiple users (optimized for lists)
     func getRelationshipStatuses(for userIds: [UUID]) async throws -> [UUID: RelationshipStatus] {
+        let client = await getClient()
         let currentUserId = try await client.auth.user().id
         var results: [UUID: RelationshipStatus] = [:]
         var uncachedUserIds: [UUID] = []
@@ -559,6 +581,7 @@ class RelationshipService {
     }
 
     func searchUsers(query: String, currentUserId: UUID? = nil) async throws -> [Profile] {
+        let client = await getClient()
         guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
         
         // Simple search by username and display_name
@@ -623,4 +646,3 @@ struct UserRelationship: Codable {
         case status
     }
 }
-

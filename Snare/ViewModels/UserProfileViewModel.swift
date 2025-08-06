@@ -115,8 +115,8 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
         guard let userID = userID else { return }
         
         do {
-            async let followersTask = relationshipService.fetchFollowers(for: userID)
-            async let followingTask = relationshipService.fetchFollowing(for: userID)
+            async let followersTask = await relationshipService.fetchFollowers(for: userID)
+            async let followingTask = await relationshipService.fetchFollowing(for: userID)
             
             let (fetchedFollowers, fetchedFollowing) = try await (followersTask, followingTask)
             
@@ -159,7 +159,7 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
 
                     // Phase 1 – minimal data needed to calculate privacy / relationship
                     async let userProfileTask = profileService.fetchUserProfile(userId: userID.uuidString, currentUserId: currentUserUUID)
-                    async let relationshipStatusTask = relationshipService.getRelationshipStatus(for: userID, currentUserId: currentUserUUID)
+                    async let relationshipStatusTask = await relationshipService.getRelationshipStatus(for: userID, currentUserId: currentUserUUID)
 
                     let profile = try await userProfileTask
                     let status = try await relationshipStatusTask
@@ -238,31 +238,14 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
     }
 
     func followUser(targetUserID: UUID) async {
-        
         do {
-            // Get the current user's privacy setting (the person doing the following)
-            let currentUserId = try await relationshipService.client.auth.user().id
-            let currentUserProfile: [Profile] = try await relationshipService.client
-                .from("profiles")
-                .select()
-                .eq("id", value: currentUserId.uuidString)
-                .limit(1)
-                .execute()
-                .value
-            
-            let isPrivate = currentUserProfile.first?.privacy_settings?.is_private_account ?? false
-            
-            try await relationshipService.follow(userId: targetUserID, isPrivate: isPrivate)
-            
-            // The relationship status will be determined by the RelationshipService based on target user's privacy
-            // We need to fetch the actual relationship status after the follow
-            let relationshipStatus = try await relationshipService.getRelationshipStatus(for: targetUserID)
-            
+            try await relationshipService.follow(userId: targetUserID)
+            let newStatus = try await relationshipService.getRelationshipStatus(for: targetUserID)
             await MainActor.run {
-                self.relationshipStatus = relationshipStatus
+                self.relationshipStatus = newStatus
             }
-        } catch let followError {
-            self.error = "Error following user: \(followError.localizedDescription)"
+        } catch {
+            self.error = "Error following user: \(error.localizedDescription)"
         }
     }
 
@@ -341,6 +324,7 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
             // Get recent history for display
             let history = try await supabaseService.fetchListeningHistory(userId: userID, limit: 1000)
             self.listeningHistory = history
+            
             
 
             
@@ -640,4 +624,14 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
             )
         }.sorted(by: { $0.playCount > $1.playCount })
     }
-} 
+    
+    func cacheFollowing(users: [Profile]) async {
+        let userUUIDs = users.compactMap { UUID(uuidString: $0.id) }
+        _ = try? await relationshipService.getRelationshipStatuses(for: userUUIDs)
+    }
+    
+    func cacheFollowers(users: [Profile]) async {
+        let userUUIDs = users.compactMap { UUID(uuidString: $0.id) }
+        _ = try? await relationshipService.getRelationshipStatuses(for: userUUIDs)
+    }
+}

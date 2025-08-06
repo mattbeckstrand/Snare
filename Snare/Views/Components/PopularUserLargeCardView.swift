@@ -106,9 +106,8 @@ struct PopularUserLargeCardView: View {
                 try await RelationshipService.shared.unfollow(userId: uuid)
                 relationshipStatus = .notFollowing
             case .notFollowing:
-                let isPrivate = profile.privacy_settings?.is_private_account ?? false
-                try await RelationshipService.shared.follow(userId: uuid, isPrivate: isPrivate)
-                relationshipStatus = isPrivate ? .pending : .following
+                try await RelationshipService.shared.follow(userId: uuid)
+                relationshipStatus = try await RelationshipService.shared.getRelationshipStatus(for: uuid)
             case .pending, .hasPendingRequest, .isSelf:
                 break
             }
@@ -120,4 +119,4 @@ struct PopularUserLargeCardView: View {
 
 #Preview {
     PopularUserLargeCardView(profile: Profile(id: UUID().uuidString, username: "musicfan", display_name: "Music Fan", avatar_url: nil, bio: nil, created_at: nil, theme_preference: nil, notification_settings: nil, privacy_settings: nil, website_links: nil, name: nil, provider: nil, password: nil))
-} 
+}

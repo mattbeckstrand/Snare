@@ -710,7 +710,7 @@ struct SearchResultCard: View {
         currentFollowTask = Task.detached(priority: .userInitiated) {
             do {
                 let isPrivate = self.profile.privacy_settings?.is_private_account ?? false
-                try await RelationshipService.shared.follow(userId: userId, isPrivate: isPrivate)
+                try await RelationshipService.shared.follow(userId: userId)
                 
                 // Check if task was cancelled
                 if Task.isCancelled { return }
@@ -1114,7 +1114,7 @@ struct EnhancedPersonCardWithNavigation: View {
         currentFollowTask = Task.detached(priority: .userInitiated) {
             do {
                 let isPrivate = self.recommendedPerson.profile.privacy_settings?.is_private_account ?? false
-                try await RelationshipService.shared.follow(userId: userId, isPrivate: isPrivate)
+                try await RelationshipService.shared.follow(userId: userId)
                 
                 // Check if task was cancelled
                 if Task.isCancelled { return }

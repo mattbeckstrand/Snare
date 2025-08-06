@@ -61,10 +61,8 @@ struct UserRowView: View {
             Button("Follow") {
                 Task {
                     do {
-                        // Default to public if privacy settings are missing
-                        let isPrivate = user.privacy_settings?.is_private_account ?? false
-                        try await RelationshipService.shared.follow(userId: UUID(uuidString: user.id)!, isPrivate: isPrivate)
-                        self.relationshipStatus = isPrivate ? .pending : .following
+                        try await RelationshipService.shared.follow(userId: UUID(uuidString: user.id)!)
+                        self.relationshipStatus = try await RelationshipService.shared.getRelationshipStatus(for: UUID(uuidString: user.id)!)
                     } catch {
                         // Error handling
                     }
@@ -86,4 +84,4 @@ struct UserRowView: View {
                 .disabled(true)
         }
     }
-} 
+}

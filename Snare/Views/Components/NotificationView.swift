@@ -616,7 +616,7 @@ struct NotificationRow: View {
                 let task = Task {
                     switch currentStatus {
                     case .notFollowing:
-                        try await relationshipService.follow(userId: notification.actorId, isPrivate: false)
+                        try await relationshipService.follow(userId: notification.actorId)
                     case .following, .pending:
                         try await relationshipService.unfollow(userId: notification.actorId)
                     case .isSelf, .hasPendingRequest:

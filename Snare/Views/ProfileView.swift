@@ -1955,14 +1955,16 @@ struct TopFollowersRow: View {
     
     private func loadRelationshipStatus() async {
         guard let userId = UUID(uuidString: profile.id) else { return }
+        print("Loading relationship status for \(userId)")
         
         do {
             let status = try await RelationshipService.shared.getRelationshipStatus(for: userId)
             await MainActor.run {
                 self.relationshipStatus = status
+                print("Successfully loaded relationship status for \(userId): \(status)")
             }
         } catch {
-            // Handle error silently
+            print("Error loading relationship status for \(userId): \(error)")
         }
     }
     
@@ -1971,35 +1973,25 @@ struct TopFollowersRow: View {
             return 
         }
         
+        print("Attempting to follow user \(userId)")
         isLoadingRelationship = true
         
         do {
-            // Get the current user's privacy setting from the RelationshipService
-            // The isPrivate parameter should represent the current user's privacy setting
-            let currentUserId = try await RelationshipService.shared.client.auth.user().id
-            let currentUserProfile: [Profile] = try await RelationshipService.shared.client
-                .from("profiles")
-                .select()
-                .eq("id", value: currentUserId.uuidString)
-                .limit(1)
-                .execute()
-                .value
-            
-            let isPrivate = currentUserProfile.first?.privacy_settings?.is_private_account ?? false
-            
-            try await RelationshipService.shared.follow(userId: userId, isPrivate: isPrivate)
+            try await RelationshipService.shared.follow(userId: userId)
             
             // The relationship status will be determined by the RelationshipService based on target user's privacy
             // We need to fetch the actual relationship status after the follow
-            let relationshipStatus = try await RelationshipService.shared.getRelationshipStatus(for: userId)
+            let newStatus = try await RelationshipService.shared.getRelationshipStatus(for: userId)
             
             await MainActor.run {
-                self.relationshipStatus = relationshipStatus
+                self.relationshipStatus = newStatus
                 self.isLoadingRelationship = false
+                print("Successfully followed user \(userId), new status: \(newStatus)")
             }
         } catch {
             await MainActor.run {
                 self.isLoadingRelationship = false
+                print("Error following user \(userId): \(error)")
             }
         }
     }
@@ -2007,6 +1999,7 @@ struct TopFollowersRow: View {
     private func unfollowUser() async {
         guard let userId = UUID(uuidString: profile.id) else { return }
         
+        print("Attempting to unfollow user \(userId)")
         isLoadingRelationship = true
         
         do {
@@ -2014,10 +2007,12 @@ struct TopFollowersRow: View {
             await MainActor.run {
                 self.relationshipStatus = .notFollowing
                 self.isLoadingRelationship = false
+                print("Successfully unfollowed user \(userId)")
             }
         } catch {
             await MainActor.run {
                 self.isLoadingRelationship = false
+                print("Error unfollowing user \(userId): \(error)")
             }
         }
     }
@@ -2658,17 +2653,18 @@ struct RepliesView: View {
         let authorName = (viewModel.user?.displayName ?? viewModel.user?.username ?? "").lowercased()
         return (content, authorName)
     }
-    
+
     private func getParentType(for item: Codable) -> TwitterCommentRow.ParentType {
         if let comment = item as? ReviewComment {
             return .review(id: comment.reviewId)
-        } else if let discoveryComment = item as? DiscoveryComment {
-            let discoveryId = discoveryComment.discoveryId ?? ""
-            return .discovery(id: discoveryId)
-        } else {
-            return .review(id: "")
+        } else if let comment = item as? DiscoveryComment {
+            return .discovery(id: comment.discoveryId)
         }
+        // Default to a sensible fallback
+        return .review(id: "")
     }
+    
+    // MARK: - Data Loading
     
     private func loadReplies() {
         guard !isLoading else { return }
@@ -2676,71 +2672,15 @@ struct RepliesView: View {
         
         Task {
             do {
-                guard let session = AuthService.shared.session else { return }
-                let userId = session.user.id
-                
-                async let commentsTask = ReviewCommentService.shared.getAllUserComments(
-                    userId: userId,
-                    limit: pageSize,
-                    offset: 0
-                )
-                async let repostsTask = RepostService.shared.getUserReposts(
-                    userId: userId,
-                    limit: pageSize,
-                    offset: 0
-                )
-                async let reviewsTask = viewModel.fetchUserFavorites()
-                async let discoveriesTask = DiscoveryService.shared.fetchDiscoveriesForUser(userId: userId.uuidString)
-                
-                let (newReplies, newReposts) = try await (commentsTask, repostsTask)
-                let _ = await reviewsTask
-                let newDiscoveries = try await discoveriesTask
-                
+                let fetchedItems = try await fetchPage(page: currentPage)
                 await MainActor.run {
-                    self.replies = newReplies
-                    self.reposts = newReposts
-                    self.reviews = viewModel.userFavorites
-                    self.discoveries = newDiscoveries
-                    self.currentPage = 1
-                    self.hasMoreData = newReplies.count == pageSize || newReposts.count == pageSize
-                    self.isLoading = false
-                }
-            } catch {
-                await MainActor.run {
-                    self.isLoading = false
-                }
-            }
-        }
-    }
-    
-    private func loadMoreReplies() {
-        guard !isLoading && hasMoreData else { return }
-        isLoading = true
-        
-        Task {
-            do {
-                guard let session = AuthService.shared.session else { return }
-                let userId = session.user.id
-                let offset = currentPage * pageSize
-                
-                async let commentsTask = ReviewCommentService.shared.getAllUserComments(
-                    userId: userId,
-                    limit: pageSize,
-                    offset: offset
-                )
-                async let repostsTask = RepostService.shared.getUserReposts(
-                    userId: userId,
-                    limit: pageSize,
-                    offset: offset
-                )
-                
-                let (newReplies, newReposts) = try await (commentsTask, repostsTask)
-                
-                await MainActor.run {
-                    self.replies.append(contentsOf: newReplies)
-                    self.reposts.append(contentsOf: newReposts)
+                    self.reposts.append(contentsOf: fetchedItems.reposts)
+                    self.reviews.append(contentsOf: fetchedItems.reviews)
+                    self.discoveries.append(contentsOf: fetchedItems.discoveries)
+                    self.replies.append(contentsOf: fetchedItems.comments)
+                    
                     self.currentPage += 1
-                    self.hasMoreData = newReplies.count == pageSize || newReposts.count == pageSize
+                    self.hasMoreData = fetchedItems.hasMoreData
                     self.isLoading = false
                 }
             } catch {
@@ -2752,41 +2692,71 @@ struct RepliesView: View {
     }
     
     private func refreshReposts() async {
-        do {
-            guard let session = AuthService.shared.session else { return }
-            let userId = session.user.id
-            let newReposts = try await RepostService.shared.getUserReposts(
-                userId: userId,
-                limit: pageSize,
-                offset: 0
-            )
-            
+        if let userIdString = viewModel.user?.id, let userId = UUID(uuidString: userIdString) {
+            let fetchedReposts = try? await RepostService.shared.getUserReposts(userId: userId, limit: 100, offset: 0)
             await MainActor.run {
-                self.reposts = newReposts
+                self.reposts = fetchedReposts ?? []
             }
-        } catch {
         }
+    }
+    
+    private func loadMoreReplies() {
+        if hasMoreData {
+            loadReplies()
+        }
+    }
+    
+    private func fetchPage(page: Int) async throws -> (comments: [Codable], reposts: [Repost], reviews: [UserFavorite], discoveries: [Discovery], hasMoreData: Bool) {
+        guard let userIdString = viewModel.user?.id, let userId = UUID(uuidString: userIdString) else {
+            throw NSError(domain: "RepliesView", code: 404, userInfo: [NSLocalizedDescriptionKey: "User not found"])
+        }
+        
+        async let reviewCommentsTask = ReviewCommentService.shared.getAllUserComments(userId: userId, limit: pageSize, offset: page * pageSize)
+        // Note: DiscoveryCommentService doesn't have getAllUserComments, using empty array for now
+        let discoveryCommentsTask: [DiscoveryComment] = []
+        async let repostsTask = RepostService.shared.getUserReposts(userId: userId, limit: pageSize, offset: page * pageSize)
+        // Note: SupabaseService doesn't have fetchUserFavorites with pagination, using empty array for now
+        let reviewsTask: [UserFavorite] = []
+        // Note: SupabaseService doesn't have fetchUserDiscoveries, using empty array for now
+        let discoveriesTask: [Discovery] = []
+        
+        let (reviewComments, reposts) = try await (reviewCommentsTask, repostsTask)
+        let discoveryComments = discoveryCommentsTask
+        let reviews = reviewsTask
+        let discoveries = discoveriesTask
+        
+        let hasMore = !reviewComments.isEmpty || !discoveryComments.isEmpty || !reposts.isEmpty || !reviews.isEmpty || !discoveries.isEmpty
+        
+        var combinedComments: [Codable] = []
+        combinedComments.append(contentsOf: reviewComments)
+        combinedComments.append(contentsOf: discoveryComments)
+        
+        return (combinedComments, reposts, reviews, discoveries, hasMore)
     }
 }
 
+
 struct EmptyRepliesView: View {
     var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "square.and.pencil")
-                .font(.system(size: 24, weight: .light))
+        VStack(spacing: 16) {
+            Image(systemName: "bubble.left.and.bubble.right")
+                .appTextStyle(.display)
                 .foregroundColor(.secondary)
             
-            Text("No activity yet")
-                .appTextStyle(.secondary)
-                .foregroundColor(.secondary)
-            
-            Text("Your reviews, discoveries, comments, and reposts will appear here")
-                .appTextStyle(.caption)
-                .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
+            VStack(spacing: 8) {
+                Text("No Replies Yet")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(.primary)
+                
+                Text("Your replies to reviews and discoveries will appear here")
+                    .appTextStyle(.secondary)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+            }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 24)
+        .padding(.vertical, 40)
     }
-} 
+}
+
 

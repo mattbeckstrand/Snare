@@ -256,7 +256,7 @@ struct EnhancedPersonCard: View {
         
         do {
             let isPrivate = profile.privacy_settings?.is_private_account ?? false
-            try await RelationshipService.shared.follow(userId: userId, isPrivate: isPrivate)
+                            try await RelationshipService.shared.follow(userId: userId)
             
             await MainActor.run {
                 self.isProcessingFollow = false

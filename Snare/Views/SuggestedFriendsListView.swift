@@ -243,23 +243,10 @@ struct SuggestedFriendCard: View {
                     try await RelationshipService.shared.unfollow(userId: targetUUID)
                     relationshipStatus = .notFollowing
                 case .notFollowing:
-                    let currentUserId = try await RelationshipService.shared.client.auth.user().id
-                    let currentUserProfile: [Profile] = try await RelationshipService.shared.client
-                        .from("profiles")
-                        .select()
-                        .eq("id", value: currentUserId.uuidString)
-                        .limit(1)
-                        .execute()
-                        .value
-                    
-                    let isPrivate = currentUserProfile.first?.privacy_settings?.is_private_account ?? false
-                    
-                    try await RelationshipService.shared.follow(userId: targetUUID, isPrivate: isPrivate)
-                    
-                    let relationshipStatus = try await RelationshipService.shared.getRelationshipStatus(for: targetUUID)
-                    
+                    try await RelationshipService.shared.follow(userId: targetUUID)
+                    let newStatus = try await RelationshipService.shared.getRelationshipStatus(for: targetUUID)
                     await MainActor.run {
-                        self.relationshipStatus = relationshipStatus
+                        self.relationshipStatus = newStatus
                         FriendsViewModel.shared.removeSuggestedProfile(withId: profile.id)
                     }
                 case .isSelf:
@@ -315,4 +302,4 @@ struct SuggestedFriendCard: View {
 
 #Preview {
     SuggestedFriendsListView(profiles: [])
-} 
+}
