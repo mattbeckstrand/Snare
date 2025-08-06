@@ -18,6 +18,7 @@ struct ProfileAvatar: View {
     let isCurrentUser: Bool
     
     @StateObject private var newMusicService = NewMusicIndicatorService.shared
+    @State private var showFullScreenPreview = false
 
     init(
         avatarUrl: String?, 
@@ -54,6 +55,17 @@ struct ProfileAvatar: View {
             .frame(width: size, height: size)
             .clipShape(Circle())
             .overlay(circleOverlays)
+            .onTapGesture {
+                if enablePreview {
+                    showFullScreenPreview = true
+                }
+            }
+            .fullScreenCover(isPresented: $showFullScreenPreview) {
+                AvatarFullScreenView(
+                    avatarUrl: avatarUrl,
+                    allowEdit: allowEdit
+                )
+            }
     }
     
     @ViewBuilder
