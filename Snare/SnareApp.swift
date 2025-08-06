@@ -14,9 +14,24 @@ import UserNotifications
 struct SnareApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @StateObject private var authViewModel = AuthViewModel()
+    @AppStorage("colorSchemePreference") private var colorSchemePreference = "system"
     
     // Deep link state
     @State private var pendingDeepLinkNavigation: String?
+    
+    // Computed property to convert string preference to ColorScheme
+    private var colorScheme: ColorScheme? {
+        switch colorSchemePreference {
+        case "light":
+            return .light
+        case "dark":
+            return .dark
+        case "system":
+            return nil
+        default:
+            return nil
+        }
+    }
     
     var body: some Scene {
         WindowGroup {
@@ -24,6 +39,7 @@ struct SnareApp: App {
                 .environmentObject(authViewModel)
                 .environmentObject(NotificationService.shared)
                 .environmentObject(StartupPerformanceManager.shared)
+                .preferredColorScheme(colorScheme)
                 .onAppear {
                     StartupPerformanceManager.shared.startOptimizedStartup()
                 }
