@@ -209,7 +209,7 @@ struct DiscoveryCommentsSheet: View {
                 Divider()
                 HStack(spacing: 12) {
                     ProfileAvatar.smallTappable(
-                        avatarUrl: authViewModel.profile?.avatar_url,
+                        avatarUrl: authViewModel.user?.avatar_url,
                         authorId: AuthService.shared.session?.user.id
                     )
                     
@@ -311,30 +311,55 @@ struct DiscoveryCommentsSheet: View {
     private func postComment() async {
         let content = newComment.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !content.isEmpty else { return }
-        
+        print("🟢 DiscoveryCommentsSheet: postComment tapped - content=\(content.prefix(40))...")
+
+        // Build optimistic placeholder
+        let tempId = UUID()
+        let currentUserId = AuthService.shared.session?.user.id ?? UUID()
+        let placeholder = DiscoveryComment(
+            id: tempId,
+            discoveryId: discovery.id.uuidString,
+            authorId: currentUserId,
+            content: content,
+            createdAt: Date(),
+            parentId: replyingTo?.id,
+            author: authViewModel.profile ?? authViewModel.user,
+            mentionedUsers: nil
+        )
         await MainActor.run {
-            isPostingComment = true
+            withAnimation(.easeOut) {
+                comments.append(placeholder)
+            }
+            commentCount += 1
+            newComment = ""
+            replyingTo = nil
+            replyParent = nil
+            isInputFocused = false
         }
-        
+        // Scroll to the optimistic comment
+        NotificationCenter.default.post(name: NSNotification.Name("ScrollToComment"), object: tempId)
+
+        // Fire the real request
         do {
+            print("🟢 DiscoveryCommentsSheet: sending comment to server")
             let newCommentObj = try await discoveryCommentService.addComment(
                 discoveryId: discovery.id.uuidString,
                 content: content,
-                parentId: replyingTo?.id
+                parentId: placeholder.parentId
             )
-            
+            print("🟢 DiscoveryCommentsSheet: server returned id=\(newCommentObj.id)")
             await MainActor.run {
-                comments.append(newCommentObj)
-                commentCount += 1
-                newComment = ""
-                replyingTo = nil
-                replyParent = nil
-                isPostingComment = false
-                isInputFocused = false // Dismiss keyboard
+                if let idx = comments.firstIndex(where: { $0.id == tempId }) {
+                    comments[idx] = newCommentObj
+                }
             }
         } catch {
+            print("🔴 DiscoveryCommentsSheet: failed to post comment - \(error)")
             await MainActor.run {
-                isPostingComment = false
+                if let idx = comments.firstIndex(where: { $0.id == tempId }) {
+                    comments.remove(at: idx)
+                    commentCount = max(0, commentCount - 1)
+                }
             }
         }
     }

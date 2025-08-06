@@ -601,7 +601,7 @@ struct DiscoveryDetailView: View {
             
             HStack(spacing: 12) {
                 ProfileAvatar.smallTappable(
-                    avatarUrl: authViewModel.profile?.avatar_url,
+                    avatarUrl: authViewModel.user?.avatar_url,
                     authorId: AuthService.shared.session?.user.id
                 )
                 
@@ -613,12 +613,20 @@ struct DiscoveryDetailView: View {
                 .focused($isInputFocused)
                 .lineLimit(1...4)
                 
-                Button("Post") {
-                    Task { await postComment() }
+                if !newComment.isEmpty {
+                    Button(action: {
+                        Task { await postComment() }
+                    }) {
+                        Text("Post")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .background(Color.blue)
+                            .clipShape(Capsule())
+                    }
+                    .transition(.opacity.combined(with: .scale))
                 }
-                .disabled(newComment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .foregroundColor(.blue)
-                .appTextStyle(.body)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -657,29 +665,50 @@ struct DiscoveryDetailView: View {
     private func postComment() async {
         let content = newComment.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !content.isEmpty else { return }
-        
-        // Optimistically clear input and dismiss keyboard immediately
+        print("🟢 DiscoveryDetailView: postComment - content=\(content.prefix(40))...")
+
+        // Build optimistic placeholder
+        let tempId = UUID()
+        let currentUserId = AuthService.shared.session?.user.id ?? UUID()
+        let placeholder = DiscoveryComment(
+            id: tempId,
+            discoveryId: discovery.id.uuidString,
+            authorId: currentUserId,
+            content: content,
+            createdAt: Date(),
+            parentId: replyTarget?.id,
+            author: authViewModel.user,
+            mentionedUsers: nil
+        )
         await MainActor.run {
+            withAnimation(.easeOut) {
+                comments.append(placeholder)
+            }
+            commentCount += 1
             newComment = ""
-            replyTarget = nil
             isInputFocused = false
+            replyTarget = nil
         }
-        
+        // Scroll to optimistic comment
+        NotificationCenter.default.post(name: NSNotification.Name("ScrollToComment"), object: tempId)
+
         do {
-            let newCommentObj = try await discoveryCommentService.addComment(discoveryId: discovery.id.uuidString, content: content, parentId: replyTarget?.id)
-            
-            // Add a small delay to ensure mentions are processed in the database
-            try? await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
-            
-            // Force refresh to get the complete data including mentions
-            await forceRefreshComments()
-            
+            print("🟢 DiscoveryDetailView: sending comment to server")
+            let newCommentObj = try await discoveryCommentService.addComment(discoveryId: discovery.id.uuidString, content: content, parentId: placeholder.parentId)
+            print("🟢 DiscoveryDetailView: comment posted id=\(newCommentObj.id)")
             await MainActor.run {
-                commentCount += 1
-                // Update social state manager
-                socialStateManager.updateDiscoveryCommentCount(for: discovery.id.uuidString, commentCount: commentCount)
+                if let idx = comments.firstIndex(where: { $0.id == tempId }) {
+                    comments[idx] = newCommentObj
+                }
             }
         } catch {
+            print("🔴 DiscoveryDetailView: failed to post comment - \(error)")
+            await MainActor.run {
+                if let idx = comments.firstIndex(where: { $0.id == tempId }) {
+                    comments.remove(at: idx)
+                    commentCount = max(0, commentCount - 1)
+                }
+            }
         }
     }
 }
