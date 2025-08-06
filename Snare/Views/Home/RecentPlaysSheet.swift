@@ -34,8 +34,6 @@ struct RecentPlaysSheet: View {
                 guard let currentUserID = authViewModel.user?.id else { return }
                 await viewModel.loadData(for: UUID(uuidString: profile.id)!, currentUserID: currentUserID)
             }
-            // Mark this profile as viewed so its new-music ring disappears
-            NewMusicIndicatorService.shared.markProfileAsViewed(for: profile.id)
         }
         .fullScreenCover(item: $selectedSongForDetail) { song in
             NavigationView {

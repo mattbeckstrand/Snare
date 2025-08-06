@@ -55,6 +55,11 @@ struct RecentPlaysStoryView: View {
                 if newIndex < followingUsers.count {
                     let newProfile = followingUsers[newIndex]
                     viewedProfiles.insert(newProfile.id)
+                    
+                    // Preload adjacent users for a smoother swiping experience
+                    Task.detached {
+                        await self.preloadAdjacentUserHistory(allUsers: followingUsers, currentIndex: newIndex)
+                    }
                 }
             }
 

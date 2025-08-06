@@ -618,6 +618,15 @@ class SupabaseService: ObservableObject {
     private var listeningHistoryCache: [String: (data: [ListeningHistory], timestamp: Date)] = [:]
     private let listeningHistoryCacheDuration: TimeInterval = 300 // 5 minutes
     
+    /// Check if listening history is cached for a given key
+    func hasListeningHistoryCache(for cacheKey: String) async -> Bool {
+        if let cached = listeningHistoryCache[cacheKey],
+           Date().timeIntervalSince(cached.timestamp) < listeningHistoryCacheDuration {
+            return true
+        }
+        return false
+    }
+    
     func fetchListeningHistory(userId: UUID, limit: Int = 50, offset: Int = 0) async throws -> [ListeningHistory] {
         // ULTRA-FAST: Check cache first for instant response
         let cacheKey = "\(userId.uuidString)_\(limit)_\(offset)"

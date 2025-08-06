@@ -143,7 +143,13 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
         loadDataTask = Task {
             await PerformanceTracker.time("UserProfileViewModel.loadData") {
                 self.userID = userID
-                self.isLoading = true
+                
+                // Check if listening history is already cached to avoid unnecessary loading state
+                let cacheKey = "\(userID.uuidString)_25_0" // Default limit and offset used in preloading
+                let hasListeningHistoryCache = await supabaseService.hasListeningHistoryCache(for: cacheKey)
+                
+                // Only show loading if we don't have cached data
+                self.isLoading = !hasListeningHistoryCache
                 self.error = nil
                 
                 let startTime = Date()
