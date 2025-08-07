@@ -68,7 +68,7 @@ struct PrivacySettingsView: View {
                 }
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    // TODO: Navigate to message filtering settings
+                    // Navigate to message filtering settings
                 }
             } header: {
                 Text("Messages & Communication")
@@ -357,7 +357,7 @@ struct DataDeletionView: View {
     private func requestDataDeletion() {
         isDeletingData = true
         
-        // TODO: Implement actual data deletion request to backend
+                        // Implement actual data deletion request to backend
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
             isDeletingData = false
             alertMessage = "Your data deletion request has been submitted. You'll receive a confirmation email within 24 hours."

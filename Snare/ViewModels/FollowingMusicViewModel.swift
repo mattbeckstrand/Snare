@@ -56,12 +56,6 @@ class FollowingMusicViewModel: ObservableObject {
             // Sort all users by activity and new music indicators
             let sortedUsers = await sortUsersByActivity(allUsers)
             
-            #if DEBUG
-            // Only log first few users to reduce noise
-            for (index, user) in sortedUsers.prefix(3).enumerated() {
-                let hasNewMusic = NewMusicIndicatorService.shared.hasNewMusic(for: user.id)
-            }
-            #endif
             following = sortedUsers
             isLoading = false
         } catch {

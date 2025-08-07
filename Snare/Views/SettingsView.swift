@@ -203,77 +203,7 @@ struct SettingsView: View {
                 }
             }
             
-            #if DEBUG
-            Section("Debug") {
-                Button("Print Performance Summary") {
-                    Task { @MainActor in
-                        PerformanceTracker.shared.printSummary()
-                    }
-                }
-                .foregroundColor(.blue)
-                
-                Button("Clear Profile Cache & Refresh") {
-                    Task {
-                        ProfileService.shared.invalidateCurrentUserProfileCache()
-                        await profileViewModel.fetchUserProfile()
-                    }
-                }
-                .foregroundColor(.orange)
-                
-                Button("Show Admin Status") {
-                    // Admin status check
-                }
-                .foregroundColor(.purple)
-                
-                Button("Test AdminService Check") {
-                    Task {
-                        let adminStatus = await AdminService.shared.checkCurrentUserAdminStatus()
-                    }
-                }
-                .foregroundColor(.green)
-                
-                Button("Make Current User Admin") {
-                    Task {
-                        guard let userId = AuthService.shared.session?.user.id.uuidString else {
-                            return
-                        }
-                        do {
-                            try await AdminService.shared.makeUserAdmin(userId: userId)
-                            // Refresh profile to get updated admin status
-                            await profileViewModel.fetchUserProfile()
-                        } catch {
-                            // Error making user admin
-                        }
-                    }
-                }
-                .foregroundColor(.red)
-                
-                Button("Check Database Schema") {
-                    Task {
-                        let schemaExists = await AdminService.shared.checkDatabaseSchema()
-                    }
-                }
-                .foregroundColor(.brown)
-                
-                Button("Check Report Tables") {
-                    Task {
-                        let tableResults = await AdminService.shared.checkReportTables()
-                    }
-                }
-                .foregroundColor(.cyan)
-                
-                Button("Test Admin Reports") {
-                    Task {
-                        do {
-                            let reports = try await AdminService.shared.fetchReports()
-                        } catch {
-                            // Admin reports test failed
-                        }
-                    }
-                }
-                .foregroundColor(.indigo)
-            }
-            #endif
+
         }
         // DeepLinkTestView sheet removed
         .alert("Sign Out", isPresented: $showingSignOutAlert) {

@@ -595,29 +595,4 @@ struct FeedReviewCard: View {
     }
 }
 
-// Preview
-#if DEBUG
-struct FeedReviewCard_Previews: PreviewProvider {
-    static var previews: some View {
-        let mockSong = Song(id: UUID(), title: "Song Title", artist: "Artist", album: "Album", albumArtUrl: "", duration: 0, genre: nil, releaseDate: nil, createdAt: Date(), spotifyId: nil, appleMusicId: nil, previewUrl: nil, externalUrls: nil, playedAt: nil, isrc: nil)
-        let mockFav = UserFavorite(
-            id: UUID(),
-            userId: UUID().uuidString,
-            itemType: "song",
-            itemId: mockSong.id.uuidString,
-            displayOrder: 0,
-            createdAt: Date(),
-            itemMetadata: nil,
-            title: mockSong.title,
-            artist: mockSong.artist,
-            album: mockSong.album,
-            review: nil,
-            rating: nil,
-            user: nil,
-            song: mockSong
-        )
-        FeedReviewCard(favorite: mockFav, profile: nil)
-            .previewLayout(.sizeThatFits)
-    }
-}
-#endif 
+ 

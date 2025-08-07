@@ -138,10 +138,10 @@ class FriendsViewModel: ObservableObject {
                 // PERF OPTIMIZATION: Cache the results immediately
                 await cacheRecommendedPeople(people)
                 
-                // DEBUG: Print some information about what we got
-                print("DEBUG: Got \(people.count) recommended people")
+                // Print some information about what we got
+                                  // Got \(people.count) recommended people
                 if let firstPerson = people.first {
-                    print("DEBUG: First person: \(firstPerson.profile.display_name ?? firstPerson.profile.username ?? "Unknown")")
+                                          // First person: \(firstPerson.profile.display_name ?? firstPerson.profile.username ?? "Unknown")
                 }
             } else {
                 print("DEBUG: No recommended people returned")

@@ -279,10 +279,7 @@ struct UserProfileView: View {
                 Button("Cancel", role: .cancel) { }
             }
             .onAppear {
-                print("🔍 [UserProfileView] Main view appeared")
-                print("🔍 [UserProfileView] - userID: \(userID)")
-                print("🔍 [UserProfileView] - showCustomNavBar: \(showCustomNavBar)")
-                print("🔍 [UserProfileView] - viewModel.relationshipStatus: \(viewModel.relationshipStatus)")
+                        // UserProfileView main view appeared
                 
                 // Reset dismiss state when view appears
                 isDismissing = false
@@ -317,11 +314,7 @@ struct UserProfileView: View {
                     do {
                         await viewModel.loadData(for: userID, currentUserID: currentUserIDString)
                         
-                        print("🔍 [UserProfileView] Data loaded")
-                        print("🔍 [UserProfileView] - viewModel.followers.count: \(viewModel.followers.count)")
-                        print("🔍 [UserProfileView] - viewModel.following.count: \(viewModel.following.count)")
-                        print("🔍 [UserProfileView] - viewModel.relationshipStatus: \(viewModel.relationshipStatus)")
-                        print("🔍 [UserProfileView] - viewModel.user?.privacy_settings?.is_private_account: \(viewModel.user?.privacy_settings?.is_private_account ?? false)")
+                                // UserProfileView data loaded
                         
                         // Check if current user has blocked this user
                         if let currentUserId = UUID(uuidString: currentUserIDString) {
@@ -356,8 +349,7 @@ struct UserProfileView: View {
             NavigationLink(destination: FollowListView(profiles: viewModel.following, listType: .following), isActive: $showFollowing) { EmptyView() }
         }
         .onAppear {
-            print("🛣️ UserProfileView ZStack appeared - userID: \(userID)")
-            print("🛣️ UserProfileView: Checking NavigationLink functionality")
+                    // UserProfileView ZStack appeared
         }
     }
     
@@ -658,7 +650,7 @@ struct UserProfileView: View {
         HStack(spacing: 16) {
             NavigationLink(destination: FollowListView(profiles: viewModel.followers, listType: .followers)
                 .onAppear {
-                    print("🛣️ FollowListView (followers) appeared - profiles: \(viewModel.followers.count)")
+                    // FollowListView (followers) appeared
                 }) {
                 HStack(spacing: 4) {
                     Text("\(viewModel.followers.count)")
@@ -671,12 +663,12 @@ struct UserProfileView: View {
             }
             .buttonStyle(PlainButtonStyle())
             .onTapGesture {
-                print("🔍 [UserProfileView] Followers NavigationLink tapped")
+                // UserProfileView Followers NavigationLink tapped
             }
             
             NavigationLink(destination: FollowListView(profiles: viewModel.following, listType: .following)
                 .onAppear {
-                    print("🛣️ FollowListView (following) appeared - profiles: \(viewModel.following.count)")
+                    // FollowListView (following) appeared
                 }) {
                 HStack(spacing: 4) {
                     Text("\(viewModel.following.count)")
@@ -689,7 +681,7 @@ struct UserProfileView: View {
             }
             .buttonStyle(PlainButtonStyle())
             .onTapGesture {
-                print("🔍 [UserProfileView] Following NavigationLink tapped")
+                // UserProfileView Following NavigationLink tapped
             }
         }
     }

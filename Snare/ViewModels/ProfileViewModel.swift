@@ -1631,7 +1631,7 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         await fetchData()
     }
     
-    // Debug function to clear all cache if something goes wrong
+    // Function to clear all cache if something goes wrong
     func clearAllCache() {
         cacheService.clearAll()
         hasLoadedProfile = false

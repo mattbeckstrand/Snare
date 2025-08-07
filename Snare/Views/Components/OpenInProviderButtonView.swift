@@ -60,8 +60,8 @@ struct OpenInProviderButtonView: View {
                 }
                 .buttonStyle(PlainButtonStyle())
             } else {
-                // Debug: Show current state when neither loading nor URL available
-                Text("🔍 DEBUG: isLoading=\(isLoading), hasURL=\(providerURL != nil), platform=\(platformName)")
+                // Show current state when neither loading nor URL available
+                Text("🔍 Loading...")
                     .font(.caption)
                     .padding()
                     .background(Color.orange)

@@ -233,20 +233,14 @@ struct UnifiedProfileView: View {
                 NavigationLink(destination: FollowListView(profiles: following, listType: .following), isActive: $showFollowing) { EmptyView() }
             }
             .onAppear {
-                print("🛣️ UnifiedProfileView ZStack appeared - selectedTab: \(selectedProfileTab)")
-                print("🛣️ Navigation container: NavigationView is present")
+                        // UnifiedProfileView ZStack appeared
             }
             .navigationBarHidden(true)
             .padding(.top, -16)
         }
         .navigationViewStyle(StackNavigationViewStyle())
         .onAppear {
-            print("🔍 [UnifiedProfileView] Main view appeared")
-            print("🔍 [UnifiedProfileView] - userID: \(userID)")
-            print("🔍 [UnifiedProfileView] - isCurrentUser: \(isCurrentUser)")
-            print("🔍 [UnifiedProfileView] - currentProfile?.id: \(currentProfile?.id ?? "nil")")
-            print("🔍 [UnifiedProfileView] - relationshipStatus: \(relationshipStatus)")
-            print("🔍 [UnifiedProfileView] - canViewProfile: \(canViewProfile)")
+            // UnifiedProfileView main view appeared
             
             Task {
                 // Clear any stale deep link state to prevent random reviews from appearing
@@ -260,9 +254,7 @@ struct UnifiedProfileView: View {
                 // Load data in background for faster initial display
                 await loadData()
                 
-                print("🔍 [UnifiedProfileView] Data loaded")
-                print("🔍 [UnifiedProfileView] - followers.count: \(followers.count)")
-                print("🔍 [UnifiedProfileView] - following.count: \(following.count)")
+                            // UnifiedProfileView data loaded
             }
         }
         .sheet(item: $activeSheet) { sheet in
@@ -445,8 +437,7 @@ struct UnifiedProfileView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
                 .onAppear {
-                    print("🔍 [UnifiedProfileView] Reviews tab action buttons appeared")
-                    print("🔍 [UnifiedProfileView] - isCurrentUser: \(isCurrentUser)")
+                                // UnifiedProfileView reviews tab action buttons appeared
                 }
             } else if selectedProfileTab == .listens {
                 HStack {
@@ -473,8 +464,7 @@ struct UnifiedProfileView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
                 .onAppear {
-                    print("🔍 [UnifiedProfileView] Listens tab action buttons appeared")
-                    print("🔍 [UnifiedProfileView] - isCurrentUser: \(isCurrentUser)")
+                                // UnifiedProfileView listens tab action buttons appeared
                 }
             } else if selectedProfileTab == .playlists {
                 HStack {
@@ -505,8 +495,7 @@ struct UnifiedProfileView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
                 .onAppear {
-                    print("🔍 [UnifiedProfileView] Playlists tab action buttons appeared")
-                    print("🔍 [UnifiedProfileView] - isCurrentUser: \(isCurrentUser)")
+                                // UnifiedProfileView playlists tab action buttons appeared
                 }
             } else if selectedProfileTab == .replies {
                 HStack {
@@ -537,8 +526,7 @@ struct UnifiedProfileView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
                 .onAppear {
-                    print("🔍 [UnifiedProfileView] Replies tab action buttons appeared")
-                    print("🔍 [UnifiedProfileView] - isCurrentUser: \(isCurrentUser)")
+                                // UnifiedProfileView replies tab action buttons appeared
                 }
         }
     }

@@ -16,12 +16,4 @@ struct RepostHeader: View {
     }
 }
 
-#if DEBUG
-struct RepostHeader_Previews: PreviewProvider {
-    static var previews: some View {
-        let profile = Profile(id: UUID().uuidString, username: "alice", display_name: "Alice", avatar_url: nil, bio: nil, created_at: nil, theme_preference: nil, notification_settings: nil, privacy_settings: nil, website_links: nil, name: nil, provider: nil, password: nil)
-        RepostHeader(reposter: profile)
-            .previewLayout(.sizeThatFits)
-    }
-}
-#endif 
+ 

@@ -117,7 +117,7 @@ struct FollowListView: View {
             }
         }
         .onAppear {
-            print("📋 FollowListView: View appeared for \(listType == .followers ? "FOLLOWERS" : "FOLLOWING") list with \(profiles.count) profiles")
+            // FollowListView: View appeared
             Task {
                 await fetchAndCacheAllRelationshipStatuses()
             }
@@ -126,21 +126,19 @@ struct FollowListView: View {
 
     private func fetchAndCacheAllRelationshipStatuses() async {
         let profileIDs = profiles.compactMap { UUID(uuidString: $0.id) }
-        print("📋 FollowListView: Starting to fetch relationship statuses for \(listType == .followers ? "FOLLOWERS" : "FOLLOWING") list")
-        print("📋 FollowListView: Total profiles: \(profiles.count), Valid UUIDs: \(profileIDs.count)")
+        // FollowListView: Starting to fetch relationship statuses
         
         guard !profileIDs.isEmpty else { 
-            print("📋 FollowListView: No valid profile IDs found, returning early")
+            // FollowListView: No valid profile IDs found, returning early
             return 
         }
         
         // Fetch the actual relationship status for all provided profiles
-        print("📋 FollowListView: Fetching relationship statuses from server")
-        print("📋 FollowListView: Profile IDs to fetch: \(profileIDs.map { $0.uuidString })")
+        // FollowListView: Fetching relationship statuses from server
         
         do {
             let statuses = try await RelationshipService.shared.getRelationshipStatuses(for: profileIDs)
-            print("📋 FollowListView: Successfully fetched \(statuses.count) relationship statuses from server")
+            // FollowListView: Successfully fetched relationship statuses from server
             
             var statusDict: [String: RelationshipStatus] = [:]
             for (uuid, status) in statuses {
@@ -150,25 +148,24 @@ struct FollowListView: View {
                 // Find the profile name for better logging
                 let profileName = profiles.first(where: { $0.id.lowercased() == lowercaseUUID })?.display_name ?? 
                                 profiles.first(where: { $0.id.lowercased() == lowercaseUUID })?.username ?? "Unknown"
-                print("📋 FollowListView: Status for \(profileName) (\(lowercaseUUID)) = \(status)")
+                // FollowListView: Status cached
             }
             self.relationshipStatuses = statusDict
-            print("📋 FollowListView: FOLLOWERS list processing complete. Total statuses cached: \(statusDict.count)")
+            // FollowListView: Processing complete
             
             // Log any profiles that didn't get a status
             let missingProfiles = profiles.filter { profile in
                 !statusDict.keys.contains(profile.id.lowercased())
             }
             if !missingProfiles.isEmpty {
-                print("📋 FollowListView: ⚠️ Missing statuses for \(missingProfiles.count) profiles:")
+                // FollowListView: Missing statuses for some profiles
                 for profile in missingProfiles {
-                    print("📋 FollowListView: ⚠️ Missing: \(profile.display_name ?? profile.username ?? "Unknown") (\(profile.id))")
+                                          // Missing status for profile
                 }
             }
         } catch {
             // If the fetch fails, we'll gracefully leave the buttons in their default state.
-            print("📋 FollowListView: ❌ Error fetching relationship statuses: \(error)")
-            print("📋 FollowListView: ❌ Will use default .notFollowing status for all profiles")
+            // FollowListView: Error fetching relationship statuses
         }
     }
 }
@@ -185,7 +182,7 @@ struct ModernUserRowView: View {
         self._relationshipStatus = State(initialValue: initialRelationshipStatus)
         
         let userName = user.display_name ?? user.username ?? "Unknown"
-        print("👤 ModernUserRowView: Initializing view for \(userName) (\(user.id)) with status: \(initialRelationshipStatus)")
+        // ModernUserRowView: Initializing view
     }
 
     var body: some View {
@@ -226,7 +223,7 @@ struct ModernUserRowView: View {
             // This ensures the row updates if the parent view's data changes
             // after the row has already been initialized.
             let userName = user.display_name ?? user.username ?? "Unknown"
-            print("👤 ModernUserRowView: Status changed for \(userName) from \(relationshipStatus) to \(newStatus)")
+            // ModernUserRowView: Status changed
             relationshipStatus = newStatus
         }
     }
@@ -293,53 +290,51 @@ struct ModernUserRowView: View {
     
     private func followUser() async {
         guard let userId = UUID(uuidString: user.id) else { 
-            print("👤 ModernUserRowView: ❌ Follow failed - invalid user ID for \(user.display_name ?? user.username ?? "Unknown")")
+            // ModernUserRowView: Follow failed - invalid user ID
             return 
         }
         
         let userName = user.display_name ?? user.username ?? "Unknown"
-        print("👤 ModernUserRowView: Starting follow action for \(userName) (\(userId.uuidString))")
-        print("👤 ModernUserRowView: Current relationship status: \(relationshipStatus)")
+        // ModernUserRowView: Starting follow action
         
         isLoadingRelationship = true
         
         do {
             try await RelationshipService.shared.follow(userId: userId)
-            print("👤 ModernUserRowView: ✅ Successfully called follow for \(userName)")
+            // ModernUserRowView: Successfully called follow
             
             if let newStatus = try? await RelationshipService.shared.getRelationshipStatus(for: userId) {
-                print("👤 ModernUserRowView: ✅ Fetched new status for \(userName): \(newStatus)")
+                // ModernUserRowView: Fetched new status
                 self.relationshipStatus = newStatus
             } else {
-                print("👤 ModernUserRowView: ⚠️ Could not fetch new status for \(userName), keeping current status")
+                // ModernUserRowView: Could not fetch new status, keeping current status
             }
             self.isLoadingRelationship = false
         } catch {
-            print("👤 ModernUserRowView: ❌ Follow failed for \(userName): \(error)")
+            // ModernUserRowView: Follow failed
             self.isLoadingRelationship = false
         }
     }
     
     private func unfollowUser() async {
         guard let userId = UUID(uuidString: user.id) else { 
-            print("👤 ModernUserRowView: ❌ Unfollow failed - invalid user ID for \(user.display_name ?? user.username ?? "Unknown")")
+            // ModernUserRowView: Unfollow failed - invalid user ID
             return 
         }
         
         let userName = user.display_name ?? user.username ?? "Unknown"
-        print("👤 ModernUserRowView: Starting unfollow action for \(userName) (\(userId.uuidString))")
-        print("👤 ModernUserRowView: Current relationship status: \(relationshipStatus)")
+        // ModernUserRowView: Starting unfollow action
         
         isLoadingRelationship = true
         
         do {
             try await RelationshipService.shared.unfollow(userId: userId)
-            print("👤 ModernUserRowView: ✅ Successfully called unfollow for \(userName)")
+            // ModernUserRowView: Successfully called unfollow
             self.relationshipStatus = .notFollowing
-            print("👤 ModernUserRowView: ✅ Set relationship status to .notFollowing for \(userName)")
+            // ModernUserRowView: Set relationship status to .notFollowing
             self.isLoadingRelationship = false
         } catch {
-            print("👤 ModernUserRowView: ❌ Unfollow failed for \(userName): \(error)")
+            // ModernUserRowView: Unfollow failed
             self.isLoadingRelationship = false
         }
     }

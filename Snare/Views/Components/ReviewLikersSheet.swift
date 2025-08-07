@@ -76,10 +76,4 @@ struct ReviewLikersSheet: View {
     }
 }
 
-#if DEBUG
-struct ReviewLikersSheet_Previews: PreviewProvider {
-    static var previews: some View {
-        ReviewLikersSheet(reviewId: UUID())
-    }
-}
-#endif 
+ 

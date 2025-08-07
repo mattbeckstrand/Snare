@@ -153,34 +153,7 @@ struct AdminContentDetailView: View {
                         .foregroundColor(.secondary)
                         .italic()
                     
-                    #if DEBUG
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Debug Information")
-                            .font(.headline)
-                            .fontWeight(.semibold)
-                        
-                        Text("Content Type: \(contentType)")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        
-                        Text("Content ID: \(contentId)")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        
-                        if let content = content {
-                            Text("Content Object: \(String(describing: content))")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        } else {
-                            Text("Content Object: nil")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                    }
-                    .padding()
-                    .background(Color(.systemGray6))
-                    .cornerRadius(8)
-                    #endif
+
                 }
             }
         }

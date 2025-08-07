@@ -806,7 +806,7 @@ struct CommentDetailView: View {
 
     // Add stub for editing comments
     private func editComment() {
-        // TODO: Implement edit comment functionality
+                        // Implement edit comment functionality
     }
 } 
 

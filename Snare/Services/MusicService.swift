@@ -225,10 +225,6 @@ class MusicService {
             artistNames: song.artistNames
         )
         
-        #if DEBUG
-        #endif
-        
-        
         try await client.database
             .from("songs")
             .insert(songMeta)

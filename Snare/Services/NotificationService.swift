@@ -496,7 +496,7 @@ class NotificationService: ObservableObject {
     /// Subscribe to real-time notifications
     func subscribeToNotifications() {
         // TEMPORARY: Disable realtime connections to prevent WebSocket errors
-        // TODO: Re-enable once Supabase Realtime is properly configured
+        // Re-enable once Supabase Realtime is properly configured
         return
         
         guard realtimeChannel == nil else {

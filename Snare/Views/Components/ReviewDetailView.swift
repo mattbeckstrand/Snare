@@ -671,7 +671,7 @@ struct ReviewDetailView: View {
                 )
                 .onAppear {
                     let avatar = authViewModel.profile?.avatar_url ?? authViewModel.user?.avatar_url
-                    print("🟢 ReviewDetailView: composer avatarUrl = \(avatar ?? "nil")")
+                    // ReviewDetailView: composer avatarUrl
                 }
                 
                 MentionTextField(
@@ -905,7 +905,7 @@ struct ReviewDetailView: View {
     
     /// Force refresh comments by clearing cache and fetching fresh data
     private func forceRefreshComments() async {
-        print("🟢 ReviewDetailView: forceRefreshComments - isDiscovery=\(isDiscovery)")
+        // ReviewDetailView: forceRefreshComments
         do {
             if isDiscovery {
                 let discoveryId = favorite.id.uuidString
@@ -913,17 +913,17 @@ struct ReviewDetailView: View {
                 let rawComments = try await discoveryCommentService.fetchComments(for: discoveryId)
                 let roots = rawComments.filter { $0.parentId == nil }
                 await MainActor.run { discoveryComments = roots }
-                print("🟢 ReviewDetailView: fetched \(rawComments.count) discovery comments, roots=\(roots.count)")
+                // ReviewDetailView: fetched discovery comments
             } else {
                 let reviewId = favorite.id.uuidString
                 reviewCommentService.clearCache(for: reviewId)
                 let rawComments = try await reviewCommentService.fetchComments(for: reviewId)
                 let roots = rawComments.filter { $0.parentId == nil }
                 await MainActor.run { comments = roots }
-                print("🟢 ReviewDetailView: fetched \(rawComments.count) review comments, roots=\(roots.count)")
+                // ReviewDetailView: fetched review comments
             }
         } catch {
-            print("🔴 ReviewDetailView: forceRefreshComments failed - \(error)")
+            // ReviewDetailView: forceRefreshComments failed
         }
     }
     private func loadLikeStatus() async {
@@ -1176,7 +1176,7 @@ struct ReviewDetailView: View {
         let content = newComment.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !content.isEmpty else { return }
         let parentId = replyTarget?.id
-        print("🟢 ReviewDetailView: postComment - content=\(content.prefix(40))..., parentId=\(parentId?.uuidString ?? "none"), isDiscovery=\(isDiscovery)")
+        // ReviewDetailView: postComment
 
         // Build optimistic placeholder comment
         let tempId = UUID()
@@ -1228,18 +1228,18 @@ struct ReviewDetailView: View {
         Task {
             do {
                 if isDiscovery {
-                    print("🟢 ReviewDetailView: posting discovery comment for discoveryId=\(favorite.id.uuidString)")
+                    // ReviewDetailView: posting discovery comment
                     let newCommentObj = try await discoveryCommentService.addComment(discoveryId: favorite.id.uuidString, content: content, parentId: parentId)
-                    print("🟢 ReviewDetailView: discovery comment posted successfully id=\(newCommentObj.id)")
+                    // ReviewDetailView: discovery comment posted successfully
                     await MainActor.run {
                         if let idx = discoveryComments.firstIndex(where: { $0.id == tempId }) {
                             discoveryComments[idx] = newCommentObj
                         }
                     }
                 } else {
-                    print("🟢 ReviewDetailView: posting review comment for reviewId=\(favorite.id.uuidString)")
+                    // ReviewDetailView: posting review comment
                     let newCommentObj = try await reviewCommentService.addComment(reviewId: favorite.id.uuidString, content: content, parentId: parentId)
-                    print("🟢 ReviewDetailView: review comment posted successfully id=\(newCommentObj.id)")
+                    // ReviewDetailView: review comment posted successfully
                     await MainActor.run {
                         if let idx = comments.firstIndex(where: { $0.id == tempId }) {
                             comments[idx] = newCommentObj
@@ -1250,14 +1250,14 @@ struct ReviewDetailView: View {
                 // Add a small delay to ensure mentions are processed in the database
                 try? await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
                 
-                print("🟢 ReviewDetailView: refreshing comments after post")
+                // ReviewDetailView: refreshing comments after post
                 // Force refresh to get the complete data including mentions
                 await forceRefreshComments()
                 await loadCommentCount()
-                print("🟢 ReviewDetailView: refresh complete")
+                // ReviewDetailView: refresh complete
 
             } catch {
-                print("🔴 ReviewDetailView: failed to post comment - \(error)")
+                // ReviewDetailView: failed to post comment
                 await MainActor.run {
                     if isDiscovery {
                         if let idx = discoveryComments.firstIndex(where: { $0.id == tempId }) {
@@ -1278,6 +1278,6 @@ struct ReviewDetailView: View {
 
     // Add stub for editing posts
     private func editPost() {
-        // TODO: Implement edit post functionality
+                        // Implement edit post functionality
     }
 } 

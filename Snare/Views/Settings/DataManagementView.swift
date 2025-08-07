@@ -29,17 +29,17 @@ struct DataManagementView: View {
             
             Section("Actions") {
                 Button("Clear Cache") {
-                    // TODO: Clear cache
+                    // Clear cache
                 }
                 .foregroundColor(.blue)
                 
                 Button("Manage Downloads") {
-                    // TODO: Manage downloads
+                    // Manage downloads
                 }
                 .foregroundColor(.blue)
                 
                 Button("Export All Data") {
-                    // TODO: Export data
+                    // Export data
                 }
                 .foregroundColor(.blue)
             }

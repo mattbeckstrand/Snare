@@ -231,11 +231,7 @@ struct AlbumDetailView: View {
     }
     
     private func loadStats() {
-        #if DEBUG
-        #endif
         guard !isLoadingStats else {
-            #if DEBUG
-            #endif
             return
         }
         isLoadingStats = true
@@ -249,15 +245,11 @@ struct AlbumDetailView: View {
                 )
                 await MainActor.run {
                     self.stats = albumStats
-                    #if DEBUG
-                    #endif
                     self.isLoadingStats = false
                 }
             } catch {
                 await MainActor.run {
                     self.isLoadingStats = false
-                    #if DEBUG
-                    #endif
                 }
             }
         }

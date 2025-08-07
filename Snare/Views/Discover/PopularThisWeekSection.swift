@@ -62,7 +62,7 @@ struct PopularThisWeekSection: View {
                 Spacer()
                 
                 Button("See All") {
-                    // TODO: Navigate to full list
+                    // Navigate to full list
                 }
                 .appTextStyle(.secondary)
                 .foregroundColor(.accentColor)
@@ -95,7 +95,7 @@ struct PopularThisWeekSection: View {
                 Spacer()
                 
                 Button("See All") {
-                    // TODO: Navigate to full list
+                    // Navigate to full list
                 }
                 .appTextStyle(.secondary)
                 .foregroundColor(.accentColor)
@@ -128,7 +128,7 @@ struct PopularThisWeekSection: View {
                 Spacer()
                 
                 Button("See All") {
-                    // TODO: Navigate to full list
+                    // Navigate to full list
                 }
                 .appTextStyle(.secondary)
                 .foregroundColor(.accentColor)

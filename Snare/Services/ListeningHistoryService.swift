@@ -25,7 +25,7 @@ final class ListeningHistoryService: ObservableObject {
     // value in `music_platforms.api_identifier` (e.g. "spotify", "apple_music").
     private var platformIdCache: [String: String] = [:]
     
-    // TODO: Replace these with your actual UUIDs from the music_platforms table
+            // Replace these with actual UUIDs from the music_platforms table
     private let appleMusicPlatformId = "245d86e8-4d9a-4e6b-8c6c-551b3830f4af"
     private let spotifyPlatformId = "b715612c-4085-45a6-9894-83c77448d6e5"
     

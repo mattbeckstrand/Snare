@@ -187,7 +187,12 @@ class DeepLinkService: ObservableObject {
             if let commentId = navigationData["commentId"],
                let parentId = navigationData["parentId"],
                let parentType = navigationData["parentType"] {
-                navigateToCommentDetail(commentId: commentId, parentId: parentId, parentType: parentType)
+                // Handle comment detail navigation
+                if let commentUUID = UUID(uuidString: commentId) {
+                    let parentTypeEnum: TwitterCommentRow.ParentType = parentType == "discovery" ? .discovery(id: parentId) : .review(id: parentId)
+                    activeComment = (commentUUID, parentTypeEnum)
+                    shouldNavigate = true
+                }
                 // Navigating to comment
             }
         case "user_profile":
@@ -307,13 +312,25 @@ class DeepLinkService: ObservableObject {
                 
                 if contentType.contains("review") {
                     // Mention in a review comment
-                    navigateToCommentDetail(commentId: commentId, parentId: parentId, parentType: "review")
+                    if let commentUUID = UUID(uuidString: commentId) {
+                        let parentTypeEnum: TwitterCommentRow.ParentType = .review(id: parentId)
+                        activeComment = (commentUUID, parentTypeEnum)
+                        shouldNavigate = true
+                    }
                 } else if contentType.contains("discovery") {
                     // Mention in a discovery comment
-                    navigateToCommentDetail(commentId: commentId, parentId: parentId, parentType: "discovery")
+                    if let commentUUID = UUID(uuidString: commentId) {
+                        let parentTypeEnum: TwitterCommentRow.ParentType = .discovery(id: parentId)
+                        activeComment = (commentUUID, parentTypeEnum)
+                        shouldNavigate = true
+                    }
                 } else {
                     // Fallback to review
-                    navigateToCommentDetail(commentId: commentId, parentId: parentId, parentType: "review")
+                    if let commentUUID = UUID(uuidString: commentId) {
+                        let parentTypeEnum: TwitterCommentRow.ParentType = .review(id: parentId)
+                        activeComment = (commentUUID, parentTypeEnum)
+                        shouldNavigate = true
+                    }
                 }
                 // Navigating to comment
             }
@@ -488,78 +505,11 @@ class DeepLinkService: ObservableObject {
         UserDefaults.standard.removeObject(forKey: "pendingDeepLinkData")
     }
     
-    // MARK: - Testing Utilities
-    
-    /// Navigate to comment detail
-    private func navigateToCommentDetail(commentId: String, parentId: String, parentType: String) {
-        // Convert string IDs to UUIDs
-        guard let commentUUID = UUID(uuidString: commentId) else { 
-            return 
-        }
-        
-        // Determine parent type
-        let parentTypeEnum: TwitterCommentRow.ParentType = parentType == "discovery" ? .discovery(id: parentId) : .review(id: parentId)
-        
-        // Set up comment detail navigation
-        activeComment = (commentUUID, parentTypeEnum)
-        shouldNavigate = true
-    }
+
     
 
     
-    /// Verify that all interactive elements are working properly after deep link navigation
-    func verifyInteractiveElements() {
-        // Removed the refreshReviewData notification as it was causing random reviews to appear
-        // The views should handle their own data loading without this global notification
-    }
-    
-    /// Test database queries directly to help debug data loading issues
-    func testDatabaseQueries() async {
-        
-        // Test reviews table
-        do {
-            let reviews: [UserFavorite] = try await SupabaseService.shared.client.database
-                .from("reviews")
-                .select("*, user:profiles(*)")
-                .limit(1)
-                .execute()
-                .value
-        } catch {
-        }
-        
-        // Test discoveries table
-        do {
-            let discoveries: [Discovery] = try await SupabaseService.shared.client.database
-                .from("discoveries")
-                .select("*, user:profiles(*)")
-                .limit(1)
-                .execute()
-                .value
-        } catch {
-        }
-        
-        // Test review_comments table
-        do {
-            let comments: [ReviewComment] = try await SupabaseService.shared.client.database
-                .from("review_comments")
-                .select("*, author:profiles(*)")
-                .limit(1)
-                .execute()
-                .value
-        } catch {
-        }
-        
-        // Test discovery_comments table
-        do {
-            let comments: [DiscoveryComment] = try await SupabaseService.shared.client.database
-                .from("discovery_comments")
-                .select("*, author:profiles(*)")
-                .limit(1)
-                .execute()
-                .value
-        } catch {
-        }
-    }
+
 }
 
 // MARK: - URL Extension

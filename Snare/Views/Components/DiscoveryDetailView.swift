@@ -665,7 +665,7 @@ struct DiscoveryDetailView: View {
     private func postComment() async {
         let content = newComment.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !content.isEmpty else { return }
-        print("🟢 DiscoveryDetailView: postComment - content=\(content.prefix(40))...")
+        // DiscoveryDetailView: postComment
 
         // Build optimistic placeholder
         let tempId = UUID()
@@ -693,16 +693,16 @@ struct DiscoveryDetailView: View {
         NotificationCenter.default.post(name: NSNotification.Name("ScrollToComment"), object: tempId)
 
         do {
-            print("🟢 DiscoveryDetailView: sending comment to server")
+            // DiscoveryDetailView: sending comment to server
             let newCommentObj = try await discoveryCommentService.addComment(discoveryId: discovery.id.uuidString, content: content, parentId: placeholder.parentId)
-            print("🟢 DiscoveryDetailView: comment posted id=\(newCommentObj.id)")
+            // DiscoveryDetailView: comment posted
             await MainActor.run {
                 if let idx = comments.firstIndex(where: { $0.id == tempId }) {
                     comments[idx] = newCommentObj
                 }
             }
         } catch {
-            print("🔴 DiscoveryDetailView: failed to post comment - \(error)")
+            // DiscoveryDetailView: failed to post comment
             await MainActor.run {
                 if let idx = comments.firstIndex(where: { $0.id == tempId }) {
                     comments.remove(at: idx)
@@ -713,23 +713,4 @@ struct DiscoveryDetailView: View {
     }
 }
 
-#if DEBUG
-struct DiscoveryDetailView_Previews: PreviewProvider {
-    static var previews: some View {
-        let dummy = Discovery(
-            id: UUID(),
-            userId: UUID().uuidString,
-            itemType: "song",
-            itemId: UUID().uuidString,
-            title: "Sample Song",
-            artist: "Artist",
-            album: "Album",
-            message: "You have to check this out!",
-            metadata: nil,
-            createdAt: Date(),
-            user: nil
-        )
-        DiscoveryDetailView(discovery: dummy, profile: nil, targetCommentId: nil)
-    }
-}
-#endif 
+ 

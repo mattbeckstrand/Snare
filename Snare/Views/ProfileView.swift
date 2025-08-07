@@ -1955,16 +1955,16 @@ struct TopFollowersRow: View {
     
     private func loadRelationshipStatus() async {
         guard let userId = UUID(uuidString: profile.id) else { return }
-        print("Loading relationship status for \(userId)")
+        // Loading relationship status
         
         do {
             let status = try await RelationshipService.shared.getRelationshipStatus(for: userId)
             await MainActor.run {
                 self.relationshipStatus = status
-                print("Successfully loaded relationship status for \(userId): \(status)")
+                // Successfully loaded relationship status
             }
         } catch {
-            print("Error loading relationship status for \(userId): \(error)")
+            // Error loading relationship status
         }
     }
     
@@ -1973,7 +1973,7 @@ struct TopFollowersRow: View {
             return 
         }
         
-        print("Attempting to follow user \(userId)")
+        // Attempting to follow user
         isLoadingRelationship = true
         
         do {
@@ -1986,12 +1986,12 @@ struct TopFollowersRow: View {
             await MainActor.run {
                 self.relationshipStatus = newStatus
                 self.isLoadingRelationship = false
-                print("Successfully followed user \(userId), new status: \(newStatus)")
+                // Successfully followed user
             }
         } catch {
             await MainActor.run {
                 self.isLoadingRelationship = false
-                print("Error following user \(userId): \(error)")
+                // Error following user
             }
         }
     }
@@ -1999,7 +1999,7 @@ struct TopFollowersRow: View {
     private func unfollowUser() async {
         guard let userId = UUID(uuidString: profile.id) else { return }
         
-        print("Attempting to unfollow user \(userId)")
+        // Attempting to unfollow user
         isLoadingRelationship = true
         
         do {
@@ -2007,12 +2007,12 @@ struct TopFollowersRow: View {
             await MainActor.run {
                 self.relationshipStatus = .notFollowing
                 self.isLoadingRelationship = false
-                print("Successfully unfollowed user \(userId)")
+                // Successfully unfollowed user
             }
         } catch {
             await MainActor.run {
                 self.isLoadingRelationship = false
-                print("Error unfollowing user \(userId): \(error)")
+                // Error unfollowing user
             }
         }
     }

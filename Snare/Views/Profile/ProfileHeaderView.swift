@@ -5,7 +5,7 @@ struct ProfileHeaderView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     @Binding var activeSheet: ProfileView.ActiveSheet?
     
-    // Debug flag - set this to true to see cache debug info
+    // Cache debug info flag
     private let showCacheDebug = false
 
     var body: some View {
@@ -107,7 +107,7 @@ struct ProfileHeaderView: View {
             .padding(.horizontal, 16)
             .padding(.top, 16)
             
-            // Debug view (if enabled)
+            // Cache debug view (if enabled)
             if showCacheDebug {
                 debugView
             }
@@ -143,7 +143,7 @@ struct ProfileHeaderView: View {
             }
         }
         
-        // Debug: Print the platforms found
+                    // Print the platforms found
         
         return platforms
     }
@@ -165,7 +165,7 @@ struct ProfileHeaderView: View {
         }
     }
     
-    // MARK: - Debug View
+    // MARK: - Cache Debug View
     private var debugView: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("🐛 CACHE DEBUG (remove this later)")

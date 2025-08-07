@@ -184,7 +184,7 @@ actor RelationshipService {
             }
         } catch {
             // Log error but don't fail the follow operation
-            print("Background follow tasks failed: \(error)")
+            // Background follow tasks failed
         }
     }
     
@@ -497,7 +497,7 @@ actor RelationshipService {
     
     /// Batch load relationship statuses for multiple users (optimized for lists)
     func getRelationshipStatuses(for userIds: [UUID]) async throws -> [UUID: RelationshipStatus] {
-        print("🔗 RelationshipService: Requesting relationship statuses for \(userIds.count) users")
+        // Requesting relationship statuses for users
         let client = await getClient()
         let currentUserId = try await client.auth.user().id
         var results: [UUID: RelationshipStatus] = [:]
@@ -547,7 +547,7 @@ actor RelationshipService {
             cacheStatus(status, for: cacheKey)
         }
         
-        print("🔗 RelationshipService: Returning statuses map with \(results.count) entries")
+        // Returning relationship statuses
         return results
     }
     

@@ -57,8 +57,7 @@ class AlbumArtworkLoader: ObservableObject {
 
     // MARK: - Debug helper
     private func log(_ message: String) {
-#if DEBUG
-#endif
+        // Debug logging removed for production
     }
     
     func loadArtwork(album: String, artist: String, artworkUrl: String?) async {

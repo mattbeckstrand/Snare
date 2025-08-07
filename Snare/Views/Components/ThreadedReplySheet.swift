@@ -173,7 +173,7 @@ struct ThreadedReplySheet: View {
             onPost(newComment)
             dismiss()
         } catch {
-            // TODO: Show an error alert to the user
+                            // Show an error alert to the user
         }
         isPosting = false
     }

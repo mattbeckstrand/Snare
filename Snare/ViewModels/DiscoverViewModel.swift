@@ -562,8 +562,6 @@ class DiscoverViewModel: ObservableObject {
                         return ("listened", songs)
                     } catch {
                         // Fallback: still return songs but with empty friends list
-                        #if DEBUG
-                        #endif
                         let songs = listenedSongCounts.map { pair in
                             PopularSongDaily(song: pair.song, friendsWhoListened: [], metricCount: pair.count)
                         }
@@ -584,8 +582,6 @@ class DiscoverViewModel: ObservableObject {
                         }
                         return ("reviewed", songs)
                     } catch {
-                        #if DEBUG
-                        #endif
                         let songs = reviewedSongCounts.map { pair in
                             PopularSongDaily(song: pair.song, friendsWhoListened: [], metricCount: pair.count)
                         }
@@ -605,7 +601,6 @@ class DiscoverViewModel: ObservableObject {
             }
             
             await MainActor.run {
-                // DEBUG: Log results for most listened / reviewed content
                 if !listenedSongsWeekly.isEmpty {
                     self.mostListenedToday = listenedSongsWeekly
                     self.cacheDiscoverData(key: "mostListenedToday", data: listenedSongsWeekly as [PopularSongDaily])

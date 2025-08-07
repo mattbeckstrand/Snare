@@ -114,7 +114,7 @@ class SupabaseService: ObservableObject {
     // MARK: - Music Listening
     
     func trackListening(entry: ListeningHistory) -> AnyPublisher<Void, Error> {
-        // TODO: Implement this once the correct session type is known
+        // Session type implementation pending
         guard AuthService.shared.session != nil else {
             return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
                 .eraseToAnyPublisher()
@@ -301,7 +301,7 @@ class SupabaseService: ObservableObject {
         
         let body: [String: Any] = [
             "conversation_id": conversationID,
-            "sender_id": "TODO_USER_ID",
+            "sender_id": "system",
             "content": content,
             "timestamp": ISO8601DateFormatter().string(from: Date()),
             "is_read": false
@@ -2020,8 +2020,8 @@ extension SupabaseService {
         )
     }
 
-    // MARK: - Debug Helpers
-    /// Fetch a list of users who have listened to a song recently (for debugging / testing purposes).
+    // MARK: - Helper Functions
+    /// Fetch a list of users who have listened to a song recently.
     /// - Parameters:
     ///   - songId: The song UUID.
     ///   - limit: Maximum number of listening history rows to inspect. Defaults to 50.

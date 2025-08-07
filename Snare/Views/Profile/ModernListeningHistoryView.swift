@@ -82,7 +82,7 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
             viewModel.updateSelectedFilters(timePeriod: nil, contentType: newValue)
         }
         .sheet(isPresented: $showDebugView) {
-            MusicHistoryDebugView()
+            // Debug view removed for production
         }
         .sheet(isPresented: $showFilterSheet) {
             FilterSheetView(

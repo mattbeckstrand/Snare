@@ -311,7 +311,7 @@ struct DiscoveryCommentsSheet: View {
     private func postComment() async {
         let content = newComment.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !content.isEmpty else { return }
-        print("🟢 DiscoveryCommentsSheet: postComment tapped - content=\(content.prefix(40))...")
+        // DiscoveryCommentsSheet: postComment tapped
 
         // Build optimistic placeholder
         let tempId = UUID()
@@ -341,20 +341,20 @@ struct DiscoveryCommentsSheet: View {
 
         // Fire the real request
         do {
-            print("🟢 DiscoveryCommentsSheet: sending comment to server")
+            // DiscoveryCommentsSheet: sending comment to server
             let newCommentObj = try await discoveryCommentService.addComment(
                 discoveryId: discovery.id.uuidString,
                 content: content,
                 parentId: placeholder.parentId
             )
-            print("🟢 DiscoveryCommentsSheet: server returned id=\(newCommentObj.id)")
+            // DiscoveryCommentsSheet: server returned comment
             await MainActor.run {
                 if let idx = comments.firstIndex(where: { $0.id == tempId }) {
                     comments[idx] = newCommentObj
                 }
             }
         } catch {
-            print("🔴 DiscoveryCommentsSheet: failed to post comment - \(error)")
+            // DiscoveryCommentsSheet: failed to post comment
             await MainActor.run {
                 if let idx = comments.firstIndex(where: { $0.id == tempId }) {
                     comments.remove(at: idx)

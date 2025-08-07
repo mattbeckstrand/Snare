@@ -568,7 +568,7 @@ struct StatCard: View {
 }
 
 // Legacy StatBox (value + label) kept for screens that haven’t migrated to StatCard yet.
-// TODO: Replace remaining usages with StatCard and remove this struct.
+    // Replace remaining usages with StatCard and remove this struct.
 struct StatBox: View {
     let value: String
     let label: String

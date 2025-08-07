@@ -131,9 +131,6 @@ class ProfileService {
             favorite_song: profile.favoriteSong
         )
         
-        #if DEBUG
-        #endif
-
         _ = try await client.database
             .from("profiles")
             .update(profileData)
@@ -145,12 +142,6 @@ class ProfileService {
         cacheService.remove(for: currentUserProfileKey())
         // Invalidate per-user profile cache (used when viewing profiles by ID)
         cacheService.remove(for: "user_profile_\(idString)")
-
-        #if DEBUG
-        #endif
-
-        #if DEBUG
-        #endif
     }
 
     func completeOnboardingProfile(userId: String, username: String, displayName: String, bio: String?, avatarUrl: String?, websiteLinks: [String]?) async throws {
@@ -192,9 +183,6 @@ class ProfileService {
         let fileName = "\(UUID().uuidString).jpg"
         let path = "profile_images/\(fileName)"
         
-        #if DEBUG
-        #endif
-
         try await client.storage
             .from("profile-images")
             .upload(
@@ -202,16 +190,10 @@ class ProfileService {
                 file: imageData,
                 options: FileOptions(contentType: "image/jpeg")
             )
-
-        #if DEBUG
-        #endif
         
         let url = try client.storage
             .from("profile-images")
             .getPublicURL(path: path)
-
-        #if DEBUG
-        #endif
         
         return url.absoluteString
     }

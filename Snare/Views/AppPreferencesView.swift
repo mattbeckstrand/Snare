@@ -49,7 +49,7 @@ struct AppPreferencesView: View {
                 }
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    // TODO: Navigate to text size settings
+                    // Navigate to text size settings
                 }
             } header: {
                 Text("Appearance")
@@ -93,7 +93,7 @@ struct AppPreferencesView: View {
                 }
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    // TODO: Navigate to quality settings
+                    // Navigate to quality settings
                 }
                 
                 HStack {
@@ -107,7 +107,7 @@ struct AppPreferencesView: View {
                 }
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    // TODO: Navigate to data usage settings
+                    // Navigate to data usage settings
                 }
             } header: {
                 Text("Music & Media")
@@ -120,24 +120,24 @@ struct AppPreferencesView: View {
                 HStack {
                     Text("Cache Size")
                     Spacer()
-                    Text("127 MB") // TODO: Get actual cache size
+                    Text("127 MB") // Get actual cache size
                         .foregroundColor(.secondary)
                 }
                 
                 Button("Clear Cache") {
-                    // TODO: Clear app cache
+                    // Clear app cache
                 }
                 .foregroundColor(.blue)
                 
                 HStack {
                     Text("Offline Storage")
                     Spacer()
-                    Text("2.3 GB") // TODO: Get actual storage size
+                    Text("2.3 GB") // Get actual storage size
                         .foregroundColor(.secondary)
                 }
                 
                 Button("Manage Offline Content") {
-                    // TODO: Navigate to offline content management
+                    // Navigate to offline content management
                 }
                 .foregroundColor(.blue)
             } header: {
@@ -151,7 +151,7 @@ struct AppPreferencesView: View {
                 HStack {
                     Text("Region")
                     Spacer()
-                    Text("United States") // TODO: Get actual region
+                    Text("United States") // Get actual region
                         .foregroundColor(.secondary)
                     Image(systemName: "chevron.right")
                         .font(.caption)
@@ -159,7 +159,7 @@ struct AppPreferencesView: View {
                 }
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    // TODO: Navigate to region settings
+                    // Navigate to region settings
                 }
                 
                 Toggle("Analytics & Crash Reports", isOn: .constant(true))

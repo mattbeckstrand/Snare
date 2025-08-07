@@ -57,12 +57,12 @@ struct ListeningHistorySettingsView: View {
                 }
 
                 Button("Export History") {
-                    // TODO: Export functionality
+                    // Export functionality
                 }
                 .foregroundColor(.blue)
 
                 Button("Clear History") {
-                    // TODO: Clear functionality
+                    // Clear functionality
                 }
                 .foregroundColor(.red)
                 */

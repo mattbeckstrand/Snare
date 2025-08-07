@@ -216,7 +216,7 @@ struct PlatformConnectionRow: View {
             Button("Cancel", role: .cancel) { }
             Button("Disconnect", role: .destructive) {
                 Task {
-                    // TODO: Implement disconnect functionality
+                    // Disconnect functionality implementation pending
                     await profileViewModel.disconnectPlatform(apiIdentifier: apiIdentifier)
                 }
             }

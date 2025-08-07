@@ -190,29 +190,15 @@ class ArtistArtworkLoader: ObservableObject {
                     await generateLocalPlaceholder(text: fallbackText)
                     return
                 }
-                #if DEBUG
-                #endif
 
                 // 1️⃣ Remove transparent border
                 let step1 = rawImage.trimmedTransparentBorders()
-                #if DEBUG
-                if step1.size != rawImage.size {
-                } else {
-                }
-                #endif
 
                 // 2️⃣ Remove solid-colour padding rows/columns (common in logo images)
                 let step2 = step1.trimmedUniformColorBorders()
-                #if DEBUG
-                if step2.size != step1.size {
-                } else {
-                }
-                #endif
 
                 // 3️⃣ Centre-crop to square
                 let image = step2.croppedToSquare()
-                #if DEBUG
-                #endif
 
                 await MainActor.run {
                     self.image = image

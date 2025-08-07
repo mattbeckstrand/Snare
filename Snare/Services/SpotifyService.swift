@@ -313,9 +313,6 @@ final class SpotifyService {
         let artist = artistNamesArr.first ?? ""
         let album = track.album.name
         
-        #if DEBUG
-        #endif
-        
         // Prioritize Spotify's native artwork (fast), fallback to MusicBrainz only if needed
         let albumArtUrl = await getSpotifyArtworkUrl(from: track.album, artist: artist, album: album)
         
@@ -752,12 +749,6 @@ final class SpotifyService {
         // Edge function expects JSON body with grant_type
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = #"{"grant_type":"client_credentials"}"#.data(using: .utf8)
-        #if DEBUG
-        if let bodyData = request.httpBody,
-           let bodyStr = String(data: bodyData, encoding: .utf8) {
-            let ct = request.value(forHTTPHeaderField: "Content-Type") ?? "nil"
-        }
-        #endif
         let (data, response) = try await URLSession.shared.data(for: request)
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
             let bodyPreview = String(data: data, encoding: .utf8) ?? "<non-utf8 body>"

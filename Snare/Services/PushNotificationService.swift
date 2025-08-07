@@ -249,21 +249,6 @@ class PushNotificationService: NSObject, ObservableObject {
         return settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
     }
     
-    /// Get detailed notification settings for debugging
-    func getDetailedNotificationSettings() async -> String {
-        let settings = await notificationCenter.notificationSettings()
-        return """
-        Authorization Status: \(settings.authorizationStatus.rawValue)
-        Alert Setting: \(settings.alertSetting.rawValue)
-        Badge Setting: \(settings.badgeSetting.rawValue)
-        Sound Setting: \(settings.soundSetting.rawValue)
-        Notification Center Setting: \(settings.notificationCenterSetting.rawValue)
-        Lock Screen Setting: \(settings.lockScreenSetting.rawValue)
-        """
-    }
-    
-    // MARK: - Testing
-    
     /// Get current notification status description
     func getNotificationStatusDescription() -> String {
         switch authorizationStatus {
@@ -282,59 +267,20 @@ class PushNotificationService: NSObject, ObservableObject {
         }
     }
     
-    /// Send a test notification (for debugging)
-    func sendTestNotification() {
-        
-        // First check if we're authorized
-        notificationCenter.getNotificationSettings { settings in
-            
-            // Get app state on main thread to avoid threading issues
-            DispatchQueue.main.async {
-                let appState = UIApplication.shared.applicationState.rawValue
-            }
-            
-            if settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional {
-                // Send immediate notification
-                self.scheduleLocalNotification(
-                    title: "Test Notification",
-                    body: "This is a test notification from Snare",
-                    category: "DEFAULT",
-                    userInfo: ["type": "test"],
-                    timeInterval: 1
-                )
-                
-                // Also schedule a delayed notification to test background delivery
-                self.scheduleLocalNotification(
-                    title: "Delayed Test",
-                    body: "This notification was scheduled 5 seconds ago",
-                    category: "DEFAULT",
-                    userInfo: ["type": "delayed_test"],
-                    timeInterval: 5
-                )
-                
-                // If provisional, suggest requesting full authorization
-                if settings.authorizationStatus == .provisional {
-                    
-                    // Try a different approach for provisional notifications
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-                        self.scheduleLocalNotification(
-                            title: "Provisional Test",
-                            body: "This is a provisional notification test",
-                            category: "DEFAULT",
-                            userInfo: ["type": "provisional_test"],
-                            timeInterval: 0
-                        )
-                    }
-                }
-            } else if settings.authorizationStatus == .denied {
-                // Open settings to allow user to enable notifications
-                DispatchQueue.main.async {
-                    self.openNotificationSettings()
-                }
-            } else {
-            }
-        }
+    /// Get detailed notification settings for debugging
+    func getDetailedNotificationSettings() async -> String {
+        let settings = await notificationCenter.notificationSettings()
+        return """
+        Authorization Status: \(settings.authorizationStatus.rawValue)
+        Alert Setting: \(settings.alertSetting.rawValue)
+        Badge Setting: \(settings.badgeSetting.rawValue)
+        Sound Setting: \(settings.soundSetting.rawValue)
+        Notification Center Setting: \(settings.notificationCenterSetting.rawValue)
+        Lock Screen Setting: \(settings.lockScreenSetting.rawValue)
+        """
     }
+    
+
     
     // MARK: - Error Handling
     
@@ -569,7 +515,7 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
     }
     
     private func handleMessageCreation(userInfo: [String: Any], message: String) async {
-        // TODO: Implement message creation when messaging is available
+        // Message creation implementation pending
     }
     
     // MARK: - Direct Edge Function Calls
@@ -617,43 +563,5 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
         }
     }
     
-    /// Test the edge function directly
-    func testEdgeFunction() async {
-        
-        do {
-            let session = try await SupabaseService.shared.client.auth.session
-            let userId = session.user.id.uuidString
-            
-            try await sendPushNotificationDirectly(
-                userId: userId,
-                title: "🧪 Edge Function Test",
-                body: "Testing direct edge function call from iOS app",
-                type: "test",
-                data: ["test": "direct_call", "timestamp": Date().timeIntervalSince1970],
-                badge: 1
-            )
-        } catch {
-        }
-    }
-    
-    /// Test push notification to current user
-    func testPushNotificationToCurrentUser() async {
-        
-        do {
-            let session = try await SupabaseService.shared.client.auth.session
-            let userId = session.user.id.uuidString
-            
-            
-            try await SupabaseService.shared.sendPushNotification(
-                userId: userId,
-                title: "🧪 Test Notification",
-                body: "This is a test notification to verify push notifications are working!",
-                type: "test",
-                data: ["source": "ios_test", "timestamp": Date().timeIntervalSince1970],
-                badge: 1
-            )
-            
-        } catch {
-        }
-    }
+
 } 

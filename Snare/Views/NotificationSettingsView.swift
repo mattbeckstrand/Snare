@@ -19,125 +19,9 @@ struct NotificationSettingsView: View {
     
     var body: some View {
         List {
-            // System Push Notifications Section
-            Section {
-                HStack {
-                    Toggle("Push Notifications", isOn: $pushNotificationsEnabled)
-                        .onChange(of: pushNotificationsEnabled) { newValue in
-                            if hasLoaded {
-                                saveNotificationSettings()
-                            }
-                        }
-                    
-                    Spacer()
-                    
-                    Text(PushNotificationService.shared.getNotificationStatusDescription())
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-                
-                if !pushNotificationsEnabled {
-                    Text("All notifications are disabled")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                } else if PushNotificationService.shared.authorizationStatus == .denied {
-                    Button("Open Settings") {
-                        PushNotificationService.shared.openNotificationSettings()
-                    }
-                    .foregroundColor(.blue)
-                } else if PushNotificationService.shared.authorizationStatus == .notDetermined {
-                    Button("Request Permissions") {
-                        Task {
-                            await PushNotificationService.shared.requestAuthorization()
-                        }
-                    }
-                    .foregroundColor(.blue)
-                } else if PushNotificationService.shared.authorizationStatus == .provisional {
-                    Button("Request Full Permissions") {
-                        Task {
-                            await PushNotificationService.shared.requestFullAuthorization()
-                        }
-                    }
-                    .foregroundColor(.blue)
-                }
-            } header: {
-                Text("System Settings")
-            } footer: {
-                if !pushNotificationsEnabled {
-                    Text("Push notifications are turned off. No notifications will be received.")
-                } else if PushNotificationService.shared.authorizationStatus == .denied {
-                    Text("Notifications are currently denied. Tap 'Open Settings' to enable them.")
-                } else if PushNotificationService.shared.authorizationStatus == .notDetermined {
-                    Text("Notifications not yet requested. Tap 'Request Permissions' to enable them.")
-                } else if PushNotificationService.shared.authorizationStatus == .provisional {
-                    Text("Provisional notifications enabled. For full functionality, request full permissions.")
-                } else {
-                    Text("Push notifications are enabled for this app.")
-                }
-            }
-            
-            // Core Notifications (from database model - these actually work)
-            Section {
-                Toggle("Likes", isOn: $likesEnabled)
-                    .onChange(of: likesEnabled) { newValue in
-                        if hasLoaded {
-                            saveNotificationSettings()
-                        }
-                    }
-                    .disabled(!pushNotificationsEnabled)
-                
-                Toggle("Comments", isOn: $commentsEnabled)
-                    .onChange(of: commentsEnabled) { newValue in
-                        if hasLoaded {
-                            saveNotificationSettings()
-                        }
-                    }
-                    .disabled(!pushNotificationsEnabled)
-                
-                Toggle("Follows", isOn: $followsEnabled)
-                    .onChange(of: followsEnabled) { newValue in
-                        if hasLoaded {
-                            saveNotificationSettings()
-                        }
-                    }
-                    .disabled(!pushNotificationsEnabled)
-                
-                Toggle("Reposts", isOn: $repostsEnabled)
-                    .onChange(of: repostsEnabled) { newValue in
-                        if hasLoaded {
-                            saveNotificationSettings()
-                        }
-                    }
-                    .disabled(!pushNotificationsEnabled)
-                
-                Toggle("Mentions", isOn: $mentionsEnabled)
-                    .onChange(of: mentionsEnabled) { newValue in
-                        if hasLoaded {
-                            saveNotificationSettings()
-                        }
-                    }
-                    .disabled(!pushNotificationsEnabled)
-            } header: {
-                Text("Notification Types")
-            } footer: {
-                if !pushNotificationsEnabled {
-                    Text("Enable push notifications above to configure notification types.")
-                } else {
-                    Text("Choose which activities you'd like to be notified about.")
-                }
-            }
-            
-            // Management Section
-            Section {
-                Button("Clear All Notifications") {
-                    clearAllNotifications()
-                }
-                .foregroundColor(.blue)
-            } header: {
-                Text("Management")
-            } footer: {
-                Text("Clear all notifications from your device.")
-            }
+            systemPushNotificationsSection
+            notificationTypesSection
+            managementSection
         }
         .navigationTitle("Notifications")
         .navigationBarTitleDisplayMode(.large)
@@ -174,6 +58,131 @@ struct NotificationSettingsView: View {
                 }
             }
         )
+    }
+    
+    // MARK: - View Components
+    
+    private var systemPushNotificationsSection: some View {
+        Section {
+            HStack {
+                Toggle("Push Notifications", isOn: $pushNotificationsEnabled)
+                    .onChange(of: pushNotificationsEnabled) { newValue in
+                        if hasLoaded {
+                            saveNotificationSettings()
+                        }
+                    }
+                
+                Spacer()
+                
+                Text(PushNotificationService.shared.getNotificationStatusDescription())
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            
+            if !pushNotificationsEnabled {
+                Text("All notifications are disabled")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            } else if PushNotificationService.shared.authorizationStatus == .denied {
+                Button("Open Settings") {
+                    PushNotificationService.shared.openNotificationSettings()
+                }
+                .foregroundColor(.blue)
+            } else if PushNotificationService.shared.authorizationStatus == .notDetermined {
+                Button("Request Permissions") {
+                    Task {
+                        await PushNotificationService.shared.requestAuthorization()
+                    }
+                }
+                .foregroundColor(.blue)
+            } else if PushNotificationService.shared.authorizationStatus == .provisional {
+                Button("Request Full Permissions") {
+                    Task {
+                        await PushNotificationService.shared.requestFullAuthorization()
+                    }
+                }
+                .foregroundColor(.blue)
+            }
+        } header: {
+            Text("System Settings")
+        } footer: {
+            if !pushNotificationsEnabled {
+                Text("Push notifications are turned off. No notifications will be received.")
+            } else if PushNotificationService.shared.authorizationStatus == .denied {
+                Text("Notifications are currently denied. Tap 'Open Settings' to enable them.")
+            } else if PushNotificationService.shared.authorizationStatus == .notDetermined {
+                Text("Notifications not yet requested. Tap 'Request Permissions' to enable them.")
+            } else if PushNotificationService.shared.authorizationStatus == .provisional {
+                Text("Provisional notifications enabled. For full functionality, request full permissions.")
+            } else {
+                Text("Push notifications are enabled for this app.")
+            }
+        }
+    }
+    
+    private var notificationTypesSection: some View {
+        Section {
+            Toggle("Likes", isOn: $likesEnabled)
+                .onChange(of: likesEnabled) { newValue in
+                    if hasLoaded {
+                        saveNotificationSettings()
+                    }
+                }
+                .disabled(!pushNotificationsEnabled)
+            
+            Toggle("Comments", isOn: $commentsEnabled)
+                .onChange(of: commentsEnabled) { newValue in
+                    if hasLoaded {
+                        saveNotificationSettings()
+                    }
+                }
+                .disabled(!pushNotificationsEnabled)
+            
+            Toggle("Follows", isOn: $followsEnabled)
+                .onChange(of: followsEnabled) { newValue in
+                    if hasLoaded {
+                        saveNotificationSettings()
+                    }
+                }
+                .disabled(!pushNotificationsEnabled)
+            
+            Toggle("Reposts", isOn: $repostsEnabled)
+                .onChange(of: repostsEnabled) { newValue in
+                    if hasLoaded {
+                        saveNotificationSettings()
+                    }
+                }
+                .disabled(!pushNotificationsEnabled)
+            
+            Toggle("Mentions", isOn: $mentionsEnabled)
+                .onChange(of: mentionsEnabled) { newValue in
+                    if hasLoaded {
+                        saveNotificationSettings()
+                    }
+                }
+                .disabled(!pushNotificationsEnabled)
+        } header: {
+            Text("Notification Types")
+        } footer: {
+            if !pushNotificationsEnabled {
+                Text("Enable push notifications above to configure notification types.")
+            } else {
+                Text("Choose which activities you'd like to be notified about.")
+            }
+        }
+    }
+    
+    private var managementSection: some View {
+        Section {
+            Button("Clear All Notifications") {
+                clearAllNotifications()
+            }
+            .foregroundColor(.blue)
+        } header: {
+            Text("Management")
+        } footer: {
+            Text("Clear all notifications from your device.")
+        }
     }
     
     private func loadNotificationSettings() {

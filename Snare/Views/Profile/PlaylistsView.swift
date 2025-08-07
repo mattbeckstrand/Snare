@@ -84,7 +84,7 @@ struct PlaylistsView: View {
                         .foregroundColor(.gray.opacity(0.7))
                         .multilineTextAlignment(.center)
                     
-                    // Debug info for platform connections
+                    // Info for platform connections
                     VStack(spacing: 8) {
                         Text("Debug Info:")
                             .font(.system(size: 12, weight: .bold))
@@ -464,7 +464,7 @@ struct PlaylistDetailModalView: View {
         }
         .onAppear {
             
-            // Debug which condition is being met
+            // Which condition is being met
             if isLoading {
             } else if songs.isEmpty {
             } else {

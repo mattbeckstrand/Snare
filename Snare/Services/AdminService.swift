@@ -90,9 +90,6 @@ class AdminService: ObservableObject {
         do {
             return try await isAdmin()
         } catch {
-            #if DEBUG
-
-            #endif
             return false
         }
     }
@@ -108,14 +105,8 @@ class AdminService: ObservableObject {
                 .execute()
                 .value
             
-            #if DEBUG
-
-            #endif
             return true
         } catch {
-            #if DEBUG
-
-            #endif
             return false
         }
     }
@@ -149,10 +140,6 @@ class AdminService: ObservableObject {
         } catch {
             results["comment_reports"] = false
         }
-        
-        #if DEBUG
-
-        #endif
         
         return results
     }
