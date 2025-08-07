@@ -96,7 +96,7 @@ class StartupPerformanceManager: ObservableObject {
                 
                 // Priority 3: Friends list and activity (using shared data)
                 group.addTask {
-                    await FriendsViewModel.shared.refreshAll()
+                    await FriendsViewModel.shared.refreshAll(forceRefresh: false)
                 }
                 
                 // Priority 4: Enhancement data for Discovery

@@ -35,7 +35,8 @@ struct FriendsView: View {
             .navigationTitle("Friends")
             .navigationBarTitleDisplayMode(.large)
             .refreshable {
-                await viewModel.refreshAll()
+                // PERF OPTIMIZATION: Use force refresh for pull-to-refresh
+                await viewModel.refreshAll(forceRefresh: true)
             }
             .searchable(text: $searchText, prompt: "Search people...")
             .onChange(of: searchText) { newValue in
@@ -52,7 +53,7 @@ struct FriendsView: View {
             }
             .onAppear {
                 Task {
-                    // PERF OPTIMIZATION: Load data first, then preload images in background
+                    // PERF OPTIMIZATION: Load data using the new caching strategy
                     await viewModel.loadInitialData()
                     
                     // PERF OPTIMIZATION: Preload images asynchronously without blocking UI

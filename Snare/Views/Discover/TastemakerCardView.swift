@@ -38,7 +38,7 @@ struct TastemakerCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             // Hidden NavigationLink for programmatic navigation (moved out of HStack to avoid extra spacing)
-            NavigationLink(destination: destinationProfileView, isActive: $showProfile) { EmptyView() }.hidden()
+            NavigationLink(destination: destinationProfileView.navigationBarHidden(true).navigationBarBackButtonHidden(true), isActive: $showProfile) { EmptyView() }.hidden()
 
             // Header
             HStack(alignment: .top, spacing: 12) {
@@ -167,7 +167,7 @@ struct TastemakerCardView: View {
     private var destinationProfileView: some View {
         // Safely unwrap UUID – fallback blank view if invalid
         if let uuid = UUID(uuidString: tastemaker.profile.id) {
-            return AnyView(ProfileNavigationHelper.profileView(for: uuid))
+            return AnyView(UserProfileView(userID: uuid, showCustomNavBar: true))
         } else {
             return AnyView(EmptyView())
         }
