@@ -432,6 +432,19 @@ class SocialNotificationService: ObservableObject {
             
             let contentTitle = data["contentTitle"] as? String
             
+            // Fetch actor's avatar URL
+            var actorAvatarUrl: String? = nil
+            if !actorId.isEmpty {
+                let profiles: [Profile] = try await SupabaseService.shared.client
+                    .from("profiles")
+                    .select("avatar_url")
+                    .eq("id", value: actorId)
+                    .execute()
+                    .value
+                
+                actorAvatarUrl = profiles.first?.avatar_url
+            }
+            
             // Create notification record using a proper struct
             struct NotificationInsert: Codable {
                 let user_id: String
@@ -439,6 +452,7 @@ class SocialNotificationService: ObservableObject {
                 let title: String
                 let message: String
                 let actor_id: String
+                let actor_avatar_url: String?
                 let content_id: String?
                 let content_type: String?
                 let content_title: String?
@@ -464,6 +478,7 @@ class SocialNotificationService: ObservableObject {
                 title: title,
                 message: body,
                 actor_id: actorId,
+                actor_avatar_url: actorAvatarUrl,
                 content_id: contentId,
                 content_type: contentType,
                 content_title: contentTitle,
