@@ -8,6 +8,7 @@ struct AuthView: View {
     @State private var username = ""
     @State private var showingTerms = false
     @State private var showingPrivacy = false
+    @State private var acceptedTerms = false // NEW: Track terms acceptance
     // Username validation state
     @State private var usernameValidationError: UsernameValidationError? = nil
     @State private var isUsernameUnique: Bool = true
@@ -46,6 +47,11 @@ struct AuthView: View {
                     header
                     
                     formFields
+                    
+                    // NEW: Terms acceptance checkbox for signup only
+                    if isSignUp {
+                        termsAcceptanceSection
+                    }
                     
                     errorAndForgotPassword
                     
@@ -106,7 +112,10 @@ struct AuthView: View {
         VStack(spacing: 18) {
             actionButton
             toggleAuthModeButton
-            termsAndPrivacyLinks
+            // Only show terms links for login, not signup
+            if !isSignUp {
+                termsAndPrivacyLinks
+            }
         }
     }
 
@@ -214,6 +223,54 @@ struct AuthView: View {
         .animation(.easeInOut(duration: 0.2), value: disableActionButton)
     }
     
+    // NEW: Terms acceptance section
+    private var termsAcceptanceSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                Button(action: {
+                    acceptedTerms.toggle()
+                }) {
+                    Image(systemName: acceptedTerms ? "checkmark.square.fill" : "square")
+                        .foregroundColor(acceptedTerms ? .accentColor : .secondary)
+                        .font(.title2)
+                }
+                .buttonStyle(PlainButtonStyle())
+                
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("I agree to the")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    
+                    HStack(spacing: 4) {
+                        Button("Terms of Service") {
+                            showingTerms.toggle()
+                        }
+                        .font(.caption)
+                        .foregroundColor(.accentColor)
+                        
+                        Text("and")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        
+                        Button("Privacy Policy") {
+                            showingPrivacy.toggle()
+                        }
+                        .font(.caption)
+                        .foregroundColor(.accentColor)
+                    }
+                }
+            }
+            
+            if attemptedSubmit && !acceptedTerms {
+                Text("You must accept the Terms of Service and Privacy Policy to create an account.")
+                    .font(.caption)
+                    .foregroundColor(.red)
+                    .padding(.leading, 36)
+            }
+        }
+        .padding(.horizontal, 4)
+    }
+
     private var toggleAuthModeButton: some View {
         Button(action: {
             withAnimation {
@@ -228,7 +285,15 @@ struct AuthView: View {
     }
     
     private func performAuth() {
+        hideKeyboard()
+        
         if isSignUp {
+            // NEW: Validate terms acceptance for signup
+            if !acceptedTerms {
+                attemptedSubmit = true
+                return
+            }
+            
             attemptedSubmit = true
             // Guard against invalid username (extra safety)
             guard usernameValidationError == nil && isUsernameUnique else { return }
@@ -241,11 +306,14 @@ struct AuthView: View {
     // MARK: - Validation Helpers
 
     private var disableActionButton: Bool {
-        if email.isEmpty || password.isEmpty { return true }
         if isSignUp {
-            return username.isEmpty || usernameValidationError != nil || !isUsernameUnique || isCheckingUsername
+            // For signup: require all fields + terms acceptance
+            let hasValidFields = !email.isEmpty && !password.isEmpty && !username.isEmpty && isUsernameUnique && usernameValidationError == nil
+            return !hasValidFields || !acceptedTerms
+        } else {
+            // For login: just require email and password
+            return email.isEmpty || password.isEmpty
         }
-        return false
     }
 
     private func checkUsernameUniqueness(_ name: String) async {
@@ -336,7 +404,7 @@ struct AuthView: View {
             SafariView(url: URL(string: "https://snaremusic.app/terms")!)
         }
         .sheet(isPresented: $showingPrivacy) {
-            SafariView(url: URL(string: "https://snaremusic.app/privacy")!)
+            SafariView(url: URL(string: "https://snaremusic.app/terms")!)
         }
     }
 }
