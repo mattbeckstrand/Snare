@@ -41,6 +41,8 @@ struct HomeView: View {
     @State private var showDiscoverySheet = false
     @State private var discoveryToShare: (type: String, song: Song?, album: Album?, artist: String?)? = nil
     @State private var showSongSelectionForReview = false
+    @State private var showRefreshError = false
+
 
     
     var body: some View {
@@ -123,9 +125,31 @@ HStack(alignment: .bottom, spacing: 8) {
                     }
                 }
                 // Tutorial overlays are now integrated into feed content
+                if showRefreshError {
+                    VStack {
+                        Spacer()
+                        Text(viewModel.homeFeedError ?? "An unknown error occurred.")
+                            .foregroundColor(.white)
+                            .padding()
+                            .background(Color.black.opacity(0.7))
+                            .cornerRadius(10)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                            .padding(.bottom, 50)
+                    }
+                }
             }
             .coordinateSpace(name: "homeOverlay")
             .navigationBarHidden(true)
+            .onChange(of: viewModel.homeFeedError) { error in
+                if error != nil {
+                    showRefreshError = true
+                    // Automatically hide after a few seconds
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                        showRefreshError = false
+                        viewModel.homeFeedError = nil // Clear the error
+                    }
+                }
+            }
             .onAppear {
                 // COORDINATION FIX: Better coordination between cache loading and sync
                 Task {
@@ -565,7 +589,19 @@ HStack(alignment: .bottom, spacing: 8) {
                         .padding(.horizontal, 12)
                     } else if homeViewCache.isFeedLoading {
                         // Show skeleton only if loading and no cached data
-                        VStack {
+                        VStack(spacing: 8) {
+                            // Inline error when connection is unstable
+                            if let feedError = homeViewCache.feedError {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "wifi.exclamationmark")
+                                        .foregroundColor(.orange)
+                                    Text(feedError)
+                                        .appTextStyle(.secondary)
+                                        .foregroundColor(.orange)
+                                }
+                                .padding(.vertical, 8)
+                            }
+
                             ForEach(0..<3) { _ in
                                 feedCardSkeleton
                             }

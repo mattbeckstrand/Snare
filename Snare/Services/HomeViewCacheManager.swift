@@ -15,6 +15,7 @@ class HomeViewCacheManager: ObservableObject {
     // Loading states
     @Published var isFeedLoading = false
     @Published var isRecentlyPlayedLoading = false
+    @Published var feedError: String? = nil
     
     // Cache timestamps
     private var lastFeedFetch: Date?
@@ -227,17 +228,29 @@ class HomeViewCacheManager: ObservableObject {
                 userIdsToFetch: userIdsToFetch
             )
             
+            // If processed feed is empty but we already have cached data, keep existing cache.
+            // This avoids wiping the feed during temporary network issues/timeouts.
+            if processedFeed.isEmpty && !self.cachedFollowingActivity.isEmpty {
+                // Surface a soft error so the UI can show an inline message
+                await MainActor.run { self.feedError = "Unstable connection. Showing cached content." }
+                // Keep existing cache and exit gracefully
+                if shouldSetLoading { isFeedLoading = false }
+                return
+            }
+            
             // Update cache
             await MainActor.run {
                 self.cachedFollowingActivity = processedFeed
                 self.lastFeedFetch = Date()
+                self.feedError = nil
             }
             
             // Cache the processed feed
             cacheService.save(object: processedFeed, for: key("homeview_feed_cache"))
             
         } catch {
-            // Handle error silently
+            // Surface a soft error so the UI can show an inline message
+            await MainActor.run { self.feedError = "Unstable connection. Showing cached content." }
         }
         
         // Only reset loading state if we set it

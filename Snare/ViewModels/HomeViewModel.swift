@@ -709,8 +709,10 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 if attempt > maxRetries {
                     await MainActor.run {
                         self.homeFeedError = "Failed to load feed. Please check your connection and try again."
-                        self.followingActivity = []
-                        self.displayedFollowingActivity = []
+                        if self.followingActivity.isEmpty {
+                            self.followingActivity = []
+                            self.displayedFollowingActivity = []
+                        }
                     }
                 } else {
                     // Wait before retrying
