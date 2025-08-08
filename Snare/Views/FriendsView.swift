@@ -737,6 +737,10 @@ struct SearchResultCard: View {
                         buttonScale = 1.0
                     }
                 }
+                
+                // Don't refresh the recommendations list - keep the card visible
+                // The card will naturally disappear when the user navigates away and back
+                
             } catch {
                 // Check if task was cancelled
                 if Task.isCancelled { return }
@@ -789,6 +793,10 @@ struct SearchResultCard: View {
                         buttonScale = 1.0
                     }
                 }
+                
+                // Don't refresh the recommendations list - keep the card visible
+                // The card will naturally disappear when the user navigates away and back
+                
             } catch {
                 await MainActor.run {
                     // Revert the UI change if the API call failed
@@ -1141,6 +1149,10 @@ struct EnhancedPersonCardWithNavigation: View {
                         buttonScale = 1.0
                     }
                 }
+                
+                // Don't refresh the recommendations list - keep the card visible
+                // The card will naturally disappear when the user navigates away and back
+                
             } catch {
                 // Check if task was cancelled
                 if Task.isCancelled { return }
@@ -1193,6 +1205,10 @@ struct EnhancedPersonCardWithNavigation: View {
                         buttonScale = 1.0
                     }
                 }
+                
+                // Don't refresh the recommendations list - keep the card visible
+                // The card will naturally disappear when the user navigates away and back
+                
             } catch {
                 await MainActor.run {
                     // Revert the UI change if the API call failed
