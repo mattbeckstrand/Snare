@@ -43,7 +43,7 @@ struct SuggestedFriendCard: View {
             HStack(alignment: .top, spacing: 12) {
                 // Avatar
                 if let userID = UUID(uuidString: profile.id) {
-                    NavigationLink(destination: FriendProfileView(userID: userID)) {
+                    NavigationLink(destination: UserProfileView(userID: userID, showCustomNavBar: true)) {
                         ProfileAvatar(avatarUrl: profile.avatar_url, size: 60)
                     }
                     .buttonStyle(PlainButtonStyle())
