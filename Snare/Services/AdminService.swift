@@ -61,14 +61,22 @@ class AdminService: ObservableObject {
             .limit(50)
             .execute()
             .value
-        
 
+        // Fetch user reports
+        let userReports: [UserReport] = try await client.database
+            .from("user_reports")
+            .select("*")
+            .order("created_at", ascending: false)
+            .limit(50)
+            .execute()
+            .value
         
         let result = AdminReports(
             reviewReports: reviewReports,
             commentReports: commentReports,
             discoveryReports: discoveryReports,
-            totalCount: reviewReports.count + commentReports.count + discoveryReports.count
+            userReports: userReports,
+            totalCount: reviewReports.count + commentReports.count + discoveryReports.count + userReports.count
         )
         
 
@@ -418,6 +426,7 @@ struct AdminReports: Codable {
     let reviewReports: [ReviewReport]
     let commentReports: [CommentReport]
     let discoveryReports: [DiscoveryReport]
+    let userReports: [UserReport]
     let totalCount: Int
 }
 
@@ -467,6 +476,22 @@ struct DiscoveryReport: Codable, Identifiable {
     enum CodingKeys: String, CodingKey {
         case id, reason, comments
         case discoveryId = "discovery_id"
+        case createdAt = "created_at"
+        case reportedByUserId = "reported_by_user_id"
+    }
+}
+
+struct UserReport: Codable, Identifiable {
+    let id: String
+    let reportedUserId: String
+    let reason: String
+    let comments: String?
+    let createdAt: String
+    let reportedByUserId: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, reason, comments
+        case reportedUserId = "reported_user_id"
         case createdAt = "created_at"
         case reportedByUserId = "reported_by_user_id"
     }

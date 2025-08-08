@@ -52,6 +52,7 @@ struct UserProfileView: View {
     @State private var showingBlockAlert = false
     @State private var showingUnblockAlert = false
     @State private var isUserBlocked = false
+    @State private var showingReportUserSheet = false
     
     // Replies tab navigation state (separate from DeepLinkService to avoid conflicts)
     @State private var repliesNavigationState: ProfileView.RepliesNavigationState? = nil
@@ -273,10 +274,16 @@ struct UserProfileView: View {
                 Button("Share Profile") {
                     shareProfile()
                 }
+                Button("Report User", role: .destructive) {
+                    showingReportUserSheet = true
+                }
                 Button("Block User", role: .destructive) {
                     showingBlockAlert = true
                 }
                 Button("Cancel", role: .cancel) { }
+            }
+            .sheet(isPresented: $showingReportUserSheet) {
+                ReportUserSheet(reportedUserId: userID)
             }
             .onAppear {
                         // UserProfileView main view appeared

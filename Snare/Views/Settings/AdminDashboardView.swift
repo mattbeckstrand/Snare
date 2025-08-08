@@ -188,6 +188,24 @@ struct AdminDashboardView: View {
                                 )
                             }
                         }
+                        
+                        ForEach(reports.userReports, id: \.id) { report in
+                            AdminReportCard(
+                                report: report,
+                                type: "User",
+                                onRemove: { /* We don't remove users directly from here, we ban them */ },
+                                onTap: {
+                                    selectedContentType = "User"
+                                    selectedContentId = report.reportedUserId
+                                    selectedReportId = report.id
+                                    selectedReportReason = report.reason
+                                    selectedReportComments = report.comments ?? ""
+                                    selectedReportedByUserId = report.reportedByUserId
+                                    selectedReportDate = report.createdAt
+                                    showingContentDetail = true
+                                }
+                            )
+                        }
                     }
                 } else {
                     ProgressView()
@@ -330,20 +348,29 @@ struct AdminDashboardView: View {
         let newReviewReports: [ReviewReport]
         let newCommentReports: [CommentReport]
         let newDiscoveryReports: [DiscoveryReport]
+        let newUserReports: [UserReport]
         
         switch contentType.lowercased() {
         case "review":
             newReviewReports = currentReports.reviewReports.filter { $0.id != reportId }
             newCommentReports = currentReports.commentReports
             newDiscoveryReports = currentReports.discoveryReports
+            newUserReports = currentReports.userReports
         case "comment":
             newReviewReports = currentReports.reviewReports
             newCommentReports = currentReports.commentReports.filter { $0.id != reportId }
             newDiscoveryReports = currentReports.discoveryReports
+            newUserReports = currentReports.userReports
         case "discovery":
             newReviewReports = currentReports.reviewReports
             newCommentReports = currentReports.commentReports
             newDiscoveryReports = currentReports.discoveryReports.filter { $0.id != reportId }
+            newUserReports = currentReports.userReports
+        case "user":
+            newReviewReports = currentReports.reviewReports
+            newCommentReports = currentReports.commentReports
+            newDiscoveryReports = currentReports.discoveryReports
+            newUserReports = currentReports.userReports.filter { $0.id != reportId }
         default:
             return
         }
@@ -353,7 +380,8 @@ struct AdminDashboardView: View {
             reviewReports: newReviewReports,
             commentReports: newCommentReports,
             discoveryReports: newDiscoveryReports,
-            totalCount: newReviewReports.count + newCommentReports.count + newDiscoveryReports.count
+            userReports: newUserReports,
+            totalCount: newReviewReports.count + newCommentReports.count + newDiscoveryReports.count + newUserReports.count
         )
         
         // Update the local state immediately
@@ -364,13 +392,15 @@ struct AdminDashboardView: View {
         let filteredReviewReports = reports.reviewReports.filter { !dismissedReportIds.contains($0.id) }
         let filteredCommentReports = reports.commentReports.filter { !dismissedReportIds.contains($0.id) }
         let filteredDiscoveryReports = reports.discoveryReports.filter { !dismissedReportIds.contains($0.id) }
+        let filteredUserReports = reports.userReports.filter { !dismissedReportIds.contains($0.id) }
         
-        let totalCount = filteredReviewReports.count + filteredCommentReports.count + filteredDiscoveryReports.count
+        let totalCount = filteredReviewReports.count + filteredCommentReports.count + filteredDiscoveryReports.count + filteredUserReports.count
         
         return AdminReports(
             reviewReports: filteredReviewReports,
             commentReports: filteredCommentReports,
             discoveryReports: filteredDiscoveryReports,
+            userReports: filteredUserReports,
             totalCount: totalCount
         )
     }
@@ -474,6 +504,8 @@ struct AdminReportCard: View {
             return commentReport.reason
         } else if let discoveryReport = report as? DiscoveryReport {
             return discoveryReport.reason
+        } else if let userReport = report as? UserReport {
+            return userReport.reason
         }
         return "Unknown"
     }
@@ -491,6 +523,8 @@ struct AdminReportCard: View {
             return "User ID: \(commentReport.reportedByUserId)"
         } else if let discoveryReport = report as? DiscoveryReport {
             return "User ID: \(discoveryReport.reportedByUserId)"
+        } else if let userReport = report as? UserReport {
+            return "User ID: \(userReport.reportedByUserId)"
         }
         return "Unknown"
     }
@@ -502,6 +536,8 @@ struct AdminReportCard: View {
             return formatDate(commentReport.createdAt)
         } else if let discoveryReport = report as? DiscoveryReport {
             return formatDate(discoveryReport.createdAt)
+        } else if let userReport = report as? UserReport {
+            return formatDate(userReport.createdAt)
         }
         return "Unknown"
     }

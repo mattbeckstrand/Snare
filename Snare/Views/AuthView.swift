@@ -6,6 +6,8 @@ struct AuthView: View {
     @State private var email = ""
     @State private var password = ""
     @State private var username = ""
+    @State private var showingTerms = false
+    @State private var showingPrivacy = false
     // Username validation state
     @State private var usernameValidationError: UsernameValidationError? = nil
     @State private var isUsernameUnique: Bool = true
@@ -102,9 +104,9 @@ struct AuthView: View {
     
     private var actionButtons: some View {
         VStack(spacing: 18) {
-            Spacer(minLength: 20)
             actionButton
             toggleAuthModeButton
+            termsAndPrivacyLinks
         }
     }
 
@@ -310,6 +312,32 @@ struct AuthView: View {
         // Or if other fields are filled (user is likely ready)
         if !email.isEmpty && !password.isEmpty { return true }
         return false
+    }
+
+    private var termsAndPrivacyLinks: some View {
+        HStack(spacing: 4) {
+            Button("Terms of Service") {
+                showingTerms.toggle()
+            }
+            .font(.caption)
+            .foregroundColor(.secondary)
+
+            Text("and")
+                .font(.caption)
+                .foregroundColor(.secondary)
+
+            Button("Privacy Policy") {
+                showingPrivacy.toggle()
+            }
+            .font(.caption)
+            .foregroundColor(.secondary)
+        }
+        .sheet(isPresented: $showingTerms) {
+            SafariView(url: URL(string: "https://snaremusic.app/terms")!)
+        }
+        .sheet(isPresented: $showingPrivacy) {
+            SafariView(url: URL(string: "https://snaremusic.app/privacy")!)
+        }
     }
 }
 
