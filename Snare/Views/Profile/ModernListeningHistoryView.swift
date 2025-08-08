@@ -81,9 +81,7 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
         .onChange(of: viewModel.selectedContentType) { newValue in
             viewModel.updateSelectedFilters(timePeriod: nil, contentType: newValue)
         }
-        .sheet(isPresented: $showDebugView) {
-            // Debug view removed for production
-        }
+
         .sheet(isPresented: $showFilterSheet) {
             FilterSheetView(
                 selectedTimePeriod: $viewModel.selectedTimePeriod,

@@ -321,15 +321,9 @@ final class SpotifyAuthService: @unchecked Sendable {
             let body = ["grant_type": "client_credentials"]
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
             
-            // Debug: Log what we're sending
-            if let bodyString = String(data: request.httpBody ?? Data(), encoding: .utf8) {
-            }
+
             
             let (data, response) = try await URLSession.shared.data(for: request)
-            if let httpResponse = response as? HTTPURLResponse {
-            }
-            if let responseString = String(data: data, encoding: .utf8) {
-            }
             let tokenResponse = try JSONDecoder().decode(SpotifyAppTokenResponse.self, from: data)
             self.appAccessToken = tokenResponse.accessToken
             self.appTokenExpiration = Date().addingTimeInterval(TimeInterval(tokenResponse.expiresIn - 60)) // 60s buffer

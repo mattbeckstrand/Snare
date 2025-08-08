@@ -6,25 +6,28 @@ struct ProfileNavigationHelper {
     /// - Parameters:
     ///   - userID: The UUID of the user whose profile to show
     ///   - currentUserID: The UUID of the current logged-in user (optional)
+    ///   - showCustomNavBar: Whether to show the custom navigation bar (default: true)
     /// - Returns: A view that shows either the unified profile or falls back to the old system
     @MainActor
-    static func profileView(for userID: UUID, currentUserID: UUID? = nil) -> some View {
+    static func profileView(for userID: UUID, currentUserID: UUID? = nil, showCustomNavBar: Bool = true) -> some View {
         let isCurrentUser = currentUserID == userID
         
         if isCurrentUser {
             return AnyView(ProfileView(homeViewModel: HomeViewModelFactory.create()))
         } else {
-            return AnyView(UserProfileView(userID: userID, showCustomNavBar: true))
+            return AnyView(UserProfileView(userID: userID, showCustomNavBar: showCustomNavBar))
         }
     }
     
     /// Convenience method that automatically determines if it's the current user
-    /// - Parameter userID: The UUID of the user whose profile to show
+    /// - Parameters:
+    ///   - userID: The UUID of the user whose profile to show
+    ///   - showCustomNavBar: Whether to show the custom navigation bar (default: true)
     /// - Returns: A view that shows the appropriate profile
-    static func profileView(for userID: UUID) -> some View {
+    static func profileView(for userID: UUID, showCustomNavBar: Bool = true) -> some View {
         // We'll need to get the current user ID from the auth service
         // For now, we'll assume it's not the current user and let the view handle it
-        return UserProfileView(userID: userID, showCustomNavBar: true)
+        return UserProfileView(userID: userID, showCustomNavBar: showCustomNavBar)
     }
     
     /// Creates a profile view specifically for the current user

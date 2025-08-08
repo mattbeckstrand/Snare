@@ -17,6 +17,8 @@ struct AdminContentDetailView: View {
     @State private var isLoading = true
     @State private var error: String?
     @State private var showingRemoveAlert = false
+    @State private var showingSuspensionSheet = false
+    @State private var selectedSuspensionDuration: SuspensionDuration = .oneDay
     @Environment(\.dismiss) private var dismiss
     
     var body: some View {
@@ -56,22 +58,35 @@ struct AdminContentDetailView: View {
                     .foregroundColor(.blue)
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Delete") {
-                        showingRemoveAlert = true
+                    if contentType.lowercased() == "user" {
+                        Button("Suspend") {
+                            showingSuspensionSheet = true
+                        }
+                        .foregroundColor(.orange)
+                    } else {
+                        Button("Delete") {
+                            showingRemoveAlert = true
+                        }
+                        .foregroundColor(.red)
                     }
-                    .foregroundColor(.red)
                 }
             }
-            .onAppear {
-                loadContent()
+            .task {
+                // Load content immediately when the view is created
+                await loadContentAsync()
             }
-            .alert("Delete Content", isPresented: $showingRemoveAlert) {
+            .sheet(isPresented: $showingSuspensionSheet) {
+                suspensionSheet
+            }
+            .alert(contentType.lowercased() == "user" ? "Ban User" : "Delete Content", isPresented: $showingRemoveAlert) {
                 Button("Cancel", role: .cancel) { }
-                Button("Delete", role: .destructive) {
+                Button(contentType.lowercased() == "user" ? "Ban User" : "Delete", role: .destructive) {
                     removeContent()
                 }
             } message: {
-                Text("Are you sure you want to permanently remove this content? This will delete the content entirely and cannot be undone.")
+                Text(contentType.lowercased() == "user" 
+                     ? "Are you sure you want to ban this user? This will prevent them from accessing the app and cannot be undone."
+                     : "Are you sure you want to permanently remove this content? This will delete the content entirely and cannot be undone.")
             }
         }
     }
@@ -141,7 +156,27 @@ struct AdminContentDetailView: View {
                 .font(.headline)
                 .fontWeight(.semibold)
             
-            if let review = content as? UserFavorite {
+            if contentType.lowercased() == "user" {
+                // For user reports, show the reported user's information
+                if let reportedUser = contentAuthor {
+                    userContentView(reportedUser)
+                } else {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("User Information")
+                            .font(.headline)
+                            .fontWeight(.semibold)
+                        
+                        Text("User ID: \(contentId)")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                        
+                        Text("User information not available")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                            .italic()
+                    }
+                }
+            } else if let review = content as? UserFavorite {
                 reviewContentView(review)
             } else if let comment = content as? ReviewComment {
                 commentContentView(comment)
@@ -483,6 +518,113 @@ struct AdminContentDetailView: View {
     }
     
     @ViewBuilder
+    private func userContentView(_ user: Profile) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Reported User Information")
+                .font(.headline)
+                .fontWeight(.semibold)
+            
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("User ID:")
+                        .fontWeight(.medium)
+                    Spacer()
+                    Text(user.id)
+                        .foregroundColor(.secondary)
+                        .font(.subheadline)
+                }
+                
+                if let username = user.username {
+                    HStack {
+                        Text("Username:")
+                            .fontWeight(.medium)
+                        Spacer()
+                        Text(username)
+                            .foregroundColor(.primary)
+                    }
+                }
+                
+                if let displayName = user.displayName {
+                    HStack {
+                        Text("Display Name:")
+                            .fontWeight(.medium)
+                        Spacer()
+                        Text(displayName)
+                            .foregroundColor(.primary)
+                    }
+                }
+                
+                if let bio = user.bio {
+                    HStack {
+                        Text("Bio:")
+                            .fontWeight(.medium)
+                        Spacer()
+                        Text(bio)
+                            .foregroundColor(.secondary)
+                            .font(.subheadline)
+                    }
+                }
+                
+                if let createdAt = user.created_at {
+                    HStack {
+                        Text("Account Created:")
+                            .fontWeight(.medium)
+                        Spacer()
+                        Text(formatDate(createdAt))
+                            .foregroundColor(.secondary)
+                    }
+                }
+                
+                HStack {
+                    Text("Account Status:")
+                        .fontWeight(.medium)
+                    Spacer()
+                    Text(user.suspensionStatus)
+                        .foregroundColor(user.isSuspended ? .red : (user.suspended_until != nil ? .orange : .green))
+                        .font(.subheadline)
+                }
+                
+                if let suspensionReason = user.suspension_reason, !suspensionReason.isEmpty {
+                    HStack {
+                        Text("Suspension Reason:")
+                            .fontWeight(.medium)
+                        Spacer()
+                        Text(suspensionReason)
+                            .foregroundColor(.secondary)
+                            .font(.subheadline)
+                            .multilineTextAlignment(.trailing)
+                    }
+                }
+                
+                if let suspensionCount = user.suspension_count, suspensionCount > 0 {
+                    HStack {
+                        Text("Previous Suspensions:")
+                            .fontWeight(.medium)
+                        Spacer()
+                        Text("\(suspensionCount)")
+                            .foregroundColor(.secondary)
+                            .font(.subheadline)
+                    }
+                }
+                
+                if let isAdmin = user.is_admin {
+                    HStack {
+                        Text("Admin Status:")
+                            .fontWeight(.medium)
+                        Spacer()
+                        Text(isAdmin ? "Admin" : "User")
+                            .foregroundColor(isAdmin ? .blue : .secondary)
+                            .font(.subheadline)
+                    }
+                }
+            }
+        }
+        .padding()
+        .background(Color(.systemGray5))
+        .cornerRadius(8)
+    }
+    
+    @ViewBuilder
     private var userInfoSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("User Information")
@@ -527,11 +669,42 @@ struct AdminContentDetailView: View {
     }
     
     private func loadContent() {
-        isLoading = true
-        error = nil
-        
         Task {
-            do {
+            await loadContentAsync()
+        }
+    }
+    
+    private func loadContentAsync() async {
+        // Validate that we have the required data before attempting to load
+        guard !contentId.isEmpty && !contentType.isEmpty && !reportId.isEmpty else {
+            await MainActor.run {
+                self.error = "Invalid data provided to view"
+                self.isLoading = false
+            }
+            return
+        }
+        
+        await MainActor.run {
+            isLoading = true
+            error = nil
+        }
+        
+        do {
+            if contentType.lowercased() == "user" {
+                // For user reports, only fetch author and reporter profiles
+                async let authorTask = fetchContentAuthor()
+                async let reporterTask = fetchReporter()
+                
+                let (authorResult, reporterResult) = try await (authorTask, reporterTask)
+                
+                await MainActor.run {
+                    self.content = nil // User reports don't have associated content
+                    self.contentAuthor = authorResult
+                    self.reporter = reporterResult
+                    self.isLoading = false
+                }
+            } else {
+                // For other content types, load content, author, and reporter in parallel
                 async let contentTask = fetchContent()
                 async let authorTask = fetchContentAuthor()
                 async let reporterTask = fetchReporter()
@@ -544,11 +717,11 @@ struct AdminContentDetailView: View {
                     self.reporter = reporterResult
                     self.isLoading = false
                 }
-            } catch {
-                await MainActor.run {
-                    self.error = error.localizedDescription
-                    self.isLoading = false
-                }
+            }
+        } catch {
+            await MainActor.run {
+                self.error = "Failed to load content: \(error.localizedDescription)"
+                self.isLoading = false
             }
         }
     }
@@ -571,12 +744,21 @@ struct AdminContentDetailView: View {
             return try await adminService.fetchCommentForAdmin(commentId: contentId)
         case "discovery":
             return try await adminService.fetchDiscoveryForAdmin(discoveryId: contentId)
+        case "user":
+            // User reports don't have associated content to fetch
+            return nil
         default:
             return nil
         }
     }
     
     private func fetchContentAuthor() async throws -> Profile? {
+        // For user reports, fetch the user profile directly using contentId
+        if contentType.lowercased() == "user" {
+            return try await adminService.fetchUserProfileForAdmin(userId: contentId)
+        }
+        
+        // For other content types, fetch the content first and then get the author
         guard let content = try await fetchContent() else { return nil }
         
         var authorId: String?
@@ -600,8 +782,14 @@ struct AdminContentDetailView: View {
     private func removeContent() {
         Task {
             do {
-                // Actually delete the content, not just dismiss the report
-                try await adminService.removeContent(contentType: contentType.lowercased(), contentId: contentId)
+                if contentType.lowercased() == "user" {
+                    // For user reports, suspend the user instead of removing content
+                    try await adminService.suspendUser(userId: contentId, duration: selectedSuspensionDuration)
+                } else {
+                    // Actually delete the content, not just dismiss the report
+                    try await adminService.removeContent(contentType: contentType.lowercased(), contentId: contentId)
+                }
+                
                 await MainActor.run {
                     // Call the callback to refresh the parent view immediately
                     onReportDismissed?()
@@ -658,6 +846,96 @@ struct AdminContentDetailView: View {
         }
         
         return dateString
+    }
+    
+    // MARK: - Suspension Sheet
+    @ViewBuilder
+    private var suspensionSheet: some View {
+        NavigationView {
+            Form {
+                Section(header: Text("Suspension Details")) {
+                    Picker("Duration", selection: $selectedSuspensionDuration) {
+                        ForEach(SuspensionDuration.allCases) { duration in
+                            Text(duration.rawValue).tag(duration)
+                        }
+                    }
+                    .pickerStyle(MenuPickerStyle())
+                    
+                    if selectedSuspensionDuration.isPermanent {
+                        Text("⚠️ This will permanently ban the user from the app")
+                            .font(.caption)
+                            .foregroundColor(.red)
+                    } else {
+                        Text("User will be suspended until \(suspensionEndDate)")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                }
+                
+                Section(header: Text("Reason (Optional)")) {
+                    TextField("Suspension reason", text: .constant("User reported for violation of community guidelines"))
+                        .disabled(true)
+                }
+                
+                Section {
+                    Button(action: suspendUser) {
+                        HStack {
+                            Spacer()
+                            Text(selectedSuspensionDuration.isPermanent ? "Ban User" : "Suspend User")
+                                .foregroundColor(.white)
+                                .fontWeight(.semibold)
+                            Spacer()
+                        }
+                        .padding()
+                        .background(selectedSuspensionDuration.isPermanent ? Color.red : Color.orange)
+                        .cornerRadius(10)
+                    }
+                    .disabled(adminService.isLoading)
+                }
+            }
+            .navigationTitle("Suspend User")
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarItems(
+                leading: Button("Cancel") {
+                    showingSuspensionSheet = false
+                }
+            )
+        }
+    }
+    
+    private var suspensionEndDate: String {
+        let endDate = Date().addingTimeInterval(selectedSuspensionDuration.timeInterval)
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return formatter.string(from: endDate)
+    }
+    
+    private func suspendUser() {
+        Task {
+            do {
+                try await adminService.suspendUser(
+                    userId: contentId,
+                    duration: selectedSuspensionDuration,
+                    reason: "User reported for violation of community guidelines"
+                )
+                
+                await MainActor.run {
+                    // Call the callback to refresh the parent view immediately
+                    onReportDismissed?()
+                }
+                
+                // Close the sheet after a brief moment to ensure callback is processed
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                    showingSuspensionSheet = false
+                    dismiss()
+                }
+            } catch {
+                await MainActor.run {
+                    self.error = "Failed to suspend user: \(error.localizedDescription)"
+                }
+            }
+        }
     }
 }
 

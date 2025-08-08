@@ -176,6 +176,7 @@ struct UserProfileView: View {
                 .navigationBarHidden(true) // always hide system navigation bar
                 .navigationBarTitleDisplayMode(.inline)
                 .navigationBarBackButtonHidden(true)
+                .toolbar(.hidden, for: .navigationBar)
         }
         .navigationViewStyle(StackNavigationViewStyle())
         .swipeToGoBack()
@@ -415,10 +416,8 @@ struct UserProfileView: View {
     @ViewBuilder
     private func fullProfileView(for user: Profile) -> some View {
         VStack(spacing: 0) {
-            // Always show custom chevron navigation bar for deep link scenarios
-            if showCustomNavBar {
-                customNavigationBar
-            }
+            // Always show custom navigation bar, but with different content based on showCustomNavBar
+            customNavigationBar
             
             ScrollView {
                 LazyVStack(spacing: 0) {
@@ -456,26 +455,32 @@ struct UserProfileView: View {
     @ViewBuilder
     private var customNavigationBar: some View {
         HStack {
-            FrostedIconButton(systemName: "chevron.left", action: { 
-                if !isDismissing {
-                    isDismissing = true
-                    
-                    // If we have a source tab, post a notification to switch tabs
-                    if let sourceTab = sourceTab {
-                        NotificationCenter.default.post(
-                            name: NSNotification.Name("SwitchToTab"),
-                            object: nil,
-                            userInfo: ["tabIndex": sourceTab]
-                        )
+            if showCustomNavBar {
+                FrostedIconButton(systemName: "chevron.left", action: { 
+                    if !isDismissing {
+                        isDismissing = true
+                        
+                        // If we have a source tab, post a notification to switch tabs
+                        if let sourceTab = sourceTab {
+                            NotificationCenter.default.post(
+                                name: NSNotification.Name("SwitchToTab"),
+                                object: nil,
+                                userInfo: ["tabIndex": sourceTab]
+                            )
+                        }
+                        
+                        // Add a small delay to prevent rapid dismissal
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                            dismiss() 
+                        }
                     }
-                    
-                    // Add a small delay to prevent rapid dismissal
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                        dismiss() 
-                    }
-                }
-            })
-                .padding(.leading, 20)
+                })
+                    .padding(.leading, 20)
+            } else {
+                // Add empty space to maintain alignment when back button is hidden
+                Spacer()
+                    .frame(width: 54) // Same width as FrostedIconButton + padding
+            }
             
             Spacer()
             
@@ -483,6 +488,10 @@ struct UserProfileView: View {
             if viewModel.relationshipStatus != .isSelf {
                 FrostedIconButton(systemName: "ellipsis", action: onBlockAction)
                     .padding(.trailing, 20)
+            } else {
+                // Add empty space to maintain alignment when ellipsis is hidden
+                Spacer()
+                    .frame(width: 54) // Same width as FrostedIconButton + padding
             }
         }
         .padding(.top, 4)
