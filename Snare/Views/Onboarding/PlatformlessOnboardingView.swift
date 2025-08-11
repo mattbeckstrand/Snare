@@ -34,7 +34,6 @@ struct PlatformlessOnboardingView: View {
                 // Platform Preference Buttons
                 VStack(spacing: 12) {
                     platformButton(name: "Spotify", platformKey: "spotify")
-                    platformButton(name: "Apple Music", platformKey: "apple_music")
                     platformButton(name: "YouTube Music", platformKey: "youtube_music")
                 }
                 .padding(.horizontal, 30)
