@@ -30,7 +30,7 @@ struct RootView: View {
                         .foregroundColor(.secondary)
                 }
                 .padding()
-            } else if authViewModel.isLoadingOnboarding {
+            } else if authViewModel.isLoadingOnboarding && authViewModel.authState != .onboardingPlatformless {
                 // PHASE 1 OPTIMIZATION: Show logo during startup instead of progress bar
                 VStack(spacing: 30) {
                     // Logo
@@ -66,6 +66,9 @@ struct RootView: View {
                     MusicPlatformConnectView(context: .onboarding)
         .environmentObject(authViewModel)
         .environmentObject(MusicPlatformAuthViewModel.shared)
+                case .onboardingPlatformless:
+                    PlatformlessOnboardingView()
+                        .environmentObject(authViewModel)
                 case .onboardingNotifications:
                     NotificationPermissionView()
                         .environmentObject(authViewModel)

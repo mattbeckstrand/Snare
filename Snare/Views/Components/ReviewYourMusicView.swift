@@ -10,12 +10,51 @@ struct ReviewYourMusicView: View {
     @State private var showReviewModal = false
     @State private var showDiscoverySheet = false
     
+    enum SearchFilter: String, CaseIterable {
+        case songs = "Songs"
+        case albums = "Albums"
+        case artists = "Artists"
+    }
+    
+    enum SearchResult: Identifiable {
+        case song(Song)
+        case artist(Artist)
+        case album(Album)
+
+        var id: String {
+            switch self {
+            case .song(let song):
+                return "song-\(song.id.uuidString)"
+            case .artist(let artist):
+                return "artist-\(artist.id)"
+            case .album(let album):
+                return "album-\(album.id.uuidString)"
+            }
+        }
+    }
+    
     // Search functionality
     @State private var searchText = ""
-    @State private var searchResults: [Song] = []
+    @State private var searchResults: [SearchResult] = []
+    @State private var searchFilter: SearchFilter = .songs
     @State private var isSearching = false
     @State private var showSearchResults = false
     private let musicServiceManager = MusicServiceManager.shared
+    
+    private var isPlatformlessUser: Bool {
+        !musicServiceManager.hasAnyConnection
+    }
+    
+    var filteredResults: [SearchResult] {
+        switch searchFilter {
+        case .songs:
+            return searchResults.filter { if case .song = $0 { return true }; return false }
+        case .albums:
+            return searchResults.filter { if case .album = $0 { return true }; return false }
+        case .artists:
+            return searchResults.filter { if case .artist = $0 { return true }; return false }
+        }
+    }
     
     var body: some View {
         NavigationView {
@@ -23,79 +62,17 @@ struct ReviewYourMusicView: View {
                 Color(.systemBackground).ignoresSafeArea()
                 
                 VStack(spacing: 0) {
-                    // Header
-                    VStack(alignment: .leading, spacing: 16) {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Review Your Music")
-                                    .font(.system(size: 28, weight: .bold, design: .rounded))
-                                    .foregroundColor(.primary)
-                                
-                                Text("Search for songs or select from your recent listening history")
-                                    .appTextStyle(.body)
-                                    .foregroundColor(.secondary)
-                            }
-                            
-                            Spacer()
-                            
-                            Button(action: { dismiss() }) {
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 28))
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-                        
-                        // Search Bar
-                        HStack {
-                            Image(systemName: "magnifyingglass")
-                                .foregroundColor(.secondary)
-                                .font(.system(size: 16, weight: .medium))
-                            
-                            TextField("Search for songs...", text: $searchText)
-                                .textFieldStyle(PlainTextFieldStyle())
-                                .font(.system(size: 16))
-                                .submitLabel(.search)
-                                .onSubmit {
-                                    performSearch()
-                                }
-                            
-                            if !searchText.isEmpty {
-                                Button(action: {
-                                    searchText = ""
-                                    searchResults = []
-                                    showSearchResults = false
-                                }) {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .foregroundColor(.secondary)
-                                        .font(.system(size: 16))
-                                }
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12)
-                                .fill(Color(.systemGray6))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12)
-                                .stroke(showSearchResults ? Color.blue : Color.clear, lineWidth: 1)
-                        )
-                    }
-                    .padding(.horizontal, 24)
-                    .padding(.top, 16)
-                    .padding(.bottom, 20)
+                    ReviewYourMusicHeaderView(searchText: $searchText, searchFilter: $searchFilter, showSearchResults: $showSearchResults, searchResults: $searchResults, onPerformSearch: performSearch, onDismiss: { dismiss() })
                     
-                    // Content
-                    if showSearchResults {
-                        searchResultsView
-                    } else if viewModel.isLoading {
-                        loadingView
-                    } else if viewModel.listeningHistory.isEmpty {
-                        emptyStateView
-                    } else {
-                        recentlyPlayedList
-                    }
+                    ReviewYourMusicContentView(
+                        viewModel: viewModel,
+                        isPlatformlessUser: isPlatformlessUser,
+                        showSearchResults: showSearchResults,
+                        isSearching: isSearching,
+                        filteredResults: filteredResults,
+                        selectedSong: $selectedSong,
+                        showActionDialog: $showActionDialog
+                    )
                 }
             }
             .navigationBarHidden(true)
@@ -163,216 +140,7 @@ struct ReviewYourMusicView: View {
         }
     }
     
-    // MARK: - Sub-views
-    private var loadingView: some View {
-        VStack(spacing: 16) {
-            ProgressView()
-                .scaleEffect(1.2)
-            Text("Loading your recent music...")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundColor(.secondary)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-    
-    private var emptyStateView: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "music.note")
-                .font(.system(size: 48))
-                .foregroundColor(.gray.opacity(0.5))
-            Text("No recent listening history")
-                .font(.system(size: 18, weight: .medium))
-                .foregroundColor(.gray)
-            Text("Start listening to music to see your recent songs here")
-                .font(.system(size: 14))
-                .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 40)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-    
-    private var recentlyPlayedList: some View {
-        ScrollView {
-            LazyVStack(spacing: 12) {
-                ForEach(Array(viewModel.listeningHistory.prefix(50).enumerated()), id: \.element.id) { index, entry in
-                    if let song = entry.song {
-                        recentlyPlayedRow(song: song, timestamp: entry.timestamp, index: index)
-                            .padding(.horizontal, 20)
-                    }
-                }
-            }
-            .padding(.vertical, 20)
-        }
-        .refreshable {
-            await viewModel.fetchListeningHistory()
-        }
-    }
-    
-    private func recentlyPlayedRow(song: Song, timestamp: Date, index: Int) -> some View {
-        HStack(spacing: 16) {
-            // Song artwork
-            MusicArtworkView(song: song)
-                .frame(width: 56, height: 56)
-                .cornerRadius(12)
-                .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
-            
-            // Song info
-            VStack(alignment: .leading, spacing: 4) {
-                Text(song.title)
-                    .appTextStyle(.body)
-                    .foregroundColor(.primary)
-                    .lineLimit(1)
-                
-                Text(song.artist)
-                    .appTextStyle(.secondary)
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-                
-                HStack(spacing: 8) {
-                    Text(formatTimestamp(timestamp))
-                        .appTextStyle(.caption)
-                        .foregroundColor(.secondary)
-                    
-                    Spacer()
-                }
-            }
-            
-            Spacer()
-        }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color(.systemBackground))
-                .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
-        )
-        .contentShape(Rectangle())
-        .onTapGesture {
-            selectedSong = song
-            showActionDialog = true
-        }
-        .onLongPressGesture {
-            selectedSong = song
-            showActionDialog = true
-        }
-    }
-    
-    private func formatTimestamp(_ date: Date) -> String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .abbreviated
-        return formatter.localizedString(for: date, relativeTo: Date())
-    }
-    
     // MARK: - Search Functionality
-    
-    private var searchResultsView: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("Search Results")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundColor(.primary)
-                
-                if isSearching {
-                    ProgressView()
-                        .scaleEffect(0.8)
-                }
-                
-                Spacer()
-                
-                Button("Back to History") {
-                    searchText = ""
-                    searchResults = []
-                    showSearchResults = false
-                }
-                .font(.system(size: 16, weight: .medium))
-                .foregroundColor(.blue)
-            }
-            .padding(.horizontal, 24)
-            
-            if searchResults.isEmpty && !isSearching {
-                VStack(spacing: 16) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 48))
-                        .foregroundColor(.gray.opacity(0.5))
-                    Text("No songs found")
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundColor(.gray)
-                    Text("Try searching with different keywords")
-                        .font(.system(size: 14))
-                        .foregroundColor(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 12) {
-                        ForEach(Array(searchResults.enumerated()), id: \.element.id) { index, song in
-                            searchResultRow(song: song, index: index)
-                                .padding(.horizontal, 20)
-                        }
-                    }
-                    .padding(.vertical, 20)
-                }
-            }
-        }
-    }
-    
-    private func searchResultRow(song: Song, index: Int) -> some View {
-        HStack(spacing: 16) {
-            // Song artwork
-            MusicArtworkView(song: song)
-                .frame(width: 56, height: 56)
-                .cornerRadius(12)
-                .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
-            
-            // Song info
-            VStack(alignment: .leading, spacing: 4) {
-                Text(song.title)
-                    .appTextStyle(.body)
-                    .foregroundColor(.primary)
-                    .lineLimit(2)
-                
-                Text(song.artist)
-                    .appTextStyle(.secondary)
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-                
-                if !song.album.isEmpty {
-                    Text(song.album)
-                        .appTextStyle(.caption)
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
-                }
-            }
-            
-            Spacer()
-            
-            // Platform indicator
-            HStack(spacing: 4) {
-                if song.spotifyId != nil {
-                    Image(systemName: "music.note")
-                        .font(.system(size: 12))
-                        .foregroundColor(.green)
-                }
-                if song.appleMusicId != nil {
-                    Image(systemName: "music.note")
-                        .font(.system(size: 12))
-                        .foregroundColor(.red)
-                }
-            }
-        }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color(.systemBackground))
-                .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
-        )
-        .contentShape(Rectangle())
-        .onTapGesture {
-            selectedSong = song
-            showActionDialog = true
-        }
-    }
     
     private func performSearch() {
         guard !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -384,10 +152,19 @@ struct ReviewYourMusicView: View {
             showSearchResults = true
             
             do {
-                let results = try await musicServiceManager.search(query: searchText)
+                async let songs = musicServiceManager.search(query: searchText)
+                async let artists = musicServiceManager.searchArtists(query: searchText)
+                async let albums = musicServiceManager.searchAlbums(query: searchText)
+
+                let (songResults, artistResults, albumResults) = try await (songs, artists, albums)
                 
                 await MainActor.run {
-                    searchResults = results
+                    var combinedResults: [SearchResult] = []
+                    combinedResults.append(contentsOf: songResults.map { .song($0) })
+                    combinedResults.append(contentsOf: artistResults.map { .artist($0) })
+                    combinedResults.append(contentsOf: albumResults.map { .album($0) })
+                    
+                    searchResults = combinedResults
                     isSearching = false
                 }
             } catch {
@@ -397,6 +174,346 @@ struct ReviewYourMusicView: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - Sub-views for Performance
+
+private struct ReviewYourMusicHeaderView: View {
+    @Binding var searchText: String
+    @Binding var searchFilter: ReviewYourMusicView.SearchFilter
+    @Binding var showSearchResults: Bool
+    @Binding var searchResults: [ReviewYourMusicView.SearchResult]
+    
+    var onPerformSearch: () -> Void
+    var onDismiss: () -> Void
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Review Your Music")
+                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .foregroundColor(.primary)
+                    
+                    Text("Search for songs or select from your recent listening history")
+                        .appTextStyle(.body)
+                        .foregroundColor(.secondary)
+                }
+                
+                Spacer()
+                
+                Button(action: onDismiss) {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 28))
+                        .foregroundColor(.secondary)
+                }
+            }
+            
+            HStack {
+                Image(systemName: "magnifyingglass")
+                    .foregroundColor(.secondary)
+                    .font(.system(size: 16, weight: .medium))
+                
+                TextField("Search songs, albums, or artists...", text: $searchText)
+                    .textFieldStyle(PlainTextFieldStyle())
+                    .font(.system(size: 16))
+                    .submitLabel(.search)
+                    .onSubmit {
+                        onPerformSearch()
+                    }
+                
+                if !searchText.isEmpty {
+                    Button(action: {
+                        searchText = ""
+                        searchResults = []
+                        showSearchResults = false
+                    }) {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundColor(.secondary)
+                            .font(.system(size: 16))
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Color(.systemGray6))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(showSearchResults ? Color.blue : Color.clear, lineWidth: 1)
+            )
+
+            if !searchText.isEmpty {
+                Picker("Filter", selection: $searchFilter) {
+                    ForEach(ReviewYourMusicView.SearchFilter.allCases, id: \.self) { scope in
+                        Text(scope.rawValue).tag(scope)
+                    }
+                }
+                .pickerStyle(SegmentedPickerStyle())
+            }
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 16)
+        .padding(.bottom, 20)
+    }
+}
+
+private struct ReviewYourMusicContentView: View {
+    @ObservedObject var viewModel: ProfileViewModel
+    let isPlatformlessUser: Bool
+    let showSearchResults: Bool
+    let isSearching: Bool
+    let filteredResults: [ReviewYourMusicView.SearchResult]
+    @Binding var selectedSong: Song?
+    @Binding var showActionDialog: Bool
+
+    var body: some View {
+        if showSearchResults || isPlatformlessUser {
+            SearchResultsListView(isSearching: isSearching, filteredResults: filteredResults)
+        } else if viewModel.isLoading {
+            LoadingStateView()
+        } else if viewModel.listeningHistory.isEmpty {
+            RYMEmptyStateView(isPlatformlessUser: isPlatformlessUser)
+        } else {
+            RecentlyPlayedListView(
+                viewModel: viewModel,
+                selectedSong: $selectedSong,
+                showActionDialog: $showActionDialog
+            )
+        }
+    }
+}
+
+// MARK: - Content State Views
+
+private struct SearchResultsListView: View {
+    let isSearching: Bool
+    let filteredResults: [ReviewYourMusicView.SearchResult]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text("Search Results")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundColor(.primary)
+                
+                if isSearching {
+                    ProgressView().scaleEffect(0.8)
+                }
+                
+                Spacer()
+            }
+            .padding(.horizontal, 24)
+            
+            if filteredResults.isEmpty && !isSearching {
+                NoResultsView()
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 12) {
+                        ForEach(filteredResults) { result in
+                            RYMSearchResultRow(result: result)
+                                .padding(.horizontal, 20)
+                        }
+                    }
+                    .padding(.vertical, 20)
+                }
+            }
+        }
+    }
+}
+
+private struct LoadingStateView: View {
+    var body: some View {
+        VStack(spacing: 16) {
+            ProgressView().scaleEffect(1.2)
+            Text("Loading your recent music...")
+                .font(.system(size: 16, weight: .medium))
+                .foregroundColor(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct RYMEmptyStateView: View {
+    let isPlatformlessUser: Bool
+    
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "music.note")
+                .font(.system(size: 48))
+                .foregroundColor(.gray.opacity(0.5))
+            Text(isPlatformlessUser ? "Search to Get Started" : "No recent listening history")
+                .font(.system(size: 18, weight: .medium))
+                .foregroundColor(.gray)
+            Text(isPlatformlessUser ? "Search for any song, album, or artist to write your first review." : "Start listening to music to see your recent songs here")
+                .font(.system(size: 14))
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 40)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct NoResultsView: View {
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 48))
+                .foregroundColor(.gray.opacity(0.5))
+            Text("No results found")
+                .font(.system(size: 18, weight: .medium))
+                .foregroundColor(.gray)
+            Text("Try searching with different keywords")
+                .font(.system(size: 14))
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct RecentlyPlayedListView: View {
+    @ObservedObject var viewModel: ProfileViewModel
+    @Binding var selectedSong: Song?
+    @Binding var showActionDialog: Bool
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 12) {
+                ForEach(viewModel.listeningHistory.prefix(50)) { entry in
+                    if let song = entry.song {
+                        RecentlyPlayedRow(song: song, timestamp: entry.timestamp)
+                            .padding(.horizontal, 20)
+                            .onTapGesture {
+                                selectedSong = song
+                                showActionDialog = true
+                            }
+                    }
+                }
+            }
+            .padding(.vertical, 20)
+        }
+        .refreshable {
+            await viewModel.fetchListeningHistory()
+        }
+    }
+}
+
+// MARK: - Row Views
+
+private struct RYMSearchResultRow: View {
+    let result: ReviewYourMusicView.SearchResult
+
+    var body: some View {
+        switch result {
+        case .song(let song):
+            NavigationLink(destination: NewSongDetailView(song: song)) {
+                SongResultRow(song: song)
+            }
+        case .artist(let artist):
+            NavigationLink(destination: ArtistDetailView(artistName: artist.name)) {
+                ArtistRowView(artistName: artist.name)
+            }
+        case .album(let album):
+            NavigationLink(destination: AlbumDetailView(album: album)) {
+                AlbumResultRow(album: album)
+            }
+        }
+    }
+}
+
+private struct SongResultRow: View {
+    let song: Song
+
+    var body: some View {
+        HStack(spacing: 16) {
+            MusicArtworkView(song: song)
+                .frame(width: 56, height: 56)
+                .cornerRadius(12)
+                .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+            
+            VStack(alignment: .leading, spacing: 4) {
+                Text(song.title).appTextStyle(.body).foregroundColor(.primary).lineLimit(2)
+                Text(song.artist).appTextStyle(.secondary).foregroundColor(.secondary).lineLimit(1)
+                if !song.album.isEmpty {
+                    Text(song.album).appTextStyle(.caption).foregroundColor(.secondary).lineLimit(1)
+                }
+            }
+            Spacer()
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 16)
+                .fill(Color(.systemBackground))
+                .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
+        )
+        .contentShape(Rectangle())
+    }
+}
+
+
+
+private struct AlbumResultRow: View {
+    let album: Album
+
+    var body: some View {
+        HStack(spacing: 16) {
+            AlbumArtworkView(albumName: album.title, artistName: album.artist, artworkUrl: album.artworkUrl)
+                .frame(width: 56, height: 56)
+                .cornerRadius(12)
+                .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(album.title).appTextStyle(.body).foregroundColor(.primary).lineLimit(2)
+                Text(album.artist).appTextStyle(.secondary).foregroundColor(.secondary).lineLimit(1)
+            }
+            Spacer()
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 16)
+                .fill(Color(.systemBackground))
+                .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
+        )
+        .contentShape(Rectangle())
+    }
+}
+
+private struct RecentlyPlayedRow: View {
+    let song: Song
+    let timestamp: Date
+
+    var body: some View {
+        HStack(spacing: 16) {
+            MusicArtworkView(song: song)
+                .frame(width: 56, height: 56)
+                .cornerRadius(12)
+                .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+            
+            VStack(alignment: .leading, spacing: 4) {
+                Text(song.title).appTextStyle(.body).foregroundColor(.primary).lineLimit(1)
+                Text(song.artist).appTextStyle(.secondary).foregroundColor(.secondary).lineLimit(1)
+                Text(formatTimestamp(timestamp)).appTextStyle(.caption).foregroundColor(.secondary)
+            }
+            Spacer()
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 16)
+                .fill(Color(.systemBackground))
+                .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
+        )
+        .contentShape(Rectangle())
+    }
+    
+    private func formatTimestamp(_ date: Date) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .abbreviated
+        return formatter.localizedString(for: date, relativeTo: Date())
     }
 }
 

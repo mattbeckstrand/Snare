@@ -21,6 +21,8 @@ struct AuthView: View {
                 switch authViewModel.authState {
                 case .onboardingPlatform:
                     MusicPlatformConnectView(context: .onboarding)
+                case .onboardingPlatformless:
+                    PlatformlessOnboardingView()
                 default:
                     // Main app content is handled by ContentView
                     EmptyView()
@@ -375,7 +377,7 @@ struct MusicPlatformSelectionView: View {
                 // Platform selection
                 ScrollView {
                     VStack(spacing: 16) {
-                        ForEach(authViewModel.availableMusicPlatforms) { platform in
+                        ForEach(authViewModel.availableMusicPlatforms.filter { $0.apiIdentifier == "apple_music" }) { platform in
                             MusicPlatformButton(
                                 platform: platform,
                                 isSelected: authViewModel.selectedPlatform?.id == platform.id,
@@ -384,6 +386,25 @@ struct MusicPlatformSelectionView: View {
                                 }
                             )
                         }
+
+                        // "Other" button
+                        Button(action: {
+                            authViewModel.selectOther()
+                        }) {
+                            HStack(spacing: 16) {
+                                Image(systemName: "person.crop.circle.badge.questionmark")
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 24, height: 24)
+                                Text("Other")
+                                    .font(.headline)
+                                Spacer()
+                            }
+                            .padding()
+                            .background(Color.white.opacity(0.2))
+                            .cornerRadius(10)
+                        }
+                        .foregroundColor(.white)
                     }
                     .padding()
                 }
@@ -450,11 +471,6 @@ struct MusicPlatformButton: View {
                 // Platform icon
                 if platform.apiIdentifier == "apple_music" {
                     Image(systemName: "applelogo")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 24, height: 24)
-                } else if platform.apiIdentifier == "spotify" {
-                    Image(systemName: "dot.radiowaves.left.and.right")
                         .resizable()
                         .scaledToFit()
                         .frame(width: 24, height: 24)

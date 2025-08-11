@@ -22,6 +22,7 @@ class AuthViewModel: ObservableObject {
         case onboardingProfile
 
         case onboardingPlatform
+        case onboardingPlatformless // For users who choose 'Other'
         case onboardingNotifications  // NEW: Dedicated notification permission step
         case onboardingWelcome        // NEW: Welcome slides after notifications
         case complete
@@ -364,6 +365,22 @@ class AuthViewModel: ObservableObject {
     
     func selectMusicPlatform(platform: MusicPlatform) {
         self.selectedPlatform = platform
+    }
+    
+    func selectOther() {
+        self.authState = .onboardingPlatformless
+    }
+    
+    func continueAsPlatformlessUser(preferredPlatform: String?) {
+        // First, complete the local auth state transition
+        self.authState = .complete
+        
+        // Then, in the background, update the user's preference
+        if let platform = preferredPlatform {
+            Task.detached(priority: .background) {
+                await self.authService.setPrimaryMusicPlatform(platform)
+            }
+        }
     }
     
     func connectToSelectedPlatform() {

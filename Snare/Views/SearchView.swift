@@ -7,11 +7,36 @@ import UIKit
 
 @MainActor
 class SearchViewModel: ObservableObject {
-    @Published var searchResults: [Song] = []
+    enum SearchFilter: String, CaseIterable {
+        case all = "All"
+        case songs = "Songs"
+        case albums = "Albums"
+        case artists = "Artists"
+    }
+
+    enum SearchResult: Identifiable {
+        case song(Song)
+        case artist(Artist)
+        case album(Album)
+
+        var id: String {
+            switch self {
+            case .song(let song):
+                return "song-\(song.id.uuidString)"
+            case .artist(let artist):
+                return "artist-\(artist.id)"
+            case .album(let album):
+                return "album-\(album.id.uuidString)"
+            }
+        }
+    }
+
+    @Published var searchResults: [SearchResult] = []
+    @Published var searchFilter: SearchFilter = .all
     @Published var isLoading = false
     @Published var error: Error?
     private var cancellables = Set<AnyCancellable>()
-    private let appleMusicService = AppleMusicService.shared
+    private let musicServiceManager = MusicServiceManager.shared
     
     func searchSongs(query: String) {
         guard !query.isEmpty else {
@@ -19,23 +44,53 @@ class SearchViewModel: ObservableObject {
             return
         }
         
-        
-        
         isLoading = true
         error = nil
         
         Task {
             do {
-                let songs = try await appleMusicService.searchSongs(query: query)
-                DispatchQueue.main.async {
-                    self.searchResults = songs
+                async let songs = musicServiceManager.search(query: query)
+                async let artists = musicServiceManager.searchArtists(query: query)
+                async let albums = musicServiceManager.searchAlbums(query: query)
+                
+                let (songResults, artistResults, albumResults) = try await (songs, artists, albums)
+                
+                await MainActor.run {
+                    var combinedResults: [SearchResult] = []
+                    combinedResults.append(contentsOf: songResults.map { .song($0) })
+                    combinedResults.append(contentsOf: artistResults.map { .artist($0) })
+                    combinedResults.append(contentsOf: albumResults.map { .album($0) })
+                    
+                    self.searchResults = combinedResults
                     self.isLoading = false
                 }
             } catch {
-                DispatchQueue.main.async {
+                await MainActor.run {
                     self.error = error
                     self.isLoading = false
                 }
+            }
+        }
+    }
+
+    var filteredResults: [SearchResult] {
+        switch searchFilter {
+        case .all:
+            return searchResults
+        case .songs:
+            return searchResults.filter {
+                if case .song = $0 { return true }
+                return false
+            }
+        case .albums:
+            return searchResults.filter {
+                if case .album = $0 { return true }
+                return false
+            }
+        case .artists:
+            return searchResults.filter {
+                if case .artist = $0 { return true }
+                return false
             }
         }
     }
@@ -92,6 +147,17 @@ struct SearchView: View {
                     .background(secondarySystemBackground)
                     .cornerRadius(10)
                     .padding(.horizontal)
+
+                    // Filter Picker
+                    if !searchText.isEmpty {
+                        Picker("Filter", selection: $viewModel.searchFilter) {
+                            ForEach(SearchViewModel.SearchFilter.allCases, id: \.self) { scope in
+                                Text(scope.rawValue).tag(scope)
+                            }
+                        }
+                        .pickerStyle(SegmentedPickerStyle())
+                        .padding(.horizontal)
+                    }
                     
                     // Error message
                     if let error = viewModel.error {
@@ -104,23 +170,34 @@ struct SearchView: View {
                     if viewModel.isLoading {
                         ProgressView()
                             .padding()
-                    } else if viewModel.searchResults.isEmpty && !searchText.isEmpty {
-                        Text("No results found")
+                    } else if viewModel.filteredResults.isEmpty && !searchText.isEmpty {
+                        Text("No results found for \"\(searchText)\"")
                             .foregroundColor(.gray)
                             .padding()
                     } else {
                         // Search results
                         LazyVStack(spacing: 12) {
-                            ForEach(viewModel.searchResults) { song in
-                                SongRow(
-                                    song: song,
-                                    onAlbumArtTapped: {
-                                        selectedSongForDetail = song
+                            ForEach(viewModel.filteredResults) { result in
+                                switch result {
+                                case .song(let song):
+                                    SongRow(
+                                        song: song,
+                                        onAlbumArtTapped: {
+                                            selectedSongForDetail = song
+                                        }
+                                    )
+                                case .artist(let artist):
+                                    NavigationLink(destination: ArtistDetailView(artistName: artist.name)) {
+                                        ArtistRowView(artistName: artist.name)
                                     }
-                                )
-                                .padding(.horizontal)
+                                case .album(let album):
+                                    NavigationLink(destination: AlbumDetailView(album: album)) {
+                                        AlbumRowView(album: album)
+                                    }
+                                }
                             }
                         }
+                        .padding(.horizontal)
                     }
                 }
             }

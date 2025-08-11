@@ -13,7 +13,12 @@ extension HomeViewModel {
         case .carouselIntro:
             tutorialPhase = .plusIntro
         case .plusIntro:
-            tutorialPhase = .songIntro
+            // If the user is platformless, this is the final step.
+            if !MusicServiceManager.shared.hasAnyConnection {
+                dismissFirstReviewPrompt()
+            } else {
+                tutorialPhase = .songIntro
+            }
         case .songIntro:
             // Final phase - dismiss the tutorial completely
             dismissFirstReviewPrompt()

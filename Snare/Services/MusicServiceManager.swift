@@ -49,6 +49,17 @@ class MusicServiceManager: ObservableObject {
         loadingStateManager.startLoading("search", message: "Searching...")
         defer { loadingStateManager.stopLoading("search") }
         
+        // If user has no connected platforms, perform a public search using Spotify
+        if !hasAnyConnection {
+            do {
+                let songs = try await self.spotifyService.searchSongs(query: query, limit: 50)
+                return deduplicateSongs(songs)
+            } catch {
+                // If the public search fails, return an empty array or handle the error
+                return []
+            }
+        }
+        
         // Run searches in parallel for connected platforms
         let results = await withTaskGroup(of: [Song].self) { group in
             var allSongs: [Song] = []
@@ -77,6 +88,70 @@ class MusicServiceManager: ObservableObject {
         
         // Simple deduplication by title and artist
         return deduplicateSongs(results)
+    }
+    
+    func searchAlbums(query: String, platforms: [MusicPlatform] = MusicPlatform.allCases) async throws -> [Album] {
+        guard !query.isEmpty else { return [] }
+
+        if !hasAnyConnection {
+            return try await spotifyService.searchAlbums(query: query, limit: 20)
+        }
+
+        let results = await withTaskGroup(of: [Album].self) { group in
+            var allAlbums: [Album] = []
+            for platform in platforms where self.isPlatformConnected(platform) {
+                group.addTask {
+                    do {
+                        switch platform {
+                        case .spotify:
+                            return try await self.spotifyService.searchAlbums(query: query, limit: 10)
+                        case .appleMusic:
+                            return try await self.appleMusicService.searchAlbums(query: query, limit: 10)
+                        }
+                    } catch {
+                        return []
+                    }
+                }
+            }
+            for await albums in group {
+                allAlbums.append(contentsOf: albums)
+            }
+            return allAlbums
+        }
+        return results
+    }
+
+    func searchArtists(query: String, platforms: [MusicPlatform] = MusicPlatform.allCases) async throws -> [Artist] {
+        guard !query.isEmpty else { return [] }
+
+        if !hasAnyConnection {
+            let spotifyArtists = try await spotifyService.searchArtists(query: query, limit: 20)
+            return spotifyArtists.map { Artist(id: $0.id, name: $0.name, artworkURL: $0.images.first?.url, genres: nil) }
+        }
+
+        let results = await withTaskGroup(of: [Artist].self) { group in
+            var allArtists: [Artist] = []
+            for platform in platforms where self.isPlatformConnected(platform) {
+                group.addTask {
+                    do {
+                        switch platform {
+                        case .spotify:
+                            let spotifyArtists = try await self.spotifyService.searchArtists(query: query, limit: 10)
+                            return spotifyArtists.map { Artist(id: $0.id, name: $0.name, artworkURL: $0.images.first?.url, genres: nil) }
+                        case .appleMusic:
+                            return try await self.appleMusicService.searchArtists(query: query, limit: 10)
+                        }
+                    } catch {
+                        return []
+                    }
+                }
+            }
+            for await artists in group {
+                allArtists.append(contentsOf: artists)
+            }
+            return allArtists
+        }
+        return results
     }
     
     // MARK: - Unified Recently Played
