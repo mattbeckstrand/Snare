@@ -7,6 +7,7 @@ struct DiscoveryDetailView: View {
     let targetCommentId: UUID?
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var authViewModel: AuthViewModel
+    @State private var selectedProfileForNavigation: UUID? = nil
     
     // Social state
     @State private var isLiked = false
@@ -261,13 +262,18 @@ struct DiscoveryDetailView: View {
                 dismiss()
             }
         }
+        .fullScreenCover(item: $selectedProfileForNavigation) { profileId in
+            UserProfileView(userID: profileId, showCustomNavBar: true)
+        }
         // Removed refreshReviewData notification listener as it was causing random reviews to appear
     }
     
     private var headerRow: some View {
         HStack(alignment: .top, spacing: 8) {
             if let url = profile?.avatar_url, let userID = UUID(uuidString: profile?.id ?? "") {
-                NavigationLink(destination: UserProfileView(userID: userID)) {
+                Button(action: {
+                    selectedProfileForNavigation = userID
+                }) {
                     ProfileAvatar(avatarUrl: url, size: 40)
                 }
                 .buttonStyle(PlainButtonStyle())
@@ -275,11 +281,29 @@ struct DiscoveryDetailView: View {
                 ProfileAvatar(avatarUrl: url, size: 40)
             }
             VStack(alignment: .leading) {
-                Text(profile?.displayName ?? profile?.username ?? "Unknown")
-                    .font(.headline)
-                Text("@" + (profile?.username ?? ""))
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
+                if let userID = UUID(uuidString: profile?.id ?? "") {
+                    Button(action: {
+                        selectedProfileForNavigation = userID
+                    }) {
+                        VStack(alignment: .leading) {
+                            Text(profile?.displayName ?? profile?.username ?? "Unknown")
+                                .font(.headline)
+                                .foregroundColor(.primary)
+                            Text("@" + (profile?.username ?? ""))
+                                .font(.subheadline)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                } else {
+                    VStack(alignment: .leading) {
+                        Text(profile?.displayName ?? profile?.username ?? "Unknown")
+                            .font(.headline)
+                        Text("@" + (profile?.username ?? ""))
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                    }
+                }
             }
             Spacer()
             // Ellipsis menu for post options

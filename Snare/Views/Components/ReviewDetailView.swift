@@ -8,6 +8,7 @@ struct ReviewDetailView: View {
     var autoFocus: Bool = false
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var authViewModel: AuthViewModel
+    @State private var selectedProfileForNavigation: UUID? = nil
 
     // Social state
     @State private var isLiked = false
@@ -348,6 +349,9 @@ struct ReviewDetailView: View {
                 )
             ) { EmptyView() }
         )
+        .fullScreenCover(item: $selectedProfileForNavigation) { profileId in
+            UserProfileView(userID: profileId, showCustomNavBar: true)
+        }
     }
 
     private func refreshFavorite() {
@@ -383,7 +387,9 @@ struct ReviewDetailView: View {
     private var postHeader: some View {
         HStack(alignment: .top, spacing: 12) {
             if let profile = profile, let userID = UUID(uuidString: profile.id) {
-                NavigationLink(destination: UserProfileView(userID: userID, showCustomNavBar: true)) {
+                Button(action: {
+                    selectedProfileForNavigation = userID
+                }) {
                     HStack(alignment: .top, spacing: 12) {
                         ProfileAvatar(avatarUrl: profile.avatar_url, size: 48)
                         
@@ -787,7 +793,9 @@ struct ReviewDetailView: View {
         HStack(alignment: .top, spacing: 8) {
             Group {
                 if let profile = profile, let userID = UUID(uuidString: profile.id) {
-                    NavigationLink(destination: UserProfileView(userID: userID, showCustomNavBar: true)) {
+                    Button(action: {
+                        selectedProfileForNavigation = userID
+                    }) {
                         ProfileAvatar(avatarUrl: profile.avatar_url, size: 40)
                     }
                     .buttonStyle(PlainButtonStyle())
