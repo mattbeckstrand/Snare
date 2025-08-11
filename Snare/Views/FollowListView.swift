@@ -6,6 +6,7 @@ struct FollowListView: View {
     @State private var searchText = ""
     @State private var showSearch = false
     @State private var relationshipStatuses: [String: RelationshipStatus] = [:]
+    @State private var selectedProfileForNavigation: UUID? = nil
 
     enum ListType {
         case followers
@@ -88,7 +89,9 @@ struct FollowListView: View {
                     ScrollView {
                         LazyVStack(spacing: 0) {
                             ForEach(filteredProfiles) { profile in
-                                NavigationLink(destination: ProfileNavigationHelper.profileView(for: UUID(uuidString: profile.id) ?? UUID(), showCustomNavBar: false)) {
+                                Button(action: {
+                                    selectedProfileForNavigation = UUID(uuidString: profile.id) ?? UUID()
+                                }) {
                                     ModernUserRowView(user: profile,
                                                       initialRelationshipStatus: relationshipStatuses[profile.id.lowercased()] ?? .notFollowing)
                                 }
@@ -121,6 +124,9 @@ struct FollowListView: View {
             Task {
                 await fetchAndCacheAllRelationshipStatuses()
             }
+        }
+        .fullScreenCover(item: $selectedProfileForNavigation) { profileId in
+            UserProfileView(userID: profileId, showCustomNavBar: true)
         }
     }
 

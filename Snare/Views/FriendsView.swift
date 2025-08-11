@@ -2,6 +2,7 @@ import SwiftUI
 
 struct FriendsView: View {
     @ObservedObject private var viewModel = FriendsViewModel.shared
+    @EnvironmentObject var authViewModel: AuthViewModel
     @State private var showAllSuggested = false
     @State private var searchText = ""
     @State private var searchResults: [Profile] = []
@@ -9,6 +10,7 @@ struct FriendsView: View {
     @State private var searchError: String?
     @State private var searchTask: Task<Void, Never>?
     @State private var selectedTab: FriendsTab = .peopleToFollow
+    @State private var selectedProfileForNavigation: UUID? = nil
     
     enum FriendsTab: String, CaseIterable {
         case peopleToFollow = "People to Follow"
@@ -64,6 +66,15 @@ struct FriendsView: View {
             }
             .sheet(isPresented: $showAllSuggested) {
                 PeopleToFollowListView(recommendedPeople: viewModel.recommendedPeople)
+            }
+            .fullScreenCover(item: $selectedProfileForNavigation) { profileId in
+                UserProfileView(userID: profileId, showCustomNavBar: true)
+                    .environmentObject(authViewModel)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("NavigateToProfile"))) { notification in
+                if let userId = notification.userInfo?["userId"] as? UUID {
+                    selectedProfileForNavigation = userId
+                }
             }
         }
     }
@@ -239,11 +250,13 @@ struct FriendsView: View {
                 noSearchResultsSection
             } else {
                 LazyVStack(spacing: 12) {
-                    ForEach(searchResults) { profile in
+                                        ForEach(searchResults) { profile in
                         if let userID = UUID(uuidString: profile.id) {
-                                                    NavigationLink(destination: UserProfileView(userID: userID, showCustomNavBar: false)) {
-                            SearchResultCard(profile: profile)
-                        }
+                            Button(action: {
+                                selectedProfileForNavigation = userID
+                            }) {
+                                SearchResultCard(profile: profile)
+                            }
                             .buttonStyle(PlainButtonStyle())
                         } else {
                             SearchResultCard(profile: profile)
@@ -324,12 +337,11 @@ struct FriendsView: View {
             LazyVStack(spacing: 12) {
                 ForEach(viewModel.followingPeople) { profile in
                     if let userID = UUID(uuidString: profile.id) {
-                        NavigationLink(destination: UserProfileView(userID: userID, showCustomNavBar: false)) {
-                            FollowingUserRowView(user: profile)
-                        }
-                        .buttonStyle(PlainButtonStyle())
+                        FollowingUserRowView(user: profile, onTap: {
+                            selectedProfileForNavigation = userID
+                        })
                     } else {
-                        FollowingUserRowView(user: profile)
+                        FollowingUserRowView(user: profile, onTap: {})
                     }
                 }
             }
@@ -483,27 +495,10 @@ struct FriendsView: View {
 // MARK: - Following User Row View
 struct FollowingUserRowView: View {
     let user: Profile
+    let onTap: () -> Void
     
     var body: some View {
-        if let userID = UUID(uuidString: user.id) {
-            NavigationLink(destination: UserProfileView(userID: userID, showCustomNavBar: false)) {
-                HStack(spacing: 12) {
-                    ProfileAvatar.small(avatarUrl: user.avatar_url)
-                    
-                    VStack(alignment: .leading) {
-                        Text(user.display_name ?? user.username ?? "Unknown")
-                            .font(.headline)
-                        Text(user.username ?? "")
-                            .font(.subheadline)
-                            .foregroundColor(.gray)
-                    }
-                    
-                    Spacer()
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(PlainButtonStyle())
-        } else {
+        Button(action: onTap) {
             HStack(spacing: 12) {
                 ProfileAvatar.small(avatarUrl: user.avatar_url)
                 
@@ -517,7 +512,9 @@ struct FollowingUserRowView: View {
                 
                 Spacer()
             }
+            .contentShape(Rectangle())
         }
+        .buttonStyle(PlainButtonStyle())
     }
 }
 
@@ -831,7 +828,15 @@ struct EnhancedPersonCardWithNavigation: View {
     
     var body: some View {
         if let userID = UUID(uuidString: recommendedPerson.profile.id) {
-            NavigationLink(destination: UserProfileView(userID: userID, showCustomNavBar: false)) {
+            Button(action: {
+                // This will be handled by the parent view's fullScreenCover
+                // We need to post a notification to trigger the fullScreenCover
+                NotificationCenter.default.post(
+                    name: NSNotification.Name("NavigateToProfile"),
+                    object: nil,
+                    userInfo: ["userId": userID]
+                )
+            }) {
                 cardContent
             }
             .buttonStyle(PlainButtonStyle())
