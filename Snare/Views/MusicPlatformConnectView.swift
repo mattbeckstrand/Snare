@@ -80,7 +80,7 @@ struct MusicPlatformConnectView: View {
                 .fontWeight(.bold)
                 .multilineTextAlignment(.center)
             
-            Text("Connect your Spotify or Apple Music account to import your listening history and get personalized recommendations.")
+            Text("Connect your Apple Music account to import your listening history and get personalized recommendations.")
                 .font(.body)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
@@ -113,16 +113,14 @@ struct MusicPlatformConnectView: View {
             }
             .disabled(isConnecting)
             
-            // Spotify Button (Secondary)
+            // "Other" button instead of Spotify
             Button(action: {
-                Task {
-                    await connectToSpotify()
-                }
+                authViewModel.authState = .onboardingPlatformless
             }) {
                 HStack {
-                    Image(systemName: "music.note")
+                    Image(systemName: "person.crop.circle.badge.questionmark")
                         .foregroundColor(.primary)
-                    Text("Connect Spotify")
+                    Text("Other")
                         .fontWeight(.semibold)
                         .foregroundColor(.primary)
                 }
@@ -175,25 +173,6 @@ struct MusicPlatformConnectView: View {
         isConnecting = false
     }
 
-    private func connectToSpotify() async {
-        isConnecting = true
-        errorMessage = nil
-        
-        let result = await SpotifyAuthService.shared.authorize()
-        
-        switch result {
-        case .fullAccess:
-            // OAuth flow started, user will be redirected to Safari
-            // The connection will be handled by the existing callback logic
-            break
-        case .waitlisted:
-            // Show waitlist sheet
-            viewModel.showSpotifyWaitlist = true
-        }
-        
-        isConnecting = false
-    }
-    
     private func handleSuccessfulConnection(platform: String) async {
         isConnecting = false
 

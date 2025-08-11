@@ -145,7 +145,7 @@ final class AppleMusicService {
     /// Search for artists and return their names
     /// - Parameter query: The search term
     /// - Returns: Array of artist names
-    func searchArtists(query: String, limit: Int = 25) async throws -> [String] {
+    func searchArtists(query: String, limit: Int = 25) async throws -> [Artist] {
         let status = await MusicAuthorization.request()
         guard status == .authorized else {
             throw AppleMusicError.apiError("Apple Music authorization denied. Please check your subscription and device settings.")
@@ -157,7 +157,7 @@ final class AppleMusicService {
         searchRequest.limit = limit
         do {
             let response = try await searchRequest.response()
-            return response.artists.map { $0.name }
+            return response.artists.map { Artist(id: $0.id.rawValue, name: $0.name, artworkURL: $0.artwork?.url(width: 200, height: 200)?.absoluteString, genres: $0.genreNames) }
         } catch let urlError as URLError {
             throw AppleMusicError.apiError("Network error: \(urlError.localizedDescription). Please check your internet connection.")
         } catch {

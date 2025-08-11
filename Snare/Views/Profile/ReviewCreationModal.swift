@@ -208,7 +208,7 @@ struct ReviewCreationModal: View {
                     results = albums.map { SearchResult.album($0) }
                 case .songsAndArtists:
                     let (songs, artists) = try await searchSongsAndArtists(query: searchText)
-                    results = songs.map { SearchResult.song($0) } + artists.map { SearchResult.artist($0) }
+                    results = songs.map { SearchResult.song($0) } + artists.map { SearchResult.artist($0.name) }
                 }
 
                 await MainActor.run {
@@ -242,9 +242,9 @@ struct ReviewCreationModal: View {
     }
 
     // Unified search for both songs and artists
-    private func searchSongsAndArtists(query: String) async throws -> ([Song], [String]) {
+    private func searchSongsAndArtists(query: String) async throws -> ([Song], [Artist]) {
         async let songs = MusicServiceManager.shared.search(query: query)
-        async let artists = AppleMusicService.shared.searchArtists(query: query, limit: 10)
+        async let artists = MusicServiceManager.shared.searchArtists(query: query)
         let (songResults, artistResults) = try await (songs, artists)
         return (songResults, artistResults)
     }

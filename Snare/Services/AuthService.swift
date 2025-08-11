@@ -230,4 +230,25 @@ class AuthService {
         try await signOut()
         return true
     }
+    
+    // MARK: - Profile Updates
+    
+    /// Sets the user's preferred music platform for opening external links.
+    /// This is a "fire-and-forget" operation that runs in the background.
+    func setPrimaryMusicPlatform(_ platform: String) async {
+        guard let client = client, let userId = self.session?.user.id else {
+            return
+        }
+        
+        do {
+            try await client
+                .from("profiles")
+                .update(["primary_music_platform": platform])
+                .eq("id", value: userId)
+                .execute()
+        } catch {
+            // Silently log the error, as this is not a critical path.
+            print("Error setting primary music platform: \(error.localizedDescription)")
+        }
+    }
 }

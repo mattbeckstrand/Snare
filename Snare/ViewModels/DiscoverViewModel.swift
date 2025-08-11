@@ -748,80 +748,48 @@ class DiscoverViewModel: ObservableObject {
     
     private func searchMusic(query: String) async {
         do {
-            // Search for songs, albums, and artists in parallel
-            async let appleSongs = appleMusicService.searchSongs(query: query, limit: 15)
-            async let spotifySongs = SpotifyService.shared.searchSongs(query: query, limit: 15)
-            async let appleAlbums = appleMusicService.searchAlbums(query: query, limit: 10)
-            async let spotifyAlbums = SpotifyService.shared.searchAlbums(query: query, limit: 10)
-            async let appleArtists = appleMusicService.searchArtists(query: query, limit: 10)
-            async let spotifyArtists = SpotifyService.shared.searchArtists(query: query, limit: 10)
+            // Search for songs, albums, and artists in parallel using the centralized service
+            async let songs = MusicServiceManager.shared.search(query: query)
+            async let albums = MusicServiceManager.shared.searchAlbums(query: query)
+            async let artists = MusicServiceManager.shared.searchArtists(query: query)
             
-            let (appleSongResults, spotifySongResults, appleAlbumResults, spotifyAlbumResults, appleArtistResults, spotifyArtistResults) = try await (appleSongs, spotifySongs, appleAlbums, spotifyAlbums, appleArtists, spotifyArtists)
+            let (songResults, albumResults, artistResults) = try await (songs, albums, artists)
             
             await MainActor.run {
-                // Combine and deduplicate songs
-                var combinedSongs = appleSongResults + spotifySongResults
+                // Combine and deduplicate songs (assuming MusicServiceManager does not deduplicate)
                 var seenSongs = Set<UUID>()
-                combinedSongs = combinedSongs.filter { song in
-                    if seenSongs.contains(song.id) {
-                        return false
-                    } else {
-                        seenSongs.insert(song.id)
-                        return true
-                    }
-                }
+                let combinedSongs = songResults.filter { seenSongs.insert($0.id).inserted }
                 self.searchResults = Array(combinedSongs.prefix(20))
                 
                 // Combine and deduplicate albums
-                var combinedAlbums = appleAlbumResults + spotifyAlbumResults
                 var seenAlbums = Set<String>()
-                combinedAlbums = combinedAlbums.filter { album in
-                    let key = "\(album.title.lowercased())|\(album.artist.lowercased())"
-                    if seenAlbums.contains(key) {
-                        return false
-                    } else {
-                        seenAlbums.insert(key)
-                        return true
-                    }
+                let combinedAlbums = albumResults.filter {
+                    let key = "\($0.title.lowercased())|\($0.artist.lowercased())"
+                    return seenAlbums.insert(key).inserted
                 }
                 self.albumSearchResults = Array(combinedAlbums.prefix(15))
                 
                 // Combine and deduplicate artists
-                var combinedArtists = appleArtistResults + spotifyArtistResults.map { $0.name }
                 var seenArtists = Set<String>()
-                combinedArtists = combinedArtists.filter { artist in
-                    let key = artist.lowercased()
-                    if seenArtists.contains(key) {
-                        return false
-                    } else {
-                        seenArtists.insert(key)
-                        return true
-                    }
-                }
-                self.artistSearchResults = Array(combinedArtists.prefix(10))
+                let combinedArtists = artistResults.filter { seenArtists.insert($0.name.lowercased()).inserted }
+                self.artistSearchResults = Array(combinedArtists.map { $0.name }.prefix(10))
                 
                 // Create unified search results with relevance scoring
                 var unifiedResults: [UnifiedSearchResult] = []
                 
-                // Add songs with relevance scoring
                 for song in self.searchResults.prefix(6) {
-                    let relevance = calculateRelevance(query: query, title: song.title, artist: song.artist, album: song.album)
                     unifiedResults.append(UnifiedSearchResult.song(song))
                 }
                 
-                // Add albums with relevance scoring
                 for album in self.albumSearchResults.prefix(6) {
-                    let relevance = calculateRelevance(query: query, title: album.title, artist: album.artist, album: nil)
                     unifiedResults.append(UnifiedSearchResult.album(album))
                 }
                 
-                // Add artists with relevance scoring
                 for artist in self.artistSearchResults.prefix(6) {
-                    let relevance = calculateRelevance(query: query, title: artist, artist: nil, album: nil)
                     unifiedResults.append(UnifiedSearchResult.artist(artist))
                 }
                 
-                // Sort by relevance (exact matches first, then partial matches)
+                // Sort by relevance
                 self.unifiedSearchResults = unifiedResults.sorted { first, second in
                     let firstRelevance = calculateRelevance(query: query, title: first.title, artist: first.subtitle, album: nil)
                     let secondRelevance = calculateRelevance(query: query, title: second.title, artist: second.subtitle, album: nil)

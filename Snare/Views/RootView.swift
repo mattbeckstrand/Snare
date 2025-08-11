@@ -30,7 +30,7 @@ struct RootView: View {
                         .foregroundColor(.secondary)
                 }
                 .padding()
-            } else if authViewModel.isLoadingOnboarding {
+            } else if authViewModel.isLoadingOnboarding && authViewModel.authState != .onboardingPlatformless {
                 // PHASE 1 OPTIMIZATION: Show logo during startup instead of progress bar
                 VStack(spacing: 30) {
                     // Logo
@@ -56,32 +56,35 @@ struct RootView: View {
                 } else {
                     // Any authentication errors are now displayed directly on the login screen.
                     switch authViewModel.authState {
-                    case .signedOut:
-                        AuthView()
-                            .environmentObject(authViewModel)
-                    case .onboardingProfile:
-                        ProfileCreationView()
-                            .environmentObject(authViewModel)
-                    case .onboardingPlatform:
-                        MusicPlatformConnectView(context: .onboarding)
-                            .environmentObject(authViewModel)
-                            .environmentObject(MusicPlatformAuthViewModel.shared)
-                    case .onboardingNotifications:
-                        NotificationPermissionView()
-                            .environmentObject(authViewModel)
-                    case .onboardingWelcome:
-                        WelcomeSlidesView { 
-                            authViewModel.completeWelcomeSlides()
-                        }
-                    case .complete:
-                        ContentView()
-                            .environmentObject(authViewModel)
-                            .environmentObject(deepLinkService)
-                    default:
-                        ProgressView("Loading...")
+                case .signedOut:
+                    AuthView()
+        .environmentObject(authViewModel)
+                case .onboardingProfile:
+                    ProfileCreationView()
+        .environmentObject(authViewModel)
+                case .onboardingPlatform:
+                    MusicPlatformConnectView(context: .onboarding)
+        .environmentObject(authViewModel)
+        .environmentObject(MusicPlatformAuthViewModel.shared)
+                case .onboardingPlatformless:
+                    PlatformlessOnboardingView()
+                        .environmentObject(authViewModel)
+                case .onboardingNotifications:
+                    NotificationPermissionView()
+                        .environmentObject(authViewModel)
+                case .onboardingWelcome:
+                    WelcomeSlidesView { 
+                        authViewModel.completeWelcomeSlides()
                     }
+                case .complete:
+                    ContentView()
+                        .environmentObject(authViewModel)
+                        .environmentObject(deepLinkService)
+                default:
+                    ProgressView("Loading...")
                 }
             }
+        }
         }
         .fullScreenCover(isPresented: $deepLinkService.shouldShowPasswordReset) {
             if let tokens = deepLinkService.passwordResetTokens,
