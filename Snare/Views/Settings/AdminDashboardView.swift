@@ -17,17 +17,17 @@ struct AdminDashboardView: View {
     
     // Content detail view state
     @State private var showingContentDetail = false
-    @State private var selectedContentType = ""
-    @State private var selectedContentId = ""
-    @State private var selectedReportId = ""
-    @State private var selectedReportReason = ""
-    @State private var selectedReportComments = ""
-    @State private var selectedReportedByUserId = ""
-    @State private var selectedReportDate = ""
+    @State private var selectedReportData: ReportData?
     
-    // Computed property to ensure we have valid data before showing detail
-    private var hasValidContentData: Bool {
-        !selectedContentId.isEmpty && !selectedContentType.isEmpty && !selectedReportId.isEmpty
+    // Data structure for report information
+    struct ReportData {
+        let contentType: String
+        let contentId: String
+        let reportId: String
+        let reportReason: String
+        let reportComments: String
+        let reportedByUserId: String
+        let reportDate: String
     }
     
     // Navigation state for content detail views
@@ -69,18 +69,20 @@ struct AdminDashboardView: View {
                 loadData()
             }
             .sheet(isPresented: $showingContentDetail) {
-                if hasValidContentData {
+                if let reportData = selectedReportData {
                     AdminContentDetailView(
-                        contentType: selectedContentType,
-                        contentId: selectedContentId,
-                        reportId: selectedReportId,
-                        reportReason: selectedReportReason,
-                        reportComments: selectedReportComments,
-                        reportedByUserId: selectedReportedByUserId,
-                        reportDate: selectedReportDate,
+                        contentType: reportData.contentType,
+                        contentId: reportData.contentId,
+                        reportId: reportData.reportId,
+                        reportReason: reportData.reportReason,
+                        reportComments: reportData.reportComments,
+                        reportedByUserId: reportData.reportedByUserId,
+                        reportDate: reportData.reportDate,
                         onReportDismissed: {
                             // Immediately remove the dismissed report from local state
-                            removeDismissedReport(reportId: selectedReportId, contentType: selectedContentType)
+                            removeDismissedReport(reportId: reportData.reportId, contentType: reportData.contentType)
+                            // Reset the detail view state
+                            resetDetailViewState()
                         }
                     )
                 }
@@ -136,14 +138,15 @@ struct AdminDashboardView: View {
                                     type: "Review",
                                     onRemove: { removeContent(type: "review", id: reviewId) },
                                     onTap: {
-                                        selectedContentType = "Review"
-                                        selectedContentId = reviewId
-                                        selectedReportId = report.id
-                                        selectedReportReason = report.reason
-                                        selectedReportComments = report.comments ?? ""
-                                        selectedReportedByUserId = report.reportedByUserId
-                                        selectedReportDate = report.createdAt
-                                        showingContentDetail = true
+                                        setReportData(
+                                            contentType: "Review",
+                                            contentId: reviewId,
+                                            reportId: report.id,
+                                            reportReason: report.reason,
+                                            reportComments: report.comments ?? "",
+                                            reportedByUserId: report.reportedByUserId,
+                                            reportDate: report.createdAt
+                                        )
                                     }
                                 )
                             }
@@ -156,14 +159,15 @@ struct AdminDashboardView: View {
                                     type: "Comment",
                                     onRemove: { removeContent(type: "comment", id: commentId) },
                                     onTap: {
-                                        selectedContentType = "Comment"
-                                        selectedContentId = commentId
-                                        selectedReportId = report.id
-                                        selectedReportReason = report.reason
-                                        selectedReportComments = report.comments ?? ""
-                                        selectedReportedByUserId = report.reportedByUserId
-                                        selectedReportDate = report.createdAt
-                                        showingContentDetail = true
+                                        setReportData(
+                                            contentType: "Comment",
+                                            contentId: commentId,
+                                            reportId: report.id,
+                                            reportReason: report.reason,
+                                            reportComments: report.comments ?? "",
+                                            reportedByUserId: report.reportedByUserId,
+                                            reportDate: report.createdAt
+                                        )
                                     }
                                 )
                             }
@@ -176,14 +180,15 @@ struct AdminDashboardView: View {
                                     type: "Discovery",
                                     onRemove: { removeContent(type: "discovery", id: discoveryId) },
                                     onTap: {
-                                        selectedContentType = "Discovery"
-                                        selectedContentId = discoveryId
-                                        selectedReportId = report.id
-                                        selectedReportReason = report.reason
-                                        selectedReportComments = report.comments ?? ""
-                                        selectedReportedByUserId = report.reportedByUserId
-                                        selectedReportDate = report.createdAt
-                                        showingContentDetail = true
+                                        setReportData(
+                                            contentType: "Discovery",
+                                            contentId: discoveryId,
+                                            reportId: report.id,
+                                            reportReason: report.reason,
+                                            reportComments: report.comments ?? "",
+                                            reportedByUserId: report.reportedByUserId,
+                                            reportDate: report.createdAt
+                                        )
                                     }
                                 )
                             }
@@ -195,14 +200,15 @@ struct AdminDashboardView: View {
                                 type: "User",
                                 onRemove: { /* We don't remove users directly from here, we ban them */ },
                                 onTap: {
-                                    selectedContentType = "User"
-                                    selectedContentId = report.reportedUserId
-                                    selectedReportId = report.id
-                                    selectedReportReason = report.reason
-                                    selectedReportComments = report.comments ?? ""
-                                    selectedReportedByUserId = report.reportedByUserId
-                                    selectedReportDate = report.createdAt
-                                    showingContentDetail = true
+                                    setReportData(
+                                        contentType: "User",
+                                        contentId: report.reportedUserId,
+                                        reportId: report.id,
+                                        reportReason: report.reason,
+                                        reportComments: report.comments ?? "",
+                                        reportedByUserId: report.reportedByUserId,
+                                        reportDate: report.createdAt
+                                    )
                                 }
                             )
                         }
@@ -403,6 +409,40 @@ struct AdminDashboardView: View {
             userReports: filteredUserReports,
             totalCount: totalCount
         )
+    }
+    
+    private func resetDetailViewState() {
+        selectedReportData = nil
+    }
+    
+    private func setReportData(
+        contentType: String,
+        contentId: String,
+        reportId: String,
+        reportReason: String,
+        reportComments: String,
+        reportedByUserId: String,
+        reportDate: String
+    ) {
+        // Validate input data first
+        guard !contentId.isEmpty && !contentType.isEmpty && !reportId.isEmpty else {
+            return
+        }
+        
+        // Create the report data structure
+        let reportData = ReportData(
+            contentType: contentType,
+            contentId: contentId,
+            reportId: reportId,
+            reportReason: reportReason,
+            reportComments: reportComments,
+            reportedByUserId: reportedByUserId,
+            reportDate: reportDate
+        )
+        
+        // Set the data and show the sheet
+        selectedReportData = reportData
+        showingContentDetail = true
     }
 }
 

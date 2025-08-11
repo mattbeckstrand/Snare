@@ -88,7 +88,7 @@ struct FollowListView: View {
                     ScrollView {
                         LazyVStack(spacing: 0) {
                             ForEach(filteredProfiles) { profile in
-                                NavigationLink(destination: ProfileNavigationHelper.profileView(for: UUID(uuidString: profile.id) ?? UUID())) {
+                                NavigationLink(destination: ProfileNavigationHelper.profileView(for: UUID(uuidString: profile.id) ?? UUID(), showCustomNavBar: false)) {
                                     ModernUserRowView(user: profile,
                                                       initialRelationshipStatus: relationshipStatuses[profile.id.lowercased()] ?? .notFollowing)
                                 }
@@ -188,14 +188,7 @@ struct ModernUserRowView: View {
     var body: some View {
         HStack(spacing: 12) {
             // Profile image
-            if let userID = UUID(uuidString: user.id) {
-                NavigationLink(destination: UserProfileView(userID: userID)) {
-                    ProfileAvatar(avatarUrl: user.avatar_url, size: 54)
-                }
-                .buttonStyle(PlainButtonStyle())
-            } else {
-                ProfileAvatar(avatarUrl: user.avatar_url, size: 54)
-            }
+            ProfileAvatar(avatarUrl: user.avatar_url, size: 54)
             
             // User info
             VStack(alignment: .leading, spacing: 2) {
@@ -219,6 +212,7 @@ struct ModernUserRowView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
+        .contentShape(Rectangle())
         .onChange(of: initialRelationshipStatus) { newStatus in
             // This ensures the row updates if the parent view's data changes
             // after the row has already been initialized.

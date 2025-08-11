@@ -383,7 +383,7 @@ struct ReviewDetailView: View {
     private var postHeader: some View {
         HStack(alignment: .top, spacing: 12) {
             if let profile = profile, let userID = UUID(uuidString: profile.id) {
-                NavigationLink(destination: FriendProfileView(userID: userID)) {
+                NavigationLink(destination: UserProfileView(userID: userID, showCustomNavBar: true)) {
                     HStack(alignment: .top, spacing: 12) {
                         ProfileAvatar(avatarUrl: profile.avatar_url, size: 48)
                         
@@ -787,7 +787,7 @@ struct ReviewDetailView: View {
         HStack(alignment: .top, spacing: 8) {
             Group {
                 if let profile = profile, let userID = UUID(uuidString: profile.id) {
-                    NavigationLink(destination: FriendProfileView(userID: userID)) {
+                    NavigationLink(destination: UserProfileView(userID: userID, showCustomNavBar: true)) {
                         ProfileAvatar(avatarUrl: profile.avatar_url, size: 40)
                     }
                     .buttonStyle(PlainButtonStyle())

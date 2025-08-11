@@ -55,13 +55,9 @@ class AlbumArtworkLoader: ObservableObject {
     @Published var image: UIImage?
     @Published var isLoading: Bool = false
 
-    // MARK: - Debug helper
-    private func log(_ message: String) {
-        // Debug logging removed for production
-    }
+
     
     func loadArtwork(album: String, artist: String, artworkUrl: String?) async {
-        log("🟢 loadArtwork called – album: \(album), artist: \(artist), url: \(artworkUrl ?? "nil")")
         // Reset state
         await MainActor.run {
             isLoading = false
@@ -77,7 +73,6 @@ class AlbumArtworkLoader: ObservableObject {
             }
             
             if case .success(let cacheResult) = cacheResult, let cached = cacheResult.image {
-                log("✅ Cache hit for provided URL")
                 await MainActor.run {
                     self.image = cached
                 }
@@ -94,7 +89,6 @@ class AlbumArtworkLoader: ObservableObject {
         }
         
         if case .success(let cacheResult) = cacheKeyResult, let cached = cacheResult.image {
-            log("✅ Cache hit for cacheKey")
             await MainActor.run {
                 self.image = cached
             }
@@ -103,7 +97,6 @@ class AlbumArtworkLoader: ObservableObject {
         
         // Priority 2: Try provided artwork URL from metadata
         if let artworkUrl = artworkUrl, !artworkUrl.isEmpty, let url = URL(string: artworkUrl) {
-            log("🔗 Attempting direct URL load: \(url.absoluteString)")
             await MainActor.run {
                 self.loadFromURL(url,
                                 cacheKey: cacheKey,
@@ -116,7 +109,6 @@ class AlbumArtworkLoader: ObservableObject {
         }
         
         // Priority 3: Use aggressive search strategies
-        log("🚧 Performing aggressive album artwork search")
         await MainActor.run {
             isLoading = true
         }
@@ -126,9 +118,7 @@ class AlbumArtworkLoader: ObservableObject {
     private func performAggressiveAlbumSearch(album: String, artist: String, cacheKey: String) async {
         // Strategy 1: Use AlbumArtworkService for lookup
         let serviceUrl = await AlbumArtworkService.shared.getArtworkUrl(album: album, artist: artist)
-        log("➡️ Service lookup result: \(serviceUrl.prefix(60))")
         if !serviceUrl.isEmpty, let url = URL(string: serviceUrl) {
-            log("✅ Service lookup succeeded – URL: \(serviceUrl)")
             await MainActor.run {
                 self.loadFromURL(url,
                                  cacheKey: cacheKey,
@@ -143,10 +133,8 @@ class AlbumArtworkLoader: ObservableObject {
         // Strategy 2: Try iTunes search with artist + album
         if !artist.isEmpty && !album.isEmpty {
             let searchTerm = "\(artist) \(album)"
-            log("➡️ Strategy 1 – artist+album: \(searchTerm)")
             let itunesUrl = await ItunesArtworkService.shared.lookup(term: searchTerm, entity: "album")
             if !itunesUrl.isEmpty, let url = URL(string: itunesUrl) {
-                log("✅ Strategy 1 succeeded – URL: \(itunesUrl)")
                 await MainActor.run {
                     self.loadFromURL(url,
                                      cacheKey: cacheKey,
@@ -162,9 +150,7 @@ class AlbumArtworkLoader: ObservableObject {
         // Strategy 3: Try with just album name
         if !album.isEmpty {
             let itunesUrl = await ItunesArtworkService.shared.lookup(term: album, entity: "album")
-            log("➡️ Strategy 2 – album only: \(album)")
             if !itunesUrl.isEmpty, let url = URL(string: itunesUrl) {
-                log("✅ Strategy 2 succeeded – URL: \(itunesUrl)")
                 await MainActor.run {
                     self.loadFromURL(url,
                                      cacheKey: cacheKey,
@@ -180,9 +166,7 @@ class AlbumArtworkLoader: ObservableObject {
         // Strategy 4: Try with just artist name
         if !artist.isEmpty {
             let itunesUrl = await ItunesArtworkService.shared.lookup(term: artist, entity: "album")
-            log("➡️ Strategy 3 – artist only: \(artist)")
             if !itunesUrl.isEmpty, let url = URL(string: itunesUrl) {
-                log("✅ Strategy 3 succeeded – URL: \(itunesUrl)")
                 await MainActor.run {
                     self.loadFromURL(url,
                                      cacheKey: cacheKey,
@@ -196,7 +180,6 @@ class AlbumArtworkLoader: ObservableObject {
         }
         
         // If all strategies fail, generate local placeholder
-        log("❌ All album search strategies failed – generating placeholder")
         await MainActor.run {
             self.generateLocalPlaceholder(text: self.generateFallbackText(album: album, artist: artist))
         }
@@ -208,7 +191,6 @@ class AlbumArtworkLoader: ObservableObject {
                              album: String? = nil,
                              artist: String? = nil,
                              attemptedDirect: Bool = true) {
-        log("🔗 loadFromURL start: \(url.absoluteString)")
         Task {
             do {
                 let (data, response) = try await URLSession.shared.data(from: url)
@@ -216,9 +198,7 @@ class AlbumArtworkLoader: ObservableObject {
                 // Check if response is valid
                 if let httpResponse = response as? HTTPURLResponse,
                    httpResponse.statusCode != 200 {
-                    log("⚠️ HTTP status \(httpResponse.statusCode) for URL: \(url.absoluteString)")
                     if attemptedDirect, let album = album, let artist = artist {
-                        log("🔁 HTTP failure – falling back to aggressive search")
                         await performAggressiveAlbumSearch(album: album, artist: artist, cacheKey: cacheKey)
                     } else {
                         await generateLocalPlaceholder(text: fallbackText)
@@ -227,9 +207,7 @@ class AlbumArtworkLoader: ObservableObject {
                 }
                 
                 guard let image = UIImage(data: data) else {
-                    log("⚠️ Failed to decode image data for URL: \(url.absoluteString)")
                     if attemptedDirect, let album = album, let artist = artist {
-                        log("🔁 Decode failure – falling back to aggressive search")
                         await performAggressiveAlbumSearch(album: album, artist: artist, cacheKey: cacheKey)
                     } else {
                         await generateLocalPlaceholder(text: fallbackText)
@@ -237,7 +215,6 @@ class AlbumArtworkLoader: ObservableObject {
                     return
                 }
                 
-                log("✅ Image load success for album URL: \(url.absoluteString)")
                 await MainActor.run {
                     self.image = image
                     self.isLoading = false
@@ -248,9 +225,7 @@ class AlbumArtworkLoader: ObservableObject {
                 }
                 
             } catch {
-                log("❌ Network error fetching album artwork: \(error.localizedDescription)")
                 if attemptedDirect, let album = album, let artist = artist {
-                    log("🔁 Network error – falling back to aggressive search")
                     await performAggressiveAlbumSearch(album: album, artist: artist, cacheKey: cacheKey)
                 } else {
                     await generateLocalPlaceholder(text: fallbackText)
@@ -260,7 +235,6 @@ class AlbumArtworkLoader: ObservableObject {
     }
     
     private func generateLocalPlaceholder(text: String) {
-        log("📄 generateLocalPlaceholder – text: \(text)")
         self.image = createPlaceholderImage(text: text)
         self.isLoading = false
     }
@@ -274,7 +248,6 @@ class AlbumArtworkLoader: ObservableObject {
         } else {
             result = "♪"
         }
-        log("📝 Fallback text generated: \(result)")
         return result
     }
     

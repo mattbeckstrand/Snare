@@ -266,8 +266,6 @@ class DiscoveryService: ObservableObject {
     // Keeping for reference but they should not be called
     
     func fetchNewReleases(limit: Int = 20, offset: Int = 0) async throws -> [Album] {
-        // Debug logs removed
-        
         // Fetch only from Apple Music (Spotify removed due to stale data)
         var allAlbums: [Album]
         do {
@@ -275,8 +273,6 @@ class DiscoveryService: ObservableObject {
         } catch {
             allAlbums = []
         }
-        
-        // Logs removed
         
         // Remove duplicates and sort by release date
         let uniqueAlbums = allAlbums.removingDuplicates { a, b in a.title.lowercased() == b.title.lowercased() && a.artist.lowercased() == b.artist.lowercased() }
@@ -289,8 +285,6 @@ class DiscoveryService: ObservableObject {
         let endIndex = min(startIndex + limit, sortedAlbums.count)
         let finalAlbums = startIndex < sortedAlbums.count ? Array(sortedAlbums[startIndex..<endIndex]) : []
         
-        
-        // Logs removed
         
         return finalAlbums
     }

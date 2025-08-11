@@ -34,9 +34,7 @@ final class ItunesArtworkService {
                 }
             }
         } catch {
-            // Only log critical network errors in DEBUG builds
-            #if DEBUG
-            #endif
+            // Silent failure for production
         }
         
         return ""

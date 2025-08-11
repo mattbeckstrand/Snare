@@ -1,6 +1,45 @@
 import Foundation
 import Supabase
 
+// MARK: - Suspension Duration Enum
+enum SuspensionDuration: String, CaseIterable, Identifiable {
+    case oneHour = "1 Hour"
+    case threeHours = "3 Hours"
+    case oneDay = "1 Day"
+    case threeDays = "3 Days"
+    case oneWeek = "1 Week"
+    case twoWeeks = "2 Weeks"
+    case oneMonth = "1 Month"
+    case permanent = "Permanent Ban"
+    
+    var id: String { self.rawValue }
+    
+    var timeInterval: TimeInterval {
+        switch self {
+        case .oneHour:
+            return 60 * 60 // 1 hour
+        case .threeHours:
+            return 3 * 60 * 60 // 3 hours
+        case .oneDay:
+            return 24 * 60 * 60 // 1 day
+        case .threeDays:
+            return 3 * 24 * 60 * 60 // 3 days
+        case .oneWeek:
+            return 7 * 24 * 60 * 60 // 1 week
+        case .twoWeeks:
+            return 14 * 24 * 60 * 60 // 2 weeks
+        case .oneMonth:
+            return 30 * 24 * 60 * 60 // 30 days
+        case .permanent:
+            return 100 * 365 * 24 * 60 * 60 // 100 years (effectively permanent)
+        }
+    }
+    
+    var isPermanent: Bool {
+        return self == .permanent
+    }
+}
+
 @MainActor
 class AdminService: ObservableObject {
     static let shared = AdminService()
@@ -262,7 +301,89 @@ class AdminService: ObservableObject {
         return profiles.first
     }
     
-    /// Ban a user (soft ban by marking account as inactive)
+    /// Suspend a user for a specified duration
+    func suspendUser(userId: String, duration: SuspensionDuration, reason: String? = nil) async throws {
+        isLoading = true
+        defer { isLoading = false }
+        
+        // Calculate suspension end date
+        let suspensionEndDate = Date().addingTimeInterval(duration.timeInterval)
+        let suspensionEndString = suspensionEndDate.iso8601String
+        
+        struct SuspensionUpdate: Encodable {
+            let suspended_until: String
+            let suspension_reason: String
+        }
+        
+        let updateData = SuspensionUpdate(
+            suspended_until: suspensionEndString,
+            suspension_reason: reason ?? "Violation of community guidelines"
+        )
+        
+        // First, try to update with suspension_count
+        do {
+            struct SuspensionUpdateWithCount: Encodable {
+                let suspended_until: String
+                let suspension_reason: String
+                let suspension_count: Int
+            }
+            
+            // Get current suspension count
+            let profiles: [Profile] = try await client.database
+                .from("profiles")
+                .select("suspension_count")
+                .eq("id", value: userId)
+                .limit(1)
+                .execute()
+                .value
+            
+            let currentCount = profiles.first?.suspension_count ?? 0
+            let newCount = currentCount + 1
+            
+            let updateDataWithCount = SuspensionUpdateWithCount(
+                suspended_until: suspensionEndString,
+                suspension_reason: reason ?? "Violation of community guidelines",
+                suspension_count: newCount
+            )
+            
+            _ = try await client.database
+                .from("profiles")
+                .update(updateDataWithCount)
+                .eq("id", value: userId)
+                .execute()
+        } catch {
+            // If suspension_count column doesn't exist, fall back to basic suspension
+            _ = try await client.database
+                .from("profiles")
+                .update(updateData)
+                .eq("id", value: userId)
+                .execute()
+        }
+    }
+    
+    /// Unsuspend a user (remove suspension)
+    func unsuspendUser(userId: String) async throws {
+        isLoading = true
+        defer { isLoading = false }
+        
+        struct UnsuspensionUpdate: Encodable {
+            let suspended_until: String?
+            let suspension_reason: String?
+        }
+        
+        let updateData = UnsuspensionUpdate(
+            suspended_until: nil,
+            suspension_reason: nil
+        )
+        
+        _ = try await client.database
+            .from("profiles")
+            .update(updateData)
+            .eq("id", value: userId)
+            .execute()
+    }
+    
+    /// Ban a user (soft ban by marking account as inactive) - keeping for backward compatibility
     func banUser(userId: String, reason: String? = nil) async throws {
         isLoading = true
         defer { isLoading = false }
@@ -331,6 +452,12 @@ class AdminService: ObservableObject {
         case "comment":
             let result = try await client.database
                 .from("comment_reports")
+                .delete()
+                .eq("id", value: reportId)
+                .execute()
+        case "user":
+            let result = try await client.database
+                .from("user_reports")
                 .delete()
                 .eq("id", value: reportId)
                 .execute()

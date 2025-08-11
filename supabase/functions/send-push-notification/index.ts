@@ -80,7 +80,7 @@ serve(async (req) => {
     }
 
     if (!userTokens || userTokens.length === 0) {
-      console.log('⚠️ [Edge Function] No device tokens found for user:', userId)
+    
       return new Response(
         JSON.stringify({ message: 'No device tokens found for user' }),
         { 
@@ -90,12 +90,12 @@ serve(async (req) => {
       )
     }
 
-    console.log('🔔 [Edge Function] Sending push notifications to', userTokens.length, 'devices...')
+  
 
     // Send push notification to each device token
     const results = await Promise.allSettled(
       userTokens.map(async ({ device_token }) => {
-        console.log('🔔 [Edge Function] Sending to device token:', device_token.substring(0, 20) + '...')
+  
         return await sendPushNotification({
           deviceToken: device_token,
           title,
@@ -121,19 +121,19 @@ serve(async (req) => {
     
     // Remove bad device tokens from database
     if (badTokens.length > 0) {
-      console.log('🔔 [Edge Function] Removing bad device tokens:', badTokens.length)
+  
       try {
         await supabaseClient
           .from('user_device_tokens')
           .delete()
           .in('device_token', badTokens)
-        console.log('✅ [Edge Function] Bad device tokens removed from database')
+
       } catch (error) {
         console.error('❌ [Edge Function] Failed to remove bad device tokens:', error)
       }
     }
     
-    console.log('✅ [Edge Function] Push notifications completed:', { successful, failed })
+  
 
     return new Response(
       JSON.stringify({ 
@@ -171,7 +171,7 @@ interface PushNotificationPayload {
 async function sendPushNotification(payload: PushNotificationPayload) {
   const { deviceToken, title, body, type, data, badge } = payload
 
-  console.log('🔔 [Edge Function] Constructing notification payload...')
+
 
   // Generate a unique notification ID for deep linking
   const notificationId = crypto.randomUUID()
@@ -179,7 +179,7 @@ async function sendPushNotification(payload: PushNotificationPayload) {
   // Prepare deep link data based on notification type
   const deepLinkData = prepareDeepLinkData(type, data, notificationId)
   
-  console.log('🔔 [Edge Function] Deep link data prepared:', deepLinkData)
+
 
   // Construct the notification payload with deep link data
   const notificationPayload = {
@@ -198,15 +198,7 @@ async function sendPushNotification(payload: PushNotificationPayload) {
     ...deepLinkData
   }
 
-  console.log('🔔 [Edge Function] Checking APNs configuration...')
-  
-  // Debug: Log all available environment variables
-  console.log('🔔 [Edge Function] Available environment variables:')
-  console.log('APNS_KEY_ID:', Deno.env.get('APNS_KEY_ID') ? 'SET' : 'NOT SET')
-  console.log('APNS_TEAM_ID:', Deno.env.get('APNS_TEAM_ID') ? 'SET' : 'NOT SET')
-  console.log('APNS_BUNDLE_ID:', Deno.env.get('APNS_BUNDLE_ID') ? 'SET' : 'NOT SET')
-  console.log('APNS_PRIVATE_KEY:', Deno.env.get('APNS_PRIVATE_KEY') ? 'SET' : 'NOT SET')
-  console.log('APNS_URL:', Deno.env.get('APNS_URL') ? 'SET' : 'NOT SET')
+
 
   // Check if APNs configuration is available
   const apnsKeyId = Deno.env.get('APNS_KEY_ID')
@@ -215,16 +207,10 @@ async function sendPushNotification(payload: PushNotificationPayload) {
   const apnsBundleId = Deno.env.get('APNS_BUNDLE_ID')
 
   if (apnsKeyId && apnsTeamId && apnsPrivateKey && apnsBundleId) {
-    console.log('🔔 [Edge Function] Using APNs for production')
     // Use APNs for production
     return await sendViaAPNs(deviceToken, notificationPayload)
   } else {
-    console.log('🔔 [Edge Function] Using development mode (APNs not configured)')
-    // For development/testing, just log the notification
-    console.log('📱 [Edge Function] Development mode - would send notification:', {
-      deviceToken: deviceToken.substring(0, 20) + '...',
-      payload: notificationPayload
-    })
+    // For development/testing, just return success
     return { success: true, mode: 'development' }
   }
 }
@@ -316,7 +302,7 @@ function prepareDeepLinkData(type: string | undefined, data: Record<string, any>
 
 async function sendViaAPNs(deviceToken: string, payload: any) {
   try {
-    console.log('🔔 [Edge Function] Sending via APNs...')
+  
     
     const apnsEnv = Deno.env.get('APNS_ENVIRONMENT') || 'production';
     const apnsUrl = apnsEnv === 'sandbox' 
@@ -329,7 +315,7 @@ async function sendViaAPNs(deviceToken: string, payload: any) {
       ? Deno.env.get('APNS_BUNDLE_ID_DEBUG')!
       : Deno.env.get('APNS_BUNDLE_ID')!;
 
-    console.log('🔔 [Edge Function] Creating JWT for APNs...')
+  
 
     // Create JWT token for APNs authentication
     const jwt = await createAPNsJWT(apnsKeyId, apnsTeamId, apnsPrivateKey)
@@ -355,7 +341,7 @@ async function sendViaAPNs(deviceToken: string, payload: any) {
       
       // Handle specific APNs errors
       if (response.status === 400 && errorText.includes('BadDeviceToken')) {
-        console.log('⚠️ [Edge Function] Bad device token detected - should be removed from database')
+  
         return { success: false, error: 'BadDeviceToken', shouldRemoveToken: true }
       }
       
@@ -411,7 +397,7 @@ async function createAPNsJWT(keyId: string, teamId: string, privateKey: string):
     console.error('❌ [Edge Function] Error details:', error.message)
     
     // Fallback to development mode if JWT creation fails
-    console.log('⚠️ [Edge Function] Falling back to development mode due to JWT error')
+
     return 'development-mode-jwt'
   }
 } 

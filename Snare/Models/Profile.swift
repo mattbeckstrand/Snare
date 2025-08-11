@@ -78,11 +78,48 @@ public struct Profile: Identifiable, Codable, Equatable, Hashable {
     public var is_active: Bool?
     public var tastemaker: Bool?
     public var is_admin: Bool?
+    // NEW: Suspension fields
+    public var suspended_until: String?
+    public var suspension_reason: String?
+    public var suspension_count: Int?
     
     private var follower_count: [FollowerCountWrapper]?
 
     public var followerCount: Int? {
         follower_count?.first?.count
+    }
+    
+    // NEW: Computed property to check if user is currently suspended
+    public var isSuspended: Bool {
+        guard let suspendedUntil = suspended_until else { return false }
+        let formatter = ISO8601DateFormatter()
+        guard let suspensionDate = formatter.date(from: suspendedUntil) else { return false }
+        return suspensionDate > Date()
+    }
+    
+    // NEW: Computed property to get suspension status
+    public var suspensionStatus: String {
+        if isSuspended {
+            guard let suspendedUntil = suspended_until else { return "Suspended" }
+            let formatter = ISO8601DateFormatter()
+            guard let suspensionDate = formatter.date(from: suspendedUntil) else { return "Suspended" }
+            
+            let timeRemaining = suspensionDate.timeIntervalSince(Date())
+            if timeRemaining > 24 * 60 * 60 {
+                let days = Int(timeRemaining / (24 * 60 * 60))
+                return "Suspended for \(days) more day\(days == 1 ? "" : "s")"
+            } else if timeRemaining > 60 * 60 {
+                let hours = Int(timeRemaining / (60 * 60))
+                return "Suspended for \(hours) more hour\(hours == 1 ? "" : "s")"
+            } else {
+                let minutes = Int(timeRemaining / 60)
+                return "Suspended for \(minutes) more minute\(minutes == 1 ? "" : "s")"
+            }
+        } else if suspended_until != nil {
+            return "Suspension expired"
+        } else {
+            return "Active"
+        }
     }
 
     public static func == (lhs: Profile, rhs: Profile) -> Bool {
@@ -127,6 +164,9 @@ public struct Profile: Identifiable, Codable, Equatable, Hashable {
         case tastemaker
         case is_admin
         case follower_count
+        case suspended_until
+        case suspension_reason
+        case suspension_count
     }
 
     public var displayName: String? {
@@ -141,7 +181,7 @@ public struct Profile: Identifiable, Codable, Equatable, Hashable {
     public var favoriteAlbum: String? { nil }
     public var favoriteSong: String? { nil }
 
-    public init(id: String, username: String?, first_name: String?, last_name: String?, avatar_url: String?, bio: String?, created_at: String?, theme_preference: String?, notification_settings: NotificationSettings?, privacy_settings: PrivacySettings?, website_links: [String]?, name: String?, provider: String?, password: String?, onboarding_completed: Bool? = false, first_review_completed: Bool? = false, is_active: Bool? = true, tastemaker: Bool? = false, is_admin: Bool? = false) {
+    public init(id: String, username: String?, first_name: String?, last_name: String?, avatar_url: String?, bio: String?, created_at: String?, theme_preference: String?, notification_settings: NotificationSettings?, privacy_settings: PrivacySettings?, website_links: [String]?, name: String?, provider: String?, password: String?, onboarding_completed: Bool? = false, first_review_completed: Bool? = false, is_active: Bool? = true, tastemaker: Bool? = false, is_admin: Bool? = false, suspended_until: String? = nil, suspension_reason: String? = nil, suspension_count: Int? = 0) {
         self.id = id
         self.username = username
         self.first_name = first_name
@@ -161,6 +201,9 @@ public struct Profile: Identifiable, Codable, Equatable, Hashable {
         self.is_active = is_active
         self.tastemaker = tastemaker
         self.is_admin = is_admin
+        self.suspended_until = suspended_until
+        self.suspension_reason = suspension_reason
+        self.suspension_count = suspension_count
     }
 
     // Legacy initializer keeping display_name for existing call sites

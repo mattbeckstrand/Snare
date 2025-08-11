@@ -241,9 +241,9 @@ struct FriendsView: View {
                 LazyVStack(spacing: 12) {
                     ForEach(searchResults) { profile in
                         if let userID = UUID(uuidString: profile.id) {
-                            NavigationLink(destination: FriendProfileView(userID: userID)) {
-                                SearchResultCard(profile: profile)
-                            }
+                                                    NavigationLink(destination: UserProfileView(userID: userID, showCustomNavBar: false)) {
+                            SearchResultCard(profile: profile)
+                        }
                             .buttonStyle(PlainButtonStyle())
                         } else {
                             SearchResultCard(profile: profile)
@@ -324,7 +324,7 @@ struct FriendsView: View {
             LazyVStack(spacing: 12) {
                 ForEach(viewModel.followingPeople) { profile in
                     if let userID = UUID(uuidString: profile.id) {
-                        NavigationLink(destination: FriendProfileView(userID: userID)) {
+                        NavigationLink(destination: UserProfileView(userID: userID, showCustomNavBar: false)) {
                             FollowingUserRowView(user: profile)
                         }
                         .buttonStyle(PlainButtonStyle())
@@ -485,25 +485,38 @@ struct FollowingUserRowView: View {
     let user: Profile
     
     var body: some View {
-        HStack(spacing: 12) {
-            if let userID = UUID(uuidString: user.id) {
-                NavigationLink(destination: FriendProfileView(userID: userID)) {
+        if let userID = UUID(uuidString: user.id) {
+            NavigationLink(destination: UserProfileView(userID: userID, showCustomNavBar: false)) {
+                HStack(spacing: 12) {
                     ProfileAvatar.small(avatarUrl: user.avatar_url)
+                    
+                    VStack(alignment: .leading) {
+                        Text(user.display_name ?? user.username ?? "Unknown")
+                            .font(.headline)
+                        Text(user.username ?? "")
+                            .font(.subheadline)
+                            .foregroundColor(.gray)
+                    }
+                    
+                    Spacer()
                 }
-                .buttonStyle(PlainButtonStyle())
-            } else {
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PlainButtonStyle())
+        } else {
+            HStack(spacing: 12) {
                 ProfileAvatar.small(avatarUrl: user.avatar_url)
+                
+                VStack(alignment: .leading) {
+                    Text(user.display_name ?? user.username ?? "Unknown")
+                        .font(.headline)
+                    Text(user.username ?? "")
+                        .font(.subheadline)
+                        .foregroundColor(.gray)
+                }
+                
+                Spacer()
             }
-            
-            VStack(alignment: .leading) {
-                Text(user.display_name ?? user.username ?? "Unknown")
-                    .font(.headline)
-                Text(user.username ?? "")
-                    .font(.subheadline)
-                    .foregroundColor(.gray)
-            }
-            
-            Spacer()
         }
     }
 }
@@ -724,6 +737,10 @@ struct SearchResultCard: View {
                         buttonScale = 1.0
                     }
                 }
+                
+                // Don't refresh the recommendations list - keep the card visible
+                // The card will naturally disappear when the user navigates away and back
+                
             } catch {
                 // Check if task was cancelled
                 if Task.isCancelled { return }
@@ -776,6 +793,10 @@ struct SearchResultCard: View {
                         buttonScale = 1.0
                     }
                 }
+                
+                // Don't refresh the recommendations list - keep the card visible
+                // The card will naturally disappear when the user navigates away and back
+                
             } catch {
                 await MainActor.run {
                     // Revert the UI change if the API call failed
@@ -810,7 +831,7 @@ struct EnhancedPersonCardWithNavigation: View {
     
     var body: some View {
         if let userID = UUID(uuidString: recommendedPerson.profile.id) {
-            NavigationLink(destination: FriendProfileView(userID: userID)) {
+            NavigationLink(destination: UserProfileView(userID: userID, showCustomNavBar: false)) {
                 cardContent
             }
             .buttonStyle(PlainButtonStyle())
@@ -1128,6 +1149,10 @@ struct EnhancedPersonCardWithNavigation: View {
                         buttonScale = 1.0
                     }
                 }
+                
+                // Don't refresh the recommendations list - keep the card visible
+                // The card will naturally disappear when the user navigates away and back
+                
             } catch {
                 // Check if task was cancelled
                 if Task.isCancelled { return }
@@ -1180,6 +1205,10 @@ struct EnhancedPersonCardWithNavigation: View {
                         buttonScale = 1.0
                     }
                 }
+                
+                // Don't refresh the recommendations list - keep the card visible
+                // The card will naturally disappear when the user navigates away and back
+                
             } catch {
                 await MainActor.run {
                     // Revert the UI change if the API call failed

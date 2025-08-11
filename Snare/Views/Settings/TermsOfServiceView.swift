@@ -19,19 +19,26 @@ struct TermsOfServiceView: View {
     ---------------
     You are responsible for maintaining the confidentiality of your account credentials and for all activities that occur under your account. Notify us immediately of any unauthorized use of your account.
     
-    4. User Content
-    ---------------
+    4. User Content and Zero-Tolerance Policy
+    -----------------------------------------
     (a) Ownership – You retain ownership of the content you submit ("User Content"), including reviews, comments, ratings, and profile information. By posting User Content, you grant Snare a worldwide, non-exclusive, royalty-free license to use, display, reproduce, modify, and distribute your User Content solely for the purpose of operating and improving the App, including for machine learning and recommendation systems.
     
-    (b) Prohibited Content – You agree not to post content that is:
+    (b) Zero-Tolerance for Objectionable Content and Abusive Users – Snare maintains a ZERO-TOLERANCE policy for objectionable content and abusive users. We are committed to maintaining a safe, respectful, and inclusive community for all users. You agree not to post content that is:
     • Illegal, infringing, defamatory, hateful, or otherwise objectionable
     • Violates copyright, trademark, or other intellectual property rights
     • Contains personal information of others without consent
     • Promotes violence, harassment, or discrimination
     • Contains spam, malware, or other harmful content
     • Violates any applicable laws or regulations
+    • Contains explicit sexual content, nudity, or pornography
+    • Promotes self-harm or harm to others
+    • Contains threats, intimidation, or bullying
+    • Impersonates others or misrepresents your identity
+    • Contains excessive profanity or vulgar language
     
-    We reserve the right to remove any User Content that violates these Terms or applicable law.
+    (c) Enforcement – We reserve the right to immediately remove any User Content that violates these Terms or applicable law. Users who post objectionable content or engage in abusive behavior may have their accounts suspended or permanently terminated without warning. We also reserve the right to report violations to appropriate law enforcement authorities when necessary.
+    
+    (d) Reporting – We encourage all users to report objectionable content and abusive users through the in-app reporting mechanisms. All reports are reviewed by our moderation team, and appropriate action will be taken in accordance with our zero-tolerance policy.
     
     5. Music Platform Integration
     -----------------------------
@@ -59,6 +66,8 @@ struct TermsOfServiceView: View {
     • Attempt to manipulate ratings, reviews, or recommendation systems
     • Create multiple accounts to artificially inflate engagement
     • Use the App for commercial purposes without authorization
+    • Engage in any form of harassment, bullying, or abusive behavior
+    • Attempt to circumvent content moderation or reporting systems
     
     8. Intellectual Property
     ------------------------
@@ -66,7 +75,7 @@ struct TermsOfServiceView: View {
     
     9. Termination
     --------------
-    We may suspend or terminate your access to the App at any time, with or without notice, for conduct that we believe violates these Terms or is harmful to other users or the App. Upon termination, your right to use the App ceases immediately.
+    We may suspend or terminate your access to the App at any time, with or without notice, for conduct that we believe violates these Terms or is harmful to other users or the App. This includes, but is not limited to, posting objectionable content, engaging in abusive behavior, or violating our zero-tolerance policy. Upon termination, your right to use the App ceases immediately.
     
     10. Disclaimer of Warranties
     ----------------------------

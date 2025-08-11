@@ -411,7 +411,9 @@ class FriendsViewModel: ObservableObject {
     // MARK: - Notification Handling
     @objc private func handleFriendsDataChanged() {
         Task {
-            await self.refreshAll(forceRefresh: true)
+            // Only refresh following people, not recommendations
+            // This prevents cards from disappearing when following someone
+            await self.refreshFollowingPeople(forceRefresh: true)
         }
     }
     
