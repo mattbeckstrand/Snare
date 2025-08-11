@@ -1785,6 +1785,7 @@ struct FollowersFollowingView: View {
     @ObservedObject var viewModel: ProfileViewModel
     let type: FollowType
     let searchText: String
+    @State private var selectedProfileForNavigation: UUID? = nil
     
     enum FollowType {
         case followers
@@ -1830,7 +1831,7 @@ struct FollowersFollowingView: View {
             } else {
                 LazyVStack(spacing: 8) {
                     ForEach(Array(data.prefix(5).enumerated()), id: \.element.id) { index, item in
-                        TopFollowersRow(profile: item)
+                        TopFollowersRow(profile: item, selectedProfileForNavigation: $selectedProfileForNavigation)
                     }
                 }
                 .padding(.horizontal, 20)
@@ -1841,6 +1842,9 @@ struct FollowersFollowingView: View {
                 await viewModel.fetchFollowerInfo()
             }
         }
+        .fullScreenCover(item: $selectedProfileForNavigation) { profileId in
+            UserProfileView(userID: profileId, showCustomNavBar: true)
+        }
     }
 }
 
@@ -1848,11 +1852,14 @@ struct FollowersFollowingView: View {
 
 struct TopFollowersRow: View {
     let profile: Profile
+    @Binding var selectedProfileForNavigation: UUID?
     @State private var relationshipStatus: RelationshipStatus = .notFollowing
     @State private var isLoadingRelationship = false
     
     var body: some View {
-                            NavigationLink(destination: ProfileNavigationHelper.profileView(for: UUID(uuidString: profile.id) ?? UUID())) {
+        Button(action: {
+            selectedProfileForNavigation = UUID(uuidString: profile.id) ?? UUID()
+        }) {
             HStack(spacing: 12) {
                 // Profile Avatar
                 ProfileAvatar(avatarUrl: profile.avatar_url, size: 50)
@@ -2023,6 +2030,7 @@ struct SearchResultsView: View {
     @ObservedObject var viewModel: ProfileViewModel
     let type: FollowersFollowingView.FollowType
     let searchText: String
+    @State private var selectedProfileForNavigation: UUID? = nil
     
     private var filteredData: [Profile] {
         let baseData: [Profile]
@@ -2062,7 +2070,7 @@ struct SearchResultsView: View {
                 // Search results list
                 LazyVStack(spacing: 8) {
                     ForEach(filteredData, id: \.id) { profile in
-                        TopFollowersRow(profile: profile)
+                        TopFollowersRow(profile: profile, selectedProfileForNavigation: $selectedProfileForNavigation)
                     }
                 }
                 .padding(.horizontal, 20)
@@ -2074,6 +2082,9 @@ struct SearchResultsView: View {
                 .shadow(color: .black.opacity(0.05), radius: 4, x: 0, y: 2)
         )
         .padding(.horizontal, 20)
+        .fullScreenCover(item: $selectedProfileForNavigation) { profileId in
+            UserProfileView(userID: profileId, showCustomNavBar: true)
+        }
     }
 }
 

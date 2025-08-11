@@ -173,10 +173,10 @@ struct UserProfileView: View {
     var body: some View {
         NavigationView {
             mainBodyContent
-                .navigationBarHidden(true) // always hide system navigation bar
-                .navigationBarTitleDisplayMode(.inline)
-                .navigationBarBackButtonHidden(true)
-                .toolbar(.hidden, for: .navigationBar)
+                        .navigationBarHidden(true) // always hide system navigation bar
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true) // hide the default iOS back button
+        .toolbar(.hidden, for: .navigationBar)
         }
         .navigationViewStyle(StackNavigationViewStyle())
         .swipeToGoBack()
@@ -455,32 +455,27 @@ struct UserProfileView: View {
     @ViewBuilder
     private var customNavigationBar: some View {
         HStack {
-            if showCustomNavBar {
-                FrostedIconButton(systemName: "chevron.left", action: { 
-                    if !isDismissing {
-                        isDismissing = true
-                        
-                        // If we have a source tab, post a notification to switch tabs
-                        if let sourceTab = sourceTab {
-                            NotificationCenter.default.post(
-                                name: NSNotification.Name("SwitchToTab"),
-                                object: nil,
-                                userInfo: ["tabIndex": sourceTab]
-                            )
-                        }
-                        
-                        // Add a small delay to prevent rapid dismissal
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                            dismiss() 
-                        }
+            // Always show back button - the showCustomNavBar parameter is no longer needed
+            FrostedIconButton(systemName: "chevron.left", action: { 
+                if !isDismissing {
+                    isDismissing = true
+                    
+                    // If we have a source tab, post a notification to switch tabs
+                    if let sourceTab = sourceTab {
+                        NotificationCenter.default.post(
+                            name: NSNotification.Name("SwitchToTab"),
+                            object: nil,
+                            userInfo: ["tabIndex": sourceTab]
+                        )
                     }
-                })
-                    .padding(.leading, 20)
-            } else {
-                // Add empty space to maintain alignment when back button is hidden
-                Spacer()
-                    .frame(width: 54) // Same width as FrostedIconButton + padding
-            }
+                    
+                    // Add a small delay to prevent rapid dismissal
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                        dismiss() 
+                    }
+                }
+            })
+                .padding(.leading, 20)
             
             Spacer()
             
