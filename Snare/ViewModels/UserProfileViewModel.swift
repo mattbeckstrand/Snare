@@ -466,6 +466,17 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
         }
     }
     
+    /// Force refresh platform connections by clearing any cached data
+    func forceRefreshPlatformConnections(for userID: UUID) async {
+        // Clear any cached data first
+        await MainActor.run {
+            self.platformConnections = []
+        }
+        
+        // Then fetch fresh data
+        await fetchPlatformConnections(for: userID)
+    }
+    
     func fetchPlaylists(for userID: UUID) async {
         do {
             // Fetch user's selected playlists from the database

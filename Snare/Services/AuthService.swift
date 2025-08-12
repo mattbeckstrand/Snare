@@ -251,4 +251,38 @@ class AuthService {
             print("Error setting primary music platform: \(error.localizedDescription)")
         }
     }
+    
+    /// Clears all platform connections for users who choose no music platform.
+    /// This is a "fire-and-forget" operation that runs in the background.
+    func clearAllPlatformConnections() async {
+        guard let client = client, let userId = self.session?.user.id else {
+            return
+        }
+        
+        do {
+            // Deactivate all platform connections for this user
+            let result = try await client
+                .from("platform_connections")
+                .update(["is_active": false])
+                .eq("user_id", value: userId.uuidString)
+                .execute()
+            
+            // Also clear the primary music platform preference
+            // Use a proper struct to handle nil values
+            struct ProfileUpdate: Encodable {
+                let primary_music_platform: String?
+            }
+            
+            let updateData = ProfileUpdate(primary_music_platform: nil)
+            
+            let profileResult = try await client
+                .from("profiles")
+                .update(updateData)
+                .eq("id", value: userId.uuidString)
+                .execute()
+            
+        } catch {
+            // Log the error more prominently since this is critical for the "Other" onboarding path
+        }
+    }
 }
