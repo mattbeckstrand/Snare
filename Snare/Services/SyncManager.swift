@@ -308,6 +308,7 @@ class SyncManager: ObservableObject {
         loadingStateManager.startLoading("quick_sync", message: "Updating...")
         
         let startTime = Date()
+        print("[Refresh] quickSync begin")
         
         // PHASE 1 OPTIMIZATION: Reduced timeout from 20 to 12 seconds
         let watchdogTask = Task.detached { [weak self] in
@@ -325,6 +326,8 @@ class SyncManager: ObservableObject {
             watchdogTask.cancel()
             isSyncing = false
             loadingStateManager.stopLoading("quick_sync")
+            let elapsed = Date().timeIntervalSince(startTime)
+            print("[Refresh] quickSync end, elapsed=\(String(format: "%.2f", elapsed))s")
         }
         
         // PHASE 1 OPTIMIZATION: Use ListeningHistoryService for better performance with reduced scope
@@ -343,6 +346,7 @@ class SyncManager: ObservableObject {
             
             var results: [String: Int] = [:]
             for await (platform, count) in group {
+                print("[Refresh] quickSync result: \(platform)=\(count)")
                 results[platform] = count
             }
             

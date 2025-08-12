@@ -289,7 +289,10 @@ class HomeViewCacheManager: ObservableObject {
     }
     
     private func loadRecentlyPlayed() async {
-        guard !isRecentlyPlayedLoading else { return }
+        guard !isRecentlyPlayedLoading else {
+            print("[Recent] loadRecentlyPlayed: skip (already loading)")
+            return
+        }
         
         // Don't load recently played if user is not authenticated
         guard AuthService.shared.session != nil else { 
@@ -297,11 +300,11 @@ class HomeViewCacheManager: ObservableObject {
         }
         
         isRecentlyPlayedLoading = true
+        let start = Date()
+        print("[Recent] loadRecentlyPlayed: start")
         
         do {
-            let songs = try await withTimeout(seconds: 2) {
-                try await MusicServiceManager.shared.getRecentlyPlayed(limit: 10)
-            }
+            let songs = try await MusicServiceManager.shared.getRecentlyPlayed(limit: 10)
             
             await MainActor.run {
                 self.cachedRecentlyPlayed = songs
@@ -312,10 +315,13 @@ class HomeViewCacheManager: ObservableObject {
             cacheService.save(object: songs, for: key("homeview_recently_played_cache"))
             
         } catch {
-            // Handle error silently
+            let elapsed = Date().timeIntervalSince(start)
+            print("[Recent] loadRecentlyPlayed: error=\(error.localizedDescription) elapsed=\(String(format: "%.2f", elapsed))s")
         }
         
         isRecentlyPlayedLoading = false
+        let elapsed = Date().timeIntervalSince(start)
+        print("[Recent] loadRecentlyPlayed: end elapsed=\(String(format: "%.2f", elapsed))s")
     }
     
     // MARK: - Centralized Data Updates

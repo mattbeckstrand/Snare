@@ -69,6 +69,7 @@ struct HomeView: View {
                     scrollOffset = value
                 }
                 .refreshable {
+                    print("[Refresh] pull-to-refresh triggered")
                     await performRefresh()
                 }
                 
@@ -153,6 +154,7 @@ HStack(alignment: .bottom, spacing: 8) {
             .onAppear {
                 // COORDINATION FIX: Better coordination between cache loading and sync
                 Task {
+                    print("[Home] onAppear: start initial load + potential quickSync")
                     // Phase 1: Load cached data immediately for instant display
                     let feedData = await homeViewCache.getFollowingActivity(forceRefresh: true)
                     let followingUsers = await homeViewCache.getFollowingUsers()
@@ -162,11 +164,13 @@ HStack(alignment: .bottom, spacing: 8) {
                     if AuthService.shared.session != nil {
                         // Check if we should sync based on platform connections and timing
                         if SyncManager.shared.needsSync {
+                            print("[Home] onAppear: needsSync -> quickSync")
                             await SyncManager.shared.quickSync()
                         }
                     }
                     
                     // Phase 3: Refresh data after sync (without clearing existing content)
+                    print("[Home] onAppear: forceRefreshAllData")
                     await homeViewCache.forceRefreshAllData()
                     
                     // Phase 4: UI optimizations (indicators)
@@ -1016,6 +1020,7 @@ HStack(alignment: .bottom, spacing: 8) {
         // Instead, load fresh data in background and update when ready
         
         // Always trigger a lightweight background sync first
+        print("[Refresh] performRefresh: quickSync")
         await SyncManager.shared.quickSync()
         
         // Load fresh data in parallel without clearing existing cache
@@ -1030,6 +1035,7 @@ HStack(alignment: .bottom, spacing: 8) {
             }
             group.addTask {
                 // CENTRALIZED: Use single method to update recent plays
+                print("[Refresh] performRefresh: updateRecentPlaysData")
                 await homeViewCache.updateRecentPlaysData()
             }
             group.addTask {
