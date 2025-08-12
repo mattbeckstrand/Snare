@@ -372,15 +372,27 @@ class AuthViewModel: ObservableObject {
     }
     
     func continueAsPlatformlessUser(preferredPlatform: String?) {
+        print("AuthViewModel: continueAsPlatformlessUser called with preferredPlatform: \(preferredPlatform ?? "nil")")
+        
         // First, complete the local auth state transition
         self.authState = .complete
         
-        // Then, in the background, update the user's preference
-        if let platform = preferredPlatform {
-            Task.detached(priority: .background) {
+        // Then, in the background, update the user's preference and clear platform connections
+        Task.detached(priority: .background) {
+            if let platform = preferredPlatform {
+                print("AuthViewModel: Setting primary music platform to: \(platform)")
                 await self.authService.setPrimaryMusicPlatform(platform)
+            } else {
+                print("AuthViewModel: User chose no platform - clearing all platform connections")
+                // User chose no platform - clear any existing platform connections
+                await self.authService.clearAllPlatformConnections()
             }
         }
+    }
+    
+    /// Public method to clear all platform connections (for testing/debugging)
+    func clearAllPlatformConnections() async {
+        await authService.clearAllPlatformConnections()
     }
     
     func connectToSelectedPlatform() {

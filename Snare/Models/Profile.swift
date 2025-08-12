@@ -82,6 +82,8 @@ public struct Profile: Identifiable, Codable, Equatable, Hashable {
     public var suspended_until: String?
     public var suspension_reason: String?
     public var suspension_count: Int?
+    // NEW: Music platform preference
+    public var primary_music_platform: String?
     
     private var follower_count: [FollowerCountWrapper]?
 
@@ -167,6 +169,7 @@ public struct Profile: Identifiable, Codable, Equatable, Hashable {
         case suspended_until
         case suspension_reason
         case suspension_count
+        case primary_music_platform
     }
 
     public var displayName: String? {
@@ -181,7 +184,7 @@ public struct Profile: Identifiable, Codable, Equatable, Hashable {
     public var favoriteAlbum: String? { nil }
     public var favoriteSong: String? { nil }
 
-    public init(id: String, username: String?, first_name: String?, last_name: String?, avatar_url: String?, bio: String?, created_at: String?, theme_preference: String?, notification_settings: NotificationSettings?, privacy_settings: PrivacySettings?, website_links: [String]?, name: String?, provider: String?, password: String?, onboarding_completed: Bool? = false, first_review_completed: Bool? = false, is_active: Bool? = true, tastemaker: Bool? = false, is_admin: Bool? = false, suspended_until: String? = nil, suspension_reason: String? = nil, suspension_count: Int? = 0) {
+    public init(id: String, username: String?, first_name: String?, last_name: String?, avatar_url: String?, bio: String?, created_at: String?, theme_preference: String?, notification_settings: NotificationSettings?, privacy_settings: PrivacySettings?, website_links: [String]?, name: String?, provider: String?, password: String?, onboarding_completed: Bool? = false, first_review_completed: Bool? = false, is_active: Bool? = true, tastemaker: Bool? = false, is_admin: Bool? = false, suspended_until: String? = nil, suspension_reason: String? = nil, suspension_count: Int? = 0, primary_music_platform: String? = nil) {
         self.id = id
         self.username = username
         self.first_name = first_name
@@ -204,6 +207,7 @@ public struct Profile: Identifiable, Codable, Equatable, Hashable {
         self.suspended_until = suspended_until
         self.suspension_reason = suspension_reason
         self.suspension_count = suspension_count
+        self.primary_music_platform = primary_music_platform
     }
 
     // Legacy initializer keeping display_name for existing call sites
