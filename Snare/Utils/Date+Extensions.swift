@@ -5,10 +5,26 @@ extension Date {
         ISO8601DateFormatter().string(from: self)
     }
 
+    /// Returns a user-friendly string showing how long ago this date was
     func timeAgoDisplay() -> String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .full
-        return formatter.localizedString(for: self, relativeTo: Date())
+        let now = Date()
+        let timeInterval = now.timeIntervalSince(self)
+        
+        if timeInterval < 60 {
+            return "just now"
+        } else if timeInterval < 3600 {
+            let minutes = Int(timeInterval / 60)
+            return "\(minutes)m ago"
+        } else if timeInterval < 86400 {
+            let hours = Int(timeInterval / 3600)
+            return "\(hours)h ago"
+        } else if timeInterval < 604800 {
+            let days = Int(timeInterval / 86400)
+            return "\(days)d ago"
+        } else {
+            let weeks = Int(timeInterval / 604800)
+            return "\(weeks)w ago"
+        }
     }
     
     func smartTimeAgoDisplay() -> String {

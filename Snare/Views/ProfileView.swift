@@ -89,39 +89,18 @@ struct ProfileView: View {
         // NEW LOGIC: Only Apple Music users get all tabs, everyone else gets Reviews and Replies only
         let hasAppleMusic = viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
         
-        // DEBUG: Comprehensive logging
-        print("=== ProfileView: availableTabs DEBUG ===")
-        print("Platform connections count: \(viewModel.platformConnections.count)")
-        print("Platform connections details:")
-        for (index, connection) in viewModel.platformConnections.enumerated() {
-            print("  [\(index)] Platform: \(connection.platform?.name ?? "Unknown"), Active: \(connection.isActive), ID: \(connection.platformId)")
-        }
-        print("hasDatabaseConnections: \(hasDatabaseConnections)")
-        print("hasSystemAuthorization: \(hasSystemAuthorization)")
-        print("  - Spotify authorized: \(musicPlatformAuthViewModel.isSpotifyAuthorized)")
-        print("  - Apple Music authorized: \(musicPlatformAuthViewModel.isAppleMusicAuthorized)")
-        print("  - Has Spotify connection: \(viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "spotify" })")
-        print("  - Has Apple Music connection: \(viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" })")
-        print("hasAppleMusic: \(hasAppleMusic)")
-        print("hasExistingListeningHistory: \(viewModel.totalListeningHistoryCount > 0) (count: \(viewModel.totalListeningHistoryCount)) - NOT USED IN DECISION")
-        
-        // Determine available tabs based on platform
+        // Determine available tabs based on platform - simplified logic to prevent glitching
         if hasAppleMusic {
             // Apple Music users get all tabs
-            print("Final decision: Apple Music user - showing all tabs")
-            print("Available tabs: \(ProfileTab.allCases.map { $0.rawValue })")
-            print("=== END DEBUG ===")
             return ProfileTab.allCases
         } else {
             // Spotify users and users with no connections get only Reviews and Replies
-            print("Final decision: Non-Apple Music user - showing only Reviews and Replies")
-            print("Available tabs: [Reviews, Replies]")
-            print("=== END DEBUG ===")
             return [.reviews, .replies]
         }
     }
     
     @State private var selectedProfileTab: ProfileTab = .reviews
+    @State private var hasInitializedTabs = false
 
     // MARK: - ActiveSheet Enum
     enum ActiveSheet: Identifiable {
@@ -171,50 +150,61 @@ struct ProfileView: View {
     }
 
     
-    // Helper: tab number - only show numbers when data is properly loaded
+    // Helper: tab number - smooth loading with cached values to prevent glitchy behavior
     private func tabNumber(for tab: ProfileTab) -> String {
-        // Don't show numbers until data is properly loaded
-        if viewModel.isLoading || (viewModel.user == nil && viewModel.listeningHistory.isEmpty) {
-            return "—"
+        // Use cached values when available to prevent flickering
+        let hasCachedData = viewModel.user != nil || !viewModel.listeningHistory.isEmpty || viewModel.totalListeningHistoryCount > 0
+        
+        // If we have any cached data, show it immediately to prevent glitchy "—" behavior
+        if hasCachedData {
+            switch tab {
+            case .listens:
+                // Check if user has access to listening history features
+                let hasAccess = viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
+                
+                if !hasAccess {
+                    return "0" // Show 0 instead of "—" to prevent glitchy behavior
+                }
+                
+                // Show cached count if available, otherwise show 0
+                if viewModel.totalListeningHistoryCount > 0 {
+                    return "\(viewModel.totalListeningHistoryCount)"
+                } else if !viewModel.listeningHistory.isEmpty {
+                    return "\(viewModel.listeningHistory.count)"
+                } else {
+                    return "0" // Show 0 instead of "—" to prevent glitchy behavior
+                }
+                
+            case .reviews:
+                // Always show a number to prevent glitchy behavior
+                return "\(max(reviewsCount, 0))"
+                
+            case .playlists:
+                // Check if user has access to listening history features
+                let hasAccess = viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
+                
+                if !hasAccess {
+                    return "0" // Show 0 instead of "—" to prevent glitchy behavior
+                }
+                
+                // Show count of selected playlists
+                let selectedPlaylistIds = Set(UserDefaults.standard.stringArray(forKey: "selectedPlaylistIds") ?? [])
+                return "\(selectedPlaylistIds.count)"
+                
+            case .replies:
+                // Always show a number to prevent glitchy behavior
+                return "\(max(viewModel.replyCount, 0))"
+            }
         }
         
-        // Check if user has access to listening history features - only Apple Music users get full access
-        let hasAccess = viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
-        
-        print("ProfileView: tabNumber - Tab: \(tab.rawValue), hasAccess: \(hasAccess)")
-        
-        switch tab {
-        case .listens:
-            // Only show listens count if user has access to listening history
-            if !hasAccess {
-                print("ProfileView: tabNumber - Listens tab: No access, showing —")
-                return "—"
-            }
-            // Only show listens count if listening history has been loaded
-            if viewModel.listeningHistory.isEmpty && viewModel.totalListeningHistoryCount == 0 {
-                print("ProfileView: tabNumber - Listens tab: No data, showing —")
-                return "—"
-            }
-            print("ProfileView: tabNumber - Listens tab: Showing count \(rollingListensCount)")
-            return "\(rollingListensCount)"
-        case .reviews:
-            print("ProfileView: tabNumber - Reviews tab: Showing count \(reviewsCount)")
-            return "\(reviewsCount)"
-        case .playlists:
-            // Only show playlists count if user has access to listening history
-            if !hasAccess {
-                print("ProfileView: tabNumber - Playlists tab: No access, showing —")
-                return "—"
-            }
-            // Show count of selected playlists, not all available playlists
-            let selectedPlaylistIds = Set(UserDefaults.standard.stringArray(forKey: "selectedPlaylistIds") ?? [])
-            print("ProfileView: tabNumber - Playlists tab: Showing count \(selectedPlaylistIds.count)")
-            return "\(selectedPlaylistIds.count)"
-        case .replies:
-            // Always show the reply count, even if it's 0 (means no comments yet)
-            print("ProfileView: tabNumber - Replies tab: Showing count \(viewModel.replyCount)")
-            return "\(viewModel.replyCount)"
+        // Show a subtle loading indicator instead of "—" to prevent jarring changes
+        if viewModel.isLoading {
+            return "..." // Subtle loading indicator
         }
+        
+        // Only show "—" if we have absolutely no data at all and not loading
+        // This prevents the glitchy flickering behavior
+        return "—"
     }
     
     // Helper: get connected platforms
@@ -508,46 +498,59 @@ struct ProfileView: View {
     private var tabBar: some View {
         HStack(spacing: 0) {
             ForEach(availableTabs, id: \.self) { tab in
-                Button(action: { 
-                    selectedProfileTab = tab
-                    // Refresh reply count when replies tab is selected
-                    if tab == .replies {
-                        Task {
-                            await viewModel.forceRefreshReplyCount()
-                        }
-                    }
-                    // Sync playlists to database when playlists tab is selected
-                    if tab == .playlists {
-                        Task {
-                            await viewModel.syncPlaylistsToDatabase()
-                        }
-                    }
-                }) {
-                    VStack(spacing: 1) {
-                        // Show number above label
-                        Text(tabNumber(for: tab))
-                            .appTextStyle(.body)
-                            .foregroundColor(selectedProfileTab == tab ? .primary : .secondary)
-                        Text(tab.rawValue)
-                            .appTextStyle(.footnote)
-                            .foregroundColor(selectedProfileTab == tab ? .primary : .secondary)
-                        if selectedProfileTab == tab {
-                            Rectangle()
-                                .fill(Color.blue)
-                                .frame(height: 2)
-                                .padding(.top, 2)
-                        } else {
-                            Rectangle()
-                                .fill(Color.clear)
-                                .frame(height: 2)
-                                .padding(.top, 2)
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                }
+                tabButton(for: tab)
             }
         }
         .padding(.top, 6)
+    }
+    
+    private func tabButton(for tab: ProfileTab) -> some View {
+        Button(action: { 
+            selectedProfileTab = tab
+            // Refresh reply count when replies tab is selected
+            if tab == .replies {
+                Task {
+                    await viewModel.forceRefreshReplyCount()
+                }
+            }
+            // Sync playlists to database when playlists tab is selected
+            if tab == .playlists {
+                Task {
+                    await viewModel.syncPlaylistsToDatabase()
+                }
+            }
+        }) {
+            VStack(spacing: 1) {
+                // Show number above label with smooth transitions
+                let tabNumberText = tabNumber(for: tab)
+                let isLoading = tabNumberText == "..."
+                
+                Text(tabNumberText)
+                    .appTextStyle(.body)
+                    .foregroundColor(selectedProfileTab == tab ? .primary : .secondary)
+                    .animation(.easeInOut(duration: 0.2), value: tabNumberText)
+                    .transition(.opacity.combined(with: .scale(0.9)))
+                    .modifier(LoadingIndicatorModifier(isLoading: isLoading))
+                
+                Text(tab.rawValue)
+                    .appTextStyle(.footnote)
+                    .foregroundColor(selectedProfileTab == tab ? .primary : .secondary)
+                
+                if selectedProfileTab == tab {
+                    Rectangle()
+                        .fill(Color.blue)
+                        .frame(height: 2)
+                        .padding(.top, 2)
+                        .transition(.opacity.combined(with: .move(edge: .leading)))
+                } else {
+                    Rectangle()
+                        .fill(Color.clear)
+                        .frame(height: 2)
+                        .padding(.top, 2)
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
     }
     
     private var repliesSearchBar: some View {
@@ -770,10 +773,15 @@ struct ProfileView: View {
                     print("ProfileView: onAppear - After data fetch - Platform connections count: \(viewModel.platformConnections.count)")
                     print("ProfileView: onAppear - After data fetch - Available tabs: \(availableTabs.map { $0.rawValue })")
                     
-                    // Ensure selected tab is valid based on available tabs
-                    if !availableTabs.contains(selectedProfileTab) {
-                        print("ProfileView: onAppear - Adjusting selected tab from \(selectedProfileTab.rawValue) to \(availableTabs.first?.rawValue ?? "reviews")")
-                        selectedProfileTab = availableTabs.first ?? .reviews
+                    // Only adjust selected tab once during initialization to prevent glitching
+                    if !hasInitializedTabs {
+                        // Initialize tabs only once
+                        if !availableTabs.contains(selectedProfileTab) {
+                            print("ProfileView: onAppear - Initializing selected tab to \(availableTabs.first?.rawValue ?? "reviews")")
+                            selectedProfileTab = availableTabs.first ?? .reviews
+                        }
+                        hasInitializedTabs = true
+                        print("ProfileView: onAppear - Tab initialization completed")
                     }
                     
                     print("ProfileView: onAppear - Final selected tab: \(selectedProfileTab.rawValue)")
@@ -2878,5 +2886,7 @@ struct EmptyRepliesView: View {
         .padding(.vertical, 40)
     }
 }
+
+
 
 
