@@ -75,21 +75,45 @@ struct UserProfileView: View {
         let hasDatabaseConnections = !viewModel.platformConnections.isEmpty
         
         // For the current user, also check system-level authorization status
+        // For Apple Music, we need both system authorization AND a database connection to ensure it's actually working
         let hasSystemAuthorization = viewModel.relationshipStatus == .isSelf && 
             (MusicPlatformAuthViewModel.shared.isSpotifyAuthorized || 
-             MusicPlatformAuthViewModel.shared.isAppleMusicAuthorized)
+             (MusicPlatformAuthViewModel.shared.isAppleMusicAuthorized && viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }))
         
-        // Check if user has existing listening history data (another indicator they should have access)
-        let hasExistingListeningHistory = viewModel.totalListeningHistoryCount > 0
+        // NEW LOGIC: Only Apple Music users get all tabs, everyone else gets Reviews and Replies only
+        let hasAppleMusic = viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
         
-        // User has access if they have any of: database connections, system authorization, or existing listening history
-        let hasAccess = hasDatabaseConnections || hasSystemAuthorization || hasExistingListeningHistory
+        // DEBUG: Comprehensive logging
+        print("=== UserProfileView: availableTabs DEBUG ===")
+        print("User ID: \(viewModel.user?.id ?? "Unknown")")
+        print("Relationship status: \(viewModel.relationshipStatus)")
+        print("Platform connections count: \(viewModel.platformConnections.count)")
+        print("Platform connections details:")
+        for (index, connection) in viewModel.platformConnections.enumerated() {
+            print("  [\(index)] Platform: \(connection.platform?.name ?? "Unknown"), Active: \(connection.isActive), ID: \(connection.platformId)")
+        }
+        print("hasDatabaseConnections: \(hasDatabaseConnections)")
+        print("hasSystemAuthorization: \(hasSystemAuthorization)")
+        print("  - Is self: \(viewModel.relationshipStatus == .isSelf)")
+        print("  - Spotify authorized: \(MusicPlatformAuthViewModel.shared.isSpotifyAuthorized)")
+        print("  - Apple Music authorized: \(MusicPlatformAuthViewModel.shared.isAppleMusicAuthorized)")
+        print("  - Has Spotify connection: \(viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "spotify" })")
+        print("  - Has Apple Music connection: \(viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" })")
+        print("hasAppleMusic: \(hasAppleMusic)")
+        print("hasExistingListeningHistory: \(viewModel.totalListeningHistoryCount > 0) (count: \(viewModel.totalListeningHistoryCount)) - NOT USED IN DECISION")
         
-        if hasAccess {
-            // Show all tabs for users with music platform access
+        // Determine available tabs based on platform
+        if hasAppleMusic {
+            // Apple Music users get all tabs
+            print("Final decision: Apple Music user - showing all tabs")
+            print("Available tabs: \(ProfileTab.allCases.map { $0.rawValue })")
+            print("=== END DEBUG ===")
             return ProfileTab.allCases
         } else {
-            // Only show reviews and replies for users without music platform access
+            // Spotify users and users with no connections get only Reviews and Replies
+            print("Final decision: Non-Apple Music user - showing only Reviews and Replies")
+            print("Available tabs: [Reviews, Replies]")
+            print("=== END DEBUG ===")
             return [.reviews, .replies]
         }
     }
@@ -138,12 +162,8 @@ struct UserProfileView: View {
             return "—"
         }
         
-        // Check if user has access to listening history features
-        let hasAccess = !viewModel.platformConnections.isEmpty || 
-            (viewModel.relationshipStatus == .isSelf && 
-             (MusicPlatformAuthViewModel.shared.isSpotifyAuthorized || 
-              MusicPlatformAuthViewModel.shared.isAppleMusicAuthorized)) ||
-            viewModel.totalListeningHistoryCount > 0
+        // Check if user has access to listening history features - only Apple Music users get full access
+        let hasAccess = viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
         
         switch tab {
         case .listens:
@@ -615,11 +635,7 @@ struct UserProfileView: View {
             if selectedProfileTab == .reviews {
                 reviewsContextButtons
             } else if selectedProfileTab == .listens {
-                let hasAccess = !viewModel.platformConnections.isEmpty || 
-                    (viewModel.relationshipStatus == .isSelf && 
-                     (MusicPlatformAuthViewModel.shared.isSpotifyAuthorized || 
-                      MusicPlatformAuthViewModel.shared.isAppleMusicAuthorized)) ||
-                    viewModel.totalListeningHistoryCount > 0
+                let hasAccess = viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
                 
                 if hasAccess {
                     listensContextButtons
@@ -627,11 +643,7 @@ struct UserProfileView: View {
                     EmptyView()
                 }
             } else if selectedProfileTab == .playlists {
-                let hasAccess = !viewModel.platformConnections.isEmpty || 
-                    (viewModel.relationshipStatus == .isSelf && 
-                     (MusicPlatformAuthViewModel.shared.isSpotifyAuthorized || 
-                      MusicPlatformAuthViewModel.shared.isAppleMusicAuthorized)) ||
-                    viewModel.totalListeningHistoryCount > 0
+                let hasAccess = viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
                 
                 if hasAccess {
                     playlistsContextButtons
@@ -649,12 +661,8 @@ struct UserProfileView: View {
         HStack {
             followersFollowingButtons
             
-            // Only show platform logos if user has listening history access
-            let hasAccess = !viewModel.platformConnections.isEmpty || 
-                (viewModel.relationshipStatus == .isSelf && 
-                 (MusicPlatformAuthViewModel.shared.isSpotifyAuthorized || 
-                  MusicPlatformAuthViewModel.shared.isAppleMusicAuthorized)) ||
-                viewModel.totalListeningHistoryCount > 0
+            // Only show platform logos if user has listening history access - only Apple Music users get full access
+            let hasAccess = viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
             
             if hasAccess && !getConnectedPlatforms().isEmpty {
                 HStack(spacing: 8) {
@@ -693,12 +701,8 @@ struct UserProfileView: View {
         HStack {
             followersFollowingButtons
             
-            // Only show platform logos if user has listening history access
-            let hasAccess = !viewModel.platformConnections.isEmpty || 
-                (viewModel.relationshipStatus == .isSelf && 
-                 (MusicPlatformAuthViewModel.shared.isSpotifyAuthorized || 
-                  MusicPlatformAuthViewModel.shared.isAppleMusicAuthorized)) ||
-                viewModel.totalListeningHistoryCount > 0
+            // Only show platform logos if user has listening history access - only Apple Music users get full access
+            let hasAccess = viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
             
             if hasAccess && !getConnectedPlatforms().isEmpty {
                 HStack(spacing: 8) {
@@ -734,12 +738,8 @@ struct UserProfileView: View {
         HStack {
             followersFollowingButtons
             
-            // Only show platform logos if user has listening history access
-            let hasAccess = !viewModel.platformConnections.isEmpty || 
-                (viewModel.relationshipStatus == .isSelf && 
-                 (MusicPlatformAuthViewModel.shared.isSpotifyAuthorized || 
-                  MusicPlatformAuthViewModel.shared.isAppleMusicAuthorized)) ||
-                viewModel.totalListeningHistoryCount > 0
+            // Only show platform logos if user has listening history access - only Apple Music users get full access
+            let hasAccess = viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
             
             if hasAccess && !getConnectedPlatforms().isEmpty {
                 HStack(spacing: 8) {
@@ -774,13 +774,9 @@ struct UserProfileView: View {
     private var repliesContextButtons: some View {
         HStack {
             followersFollowingButtons
-            
-            // Only show platform logos if user has listening history access
-            let hasAccess = !viewModel.platformConnections.isEmpty || 
-                (viewModel.relationshipStatus == .isSelf && 
-                 (MusicPlatformAuthViewModel.shared.isSpotifyAuthorized || 
-                  MusicPlatformAuthViewModel.shared.isAppleMusicAuthorized)) ||
-                viewModel.totalListeningHistoryCount > 0
+        
+            // Only show platform logos if user has listening history access - only Apple Music users get full access
+            let hasAccess = viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
             
             if hasAccess && !getConnectedPlatforms().isEmpty {
                 HStack(spacing: 8) {
@@ -934,11 +930,7 @@ struct UserProfileView: View {
     private var mainTabContentView: some View {
         Group {
             if selectedProfileTab == .listens {
-                let hasAccess = !viewModel.platformConnections.isEmpty || 
-                    (viewModel.relationshipStatus == .isSelf && 
-                     (MusicPlatformAuthViewModel.shared.isSpotifyAuthorized || 
-                      MusicPlatformAuthViewModel.shared.isAppleMusicAuthorized)) ||
-                    viewModel.totalListeningHistoryCount > 0
+                let hasAccess = viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
                 
                 if hasAccess {
                     UserListensWrappedView(viewModel: viewModel)
@@ -949,11 +941,7 @@ struct UserProfileView: View {
             } else if selectedProfileTab == .reviews {
                 UserUnifiedReviewsView(viewModel: viewModel)
             } else if selectedProfileTab == .playlists {
-                let hasAccess = !viewModel.platformConnections.isEmpty || 
-                    (viewModel.relationshipStatus == .isSelf && 
-                     (MusicPlatformAuthViewModel.shared.isSpotifyAuthorized || 
-                      MusicPlatformAuthViewModel.shared.isAppleMusicAuthorized)) ||
-                    viewModel.totalListeningHistoryCount > 0
+                let hasAccess = viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
                 
                 if hasAccess {
                     UserPlaylistsView(viewModel: viewModel)
