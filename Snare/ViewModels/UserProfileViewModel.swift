@@ -36,6 +36,11 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
     private let platformConnectionService = PlatformConnectionService.shared
     private lazy var musicServiceManager = MusicServiceManager.shared
     
+    // Make userID accessible for external use
+    var currentUserID: UUID? {
+        return userID
+    }
+    
     // Enhanced caching with different durations
     private var lastDataFetch: [String: Date] = [:]
     private let cacheDurations: [String: TimeInterval] = [
@@ -128,11 +133,6 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
         }
     }
     
-    // Public getter for userID
-    var currentUserID: UUID? {
-        return userID
-    }
-
     func loadData(for userID: UUID, currentUserID: String) async {
         
         // Prevent multiple simultaneous fetches
@@ -446,6 +446,51 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
         SupabaseService.shared.clearListeningHistoryCache(for: userID)
         
         await fetchListeningHistory(for: userID)
+    }
+    
+    /// Enhanced method to force refresh listening history with sync
+    func forceRefreshListeningHistory() async {
+        guard let userID = self.userID else {
+            self.error = "User ID not set for fetching listening history."
+            return
+        }
+        
+        // Force a quick sync first to get latest data
+        await MusicServiceManager.shared.quickSync()
+        
+        // Wait for sync to complete
+        try? await Task.sleep(nanoseconds: 1_500_000_000) // 1.5 seconds
+        
+        // Clear all caches
+        SupabaseService.shared.clearListeningHistoryCache(for: userID)
+        
+        // Fetch fresh data
+        await fetchListeningHistory(for: userID)
+    }
+    
+    /// Enhanced method to refresh data with sync coordination - SIMPLIFIED to prevent crashes
+    func refreshDataWithSync() async {
+        guard let userID = self.userID else { return }
+        
+        // Use the simplified refresh method to prevent crashes
+        await HomeViewCacheManager.shared.refreshRecentPlaysSimple()
+        
+        // Clear local cache and fetch fresh data
+        SupabaseService.shared.clearListeningHistoryCache(for: userID)
+        await fetchListeningHistory(for: userID)
+    }
+    
+    /// SIMPLIFIED: Refresh data without sync to prevent crashes
+    func refreshDataSimple() async {
+        guard let userID = self.userID else { return }
+        
+        do {
+            // Clear local cache and fetch fresh data
+            SupabaseService.shared.clearListeningHistoryCache(for: userID)
+            await fetchListeningHistory(for: userID)
+        } catch {
+            print("[UserProfileViewModel] Error in refreshDataSimple: \(error.localizedDescription)")
+        }
     }
 
     func fetchPlatformConnections(for userID: UUID) async {

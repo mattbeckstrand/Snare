@@ -873,31 +873,101 @@ class HomeViewCacheManager: ObservableObject {
         NotificationCenter.default.post(name: .followingUsersUpdated, object: nil)
     }
     
-    /// Force refresh all caches and reload data (without clearing existing data until fresh data is ready)
-    public func forceRefreshAllData() async {
-        // REFRESH FIX: Don't clear existing data - just mark as stale and reload in background
-        // This prevents the jarring empty state during refresh
+    /// ENHANCED: Force refresh all data including sync
+    func forceRefreshAllData() async {
+        // Force a quick sync first to get latest data
+        await MusicServiceManager.shared.quickSync()
         
-        // Mark caches as stale by clearing timestamps (but keep the data)
+        // Wait for sync to complete
+        try? await Task.sleep(nanoseconds: 2_000_000_000) // 2 seconds
+        
+        // Clear all caches
+        clearAllCaches()
+        
+        // Reload all data
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await self.loadFollowingActivity() }
+            group.addTask { await self.loadRecentlyPlayed() }
+            group.addTask { await self.loadAndSortFollowingUsers(forceRefresh: true) }
+        }
+        
+        // Post notifications
+        await MainActor.run {
+            NotificationCenter.default.post(name: .recentPlaysUpdated, object: nil)
+            NotificationCenter.default.post(name: .followingUsersUpdated, object: nil)
+        }
+    }
+    
+    /// ENHANCED: Refresh recent plays with sync coordination - SIMPLIFIED to prevent crashes
+    func refreshRecentPlaysWithSync() async {
+        print("[HomeViewCacheManager] refreshRecentPlaysWithSync begin")
+        let startTime = Date()
+        
+        // Use the enhanced sync method with better coordination
+        let success = await MusicServiceManager.shared.syncManagerInstance.quickSyncWithCoordination()
+        
+        if success {
+            print("[HomeViewCacheManager] Enhanced sync completed successfully")
+        } else {
+            print("[HomeViewCacheManager] Enhanced sync failed, falling back to basic sync")
+            // Fallback to basic sync
+            await MusicServiceManager.shared.quickSync()
+        }
+        
+        // Clear listening history caches
+        SupabaseService.shared.clearAllListeningHistoryCaches()
+        
+        // Reload recent plays
+        await loadRecentlyPlayed()
+        
+        let elapsed = Date().timeIntervalSince(startTime)
+        print("[HomeViewCacheManager] refreshRecentPlaysWithSync end, elapsed=\(String(format: "%.2f", elapsed))s")
+        
+        // Post notification
+        await MainActor.run {
+            NotificationCenter.default.post(name: .recentPlaysUpdated, object: nil)
+        }
+    }
+    
+    /// SIMPLIFIED: Refresh recent plays without sync to prevent crashes
+    func refreshRecentPlaysSimple() async {
+        print("[HomeViewCacheManager] refreshRecentPlaysSimple begin")
+        let startTime = Date()
+        
+        do {
+            // Clear listening history caches
+            SupabaseService.shared.clearAllListeningHistoryCaches()
+            
+            // Reload recent plays
+            await loadRecentlyPlayed()
+            
+            let elapsed = Date().timeIntervalSince(startTime)
+            print("[HomeViewCacheManager] refreshRecentPlaysSimple end, elapsed=\(String(format: "%.2f", elapsed))s")
+            
+            // Post notification
+            await MainActor.run {
+                NotificationCenter.default.post(name: .recentPlaysUpdated, object: nil)
+            }
+        } catch {
+            let elapsed = Date().timeIntervalSince(startTime)
+            print("[HomeViewCacheManager] refreshRecentPlaysSimple failed, elapsed=\(String(format: "%.2f", elapsed))s, error=\(error.localizedDescription)")
+        }
+    }
+    
+    /// Clear all caches to force fresh data
+    private func clearAllCaches() {
+        // Clear listening history cache for all users
+        SupabaseService.shared.clearAllListeningHistoryCaches()
+        
+        // Clear local caches
+        cachedFollowingActivity.removeAll()
+        cachedRecentlyPlayed.removeAll()
+        cachedFollowingUsers.removeAll()
+        
+        // Reset timestamps
         lastFeedFetch = nil
         lastRecentlyPlayedFetch = nil
         lastFollowingUsersFetch = nil
-        
-        // Load fresh data in parallel (data will be updated when ready)
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask {
-                await self.loadAndSortFollowingUsers(forceRefresh: true)
-            }
-            group.addTask {
-                await self.loadFollowingActivity()
-            }
-            group.addTask {
-                await self.loadRecentlyPlayed()
-            }
-        }
-        
-        // Notify that data has been refreshed
-        NotificationCenter.default.post(name: .followingUsersUpdated, object: nil)
     }
     
     // MARK: - Helper Methods

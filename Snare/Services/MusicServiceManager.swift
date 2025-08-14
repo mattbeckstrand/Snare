@@ -22,6 +22,11 @@ class MusicServiceManager: ObservableObject {
     let appleMusicService = AppleMusicService.shared
     private let musicService = MusicService.shared
     private lazy var syncManager = SyncManager.shared
+    
+    // Make syncManager accessible for external use
+    var syncManagerInstance: SyncManager {
+        return syncManager
+    }
     private let loadingStateManager = LoadingStateManager.shared
 
     // Keep Combine cancellables for observing other view models
@@ -218,8 +223,62 @@ class MusicServiceManager: ObservableObject {
         await syncManager.sync()
     }
     
+    /// Enhanced sync with better error handling and coordination - SIMPLIFIED to prevent crashes
+    func enhancedQuickSync() async -> Bool {
+        print("[Refresh] enhancedQuickSync begin")
+        let startTime = Date()
+        
+        do {
+            // Use the enhanced sync method from sync manager (simplified)
+            let success = await syncManager.enhancedSync()
+            
+            let elapsed = Date().timeIntervalSince(startTime)
+            if success {
+                print("[Refresh] enhancedQuickSync end, elapsed=\(String(format: "%.2f", elapsed))s")
+            } else {
+                print("[Refresh] enhancedQuickSync failed, elapsed=\(String(format: "%.2f", elapsed))s")
+            }
+            
+            return success
+        } catch {
+            let elapsed = Date().timeIntervalSince(startTime)
+            print("[Refresh] enhancedQuickSync failed, elapsed=\(String(format: "%.2f", elapsed))s, error=\(error.localizedDescription)")
+            return false
+        }
+    }
+    
+    /// Original quickSync method for compatibility
     func quickSync() async {
-        await syncManager.quickSync()
+        print("[Refresh] quickSync begin")
+        let startTime = Date()
+        
+        // Use the sync manager's public methods
+        await syncManager.sync()
+        
+        let elapsed = Date().timeIntervalSince(startTime)
+        print("[Refresh] quickSync end, elapsed=\(String(format: "%.2f", elapsed))s")
+        
+        // Post notification that sync is complete
+        await MainActor.run {
+            NotificationCenter.default.post(name: .recentPlaysUpdated, object: nil)
+        }
+    }
+    
+    /// SIMPLIFIED: Quick sync without enhanced features to prevent crashes
+    func quickSyncSimple() async {
+        print("[Refresh] quickSyncSimple begin")
+        let startTime = Date()
+        
+        // Use the sync manager's public methods
+        await syncManager.sync()
+        
+        let elapsed = Date().timeIntervalSince(startTime)
+        print("[Refresh] quickSyncSimple end, elapsed=\(String(format: "%.2f", elapsed))s")
+        
+        // Post notification that sync is complete
+        await MainActor.run {
+            NotificationCenter.default.post(name: .recentPlaysUpdated, object: nil)
+        }
     }
     
     var isSyncing: Bool {

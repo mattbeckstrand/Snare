@@ -3,6 +3,7 @@ import SwiftUI
 struct RecentPlaysSheet: View {
     @StateObject private var viewModel: UserProfileViewModel
     @EnvironmentObject var authViewModel: AuthViewModel
+    @StateObject private var cacheManager = HomeViewCacheManager.shared
     private let profile: Profile
     
     init(profile: Profile) {
@@ -18,6 +19,7 @@ struct RecentPlaysSheet: View {
     @State private var showReviewModal = false
     @State private var showUserProfile = false
     @State private var selectedSongForDetail: Song? = nil
+    @State private var isRefreshing = false
     
     var body: some View {
         NavigationView {
@@ -33,6 +35,18 @@ struct RecentPlaysSheet: View {
             Task {
                 guard let currentUserID = authViewModel.user?.id else { return }
                 await viewModel.loadData(for: UUID(uuidString: profile.id)!, currentUserID: currentUserID)
+                
+                // Also refresh the centralized cache to ensure consistency
+                await refreshCentralizedCache()
+            }
+        }
+        .refreshable {
+            await performRefresh()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .recentPlaysUpdated)) { _ in
+            // Refresh data when recent plays are updated elsewhere in the app
+            Task {
+                await refreshData()
             }
         }
         .fullScreenCover(item: $selectedSongForDetail) { song in
@@ -66,7 +80,7 @@ struct RecentPlaysSheet: View {
                     onSuccess: {
                         // Refresh data after review is added
                         Task {
-                            await viewModel.fetchListeningHistory()
+                            await refreshData()
                         }
                     }
                 )
@@ -84,6 +98,114 @@ struct RecentPlaysSheet: View {
                 ProfileNavigationHelper.profileView(for: uuid)
                     .environmentObject(authViewModel)
             }
+        }
+    }
+    
+    // MARK: - Data Management
+    
+    private func performRefresh() async {
+        // Prevent multiple simultaneous refreshes
+        guard !isRefreshing else { return }
+        
+        isRefreshing = true
+        
+        // Add timeout protection to prevent hanging
+        let refreshTask = Task {
+            do {
+                // Try the complex refresh first
+                await withTaskGroup(of: Void.self) { group in
+                    // Refresh the centralized cache (simplified)
+                    group.addTask {
+                        await refreshCentralizedCache()
+                    }
+                    
+                    // Refresh the view model data (simplified)
+                    group.addTask {
+                        await refreshData()
+                    }
+                }
+            } catch {
+                print("[RecentPlaysSheet] Error in performRefresh: \(error.localizedDescription)")
+                // Fallback: just refresh the view model data
+                await refreshData()
+            }
+        }
+        
+        // Add timeout protection
+        let timeoutTask = Task {
+            try? await Task.sleep(nanoseconds: 10_000_000_000) // 10 seconds timeout
+            refreshTask.cancel()
+        }
+        
+        // Wait for refresh to complete or timeout
+        do {
+            await refreshTask.value
+        } catch {
+            print("[RecentPlaysSheet] Refresh task was cancelled or failed: \(error.localizedDescription)")
+            // Final fallback: use simple refresh
+            await simpleRefresh()
+        }
+        timeoutTask.cancel()
+        
+        isRefreshing = false
+    }
+    
+    private func refreshCentralizedCache() async {
+        do {
+            // Use the simplified refresh method to prevent crashes
+            await cacheManager.refreshRecentPlaysSimple()
+        } catch {
+            print("[RecentPlaysSheet] Error refreshing centralized cache: \(error.localizedDescription)")
+            // Fallback: just refresh the view model data
+            await refreshData()
+        }
+    }
+    
+    private func refreshData() async {
+        do {
+            guard let currentUserID = authViewModel.user?.id else { return }
+            
+            // Use the simplified refresh method to prevent crashes
+            if let userID = viewModel.currentUserID {
+                await viewModel.refreshDataSimple()
+            } else {
+                // Fallback to regular load
+                await viewModel.loadData(for: UUID(uuidString: profile.id)!, currentUserID: currentUserID)
+            }
+        } catch {
+            print("[RecentPlaysSheet] Error refreshing data: \(error.localizedDescription)")
+            // Final fallback: just reload the data without any complex operations
+            guard let currentUserID = authViewModel.user?.id else { return }
+            await viewModel.loadData(for: UUID(uuidString: profile.id)!, currentUserID: currentUserID)
+        }
+    }
+    
+    private func forceQuickSync() async {
+        do {
+            // Use a simple sync approach to prevent crashes
+            await MusicServiceManager.shared.quickSync()
+            
+            // Refresh the centralized cache (simplified)
+            await refreshCentralizedCache()
+        } catch {
+            print("[RecentPlaysSheet] Error in forceQuickSync: \(error.localizedDescription)")
+            // Fallback: just refresh the data without sync
+            await refreshData()
+        }
+    }
+    
+    /// SIMPLE: Refresh data without any sync operations to prevent crashes
+    private func simpleRefresh() async {
+        print("[RecentPlaysSheet] Simple refresh begin")
+        
+        do {
+            // Just refresh the view model data without any complex operations
+            guard let currentUserID = authViewModel.user?.id else { return }
+            await viewModel.loadData(for: UUID(uuidString: profile.id)!, currentUserID: currentUserID)
+            
+            print("[RecentPlaysSheet] Simple refresh completed")
+        } catch {
+            print("[RecentPlaysSheet] Error in simpleRefresh: \(error.localizedDescription)")
         }
     }
     
@@ -129,11 +251,11 @@ struct RecentPlaysSheet: View {
     private var songList: some View {
         ScrollView {
             LazyVStack(spacing: 16) {
-                if viewModel.isLoading {
+                if viewModel.isLoading || isRefreshing {
                     VStack(spacing: 16) {
                         ProgressView()
                             .scaleEffect(1.2)
-                        Text("Loading recent plays...")
+                        Text(isRefreshing ? "Refreshing..." : "Loading recent plays...")
                             .font(.system(size: 16, weight: .medium))
                             .foregroundColor(.gray)
                     }
@@ -147,6 +269,15 @@ struct RecentPlaysSheet: View {
                         Text("No recent plays")
                             .font(.system(size: 18, weight: .medium))
                             .foregroundColor(.gray)
+                        
+                        // Add a refresh button for empty state
+                        Button("Refresh") {
+                            Task {
+                                await performRefresh()
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.vertical, 40)
@@ -170,6 +301,18 @@ struct RecentPlaysSheet: View {
                             )
                             .padding(.horizontal, 20)
                         }
+                    }
+                    
+                    // Add a refresh indicator at the bottom
+                    if isRefreshing {
+                        HStack {
+                            ProgressView()
+                                .scaleEffect(0.8)
+                            Text("Syncing latest plays...")
+                                .font(.system(size: 14))
+                                .foregroundColor(.secondary)
+                        }
+                        .padding(.vertical, 20)
                     }
                 }
             }
