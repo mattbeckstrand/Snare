@@ -15,7 +15,7 @@ struct UnifiedProfileView: View {
     
     // State for showing various sheets
     @State private var activeSheet: ActiveSheet?
-    @State private var selectedProfileTab: ProfileTab = .listens
+    @State private var selectedProfileTab: ProfileTab = .reviews
     @State private var selectedFavoritesTab: FavoritesTab = .songs
     @State private var selectedSong: Song?
     @State private var selectedAlbum: Album?
@@ -581,36 +581,50 @@ struct UnifiedProfileView: View {
     private var tabBar: some View {
         HStack(spacing: 0) {
             ForEach(availableTabs, id: \.self) { tab in
-                Button(action: { 
-                    selectedProfileTab = tab
-                    if tab == .replies && isCurrentUser {
-                        Task {
-                            await viewModel.forceRefreshReplyCount()
-                        }
-                    }
-                }) {
-                    VStack(spacing: 1) {
-                        Text(tabNumber(for: tab))
-                            .appTextStyle(.body)
-                            .foregroundColor(selectedProfileTab == tab ? .primary : .gray)
-                        Text(tab.rawValue)
-                            .appTextStyle(.footnote)
-                            .foregroundColor(selectedProfileTab == tab ? .primary : .gray)
-                        if selectedProfileTab == tab {
-                            Rectangle()
-                                .fill(Color.blue)
-                                .frame(height: 2)
-                        } else {
-                            Rectangle()
-                                .fill(Color.clear)
-                                .frame(height: 2)
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                }
+                tabButton(for: tab)
             }
         }
         .padding(.top, 6)
+    }
+    
+    private func tabButton(for tab: ProfileTab) -> some View {
+        Button(action: { 
+            selectedProfileTab = tab
+            if tab == .replies && isCurrentUser {
+                Task {
+                    await viewModel.forceRefreshReplyCount()
+                }
+            }
+        }) {
+            VStack(spacing: 1) {
+                // Show number above label with smooth transitions
+                let tabNumberText = tabNumber(for: tab)
+                let isLoading = tabNumberText == "..."
+                
+                Text(tabNumberText)
+                    .appTextStyle(.body)
+                    .foregroundColor(selectedProfileTab == tab ? .primary : .gray)
+                    .animation(.easeInOut(duration: 0.2), value: tabNumberText)
+                    .transition(.opacity.combined(with: .scale(0.9)))
+                    .modifier(LoadingIndicatorModifier(isLoading: isLoading))
+                
+                Text(tab.rawValue)
+                    .appTextStyle(.footnote)
+                    .foregroundColor(selectedProfileTab == tab ? .primary : .gray)
+                
+                if selectedProfileTab == tab {
+                    Rectangle()
+                        .fill(Color.blue)
+                        .frame(height: 2)
+                        .transition(.opacity.combined(with: .move(edge: .leading)))
+                } else {
+                    Rectangle()
+                        .fill(Color.clear)
+                        .frame(height: 2)
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
     }
     
     // MARK: - Replies Search Bar
@@ -817,6 +831,7 @@ struct UnifiedProfileView: View {
     
     private var availableTabs: [ProfileTab] {
         if isCurrentUser {
+            // For current user, always show all tabs to prevent glitching
             return ProfileTab.allCases
         } else {
             // For friends, show listens, reviews, and playlists
@@ -824,36 +839,61 @@ struct UnifiedProfileView: View {
         }
     }
     
+    @State private var hasInitializedTabs = false
+    
     private func tabNumber(for tab: ProfileTab) -> String {
-        if isLoading || (currentProfile == nil && (isCurrentUser ? viewModel.listeningHistory.isEmpty : userProfileViewModel.listeningHistory.isEmpty)) {
-            return "—"
+        // Use cached values when available to prevent flickering
+        let hasCachedData = currentProfile != nil || 
+            (isCurrentUser ? (!viewModel.listeningHistory.isEmpty || viewModel.totalListeningHistoryCount > 0) : 
+                             !userProfileViewModel.listeningHistory.isEmpty)
+        
+        // If we have any cached data, show it immediately to prevent glitchy "—" behavior
+        if hasCachedData {
+            switch tab {
+            case .listens:
+                if isCurrentUser {
+                    // Show cached count if available, otherwise show 0
+                    if viewModel.totalListeningHistoryCount > 0 {
+                        return "\(viewModel.totalListeningHistoryCount)"
+                    } else if !viewModel.listeningHistory.isEmpty {
+                        return "\(viewModel.listeningHistory.count)"
+                    } else {
+                        return "0" // Show 0 instead of "—" to prevent glitchy behavior
+                    }
+                } else {
+                    // Friend's listening history
+                    let count = userProfileViewModel.listeningHistory.count
+                    return "\(max(count, 0))"
+                }
+                
+            case .reviews:
+                // Always show a number to prevent glitchy behavior
+                return "\(max(userFavorites.count, 0))"
+                
+            case .playlists:
+                if isCurrentUser {
+                    let selectedPlaylistIds = Set(UserDefaults.standard.stringArray(forKey: "selectedPlaylistIds") ?? [])
+                    return "\(selectedPlaylistIds.count)"
+                } else {
+                    return "\(max(userProfileViewModel.playlists.count, 0))"
+                }
+                
+            case .replies:
+                if isCurrentUser {
+                    return "\(max(viewModel.replyCount, 0))"
+                }
+                return "0"
+            }
         }
         
-        switch tab {
-        case .listens:
-            if isCurrentUser {
-                if viewModel.listeningHistory.isEmpty && viewModel.totalListeningHistoryCount == 0 {
-                    return "—"
-                }
-                return "\(viewModel.totalListeningHistoryCount)"
-            } else {
-                return "\(userProfileViewModel.listeningHistory.count)"
-            }
-        case .reviews:
-            return "\(userFavorites.count)"
-        case .playlists:
-            if isCurrentUser {
-                let selectedPlaylistIds = Set(UserDefaults.standard.stringArray(forKey: "selectedPlaylistIds") ?? [])
-                return "\(selectedPlaylistIds.count)"
-            } else {
-                return "\(userProfileViewModel.playlists.count)"
-            }
-        case .replies:
-            if isCurrentUser {
-                return "\(viewModel.replyCount)"
-            }
-            return "0"
+        // Show a subtle loading indicator instead of "—" to prevent jarring changes
+        if isLoading {
+            return "..." // Subtle loading indicator
         }
+        
+        // Only show "—" if we have absolutely no data at all and not loading
+        // This prevents the glitchy flickering behavior
+        return "—"
     }
     
     private func getConnectedPlatforms() -> [String] {
@@ -1261,5 +1301,7 @@ struct ListensWrappedViewWrapper: View {
         }
     }
 }
+
+
 
  

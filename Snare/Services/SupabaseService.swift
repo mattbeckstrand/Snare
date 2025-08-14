@@ -627,6 +627,20 @@ class SupabaseService: ObservableObject {
         return false
     }
     
+    /// Clear listening history cache for a specific user
+    func clearListeningHistoryCache(for userId: UUID) {
+        // Clear all cache entries for this user
+        let keysToRemove = listeningHistoryCache.keys.filter { $0.contains(userId.uuidString) }
+        for key in keysToRemove {
+            listeningHistoryCache.removeValue(forKey: key)
+        }
+    }
+    
+    /// Clear all listening history caches
+    func clearAllListeningHistoryCaches() {
+        listeningHistoryCache.removeAll()
+    }
+    
     func fetchListeningHistory(userId: UUID, limit: Int = 50, offset: Int = 0) async throws -> [ListeningHistory] {
         // ULTRA-FAST: Check cache first for instant response
         let cacheKey = "\(userId.uuidString)_\(limit)_\(offset)"

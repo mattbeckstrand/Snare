@@ -176,6 +176,85 @@ class SyncManager: ObservableObject {
         syncPerformanceMetrics["full_sync"] = syncTime
         syncStatus = totalNewSongs > 0 ? "Synced \(totalNewSongs) new songs" : "Already up to date"
         
+        // Post notification that sync is complete
+        await MainActor.run {
+            NotificationCenter.default.post(name: .recentPlaysUpdated, object: nil)
+        }
+    }
+    
+    /// Enhanced sync with better coordination and cache management
+    func enhancedSync() async -> Bool {
+        print("[SyncManager] enhancedSync begin")
+        let startTime = Date()
+        
+        // Prevent concurrent syncs
+        guard !isSyncing else { 
+            print("[SyncManager] enhancedSync skipped - sync already in progress")
+            return false
+        }
+        
+        do {
+            // Perform the sync
+            await sync()
+            
+            // Wait a moment for all operations to complete
+            try await Task.sleep(nanoseconds: 1_500_000_000) // 1.5 seconds
+            
+            let elapsed = Date().timeIntervalSince(startTime)
+            print("[SyncManager] enhancedSync end, elapsed=\(String(format: "%.2f", elapsed))s")
+            
+            return true
+        } catch {
+            let elapsed = Date().timeIntervalSince(startTime)
+            print("[SyncManager] enhancedSync failed, elapsed=\(String(format: "%.2f", elapsed))s, error=\(error.localizedDescription)")
+            return false
+        }
+    }
+    
+    /// Quick sync with better coordination - SIMPLIFIED to prevent crashes
+    func quickSyncWithCoordination() async -> Bool {
+        print("[SyncManager] quickSyncWithCoordination begin")
+        let startTime = Date()
+        
+        // Prevent concurrent syncs
+        guard !isSyncing else { 
+            print("[SyncManager] quickSyncWithCoordination skipped - sync already in progress")
+            return false
+        }
+        
+        // Add timeout protection
+        let syncTask = Task {
+            do {
+                // Perform a lightweight sync using the existing performIntelligentSync method
+                await performIntelligentSync()
+                
+                // Wait for operations to complete
+                try await Task.sleep(nanoseconds: 1_000_000_000) // 1 second
+                
+                return true
+            } catch {
+                print("[SyncManager] quickSyncWithCoordination error: \(error.localizedDescription)")
+                return false
+            }
+        }
+        
+        let timeoutTask = Task {
+            try? await Task.sleep(nanoseconds: 30_000_000_000) // 30 seconds timeout
+            syncTask.cancel()
+        }
+        
+        // Wait for sync to complete or timeout
+        let result = await syncTask.value
+        timeoutTask.cancel()
+        
+        let elapsed = Date().timeIntervalSince(startTime)
+        if result {
+            print("[SyncManager] quickSyncWithCoordination end, elapsed=\(String(format: "%.2f", elapsed))s")
+        } else {
+            print("[SyncManager] quickSyncWithCoordination failed, elapsed=\(String(format: "%.2f", elapsed))s")
+        }
+        
+        return result
     }
     
     /// Optimized Spotify sync with better error handling
