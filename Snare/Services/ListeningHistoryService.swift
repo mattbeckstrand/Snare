@@ -891,36 +891,46 @@ final class ListeningHistoryService: ObservableObject {
     func storeRecentlyPlayed(_ song: Song, source: String, positionInList: Int? = nil, fetchTimestamp: Date? = nil) async -> Bool {
         
         guard let client = client else {
+            print("ListeningHistoryService: Client not available for storing song")
             return false
         }
         
         // Only count plays longer than 15 seconds
         if song.duration < 15 {
+            print("ListeningHistoryService: Song '\(song.title)' duration too short (\(song.duration)s), skipping")
             return false
         }
         
         // Only store if playedAt is present
         guard let playedAt = song.playedAt else {
+            print("ListeningHistoryService: Song '\(song.title)' missing playedAt timestamp, skipping")
             return false
         }
         
+        print("ListeningHistoryService: Attempting to store song '\(song.title)' by \(song.artist) from \(source)")
         
         do {
             // First verify the song exists in the songs table
             let songExists = try await musicService.verifySongExists(song: song)
             if !songExists {
+                print("ListeningHistoryService: Song '\(song.title)' not in database, storing...")
                 try await musicService.storeSong(song)
                 let verifiedAfterStore = try await musicService.verifySongExists(song: song)
                 if !verifiedAfterStore {
+                    print("ListeningHistoryService: Failed to verify song '\(song.title)' after storage")
                     return false
                 }
+                print("ListeningHistoryService: Successfully stored song '\(song.title)' in database")
             } else {
+                print("ListeningHistoryService: Song '\(song.title)' already exists in database")
             }
             
             // Get the canonical song ID from the database (in case we found an existing song)
             let canonicalSongId = try await musicService.getCanonicalSongId(for: song)
+            print("ListeningHistoryService: Got canonical song ID: \(canonicalSongId)")
             
             guard let user = try? await profileService.fetchCurrentUserProfileAsync() else { 
+                print("ListeningHistoryService: Failed to fetch current user profile")
                 return false
             }
             
@@ -928,8 +938,10 @@ final class ListeningHistoryService: ObservableObject {
             // of relying on hard-coded UUIDs that may be out of date between
             // environments. We cache lookups to keep this call lightweight.
             guard let platformId = await resolvePlatformId(apiIdentifier: source) else {
+                print("ListeningHistoryService: Failed to resolve platform ID for source: \(source)")
                 return false
             }
+            print("ListeningHistoryService: Resolved platform ID: \(platformId)")
             
             // --- DEDUPLICATION LOGIC (now only for songs with playedAt) ---
             let timestampToCheck = playedAt
@@ -938,22 +950,26 @@ final class ListeningHistoryService: ObservableObject {
             // Check if this exact play has already been recorded
             let exists = try await listeningHistoryExternalReferenceExists(externalReference: externalReference)
             if exists {
+                print("ListeningHistoryService: Song '\(song.title)' already exists with external reference, skipping")
                 return false
             }
             
-            // Check if this song was played very recently (within last 30 seconds)
+            // Check if this song was played very recently (within last 2 minutes instead of 30 seconds)
             do {
                 let recentPlays = try await getRecentPlaysForSong(
                     songId: canonicalSongId.uuidString,
                     userId: user.id,
-                    withinSeconds: 30
+                    withinSeconds: 120 // Increased from 30 to 120 seconds
                 )
                 if !recentPlays.isEmpty {
+                    print("ListeningHistoryService: Song '\(song.title)' played too recently (within 2 minutes), skipping")
                     return false
                 }
             } catch {
+                print("ListeningHistoryService: Warning: Could not check recent plays for '\(song.title)': \(error.localizedDescription)")
                 // Continue with storing the play even if we can't check recent plays
             }
+            
             let history = ListeningHistoryInsert(
                 id: UUID().uuidString,
                 user_id: String(describing: user.id),
@@ -967,17 +983,22 @@ final class ListeningHistoryService: ObservableObject {
                 album: song.album,
                 artist: song.artist
             )
+            
             do {
                 try await supabaseService.saveListeningHistory(history)
+                print("ListeningHistoryService: Successfully stored listening history for '\(song.title)'")
                 return true
             } catch let error as NSError {
                 if error.domain == "PostgrestError" && error.code == 23505 {
+                    print("ListeningHistoryService: Duplicate play detected for '\(song.title)', not a fatal error")
                     // Duplicate play detected, not a fatal error
                 } else {
+                    print("ListeningHistoryService: Failed to store listening history for '\(song.title)': \(error.localizedDescription)")
                     // Failed to store recently played song
                 }
             }
         } catch {
+            print("ListeningHistoryService: Error storing song '\(song.title)': \(error.localizedDescription)")
             // Failed to store recently played song
         }
         return false
