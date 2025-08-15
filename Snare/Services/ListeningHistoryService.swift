@@ -99,8 +99,8 @@ final class ListeningHistoryService: ObservableObject {
             return UserDefaults.standard.bool(forKey: "enableListeningHistory")
         }()
 
-        // PHASE 1 OPTIMIZATION: Use parallel sync for better performance
-        await withTaskGroup(of: Int.self) { group in
+        // Use parallel sync for better performance
+        let totalNewSongs = await withTaskGroup(of: Int.self) { group in
             group.addTask {
                 return await self.syncAppleMusicHistory()
             }
@@ -109,11 +109,16 @@ final class ListeningHistoryService: ObservableObject {
                 return await self.syncSpotifyHistory()
             }
             
-            var totalNewSongs = 0
+            var total = 0
             for await count in group {
-                totalNewSongs += count
+                total += count
             }
-            
+            return total
+        }
+        
+        // Post single notification at the end if any new plays were synced
+        if totalNewSongs > 0 {
+            NotificationCenter.default.post(name: .listeningHistorySynced, object: nil)
         }
     }
     
@@ -260,11 +265,6 @@ final class ListeningHistoryService: ObservableObject {
         
         let result = await performAppleMusicSync(limit: limit)
         
-        // Post notification if any new plays were synced
-        if result > 0 {
-            NotificationCenter.default.post(name: .listeningHistorySynced, object: nil)
-        }
-        
         // Persist stats
         updateSyncStats(newPlaysCount: result)
         
@@ -287,11 +287,6 @@ final class ListeningHistoryService: ObservableObject {
         }
         
         let result = await performSpotifySync(limit: limit)
-        
-        // Post notification if any new plays were synced
-        if result > 0 {
-            NotificationCenter.default.post(name: .listeningHistorySynced, object: nil)
-        }
         
         // Persist stats
         updateSyncStats(newPlaysCount: result)
@@ -494,33 +489,59 @@ final class ListeningHistoryService: ObservableObject {
         let lastSeenId = getLastSeenAppleMusicSong()?.songId
         print("[AM][Sync] lastSeenId=\(lastSeenId ?? "nil")")
 
-        // Collect new songs until we hit the previously seen track.
+        // IMPROVED: Collect new songs with better deduplication logic
         var songsToStore: [Song] = []
         var hitLastSeen = false
+        var lastSeenIndex: Int? = nil
         
-        for song in recentlyPlayed {
-            // Check for cancellation before processing each song
-            try Task.checkCancellation()
-            
-            let currentId = song.appleMusicId ?? song.id.uuidString
-            
-            // Check if we've hit the last seen song
-            if let lastSeenId = lastSeenId, currentId == lastSeenId {
-                print("[AM][Sync] hit lastSeenId=\(lastSeenId), stopping collection. queued=\(songsToStore.count)")
-                hitLastSeen = true
-                break
+        // First pass: find where the lastSeenId appears in the list
+        if let lastSeenId = lastSeenId {
+            for (index, song) in recentlyPlayed.enumerated() {
+                let currentId = song.appleMusicId ?? song.id.uuidString
+                if currentId == lastSeenId {
+                    lastSeenIndex = index
+                    hitLastSeen = true
+                    print("[AM][Sync] found lastSeenId=\(lastSeenId) at index \(index)")
+                    break
+                }
             }
-            
-            songsToStore.append(song)
-            let ts = song.playedAt?.ISO8601Format() ?? "nil"
-            print("[AM][Sync] queue to store: \(song.title) — \(song.artist) id=\(currentId) playedAt=\(ts)")
         }
         
-        // If we didn't hit the last seen song, process more tracks to ensure we're not missing anything
-        if !hitLastSeen && songsToStore.count < min(5, recentlyPlayed.count) {
-            print("[AM][Sync] didn't hit lastSeenId, processing additional tracks to ensure coverage")
-            let additionalTracks = Array(recentlyPlayed.prefix(min(10, recentlyPlayed.count)))
-            songsToStore = Array(Set(songsToStore + additionalTracks)) // Remove duplicates
+        // Second pass: collect songs to store based on lastSeen position
+        if let lastSeenIndex = lastSeenIndex {
+            // Only process songs BEFORE the lastSeenId (newer songs)
+            let newSongs = Array(recentlyPlayed.prefix(lastSeenIndex))
+            songsToStore = newSongs
+            print("[AM][Sync] processing \(songsToStore.count) songs before lastSeenId (index \(lastSeenIndex))")
+            
+            // IMPROVED FALLBACK: Only use fallback if the lastSeenId is at index 0 (first song)
+            // This means the most recent song is our placemarker, so there truly are no new songs
+            if songsToStore.isEmpty && lastSeenIndex != 0 && recentlyPlayed.count > 0 {
+                // If lastSeenId is not at index 0, we might have missed something
+                let fallbackCount = min(2, recentlyPlayed.count)
+                songsToStore = Array(recentlyPlayed.prefix(fallbackCount))
+                print("[AM][Sync] FALLBACK: no new songs found but lastSeenId not at top, processing \(fallbackCount) recent songs")
+            } else if songsToStore.isEmpty && lastSeenIndex == 0 {
+                print("[AM][Sync] No new songs - lastSeenId is the most recent song, this is expected")
+            }
+        } else {
+            // No lastSeenId found or first sync - process more songs but be conservative
+            let songsToProcess = min(10, recentlyPlayed.count) // Process up to 10 songs
+            songsToStore = Array(recentlyPlayed.prefix(songsToProcess))
+            print("[AM][Sync] no lastSeenId found, processing \(songsToProcess) recent songs")
+        }
+        
+        // Log what we're about to store
+        print("[AM][Sync] === SONGS TO PROCESS ===")
+        for (index, song) in songsToStore.enumerated() {
+            let currentId = song.appleMusicId ?? song.id.uuidString
+            let ts = song.playedAt?.ISO8601Format() ?? "nil"
+            print("[AM][Sync] [\(index)] \(song.title) — \(song.artist) id=\(currentId) playedAt=\(ts)")
+        }
+        print("[AM][Sync] === END QUEUE ===")
+        
+        if songsToStore.isEmpty {
+            print("[AM][Sync] No songs to process - all songs are older than or equal to lastSeenId")
         }
 
         // Insert in chronological order (oldest first) for realistic timestamps.
@@ -537,12 +558,16 @@ final class ListeningHistoryService: ObservableObject {
             }
         }
 
-        // Remember the very first song from this fetch so we can recognise it
-        // next time and avoid re-inserting duplicates.
-        if let firstSong = recentlyPlayed.first {
-            let newLastSeenId = firstSong.appleMusicId ?? firstSong.id.uuidString
+        // FIXED: Only update lastSeenId if we actually processed new songs
+        // Use the FIRST song we processed (most recent new song) as the new placemarker
+        if newPlaysCount > 0 && !songsToStore.isEmpty {
+            // The first song in songsToStore is the most recent new song we processed
+            let mostRecentProcessedSong = songsToStore.first!
+            let newLastSeenId = mostRecentProcessedSong.appleMusicId ?? mostRecentProcessedSong.id.uuidString
             setLastSeenAppleMusicSongId(newLastSeenId)
-            print("[AM][Sync] updated lastSeenId -> \(newLastSeenId)")
+            print("[AM][Sync] updated lastSeenId -> \(newLastSeenId) (most recent processed song, \(newPlaysCount) total)")
+        } else if newPlaysCount == 0 {
+            print("[AM][Sync] no new songs processed, keeping existing lastSeenId")
         }
         
         return newPlaysCount
@@ -1045,7 +1070,6 @@ final class ListeningHistoryService: ObservableObject {
 
         }
         
-        print("[Store] failed to store after \(maxRetries) attempts: \(song.title)")
         return false
     }
 
