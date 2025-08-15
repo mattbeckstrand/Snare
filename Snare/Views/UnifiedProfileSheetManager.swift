@@ -129,6 +129,21 @@ struct UnifiedProfileSheetManager: View {
     }
 }
 
+// MARK: - Dedupe Helper (file scope)
+fileprivate func uniqueRecentHistory(from history: [ListeningHistory], limit: Int) -> [ListeningHistory] {
+    var seenSongIds: Set<UUID> = []
+    var unique: [ListeningHistory] = []
+    for entry in history.sorted(by: { $0.timestamp > $1.timestamp }) {
+        guard let song = entry.song else { continue }
+        if !seenSongIds.contains(song.id) {
+            unique.append(entry)
+            seenSongIds.insert(song.id)
+            if unique.count >= limit { break }
+        }
+    }
+    return unique
+}
+
 // MARK: - Current User Recently Played View
 struct CurrentUserRecentlyPlayedView: View {
     @ObservedObject var viewModel: ProfileViewModel
@@ -245,9 +260,9 @@ struct CurrentUserRecentlyPlayedView: View {
     private var recentlyPlayedList: some View {
         ScrollView {
             LazyVStack(spacing: 12) {
-                ForEach(Array(viewModel.listeningHistory.prefix(50).enumerated()), id: \.element.id) { index, entry in
+                ForEach(uniqueRecentHistory(from: viewModel.listeningHistory, limit: 30)) { entry in
                     if let song = entry.song {
-                        recentlyPlayedRow(song: song, timestamp: entry.timestamp, index: index)
+                        recentlyPlayedRow(song: song, timestamp: entry.timestamp)
                             .padding(.horizontal, 20)
                     }
                 }
@@ -259,7 +274,7 @@ struct CurrentUserRecentlyPlayedView: View {
         }
     }
     
-    private func recentlyPlayedRow(song: Song, timestamp: Date, index: Int) -> some View {
+    private func recentlyPlayedRow(song: Song, timestamp: Date) -> some View {
         HStack(spacing: 16) {
             // Song artwork
             MusicArtworkView(song: song)

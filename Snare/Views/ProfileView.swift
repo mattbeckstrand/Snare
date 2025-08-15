@@ -2306,9 +2306,9 @@ struct RecentlyPlayedView: View {
     private var recentlyPlayedList: some View {
         ScrollView {
             LazyVStack(spacing: 12) {
-                ForEach(Array(viewModel.listeningHistory.prefix(50).enumerated()), id: \.element.id) { index, entry in
+                ForEach(uniqueRecentHistory(from: viewModel.listeningHistory, limit: 30)) { entry in
                     if let song = entry.song {
-                        recentlyPlayedRow(song: song, timestamp: entry.timestamp, index: index)
+                        recentlyPlayedRow(song: song, timestamp: entry.timestamp)
                             .padding(.horizontal, 20)
                     }
                 }
@@ -2320,13 +2320,12 @@ struct RecentlyPlayedView: View {
         }
     }
     
-    private func recentlyPlayedRow(song: Song, timestamp: Date, index: Int) -> some View {
+    private func recentlyPlayedRow(song: Song, timestamp: Date) -> some View {
         HStack(spacing: 16) {
             // Song artwork
             MusicArtworkView(song: song)
                 .frame(width: 56, height: 56)
                 .cornerRadius(12)
-                .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
             
             // Song info
             VStack(alignment: .leading, spacing: 4) {
@@ -2341,7 +2340,7 @@ struct RecentlyPlayedView: View {
                     .lineLimit(1)
                 
                 HStack(spacing: 8) {
-                    Text(timestamp.smartTimeAgoDisplay())
+                    Text(formatTimestamp(timestamp))
                         .appTextStyle(.caption)
                         .foregroundColor(.secondary)
                     
@@ -2358,13 +2357,6 @@ struct RecentlyPlayedView: View {
                 .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
         )
         .contentShape(Rectangle())
-        .onTapGesture {
-            selectedSongForDetail = song
-        }
-        .onLongPressGesture {
-            selectedSong = song
-            showActionDialog = true
-        }
     }
     
     private func formatTimestamp(_ date: Date) -> String {
@@ -2885,6 +2877,21 @@ struct EmptyRepliesView: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 40)
     }
+}
+
+// MARK: - Dedupe Helper (file scope)
+fileprivate func uniqueRecentHistory(from history: [ListeningHistory], limit: Int) -> [ListeningHistory] {
+    var seenSongIds: Set<UUID> = []
+    var unique: [ListeningHistory] = []
+    for entry in history.sorted(by: { $0.timestamp > $1.timestamp }) {
+        guard let song = entry.song else { continue }
+        if !seenSongIds.contains(song.id) {
+            unique.append(entry)
+            seenSongIds.insert(song.id)
+            if unique.count >= limit { break }
+        }
+    }
+    return unique
 }
 
 

@@ -487,6 +487,13 @@ HStack(alignment: .bottom, spacing: 8) {
                                             }
                                         }
                                         
+                                        // If tapping our own profile, trigger a force resync first
+                                        if let currentUserId = authViewModel.user?.id, currentUserId == user.id {
+                                            Task {
+                                                await ProfileViewModel.shared.forceRefreshAll()
+                                            }
+                                        }
+                                        
                                         // ULTRA-FAST: Use cached following users for instant sheet opening
                                         Task {
                                             // Use existing cached data for immediate response
