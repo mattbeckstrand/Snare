@@ -248,7 +248,7 @@ class AuthService {
                 .execute()
         } catch {
             // Silently log the error, as this is not a critical path.
-            print("Error setting primary music platform: \(error.localizedDescription)")
+
         }
     }
     

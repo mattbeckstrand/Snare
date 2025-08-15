@@ -175,7 +175,7 @@ final class AppleMusicService {
     func getRecentlyPlayed(limit: Int = 20) async throws -> [Song] {
         // If a fetch is already in-flight, reuse its result to prevent the other request from being cancelled by MusicKit
         if let inFlight = recentlyPlayedInFlight {
-            print("[AM] getRecentlyPlayed: reusing in-flight result, limit=\(limit)")
+
             let songs = try await inFlight.value
             return Array(songs.prefix(limit))
         }
@@ -198,14 +198,14 @@ final class AppleMusicService {
         
         
         do {
-            print("[AM] getRecentlyPlayed start, limit=\(limit)")
+
             var request = MusicRecentlyPlayedRequest<MusicKit.Song>()
             request.limit = limit
             
             let response = try await request.response()
         
             if response.items.isEmpty {
-                print("[AM] getRecentlyPlayed: response empty")
+
                 return []
             }
             
@@ -225,13 +225,13 @@ final class AppleMusicService {
                 let title = convertedSong.title
                 let artist = convertedSong.artist
                 let ts = convertedSong.playedAt?.ISO8601Format() ?? "nil"
-                print("[AM] fetched [\(index)]: \(title) — \(artist) id=\(amId) estPlayedAt=\(ts)")
+
             }
-            print("[AM] getRecentlyPlayed done, count=\(songs.count)")
+
             return songs
             
         } catch {
-            print("[AM] getRecentlyPlayed error: \(error.localizedDescription)")
+
             throw AppleMusicError.apiError("Failed to fetch recently played: \(error.localizedDescription)")
         }
     }

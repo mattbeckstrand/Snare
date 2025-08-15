@@ -39,7 +39,7 @@ struct PlatformlessOnboardingView: View {
                 .padding(.horizontal, 30)
                 
                 Button(action: {
-                    print("PlatformlessOnboardingView: Create Profile button tapped with selectedPlatform: \(selectedPlatform ?? "nil")")
+
                     authViewModel.continueAsPlatformlessUser(preferredPlatform: selectedPlatform)
                 }) {
                     Text("Create Profile")
@@ -70,15 +70,15 @@ struct PlatformlessOnboardingView: View {
     @ViewBuilder
     private func platformButton(name: String, platformKey: String) -> some View {
         Button(action: {
-            print("PlatformlessOnboardingView: Platform button tapped for \(name) (\(platformKey))")
+
             if selectedPlatform == platformKey {
-                print("PlatformlessOnboardingView: Deselecting platform \(platformKey)")
+
                 selectedPlatform = nil // Deselect if tapped again
             } else {
-                print("PlatformlessOnboardingView: Selecting platform \(platformKey)")
+
                 selectedPlatform = platformKey
             }
-            print("PlatformlessOnboardingView: Current selectedPlatform: \(selectedPlatform ?? "nil")")
+
         }) {
             HStack {
                 Text(name)
