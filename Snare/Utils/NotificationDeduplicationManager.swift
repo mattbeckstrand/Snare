@@ -42,7 +42,7 @@ class NotificationDeduplicationManager: ObservableObject {
         
         // Check if we're currently processing this notification type
         if processingNotifications.contains(notificationKey) {
-            print("NotificationDeduplicationManager: Skipping \(name) - already processing")
+
             return false
         }
         
@@ -52,7 +52,7 @@ class NotificationDeduplicationManager: ObservableObject {
         // Check if we've processed this exact operation recently
         let lastProcessed = lastProcessedNotifications[notificationKey]
         if lastProcessed == uniqueOperationId {
-            print("NotificationDeduplicationManager: Skipping \(name) - operation already processed")
+
             return false
         }
         
@@ -61,7 +61,7 @@ class NotificationDeduplicationManager: ObservableObject {
         if let lastProcessedTime = getLastProcessedTime(for: notificationKey) {
             let timeSinceLastProcessed = Date().timeIntervalSince(lastProcessedTime)
             if timeSinceLastProcessed < cooldown {
-                print("NotificationDeduplicationManager: Skipping \(name) - cooldown period not met (\(timeSinceLastProcessed)s < \(cooldown)s)")
+
                 return false
             }
         }
@@ -74,7 +74,7 @@ class NotificationDeduplicationManager: ObservableObject {
         // Schedule reset of processing flag
         scheduleProcessingReset(for: notificationKey, after: cooldown)
         
-        print("NotificationDeduplicationManager: Allowing \(name) - operation ID: \(uniqueOperationId)")
+
         return true
     }
     
@@ -82,7 +82,7 @@ class NotificationDeduplicationManager: ObservableObject {
     /// - Parameter notificationName: The name of the notification
     func markNotificationCompleted(_ notificationName: String) {
         processingNotifications.remove(notificationName)
-        print("NotificationDeduplicationManager: Marked \(notificationName) as completed")
+
     }
     
     /// Clear all deduplication state (useful for debugging or reset)
@@ -90,7 +90,7 @@ class NotificationDeduplicationManager: ObservableObject {
         lastProcessedNotifications.removeAll()
         processingNotifications.removeAll()
         clearUserDefaults()
-        print("NotificationDeduplicationManager: Cleared all deduplication state")
+
     }
     
     // MARK: - Private Methods
@@ -101,7 +101,7 @@ class NotificationDeduplicationManager: ObservableObject {
             try? await Task.sleep(nanoseconds: UInt64(cooldown * 1_000_000_000))
             await MainActor.run {
                 self.processingNotifications.remove(notificationName)
-                print("NotificationDeduplicationManager: Reset processing flag for \(notificationName)")
+
             }
         }
     }
@@ -109,7 +109,7 @@ class NotificationDeduplicationManager: ObservableObject {
     /// Immediate reset of processing flag (for manual control)
     func resetProcessingFlag(for notificationName: String) {
         processingNotifications.remove(notificationName)
-        print("NotificationDeduplicationManager: Immediately reset processing flag for \(notificationName)")
+
     }
     
     /// Get the last processed time for a notification type
@@ -128,7 +128,7 @@ class NotificationDeduplicationManager: ObservableObject {
     /// Load previously processed notifications from UserDefaults
     private func loadProcessedNotifications() {
         // This could be expanded to load more persistent state if needed
-        print("NotificationDeduplicationManager: Loaded deduplication state from UserDefaults")
+
     }
     
     /// Clear UserDefaults for this manager

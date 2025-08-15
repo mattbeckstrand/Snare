@@ -742,7 +742,7 @@ struct ProfileView: View {
         mainNavigationView
             .onAppear {
                 Task {
-                    print("ProfileView: onAppear - Starting profile view load")
+
                     
                     // Clear any stale deep link state to prevent random reviews from appearing
                     DeepLinkService.shared.clearPendingNavigation()
@@ -754,10 +754,10 @@ struct ProfileView: View {
                     
                     // Only perform a full fetch if we don't already have profile data
                     if viewModel.user == nil {
-                        print("ProfileView: onAppear - Fetching full profile data")
+
                         await viewModel.fetchData()
                     } else {
-                        print("ProfileView: onAppear - Performing background refresh")
+
                         // Perform a lightweight background refresh without clearing UI
                         await viewModel.refreshBackground()
                     }
@@ -770,21 +770,21 @@ struct ProfileView: View {
                         await SyncManager.shared.quickSync()
                     }
                     
-                    print("ProfileView: onAppear - After data fetch - Platform connections count: \(viewModel.platformConnections.count)")
-                    print("ProfileView: onAppear - After data fetch - Available tabs: \(availableTabs.map { $0.rawValue })")
+
+
                     
                     // Only adjust selected tab once during initialization to prevent glitching
                     if !hasInitializedTabs {
                         // Initialize tabs only once
                         if !availableTabs.contains(selectedProfileTab) {
-                            print("ProfileView: onAppear - Initializing selected tab to \(availableTabs.first?.rawValue ?? "reviews")")
+
                             selectedProfileTab = availableTabs.first ?? .reviews
                         }
                         hasInitializedTabs = true
-                        print("ProfileView: onAppear - Tab initialization completed")
+
                     }
                     
-                    print("ProfileView: onAppear - Final selected tab: \(selectedProfileTab.rawValue)")
+
                 }
             }
     }

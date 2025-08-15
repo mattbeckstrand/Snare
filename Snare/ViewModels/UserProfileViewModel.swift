@@ -312,7 +312,7 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
             
         } catch {
             // Improved error logging
-            print("UserProfileViewModel: Failed to fetch user favorites: \(error.localizedDescription)")
+
             self.error = "Failed to load favorites: \(error.localizedDescription)"
         }
     }
@@ -322,7 +322,7 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
             // First, check if the user has listening activity privacy enabled
             guard let user = self.user else {
                 self.error = "User profile not available"
-                print("UserProfileViewModel: User profile not available for listening history fetch")
+
                 return
             }
             
@@ -330,7 +330,7 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
             if let privacySettings = user.privacy_settings,
                !(privacySettings.show_listening_activity ?? true) {
                 // User has disabled listening activity visibility
-                print("UserProfileViewModel: Listening activity disabled by privacy settings for user \(userID)")
+
                 await MainActor.run {
                     self.listeningHistory = []
                     self.totalListeningHistoryCount = 0
@@ -352,7 +352,7 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
             let history = try await supabaseService.fetchListeningHistory(userId: userID, limit: 1000)
             self.listeningHistory = history
             
-            print("UserProfileViewModel: Fetched \(history.count) listening history entries for user \(userID)")
+
             
             // Create song display items only (artists now come from RPC)
             updateSongDisplayItems()
@@ -361,7 +361,7 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
             await fetchTopArtistsFromRPC(for: userID)
             await fetchAggregatedTopAlbums(for: userID)
         } catch {
-            print("UserProfileViewModel: Failed to load listening history for user \(userID): \(error.localizedDescription)")
+
             self.error = "Failed to load listening history: \(error.localizedDescription)"
         }
     }
@@ -611,7 +611,7 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
                     await musicServiceManager.syncAllPlatforms()
                 }
             } catch {
-                print("UserProfileViewModel: Error checking platform connections: \(error.localizedDescription)")
+
             }
         }
         

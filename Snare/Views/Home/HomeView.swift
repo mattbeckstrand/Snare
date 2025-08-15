@@ -69,7 +69,7 @@ struct HomeView: View {
                     scrollOffset = value
                 }
                 .refreshable {
-                    print("[Refresh] pull-to-refresh triggered")
+
                     await performRefresh()
                 }
                 
@@ -154,7 +154,7 @@ HStack(alignment: .bottom, spacing: 8) {
             .onAppear {
                 // COORDINATION FIX: Better coordination between cache loading and sync
                 Task {
-                    print("[Home] onAppear: start initial load + potential quickSync")
+
                     // Phase 1: Load cached data immediately for instant display
                     let feedData = await homeViewCache.getFollowingActivity(forceRefresh: true)
                     let followingUsers = await homeViewCache.getFollowingUsers()
@@ -167,15 +167,15 @@ HStack(alignment: .bottom, spacing: 8) {
                         let shouldSync = lastSync == nil || Date().timeIntervalSince(lastSync!) > 120
                         
                         if shouldSync && SyncManager.shared.needsSync {
-                            print("[Home] onAppear: needsSync -> quickSync")
+
                             await SyncManager.shared.quickSync()
                         } else {
-                            print("[Home] onAppear: recent sync detected, skipping to prevent interference")
+
                         }
                     }
                     
                     // Phase 3: Refresh data after sync (without clearing existing content)
-                    print("[Home] onAppear: forceRefreshAllData")
+
                     await homeViewCache.forceRefreshAllData()
                     
                     // Phase 4: UI optimizations (indicators)
@@ -1033,10 +1033,10 @@ HStack(alignment: .bottom, spacing: 8) {
         
         // Only sync if needed to prevent duplicate syncs
         if SyncManager.shared.needsSync && !SyncManager.shared.isSyncing {
-            print("[Refresh] performRefresh: quickSync")
+
             await SyncManager.shared.quickSync()
         } else {
-            print("[Refresh] performRefresh: skipping sync (recent sync or already in progress)")
+
         }
         
         // Load fresh data in parallel without clearing existing cache
@@ -1051,7 +1051,7 @@ HStack(alignment: .bottom, spacing: 8) {
             }
             group.addTask {
                 // CENTRALIZED: Use single method to update recent plays
-                print("[Refresh] performRefresh: updateRecentPlaysData")
+
                 await homeViewCache.updateRecentPlaysData()
             }
             group.addTask {

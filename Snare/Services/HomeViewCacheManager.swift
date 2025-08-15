@@ -307,7 +307,6 @@ class HomeViewCacheManager: ObservableObject {
     
     private func loadRecentlyPlayed() async {
         guard !isRecentlyPlayedLoading else {
-            print("[Recent] loadRecentlyPlayed: skip (already loading)")
             return
         }
         
@@ -318,10 +317,9 @@ class HomeViewCacheManager: ObservableObject {
         
         isRecentlyPlayedLoading = true
         let start = Date()
-        print("[Recent] loadRecentlyPlayed: start")
         
         do {
-            let songs = try await MusicServiceManager.shared.getRecentlyPlayed(limit: 10)
+            let songs = try await MusicServiceManager.shared.getRecentlyPlayed(limit: 30)
             
             await MainActor.run {
                 self.cachedRecentlyPlayed = songs
@@ -333,12 +331,10 @@ class HomeViewCacheManager: ObservableObject {
             
         } catch {
             let elapsed = Date().timeIntervalSince(start)
-            print("[Recent] loadRecentlyPlayed: error=\(error.localizedDescription) elapsed=\(String(format: "%.2f", elapsed))s")
         }
         
         isRecentlyPlayedLoading = false
         let elapsed = Date().timeIntervalSince(start)
-        print("[Recent] loadRecentlyPlayed: end elapsed=\(String(format: "%.2f", elapsed))s")
     }
     
     // MARK: - Centralized Data Updates
@@ -917,17 +913,15 @@ class HomeViewCacheManager: ObservableObject {
     
     /// ENHANCED: Refresh recent plays with sync coordination - SIMPLIFIED to prevent crashes
     func refreshRecentPlaysWithSync() async {
-        print("[HomeViewCacheManager] refreshRecentPlaysWithSync begin")
         let startTime = Date()
         
         // Use the enhanced sync method with better coordination
         let success = await MusicServiceManager.shared.syncManagerInstance.quickSyncWithCoordination()
         
         if success {
-            print("[HomeViewCacheManager] Enhanced sync completed successfully")
+            // Enhanced sync completed successfully
         } else {
-            print("[HomeViewCacheManager] Enhanced sync failed, falling back to basic sync")
-            // Fallback to basic sync
+            // Enhanced sync failed, falling back to basic sync
             await MusicServiceManager.shared.quickSync()
         }
         
@@ -938,7 +932,6 @@ class HomeViewCacheManager: ObservableObject {
         await loadRecentlyPlayed()
         
         let elapsed = Date().timeIntervalSince(startTime)
-        print("[HomeViewCacheManager] refreshRecentPlaysWithSync end, elapsed=\(String(format: "%.2f", elapsed))s")
         
         // Post notification
         await MainActor.run {
@@ -948,7 +941,6 @@ class HomeViewCacheManager: ObservableObject {
     
     /// SIMPLIFIED: Refresh recent plays without sync to prevent crashes
     func refreshRecentPlaysSimple() async {
-        print("[HomeViewCacheManager] refreshRecentPlaysSimple begin")
         let startTime = Date()
         
         do {
@@ -959,7 +951,6 @@ class HomeViewCacheManager: ObservableObject {
             await loadRecentlyPlayed()
             
             let elapsed = Date().timeIntervalSince(startTime)
-            print("[HomeViewCacheManager] refreshRecentPlaysSimple end, elapsed=\(String(format: "%.2f", elapsed))s")
             
             // Post notification
             await MainActor.run {
@@ -967,7 +958,6 @@ class HomeViewCacheManager: ObservableObject {
             }
         } catch {
             let elapsed = Date().timeIntervalSince(startTime)
-            print("[HomeViewCacheManager] refreshRecentPlaysSimple failed, elapsed=\(String(format: "%.2f", elapsed))s, error=\(error.localizedDescription)")
         }
     }
     
@@ -976,15 +966,13 @@ class HomeViewCacheManager: ObservableObject {
         let cacheKey = "profile_\(profileId)"
         
         // Check if we have valid cached data
-        if !forceRefresh,
+                if !forceRefresh,
            let cached = profileListeningHistoryCache[cacheKey],
-           Date().timeIntervalSince(cached.timestamp) < profileCacheDuration {
-            print("[HomeViewCacheManager] Using cached profile data for \(profileId)")
+            Date().timeIntervalSince(cached.timestamp) < profileCacheDuration {
             return cached.data
         }
         
         // No valid cache, return nil to trigger fresh load
-        print("[HomeViewCacheManager] No valid cache for profile \(profileId), will load fresh")
         return nil
     }
     
@@ -992,7 +980,6 @@ class HomeViewCacheManager: ObservableObject {
     func cacheProfileListeningHistory(_ history: [ListeningHistory], for profileId: String) {
         let cacheKey = "profile_\(profileId)"
         profileListeningHistoryCache[cacheKey] = (data: history, timestamp: Date())
-        print("[HomeViewCacheManager] Cached profile data for \(profileId)")
     }
     
     /// Update cache with new listening activity (for real-time updates)
@@ -1012,7 +999,6 @@ class HomeViewCacheManager: ObservableObject {
             existingCache.timestamp = Date()
             
             profileListeningHistoryCache[cacheKey] = existingCache
-            print("[HomeViewCacheManager] Updated cache with new activity for profile \(profileId)")
         } else {
             // Create new cache entry
             cacheProfileListeningHistory([newHistory], for: profileId)
@@ -1022,26 +1008,21 @@ class HomeViewCacheManager: ObservableObject {
     /// Force refresh cache for a specific profile (useful when you know data is stale)
     func forceRefreshProfileCache(for profileId: String) {
         clearProfileCache(for: profileId)
-        print("[HomeViewCacheManager] Force refreshed cache for profile \(profileId)")
     }
     
     /// Clear cache for a specific profile
     func clearProfileCache(for profileId: String) {
         let cacheKey = "profile_\(profileId)"
         profileListeningHistoryCache.removeValue(forKey: cacheKey)
-        print("[HomeViewCacheManager] Cleared cache for profile \(profileId)")
     }
     
     /// Clear all profile caches
     func clearAllProfileCaches() {
         profileListeningHistoryCache.removeAll()
-        print("[HomeViewCacheManager] Cleared all profile caches")
     }
     
     /// Preload listening history for multiple profiles to make friend switching instant
     func preloadProfilesListeningHistory(_ profiles: [Profile]) async {
-        print("[HomeViewCacheManager] Preloading listening history for \(profiles.count) profiles")
-        
         await withTaskGroup(of: Void.self) { group in
             for profile in profiles {
                 group.addTask {
@@ -1052,8 +1033,6 @@ class HomeViewCacheManager: ObservableObject {
                 }
             }
         }
-        
-        print("[HomeViewCacheManager] Preloading completed")
     }
     
     /// Preload listening history for a single profile
@@ -1066,10 +1045,8 @@ class HomeViewCacheManager: ObservableObject {
             
             // Cache the result
             cacheProfileListeningHistory(history, for: profile.id)
-            
-            print("[HomeViewCacheManager] Preloaded data for profile \(profile.id)")
         } catch {
-            print("[HomeViewCacheManager] Failed to preload profile \(profile.id): \(error.localizedDescription)")
+            // Failed to preload profile data
         }
     }
     
@@ -1085,10 +1062,6 @@ class HomeViewCacheManager: ObservableObject {
         
         for key in keysToRemove {
             profileListeningHistoryCache.removeValue(forKey: key)
-        }
-        
-        if !keysToRemove.isEmpty {
-            print("[HomeViewCacheManager] Cleaned up \(keysToRemove.count) old cache entries")
         }
     }
     

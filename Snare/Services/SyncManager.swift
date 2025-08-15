@@ -142,12 +142,12 @@ class SyncManager: ObservableObject {
     
     /// Enhanced sync with better coordination and cache management
     func enhancedSync() async -> Bool {
-        print("[SyncManager] enhancedSync begin")
+
         let startTime = Date()
         
         // Prevent concurrent syncs
         guard !isSyncing else { 
-            print("[SyncManager] enhancedSync skipped - sync already in progress")
+
             return false
         }
         
@@ -159,24 +159,24 @@ class SyncManager: ObservableObject {
             try await Task.sleep(nanoseconds: 1_500_000_000) // 1.5 seconds
             
             let elapsed = Date().timeIntervalSince(startTime)
-            print("[SyncManager] enhancedSync end, elapsed=\(String(format: "%.2f", elapsed))s")
+
             
             return true
         } catch {
             let elapsed = Date().timeIntervalSince(startTime)
-            print("[SyncManager] enhancedSync failed, elapsed=\(String(format: "%.2f", elapsed))s, error=\(error.localizedDescription)")
+
             return false
         }
     }
     
     /// Quick sync with better coordination - SIMPLIFIED to prevent crashes
     func quickSyncWithCoordination() async -> Bool {
-        print("[SyncManager] quickSyncWithCoordination begin")
+
         let startTime = Date()
         
         // Prevent concurrent syncs
         guard !isSyncing else { 
-            print("[SyncManager] quickSyncWithCoordination skipped - sync already in progress")
+
             return false
         }
         
@@ -191,7 +191,7 @@ class SyncManager: ObservableObject {
                 
                 return true
             } catch {
-                print("[SyncManager] quickSyncWithCoordination error: \(error.localizedDescription)")
+
                 return false
             }
         }
@@ -207,9 +207,9 @@ class SyncManager: ObservableObject {
         
         let elapsed = Date().timeIntervalSince(startTime)
         if result {
-            print("[SyncManager] quickSyncWithCoordination end, elapsed=\(String(format: "%.2f", elapsed))s")
+
         } else {
-            print("[SyncManager] quickSyncWithCoordination failed, elapsed=\(String(format: "%.2f", elapsed))s")
+
         }
         
         return result
