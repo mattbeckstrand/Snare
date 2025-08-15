@@ -923,148 +923,126 @@ final class ListeningHistoryService: ObservableObject {
     func storeRecentlyPlayed(_ song: Song, source: String, positionInList: Int? = nil, fetchTimestamp: Date? = nil) async -> Bool {
         
         guard let client = client else {
-            print("[Store] client nil; abort")
+            print("ListeningHistoryService: Client not available for storing song")
+
+
+
             return false
         }
         
         // Only count plays longer than 15 seconds
         if song.duration < 15 {
-            print("[Store] skip short duration (<15s): \(song.title) dur=\(song.duration)")
+
+            print("ListeningHistoryService: Song '\(song.title)' duration too short (\(song.duration)s), skipping")
+
             return false
         }
         
         // Only store if playedAt is present
         guard let playedAt = song.playedAt else {
-            print("[Store] skip missing playedAt: \(song.title)")
+            print("ListeningHistoryService: Song '\(song.title)' missing playedAt timestamp, skipping")
             return false
         }
         
-        // Retry logic for failed store operations
-        let maxRetries = 3
-        var attempt = 0
+        print("ListeningHistoryService: Attempting to store song '\(song.title)' by \(song.artist) from \(source)")
         
-        while attempt < maxRetries {
-            attempt += 1
+        do {
+            // First verify the song exists in the songs table
+            let songExists = try await musicService.verifySongExists(song: song)
+            if !songExists {
+                print("ListeningHistoryService: Song '\(song.title)' not in database, storing...")
+                try await musicService.storeSong(song)
+                let verifiedAfterStore = try await musicService.verifySongExists(song: song)
+                if !verifiedAfterStore {
+                    print("ListeningHistoryService: Failed to verify song '\(song.title)' after storage")
+                    return false
+                }
+                print("ListeningHistoryService: Successfully stored song '\(song.title)' in database")
+            } else {
+                print("ListeningHistoryService: Song '\(song.title)' already exists in database")
+            }
+            
+            // Get the canonical song ID from the database (in case we found an existing song)
+            let canonicalSongId = try await musicService.getCanonicalSongId(for: song)
+            print("ListeningHistoryService: Got canonical song ID: \(canonicalSongId)")
+            
+            guard let user = try? await profileService.fetchCurrentUserProfileAsync() else { 
+                print("ListeningHistoryService: Failed to fetch current user profile")
+                return false
+            }
+            
+            // Resolve the platform_id from the database for reliability instead
+            // of relying on hard-coded UUIDs that may be out of date between
+            // environments. We cache lookups to keep this call lightweight.
+            guard let platformId = await resolvePlatformId(apiIdentifier: source) else {
+                print("ListeningHistoryService: Failed to resolve platform ID for source: \(source)")
+                return false
+            }
+            print("ListeningHistoryService: Resolved platform ID: \(platformId)")
+            
+            // --- DEDUPLICATION LOGIC (now only for songs with playedAt) ---
+            let timestampToCheck = playedAt
+            let externalReference = "\(source)-\(user.id)-\(song.spotifyId ?? song.appleMusicId ?? song.id.uuidString)-\(Int(playedAt.timeIntervalSince1970))"
+            
+            // Check if this exact play has already been recorded
+            let exists = try await listeningHistoryExternalReferenceExists(externalReference: externalReference)
+            if exists {
+                print("ListeningHistoryService: Song '\(song.title)' already exists with external reference, skipping")
+                return false
+            }
+            
+            // Check if this song was played very recently (within last 2 minutes instead of 30 seconds)
+            do {
+                let recentPlays = try await getRecentPlaysForSong(
+                    songId: canonicalSongId.uuidString,
+                    userId: user.id,
+                    withinSeconds: 120 // Increased from 30 to 120 seconds
+                )
+                if !recentPlays.isEmpty {
+                    print("ListeningHistoryService: Song '\(song.title)' played too recently (within 2 minutes), skipping")
+                    return false
+                }
+            } catch {
+                print("ListeningHistoryService: Warning: Could not check recent plays for '\(song.title)': \(error.localizedDescription)")
+                // Continue with storing the play even if we can't check recent plays
+            }
+            
+            let history = ListeningHistoryInsert(
+                id: UUID().uuidString,
+                user_id: String(describing: user.id),
+                song_id: canonicalSongId.uuidString,
+                platform_id: platformId,
+                timestamp: timestampToCheck,
+                duration_seconds: Int(song.duration),
+                imported_at: Date(),
+                source: "realtime",
+                external_reference: externalReference,
+                album: song.album,
+                artist: song.artist
+            )
             
             do {
-                // Check for cancellation before each attempt
-                try Task.checkCancellation()
-                
-                // First verify the song exists in the songs table
-                let songExists = try await musicService.verifySongExists(song: song)
-                if !songExists {
-                    print("[Store] song not found in DB, storing song first: \(song.title)")
-                    try await musicService.storeSong(song)
-                    let verifiedAfterStore = try await musicService.verifySongExists(song: song)
-                    if !verifiedAfterStore {
-                        print("[Store] failed to verify song after store: \(song.title)")
-                        if attempt < maxRetries {
-                            print("[Store] retrying... (attempt \(attempt + 1)/\(maxRetries))")
-                            try await Task.sleep(nanoseconds: UInt64(attempt * 500_000_000)) // 0.5s, 1s, 1.5s
-                            continue
-                        }
-                        return false
-                    }
-                } else { /* exists */ }
-                
-                // Get the canonical song ID from the database (in case we found an existing song)
-                let canonicalSongId = try await musicService.getCanonicalSongId(for: song)
-                
-                guard let user = try? await profileService.fetchCurrentUserProfileAsync() else { 
-                    print("[Store] no current user profile")
-                    if attempt < maxRetries {
-                        print("[Store] retrying... (attempt \(attempt + 1)/\(maxRetries))")
-                        try await Task.sleep(nanoseconds: UInt64(attempt * 500_000_000))
-                        continue
-                    }
-                    return false
-                }
-                
-                // Resolve the platform_id from the database for reliability instead
-                // of relying on hard-coded UUIDs that may be out of date between
-                // environments. We cache lookups to keep this call lightweight.
-                guard let platformId = await resolvePlatformId(apiIdentifier: source) else {
-                    print("[Store] failed to resolve platformId for source=\(source)")
-                    if attempt < maxRetries {
-                        print("[Store] retrying... (attempt \(attempt + 1)/\(maxRetries))")
-                        try await Task.sleep(nanoseconds: UInt64(attempt * 500_000_000))
-                        continue
-                    }
-                    return false
-                }
-                
-                // --- DEDUPLICATION LOGIC (now only for songs with playedAt) ---
-                let timestampToCheck = playedAt
-                let externalReference = "\(source)-\(user.id)-\(song.spotifyId ?? song.appleMusicId ?? song.id.uuidString)-\(Int(playedAt.timeIntervalSince1970))"
-                
-                // Check if this exact play has already been recorded
-                let exists = try await listeningHistoryExternalReferenceExists(externalReference: externalReference)
-                if exists {
-                    print("[Store] duplicate by external_reference exists, skipping: ref=\(externalReference)")
-                    return true // Return true since this is effectively "stored" (already exists)
-                }
-                
-                // Check if this song was played very recently (within last 30 seconds)
-                do {
-                    let recentPlays = try await getRecentPlaysForSong(
-                        songId: canonicalSongId.uuidString,
-                        userId: user.id,
-                        withinSeconds: 30
-                    )
-                    if !recentPlays.isEmpty {
-                        print("[Store] duplicate by recent window (30s), skipping: count=\(recentPlays.count)")
-                        return true // Return true since this is effectively "stored" (recent duplicate)
-                    }
-                } catch {
-                    // Continue with storing the play even if we can't check recent plays
-                    print("[Store] warning: recent plays check failed: \(error.localizedDescription)")
-                }
-                
-                let history = ListeningHistoryInsert(
-                    id: UUID().uuidString,
-                    user_id: String(describing: user.id),
-                    song_id: canonicalSongId.uuidString,
-                    platform_id: platformId,
-                    timestamp: timestampToCheck,
-                    duration_seconds: Int(song.duration),
-                    imported_at: Date(),
-                    source: "realtime",
-                    external_reference: externalReference,
-                    album: song.album,
-                    artist: song.artist
-                )
-                
                 try await supabaseService.saveListeningHistory(history)
-                print("[Store] saved listening history: user=\(user.id) songId=\(canonicalSongId) platformId=\(platformId ?? "nil") ts=\(timestampToCheck.ISO8601Format())")
+                print("ListeningHistoryService: Successfully stored listening history for '\(song.title)'")
+
                 return true
                 
             } catch let error as NSError {
                 if error.domain == "PostgrestError" && error.code == 23505 {
+                    print("ListeningHistoryService: Duplicate play detected for '\(song.title)', not a fatal error")
                     // Duplicate play detected, not a fatal error
                     print("[Store] DB duplicate (23505) for externalRef=\(song.title)")
                     return true // Return true since this is effectively "stored" (duplicate in DB)
                 } else {
-                    print("[Store] error saving listening history (attempt \(attempt)/\(maxRetries)): \(error.domain) code=\(error.code) message=\(error.localizedDescription)")
-                    
-                    if attempt < maxRetries {
-                        print("[Store] retrying... (attempt \(attempt + 1)/\(maxRetries))")
-                        try? await Task.sleep(nanoseconds: UInt64(attempt * 500_000_000))
-                        continue
-                    }
-                }
-            } catch is CancellationError {
-                print("[Store] operation cancelled for: \(song.title)")
-                // Don't retry cancelled operations
-                return false
-            } catch {
-                print("[Store] unexpected error in storeRecentlyPlayed (attempt \(attempt)/\(maxRetries)): \(error.localizedDescription)")
-                
-                if attempt < maxRetries {
-                    print("[Store] retrying... (attempt \(attempt + 1)/\(maxRetries))")
-                    try? await Task.sleep(nanoseconds: UInt64(attempt * 500_000_000))
-                    continue
+
+                    print("ListeningHistoryService: Failed to store listening history for '\(song.title)': \(error.localizedDescription)")
+                    // Failed to store recently played song
                 }
             }
+        } catch {
+            print("ListeningHistoryService: Error storing song '\(song.title)': \(error.localizedDescription)")
+            // Failed to store recently played song
+
         }
         
         print("[Store] failed to store after \(maxRetries) attempts: \(song.title)")

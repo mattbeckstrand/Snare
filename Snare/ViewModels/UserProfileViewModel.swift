@@ -18,6 +18,11 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
     @Published var error: String?
     @Published var totalListeningHistoryCount: Int = 0
     
+    // Sync status tracking
+    @Published var isSyncing = false
+    @Published var lastSyncDate: Date?
+    @Published var syncStatus: String = "Ready to sync"
+    
     // Enhanced listening history display
     @Published var songDisplayItems: [SongDisplayItem] = []
     @Published var albumDisplayItems: [AlbumDisplayItem] = []
@@ -88,6 +93,18 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
         ) { [weak self] _ in
             Task {
                 await self?.fetchListeningHistory()
+            }
+        }
+
+        // Listen for listening history sync completion
+        NotificationCenter.default.addObserver(
+            forName: .listeningHistorySynced,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task {
+                guard let self = self, let userID = self.userID else { return }
+                await self.fetchListeningHistory(for: userID)
             }
         }
 
@@ -294,7 +311,9 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
             self.favoriteArtists = self.userFavorites.filter { $0.itemType == "artist" }
             
         } catch {
-            // Silently fail for now, or set a specific error property
+            // Improved error logging
+            print("UserProfileViewModel: Failed to fetch user favorites: \(error.localizedDescription)")
+            self.error = "Failed to load favorites: \(error.localizedDescription)"
         }
     }
     
@@ -303,6 +322,7 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
             // First, check if the user has listening activity privacy enabled
             guard let user = self.user else {
                 self.error = "User profile not available"
+                print("UserProfileViewModel: User profile not available for listening history fetch")
                 return
             }
             
@@ -310,6 +330,7 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
             if let privacySettings = user.privacy_settings,
                !(privacySettings.show_listening_activity ?? true) {
                 // User has disabled listening activity visibility
+                print("UserProfileViewModel: Listening activity disabled by privacy settings for user \(userID)")
                 await MainActor.run {
                     self.listeningHistory = []
                     self.totalListeningHistoryCount = 0
@@ -331,8 +352,7 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
             let history = try await supabaseService.fetchListeningHistory(userId: userID, limit: 1000)
             self.listeningHistory = history
             
-            
-
+            print("UserProfileViewModel: Fetched \(history.count) listening history entries for user \(userID)")
             
             // Create song display items only (artists now come from RPC)
             updateSongDisplayItems()
@@ -341,6 +361,7 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
             await fetchTopArtistsFromRPC(for: userID)
             await fetchAggregatedTopAlbums(for: userID)
         } catch {
+            print("UserProfileViewModel: Failed to load listening history for user \(userID): \(error.localizedDescription)")
             self.error = "Failed to load listening history: \(error.localizedDescription)"
         }
     }
@@ -562,6 +583,160 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
         return try? await unifiedReviewService.fetchReviewById(reviewIdUUID)
     }
     
+    // MARK: - Force Refresh Methods
+    
+    /// Force refresh listening history with platform sync
+    func forceRefreshListeningHistory() async {
+        guard let userID = self.userID else {
+            self.error = "User ID not set for force refresh"
+            return
+        }
+        
+        await MainActor.run {
+            self.isSyncing = true
+            self.syncStatus = "Starting sync..."
+        }
+        
+        // Clear all caches first
+        SupabaseService.shared.clearListeningHistoryCache(for: userID)
+        
+        // Clear local state
+        await MainActor.run {
+            self.listeningHistory = []
+            self.songDisplayItems = []
+            self.artistDisplayItems = []
+            self.albumDisplayItems = []
+            self.totalListeningHistoryCount = 0
+        }
+        
+        // Trigger platform sync if user has connections
+        if let currentUserID = try? await ProfileService.shared.getCurrentUserId() {
+            
+            // Check if user has platform connections
+            do {
+                let connections = try await supabaseService.fetchUserPlatformConnectionsAsync()
+                let hasConnections = connections.contains { $0.isActive }
+                
+                if hasConnections {
+                    await MainActor.run {
+                        self.syncStatus = "Syncing with music platforms..."
+                    }
+                    
+                    // Trigger platform sync
+                    await musicServiceManager.syncAllPlatforms()
+                    
+                    await MainActor.run {
+                        self.lastSyncDate = Date()
+                        self.syncStatus = "Sync completed"
+                    }
+                } else {
+                    await MainActor.run {
+                        self.syncStatus = "No active platform connections"
+                    }
+                }
+            } catch {
+                await MainActor.run {
+                    self.syncStatus = "Error checking connections: \(error.localizedDescription)"
+                }
+            }
+        }
+        
+        // Fetch fresh data after sync
+        await MainActor.run {
+            self.syncStatus = "Loading fresh data..."
+        }
+        
+        await fetchListeningHistory(for: userID)
+        
+        await MainActor.run {
+            self.isSyncing = false
+            self.syncStatus = "Ready to sync"
+        }
+    }
+    
+    /// Force refresh all data with platform sync
+    func forceRefreshAll() async {
+        guard let userID = self.userID else {
+            self.error = "User ID not set for force refresh"
+            return
+        }
+        
+        // Clear all caches
+        SupabaseService.shared.clearListeningHistoryCache(for: userID)
+        CacheService.shared.remove(for: "user_profile_\(userID.uuidString)")
+        
+        // Reset loading states
+        await MainActor.run {
+            self.hasLoadedProfile = false
+            self.hasLoadedFavorites = false
+            self.hasLoadedFollowerInfo = false
+        }
+        
+        // Trigger platform sync if user has connections
+        if let currentUserID = try? await ProfileService.shared.getCurrentUserId() {
+            
+            do {
+                let connections = try await supabaseService.fetchUserPlatformConnectionsAsync()
+                let hasConnections = connections.contains { $0.isActive }
+                
+                if hasConnections {
+                    await musicServiceManager.syncAllPlatforms()
+                }
+            } catch {
+                print("UserProfileViewModel: Error checking platform connections: \(error.localizedDescription)")
+            }
+        }
+        
+        // Reload all data
+        if let currentUserID = try? await ProfileService.shared.getCurrentUserId() {
+            await loadData(for: userID, currentUserID: currentUserID.uuidString)
+        }
+    }
+
+    /// Manual platform sync without clearing data
+    func manualPlatformSync() async {
+        await MainActor.run {
+            self.isSyncing = true
+            self.syncStatus = "Starting manual platform sync..."
+        }
+        
+        // Check if user has platform connections
+        if let currentUserID = try? await ProfileService.shared.getCurrentUserId() {
+            
+            do {
+                let connections = try await supabaseService.fetchUserPlatformConnectionsAsync()
+                let hasConnections = connections.contains { $0.isActive }
+                
+                if hasConnections {
+                    await MainActor.run {
+                        self.syncStatus = "Syncing with music platforms..."
+                    }
+                    
+                    // Trigger platform sync
+                    await musicServiceManager.syncAllPlatforms()
+                    
+                    await MainActor.run {
+                        self.lastSyncDate = Date()
+                        self.syncStatus = "Manual sync completed"
+                    }
+                } else {
+                    await MainActor.run {
+                        self.syncStatus = "No active platform connections"
+                    }
+                }
+            } catch {
+                await MainActor.run {
+                    self.syncStatus = "Error checking connections: \(error.localizedDescription)"
+                }
+            }
+        }
+        
+        await MainActor.run {
+            self.isSyncing = false
+            self.syncStatus = "Ready to sync"
+        }
+    }
+
     // MARK: - Data Processing Helpers
     
     func updateDisplayItems() {
@@ -695,5 +870,76 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
     func cacheFollowers(users: [Profile]) async {
         let userUUIDs = users.compactMap { UUID(uuidString: $0.id) }
         _ = try? await relationshipService.getRelationshipStatuses(for: userUUIDs)
+    }
+    
+    /// Check platform connection status for better user feedback
+    func checkPlatformConnectionStatus() async -> (hasConnections: Bool, connectionDetails: String) {
+        do {
+            let connections = try await supabaseService.fetchUserPlatformConnectionsAsync()
+            let activeConnections = connections.filter { $0.isActive }
+            
+            if activeConnections.isEmpty {
+                return (false, "No music platforms connected")
+            }
+            
+            let platformNames = activeConnections.compactMap { connection -> String? in
+                guard let platform = connection.platform else { return nil }
+                let status = connection.status == "active" ? "✓" : "⚠️"
+                return "\(status) \(platform.name)"
+            }
+            
+            let details = platformNames.joined(separator: "\n")
+            return (true, details)
+        } catch {
+            return (false, "Error checking connections: \(error.localizedDescription)")
+        }
+    }
+    
+    /// Check if listening history is enabled in user settings
+    func isListeningHistoryEnabled() -> Bool {
+        if UserDefaults.standard.object(forKey: "enableListeningHistory") == nil {
+            // Default to true if the key has never been set
+            return true
+        }
+        return UserDefaults.standard.bool(forKey: "enableListeningHistory")
+    }
+    
+    /// Get detailed sync information for debugging
+    func getSyncDebugInfo() async -> String {
+        var info = "Sync Debug Information:\n"
+        
+        // Check platform connections
+        let (hasConnections, connectionDetails) = await checkPlatformConnectionStatus()
+        info += "Platform Connections: \(hasConnections ? "Yes" : "No")\n"
+        info += "Details: \(connectionDetails)\n"
+        
+        // Check privacy settings
+        if let user = self.user,
+           let privacySettings = user.privacy_settings {
+            info += "Privacy Settings:\n"
+            info += "- Show Listening Activity: \(privacySettings.show_listening_activity ?? true)\n"
+            info += "- Private Account: \(privacySettings.is_private_account ?? false)\n"
+        }
+        
+        // Check listening history settings
+        info += "Listening History Settings:\n"
+        info += "- User Enabled: \(isListeningHistoryEnabled())\n"
+        
+        // Check last sync
+        if let lastSync = self.lastSyncDate {
+            info += "Last Sync: \(lastSync)\n"
+        }
+        
+        // Check listening history count
+        info += "Current History Count: \(self.totalListeningHistoryCount)\n"
+        
+        // Check if user ID is set
+        if let userID = self.userID {
+            info += "User ID: \(userID.uuidString)\n"
+        } else {
+            info += "User ID: Not set\n"
+        }
+        
+        return info
     }
 }
