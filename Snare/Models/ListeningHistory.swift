@@ -74,6 +74,47 @@ struct ListeningHistory: Identifiable, Codable {
     }
 } 
 
+// MARK: - Database Extensions
+
+extension ListeningHistory {
+    /// Convert to database record format for Supabase operations
+    var databaseRecord: ListeningHistoryRecord {
+        return ListeningHistoryRecord(
+            id: self.id,
+            userId: self.userId,
+            songId: self.songId,
+            platformId: self.platformId,
+            timestamp: self.timestamp,
+            durationSeconds: self.durationSeconds,
+            importedAt: self.importedAt,
+            source: self.source,
+            externalReference: self.externalReference,
+            shareType: self.shareType.rawValue,
+            shareMessage: self.shareMessage,
+            isPromoted: self.isPromoted
+        )
+    }
+    
+    /// Create from database record
+    init(from record: ListeningHistoryRecord, user: Profile? = nil, song: Song? = nil, platform: MusicPlatform? = nil) {
+        self.id = record.id
+        self.userId = record.userId
+        self.songId = record.songId
+        self.platformId = record.platformId
+        self.timestamp = record.timestamp
+        self.durationSeconds = record.durationSeconds
+        self.importedAt = record.importedAt
+        self.source = record.source
+        self.externalReference = record.externalReference
+        self.shareType = ShareType(rawValue: record.shareType) ?? .routine
+        self.shareMessage = record.shareMessage
+        self.isPromoted = record.isPromoted
+        self.user = user
+        self.song = song
+        self.platform = platform
+    }
+}
+
 // Database record version for Supabase operations
 struct ListeningHistoryRecord: Codable {
     let id: UUID
@@ -85,7 +126,7 @@ struct ListeningHistoryRecord: Codable {
     let importedAt: Date?
     let source: String
     let externalReference: String?
-    let shareType: String
+    let shareType: String // Raw string value for database
     let shareMessage: String?
     let isPromoted: Bool
     

@@ -16,8 +16,8 @@ class SyncManager: ObservableObject {
     private let loadingStateManager = LoadingStateManager.shared
     
     // Enhanced sync management
-    private let minSyncInterval: TimeInterval = 60 // 1 minute minimum between syncs
-    private let backgroundSyncInterval: TimeInterval = 300 // 5 minutes for background sync
+    private let minSyncInterval: TimeInterval = 30 // 30 seconds minimum between syncs (more responsive)
+    private let backgroundSyncInterval: TimeInterval = 120 // 2 minutes for background sync (more frequent)
     private var backgroundSyncTask: Task<Void, Never>?
     
     // Performance tracking
@@ -119,62 +119,20 @@ class SyncManager: ObservableObject {
             return 
         }
         
-        // Check minimum interval
-        if let lastSync = lastSyncDate,
-           Date().timeIntervalSince(lastSync) < minSyncInterval {
-            return
-        }
-        
         isSyncing = true
         loadingStateManager.startMusicSync()
         
-        let startTime = Date()
-        
-        // Enhanced safety watchdog with better error handling
-        let watchdogTask = Task.detached { [weak self] in
-            try? await Task.sleep(nanoseconds: 60 * 1_000_000_000) // 60-second guard
-            await MainActor.run {
-                if let self = self, self.isSyncing {
-                    self.isSyncing = false
-                    self.loadingStateManager.stopMusicSync()
-                    self.syncStatus = "Sync timed out"
-                }
-            }
-        }
-        
         defer {
-            watchdogTask.cancel()
             isSyncing = false
             loadingStateManager.stopMusicSync()
             lastSyncDate = Date()
             UserDefaults.standard.set(lastSyncDate, forKey: "last_sync_date")
         }
         
-        // Parallel sync for better performance
-        let (spotifyCount, appleMusicCount) = await withTaskGroup(of: (String, Int).self) { group in
-            group.addTask {
-                let count = await self.syncSpotifyOptimized()
-                return ("spotify", count)
-            }
-            
-            group.addTask {
-                let count = await self.syncAppleMusicOptimized()
-                return ("appleMusic", count)
-            }
-            
-            var results: [String: Int] = [:]
-            for await (platform, count) in group {
-                results[platform] = count
-            }
-            
-            return (results["spotify"] ?? 0, results["appleMusic"] ?? 0)
-        }
+        // Use ListeningHistoryService for sync
+        await ListeningHistoryService.shared.syncAllPlatforms()
         
-        let totalNewSongs = spotifyCount + appleMusicCount
-        let syncTime = Date().timeIntervalSince(startTime)
-        
-        syncPerformanceMetrics["full_sync"] = syncTime
-        syncStatus = totalNewSongs > 0 ? "Synced \(totalNewSongs) new songs" : "Already up to date"
+        syncStatus = "Sync completed"
         
         // Post notification that sync is complete
         await MainActor.run {
@@ -374,7 +332,7 @@ class SyncManager: ObservableObject {
         return storedCount
     }
     
-    /// PHASE 1 OPTIMIZATION: Enhanced quick sync for initial load with reduced resource usage
+    /// Quick sync for initial load
     func quickSync() async {
         guard !isSyncing else { return }
         
@@ -386,61 +344,17 @@ class SyncManager: ObservableObject {
         isSyncing = true
         loadingStateManager.startLoading("quick_sync", message: "Updating...")
         
-        let startTime = Date()
-        print("[Refresh] quickSync begin")
-        
-        // PHASE 1 OPTIMIZATION: Reduced timeout from 20 to 12 seconds
-        let watchdogTask = Task.detached { [weak self] in
-            try? await Task.sleep(nanoseconds: 12 * 1_000_000_000) // 12 s timeout instead of 20
-            await MainActor.run {
-                if let self = self, self.isSyncing {
-                    self.isSyncing = false
-                    self.loadingStateManager.stopLoading("quick_sync")
-                    self.syncStatus = "Quick sync timed out"
-                }
-            }
-        }
-        
         defer {
-            watchdogTask.cancel()
             isSyncing = false
             loadingStateManager.stopLoading("quick_sync")
-            let elapsed = Date().timeIntervalSince(startTime)
-            print("[Refresh] quickSync end, elapsed=\(String(format: "%.2f", elapsed))s")
+            lastSyncDate = Date()
+            UserDefaults.standard.set(lastSyncDate, forKey: "last_sync_date")
         }
         
-        // PHASE 1 OPTIMIZATION: Use ListeningHistoryService for better performance with reduced scope
-        let (appleMusicCount, spotifyCount) = await withTaskGroup(of: (String, Int).self) { group in
-            group.addTask {
-                // PHASE 1 OPTIMIZATION: Only sync recent history for quick sync
-                let count = await ListeningHistoryService.shared.syncAppleMusicHistory(limit: 10) // Limit to 10 recent tracks
-                return ("appleMusic", count)
-            }
-            
-            group.addTask {
-                // PHASE 1 OPTIMIZATION: Only sync recent history for quick sync
-                let count = await ListeningHistoryService.shared.syncSpotifyHistory(limit: 10) // Limit to 10 recent tracks
-                return ("spotify", count)
-            }
-            
-            var results: [String: Int] = [:]
-            for await (platform, count) in group {
-                print("[Refresh] quickSync result: \(platform)=\(count)")
-                results[platform] = count
-            }
-            
-            return (results["appleMusic"] ?? 0, results["spotify"] ?? 0)
-        }
+        // Use ListeningHistoryService for sync
+        await ListeningHistoryService.shared.syncAllPlatforms()
         
-        let totalNewSongs = appleMusicCount + spotifyCount
-        let syncTime = Date().timeIntervalSince(startTime)
-        
-        syncPerformanceMetrics["quick_sync"] = syncTime
-        
-        if totalNewSongs > 0 {
-            syncStatus = "Updated with \(totalNewSongs) new songs"
-        }
-        
+        syncStatus = "Quick sync completed"
     }
     
     // Reset sync state (useful for debugging)
@@ -452,34 +366,13 @@ class SyncManager: ObservableObject {
         syncPerformanceMetrics.removeAll()
     }
     
-    // Enhanced sync check with intelligent timing
+    // Simple sync check
     var needsSync: Bool {
         guard let lastSync = lastSyncDate else { return true }
         
-        // Check if user has been active recently
-        let timeSinceActivity = Date().timeIntervalSince(lastUserActivity)
-        let userActiveRecently = timeSinceActivity < 600 // 10 minutes
-        
-        // Check if user has platform connections (more aggressive sync for connected users)
-        let hasConnections = musicServiceManager.hasAnyConnection
-        
-        // STARTUP FIX: Be more aggressive on app startup (when user was inactive for >30 minutes)
-        let isAppStartup = timeSinceActivity > 1800 // 30 minutes of inactivity suggests app restart
+        // Sync if it's been more than 5 minutes since last sync
         let timeSinceLastSync = Date().timeIntervalSince(lastSync)
-        
-        if isAppStartup && hasConnections {
-            // On startup with connections, sync if it's been more than 5 minutes (very aggressive)
-            return timeSinceLastSync > 300 // 5 minutes
-        } else if isAppStartup {
-            // On startup without connections, sync if it's been more than 10 minutes
-            return timeSinceLastSync > 600 // 10 minutes
-        }
-        
-        // More frequent syncs when user is active and has connections
-        let baseInterval: TimeInterval = userActiveRecently ? 300 : 1800 // 5 minutes vs 30 minutes
-        let syncInterval = hasConnections ? baseInterval : baseInterval * 2 // Double interval if no connections
-        
-        return timeSinceLastSync > syncInterval
+        return timeSinceLastSync > 300 // 5 minutes
     }
     
     /// Get performance metrics for debugging

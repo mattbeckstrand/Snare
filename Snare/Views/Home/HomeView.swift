@@ -160,12 +160,17 @@ HStack(alignment: .bottom, spacing: 8) {
                     let followingUsers = await homeViewCache.getFollowingUsers()
                     let _ = await homeViewCache.getRecentlyPlayed()
                     
-                    // Phase 2: Aggressive sync if user has platform connections
+                    // Phase 2: Conservative sync to prevent interference with RecentPlaysSheet
                     if AuthService.shared.session != nil {
-                        // Check if we should sync based on platform connections and timing
-                        if SyncManager.shared.needsSync {
+                        // Only sync if it's been more than 2 minutes since last sync
+                        let lastSync = SyncManager.shared.lastSyncDate
+                        let shouldSync = lastSync == nil || Date().timeIntervalSince(lastSync!) > 120
+                        
+                        if shouldSync && SyncManager.shared.needsSync {
                             print("[Home] onAppear: needsSync -> quickSync")
                             await SyncManager.shared.quickSync()
+                        } else {
+                            print("[Home] onAppear: recent sync detected, skipping to prevent interference")
                         }
                     }
                     
@@ -1019,9 +1024,13 @@ HStack(alignment: .bottom, spacing: 8) {
         // Don't invalidate caches immediately - keep existing content visible
         // Instead, load fresh data in background and update when ready
         
-        // Always trigger a lightweight background sync first
-        print("[Refresh] performRefresh: quickSync")
-        await SyncManager.shared.quickSync()
+        // Only sync if needed to prevent duplicate syncs
+        if SyncManager.shared.needsSync && !SyncManager.shared.isSyncing {
+            print("[Refresh] performRefresh: quickSync")
+            await SyncManager.shared.quickSync()
+        } else {
+            print("[Refresh] performRefresh: skipping sync (recent sync or already in progress)")
+        }
         
         // Load fresh data in parallel without clearing existing cache
         await withTaskGroup(of: Void.self) { group in

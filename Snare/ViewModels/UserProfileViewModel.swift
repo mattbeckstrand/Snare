@@ -469,49 +469,18 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
         await fetchListeningHistory(for: userID)
     }
     
-    /// Enhanced method to force refresh listening history with sync
-    func forceRefreshListeningHistory() async {
-        guard let userID = self.userID else {
-            self.error = "User ID not set for fetching listening history."
-            return
-        }
-        
-        // Force a quick sync first to get latest data
-        await MusicServiceManager.shared.quickSync()
-        
-        // Wait for sync to complete
-        try? await Task.sleep(nanoseconds: 1_500_000_000) // 1.5 seconds
-        
-        // Clear all caches
-        SupabaseService.shared.clearListeningHistoryCache(for: userID)
-        
-        // Fetch fresh data
-        await fetchListeningHistory(for: userID)
-    }
+
     
-    /// Enhanced method to refresh data with sync coordination - SIMPLIFIED to prevent crashes
+    /// Refresh data with sync
     func refreshDataWithSync() async {
         guard let userID = self.userID else { return }
         
-        // Use the simplified refresh method to prevent crashes
-        await HomeViewCacheManager.shared.refreshRecentPlaysSimple()
+        // Trigger sync first
+        await musicServiceManager.syncAllPlatforms()
         
-        // Clear local cache and fetch fresh data
+        // Clear cache and reload data
         SupabaseService.shared.clearListeningHistoryCache(for: userID)
         await fetchListeningHistory(for: userID)
-    }
-    
-    /// SIMPLIFIED: Refresh data without sync to prevent crashes
-    func refreshDataSimple() async {
-        guard let userID = self.userID else { return }
-        
-        do {
-            // Clear local cache and fetch fresh data
-            SupabaseService.shared.clearListeningHistoryCache(for: userID)
-            await fetchListeningHistory(for: userID)
-        } catch {
-            print("[UserProfileViewModel] Error in refreshDataSimple: \(error.localizedDescription)")
-        }
     }
 
     func fetchPlatformConnections(for userID: UUID) async {
@@ -594,63 +563,22 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
         
         await MainActor.run {
             self.isSyncing = true
-            self.syncStatus = "Starting sync..."
+            self.syncStatus = "Syncing..."
         }
         
-        // Clear all caches first
+        // Clear cache
         SupabaseService.shared.clearListeningHistoryCache(for: userID)
         
-        // Clear local state
-        await MainActor.run {
-            self.listeningHistory = []
-            self.songDisplayItems = []
-            self.artistDisplayItems = []
-            self.albumDisplayItems = []
-            self.totalListeningHistoryCount = 0
-        }
+        // Sync platforms
+        await musicServiceManager.syncAllPlatforms()
         
-        // Trigger platform sync if user has connections
-        if let currentUserID = try? await ProfileService.shared.getCurrentUserId() {
-            
-            // Check if user has platform connections
-            do {
-                let connections = try await supabaseService.fetchUserPlatformConnectionsAsync()
-                let hasConnections = connections.contains { $0.isActive }
-                
-                if hasConnections {
-                    await MainActor.run {
-                        self.syncStatus = "Syncing with music platforms..."
-                    }
-                    
-                    // Trigger platform sync
-                    await musicServiceManager.syncAllPlatforms()
-                    
-                    await MainActor.run {
-                        self.lastSyncDate = Date()
-                        self.syncStatus = "Sync completed"
-                    }
-                } else {
-                    await MainActor.run {
-                        self.syncStatus = "No active platform connections"
-                    }
-                }
-            } catch {
-                await MainActor.run {
-                    self.syncStatus = "Error checking connections: \(error.localizedDescription)"
-                }
-            }
-        }
-        
-        // Fetch fresh data after sync
-        await MainActor.run {
-            self.syncStatus = "Loading fresh data..."
-        }
-        
+        // Reload data
         await fetchListeningHistory(for: userID)
         
         await MainActor.run {
             self.isSyncing = false
             self.syncStatus = "Ready to sync"
+            self.lastSyncDate = Date()
         }
     }
     
@@ -697,43 +625,16 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
     func manualPlatformSync() async {
         await MainActor.run {
             self.isSyncing = true
-            self.syncStatus = "Starting manual platform sync..."
+            self.syncStatus = "Syncing platforms..."
         }
         
-        // Check if user has platform connections
-        if let currentUserID = try? await ProfileService.shared.getCurrentUserId() {
-            
-            do {
-                let connections = try await supabaseService.fetchUserPlatformConnectionsAsync()
-                let hasConnections = connections.contains { $0.isActive }
-                
-                if hasConnections {
-                    await MainActor.run {
-                        self.syncStatus = "Syncing with music platforms..."
-                    }
-                    
-                    // Trigger platform sync
-                    await musicServiceManager.syncAllPlatforms()
-                    
-                    await MainActor.run {
-                        self.lastSyncDate = Date()
-                        self.syncStatus = "Manual sync completed"
-                    }
-                } else {
-                    await MainActor.run {
-                        self.syncStatus = "No active platform connections"
-                    }
-                }
-            } catch {
-                await MainActor.run {
-                    self.syncStatus = "Error checking connections: \(error.localizedDescription)"
-                }
-            }
-        }
+        // Sync platforms
+        await musicServiceManager.syncAllPlatforms()
         
         await MainActor.run {
             self.isSyncing = false
             self.syncStatus = "Ready to sync"
+            self.lastSyncDate = Date()
         }
     }
 
