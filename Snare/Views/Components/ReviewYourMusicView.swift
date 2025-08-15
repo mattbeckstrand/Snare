@@ -384,7 +384,7 @@ private struct RecentlyPlayedListView: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 12) {
-                ForEach(viewModel.listeningHistory.prefix(50)) { entry in
+                ForEach(uniqueRecentHistory(from: viewModel.listeningHistory, limit: 30)) { entry in
                     if let song = entry.song {
                         RecentlyPlayedRow(song: song, timestamp: entry.timestamp)
                             .padding(.horizontal, 20)
@@ -401,6 +401,21 @@ private struct RecentlyPlayedListView: View {
             await viewModel.fetchListeningHistory()
         }
     }
+}
+
+// Dedupe helper for RYM list (one entry per song, newest first)
+fileprivate func uniqueRecentHistory(from history: [ListeningHistory], limit: Int) -> [ListeningHistory] {
+    var seenSongIds: Set<UUID> = []
+    var unique: [ListeningHistory] = []
+    for entry in history.sorted(by: { $0.timestamp > $1.timestamp }) {
+        guard let song = entry.song else { continue }
+        if !seenSongIds.contains(song.id) {
+            unique.append(entry)
+            seenSongIds.insert(song.id)
+            if unique.count >= limit { break }
+        }
+    }
+    return unique
 }
 
 // MARK: - Row Views

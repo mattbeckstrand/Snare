@@ -14,6 +14,9 @@ struct RecentPlaysSheet: View {
     @State private var showUserProfile = false
     @State private var selectedSongForDetail: Song? = nil
     @State private var isRefreshing = false
+
+    @State private var showDebugInfo = false
+    @State private var debugInfoText = ""
     
     // MARK: - Initializer
     init(profile: Profile) {
@@ -35,10 +38,6 @@ struct RecentPlaysSheet: View {
         .onAppear {
             Task<Void, Never> {
                 await loadDataWithoutSync()
-                // If this sheet is for the current user, perform a force resync
-                if let currentUserId = authViewModel.user?.id, profile.id == currentUserId {
-                    await viewModel.forceRefreshListeningHistory()
-                }
             }
         }
         .refreshable {
@@ -52,7 +51,7 @@ struct RecentPlaysSheet: View {
             }
             
             Task<Void, Never> {
-                await fastServerRefreshWithoutSync()
+                await loadDataWithoutSync()
             }
         }
         .fullScreenCover(item: $selectedSongForDetail) { song in
@@ -105,6 +104,29 @@ struct RecentPlaysSheet: View {
                     .environmentObject(authViewModel)
             }
         }
+        .sheet(isPresented: $showDebugInfo) {
+            NavigationView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Sync Debug Information")
+                        .font(.headline)
+                        .padding(.bottom, 8)
+                    
+                    ScrollView {
+                        Text(debugInfoText)
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundColor(.primary)
+                            .multilineTextAlignment(.leading)
+                    }
+                    
+                    Spacer()
+                }
+                .padding()
+                .navigationBarTitleDisplayMode(.inline)
+                .navigationBarItems(trailing: Button("Done") {
+                    showDebugInfo = false
+                })
+            }
+        }
     }
     
     // MARK: - Data Management
@@ -119,27 +141,6 @@ struct RecentPlaysSheet: View {
         
         // Load data from cache/database only
         await viewModel.loadData(for: profileUUID, currentUserID: currentUserID)
-    }
-    
-    /// Quickly fetch fresh data from server without triggering platform sync
-    private func fastServerRefreshWithoutSync() async {
-        guard let currentUserID = authViewModel.user?.id else { 
-            return 
-        }
-        let profileUUID = UUID(uuidString: profile.id) ?? UUID()
-        // Clear cache so the next load pulls fresh results from Supabase
-        SupabaseService.shared.clearListeningHistoryCache(for: profileUUID)
-        await viewModel.loadData(for: profileUUID, currentUserID: currentUserID)
-    }
-    
-    /// Run a lightweight Apple Music sync, then reload from server
-    private func quickAppleMusicUpdate() async {
-        // Only attempt if the user is authenticated
-        guard AuthService.shared.session != nil else { return }
-        // Perform a small Apple-only sync to pick up the very latest plays
-        _ = await ListeningHistoryService.shared.syncAppleMusicHistory(limit: 10)
-        // Reload from server cache to reflect new items
-        await fastServerRefreshWithoutSync()
     }
     
     /// Load data with sync (for manual refresh)
@@ -171,6 +172,22 @@ struct RecentPlaysSheet: View {
         await MainActor.run {
             self.isRefreshing = false
         }
+    }
+    
+    /// Returns most-recent entries with each song shown at most once
+    private func uniqueRecentHistory(limit: Int) -> [ListeningHistory] {
+        var seenSongIds: Set<UUID> = []
+        var unique: [ListeningHistory] = []
+        // Ensure newest first, then pick the first occurrence of each song
+        for entry in viewModel.listeningHistory.sorted(by: { $0.timestamp > $1.timestamp }) {
+            guard let song = entry.song else { continue }
+            if !seenSongIds.contains(song.id) {
+                unique.append(entry)
+                seenSongIds.insert(song.id)
+                if unique.count >= limit { break }
+            }
+        }
+        return unique
     }
     
 
@@ -205,6 +222,8 @@ struct RecentPlaysSheet: View {
             }
             .buttonStyle(PlainButtonStyle())
             
+            // Controls removed per request
+
             // Recently Played text third
             Text("Recently Played")
                 .appTextStyle(.secondary)
@@ -235,6 +254,27 @@ struct RecentPlaysSheet: View {
                         Text("No recent plays")
                             .font(.system(size: 18, weight: .medium))
                             .foregroundColor(.gray)
+                      
+                        // Add manual sync button when no data
+                        if !viewModel.isSyncing {
+                            Button(action: {
+                                Task<Void, Never> {
+                                    await viewModel.forceRefreshListeningHistory()
+                                }
+                            }) {
+                                Text("Sync Music Platforms")
+                                    .font(.system(size: 16, weight: .medium))
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 20)
+                                    .padding(.vertical, 10)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 20)
+                                            .fill(Color(hex: "#007AFF"))
+                                    )
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                        }
+
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.vertical, 40)
@@ -253,7 +293,7 @@ struct RecentPlaysSheet: View {
                         .padding(.horizontal, 20)
                         
                         // Show the actual song data
-                        ForEach(Array(viewModel.listeningHistory.prefix(30))) { entry in
+                        ForEach(uniqueRecentHistory(limit: 30)) { entry in
                             if let song = entry.song {
                                 SongRow(
                                     song: song, 
@@ -289,10 +329,6 @@ struct RecentPlaysSheet: View {
                 }
             }
             .padding(.vertical, 24)
-        }
-        .refreshable {
-            // Pull-to-refresh functionality
-            await viewModel.forceRefreshListeningHistory()
         }
     }
 } 

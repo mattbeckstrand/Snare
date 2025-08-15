@@ -2992,12 +2992,12 @@ struct UserRecentlyPlayedView: View {
                     } else {
                         ScrollView {
                             LazyVStack(spacing: 12) {
-                                ForEach(Array(viewModel.listeningHistory.prefix(50).enumerated()), id: \.element.id) { index, entry in
+                                ForEach(uniqueRecentHistory(from: viewModel.listeningHistory, limit: 30)) { entry in
                                     if let song = entry.song {
                                         UserRecentlyPlayedRow(
                                             song: song, 
                                             timestamp: entry.timestamp, 
-                                            index: index,
+                                            index: 0,
                                             onArtworkTap: {
                                                 selectedSongForDetail = song
                                             },
@@ -3058,6 +3058,21 @@ struct UserRecentlyPlayedView: View {
             }
             Button("Cancel", role: .cancel) { }
         }
+    }
+    
+    // Dedupe recent plays by song, newest-first, limit to match RecentPlaysSheet
+    private func uniqueRecentHistory(from history: [ListeningHistory], limit: Int) -> [ListeningHistory] {
+        var seenSongIds: Set<UUID> = []
+        var unique: [ListeningHistory] = []
+        for entry in history.sorted(by: { $0.timestamp > $1.timestamp }) {
+            guard let song = entry.song else { continue }
+            if !seenSongIds.contains(song.id) {
+                unique.append(entry)
+                seenSongIds.insert(song.id)
+                if unique.count >= limit { break }
+            }
+        }
+        return unique
     }
 }
 

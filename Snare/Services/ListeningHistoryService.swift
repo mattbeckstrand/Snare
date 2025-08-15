@@ -514,15 +514,12 @@ final class ListeningHistoryService: ObservableObject {
             songsToStore = newSongs
             print("[AM][Sync] processing \(songsToStore.count) songs before lastSeenId (index \(lastSeenIndex))")
             
-            // IMPROVED FALLBACK: Only use fallback if the lastSeenId is at index 0 (first song)
-            // This means the most recent song is our placemarker, so there truly are no new songs
-            if songsToStore.isEmpty && lastSeenIndex != 0 && recentlyPlayed.count > 0 {
-                // If lastSeenId is not at index 0, we might have missed something
-                let fallbackCount = min(2, recentlyPlayed.count)
+            // FALLBACK: If we found lastSeenId but got 0 new songs, something might be wrong
+            // Process at least the first few songs to ensure we don't miss anything
+            if songsToStore.isEmpty && recentlyPlayed.count > 0 {
+                let fallbackCount = min(3, recentlyPlayed.count)
                 songsToStore = Array(recentlyPlayed.prefix(fallbackCount))
-                print("[AM][Sync] FALLBACK: no new songs found but lastSeenId not at top, processing \(fallbackCount) recent songs")
-            } else if songsToStore.isEmpty && lastSeenIndex == 0 {
-                print("[AM][Sync] No new songs - lastSeenId is the most recent song, this is expected")
+                print("[AM][Sync] FALLBACK: no new songs found, processing \(fallbackCount) recent songs anyway")
             }
         } else {
             // No lastSeenId found or first sync - process more songs but be conservative
@@ -532,16 +529,10 @@ final class ListeningHistoryService: ObservableObject {
         }
         
         // Log what we're about to store
-        print("[AM][Sync] === SONGS TO PROCESS ===")
-        for (index, song) in songsToStore.enumerated() {
+        for song in songsToStore {
             let currentId = song.appleMusicId ?? song.id.uuidString
             let ts = song.playedAt?.ISO8601Format() ?? "nil"
-            print("[AM][Sync] [\(index)] \(song.title) — \(song.artist) id=\(currentId) playedAt=\(ts)")
-        }
-        print("[AM][Sync] === END QUEUE ===")
-        
-        if songsToStore.isEmpty {
-            print("[AM][Sync] No songs to process - all songs are older than or equal to lastSeenId")
+            print("[AM][Sync] queue to store: \(song.title) — \(song.artist) id=\(currentId) playedAt=\(ts)")
         }
 
         // Insert in chronological order (oldest first) for realistic timestamps.
@@ -558,14 +549,12 @@ final class ListeningHistoryService: ObservableObject {
             }
         }
 
-        // FIXED: Only update lastSeenId if we actually processed new songs
-        // Use the FIRST song we processed (most recent new song) as the new placemarker
-        if newPlaysCount > 0 && !songsToStore.isEmpty {
-            // The first song in songsToStore is the most recent new song we processed
-            let mostRecentProcessedSong = songsToStore.first!
-            let newLastSeenId = mostRecentProcessedSong.appleMusicId ?? mostRecentProcessedSong.id.uuidString
+        // IMPROVED: Only update lastSeenId if we actually processed new songs
+        // This prevents the marker from advancing when no new songs were found
+        if newPlaysCount > 0, let firstSong = recentlyPlayed.first {
+            let newLastSeenId = firstSong.appleMusicId ?? firstSong.id.uuidString
             setLastSeenAppleMusicSongId(newLastSeenId)
-            print("[AM][Sync] updated lastSeenId -> \(newLastSeenId) (most recent processed song, \(newPlaysCount) total)")
+            print("[AM][Sync] updated lastSeenId -> \(newLastSeenId) (processed \(newPlaysCount) songs)")
         } else if newPlaysCount == 0 {
             print("[AM][Sync] no new songs processed, keeping existing lastSeenId")
         }
