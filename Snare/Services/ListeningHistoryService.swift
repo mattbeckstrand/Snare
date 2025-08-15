@@ -363,6 +363,7 @@ final class ListeningHistoryService: ObservableObject {
         }
         
         do {
+            print("[AM][Sync] performAppleMusicSync begin, limit=\(limit as Any)")
             let applePlays = try await syncAppleMusic(limit: limit)
             Task {
                 await SupabaseService.shared.logSyncEvent(
@@ -371,6 +372,7 @@ final class ListeningHistoryService: ObservableObject {
                     tracksProcessed: applePlays
                 )
             }
+            print("[AM][Sync] performAppleMusicSync success, stored=\(applePlays)")
             return applePlays
         } catch {
             Task {
@@ -380,6 +382,7 @@ final class ListeningHistoryService: ObservableObject {
                     errorMessage: error.localizedDescription
                 )
             }
+            print("[AM][Sync] performAppleMusicSync error: \(error.localizedDescription)")
             return 0
         }
     }
@@ -468,14 +471,16 @@ final class ListeningHistoryService: ObservableObject {
         // PHASE 1 OPTIMIZATION: Use provided limit or default to 30
         let syncLimit = limit ?? 30
         let recentlyPlayed = try await AppleMusicService.shared.getRecentlyPlayed(limit: syncLimit)
+        print("[AM][Sync] fetched recentlyPlayed count=\(recentlyPlayed.count) limit=\(syncLimit)")
 
         if recentlyPlayed.isEmpty {
+            print("[AM][Sync] no recently played returned, skipping")
             return 0
         }
+        
         // Process all recently played songs. The storeRecentlyPlayed function now handles
-
         // ----------------------------------------------------------------------
-        // Heuristic de-duplication for Apple Music
+        // IMPROVED Heuristic de-duplication for Apple Music
         // ----------------------------------------------------------------------
         // Apple Music's API does NOT include a played-at timestamp, which means we
         // cannot rely solely on `storeRecentlyPlayed`'s timestamp-based checks to
@@ -487,22 +492,48 @@ final class ListeningHistoryService: ObservableObject {
 
         // Look-up the last Apple Music song ID we stored (if any).
         let lastSeenId = getLastSeenAppleMusicSong()?.songId
+        print("[AM][Sync] lastSeenId=\(lastSeenId ?? "nil")")
 
         // Collect new songs until we hit the previously seen track.
         var songsToStore: [Song] = []
+        var hitLastSeen = false
+        
         for song in recentlyPlayed {
+            // Check for cancellation before processing each song
+            try Task.checkCancellation()
+            
             let currentId = song.appleMusicId ?? song.id.uuidString
+            
+            // Check if we've hit the last seen song
             if let lastSeenId = lastSeenId, currentId == lastSeenId {
-                // We have reached songs we processed in a previous sync – stop here.
+                print("[AM][Sync] hit lastSeenId=\(lastSeenId), stopping collection. queued=\(songsToStore.count)")
+                hitLastSeen = true
                 break
             }
+            
             songsToStore.append(song)
+            let ts = song.playedAt?.ISO8601Format() ?? "nil"
+            print("[AM][Sync] queue to store: \(song.title) — \(song.artist) id=\(currentId) playedAt=\(ts)")
+        }
+        
+        // If we didn't hit the last seen song, process more tracks to ensure we're not missing anything
+        if !hitLastSeen && songsToStore.count < min(5, recentlyPlayed.count) {
+            print("[AM][Sync] didn't hit lastSeenId, processing additional tracks to ensure coverage")
+            let additionalTracks = Array(recentlyPlayed.prefix(min(10, recentlyPlayed.count)))
+            songsToStore = Array(Set(songsToStore + additionalTracks)) // Remove duplicates
         }
 
         // Insert in chronological order (oldest first) for realistic timestamps.
         for song in songsToStore.reversed() {
+            // Check for cancellation before storing each song
+            try Task.checkCancellation()
+            
+            print("[AM][Store] attempt: \(song.title) — \(song.artist) id=\(song.appleMusicId ?? song.id.uuidString) playedAt=\(song.playedAt?.ISO8601Format() ?? "nil")")
             if await storeRecentlyPlayed(song, source: "apple_music") {
                 newPlaysCount += 1
+                print("[AM][Store] success: \(song.title) — \(song.artist)")
+            } else {
+                print("[AM][Store] skipped/failed: \(song.title) — \(song.artist)")
             }
         }
 
@@ -511,6 +542,7 @@ final class ListeningHistoryService: ObservableObject {
         if let firstSong = recentlyPlayed.first {
             let newLastSeenId = firstSong.appleMusicId ?? firstSong.id.uuidString
             setLastSeenAppleMusicSongId(newLastSeenId)
+            print("[AM][Sync] updated lastSeenId -> \(newLastSeenId)")
         }
         
         return newPlaysCount
@@ -892,12 +924,17 @@ final class ListeningHistoryService: ObservableObject {
         
         guard let client = client else {
             print("ListeningHistoryService: Client not available for storing song")
+
+
+
             return false
         }
         
         // Only count plays longer than 15 seconds
         if song.duration < 15 {
+
             print("ListeningHistoryService: Song '\(song.title)' duration too short (\(song.duration)s), skipping")
+
             return false
         }
         
@@ -987,12 +1024,17 @@ final class ListeningHistoryService: ObservableObject {
             do {
                 try await supabaseService.saveListeningHistory(history)
                 print("ListeningHistoryService: Successfully stored listening history for '\(song.title)'")
+
                 return true
+                
             } catch let error as NSError {
                 if error.domain == "PostgrestError" && error.code == 23505 {
                     print("ListeningHistoryService: Duplicate play detected for '\(song.title)', not a fatal error")
                     // Duplicate play detected, not a fatal error
+                    print("[Store] DB duplicate (23505) for externalRef=\(song.title)")
+                    return true // Return true since this is effectively "stored" (duplicate in DB)
                 } else {
+
                     print("ListeningHistoryService: Failed to store listening history for '\(song.title)': \(error.localizedDescription)")
                     // Failed to store recently played song
                 }
@@ -1000,7 +1042,10 @@ final class ListeningHistoryService: ObservableObject {
         } catch {
             print("ListeningHistoryService: Error storing song '\(song.title)': \(error.localizedDescription)")
             // Failed to store recently played song
+
         }
+        
+        print("[Store] failed to store after \(maxRetries) attempts: \(song.title)")
         return false
     }
 

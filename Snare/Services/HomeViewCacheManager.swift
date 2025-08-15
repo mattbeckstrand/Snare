@@ -12,6 +12,10 @@ class HomeViewCacheManager: ObservableObject {
     @Published var cachedRecentlyPlayed: [Song] = []
     @Published var cachedFollowingUsers: [Profile] = []
     
+    // Profile-specific caching for fast friend switching
+    private var profileListeningHistoryCache: [String: (data: [ListeningHistory], timestamp: Date)] = [:]
+    private let profileCacheDuration: TimeInterval = 1800 // 30 minutes (extended from 5 minutes)
+    
     // Loading states
     @Published var isFeedLoading = false
     @Published var isRecentlyPlayedLoading = false
@@ -55,6 +59,19 @@ class HomeViewCacheManager: ObservableObject {
             
             // Force refresh regardless of auth service status
             await self.loadAndSortFollowingUsers(forceRefresh: true)
+        }
+        
+        // Set up periodic cache cleanup
+        setupPeriodicCacheCleanup()
+    }
+    
+    /// Set up periodic cache cleanup to prevent memory issues
+    private func setupPeriodicCacheCleanup() {
+        Task {
+            while true {
+                try? await Task.sleep(nanoseconds: 300_000_000_000) // 5 minutes
+                cleanupOldCacheEntries()
+            }
         }
     }
     
@@ -289,7 +306,10 @@ class HomeViewCacheManager: ObservableObject {
     }
     
     private func loadRecentlyPlayed() async {
-        guard !isRecentlyPlayedLoading else { return }
+        guard !isRecentlyPlayedLoading else {
+            print("[Recent] loadRecentlyPlayed: skip (already loading)")
+            return
+        }
         
         // Don't load recently played if user is not authenticated
         guard AuthService.shared.session != nil else { 
@@ -297,11 +317,11 @@ class HomeViewCacheManager: ObservableObject {
         }
         
         isRecentlyPlayedLoading = true
+        let start = Date()
+        print("[Recent] loadRecentlyPlayed: start")
         
         do {
-            let songs = try await withTimeout(seconds: 2) {
-                try await MusicServiceManager.shared.getRecentlyPlayed(limit: 10)
-            }
+            let songs = try await MusicServiceManager.shared.getRecentlyPlayed(limit: 10)
             
             await MainActor.run {
                 self.cachedRecentlyPlayed = songs
@@ -312,10 +332,13 @@ class HomeViewCacheManager: ObservableObject {
             cacheService.save(object: songs, for: key("homeview_recently_played_cache"))
             
         } catch {
-            // Handle error silently
+            let elapsed = Date().timeIntervalSince(start)
+            print("[Recent] loadRecentlyPlayed: error=\(error.localizedDescription) elapsed=\(String(format: "%.2f", elapsed))s")
         }
         
         isRecentlyPlayedLoading = false
+        let elapsed = Date().timeIntervalSince(start)
+        print("[Recent] loadRecentlyPlayed: end elapsed=\(String(format: "%.2f", elapsed))s")
     }
     
     // MARK: - Centralized Data Updates
@@ -867,31 +890,222 @@ class HomeViewCacheManager: ObservableObject {
         NotificationCenter.default.post(name: .followingUsersUpdated, object: nil)
     }
     
-    /// Force refresh all caches and reload data (without clearing existing data until fresh data is ready)
-    public func forceRefreshAllData() async {
-        // REFRESH FIX: Don't clear existing data - just mark as stale and reload in background
-        // This prevents the jarring empty state during refresh
+    /// ENHANCED: Force refresh all data including sync
+    func forceRefreshAllData() async {
+        // Force a quick sync first to get latest data
+        await MusicServiceManager.shared.quickSync()
         
-        // Mark caches as stale by clearing timestamps (but keep the data)
-        lastFeedFetch = nil
-        lastRecentlyPlayedFetch = nil
-        lastFollowingUsersFetch = nil
+        // Wait for sync to complete
+        try? await Task.sleep(nanoseconds: 2_000_000_000) // 2 seconds
         
-        // Load fresh data in parallel (data will be updated when ready)
+        // Clear all caches
+        clearAllCaches()
+        
+        // Reload all data
         await withTaskGroup(of: Void.self) { group in
-            group.addTask {
-                await self.loadAndSortFollowingUsers(forceRefresh: true)
+            group.addTask { await self.loadFollowingActivity() }
+            group.addTask { await self.loadRecentlyPlayed() }
+            group.addTask { await self.loadAndSortFollowingUsers(forceRefresh: true) }
+        }
+        
+        // Post notifications
+        await MainActor.run {
+            NotificationCenter.default.post(name: .recentPlaysUpdated, object: nil)
+            NotificationCenter.default.post(name: .followingUsersUpdated, object: nil)
+        }
+    }
+    
+    /// ENHANCED: Refresh recent plays with sync coordination - SIMPLIFIED to prevent crashes
+    func refreshRecentPlaysWithSync() async {
+        print("[HomeViewCacheManager] refreshRecentPlaysWithSync begin")
+        let startTime = Date()
+        
+        // Use the enhanced sync method with better coordination
+        let success = await MusicServiceManager.shared.syncManagerInstance.quickSyncWithCoordination()
+        
+        if success {
+            print("[HomeViewCacheManager] Enhanced sync completed successfully")
+        } else {
+            print("[HomeViewCacheManager] Enhanced sync failed, falling back to basic sync")
+            // Fallback to basic sync
+            await MusicServiceManager.shared.quickSync()
+        }
+        
+        // Clear listening history caches
+        SupabaseService.shared.clearAllListeningHistoryCaches()
+        
+        // Reload recent plays
+        await loadRecentlyPlayed()
+        
+        let elapsed = Date().timeIntervalSince(startTime)
+        print("[HomeViewCacheManager] refreshRecentPlaysWithSync end, elapsed=\(String(format: "%.2f", elapsed))s")
+        
+        // Post notification
+        await MainActor.run {
+            NotificationCenter.default.post(name: .recentPlaysUpdated, object: nil)
+        }
+    }
+    
+    /// SIMPLIFIED: Refresh recent plays without sync to prevent crashes
+    func refreshRecentPlaysSimple() async {
+        print("[HomeViewCacheManager] refreshRecentPlaysSimple begin")
+        let startTime = Date()
+        
+        do {
+            // Clear listening history caches
+            SupabaseService.shared.clearAllListeningHistoryCaches()
+            
+            // Reload recent plays
+            await loadRecentlyPlayed()
+            
+            let elapsed = Date().timeIntervalSince(startTime)
+            print("[HomeViewCacheManager] refreshRecentPlaysSimple end, elapsed=\(String(format: "%.2f", elapsed))s")
+            
+            // Post notification
+            await MainActor.run {
+                NotificationCenter.default.post(name: .recentPlaysUpdated, object: nil)
             }
-            group.addTask {
-                await self.loadFollowingActivity()
+        } catch {
+            let elapsed = Date().timeIntervalSince(startTime)
+            print("[HomeViewCacheManager] refreshRecentPlaysSimple failed, elapsed=\(String(format: "%.2f", elapsed))s, error=\(error.localizedDescription)")
+        }
+    }
+    
+    /// Get listening history for a specific profile with caching
+    func getProfileListeningHistory(for profileId: String, forceRefresh: Bool = false) async -> [ListeningHistory]? {
+        let cacheKey = "profile_\(profileId)"
+        
+        // Check if we have valid cached data
+        if !forceRefresh,
+           let cached = profileListeningHistoryCache[cacheKey],
+           Date().timeIntervalSince(cached.timestamp) < profileCacheDuration {
+            print("[HomeViewCacheManager] Using cached profile data for \(profileId)")
+            return cached.data
+        }
+        
+        // No valid cache, return nil to trigger fresh load
+        print("[HomeViewCacheManager] No valid cache for profile \(profileId), will load fresh")
+        return nil
+    }
+    
+    /// Cache listening history for a specific profile
+    func cacheProfileListeningHistory(_ history: [ListeningHistory], for profileId: String) {
+        let cacheKey = "profile_\(profileId)"
+        profileListeningHistoryCache[cacheKey] = (data: history, timestamp: Date())
+        print("[HomeViewCacheManager] Cached profile data for \(profileId)")
+    }
+    
+    /// Update cache with new listening activity (for real-time updates)
+    func updateCacheWithNewActivity(_ newHistory: ListeningHistory, for profileId: String) {
+        let cacheKey = "profile_\(profileId)"
+        
+        if var existingCache = profileListeningHistoryCache[cacheKey] {
+            // Add new activity to the beginning of the cache
+            existingCache.data.insert(newHistory, at: 0)
+            
+            // Keep only the most recent 50 entries to prevent memory issues
+            if existingCache.data.count > 50 {
+                existingCache.data = Array(existingCache.data.prefix(50))
             }
-            group.addTask {
-                await self.loadRecentlyPlayed()
+            
+            // Update timestamp to indicate fresh data
+            existingCache.timestamp = Date()
+            
+            profileListeningHistoryCache[cacheKey] = existingCache
+            print("[HomeViewCacheManager] Updated cache with new activity for profile \(profileId)")
+        } else {
+            // Create new cache entry
+            cacheProfileListeningHistory([newHistory], for: profileId)
+        }
+    }
+    
+    /// Force refresh cache for a specific profile (useful when you know data is stale)
+    func forceRefreshProfileCache(for profileId: String) {
+        clearProfileCache(for: profileId)
+        print("[HomeViewCacheManager] Force refreshed cache for profile \(profileId)")
+    }
+    
+    /// Clear cache for a specific profile
+    func clearProfileCache(for profileId: String) {
+        let cacheKey = "profile_\(profileId)"
+        profileListeningHistoryCache.removeValue(forKey: cacheKey)
+        print("[HomeViewCacheManager] Cleared cache for profile \(profileId)")
+    }
+    
+    /// Clear all profile caches
+    func clearAllProfileCaches() {
+        profileListeningHistoryCache.removeAll()
+        print("[HomeViewCacheManager] Cleared all profile caches")
+    }
+    
+    /// Preload listening history for multiple profiles to make friend switching instant
+    func preloadProfilesListeningHistory(_ profiles: [Profile]) async {
+        print("[HomeViewCacheManager] Preloading listening history for \(profiles.count) profiles")
+        
+        await withTaskGroup(of: Void.self) { group in
+            for profile in profiles {
+                group.addTask {
+                    // Only preload if we don't have recent cache
+                    if await self.getProfileListeningHistory(for: profile.id) == nil {
+                        await self.preloadProfileListeningHistory(profile)
+                    }
+                }
             }
         }
         
-        // Notify that data has been refreshed
-        NotificationCenter.default.post(name: .followingUsersUpdated, object: nil)
+        print("[HomeViewCacheManager] Preloading completed")
+    }
+    
+    /// Preload listening history for a single profile
+    private func preloadProfileListeningHistory(_ profile: Profile) async {
+        do {
+            guard let userId = UUID(uuidString: profile.id) else { return }
+            
+            // Fetch listening history for this profile
+            let history = try await SupabaseService.shared.fetchListeningHistory(userId: userId, limit: 25)
+            
+            // Cache the result
+            cacheProfileListeningHistory(history, for: profile.id)
+            
+            print("[HomeViewCacheManager] Preloaded data for profile \(profile.id)")
+        } catch {
+            print("[HomeViewCacheManager] Failed to preload profile \(profile.id): \(error.localizedDescription)")
+        }
+    }
+    
+    /// Clean up old cache entries to prevent memory issues
+    func cleanupOldCacheEntries() {
+        let now = Date()
+        let keysToRemove = profileListeningHistoryCache.keys.filter { key in
+            if let cached = profileListeningHistoryCache[key] {
+                return now.timeIntervalSince(cached.timestamp) > profileCacheDuration * 2 // Remove entries older than 2x cache duration
+            }
+            return false
+        }
+        
+        for key in keysToRemove {
+            profileListeningHistoryCache.removeValue(forKey: key)
+        }
+        
+        if !keysToRemove.isEmpty {
+            print("[HomeViewCacheManager] Cleaned up \(keysToRemove.count) old cache entries")
+        }
+    }
+    
+    /// Clear all caches to force fresh data
+    private func clearAllCaches() {
+        // Clear listening history cache for all users
+        SupabaseService.shared.clearAllListeningHistoryCaches()
+        
+        // Clear local caches
+        cachedFollowingActivity.removeAll()
+        cachedRecentlyPlayed.removeAll()
+        cachedFollowingUsers.removeAll()
+        
+        // Reset timestamps
+        lastFeedFetch = nil
+        lastRecentlyPlayedFetch = nil
+        lastFollowingUsersFetch = nil
     }
     
     // MARK: - Helper Methods
