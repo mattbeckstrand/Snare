@@ -17,6 +17,8 @@ struct RecentPlaysSheet: View {
 
     @State private var showDebugInfo = false
     @State private var debugInfoText = ""
+    @State private var backgroundSyncTimer: Timer?
+
     
     // MARK: - Initializer
     init(profile: Profile) {
@@ -35,18 +37,25 @@ struct RecentPlaysSheet: View {
             .background(Color(.systemBackground))
             .navigationBarHidden(true)
         }
-        .onAppear {
-            Task<Void, Never> {
-                await loadDataWithoutSync()
-            }
+        .task {
+            // Lightning fast sync every time sheet opens
+            await performLightningSync()
+            
+            // Start background auto-sync while sheet is open
+            startBackgroundAutoSync()
+        }
+        .onDisappear {
+            // Stop background sync when sheet closes
+            stopBackgroundAutoSync()
         }
         .refreshable {
-            await loadData()
+            await performLightningSync()
         }
         .onReceive(NotificationCenter.default.publisher(for: .listeningHistorySynced)) { _ in
-            // Only refresh if this sheet is for the current user
+            // Only refresh if this sheet is for the current user AND we're not already loading
             guard let currentUserId = authViewModel.user?.id,
-                  profile.id == currentUserId else {
+                  profile.id == currentUserId,
+                  !viewModel.isLoading else {
                 return
             }
             
@@ -139,45 +148,145 @@ struct RecentPlaysSheet: View {
         
         let profileUUID = UUID(uuidString: profile.id) ?? UUID()
         
-        // Load data from cache/database only
+        // Load data from cache/database only - don't trigger additional operations
         await viewModel.loadData(for: profileUUID, currentUserID: currentUserID)
     }
     
-    /// Load data with sync (for manual refresh)
-    private func loadData() async {
-        guard let currentUserID = authViewModel.user?.id else { 
-            return 
-        }
+    /// Lightning fast force sync - always fresh data
+    private func performLightningSync() async {
+        guard let currentUserID = authViewModel.user?.id else { return }
         
         let profileUUID = UUID(uuidString: profile.id) ?? UUID()
         
-        // Clear cache for fresh data
-        SupabaseService.shared.clearListeningHistoryCache(for: profileUUID)
+        print("⚡ LightningSync: Starting for user \(profileUUID)")
+        print("⚡ LightningSync: Current history count: \(viewModel.listeningHistory.count)")
         
-        // Always sync when manually refreshing
-        await performSync()
-        
-        // Reload data after sync
-        await viewModel.loadData(for: profileUUID, currentUserID: currentUserID)
-    }
-    
-    private func performSync() async {
+        // Show loading indicator immediately
         await MainActor.run {
             self.isRefreshing = true
         }
         
-        // Trigger sync
-        await MusicServiceManager.shared.quickSync()
+        do {
+            // Force a fresh sync every time
+            print("⚡ LightningSync: Starting fresh sync")
+            await MusicServiceManager.shared.quickSync()
+            
+            print("⚡ LightningSync: Sync completed, loading fresh data")
+            
+            // Load the fresh data immediately
+            let beforeCount = viewModel.listeningHistory.count
+            print("⚡ LightningSync: Before loadData - \(beforeCount) songs")
+            
+            // Force a complete refresh of the data
+            await viewModel.loadData(for: profileUUID, currentUserID: currentUserID)
+            
+            // If loadData didn't work, try forcing a refresh
+            if viewModel.listeningHistory.count == beforeCount {
+                print("⚡ LightningSync: loadData didn't update, forcing refresh...")
+                
+                // Try to force refresh the listening history
+                if let currentUserId = authViewModel.user?.id {
+                    await viewModel.forceRefreshListeningHistory()
+                }
+            }
+            
+            let afterCount = viewModel.listeningHistory.count
+            print("⚡ LightningSync: After loadData - \(afterCount) songs")
+            print("⚡ LightningSync: Fresh data loaded")
+            
+            // Debug: Show what songs we actually have
+            if afterCount > 0 {
+                let recentSongs = viewModel.listeningHistory.prefix(5).compactMap { 
+                    "\($0.song?.title ?? "Unknown") - \($0.timestamp.formatted(date: .omitted, time: .shortened))"
+                }
+                print("⚡ LightningSync: Recent songs: \(recentSongs)")
+            }
+            
+        } catch {
+            print("❌ LightningSync: Sync failed: \(error.localizedDescription)")
+            print("❌ LightningSync: Error details: \(error)")
+            
+            // Fallback: try to load cached data if sync fails
+            await viewModel.loadData(for: profileUUID, currentUserID: currentUserID)
+        }
         
+        // Hide loading indicator
         await MainActor.run {
             self.isRefreshing = false
         }
+        
+        print("⚡ LightningSync: Completed")
     }
+    
+    /// Start background auto-sync every 30 seconds
+    private func startBackgroundAutoSync() {
+        print("🔄 BackgroundSync: Starting auto-sync timer")
+        
+        // Stop any existing timer
+        stopBackgroundAutoSync()
+        
+        // Create new timer that syncs every 30 seconds
+        backgroundSyncTimer = Timer.scheduledTimer(withTimeInterval: 30.0, repeats: true) { _ in
+            Task {
+                await self.performBackgroundSync()
+            }
+        }
+    }
+    
+    /// Stop background auto-sync
+    private func stopBackgroundAutoSync() {
+        if let timer = backgroundSyncTimer {
+            print("🔄 BackgroundSync: Stopping auto-sync timer")
+            timer.invalidate()
+            backgroundSyncTimer = nil
+        }
+    }
+    
+    /// Background sync without UI updates
+    private func performBackgroundSync() async {
+        guard let currentUserID = authViewModel.user?.id else { return }
+        let profileUUID = UUID(uuidString: profile.id) ?? UUID()
+        
+        print("🔄 BackgroundSync: Auto-sync triggered")
+        
+        let beforeCount = viewModel.listeningHistory.count
+        print("🔄 BackgroundSync: Before sync - \(beforeCount) songs")
+        
+        do {
+            // Quick sync in background
+            await MusicServiceManager.shared.quickSync()
+            
+            // Reload data silently
+            await viewModel.loadData(for: profileUUID, currentUserID: currentUserID)
+            
+            let afterCount = viewModel.listeningHistory.count
+            print("🔄 BackgroundSync: After sync - \(afterCount) songs")
+            
+            if afterCount > beforeCount {
+                let newSongs = viewModel.listeningHistory.prefix(3).compactMap { 
+                    "\($0.song?.title ?? "Unknown") - \($0.timestamp.formatted(date: .omitted, time: .shortened))"
+                }
+                print("🔄 BackgroundSync: New songs detected: \(newSongs)")
+            } else {
+                print("🔄 BackgroundSync: No new songs detected")
+            }
+            
+            print("🔄 BackgroundSync: Auto-sync completed")
+            
+        } catch {
+            print("❌ BackgroundSync: Auto-sync failed: \(error.localizedDescription)")
+        }
+    }
+    
+
     
     /// Returns most-recent entries with each song shown at most once
     private func uniqueRecentHistory(limit: Int) -> [ListeningHistory] {
         var seenSongIds: Set<UUID> = []
         var unique: [ListeningHistory] = []
+        
+        print("🎵 uniqueRecentHistory: Called with \(viewModel.listeningHistory.count) total songs")
+        
         // Ensure newest first, then pick the first occurrence of each song
         for entry in viewModel.listeningHistory.sorted(by: { $0.timestamp > $1.timestamp }) {
             guard let song = entry.song else { continue }
@@ -187,6 +296,15 @@ struct RecentPlaysSheet: View {
                 if unique.count >= limit { break }
             }
         }
+        
+        print("🎵 uniqueRecentHistory: Returning \(unique.count) unique songs")
+        if unique.count > 0 {
+            let songTitles = unique.prefix(3).compactMap { 
+                "\($0.song?.title ?? "Unknown") - \($0.timestamp.formatted(date: .omitted, time: .shortened))"
+            }
+            print("🎵 uniqueRecentHistory: First 3 songs: \(songTitles)")
+        }
+        
         return unique
     }
     
@@ -259,7 +377,7 @@ struct RecentPlaysSheet: View {
                         if !viewModel.isSyncing {
                             Button(action: {
                                 Task<Void, Never> {
-                                    await viewModel.forceRefreshListeningHistory()
+                                    await performLightningSync()
                                 }
                             }) {
                                 Text("Sync Music Platforms")
@@ -273,6 +391,14 @@ struct RecentPlaysSheet: View {
                                     )
                             }
                             .buttonStyle(PlainButtonStyle())
+                            
+                            // Add helpful text about common sync issues
+                            Text("Note: Some Apple Music warnings are normal and won't affect your data")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                                .multilineTextAlignment(.center)
+                                .padding(.top, 8)
+                                .padding(.horizontal, 20)
                         }
 
                     }
@@ -292,25 +418,27 @@ struct RecentPlaysSheet: View {
                         }
                         .padding(.horizontal, 20)
                         
-                        // Show the actual song data
-                        ForEach(uniqueRecentHistory(limit: 30)) { entry in
-                            if let song = entry.song {
-                                SongRow(
-                                    song: song, 
-                                    timestamp: entry.timestamp, 
-                                    source: nil,
-                                    onAlbumArtTapped: {
-                                        selectedSongForDetail = song
-                                    },
-                                    onRowTapped: {
-                                        selectedSongForDetail = song
-                                    },
-                                    onLongPress: {
-                                        selectedSong = song
-                                        showActionDialog = true
-                                    }
-                                )
-                                .padding(.horizontal, 20)
+                        // Show the actual song data with optimized rendering
+                        LazyVStack(spacing: 12) {
+                            ForEach(uniqueRecentHistory(limit: 30)) { entry in
+                                if let song = entry.song {
+                                    SongRow(
+                                        song: song, 
+                                        timestamp: entry.timestamp, 
+                                        source: nil,
+                                        onAlbumArtTapped: {
+                                            selectedSongForDetail = song
+                                        },
+                                        onRowTapped: {
+                                            selectedSongForDetail = song
+                                        },
+                                        onLongPress: {
+                                            selectedSong = song
+                                            showActionDialog = true
+                                        }
+                                    )
+                                    .padding(.horizontal, 20)
+                                }
                             }
                         }
                     }
