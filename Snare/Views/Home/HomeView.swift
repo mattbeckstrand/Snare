@@ -69,7 +69,6 @@ struct HomeView: View {
                     scrollOffset = value
                 }
                 .refreshable {
-
                     await performRefresh()
                 }
                 
@@ -152,33 +151,14 @@ HStack(alignment: .bottom, spacing: 8) {
                 }
             }
             .onAppear {
-                // COORDINATION FIX: Better coordination between cache loading and sync
+                // Load cached data immediately for instant display - NO AUTOMATIC SYNC
                 Task {
-
                     // Phase 1: Load cached data immediately for instant display
-                    let feedData = await homeViewCache.getFollowingActivity(forceRefresh: true)
+                    let feedData = await homeViewCache.getFollowingActivity(forceRefresh: false)
                     let followingUsers = await homeViewCache.getFollowingUsers()
                     let _ = await homeViewCache.getRecentlyPlayed()
                     
-                    // Phase 2: Conservative sync to prevent interference with RecentPlaysSheet
-                    if AuthService.shared.session != nil {
-                        // Only sync if it's been more than 2 minutes since last sync
-                        let lastSync = SyncManager.shared.lastSyncDate
-                        let shouldSync = lastSync == nil || Date().timeIntervalSince(lastSync!) > 120
-                        
-                        if shouldSync && SyncManager.shared.needsSync {
-
-                            await SyncManager.shared.quickSync()
-                        } else {
-
-                        }
-                    }
-                    
-                    // Phase 3: Refresh data after sync (without clearing existing content)
-
-                    await homeViewCache.forceRefreshAllData()
-                    
-                    // Phase 4: UI optimizations (indicators)
+                    // Phase 2: Only update indicators, no sync
                     await withTaskGroup(of: Void.self) { group in
                         // Update new music indicators
                         group.addTask {
@@ -450,17 +430,16 @@ HStack(alignment: .bottom, spacing: 8) {
     private var content: some View {
         VStack(spacing: 16) {
 
-            // PHASE 3 OPTIMIZATION: Show existing content during refresh
-            // Only show skeletons if there's truly no data, not during refresh
-            if homeViewCache.cachedFollowingActivity.isEmpty && homeViewCache.isFeedLoading && !homeViewCache.hasAnyCachedData {
-                VStack {
-                    // Use the skeleton for the feed as well
-                    ForEach(0..<3) { _ in
-                        feedCardSkeleton
-                    }
-                    Spacer()
-                }
-            } else {
+                                // Show existing content during refresh - less aggressive loading
+                    if homeViewCache.cachedFollowingActivity.isEmpty && homeViewCache.isFeedLoading && !homeViewCache.hasAnyCachedData {
+                        VStack {
+                            // Use the skeleton for the feed as well
+                            ForEach(0..<3) { _ in
+                                feedCardSkeleton
+                            }
+                            Spacer()
+                        }
+                    } else {
                 // Recently Played Section
                 VStack {
                     // Header removed per design request
@@ -1027,17 +1006,8 @@ HStack(alignment: .bottom, spacing: 8) {
 
 
             private func performRefresh() async {
-        // PHASE 3 OPTIMIZATION: Background refresh that keeps content visible
-        // Don't invalidate caches immediately - keep existing content visible
-        // Instead, load fresh data in background and update when ready
-        
-        // Only sync if needed to prevent duplicate syncs
-        if SyncManager.shared.needsSync && !SyncManager.shared.isSyncing {
-
-            await SyncManager.shared.quickSync()
-        } else {
-
-        }
+        // Background refresh that keeps content visible - NO AUTOMATIC SYNC
+        // Only load fresh data without triggering syncs
         
         // Load fresh data in parallel without clearing existing cache
         await withTaskGroup(of: Void.self) { group in
@@ -1050,8 +1020,7 @@ HStack(alignment: .bottom, spacing: 8) {
                 await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true)
             }
             group.addTask {
-                // CENTRALIZED: Use single method to update recent plays
-
+                // Update recent plays data
                 await homeViewCache.updateRecentPlaysData()
             }
             group.addTask {
