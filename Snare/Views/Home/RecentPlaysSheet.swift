@@ -38,10 +38,15 @@ struct RecentPlaysSheet: View {
             .navigationBarHidden(true)
         }
         .task {
-            // Lightning fast sync every time sheet opens
-            await performLightningSync()
+            // Stage 1: Load cached data immediately (fast)
+            await loadDataWithoutSync()
             
-            // Start background auto-sync while sheet is open
+            // Stage 2: Start background sync (slow, but doesn't block UI)
+            Task.detached(priority: .background) {
+                await self.performBackgroundSync()
+            }
+            
+            // Stage 3: Start auto-sync timer
             startBackgroundAutoSync()
         }
         .onDisappear {
@@ -148,12 +153,21 @@ struct RecentPlaysSheet: View {
         
         let profileUUID = UUID(uuidString: profile.id) ?? UUID()
         
-        // Load data from cache/database only - don't trigger additional operations
+        // Check if we have recent cached data (less than 5 minutes old)
+        // Use a simple check: if we already have data and it's not empty, use it
+        if !viewModel.listeningHistory.isEmpty {
+            // Use cached data - no need to reload
+            return
+        }
+        
+        // Only load from database if cache is stale or empty
         await viewModel.loadData(for: profileUUID, currentUserID: currentUserID)
     }
     
-    /// Lightning fast force sync - always fresh data
+    /// Lightning fast force sync - only when explicitly requested
     private func performLightningSync() async {
+        // Only run this when user explicitly requests it (pull-to-refresh)
+        // Don't run automatically on sheet open
         guard let currentUserID = authViewModel.user?.id else { return }
         
         let profileUUID = UUID(uuidString: profile.id) ?? UUID()
@@ -218,15 +232,15 @@ struct RecentPlaysSheet: View {
         print("⚡ LightningSync: Completed")
     }
     
-    /// Start background auto-sync every 30 seconds
+    /// Start background auto-sync every 2 minutes instead of 30 seconds
     private func startBackgroundAutoSync() {
         print("🔄 BackgroundSync: Starting auto-sync timer")
         
         // Stop any existing timer
         stopBackgroundAutoSync()
         
-        // Create new timer that syncs every 30 seconds
-        backgroundSyncTimer = Timer.scheduledTimer(withTimeInterval: 30.0, repeats: true) { _ in
+        // Create new timer that syncs every 2 minutes instead of 30 seconds
+        backgroundSyncTimer = Timer.scheduledTimer(withTimeInterval: 120.0, repeats: true) { _ in
             Task {
                 await self.performBackgroundSync()
             }
@@ -354,11 +368,12 @@ struct RecentPlaysSheet: View {
     private var songList: some View {
         ScrollView {
             LazyVStack(spacing: 16) {
-                if viewModel.isLoading || isRefreshing {
+                if viewModel.isLoading && viewModel.listeningHistory.isEmpty {
+                    // Only show loading if we have no cached data
                     VStack(spacing: 16) {
                         ProgressView()
                             .scaleEffect(1.2)
-                        Text(isRefreshing ? "Loading fresh data..." : "Loading recent plays...")
+                        Text("Loading recent plays...")
                             .font(.system(size: 16, weight: .medium))
                             .foregroundColor(.gray)
                     }
@@ -443,13 +458,13 @@ struct RecentPlaysSheet: View {
                         }
                     }
                     
-                    // Add a refresh indicator at the bottom
+                    // Show refresh indicator at bottom if syncing
                     if isRefreshing {
                         HStack {
                             ProgressView()
                                 .scaleEffect(0.8)
                             Text("Loading fresh data...")
-                                .font(.system(size: 14))
+                                .font(.caption)
                                 .foregroundColor(.secondary)
                         }
                         .padding(.vertical, 20)
