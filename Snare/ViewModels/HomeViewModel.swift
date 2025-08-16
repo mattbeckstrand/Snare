@@ -577,7 +577,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     private func fetchRecentlyPlayedOptimized() async {
         do {
             let startTime = Date()
-            let songs = try await musicServiceManager.getRecentlyPlayed(limit: 25)
+            let songs = try await musicServiceManager.getRecentlyPlayed(limit: 30)
             
             await MainActor.run {
                 self.recentlyPlayed = songs
