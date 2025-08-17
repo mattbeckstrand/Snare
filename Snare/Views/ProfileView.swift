@@ -2792,6 +2792,9 @@ struct RepliesView: View {
         
         Task {
             do {
+                // Ensure user favorites are loaded first
+                await viewModel.fetchUserFavorites()
+                
                 let fetchedItems = try await fetchPage(page: currentPage)
                 await MainActor.run {
                     self.reposts.append(contentsOf: fetchedItems.reposts)
@@ -2835,15 +2838,14 @@ struct RepliesView: View {
         // Note: DiscoveryCommentService doesn't have getAllUserComments, using empty array for now
         let discoveryCommentsTask: [DiscoveryComment] = []
         async let repostsTask = RepostService.shared.getUserReposts(userId: userId, limit: pageSize, offset: page * pageSize)
-        // Note: SupabaseService doesn't have fetchUserFavorites with pagination, using empty array for now
-        let reviewsTask: [UserFavorite] = []
-        // Note: SupabaseService doesn't have fetchUserDiscoveries, using empty array for now
-        let discoveriesTask: [Discovery] = []
+        async let discoveriesTask = DiscoveryService.shared.fetchDiscoveriesForUser(userId: userId.uuidString)
         
         let (reviewComments, reposts) = try await (reviewCommentsTask, repostsTask)
         let discoveryComments = discoveryCommentsTask
-        let reviews = reviewsTask
-        let discoveries = discoveriesTask
+        let discoveries = try await discoveriesTask
+        
+        // Fetch user favorites (reviews) - using viewModel's existing method
+        let reviews = viewModel.userFavorites
         
         let hasMore = !reviewComments.isEmpty || !discoveryComments.isEmpty || !reposts.isEmpty || !reviews.isEmpty || !discoveries.isEmpty
         
