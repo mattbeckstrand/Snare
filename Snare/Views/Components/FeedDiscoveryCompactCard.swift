@@ -171,7 +171,7 @@ struct FeedDiscoveryCompactCard: View {
     }
 
     private var headerText: String {
-        isCurrentUserCreator ? "You recommended" : "\(username) recommended"
+        isCurrentUserCreator ? "You shared a recommendation" : "\(username) shared a recommendation"
     }
 
     private var contentRow: some View {

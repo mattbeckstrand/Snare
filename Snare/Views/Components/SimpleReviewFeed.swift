@@ -158,7 +158,7 @@ struct SimpleReviewFeed: View {
             ProgressView().progressViewStyle(CircularProgressViewStyle(tint: .white)).scaleEffect(1.5)
             VStack(spacing: 8) {
                 Text("Loading Reviews").appTextStyle(.headline).foregroundColor(.white)
-                Text("Finding the best music recommendations").appTextStyle(.secondary).foregroundColor(.gray).multilineTextAlignment(.center)
+                Text("Finding the best music reviews").appTextStyle(.secondary).foregroundColor(.gray).multilineTextAlignment(.center)
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }

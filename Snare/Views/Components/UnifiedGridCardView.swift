@@ -165,9 +165,9 @@ struct UnifiedGridCardView: View {
     
     private var recommendLabel: String {
         switch result {
-        case .song: return "Recommend Song"
-        case .album: return "Recommend Album"
-        case .artist: return "Recommend Artist"
+        case .song: return "Share Recommendation"
+        case .album: return "Share Recommendation"
+        case .artist: return "Share Recommendation"
         }
     }
 } 

@@ -128,7 +128,7 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
             Button("Review Song") {
                 showReviewModal = true
             }
-            Button("Recommend Song") {
+            Button("Share Recommendation") {
                 showDiscoverySheet = true
             }
             Button("Cancel", role: .cancel) { }
