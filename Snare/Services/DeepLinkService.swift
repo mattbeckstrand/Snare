@@ -370,15 +370,17 @@ class DeepLinkService: ObservableObject {
     
     /// Navigate to a user profile, handling sheet presentation conflicts
     func navigateToProfile(userId: UUID) {
-        
+        print("[DeepLinkService] navigateToProfile called with userId=\(userId.uuidString), isInSheetContext=\(isInSheetContext)")
         if isInSheetContext {
             // We're in a sheet, trigger dismissal first
             pendingProfileNavigation = userId
             shouldDismissCurrentSheet = true
+            print("[DeepLinkService] Set pendingProfileNavigation=\(userId.uuidString) and shouldDismissCurrentSheet=true")
         } else {
             // We're not in a sheet, use direct navigation
             activeProfileID = userId
             // Not in sheet context - set activeProfileID
+            print("[DeepLinkService] Set activeProfileID=\(userId.uuidString)")
         }
     }
     

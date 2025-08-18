@@ -340,6 +340,7 @@ struct UserProfileView: View {
         }
         .onAppear {
             // UserProfileView main view appeared
+            print("[Profile] UserProfileView onAppear for userID=\(userID.uuidString)")
             
             // Reset dismiss state when view appears
             isDismissing = false
@@ -372,7 +373,9 @@ struct UserProfileView: View {
                 }
                 
                 do {
+                    print("[Profile] Starting loadData for userID=\(userID.uuidString) currentUserID=\(currentUserIDString)")
                     await viewModel.loadData(for: userID, currentUserID: currentUserIDString)
+                    print("[Profile] loadData success for userID=\(userID.uuidString)")
                     
                     // UserProfileView data loaded
                     
@@ -393,8 +396,10 @@ struct UserProfileView: View {
                         isUserBlocked = (try? await BlockService.shared.isUserBlocked(by: currentUserId, blockedId: userID)) ?? false
                     }
                 } catch {
+                    print("[Profile][Error] loadData failed for userID=\(userID.uuidString): \(error)")
                     // If profile is not found (possibly due to blocking), dismiss the view
                     await MainActor.run {
+                        print("[Profile][Dismiss] Dismissing UserProfileView due to load error")
                         dismiss()
                     }
                 }

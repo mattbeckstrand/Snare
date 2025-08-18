@@ -570,12 +570,13 @@ struct ContentView: View {
             
             if let profile = profiles.first {
                 await MainActor.run {
+                    print("[DeepLink] loadProfileData fetched profile id=\(profile.id)")
                     selectedProfile = profile
                     showUserProfile = true
                 }
             }
         } catch {
-            // Handle error - could show an alert here
+            print("[DeepLink][Error] loadProfileData failed for id=\(userId): \(error)")
         }
     }
     

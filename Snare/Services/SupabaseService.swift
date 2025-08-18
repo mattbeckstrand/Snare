@@ -95,7 +95,7 @@ class SupabaseService: ObservableObject {
         
         // Configure a custom URLSession with a 15-second timeout
         let sessionConfiguration = URLSessionConfiguration.default
-        sessionConfiguration.timeoutIntervalForRequest = 15.0
+        sessionConfiguration.timeoutIntervalForRequest = 60.0
         let customSession = URLSession(configuration: sessionConfiguration)
 
 

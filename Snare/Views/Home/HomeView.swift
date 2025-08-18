@@ -45,6 +45,7 @@ struct HomeView: View {
 
 
     
+    @State private var activeProfilePresentedAt: Date? = nil
     var body: some View {
         homeViewContent
     }
@@ -273,19 +274,35 @@ HStack(alignment: .bottom, spacing: 8) {
             )
             .environmentObject(authViewModel)
             .onDisappear {
-                // Clear the deep link state when profile view is dismissed
+                // Detect early dismissal (presentation conflict) and auto-retry once
+                let elapsed = self.activeProfilePresentedAt.map { Date().timeIntervalSince($0) } ?? 999
+                if elapsed < 0.5 {
+                    print("[DeepLink][Bounce] UserProfileView dismissed after \(String(format: "%.2f", elapsed))s. Retrying presentation...")
+                    // Retry presentation after a slightly longer delay to avoid conflicts
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                        self.activeProfileIdForDetail = userId
+                        self.activeProfilePresentedAt = Date()
+                        print("[DeepLink][Bounce] Re-presenting UserProfileView for id=\(userId.uuidString)")
+                    }
+                    return
+                }
+
+                // Normal cleanup when user dismissed intentionally or after stable presentation
+                print("[DeepLink] UserProfileView onDisappear, clearing state")
                 deepLinkService.resetAllState()
                 deepLinkService.isInSheetContext = false
-                
+
                 // Ensure the profile ID is cleared when the view disappears
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                     if self.activeProfileIdForDetail == userId {
                         self.activeProfileIdForDetail = nil
+                        print("[DeepLink] Cleared activeProfileIdForDetail")
                     }
                 }
             }
             .onAppear {
                 // Mark that we're in a profile view to prevent conflicts
+                print("[DeepLink] Presenting UserProfileView for id=\(userId.uuidString)")
                 deepLinkService.isInSheetContext = true
             }
         }
@@ -361,7 +378,9 @@ HStack(alignment: .bottom, spacing: 8) {
                 
                 // Use a longer delay to ensure the current sheet is fully dismissed
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    print("[DeepLink] pendingProfileNavigation consumed -> presenting profile id=\(profileId.uuidString)")
                     self.activeProfileIdForDetail = profileId
+                    self.activeProfilePresentedAt = Date()
                     // Clear the pending navigation
                     deepLinkService.pendingProfileNavigation = nil
                 }
@@ -405,6 +424,19 @@ HStack(alignment: .bottom, spacing: 8) {
                         showDiscoverySheet = false
                         Task { await viewModel.refresh(force: true) }
                     }
+                }
+            }
+        }
+        // Handle direct profile navigation requests (e.g., mentions tapped in feed)
+        .onReceive(deepLinkService.$activeProfileID) { profileId in
+            if let profileId = profileId {
+                // Present profile directly when not in a sheet context
+                DispatchQueue.main.async {
+                    print("[DeepLink] activeProfileID received -> presenting profile id=\(profileId.uuidString)")
+                    self.activeProfileIdForDetail = profileId
+                    self.activeProfilePresentedAt = Date()
+                    // Clear the active profile id to avoid duplicate presentations
+                    deepLinkService.activeProfileID = nil
                 }
             }
         }

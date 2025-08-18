@@ -683,11 +683,14 @@ struct TwitterCommentRow: View {
             if let userId = UUID(uuidString: mentionedUser.id) {
                 
                 // Use the new navigation method that handles sheet presentation conflicts
+                print("[MentionTap] TwitterCommentRow -> navigating to profile id=\(userId.uuidString) for @\(cleanUsername)")
                 DeepLinkService.shared.navigateToProfile(userId: userId)
                 
             } else {
+                print("[MentionTap][Error] Invalid UUID for mentioned user id=\(mentionedUser.id)")
             }
         } else {
+            print("[MentionTap][Error] Mentioned user not found in provided list for @\(cleanUsername)")
         }
     }
 }
