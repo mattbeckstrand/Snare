@@ -20,10 +20,10 @@ struct ProfileHeaderView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     // Display name and username
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(viewModel.user?.displayName ?? (viewModel.isLoading ? "Loading..." : "No name"))
+                        Text(viewModel.user?.displayName ?? (viewModel.user == nil ? "Loading..." : "No name"))
                             .appTextStyle(.sectionTitle)
                             .appForeground(AppColors.primary)
-                            .redacted(reason: viewModel.isLoading ? .placeholder : [])
+                            .redacted(reason: viewModel.user == nil ? .placeholder : [])
                         
                         if let username = viewModel.user?.username {
                             Text("@\(username)")
@@ -62,8 +62,8 @@ struct ProfileHeaderView: View {
                         .appForeground(AppColors.primary)
                         .lineLimit(nil)
                         .multilineTextAlignment(.leading)
-                        .redacted(reason: viewModel.isLoading ? .placeholder : [])
-                } else if viewModel.isLoading {
+                        .redacted(reason: viewModel.user == nil ? .placeholder : [])
+                } else if viewModel.user == nil {
                     Text("Loading bio information...")
                         .appTextStyle(.secondary)
                         .appForeground(AppColors.primary)
@@ -194,10 +194,10 @@ struct ProfileHeaderView: View {
         VStack(alignment: .leading, spacing: 8) {
             // Name section (left-aligned)
             HStack {
-                Text(viewModel.user?.displayName ?? (viewModel.isLoading ? "Loading..." : "No name"))
+                Text(viewModel.user?.displayName ?? (viewModel.user == nil ? "Loading..." : "No name"))
                     .appTextStyle(.body)
                     .appForeground(AppColors.primary)
-                    .redacted(reason: viewModel.isLoading ? .placeholder : [])
+                    .redacted(reason: viewModel.user == nil ? .placeholder : [])
                 Spacer()
             }
             .padding(.horizontal, 20)
@@ -210,11 +210,11 @@ struct ProfileHeaderView: View {
                         .appForeground(AppColors.primary)
                         .lineLimit(nil)
                         .multilineTextAlignment(.leading)
-                        .redacted(reason: viewModel.isLoading ? .placeholder : [])
+                        .redacted(reason: viewModel.user == nil ? .placeholder : [])
                     Spacer()
                 }
                 .padding(.horizontal, 20)
-            } else if viewModel.isLoading {
+            } else if viewModel.user == nil {
                 // Show placeholder bio while loading
                 HStack {
                     Text("Loading bio information...")

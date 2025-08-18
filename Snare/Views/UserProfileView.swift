@@ -1100,7 +1100,6 @@ struct UserProfileHeaderView: View {
                         Text(user.displayName ?? user.username ?? "Unknown")
                             .appTextStyle(.sectionTitle)
                             .appForeground(AppColors.primary)
-                            .redacted(reason: viewModel.isLoading ? .placeholder : [])
                         
                         if let username = user.username {
                             Text("@\(username)")

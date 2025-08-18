@@ -83,23 +83,6 @@ struct PlaylistsView: View {
                         .appTextStyle(.secondary)
                         .foregroundColor(.gray.opacity(0.7))
                         .multilineTextAlignment(.center)
-                    
-                    // Info for platform connections
-                    VStack(spacing: 8) {
-                        Text("Debug Info:")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundColor(.orange)
-                        Text("Total playlists loaded: \(viewModel.playlists.count)")
-                            .font(.system(size: 12))
-                            .foregroundColor(.orange)
-                        if let error = viewModel.playlistError {
-                            Text("Error: \(error)")
-                                .font(.system(size: 12))
-                                .foregroundColor(.red)
-                                .multilineTextAlignment(.center)
-                        }
-                    }
-                    .padding(.top, 8)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.vertical, 40)

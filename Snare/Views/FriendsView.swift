@@ -104,7 +104,7 @@ struct FriendsView: View {
         }
         .padding(.horizontal, 12)
         .padding(.top, 6)
-        .padding(.bottom, 12)
+        .padding(.bottom, 6)
     }
     
     // MARK: - People to Follow Content

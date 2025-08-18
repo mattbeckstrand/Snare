@@ -172,8 +172,7 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
                 let startTime = Date()
 
                 do {
-                    // Clear cached profile to ensure we fetch freshest data (handles avatar changes)
-                    CacheService.shared.remove(for: "user_profile_\(userID.uuidString)")
+                    // Keep cached profile to allow instant header display while refreshing in background
 
                     // Convert currentUserID string to UUID for relationship status check
                     guard let currentUserUUID = UUID(uuidString: currentUserID) else {
