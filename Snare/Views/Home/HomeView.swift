@@ -423,7 +423,7 @@ HStack(alignment: .bottom, spacing: 8) {
             Spacer()
         }
         .padding(.horizontal, 20)
-        .padding(.top, 20)
+        .padding(.top, 0)
         .background(Color(.systemBackground))
     }
     
@@ -443,7 +443,6 @@ HStack(alignment: .bottom, spacing: 8) {
                 // Recently Played Section
                 VStack {
                     // Header removed per design request
-                    Spacer()
                     
                     // PHASE 3 OPTIMIZATION: Use cached data for instant display
                     if homeViewCache.cachedFollowingUsers.isEmpty && homeViewCache.isFeedLoading && !homeViewCache.hasAnyCachedData {
