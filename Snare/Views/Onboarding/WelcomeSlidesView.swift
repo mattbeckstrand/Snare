@@ -42,7 +42,7 @@ struct WelcomeSlidesView: View {
 
     var body: some View {
         ZStack {
-            Color.white.ignoresSafeArea()
+            Color(.systemBackground).ignoresSafeArea()
 
             VStack {
                 // Skip button
@@ -117,9 +117,9 @@ struct WelcomeSlidesView: View {
             if showLogo {
                 ZStack {
                     Circle()
-                        .fill(Color.white)
+                        .fill(Color(.systemBackground))
                         .frame(width: 135, height: 135)
-                        .shadow(color: .black.opacity(0.15), radius: 8, x: 0, y: 2)
+                        .shadow(color: Color.primary.opacity(0.15), radius: 8, x: 0, y: 2)
                     Image("logo_bw")
                         .resizable()
                         .scaledToFit()

@@ -8,6 +8,8 @@ public struct SongRow: View {
     let onRowTapped: (() -> Void)?
     let onLongPress: (() -> Void)?
     
+    @Environment(\.colorScheme) private var colorScheme
+    
     // Convenience initializer for simple usage without timestamp/source
     public init(song: Song, onAlbumArtTapped: (() -> Void)? = nil, onRowTapped: (() -> Void)? = nil, onLongPress: (() -> Void)? = nil) {
         self.song = song
@@ -28,12 +30,17 @@ public struct SongRow: View {
         self.onLongPress = onLongPress
     }
     
-    private var systemBackground: Color {
-        #if canImport(UIKit)
-        return Color(UIColor.systemBackground)
-        #else
-        return Color(.windowBackgroundColor)
-        #endif
+    // Card styling to match home view cards
+    private var cardBackground: Color {
+        colorScheme == .dark ? Color(.secondarySystemBackground) : Color(.systemBackground)
+    }
+    
+    private var shadowColor: Color {
+        colorScheme == .dark ? Color.white.opacity(0.05) : Color.black.opacity(0.08)
+    }
+    
+    private var borderColor: Color {
+        colorScheme == .dark ? Color.primary.opacity(0.1) : Color.primary.opacity(0.05)
     }
     
     public var body: some View {
@@ -80,9 +87,13 @@ public struct SongRow: View {
             }
         }
         .padding(12)
-        .background(systemBackground)
-        .cornerRadius(12)
-        .shadow(color: .black.opacity(0.05), radius: 6, x: 0, y: 2)
+        .background(cardBackground)
+        .cornerRadius(16)
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(borderColor, lineWidth: 0.5)
+        )
+        .shadow(color: shadowColor, radius: 4, x: 0, y: 2)
         .contentShape(Rectangle())
         .onTapGesture {
             onRowTapped?()

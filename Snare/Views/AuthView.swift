@@ -348,10 +348,8 @@ struct MusicPlatformSelectionView: View {
     
     var body: some View {
         ZStack {
-            // Background gradient
-            LinearGradient(gradient: Gradient(colors: [Color.purple.opacity(0.8), Color.blue.opacity(0.8)]), 
-                          startPoint: .top, 
-                          endPoint: .bottom)
+            // Background
+            Color(.systemGroupedBackground)
                 .ignoresSafeArea()
             
             VStack(spacing: 30) {
@@ -360,16 +358,16 @@ struct MusicPlatformSelectionView: View {
                     .resizable()
                     .scaledToFit()
                     .frame(width: 60, height: 60)
-                    .foregroundColor(.white)
+                    .foregroundColor(.accentColor)
                 
                 VStack(spacing: 16) {
                     Text("Choose Your Music Platform")
                         .font(.system(size: 28, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
+                        .foregroundColor(.primary)
                     
                     Text("Connect with your preferred music streaming service to import your listening history.")
                         .appTextStyle(.body)
-                        .foregroundColor(.white.opacity(0.8))
+                        .foregroundColor(.secondary)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal)
                 }
@@ -401,10 +399,10 @@ struct MusicPlatformSelectionView: View {
                                 Spacer()
                             }
                             .padding()
-                            .background(Color.white.opacity(0.2))
+                            .background(Color(.secondarySystemGroupedBackground))
                             .cornerRadius(10)
                         }
-                        .foregroundColor(.white)
+                        .foregroundColor(.primary)
                     }
                     .padding()
                 }
@@ -436,7 +434,7 @@ struct MusicPlatformSelectionView: View {
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
                         .padding()
-                        .background(Color.purple)
+                        .background(Color.accentColor)
                         .cornerRadius(10)
                 }
                 .padding(.horizontal, 30)
@@ -449,7 +447,7 @@ struct MusicPlatformSelectionView: View {
                 }) {
                     Text("Skip for now")
                         .font(.subheadline)
-                        .foregroundColor(.white.opacity(0.8))
+                        .foregroundColor(.secondary)
                 }
                 .padding(.top, 8)
                 
@@ -485,14 +483,14 @@ struct MusicPlatformButton: View {
                 // Selection indicator
                 if isSelected {
                     Image(systemName: "checkmark.circle.fill")
-                        .foregroundColor(.white)
+                        .foregroundColor(.accentColor)
                 }
             }
             .padding()
-            .background(isSelected ? Color.purple.opacity(0.8) : Color.white.opacity(0.2))
+            .background(isSelected ? Color.accentColor.opacity(0.2) : Color(.secondarySystemGroupedBackground))
             .cornerRadius(10)
         }
-        .foregroundColor(.white)
+        .foregroundColor(.primary)
     }
 }
 
@@ -501,10 +499,8 @@ struct PlatformConnectingView: View {
     
     var body: some View {
         ZStack {
-            // Background gradient
-            LinearGradient(gradient: Gradient(colors: [Color.purple.opacity(0.8), Color.blue.opacity(0.8)]), 
-                          startPoint: .top, 
-                          endPoint: .bottom)
+            // Background
+            Color(.systemGroupedBackground)
                 .ignoresSafeArea()
             
             VStack(spacing: 30) {
@@ -513,18 +509,18 @@ struct PlatformConnectingView: View {
                 // Progress indicator
                 ProgressView()
                     .scaleEffect(1.5)
-                    .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                    .progressViewStyle(CircularProgressViewStyle(tint: .accentColor))
                     .padding()
                 
                 VStack(spacing: 16) {
                     Text("Connecting to \(authViewModel.selectedPlatform?.name ?? "Music Service")")
                         .font(.title2)
                         .fontWeight(.bold)
-                        .foregroundColor(.white)
+                        .foregroundColor(.primary)
                     
                     Text("Please wait while we securely connect to your music account...")
                         .font(.subheadline)
-                        .foregroundColor(.white.opacity(0.8))
+                        .foregroundColor(.secondary)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal)
                 }
@@ -538,7 +534,7 @@ struct PlatformConnectingView: View {
                 }) {
                     Text("Cancel")
                         .font(.subheadline)
-                        .foregroundColor(.white.opacity(0.8))
+                        .foregroundColor(.secondary)
                 }
                 .padding(.bottom, 40)
             }

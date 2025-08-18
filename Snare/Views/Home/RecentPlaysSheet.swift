@@ -14,6 +14,10 @@ struct RecentPlaysSheet: View {
     @State private var showUserProfile = false
     @State private var selectedSongForDetail: Song? = nil
     @State private var isRefreshing = false
+    @State private var initialDbLoadComplete = false
+    @State private var initialSyncAttemptComplete = false
+    @State private var skeletonMinDisplayEnd = Date()
+    @State private var backgroundRefreshDebounceTask: Task<Void, Never>? = nil
 
     @State private var showDebugInfo = false
     @State private var debugInfoText = ""
@@ -31,13 +35,14 @@ struct RecentPlaysSheet: View {
         NavigationView {
             VStack(spacing: 0) {
                 header
-                Divider()
                 songList
             }
             .background(Color(.systemBackground))
             .navigationBarHidden(true)
         }
         .task {
+            await MainActor.run { skeletonMinDisplayEnd = Date().addingTimeInterval(0.4) }
+            print("🟦 RecentPlays: task started for \(profile.id)")
             // Stage 1: Load cached data immediately (fast)
             await loadDataWithoutSync()
             
@@ -52,6 +57,7 @@ struct RecentPlaysSheet: View {
         .onDisappear {
             // Stop background sync when sheet closes
             stopBackgroundAutoSync()
+            backgroundRefreshDebounceTask?.cancel()
         }
         .refreshable {
             await performLightningSync()
@@ -157,11 +163,13 @@ struct RecentPlaysSheet: View {
         // Use a simple check: if we already have data and it's not empty, use it
         if !viewModel.listeningHistory.isEmpty {
             // Use cached data - no need to reload
+            await MainActor.run { initialDbLoadComplete = true }
             return
         }
         
         // Only load from database if cache is stale or empty
         await viewModel.loadData(for: profileUUID, currentUserID: currentUserID)
+        await MainActor.run { initialDbLoadComplete = true }
     }
     
     /// Lightning fast force sync - only when explicitly requested
@@ -262,33 +270,43 @@ struct RecentPlaysSheet: View {
         let profileUUID = UUID(uuidString: profile.id) ?? UUID()
         
         print("🔄 BackgroundSync: Auto-sync triggered")
-        
         let beforeCount = viewModel.listeningHistory.count
         print("🔄 BackgroundSync: Before sync - \(beforeCount) songs")
-        
+
+        // Debounced inline refresh indicator (avoid flicker)
+        await MainActor.run {
+            backgroundRefreshDebounceTask?.cancel()
+            backgroundRefreshDebounceTask = Task {
+                try? await Task.sleep(nanoseconds: 600_000_000) // 600ms
+                await MainActor.run { self.isRefreshing = true }
+            }
+        }
+
         do {
             // Quick sync in background
             await MusicServiceManager.shared.quickSync()
-            
-            // Reload data silently
-            await viewModel.loadData(for: profileUUID, currentUserID: currentUserID)
-            
+
+            // Reload history directly to avoid toggling isLoading
+            await viewModel.fetchListeningHistory(for: profileUUID)
+
             let afterCount = viewModel.listeningHistory.count
             print("🔄 BackgroundSync: After sync - \(afterCount) songs")
-            
             if afterCount > beforeCount {
-                let newSongs = viewModel.listeningHistory.prefix(3).compactMap { 
+                let newSongs = viewModel.listeningHistory.prefix(3).compactMap {
                     "\($0.song?.title ?? "Unknown") - \($0.timestamp.formatted(date: .omitted, time: .shortened))"
                 }
                 print("🔄 BackgroundSync: New songs detected: \(newSongs)")
             } else {
                 print("🔄 BackgroundSync: No new songs detected")
             }
-            
             print("🔄 BackgroundSync: Auto-sync completed")
-            
         } catch {
             print("❌ BackgroundSync: Auto-sync failed: \(error.localizedDescription)")
+        }
+        await MainActor.run {
+            backgroundRefreshDebounceTask?.cancel()
+            isRefreshing = false
+            initialSyncAttemptComplete = true
         }
     }
     
@@ -326,59 +344,58 @@ struct RecentPlaysSheet: View {
     
     // MARK: - Sub-views
     private var header: some View {
-        VStack(spacing: 12) {
+        HStack(spacing: 16) {
+            // Avatar on the left
             Button(action: {
                 showUserProfile = true
             }) {
-                ProfileAvatar.large(avatarUrl: profile.avatar_url, userId: profile.id, showNewMusicIndicator: true)
+                ProfileAvatar(avatarUrl: profile.avatar_url, size: 96, showNewMusicIndicator: true, userId: profile.id)
             }
             .buttonStyle(PlainButtonStyle())
             
-            // Name first
-            Text(profile.display_name ?? profile.username ?? "User")
-                .appTextStyle(.headline)
+            // Content on the right, with improved hierarchy and styling
+            VStack(alignment: .leading, spacing: 4) {
+                Text(profile.display_name ?? profile.username ?? "User")
+                    .font(.system(size: 18, weight: .bold, design: .rounded))
+                    .foregroundColor(.primary)
+                
+                Text("Recently Played")
+                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                    .foregroundColor(.secondary)
+            }
             
-            // View Profile button second
+            Spacer()
+            
+            // Subtle, modern "View Profile" button
             Button(action: {
                 showUserProfile = true
             }) {
                 Text("View Profile")
-                    .appTextStyle(.secondary)
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 20)
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundColor(.primary)
+                    .padding(.horizontal, 12)
                     .padding(.vertical, 8)
-                    .background(
-                        RoundedRectangle(cornerRadius: 20)
-                            .fill(Color(hex: "#007AFF"))
-                    )
+                    .background(Color(.systemGray5))
+                    .clipShape(Capsule())
             }
             .buttonStyle(PlainButtonStyle())
-            
-            // Controls removed per request
-
-            // Recently Played text third
-            Text("Recently Played")
-                .appTextStyle(.secondary)
-                .foregroundColor(.secondary)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 24)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 12)
     }
     
     private var songList: some View {
         ScrollView {
             LazyVStack(spacing: 16) {
-                if viewModel.isLoading && viewModel.listeningHistory.isEmpty {
-                    // Only show loading if we have no cached data
-                    VStack(spacing: 16) {
-                        ProgressView()
-                            .scaleEffect(1.2)
-                        Text("Loading recent plays...")
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundColor(.gray)
+                // Skeletons during initial load/sync to avoid empty-first flicker
+                let shouldShowSkeletons = viewModel.listeningHistory.isEmpty && (!initialDbLoadComplete || !initialSyncAttemptComplete || Date() < skeletonMinDisplayEnd)
+                if shouldShowSkeletons {
+                    LazyVStack(spacing: 6) {
+                        ForEach(0..<8, id: \.self) { _ in
+                            SkeletonSongRow()
+                                .padding(.horizontal, 12)
+                        }
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.vertical, 40)
                 } else if viewModel.listeningHistory.isEmpty {
                     VStack(spacing: 16) {
                         Image(systemName: "music.note")
@@ -420,40 +437,26 @@ struct RecentPlaysSheet: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.vertical, 40)
                 } else {
-                    // Show fresh data directly with timestamp indicator
-                    VStack(spacing: 12) {
-                        // Show when data was last updated
-                        HStack {
-                            Image(systemName: "clock.arrow.circlepath")
-                                .foregroundColor(.blue)
-                            Text("Last updated: \(Date().formatted(date: .omitted, time: .shortened))")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                            Spacer()
-                        }
-                        .padding(.horizontal, 20)
-                        
-                        // Show the actual song data with optimized rendering
-                        LazyVStack(spacing: 12) {
-                            ForEach(uniqueRecentHistory(limit: 30)) { entry in
-                                if let song = entry.song {
-                                    SongRow(
-                                        song: song, 
-                                        timestamp: entry.timestamp, 
-                                        source: nil,
-                                        onAlbumArtTapped: {
-                                            selectedSongForDetail = song
-                                        },
-                                        onRowTapped: {
-                                            selectedSongForDetail = song
-                                        },
-                                        onLongPress: {
-                                            selectedSong = song
-                                            showActionDialog = true
-                                        }
-                                    )
-                                    .padding(.horizontal, 20)
-                                }
+                    // Show the actual song data with optimized rendering
+                    LazyVStack(spacing: 6) {
+                        ForEach(uniqueRecentHistory(limit: 30)) { entry in
+                            if let song = entry.song {
+                                SongRow(
+                                    song: song, 
+                                    timestamp: entry.timestamp, 
+                                    source: nil,
+                                    onAlbumArtTapped: {
+                                        selectedSongForDetail = song
+                                    },
+                                    onRowTapped: {
+                                        selectedSongForDetail = song
+                                    },
+                                    onLongPress: {
+                                        selectedSong = song
+                                        showActionDialog = true
+                                    }
+                                )
+                                .padding(.horizontal, 12)
                             }
                         }
                     }
@@ -471,7 +474,56 @@ struct RecentPlaysSheet: View {
                     }
                 }
             }
-            .padding(.vertical, 24)
+            .padding(.vertical, 10)
         }
+    }
+}
+
+// MARK: - Skeleton Components
+
+private struct SkeletonSongRow: View {
+    @Environment(\.colorScheme) private var colorScheme
+    
+    // Match SongRow card styling
+    private var cardBackground: Color {
+        colorScheme == .dark ? Color(.secondarySystemBackground) : Color(.systemBackground)
+    }
+    
+    private var shadowColor: Color {
+        colorScheme == .dark ? Color.white.opacity(0.05) : Color.black.opacity(0.08)
+    }
+    
+    private var borderColor: Color {
+        colorScheme == .dark ? Color.primary.opacity(0.1) : Color.primary.opacity(0.05)
+    }
+    
+    var body: some View {
+        HStack(spacing: 16) {
+            // Album artwork skeleton
+            SkeletonView()
+                .frame(width: 50, height: 50)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+            
+            // Song info skeleton
+            VStack(alignment: .leading, spacing: 6) {
+                SkeletonView().frame(height: 16).cornerRadius(4)
+                SkeletonView().frame(width: 140, height: 14).cornerRadius(4)
+            }
+            
+            Spacer()
+            
+            // Timestamp skeleton
+            VStack(alignment: .trailing, spacing: 4) {
+                SkeletonView().frame(width: 60, height: 12).cornerRadius(4)
+            }
+        }
+        .padding(12)
+        .background(cardBackground)
+        .cornerRadius(16)
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(borderColor, lineWidth: 0.5)
+        )
+        .shadow(color: shadowColor, radius: 4, x: 0, y: 2)
     }
 } 

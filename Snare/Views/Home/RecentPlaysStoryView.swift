@@ -61,6 +61,8 @@ struct RecentPlaysStoryView: View {
                     }
                 }
             }
+            // Push content down so it doesn't overlap the X button overlay
+            .padding(.top, 24)
 
             // Header buttons
             HStack {
@@ -82,7 +84,8 @@ struct RecentPlaysStoryView: View {
                     }
                 }
             }
-            .padding()
+            .padding(.horizontal)
+            .padding(.top, 4)
         }
         .onAppear {
             // RecentPlaysStoryView appeared

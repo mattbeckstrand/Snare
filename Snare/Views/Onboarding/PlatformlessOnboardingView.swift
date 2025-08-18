@@ -6,9 +6,7 @@ struct PlatformlessOnboardingView: View {
     
     var body: some View {
         ZStack {
-            LinearGradient(gradient: Gradient(colors: [Color.gray.opacity(0.8), Color.blue.opacity(0.8)]),
-                          startPoint: .top,
-                          endPoint: .bottom)
+            Color(.systemGroupedBackground)
                 .ignoresSafeArea()
             
             VStack(spacing: 30) {
@@ -16,17 +14,17 @@ struct PlatformlessOnboardingView: View {
                     .resizable()
                     .scaledToFit()
                     .frame(width: 60, height: 60)
-                    .foregroundColor(.white)
+                    .foregroundColor(.accentColor)
                 
                 VStack(spacing: 16) {
                     Text("Other Integrations Coming Soon")
                         .font(.system(size: 28, weight: .bold, design: .rounded))
-                        .foregroundColor(.white)
+                        .foregroundColor(.primary)
                         .multilineTextAlignment(.center)
                     
                     Text("Create your profile now to review music and explore the app. For the best experience, consider connecting with Apple Music.")
                         .appTextStyle(.body)
-                        .foregroundColor(.white.opacity(0.8))
+                        .foregroundColor(.secondary)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal)
                 }
@@ -47,7 +45,7 @@ struct PlatformlessOnboardingView: View {
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
                         .padding()
-                        .background(Color.blue)
+                        .background(Color.accentColor)
                         .cornerRadius(10)
                 }
                 .padding(.horizontal, 30)
@@ -57,7 +55,7 @@ struct PlatformlessOnboardingView: View {
                 }) {
                     Text("Back to Music Selection")
                         .font(.subheadline)
-                        .foregroundColor(.white.opacity(0.8))
+                        .foregroundColor(.secondary)
                 }
                 .padding(.top, 8)
                 
@@ -86,14 +84,14 @@ struct PlatformlessOnboardingView: View {
                 Spacer()
                 if selectedPlatform == platformKey {
                     Image(systemName: "checkmark.circle.fill")
-                        .foregroundColor(.white)
+                        .foregroundColor(.accentColor)
                 }
             }
             .padding()
-            .foregroundColor(.white)
+            .foregroundColor(.primary)
             .background(
                 RoundedRectangle(cornerRadius: 10)
-                    .fill(selectedPlatform == platformKey ? Color.blue.opacity(0.8) : Color.white.opacity(0.2))
+                    .fill(selectedPlatform == platformKey ? Color.accentColor.opacity(0.2) : Color(.secondarySystemGroupedBackground))
             )
         }
     }
