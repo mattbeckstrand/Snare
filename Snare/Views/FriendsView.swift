@@ -90,7 +90,7 @@ struct FriendsView: View {
                 }) {
                     VStack(spacing: 4) {
                         Text(tab.rawValue)
-                            .font(.system(size: 16, weight: selectedTab == tab ? .semibold : .medium))
+                            .font(.system(size: 15, weight: selectedTab == tab ? .semibold : .medium))
                             .foregroundColor(selectedTab == tab ? .primary : .secondary)
                         
                         // Underline indicator
@@ -102,9 +102,9 @@ struct FriendsView: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 8)
-        .padding(.bottom, 16)
+        .padding(.horizontal, 12)
+        .padding(.top, 6)
+        .padding(.bottom, 12)
     }
     
     // MARK: - People to Follow Content
@@ -250,7 +250,15 @@ struct FriendsView: View {
                 noSearchResultsSection
             } else {
                 LazyVStack(spacing: 12) {
-                                        ForEach(searchResults) { profile in
+                    let sorted = searchResults.sorted { lhs, rhs in
+                        let lhsHasAvatar = !(lhs.avatar_url ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        let rhsHasAvatar = !(rhs.avatar_url ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        if lhsHasAvatar != rhsHasAvatar { return lhsHasAvatar && !rhsHasAvatar }
+                        let lName = lhs.display_name ?? lhs.username ?? ""
+                        let rName = rhs.display_name ?? rhs.username ?? ""
+                        return lName.localizedCaseInsensitiveCompare(rName) == .orderedAscending
+                    }
+                    ForEach(sorted) { profile in
                         if let userID = UUID(uuidString: profile.id) {
                             Button(action: {
                                 selectedProfileForNavigation = userID
@@ -263,8 +271,8 @@ struct FriendsView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 20)
+                .padding(.horizontal, 8)
+                .padding(.bottom, 16)
             }
         }
     }
@@ -322,12 +330,21 @@ struct FriendsView: View {
     private var recommendationsSection: some View {
         VStack(spacing: 0) {
             LazyVStack(spacing: 12) {
-                ForEach(viewModel.recommendedPeople) { recommendedPerson in
+                // Prioritize people with profile pictures
+                let sorted = viewModel.recommendedPeople.sorted { lhs, rhs in
+                    let lhsHasAvatar = !(lhs.profile.avatar_url ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    let rhsHasAvatar = !(rhs.profile.avatar_url ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    if lhsHasAvatar != rhsHasAvatar { return lhsHasAvatar && !rhsHasAvatar }
+                    let lName = lhs.profile.displayName ?? lhs.profile.username ?? ""
+                    let rName = rhs.profile.displayName ?? rhs.profile.username ?? ""
+                    return lName.localizedCaseInsensitiveCompare(rName) == .orderedAscending
+                }
+                ForEach(sorted) { recommendedPerson in
                     EnhancedPersonCardWithNavigation(recommendedPerson: recommendedPerson)
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 20)
+            .padding(.horizontal, 8)
+            .padding(.bottom, 16)
         }
     }
     
@@ -345,8 +362,8 @@ struct FriendsView: View {
                     }
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 20)
+            .padding(.horizontal, 8)
+            .padding(.bottom, 16)
         }
     }
     
@@ -528,50 +545,44 @@ struct SearchResultCard: View {
     @State private var currentFollowTask: Task<Void, Never>?
     
     var body: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 12) {
             // Profile Avatar
-            ProfileAvatar(avatarUrl: profile.avatar_url, size: 60)
+            ProfileAvatar(avatarUrl: profile.avatar_url, size: 52)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 30)
+                    RoundedRectangle(cornerRadius: 26)
                         .stroke(Color(.systemGray5), lineWidth: 1)
                 )
             
             // User Info
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 4) {
                 // Name and username
                 VStack(alignment: .leading, spacing: 2) {
                     Text(profile.display_name ?? profile.username ?? "Unknown")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(size: 16, weight: .semibold))
                         .foregroundColor(.primary)
                         .lineLimit(1)
                     
                     if let username = profile.username {
                         Text("@\(username)")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.system(size: 14, weight: .medium))
                             .foregroundColor(.secondary)
                             .lineLimit(1)
                         }
                 }
                 
-                // Bio if available
-                if let bio = profile.bio, !bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text(bio)
-                        .font(.system(size: 13, weight: .regular))
-                        .foregroundColor(.secondary)
-                        .lineLimit(2)
-                }
+                // (Bio removed per design request)
             }
             
-            Spacer(minLength: 8)
+            Spacer(minLength: 6)
             
             // Follow Button
             followButton
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 16)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 12)
         .background(Color(.systemBackground))
-        .cornerRadius(16)
-        .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
+        .cornerRadius(12)
+        .shadow(color: .black.opacity(0.04), radius: 4, x: 0, y: 2)
         .onAppear {
             Task {
                 await loadRelationshipStatus()
@@ -594,7 +605,7 @@ struct SearchResultCard: View {
                     Text("Following")
                         .appTextStyle(.secondary)
                         .foregroundColor(.primary)
-                        .frame(width: 88, height: 32)
+                        .frame(width: 80, height: 30)
                         .background(Color(.systemGray5))
                         .cornerRadius(8)
                 }
@@ -610,7 +621,7 @@ struct SearchResultCard: View {
                     Text("Follow")
                         .appTextStyle(.secondary)
                         .foregroundColor(.white)
-                        .frame(width: 88, height: 32)
+                        .frame(width: 80, height: 30)
                         .background(Color.blue)
                         .cornerRadius(8)
                 }
@@ -624,7 +635,7 @@ struct SearchResultCard: View {
                     Text("Requested")
                         .appTextStyle(.secondary)
                         .foregroundColor(.primary)
-                        .frame(width: 88, height: 32)
+                        .frame(width: 80, height: 30)
                         .background(Color(.systemGray5))
                         .cornerRadius(8)
                 }
@@ -638,7 +649,7 @@ struct SearchResultCard: View {
                     Text("Requested")
                         .appTextStyle(.secondary)
                         .foregroundColor(.primary)
-                        .frame(width: 88, height: 32)
+                        .frame(width: 80, height: 30)
                         .background(Color(.systemGray5))
                         .cornerRadius(8)
                 }
@@ -848,35 +859,35 @@ struct EnhancedPersonCardWithNavigation: View {
     private var cardContent: some View {
         ZStack {
             // Main card content (tappable for navigation)
-            HStack(spacing: 16) {
+            HStack(spacing: 12) {
                 // Profile Avatar
-                ProfileAvatar(avatarUrl: recommendedPerson.profile.avatar_url, size: 60)
+                ProfileAvatar(avatarUrl: recommendedPerson.profile.avatar_url, size: 52)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 30)
+                        RoundedRectangle(cornerRadius: 26)
                             .stroke(Color(.systemGray5), lineWidth: 1)
                     )
                 
                 // User Info & Context (same as EnhancedPersonCard)
                 userInfoSection
                 
-                Spacer(minLength: 8)
+                Spacer(minLength: 6)
                 
                 // Placeholder for button space
                 Rectangle()
                     .fill(Color.clear)
-                    .frame(width: 88, height: 32)
+                    .frame(width: 80, height: 30)
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 16)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 12)
             .background(Color(.systemBackground))
-            .cornerRadius(16)
-            .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
+            .cornerRadius(12)
+            .shadow(color: .black.opacity(0.04), radius: 4, x: 0, y: 2)
             
             // Follow Button (overlaid on top to prevent navigation)
             HStack {
                 Spacer()
                 followButton
-                    .padding(.trailing, 20)
+                    .padding(.trailing, 12)
             }
         }
         .onAppear {
@@ -890,46 +901,24 @@ struct EnhancedPersonCardWithNavigation: View {
     
     // MARK: - User Info Section
     private var userInfoSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            // Name and username
+        VStack(alignment: .leading, spacing: 4) {
+            // Name and username as a compact block
             VStack(alignment: .leading, spacing: 2) {
                 Text(recommendedPerson.profile.displayName ?? recommendedPerson.profile.username ?? "Unknown")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(.primary)
                     .lineLimit(1)
-                
                 if let username = recommendedPerson.profile.username {
                     Text("@\(username)")
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.system(size: 14, weight: .medium))
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                 }
             }
             
-            // Context with icon
-            HStack(spacing: 6) {
-                Image(systemName: recommendedPerson.context.icon)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(.blue)
-                
-                Text(recommendedPerson.contextDetails)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(.blue)
-                    .lineLimit(1)
-            }
+            // (Context pill removed per design request)
             
-            // Recent activity or bio
-            if let activity = recentActivity {
-                Text(activity)
-                    .font(.system(size: 13, weight: .regular))
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-            } else if let bio = recommendedPerson.profile.bio, !bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text(bio)
-                    .font(.system(size: 13, weight: .regular))
-                    .foregroundColor(.secondary)
-                    .lineLimit(2)
-            }
+            // (Bio and recent activity removed per design request)
         }
     }
     
