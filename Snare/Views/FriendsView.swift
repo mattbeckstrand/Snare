@@ -59,6 +59,10 @@ struct FriendsView: View {
                     // PERF OPTIMIZATION: Load data using the new caching strategy
                     await viewModel.loadInitialData()
                     
+                    // Refresh recommendations to ensure followed users are removed
+                    // This ensures that when returning to the page, recommendations exclude already followed users
+                    await viewModel.refreshAll(forceRefresh: true)
+                    
                     // PERF OPTIMIZATION: Preload images asynchronously without blocking UI
                     Task.detached(priority: .utility) {
                         await self.preloadFriendsProfileImages()
@@ -79,6 +83,12 @@ struct FriendsView: View {
             .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("NavigateToProfile"))) { notification in
                 if let userId = notification.userInfo?["userId"] as? UUID {
                     selectedProfileForNavigation = userId
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ReturnFromProfile"))) { _ in
+                // Refresh recommendations when returning from profile to ensure followed users are removed
+                Task {
+                    await viewModel.refreshAll(forceRefresh: true)
                 }
             }
         }
@@ -469,20 +479,39 @@ struct FriendsView: View {
     // MARK: - Empty State Section
     private var emptyStateSection: some View {
         VStack(spacing: 16) {
-            Image(systemName: "person.2.circle")
-                .font(.system(size: 60))
-                .foregroundColor(.secondary)
-                .padding(.top, 60)
-            
-            Text("No recommendations yet")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundColor(.primary)
-            
-            Text("We're working on finding great people for you to follow. Check back soon!")
-                .font(.system(size: 16, weight: .regular))
-                .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 40)
+            if viewModel.availableUsersCount == 0 {
+                // User follows everyone on the app
+                Image(systemName: "person.2.circle")
+                    .font(.system(size: 60))
+                    .foregroundColor(.green)
+                    .padding(.top, 60)
+                
+                Text("You're following everyone!")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundColor(.primary)
+                
+                Text("You're already following everyone we can recommend. Great job building your network!")
+                    .font(.system(size: 16, weight: .regular))
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 40)
+            } else {
+                // There are users available but recommendations failed to load
+                Image(systemName: "exclamationmark.triangle")
+                    .font(.system(size: 60))
+                    .foregroundColor(.orange)
+                    .padding(.top, 60)
+                
+                Text("Unable to load recommendations")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundColor(.primary)
+                
+                Text("There are \(viewModel.availableUsersCount) people you could follow, but we're having trouble loading them right now.")
+                    .font(.system(size: 16, weight: .regular))
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 40)
+            }
             
             Button("Refresh") {
                 Task {
@@ -597,8 +626,6 @@ struct SearchResultCard: View {
                             .lineLimit(1)
                         }
                 }
-                
-                // (Bio removed per design request)
             }
             
             Spacer(minLength: 6)
@@ -633,7 +660,7 @@ struct SearchResultCard: View {
                     Text("Following")
                         .appTextStyle(.secondary)
                         .foregroundColor(.primary)
-                        .frame(width: 80, height: 30)
+                        .frame(width: 88, height: 32)
                         .background(Color(.systemGray5))
                         .cornerRadius(8)
                 }
@@ -649,7 +676,7 @@ struct SearchResultCard: View {
                     Text("Follow")
                         .appTextStyle(.secondary)
                         .foregroundColor(.white)
-                        .frame(width: 80, height: 30)
+                        .frame(width: 88, height: 32)
                         .background(Color.blue)
                         .cornerRadius(8)
                 }
@@ -663,7 +690,7 @@ struct SearchResultCard: View {
                     Text("Requested")
                         .appTextStyle(.secondary)
                         .foregroundColor(.primary)
-                        .frame(width: 80, height: 30)
+                        .frame(width: 88, height: 32)
                         .background(Color(.systemGray5))
                         .cornerRadius(8)
                 }
@@ -677,7 +704,7 @@ struct SearchResultCard: View {
                     Text("Requested")
                         .appTextStyle(.secondary)
                         .foregroundColor(.primary)
-                        .frame(width: 80, height: 30)
+                        .frame(width: 88, height: 32)
                         .background(Color(.systemGray5))
                         .cornerRadius(8)
                 }
@@ -772,10 +799,10 @@ struct SearchResultCard: View {
                     withAnimation(.easeInOut(duration: 0.15)) {
                         buttonScale = 1.0
                     }
+                    
+                    // Don't remove the card immediately - let it stay so user can unfollow
+                    // The card will be removed when they navigate away and come back
                 }
-                
-                // Don't refresh the recommendations list - keep the card visible
-                // The card will naturally disappear when the user navigates away and back
                 
             } catch {
                 // Check if task was cancelled
@@ -943,10 +970,6 @@ struct EnhancedPersonCardWithNavigation: View {
                         .lineLimit(1)
                 }
             }
-            
-            // (Context pill removed per design request)
-            
-            // (Bio and recent activity removed per design request)
         }
     }
     
@@ -1170,10 +1193,10 @@ struct EnhancedPersonCardWithNavigation: View {
                     withAnimation(.easeInOut(duration: 0.15)) {
                         buttonScale = 1.0
                     }
+                    
+                    // Don't remove the card immediately - let it stay so user can unfollow
+                    // The card will be removed when they navigate away and come back
                 }
-                
-                // Don't refresh the recommendations list - keep the card visible
-                // The card will naturally disappear when the user navigates away and back
                 
             } catch {
                 // Check if task was cancelled

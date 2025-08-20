@@ -132,7 +132,7 @@ class FriendsService {
     }
     
     // MARK: - Smart People to Follow (NETWORK-BASED)
-    func fetchPeopleToFollowSmart(limit: Int = 15) async throws -> [RecommendedPerson] {
+    func fetchPeopleToFollowSmart(limit: Int = 50) async throws -> [RecommendedPerson] {
         let client = SupabaseService.shared.client
         let relationshipService = RelationshipService.shared
         
@@ -144,39 +144,112 @@ class FriendsService {
         let followingUsers = try await relationshipService.fetchFollowing(for: currentUserId)
         let followingIds = Set(followingUsers.map { $0.id.lowercased() })
         
-        // Very simple approach: Just get some profiles without any complex queries
-        let profiles: [Profile] = try await client.database
-            .from("profiles")
-            .select("*")
-            .neq("id", value: currentUserIdString)
-            .limit(limit * 2)
-            .execute()
-            .value
-        
-        // Filter out users you already follow
-        let notFollowing = profiles.filter { profile in
-            !followingIds.contains(profile.id.lowercased())
-        }
-        
-        // Sort by tastemaker status first, then by creation date (newer first)
-        let sorted = notFollowing.sorted { profile1, profile2 in
-            if (profile1.tastemaker ?? false) != (profile2.tastemaker ?? false) {
-                return (profile1.tastemaker ?? false) && !(profile2.tastemaker ?? false)
+        // If user follows no one, start with popular users
+        if followingUsers.isEmpty {
+            let popularProfiles = try await fetchPopularUsersForSuggestions(limit: limit)
+            return popularProfiles.map { profile in
+                RecommendedPerson(
+                    profile: profile,
+                    context: .popularCurator,
+                    contextDetails: profile.tastemaker == true ? "Tastemaker" : "Popular"
+                )
             }
-            return (profile1.created_at ?? "") > (profile2.created_at ?? "")
         }
         
-        let recommendations = sorted.prefix(limit).map { profile in
-            RecommendedPerson(
+        // Get friends-of-friends (people that your friends follow)
+        var friendsOfFriends: [Profile] = []
+        var mutualConnectionCounts: [String: Int] = [:]
+        
+        // Fetch people that each of your friends follows
+        for followingUser in followingUsers.prefix(20) { // Limit to avoid too many API calls
+            if let followingUserId = UUID(uuidString: followingUser.id) {
+                do {
+                    let theirFollowing = try await relationshipService.fetchFollowing(for: followingUserId)
+                    for profile in theirFollowing {
+                        let profileId = profile.id.lowercased()
+                        if profileId != currentUserIdString && !followingIds.contains(profileId) {
+                            friendsOfFriends.append(profile)
+                            mutualConnectionCounts[profileId, default: 0] += 1
+                        }
+                    }
+                } catch {
+                    // Continue if one user fails
+                    continue
+                }
+            }
+        }
+        
+        // Remove duplicates and sort by mutual connection count
+        let uniqueFriendsOfFriends = Array(Set(friendsOfFriends.map { $0.id }))
+            .compactMap { id in
+                friendsOfFriends.first { $0.id == id }
+            }
+            .sorted { profile1, profile2 in
+                let count1 = mutualConnectionCounts[profile1.id.lowercased(), default: 0]
+                let count2 = mutualConnectionCounts[profile2.id.lowercased(), default: 0]
+                if count1 != count2 {
+                    return count1 > count2
+                }
+                // If same mutual count, prioritize tastemakers
+                if (profile1.tastemaker ?? false) != (profile2.tastemaker ?? false) {
+                    return (profile1.tastemaker ?? false) && !(profile2.tastemaker ?? false)
+                }
+                return (profile1.created_at ?? "") > (profile2.created_at ?? "")
+            }
+        
+        // If we don't have enough friends-of-friends, supplement with popular users
+        var recommendations: [RecommendedPerson] = []
+        
+        // Add friends-of-friends with mutual connection context
+        for profile in uniqueFriendsOfFriends.prefix(limit * 2 / 3) {
+            let mutualCount = mutualConnectionCounts[profile.id.lowercased(), default: 0]
+            let context: RecommendationContext = mutualCount > 1 ? .mutualFriends : .popularCurator
+            let contextDetails = mutualCount > 1 ? "\(mutualCount) mutual friends" : "Followed by people you follow"
+            
+            recommendations.append(RecommendedPerson(
                 profile: profile,
-                context: .popularCurator,
-                contextDetails: profile.tastemaker == true ? "Tastemaker" : "Popular"
-            )
+                context: context,
+                contextDetails: contextDetails
+            ))
         }
         
-
+        // If we need more recommendations, add popular users
+        if recommendations.count < limit {
+            let remainingLimit = limit - recommendations.count
+            let popularProfiles = try await fetchPopularUsersForSuggestions(limit: remainingLimit * 2)
+            
+            for profile in popularProfiles.prefix(remainingLimit) {
+                // Check if this profile is already in recommendations
+                if !recommendations.contains(where: { $0.profile.id == profile.id }) {
+                    recommendations.append(RecommendedPerson(
+                        profile: profile,
+                        context: .popularCurator,
+                        contextDetails: profile.tastemaker == true ? "Tastemaker" : "Popular"
+                    ))
+                }
+            }
+        }
         
-        return recommendations
+        // If we still don't have enough, get recently active users
+        if recommendations.count < limit {
+            let remainingLimit = limit - recommendations.count
+            let recentlyActive = try await fetchRecentlyActiveUsers(limit: remainingLimit * 2, excludeFollowing: followingUsers.map { $0.id })
+            
+            for profile in recentlyActive.prefix(remainingLimit) {
+                // Check if this profile is already in recommendations
+                if !recommendations.contains(where: { $0.profile.id == profile.id }) {
+                    recommendations.append(RecommendedPerson(
+                        profile: profile,
+                        context: .recentlyActive,
+                        contextDetails: "Recently active"
+                    ))
+                }
+            }
+        }
+        
+        // Shuffle to avoid predictable ordering and take requested limit
+        let shuffled = recommendations.shuffled().prefix(limit)
+        return Array(shuffled)
     }
     
     // MARK: - Fallback People to Follow (ULTRA SIMPLE)
@@ -387,6 +460,136 @@ class FriendsService {
         return Array(recommendations)
     }
     
+    // MARK: - Comprehensive People to Follow
+    
+    /// Get a comprehensive list of people to follow using multiple strategies
+    func fetchComprehensiveRecommendations(limit: Int = 50) async throws -> [RecommendedPerson] {
+        let client = SupabaseService.shared.client
+        let relationshipService = RelationshipService.shared
+        
+        // Get current user
+        guard let currentUserId = try? await client.auth.user().id else { return [] }
+        let currentUserIdString = currentUserId.uuidString.lowercased()
+        
+        // Get users the current user is already following
+        let followingUsers = try await relationshipService.fetchFollowing(for: currentUserId)
+        let followingIds = Set(followingUsers.map { $0.id.lowercased() })
+        
+        var allRecommendations: [RecommendedPerson] = []
+        
+        // Strategy 1: Friends-of-friends (highest priority)
+        if !followingUsers.isEmpty {
+            let friendsOfFriends = try await getFriendsOfFriends(
+                currentUserId: currentUserId,
+                followingUsers: followingUsers,
+                followingIds: followingIds,
+                limit: limit / 2
+            )
+            allRecommendations.append(contentsOf: friendsOfFriends)
+        }
+        
+        // Strategy 2: Popular tastemakers
+        if allRecommendations.count < limit {
+            let popularLimit = limit - allRecommendations.count
+            let popularProfiles = try await fetchPopularUsersForSuggestions(limit: popularLimit * 2)
+            
+            for profile in popularProfiles {
+                if !allRecommendations.contains(where: { $0.profile.id == profile.id }) {
+                    allRecommendations.append(RecommendedPerson(
+                        profile: profile,
+                        context: .popularCurator,
+                        contextDetails: profile.tastemaker == true ? "Tastemaker" : "Popular"
+                    ))
+                }
+                if allRecommendations.count >= limit { break }
+            }
+        }
+        
+        // Strategy 3: Recently active users
+        if allRecommendations.count < limit {
+            let remainingLimit = limit - allRecommendations.count
+            let recentlyActive = try await fetchRecentlyActiveUsers(limit: remainingLimit * 2, excludeFollowing: followingUsers.map { $0.id })
+            
+            for profile in recentlyActive {
+                if !allRecommendations.contains(where: { $0.profile.id == profile.id }) {
+                    allRecommendations.append(RecommendedPerson(
+                        profile: profile,
+                        context: .recentlyActive,
+                        contextDetails: "Recently active"
+                    ))
+                }
+                if allRecommendations.count >= limit { break }
+            }
+        }
+        
+        // Strategy 4: New users (if we still need more)
+        if allRecommendations.count < limit {
+            let remainingLimit = limit - allRecommendations.count
+            let newUsers = try await fetchNewUsers(limit: remainingLimit * 2, excludeFollowing: followingIds)
+            
+            for profile in newUsers {
+                if !allRecommendations.contains(where: { $0.profile.id == profile.id }) {
+                    allRecommendations.append(RecommendedPerson(
+                        profile: profile,
+                        context: .popularCurator,
+                        contextDetails: "New user"
+                    ))
+                }
+                if allRecommendations.count >= limit { break }
+            }
+        }
+        
+        // Shuffle and return
+        return Array(allRecommendations.shuffled().prefix(limit))
+    }
+    
+    // MARK: - Network Statistics
+    
+    /// Get statistics about the user's network for better recommendations
+    func getNetworkStatistics() async throws -> NetworkStatistics {
+        let client = SupabaseService.shared.client
+        let relationshipService = RelationshipService.shared
+        
+        // Get current user
+        guard let currentUserId = try? await client.auth.user().id else { 
+            return NetworkStatistics(totalUsers: 0, followingCount: 0, availableCount: 0, networkDensity: 0.0)
+        }
+        let currentUserIdString = currentUserId.uuidString.lowercased()
+        
+        // Get total users count
+        let totalUsers: Int = try await client.database
+            .from("profiles")
+            .select("*", head: true, count: .exact)
+            .neq("id", value: currentUserIdString)
+            .execute()
+            .count ?? 0
+        
+        // Get following count
+        let followingUsers = try await relationshipService.fetchFollowing(for: currentUserId)
+        let followingCount = followingUsers.count
+        
+        // Calculate available count
+        let availableCount = max(0, totalUsers - followingCount)
+        
+        // Calculate network density (percentage of total users they follow)
+        let networkDensity = totalUsers > 0 ? Double(followingCount) / Double(totalUsers) : 0.0
+        
+        return NetworkStatistics(
+            totalUsers: totalUsers,
+            followingCount: followingCount,
+            availableCount: availableCount,
+            networkDensity: networkDensity
+        )
+    }
+    
+    // MARK: - Get Available Users Count
+    
+    /// Get the total count of users available to follow (excluding current user and already followed)
+    func getAvailableUsersCount() async throws -> Int {
+        let stats = try await getNetworkStatistics()
+        return stats.availableCount
+    }
+    
     // MARK: - Helper Methods
     
     private func getMutualFriendsCount(currentUserId: UUID, targetUserId: String, followingUsers: [Profile]) async -> Int {
@@ -399,6 +602,85 @@ class FriendsService {
         } catch {
             return 0
         }
+    }
+    
+    private func getFriendsOfFriends(
+        currentUserId: UUID,
+        followingUsers: [Profile],
+        followingIds: Set<String>,
+        limit: Int
+    ) async throws -> [RecommendedPerson] {
+        var friendsOfFriends: [Profile] = []
+        var mutualConnectionCounts: [String: Int] = [:]
+        
+        // Fetch people that each of your friends follows
+        for followingUser in followingUsers.prefix(20) { // Limit to avoid too many API calls
+            if let followingUserId = UUID(uuidString: followingUser.id) {
+                do {
+                    let theirFollowing = try await RelationshipService.shared.fetchFollowing(for: followingUserId)
+                    for profile in theirFollowing {
+                        let profileId = profile.id.lowercased()
+                        if profileId != currentUserId.uuidString.lowercased() && !followingIds.contains(profileId) {
+                            friendsOfFriends.append(profile)
+                            mutualConnectionCounts[profileId, default: 0] += 1
+                        }
+                    }
+                } catch {
+                    // Continue if one user fails
+                    continue
+                }
+            }
+        }
+        
+        // Remove duplicates and sort by mutual connection count
+        let uniqueFriendsOfFriends = Array(Set(friendsOfFriends.map { $0.id }))
+            .compactMap { id in
+                friendsOfFriends.first { $0.id == id }
+            }
+            .sorted { profile1, profile2 in
+                let count1 = mutualConnectionCounts[profile1.id.lowercased(), default: 0]
+                let count2 = mutualConnectionCounts[profile2.id.lowercased(), default: 0]
+                if count1 != count2 {
+                    return count1 > count2
+                }
+                // If same mutual count, prioritize tastemakers
+                if (profile1.tastemaker ?? false) != (profile2.tastemaker ?? false) {
+                    return (profile1.tastemaker ?? false) && !(profile2.tastemaker ?? false)
+                }
+                return (profile1.created_at ?? "") > (profile2.created_at ?? "")
+            }
+        
+        // Convert to RecommendedPerson objects
+        return uniqueFriendsOfFriends.prefix(limit).map { profile in
+            let mutualCount = mutualConnectionCounts[profile.id.lowercased(), default: 0]
+            let context: RecommendationContext = mutualCount > 1 ? .mutualFriends : .popularCurator
+            let contextDetails = mutualCount > 1 ? "\(mutualCount) mutual friends" : "Followed by people you follow"
+            
+            return RecommendedPerson(
+                profile: profile,
+                context: context,
+                contextDetails: contextDetails
+            )
+        }
+    }
+    
+    private func fetchNewUsers(limit: Int, excludeFollowing: Set<String>) async throws -> [Profile] {
+        let client = SupabaseService.shared.client
+        
+        let profiles: [Profile] = try await client.database
+            .from("profiles")
+            .select("*")
+            .limit(limit * 2)
+            .order("created_at", ascending: false)
+            .execute()
+            .value
+        
+        // Filter out already followed users
+        let filtered = profiles.filter { profile in
+            !excludeFollowing.contains(profile.id.lowercased())
+        }
+        
+        return Array(filtered.prefix(limit))
     }
     
     private func fetchRecentlyActiveUsers(limit: Int, excludeFollowing: [String]) async throws -> [Profile] {

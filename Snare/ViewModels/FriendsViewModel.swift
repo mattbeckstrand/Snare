@@ -4,6 +4,7 @@ import Combine
 @MainActor
 class FriendsViewModel: ObservableObject {
     static let shared = FriendsViewModel()
+    
     private init() {
         NotificationCenter.default.addObserver(self, selector: #selector(handleFriendsDataChanged), name: .friendsDataChanged, object: nil)
         
@@ -14,6 +15,9 @@ class FriendsViewModel: ObservableObject {
     // Published properties for UI binding
     @Published var recommendedPeople: [RecommendedPerson] = []
     @Published var followingPeople: [Profile] = []
+    @Published var availableUsersCount: Int = 0
+    @Published var totalUsersCount: Int = 0
+    @Published var networkDensity: Double = 0.0
     
     // Legacy properties (deprecated but kept for compatibility)
     @Published var popularProfiles: [Profile] = []
@@ -67,6 +71,9 @@ class FriendsViewModel: ObservableObject {
         
         // Load following people
         await loadFollowingPeople()
+        
+        // Ensure recommendations are up-to-date with current following status
+        await refreshRecommendationsForCurrentFollowing()
     }
     
     func loadFollowingPeople() async {
@@ -113,22 +120,40 @@ class FriendsViewModel: ObservableObject {
         defer { isLoading = false }
         
         do {
-            // PERF OPTIMIZATION: Use smart network-based recommendations
-            let people = try await friendsService.fetchPeopleToFollowSmart(limit: 15)
+            // PERF OPTIMIZATION: Use smart network-based recommendations with higher limit
+            let people = try await friendsService.fetchPeopleToFollowSmart(limit: 50)
             
-            if !people.isEmpty {
-                await MainActor.run {
+            // Also get the network statistics for better context
+            let networkStats = try await friendsService.getNetworkStatistics()
+            
+            await MainActor.run {
+                self.availableUsersCount = networkStats.availableCount
+                self.totalUsersCount = networkStats.totalUsers
+                self.networkDensity = networkStats.networkDensity
+                
+                if !people.isEmpty {
                     self.recommendedPeople = people
                     self.lastRecommendedFetch = Date()
                     self.errorMessage = nil
+                } else if networkStats.availableCount == 0 {
+                    // Only show empty state if there are truly no users available to follow
+                    self.recommendedPeople = []
+                    self.lastRecommendedFetch = Date()
+                    self.errorMessage = nil
+                } else {
+                    // If we have available users but no recommendations, there might be an issue
+                    self.errorMessage = "Unable to load recommendations at this time"
                 }
-                
-                // Cache the results immediately
-                await cacheRecommendedPeople(people)
-            } else {
-                // Try fallback data if no recommendations
-                await loadFallbackData()
             }
+            
+            // Cache the results if we have any
+            if !people.isEmpty {
+                await cacheRecommendedPeople(people)
+            }
+            
+            // Cache the network statistics
+            await cacheAvailableUsersCount(networkStats.availableCount)
+            await cacheNetworkStatistics(networkStats)
             
         } catch {
             await MainActor.run {
@@ -198,6 +223,28 @@ class FriendsViewModel: ObservableObject {
     
     // MARK: - Refresh Methods
     
+    /// Refresh recommendations to exclude users that the current user is already following
+    private func refreshRecommendationsForCurrentFollowing() async {
+        // Get current following list
+        let currentFollowing = await getFollowingPeople(forceRefresh: false)
+        let followingIds = Set(currentFollowing.map { $0.id.lowercased() })
+        
+        // Filter out already followed users from recommendations
+        let filteredRecommendations = recommendedPeople.filter { recommendedPerson in
+            !followingIds.contains(recommendedPerson.profile.id.lowercased())
+        }
+        
+        // Update recommendations if any were filtered out
+        if filteredRecommendations.count != recommendedPeople.count {
+            await MainActor.run {
+                self.recommendedPeople = filteredRecommendations
+            }
+            
+            // Update cache
+            await cacheRecommendedPeople(filteredRecommendations)
+        }
+    }
+    
     func refreshAll(forceRefresh: Bool = false) async {
         // Cancel any existing tasks
         currentTask?.cancel()
@@ -224,23 +271,41 @@ class FriendsViewModel: ObservableObject {
             // Check for cancellation
             try Task.checkCancellation()
             
-            // PERF OPTIMIZATION: Use smart network-based recommendations
-            let people = try await friendsService.fetchPeopleToFollowSmart(limit: 15)
+            // PERF OPTIMIZATION: Use smart network-based recommendations with higher limit
+            let people = try await friendsService.fetchPeopleToFollowSmart(limit: 50)
             
             // Check for cancellation before updating UI
             try Task.checkCancellation()
             
-            if !people.isEmpty {
-                await MainActor.run {
+            // Also get the network statistics for better context
+            let networkStats = try await friendsService.getNetworkStatistics()
+            
+            await MainActor.run {
+                self.availableUsersCount = networkStats.availableCount
+                self.totalUsersCount = networkStats.totalUsers
+                self.networkDensity = networkStats.networkDensity
+                
+                if !people.isEmpty {
                     self.recommendedPeople = people
                     self.lastRecommendedFetch = Date()
+                } else if networkStats.availableCount == 0 {
+                    // Only show empty state if there are truly no users available to follow
+                    self.recommendedPeople = []
+                    self.lastRecommendedFetch = Date()
+                } else {
+                    // If we have available users but no recommendations, there might be an issue
+                    self.errorMessage = "Unable to load recommendations at this time"
                 }
-                
-                // Cache the results immediately
-                await cacheRecommendedPeople(people)
-            } else {
-                await loadFallbackData()
             }
+            
+            // Cache the results if we have any
+            if !people.isEmpty {
+                await cacheRecommendedPeople(people)
+            }
+            
+            // Cache the network statistics
+            await cacheAvailableUsersCount(networkStats.availableCount)
+            await cacheNetworkStatistics(networkStats)
             
         } catch is CancellationError {
             // Task was cancelled, don't show error
@@ -270,7 +335,33 @@ class FriendsViewModel: ObservableObject {
     
     private func loadFallbackData() async {
         do {
-            // Use fetchPopularUsersForSuggestions which excludes users you already follow
+            // Try the comprehensive recommendation system first
+            let comprehensiveRecommendations = try await friendsService.fetchComprehensiveRecommendations(limit: 50)
+            
+            if !comprehensiveRecommendations.isEmpty {
+                await MainActor.run {
+                    self.recommendedPeople = comprehensiveRecommendations
+                    self.lastRecommendedFetch = Date()
+                    self.errorMessage = nil
+                }
+                
+                // Cache the fallback data
+                await cacheRecommendedPeople(comprehensiveRecommendations)
+                
+                // Also update available users count
+                let networkStats = try await friendsService.getNetworkStatistics()
+                await MainActor.run {
+                    self.availableUsersCount = networkStats.availableCount
+                    self.totalUsersCount = networkStats.totalUsers
+                    self.networkDensity = networkStats.networkDensity
+                }
+                await cacheAvailableUsersCount(networkStats.availableCount)
+                await cacheNetworkStatistics(networkStats)
+                
+                return
+            }
+            
+            // If comprehensive recommendations fail, fall back to simple popular users
             let fallbackUsers = try await friendsService.fetchPopularUsersForSuggestions(limit: 10)
             
             if !fallbackUsers.isEmpty {
@@ -309,6 +400,17 @@ class FriendsViewModel: ObservableObject {
             followingPeople = cached
         }
         
+        // Load cached available users count
+        if let cached: Int = cacheService.load(type: Int.self, for: key("friends_available_users_count")) {
+            availableUsersCount = cached
+        }
+        
+        // Load cached network statistics
+        if let cached: NetworkStatistics = cacheService.load(type: NetworkStatistics.self, for: key("friends_network_statistics")) {
+            totalUsersCount = cached.totalUsers
+            networkDensity = cached.networkDensity
+        }
+        
         // Load cached popular profiles
         if let cached: [Profile] = cacheService.load(type: [Profile].self, for: key("friends_popular_profiles")) {
             popularProfiles = cached
@@ -332,6 +434,14 @@ class FriendsViewModel: ObservableObject {
     
     private func cacheFollowingPeople(_ people: [Profile]) async {
         cacheService.save(object: people, for: key("friends_following_people"))
+    }
+    
+    private func cacheAvailableUsersCount(_ count: Int) async {
+        cacheService.save(object: count, for: key("friends_available_users_count"))
+    }
+    
+    private func cacheNetworkStatistics(_ stats: NetworkStatistics) async {
+        cacheService.save(object: stats, for: key("friends_network_statistics"))
     }
     
     private func cachePopularProfiles(_ profiles: [Profile]) async {
@@ -411,15 +521,31 @@ class FriendsViewModel: ObservableObject {
     // MARK: - Notification Handling
     @objc private func handleFriendsDataChanged() {
         Task {
-            // Only refresh following people, not recommendations
+            // Refresh following people and available users count
             // This prevents cards from disappearing when following someone
             await self.refreshFollowingPeople(forceRefresh: true)
+            
+            // Also refresh network statistics since they may have changed
+            do {
+                let networkStats = try await friendsService.getNetworkStatistics()
+                await MainActor.run {
+                    self.availableUsersCount = networkStats.availableCount
+                    self.totalUsersCount = networkStats.totalUsers
+                    self.networkDensity = networkStats.networkDensity
+                }
+                await cacheAvailableUsersCount(networkStats.availableCount)
+                await cacheNetworkStatistics(networkStats)
+            } catch {
+                // Ignore errors for network statistics
+            }
         }
     }
     
     // MARK: - Local Helpers
     
     /// Remove a profile from recommendations after the current user starts following them so the UI updates immediately.
+    /// NOTE: This is now only called when explicitly needed (e.g., when refreshing the page), not automatically on follow.
+    /// Cards stay visible after following so users can unfollow them immediately if needed.
     func removeRecommendedPerson(withId id: String) {
         // Remove from unified recommendations
         recommendedPeople.removeAll { $0.profile.id == id }
@@ -457,6 +583,9 @@ class FriendsViewModel: ObservableObject {
     func clearCache() {
         recommendedPeople.removeAll()
         followingPeople.removeAll()
+        availableUsersCount = 0
+        totalUsersCount = 0
+        networkDensity = 0.0
         popularProfiles.removeAll()
         popularTastemakers.removeAll()
         contactProfiles.removeAll()
@@ -471,6 +600,8 @@ class FriendsViewModel: ObservableObject {
         // Clear cache files
         cacheService.remove(for: key("friends_recommended_people"))
         cacheService.remove(for: key("friends_following_people"))
+        cacheService.remove(for: key("friends_available_users_count"))
+        cacheService.remove(for: key("friends_network_statistics"))
         cacheService.remove(for: key("friends_popular_profiles"))
         cacheService.remove(for: key("friends_suggested_profiles"))
     }
@@ -484,6 +615,14 @@ class FriendsViewModel: ObservableObject {
     func invalidateFollowingCache() {
         lastFollowingFetch = nil
         cacheService.remove(for: key("friends_following_people"))
+    }
+    
+    func invalidateAvailableUsersCountCache() {
+        cacheService.remove(for: key("friends_available_users_count"))
+    }
+    
+    func invalidateNetworkStatisticsCache() {
+        cacheService.remove(for: key("friends_network_statistics"))
     }
     
     func invalidatePopularCache() {
