@@ -25,7 +25,7 @@ struct PeopleToFollowListView: View {
                 .padding(.vertical, 16)
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("People to Follow")
+            .navigationTitle("Suggested Followers")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {

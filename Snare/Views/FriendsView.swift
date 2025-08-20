@@ -14,7 +14,7 @@ struct FriendsView: View {
     @State private var selectedProfileForNavigation: UUID? = nil
     
     enum FriendsTab: String, CaseIterable {
-        case peopleToFollow = "People to Follow"
+        case peopleToFollow = "Suggested Followers"
         case following = "Following"
     }
     
@@ -24,15 +24,28 @@ struct FriendsView: View {
                 // Tab Selector
                 tabSelector
                 
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        // Content based on selected tab and state
-                        if selectedTab == .peopleToFollow {
+                // Tab Content with Swipe Navigation
+                TabView(selection: $selectedTab) {
+                    // Suggested Followers Tab
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
                             peopleToFollowContent
-                        } else {
+                        }
+                    }
+                    .tag(FriendsTab.peopleToFollow)
+                    
+                    // Following Tab
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
                             followingContent
                         }
                     }
+                    .tag(FriendsTab.following)
+                }
+                .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
+                .animation(.easeInOut(duration: 0.3), value: selectedTab)
+                .onChange(of: selectedTab) { newTab in
+                    // This ensures the tab selector stays in sync with swipe navigation
                 }
             }
             .navigationTitle("Friends")
@@ -99,7 +112,7 @@ struct FriendsView: View {
         HStack(spacing: 0) {
             ForEach(FriendsTab.allCases, id: \.self) { tab in
                 Button(action: {
-                    withAnimation(.easeInOut(duration: 0.2)) {
+                    withAnimation(.easeInOut(duration: 0.3)) {
                         selectedTab = tab
                     }
                 }) {
@@ -344,13 +357,26 @@ struct FriendsView: View {
     // MARK: - Recommendations Section
     private var recommendationsSection: some View {
         VStack(spacing: 0) {
-            SectionHeaderView(title: "People to Follow", onSeeAll: {
-                showAllUsers = true
-            })
-            .padding(.top, 8)
+            // Header with count
+            HStack {
+                Text("People to follow")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(.secondary)
+                
+                Spacer()
+                
+                Button("See All") {
+                    showAllSuggested = true
+                }
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(.primary)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
+            .padding(.bottom, 12)
 
             LazyVStack(spacing: 12) {
-                // Prioritize people with profile pictures
+                // Show only first 10 profiles initially
                 let sorted = viewModel.recommendedPeople.sorted { lhs, rhs in
                     let lhsHasAvatar = !(lhs.profile.avatar_url ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     let rhsHasAvatar = !(rhs.profile.avatar_url ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -359,7 +385,9 @@ struct FriendsView: View {
                     let rName = rhs.profile.displayName ?? rhs.profile.username ?? ""
                     return lName.localizedCaseInsensitiveCompare(rName) == .orderedAscending
                 }
-                ForEach(sorted) { recommendedPerson in
+                
+                // Only show first 10 profiles
+                ForEach(Array(sorted.prefix(10))) { recommendedPerson in
                     EnhancedPersonCardWithNavigation(recommendedPerson: recommendedPerson)
                 }
             }
@@ -371,14 +399,27 @@ struct FriendsView: View {
     // MARK: - Following Section
     private var followingSection: some View {
         VStack(spacing: 0) {
+            // Header with count
+            HStack {
+                Text("You follow \(viewModel.followingPeople.count) people")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(.secondary)
+                
+                Spacer()
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
+            .padding(.bottom, 12)
+            
+            // Following people list
             LazyVStack(spacing: 12) {
                 ForEach(viewModel.followingPeople) { profile in
                     if let userID = UUID(uuidString: profile.id) {
-                        FollowingUserRowView(user: profile, onTap: {
+                        FollowingUserCard(profile: profile, onTap: {
                             selectedProfileForNavigation = userID
                         })
                     } else {
-                        FollowingUserRowView(user: profile, onTap: {})
+                        FollowingUserCard(profile: profile, onTap: {})
                     }
                 }
             }
@@ -389,7 +430,7 @@ struct FriendsView: View {
     
     // MARK: - Following Empty State Section
     private var followingEmptyStateSection: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 20) {
             Image(systemName: "person.2.circle")
                 .font(.system(size: 60))
                 .foregroundColor(.secondary)
@@ -399,13 +440,13 @@ struct FriendsView: View {
                 .font(.system(size: 20, weight: .semibold))
                 .foregroundColor(.primary)
             
-            Text("Start following people to see their activity here")
+            Text("Start following people to see their activity and discover new music together")
                 .font(.system(size: 16, weight: .regular))
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 40)
             
-            Button("Find People") {
+            Button("Find People to Follow") {
                 withAnimation(.easeInOut(duration: 0.2)) {
                     selectedTab = .peopleToFollow
                 }
@@ -563,32 +604,6 @@ struct FriendsView: View {
                 self.isSearching = false
             }
         }
-    }
-}
-
-// MARK: - Following User Row View
-struct FollowingUserRowView: View {
-    let user: Profile
-    let onTap: () -> Void
-    
-    var body: some View {
-        Button(action: onTap) {
-            HStack(spacing: 12) {
-                ProfileAvatar.small(avatarUrl: user.avatar_url)
-                
-                VStack(alignment: .leading) {
-                    Text(user.display_name ?? user.username ?? "Unknown")
-                        .font(.headline)
-                    Text(user.username ?? "")
-                        .font(.subheadline)
-                        .foregroundColor(.gray)
-                }
-                
-                Spacer()
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PlainButtonStyle())
     }
 }
 
@@ -865,6 +880,276 @@ struct SearchResultCard: View {
                     // Revert the UI change if the API call failed
                     self.relationshipStatus = .following
                     self.isProcessingFollow = false
+                    
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        buttonScale = 1.0
+                    }
+                    
+                    // Error haptic feedback
+                    let notificationFeedback = UINotificationFeedbackGenerator()
+                    notificationFeedback.notificationOccurred(.error)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Following User Card
+struct FollowingUserCard: View {
+    let profile: Profile
+    let onTap: () -> Void
+    
+    @State private var relationshipStatus: RelationshipStatus = .following
+    @State private var isProcessingUnfollow = false
+    @State private var isLoadingRelationship = false
+    @State private var buttonScale: CGFloat = 1.0
+    
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 12) {
+                // Profile Avatar
+                ProfileAvatar(avatarUrl: profile.avatar_url, size: 52)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 26)
+                            .stroke(Color(.systemGray5), lineWidth: 1)
+                    )
+                
+                // User Info
+                VStack(alignment: .leading, spacing: 4) {
+                    // Name and username
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(profile.display_name ?? profile.username ?? "Unknown")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(.primary)
+                            .lineLimit(1)
+                        
+                        if let username = profile.username {
+                            Text("@\(username)")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundColor(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    
+                    // Show if user is a tastemaker
+                    if profile.tastemaker == true {
+                        HStack(spacing: 4) {
+                            Image(systemName: "star.fill")
+                                .font(.system(size: 10))
+                                .foregroundColor(.orange)
+                            
+                            Text("Tastemaker")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundColor(.orange)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(Color.orange.opacity(0.1))
+                        .cornerRadius(6)
+                    }
+                }
+                
+                Spacer(minLength: 6)
+                
+                // Unfollow Button (overlaid to prevent navigation interference)
+                unfollowButton
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 12)
+            .background(Color(.systemBackground))
+            .cornerRadius(12)
+            .shadow(color: .black.opacity(0.04), radius: 4, x: 0, y: 2)
+        }
+        .buttonStyle(PlainButtonStyle())
+        .onAppear {
+            Task {
+                await loadRelationshipStatus()
+            }
+        }
+    }
+    
+    @ViewBuilder
+    private var unfollowButton: some View {
+        if isLoadingRelationship {
+            ProgressView()
+                .scaleEffect(0.8)
+                .frame(width: 88, height: 32)
+        } else {
+            switch relationshipStatus {
+            case .following:
+                Button(action: { 
+                    Task { await unfollowUser() }
+                }) {
+                    Text("Unfollow")
+                        .appTextStyle(.secondary)
+                        .foregroundColor(.primary)
+                        .frame(width: 88, height: 32)
+                        .background(Color(.systemGray5))
+                        .cornerRadius(8)
+                }
+                .disabled(isProcessingUnfollow)
+                .allowsHitTesting(true)
+                .scaleEffect(buttonScale)
+                .animation(.easeInOut(duration: 0.15), value: buttonScale)
+                
+            case .notFollowing:
+                Button(action: { 
+                    Task { await followUser() }
+                }) {
+                    Text("Follow")
+                        .appTextStyle(.secondary)
+                        .foregroundColor(.white)
+                        .frame(width: 88, height: 32)
+                        .background(Color.blue)
+                        .cornerRadius(8)
+                }
+                .disabled(isProcessingUnfollow)
+                .allowsHitTesting(true)
+                .scaleEffect(buttonScale)
+                .animation(.easeInOut(duration: 0.15), value: buttonScale)
+                
+            case .pending:
+                Button(action: {}) {
+                    Text("Requested")
+                        .appTextStyle(.secondary)
+                        .foregroundColor(.primary)
+                        .frame(width: 88, height: 32)
+                        .background(Color(.systemGray5))
+                        .cornerRadius(8)
+                }
+                .disabled(true)
+                
+            case .isSelf:
+                EmptyView()
+                
+            case .hasPendingRequest:
+                Button(action: {}) {
+                    Text("Requested")
+                        .appTextStyle(.secondary)
+                        .foregroundColor(.primary)
+                        .frame(width: 88, height: 32)
+                        .background(Color(.systemGray5))
+                        .cornerRadius(8)
+                }
+                .disabled(true)
+            }
+        }
+    }
+    
+    private func loadRelationshipStatus() async {
+        guard let userId = UUID(uuidString: profile.id) else { return }
+        
+        await MainActor.run {
+            isLoadingRelationship = true
+        }
+        
+        do {
+            let status = try await RelationshipService.shared.getRelationshipStatus(for: userId)
+            await MainActor.run {
+                self.relationshipStatus = status
+                self.isLoadingRelationship = false
+            }
+        } catch {
+            await MainActor.run {
+                self.relationshipStatus = .following // Default to following for this view
+                self.isLoadingRelationship = false
+            }
+        }
+    }
+    
+    private func unfollowUser() async {
+        guard let userId = UUID(uuidString: profile.id) else { return }
+        
+        // Immediate UI update for instant feedback
+        await MainActor.run {
+            isProcessingUnfollow = true
+            self.relationshipStatus = .notFollowing
+        }
+        
+        // Animation for button press
+        withAnimation(.easeInOut(duration: 0.15)) {
+            buttonScale = 0.95
+        }
+        
+        // Haptic feedback
+        let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+        impactFeedback.impactOccurred()
+        
+        // Run API call in background
+        Task.detached(priority: .userInitiated) {
+            do {
+                try await RelationshipService.shared.unfollow(userId: userId)
+                
+                await MainActor.run {
+                    self.isProcessingUnfollow = false
+                    
+                    // Animation back
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        buttonScale = 1.0
+                    }
+                    
+                    // Remove from following list
+                    FriendsViewModel.shared.removeFollowingPerson(withId: self.profile.id)
+                }
+                
+            } catch {
+                await MainActor.run {
+                    // Revert the UI change if the API call failed
+                    self.relationshipStatus = .following
+                    self.isProcessingUnfollow = false
+                    
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        buttonScale = 1.0
+                    }
+                    
+                    // Error haptic feedback
+                    let notificationFeedback = UINotificationFeedbackGenerator()
+                    notificationFeedback.notificationOccurred(.error)
+                }
+            }
+        }
+    }
+    
+    private func followUser() async {
+        guard let userId = UUID(uuidString: profile.id) else { return }
+        
+        // Immediate UI update for instant feedback
+        await MainActor.run {
+            isProcessingUnfollow = true
+            let isPrivate = profile.privacy_settings?.is_private_account ?? false
+            self.relationshipStatus = isPrivate ? .pending : .following
+        }
+        
+        // Animation for button press
+        withAnimation(.easeInOut(duration: 0.15)) {
+            buttonScale = 0.95
+        }
+        
+        // Haptic feedback
+        let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+        impactFeedback.impactOccurred()
+        
+        // Run API call in background
+        Task.detached(priority: .userInitiated) {
+            do {
+                let isPrivate = self.profile.privacy_settings?.is_private_account ?? false
+                try await RelationshipService.shared.follow(userId: userId)
+                
+                await MainActor.run {
+                    self.isProcessingUnfollow = false
+                    
+                    // Animation back
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        buttonScale = 1.0
+                    }
+                }
+                
+            } catch {
+                await MainActor.run {
+                    // Revert the UI change if the API call failed
+                    self.relationshipStatus = .notFollowing
+                    self.isProcessingUnfollow = false
                     
                     withAnimation(.easeInOut(duration: 0.15)) {
                         buttonScale = 1.0

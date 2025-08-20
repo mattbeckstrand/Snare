@@ -572,6 +572,17 @@ class FriendsViewModel: ObservableObject {
         }
     }
     
+    /// Remove a profile from the following list after the current user unfollows them
+    func removeFollowingPerson(withId id: String) {
+        // Remove from following people
+        followingPeople.removeAll { $0.id == id }
+        
+        // PERF OPTIMIZATION: Update cache
+        Task {
+            await cacheFollowingPeople(followingPeople)
+        }
+    }
+    
     /// Legacy method for backward compatibility
     func removeSuggestedProfile(withId id: String) {
         removeRecommendedPerson(withId: id)
