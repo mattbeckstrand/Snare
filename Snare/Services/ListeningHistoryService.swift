@@ -11,6 +11,14 @@ final class ListeningHistoryService: ObservableObject {
     private var isSyncInProgress = false
     private let syncLock = NSLock()
     
+    // Add Apple Music specific sync lock to prevent double counting
+    private var isAppleMusicSyncInProgress = false
+    private let appleMusicSyncLock = NSLock()
+    
+    // Add timestamp tracking to prevent too-frequent syncs
+    private var lastAppleMusicSyncTime: Date?
+    private let minimumSyncInterval: TimeInterval = 12 // faster foreground refreshes (was 60s)
+    
     private let client: SupabaseClient?
     @Published var initializationError: String?
     
@@ -461,6 +469,31 @@ final class ListeningHistoryService: ObservableObject {
     
     // PHASE 1 OPTIMIZATION: Updated to support limit parameter for quick sync
     private func syncAppleMusic(limit: Int? = nil) async throws -> Int {
+        // Prevent concurrent Apple Music syncs to avoid double counting
+        appleMusicSyncLock.lock()
+        if isAppleMusicSyncInProgress {
+            print("🎵 syncAppleMusic: Sync already in progress, skipping")
+            appleMusicSyncLock.unlock()
+            return 0
+        }
+        isAppleMusicSyncInProgress = true
+        appleMusicSyncLock.unlock()
+        
+        defer {
+            appleMusicSyncLock.lock()
+            isAppleMusicSyncInProgress = false
+            appleMusicSyncLock.unlock()
+        }
+        
+        // Check if we've synced too recently
+        if let lastSync = lastAppleMusicSyncTime,
+           Date().timeIntervalSince(lastSync) < minimumSyncInterval {
+            print("🎵 syncAppleMusic: Sync too recent (last: \(lastSync), interval: \(minimumSyncInterval)s), skipping")
+            return 0
+        }
+        
+        print("🎵 syncAppleMusic: Starting Apple Music sync with limit \(limit ?? 30)")
+        
         var newPlaysCount = 0
 
         // PHASE 1 OPTIMIZATION: Use provided limit or default to 30
@@ -485,54 +518,72 @@ final class ListeningHistoryService: ObservableObject {
         // is new and needs to be stored, everything after has already been
         // persisted.
 
-        // Look-up the last Apple Music song ID we stored (if any).
-        let lastSeenId = getLastSeenAppleMusicSong()?.songId
-
-
-        // IMPROVED: Collect new songs with better deduplication logic
+        // Candidate selection with lastSeenId gating to avoid reprocessing the same items
         var songsToStore: [Song] = []
-        var hitLastSeen = false
-        var lastSeenIndex: Int? = nil
-        
-        // First pass: find where the lastSeenId appears in the list
-        if let lastSeenId = lastSeenId {
-            for (index, song) in recentlyPlayed.enumerated() {
-                let currentId = song.appleMusicId ?? song.id.uuidString
-                if currentId == lastSeenId {
-                    lastSeenIndex = index
-                    hitLastSeen = true
+        var candidateSongs: [Song] = recentlyPlayed
 
-                    break
+        // Cold-start safety: if the DB has 0 history for this user, ignore any stale lastSeenId
+        do {
+            if let currentUserId = try? await profileService.getCurrentUserId() {
+                let totalCount = try await supabaseService.getListeningHistoryCount(userId: currentUserId)
+                if totalCount == 0 {
+                    // Clear any stale lastSeen marker and seed from the latest 30
+                    setLastSeenAppleMusicSongId(nil)
+                    candidateSongs = recentlyPlayed
                 }
+            }
+        } catch {
+            // If we can't fetch count, proceed with normal gating
+        }
+
+        if let lastSeen = getLastSeenAppleMusicSong()?.songId {
+            if let lastIdx = recentlyPlayed.firstIndex(where: { song in
+                let currentId = song.appleMusicId ?? song.id.uuidString
+                return currentId == lastSeen
+            }) {
+                // Only consider songs that appear BEFORE the last seen one (those are newer)
+                candidateSongs = Array(recentlyPlayed.prefix(lastIdx))
+                print("🎵 syncAppleMusic: lastSeenId=\(lastSeen), cutting candidates to \(candidateSongs.count)")
+            } else {
+                // If lastSeen not found in the list, process the full set (first run after install, or list changed)
+                candidateSongs = recentlyPlayed
+            }
+        }
+        // Cap to 30
+        let songsToProcess = min(30, candidateSongs.count)
+        candidateSongs = Array(candidateSongs.prefix(songsToProcess))
+        
+        print("🎵 syncAppleMusic: Checking \(candidateSongs.count) candidate songs against database")
+        
+        // Filter out songs that are already in the user's listening history
+        for song in candidateSongs {
+            if let appleMusicId = song.appleMusicId {
+                // Check if this song is already in the user's listening history
+                let alreadyExists = await checkIfSongAlreadyInHistory(appleMusicId: appleMusicId)
+                if !alreadyExists {
+                    songsToStore.append(song)
+                    print("🎵 syncAppleMusic: Adding new song: \(song.title) by \(song.artist) (ID: \(appleMusicId))")
+                } else {
+                    print("🎵 syncAppleMusic: Skipping existing song: \(song.title) by \(song.artist) (ID: \(appleMusicId))")
+                }
+            } else {
+                print("🎵 syncAppleMusic: Warning: Song \(song.title) by \(song.artist) has no appleMusicId")
             }
         }
         
-        // Second pass: collect songs to store based on lastSeen position
-        if let lastSeenIndex = lastSeenIndex {
-            // Only process songs BEFORE the lastSeenId (newer songs)
-            let newSongs = Array(recentlyPlayed.prefix(lastSeenIndex))
-            songsToStore = newSongs
-
-            
-            // FALLBACK: If we found lastSeenId but got 0 new songs, something might be wrong
-            // Process at least the first few songs to ensure we don't miss anything
-            if songsToStore.isEmpty && recentlyPlayed.count > 0 {
-                let fallbackCount = min(3, recentlyPlayed.count)
-                songsToStore = Array(recentlyPlayed.prefix(fallbackCount))
-
-            }
-        } else {
-            // No lastSeenId found or first sync - process more songs but be conservative
-            let songsToProcess = min(10, recentlyPlayed.count) // Process up to 10 songs
-            songsToStore = Array(recentlyPlayed.prefix(songsToProcess))
-
+        print("🎵 syncAppleMusic: Found \(songsToStore.count) new songs out of \(candidateSongs.count) candidates")
+        
+        // If no new songs to store, we're done
+        if songsToStore.isEmpty {
+            print("🎵 syncAppleMusic: No new songs to store, sync complete")
+            return 0
         }
         
         // Log what we're about to store
         for song in songsToStore {
             let currentId = song.appleMusicId ?? song.id.uuidString
             let ts = song.playedAt?.ISO8601Format() ?? "nil"
-
+            print("🎵 syncAppleMusic: Will store: \(song.title) by \(song.artist) (ID: \(currentId), playedAt: \(ts))")
         }
 
         // Insert in chronological order (oldest first) for realistic timestamps.
@@ -543,22 +594,28 @@ final class ListeningHistoryService: ObservableObject {
 
             if await storeRecentlyPlayed(song, source: "apple_music") {
                 newPlaysCount += 1
+                // Push incremental UI update for faster feedback
+                NotificationCenter.default.post(name: .listeningHistorySynced, object: nil)
 
             } else {
 
             }
         }
 
+        // Update sync timestamp
+        lastAppleMusicSyncTime = Date()
+        
         // IMPROVED: Only update lastSeenId if we actually processed new songs
         // This prevents the marker from advancing when no new songs were found
         if newPlaysCount > 0, let firstSong = recentlyPlayed.first {
             let newLastSeenId = firstSong.appleMusicId ?? firstSong.id.uuidString
             setLastSeenAppleMusicSongId(newLastSeenId)
-
+            print("🎵 syncAppleMusic: Updated lastSeenId to \(newLastSeenId)")
         } else if newPlaysCount == 0 {
-
+            print("🎵 syncAppleMusic: No new songs processed, keeping existing lastSeenId")
         }
         
+        print("🎵 syncAppleMusic: Sync completed with \(newPlaysCount) new songs")
         return newPlaysCount
     }
     
@@ -653,6 +710,23 @@ final class ListeningHistoryService: ObservableObject {
         UserDefaults.standard.removeObject(forKey: "apple_music_last_seen_id")
         UserDefaults.standard.removeObject(forKey: "apple_music_last_sync_timestamp")
         setLastSeenAppleMusicSongId(nil)
+        
+        // Reset sync state
+        appleMusicSyncLock.lock()
+        isAppleMusicSyncInProgress = false
+        lastAppleMusicSyncTime = nil
+        appleMusicSyncLock.unlock()
+        
+        print("🎵 resetAppleMusicHeuristicCache: Reset Apple Music sync state")
+    }
+    
+    // Get current Apple Music sync status for debugging
+    func getAppleMusicSyncStatus() -> (isInProgress: Bool, lastSyncTime: Date?, timeSinceLastSync: TimeInterval?) {
+        appleMusicSyncLock.lock()
+        defer { appleMusicSyncLock.unlock() }
+        
+        let timeSinceLastSync = lastAppleMusicSyncTime.map { Date().timeIntervalSince($0) }
+        return (isAppleMusicSyncInProgress, lastAppleMusicSyncTime, timeSinceLastSync)
     }
     
 
@@ -1182,6 +1256,47 @@ final class ListeningHistoryService: ObservableObject {
             return await resolvePlatformId(apiIdentifier: "apple_music")
         } else {
             return nil
+        }
+    }
+    
+    // Check if a song is already in the user's listening history (two-step: resolve song_id, then history)
+    private func checkIfSongAlreadyInHistory(appleMusicId: String) async -> Bool {
+        guard let client = client,
+              let user = try? await profileService.fetchCurrentUserProfileAsync() else {
+            return false
+        }
+        
+        do {
+            // Step 1: Resolve canonical song_id from songs table via apple_music_id
+            let songsResponse = try await client.database
+                .from("songs")
+                .select("id")
+                .eq("apple_music_id", value: appleMusicId)
+                .limit(1)
+                .execute()
+            
+            guard let row = (songsResponse.value as? [[String: Any]])?.first,
+                  let songIdString = row["id"] as? String else {
+                // If song not in songs table yet, it cannot exist in history
+                print("🎵 checkIfSongAlreadyInHistory: Song not in songs table yet for appleMusicId=\(appleMusicId)")
+                return false
+            }
+            
+            // Step 2: Check listening_history for this song_id for the current user
+            let existingHistory = try await client.database
+                .from("listening_history")
+                .select("id")
+                .eq("user_id", value: user.id)
+                .eq("song_id", value: songIdString)
+                .limit(1)
+                .execute()
+            
+            let exists = (existingHistory.value as? [[String: Any]])?.isEmpty == false
+            print("🎵 checkIfSongAlreadyInHistory: Song \(appleMusicId) exists: \(exists)")
+            return exists
+        } catch {
+            print("🎵 checkIfSongAlreadyInHistory: Error checking history: \(error)")
+            return false
         }
     }
 }
