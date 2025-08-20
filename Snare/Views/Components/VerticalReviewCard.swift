@@ -264,7 +264,13 @@ struct VerticalReviewCard: View {
     // MARK: - Sheets
     private var editSheet: some View { ReviewEditSheet(review: review, onDismiss: { isEditing = false }, onSave: { _, _ in isEditing = false; onReviewUpdated?() }) }
     private var commentsSheet: some View { ReviewCommentsSheet(review: review, commentCount: $commentCount, onDismiss: { showComments = false }) }
-    private var shareSheet: some View { ReviewShareSheet(review: review, onDismiss: { showShareSheet = false }) }
+    private var shareSheet: some View { 
+        VisualReviewShareSheet(
+            favorite: review, 
+            profile: review.user, 
+            onDismiss: { showShareSheet = false }
+        ) 
+    }
     private var fullReviewSheet: some View {
         NavigationView {
             ScrollView {

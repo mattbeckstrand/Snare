@@ -112,7 +112,7 @@ struct UnifiedShareSheet: View {
     
     private func shareViaSystemSheet() {
         let shareText = generateShareText()
-        let appLink = "https://trysnare.com/\(content.type)/\(content.id)"
+        let appLink = "https://snaremusic.app/\(content.type)/\(content.id)"
         
         // Create activity items array with both text and URL
         let activityItems: [Any] = [shareText, URL(string: appLink)!]
@@ -136,7 +136,7 @@ struct UnifiedShareSheet: View {
     }
     
     private func copyLink() {
-        let appLink = "https://trysnare.com/\(content.type)/\(content.id)"
+        let appLink = "https://snaremusic.app/\(content.type)/\(content.id)"
         UIPasteboard.general.string = appLink
         onDismiss()
     }
@@ -154,7 +154,7 @@ struct UnifiedShareSheet: View {
         let artist = content.artist
         let message = content.message ?? ""
         let ratingText = content.rating != nil ? " (\(formatRating(content.rating!))/5 ⭐)" : ""
-        let appLink = "https://trysnare.com/\(content.type)/\(content.id)"
+        let appLink = "https://snaremusic.app/\(content.type)/\(content.id)"
         
         var shareText = "Check out this \(content.type) of \"\(title)\" by \(artist)\(ratingText)"
         

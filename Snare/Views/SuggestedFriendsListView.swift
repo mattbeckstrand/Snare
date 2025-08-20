@@ -303,3 +303,87 @@ struct SuggestedFriendCard: View {
 #Preview {
     SuggestedFriendsListView(profiles: [])
 }
+
+// MARK: - All Users List View
+struct AllUsersListView: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var authViewModel: AuthViewModel
+    @State private var users: [Profile] = []
+    @State private var isLoading = true
+    @State private var searchText = ""
+    @State private var selectedProfileForNavigation: UUID? = nil
+
+    private var filteredUsers: [Profile] {
+        guard !searchText.isEmpty else { return users }
+        return users.filter { profile in
+            let name = profile.display_name ?? profile.username ?? ""
+            let username = profile.username ?? ""
+            let bio = profile.bio ?? ""
+            return name.localizedCaseInsensitiveContains(searchText) ||
+                   username.localizedCaseInsensitiveContains(searchText) ||
+                   bio.localizedCaseInsensitiveContains(searchText)
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if isLoading {
+                    ProgressView()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if filteredUsers.isEmpty {
+                    VStack(spacing: 8) {
+                        Image(systemName: "person.2")
+                            .font(.system(size: 40))
+                            .foregroundColor(.secondary)
+                        Text("No people to follow found")
+                            .appTextStyle(.secondary)
+                            .foregroundColor(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(filteredUsers) { profile in
+                                Button(action: {
+                                    selectedProfileForNavigation = UUID(uuidString: profile.id)
+                                }) {
+                                    ModernUserRowView(user: profile, initialRelationshipStatus: .notFollowing)
+                                }
+                                .buttonStyle(PlainButtonStyle())
+                            }
+                        }
+                        .padding(.vertical, 8)
+                    }
+                }
+            }
+            .navigationTitle("People to Follow")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("Done") { dismiss() }
+                        .fontWeight(.semibold)
+                }
+            }
+            .searchable(text: $searchText, prompt: "Search people...")
+            .task {
+                do {
+                    let list = try await FriendsService.shared.fetchAllUsersNotFollowing(limit: 2000)
+                    await MainActor.run {
+                        self.users = list
+                        self.isLoading = false
+                    }
+                } catch {
+                    await MainActor.run {
+                        self.users = []
+                        self.isLoading = false
+                    }
+                }
+            }
+            .fullScreenCover(item: $selectedProfileForNavigation) { profileId in
+                UserProfileView(userID: profileId, showCustomNavBar: true)
+                    .environmentObject(authViewModel)
+            }
+        }
+    }
+}

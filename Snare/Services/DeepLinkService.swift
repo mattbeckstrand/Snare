@@ -111,6 +111,31 @@ class DeepLinkService: ObservableObject {
     // MARK: - URL Handling
     
     func handleURL(_ url: URL) {
+        // Support app scheme and universal links
+        if url.scheme == "https", let host = url.host, host == "snaremusic.app" {
+            // Parse paths like /review/<id>, /discovery/<id>, /profile/<id>
+            let pathComponents = url.pathComponents.filter { $0 != "/" }
+            guard pathComponents.count >= 2 else { return }
+            let entity = pathComponents[0]
+            let identifier = pathComponents[1]
+            clearPendingNavigation()
+            switch entity {
+            case "review":
+                activeReview = (identifier, nil)
+            case "discovery":
+                activeDiscovery = (identifier, nil)
+            case "profile", "user":
+                if let uuid = UUID(uuidString: identifier) { activeProfileID = uuid }
+            case "comment":
+                if let uuid = UUID(uuidString: identifier) {
+                    targetCommentId = uuid
+                }
+            default:
+                break
+            }
+            shouldNavigate = true
+            return
+        }
         
         if url.scheme == "snare" {
             if url.host == "callback" {

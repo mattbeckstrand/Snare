@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import Combine
+import Kingfisher
 
 // MARK: - Helper extension for splitting using NSRegularExpression
 private extension NSRegularExpression {
@@ -1451,7 +1452,10 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
 
             // Clear old avatar from cache if changed
             if let oldUrl = currentUser.avatar_url, let newUrl = avatarUrl, oldUrl != newUrl {
-
+                // Remove the old image from Kingfisher cache and bump global version so views refresh
+                try? await KingfisherManager.shared.cache.removeImage(forKey: oldUrl)
+                ImageReloadManager.shared.bump()
+                print("[AvatarCache] Cleared old avatar from cache and bumped reload version")
             }
 
             // Create updated profile with all fields

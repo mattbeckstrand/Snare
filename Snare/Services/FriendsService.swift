@@ -626,4 +626,46 @@ class FriendsService {
         
         return filteredProfiles
     }
+
+    // MARK: - All Users Not Following
+    /// Fetch all users that the current user is NOT following (for "See All" in Friends view)
+    func fetchAllUsersNotFollowing(limit: Int = 1000) async throws -> [Profile] {
+        let client = SupabaseService.shared.client
+        let relationshipService = RelationshipService.shared
+        
+        // Get current user id. If it fails, return an empty list to avoid exposing unfiltered data.
+        guard let currentUserId = try? await client.auth.user().id else { return [] }
+        let currentUserIdString = currentUserId.uuidString.lowercased()
+        
+        // Get users the current user is already following
+        let followingUsers = try await relationshipService.fetchFollowing(for: currentUserId)
+        let followingIds = Set(followingUsers.map { $0.id.lowercased() })
+        
+        // Basic pull of profiles
+        var profiles: [Profile] = try await client.database
+            .from("profiles")
+            .select("*")
+            .limit(limit)
+            .execute()
+            .value
+        
+        // Exclude current user and users already being followed
+        profiles.removeAll { profile in
+            let profileId = profile.id.lowercased()
+            return profileId == currentUserIdString || followingIds.contains(profileId)
+        }
+        
+        // Apply block-based filtering
+        profiles = await filterBlockedUsers(from: profiles, currentUserId: currentUserId)
+        profiles = await filterUsersWhoBlockedMe(from: profiles, currentUserId: currentUserId)
+        
+        // Sort alphabetically by display name then username for a predictable list
+        let sorted = profiles.sorted { lhs, rhs in
+            let lName = lhs.displayName ?? lhs.username ?? ""
+            let rName = rhs.displayName ?? rhs.username ?? ""
+            return lName.localizedCaseInsensitiveCompare(rName) == .orderedAscending
+        }
+        
+        return sorted
+    }
 } 

@@ -138,8 +138,9 @@ struct RepostRowView: View {
                 switch repost.contentType {
                 case .review:
                     if let content = repost.content {
-                        ReviewShareSheet(
-                            review: content,
+                        VisualReviewShareSheet(
+                            favorite: content,
+                            profile: content.user,
                             onDismiss: {
                                 showShareSheet = false
                             }

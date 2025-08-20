@@ -4,5 +4,10 @@
 <dict>
 	<key>aps-environment</key>
 	<string>production</string>
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:snaremusic.app</string>
+		<string>applinks:www.snaremusic.app</string>
+	</array>
 </dict>
 </plist>

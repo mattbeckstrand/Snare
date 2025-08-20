@@ -97,6 +97,8 @@ class AuthService {
         
         // Clear all user-specific caches on logout
         HomeViewCacheManager.shared.invalidateAllCaches()
+        // Also clear image caches so avatars/artwork refresh after app reset
+        ImageReloadManager.shared.bump()
         
         // Reset local music provider state
         MusicPlatformAuthViewModel.shared.disconnectSpotify()

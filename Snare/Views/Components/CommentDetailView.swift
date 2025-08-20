@@ -456,7 +456,7 @@ struct CommentDetailView: View {
     private var shareButton: some View {
         Group {
             if let commentId = commentId {
-                let url = URL(string: "https://trysnare.com/comment/\(commentId.uuidString)")!
+                let url = URL(string: "https://snaremusic.app/comment/\(commentId.uuidString)")!
                 let shareText = "\"\(content)\" by \(author?.displayName ?? "a user") on Snare"
                 
                 ShareLink(item: shareText, subject: Text("Comment from Snare"), message: Text("Check out this comment!")) {

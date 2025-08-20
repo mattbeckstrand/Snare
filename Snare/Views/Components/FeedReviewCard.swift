@@ -279,8 +279,9 @@ struct FeedReviewCard: View {
             )
         }
         .sheet(isPresented: $showShareSheet) {
-            ReviewShareSheet(
-                review: favorite,
+            VisualReviewShareSheet(
+                favorite: favorite,
+                profile: profile,
                 onDismiss: {
                     showShareSheet = false
                 }

@@ -213,8 +213,9 @@ struct NewSongDetailView: View {
                 user: nil,
                 song: song
             )
-            ReviewShareSheet(
-                review: songFavorite,
+            VisualReviewShareSheet(
+                favorite: songFavorite,
+                profile: nil,
                 onDismiss: {
                     showShareSheet = false
                 }

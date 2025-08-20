@@ -307,8 +307,9 @@ struct ReviewDetailView: View {
             ReviewLikersSheet(reviewId: favorite.id)
         }
         .sheet(isPresented: $showShareSheet) {
-            ReviewShareSheet(
-                review: favorite,
+            VisualReviewShareSheet(
+                favorite: favorite,
+                profile: favorite.user,
                 onDismiss: {
                     showShareSheet = false
                 }

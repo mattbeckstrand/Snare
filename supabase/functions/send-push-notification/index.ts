@@ -32,6 +32,22 @@ serve(async (req) => {
     // Use service role key for database operations to bypass RLS
     const supabaseClient = createClient(supabaseUrl, supabaseServiceKey)
 
+    // Authenticate the caller using the provided Authorization header (user JWT)
+    const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? ''
+    const authClient = createClient(supabaseUrl, supabaseAnonKey, {
+      global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } }
+    })
+    const { data: { user } } = await authClient.auth.getUser()
+    if (!user) {
+      return new Response(
+        JSON.stringify({ error: 'Not authenticated' }),
+        {
+          status: 401,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        }
+      )
+    }
+
     const { userId, title, body, type, data, badge } = await req.json()
 
     // Validate required fields
@@ -42,6 +58,17 @@ serve(async (req) => {
         { 
           status: 400, 
           headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
+        }
+      )
+    }
+
+    // Authorization: only allow a user to send to their own userId
+    if (userId !== user.id) {
+      return new Response(
+        JSON.stringify({ error: 'Forbidden' }),
+        {
+          status: 403,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
         }
       )
     }

@@ -99,6 +99,11 @@ struct RootView: View {
         .onOpenURL { url in
             deepLinkService.handleURL(url)
         }
+        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+            if let url = activity.webpageURL {
+                deepLinkService.handleURL(url)
+            }
+        }
         .onAppear {
             // PHASE 1 OPTIMIZATION: Start optimized startup sequence
             startupManager.startOptimizedStartup()

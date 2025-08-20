@@ -4,6 +4,7 @@ struct FriendsView: View {
     @ObservedObject private var viewModel = FriendsViewModel.shared
     @EnvironmentObject var authViewModel: AuthViewModel
     @State private var showAllSuggested = false
+    @State private var showAllUsers = false
     @State private var searchText = ""
     @State private var searchResults: [Profile] = []
     @State private var isSearching = false
@@ -66,6 +67,10 @@ struct FriendsView: View {
             }
             .sheet(isPresented: $showAllSuggested) {
                 PeopleToFollowListView(recommendedPeople: viewModel.recommendedPeople)
+            }
+            .sheet(isPresented: $showAllUsers) {
+                AllUsersListView()
+                    .environmentObject(authViewModel)
             }
             .fullScreenCover(item: $selectedProfileForNavigation) { profileId in
                 UserProfileView(userID: profileId, showCustomNavBar: true)
@@ -329,6 +334,11 @@ struct FriendsView: View {
     // MARK: - Recommendations Section
     private var recommendationsSection: some View {
         VStack(spacing: 0) {
+            SectionHeaderView(title: "People to Follow", onSeeAll: {
+                showAllUsers = true
+            })
+            .padding(.top, 8)
+
             LazyVStack(spacing: 12) {
                 // Prioritize people with profile pictures
                 let sorted = viewModel.recommendedPeople.sorted { lhs, rhs in
@@ -414,6 +424,24 @@ struct FriendsView: View {
             .background(Color(.systemBackground))
         }
         .buttonStyle(PlainButtonStyle())
+    }
+
+    // MARK: - See All Users Button
+    private var seeAllUsersButton: some View {
+        Button(action: { showAllUsers = true }) {
+            HStack {
+                Spacer()
+                Text("See All")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.blue)
+                Spacer()
+            }
+            .padding(.vertical, 12)
+            .background(.ultraThinMaterial)
+        }
+        .buttonStyle(PlainButtonStyle())
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
     }
     
     // MARK: - No Search Results Section
