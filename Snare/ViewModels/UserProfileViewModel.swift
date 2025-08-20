@@ -348,7 +348,9 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
             self.totalListeningHistoryCount = totalCount
             
             // Get recent history for display
+            print("🟦 UserProfileViewModel: Fetching listening history with limit 1000 for user \(userID)")
             let history = try await supabaseService.fetchListeningHistory(userId: userID, limit: 1000)
+            print("🟦 UserProfileViewModel: Fetched \(history.count) songs from database")
             self.listeningHistory = history
             
 
@@ -572,7 +574,9 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
         await musicServiceManager.syncAllPlatforms()
         
         // Reload data
+        print("🟦 UserProfileViewModel: forceRefreshListeningHistory - reloading data after sync")
         await fetchListeningHistory(for: userID)
+        print("🟦 UserProfileViewModel: forceRefreshListeningHistory - reload complete, now have \(self.listeningHistory.count) songs")
         
         await MainActor.run {
             self.isSyncing = false

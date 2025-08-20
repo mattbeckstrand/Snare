@@ -43,10 +43,24 @@ class SyncManager: ObservableObject {
             name: UIApplication.willEnterForegroundNotification,
             object: nil
         )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(appWillEnterForeground),
+            name: UIApplication.willEnterForegroundNotification,
+            object: nil
+        )
     }
     
     @objc private func userActivityDetected() {
         lastUserActivity = Date()
+    }
+    
+    @objc private func appWillEnterForeground() {
+        Task { [weak self] in
+            guard let self = self else { return }
+            // Kick a quick sync when app becomes active for faster freshness
+            await self.quickSync()
+        }
     }
     
     /// Start background sync with intelligent scheduling

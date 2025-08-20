@@ -22,6 +22,9 @@ struct RecentPlaysSheet: View {
     @State private var showDebugInfo = false
     @State private var debugInfoText = ""
     @State private var backgroundSyncTimer: Timer?
+    
+    // Cache for unique history to avoid recalculating
+    @State private var uniqueHistoryCache: [String: [ListeningHistory]] = [:]
 
     
     // MARK: - Initializer
@@ -69,6 +72,9 @@ struct RecentPlaysSheet: View {
                   !viewModel.isLoading else {
                 return
             }
+            
+            // Clear cache when data changes
+            uniqueHistoryCache.removeAll()
             
             Task<Void, Never> {
                 await loadDataWithoutSync()
@@ -159,16 +165,27 @@ struct RecentPlaysSheet: View {
         
         let profileUUID = UUID(uuidString: profile.id) ?? UUID()
         
+        print("🟦 RecentPlays: loadDataWithoutSync - profile: \(profile.id), currentUser: \(currentUserID)")
+        
         // Check if we have recent cached data (less than 5 minutes old)
         // Use a simple check: if we already have data and it's not empty, use it
         if !viewModel.listeningHistory.isEmpty {
             // Use cached data - no need to reload
+            print("🟦 RecentPlays: Using cached data with \(viewModel.listeningHistory.count) songs")
             await MainActor.run { initialDbLoadComplete = true }
             return
         }
         
+        print("🟦 RecentPlays: No cached data, loading from database...")
+        
         // Only load from database if cache is stale or empty
         await viewModel.loadData(for: profileUUID, currentUserID: currentUserID)
+        
+        print("🟦 RecentPlays: Database load complete, got \(viewModel.listeningHistory.count) songs")
+        
+        // Clear cache when new data is loaded
+        uniqueHistoryCache.removeAll()
+        
         await MainActor.run { initialDbLoadComplete = true }
     }
     
@@ -314,28 +331,47 @@ struct RecentPlaysSheet: View {
     
     /// Returns most-recent entries with each song shown at most once
     private func uniqueRecentHistory(limit: Int) -> [ListeningHistory] {
+        // Cache the result to avoid recalculating multiple times
+        let cacheKey = "\(viewModel.listeningHistory.count)_\(limit)"
+        if let cached = uniqueHistoryCache[cacheKey] {
+            return cached
+        }
+        
         var seenSongIds: Set<UUID> = []
         var unique: [ListeningHistory] = []
         
-        print("🎵 uniqueRecentHistory: Called with \(viewModel.listeningHistory.count) total songs")
+        print("🎵 uniqueRecentHistory: Called with \(viewModel.listeningHistory.count) total songs, requested limit: \(limit)")
         
         // Ensure newest first, then pick the first occurrence of each song
+        var totalProcessed = 0
         for entry in viewModel.listeningHistory.sorted(by: { $0.timestamp > $1.timestamp }) {
+            totalProcessed += 1
             guard let song = entry.song else { continue }
             if !seenSongIds.contains(song.id) {
                 unique.append(entry)
                 seenSongIds.insert(song.id)
-                if unique.count >= limit { break }
+                print("🎵 uniqueRecentHistory: Added unique song \(song.title) by \(song.artist) (total unique: \(unique.count))")
+                if unique.count >= limit { 
+                    print("🎵 uniqueRecentHistory: Reached limit of \(limit), stopping after processing \(totalProcessed) entries")
+                    break 
+                }
+            } else {
+                print("🎵 uniqueRecentHistory: Skipped duplicate song \(song.title) by \(song.artist)")
             }
         }
         
-        print("🎵 uniqueRecentHistory: Returning \(unique.count) unique songs")
+        print("🎵 uniqueRecentHistory: Processed \(totalProcessed) total entries, found \(unique.count) unique songs")
+        
+        print("🎵 uniqueRecentHistory: Returning \(unique.count) unique songs out of \(viewModel.listeningHistory.count) total")
         if unique.count > 0 {
             let songTitles = unique.prefix(3).compactMap { 
                 "\($0.song?.title ?? "Unknown") - \($0.timestamp.formatted(date: .omitted, time: .shortened))"
             }
             print("🎵 uniqueRecentHistory: First 3 songs: \(songTitles)")
         }
+        
+        // Cache the result
+        uniqueHistoryCache[cacheKey] = unique
         
         return unique
     }
@@ -438,8 +474,11 @@ struct RecentPlaysSheet: View {
                     .padding(.vertical, 40)
                 } else {
                     // Show the actual song data with optimized rendering
+                    // Cache the unique songs to avoid recalculating multiple times
+                    let uniqueSongs = uniqueRecentHistory(limit: 30)
+                    
                     LazyVStack(spacing: 6) {
-                        ForEach(uniqueRecentHistory(limit: 30)) { entry in
+                        ForEach(uniqueSongs) { entry in
                             if let song = entry.song {
                                 SongRow(
                                     song: song, 
