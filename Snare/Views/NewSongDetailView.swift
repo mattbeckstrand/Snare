@@ -391,39 +391,26 @@ struct SongReviewRow: View {
     
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .top, spacing: 10) {
-                if let profile = profile, let userID = UUID(uuidString: profile.id) {
-                    NavigationLink(destination: UserProfileView(userID: userID)) {
-                        ProfileAvatar(avatarUrl: profile.avatar_url, size: 36)
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                } else {
-                    ProfileAvatar(avatarUrl: profile?.avatar_url, size: 36)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(profile?.displayName ?? "Anonymous")
-                        .font(.subheadline.bold())
-                    if let rating = review.rating {
-                        HStack(spacing: 2) {
-                            ForEach(0..<5) { idx in
-                                Image(systemName: Double(idx) < rating ? "star.fill" : "star")
-                                    .foregroundColor(.yellow)
-                                    .font(.system(size: 10))
-                            }
+            HStack(alignment: .center, spacing: 10) {
+                // Profile avatar (no navigation link to avoid double chevrons)
+                ProfileAvatar(avatarUrl: profile?.avatar_url, size: 36)
+                
+                // Name
+                Text(profile?.displayName ?? "Anonymous")
+                    .font(.subheadline.bold())
+                
+                // Rating stars
+                if let rating = review.rating {
+                    HStack(spacing: 2) {
+                        ForEach(0..<5) { idx in
+                            Image(systemName: Double(idx) < rating ? "star.fill" : "star")
+                                .foregroundColor(.yellow)
+                                .font(.system(size: 12))
                         }
                     }
                 }
+                
                 Spacer()
-                // comment badge
-                if commentCount > 0 {
-                    HStack(spacing: 4) {
-                        Image(systemName: "bubble.right")
-                            .font(.system(size: 11))
-                        Text("\(commentCount)")
-                            .appTextStyle(.caption)
-                    }
-                    .foregroundColor(.secondary)
-                }
             }
             if let reviewText = review.review, !reviewText.isEmpty {
                 Text(reviewText)

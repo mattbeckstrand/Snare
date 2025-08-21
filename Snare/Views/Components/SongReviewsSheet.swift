@@ -28,7 +28,10 @@ struct SongReviewsSheet: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 } else {
                     List(displayedReviews) { review in
-                        ReviewRow(review: review)
+                        NavigationLink(destination: ReviewDetailView(favorite: review, profile: review.user)) {
+                            ReviewRow(review: review)
+                        }
+                        .buttonStyle(PlainButtonStyle())
                     }
                     .listStyle(.plain)
                 }
@@ -93,38 +96,35 @@ private struct ReviewRow: View {
     
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 12) {
-                if let user = review.user, let userID = UUID(uuidString: user.id) {
-                    NavigationLink(destination: UserProfileView(userID: userID)) {
-                        ProfileAvatar.small(avatarUrl: user.avatar_url)
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                } else {
-                    ProfileAvatar.small(avatarUrl: review.user?.avatar_url ?? "")
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(review.user?.display_name ?? review.user?.username ?? "Unknown")
-                        .font(.headline)
-                    if let rating = review.rating, rating > 0 {
-                        HStack(spacing: 2) {
-                            ForEach(0..<5, id: \.self) { index in
-                                let lower = Double(index)
-                                let symbol: String = {
-                                    if rating >= lower + 1.0 {
-                                        return "star.fill"
-                                    } else if rating >= lower + 0.5 {
-                                        return "star.leadinghalf.filled"
-                                    } else {
-                                        return "star"
-                                    }
-                                }()
-                                Image(systemName: symbol)
-                                    .appTextStyle(.caption)
-                                    .foregroundColor(symbol == "star" ? .gray.opacity(0.3) : .yellow)
-                            }
+            HStack(alignment: .center, spacing: 12) {
+                // Profile avatar (no navigation link to avoid double chevrons)
+                ProfileAvatar.small(avatarUrl: review.user?.avatar_url ?? "")
+                
+                // Name
+                Text(review.user?.display_name ?? review.user?.username ?? "Unknown")
+                    .font(.headline)
+                
+                // Rating stars
+                if let rating = review.rating, rating > 0 {
+                    HStack(spacing: 2) {
+                        ForEach(0..<5, id: \.self) { index in
+                            let lower = Double(index)
+                            let symbol: String = {
+                                if rating >= lower + 1.0 {
+                                    return "star.fill"
+                                } else if rating >= lower + 0.5 {
+                                    return "star.leadinghalf.filled"
+                                } else {
+                                    return "star"
+                                }
+                            }()
+                            Image(systemName: symbol)
+                                .font(.system(size: 12))
+                                .foregroundColor(symbol == "star" ? .gray.opacity(0.3) : .yellow)
                         }
                     }
                 }
+                
                 Spacer()
             }
             if let reviewText = review.review, !reviewText.isEmpty {
