@@ -758,10 +758,9 @@ struct UserProfileView: View {
     @ViewBuilder
     private var followersFollowingButtons: some View {
         HStack(spacing: 16) {
-            NavigationLink(destination: FollowListView(profiles: viewModel.followers, listType: .followers)
-                .onAppear {
-                    // FollowListView (followers) appeared
-                }) {
+            Button(action: {
+                showFollowers = true
+            }) {
                 HStack(spacing: 4) {
                     Text("\(viewModel.followers.count)")
                         .appTextStyle(.secondary)
@@ -772,14 +771,10 @@ struct UserProfileView: View {
                 }
             }
             .buttonStyle(PlainButtonStyle())
-            .onTapGesture {
-                // UserProfileView Followers NavigationLink tapped
-            }
             
-            NavigationLink(destination: FollowListView(profiles: viewModel.following, listType: .following)
-                .onAppear {
-                    // FollowListView (following) appeared
-                }) {
+            Button(action: {
+                showFollowing = true
+            }) {
                 HStack(spacing: 4) {
                     Text("\(viewModel.following.count)")
                         .appTextStyle(.secondary)
@@ -790,9 +785,6 @@ struct UserProfileView: View {
                 }
             }
             .buttonStyle(PlainButtonStyle())
-            .onTapGesture {
-                // UserProfileView Following NavigationLink tapped
-            }
         }
     }
     

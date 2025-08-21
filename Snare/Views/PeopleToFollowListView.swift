@@ -4,27 +4,21 @@ struct PeopleToFollowListView: View {
     let recommendedPeople: [RecommendedPerson]
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @EnvironmentObject var authViewModel: AuthViewModel
+    @State private var selectedProfileForNavigation: UUID? = nil
     
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVStack(spacing: 0) {
+                LazyVStack(spacing: 12) {
                     ForEach(recommendedPeople) { recommendedPerson in
-                        EnhancedPersonCard(recommendedPerson: recommendedPerson)
-                        
-                        // Add divider between cards (except for last one)
-                        if recommendedPerson.id != recommendedPeople.last?.id {
-                            Divider()
-                                .padding(.leading, 84) // Align with text content
-                        }
+                        EnhancedPersonCardWithNavigation(recommendedPerson: recommendedPerson)
                     }
                 }
-                .background(Color(.systemBackground))
-                .cornerRadius(12)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 8)
                 .padding(.vertical, 16)
             }
-            .background(Color(.systemGroupedBackground))
+            .background(Color(.systemBackground))
             .navigationTitle("Suggested Followers")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
@@ -34,6 +28,19 @@ struct PeopleToFollowListView: View {
                     }
                     .fontWeight(.semibold)
                 }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("NavigateToProfile"))) { notification in
+                if let userId = notification.userInfo?["userId"] as? UUID {
+                    selectedProfileForNavigation = userId
+                }
+            }
+            .fullScreenCover(item: $selectedProfileForNavigation) { profileId in
+                UserProfileView(userID: profileId, showCustomNavBar: true)
+                    .environmentObject(authViewModel)
+            }
+            .onDisappear {
+                // Reset navigation state when modal is dismissed
+                selectedProfileForNavigation = nil
             }
         }
     }
