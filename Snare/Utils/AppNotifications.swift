@@ -51,4 +51,6 @@ extension Notification.Name {
     static let dismissSongSelection = Notification.Name("dismissSongSelection")
     static let ScrollToBottomComment = Notification.Name("ScrollToBottomComment")
     static let NavigateToProfile = Notification.Name("NavigateToProfile")
+    static let TabReselected = Notification.Name("TabReselected")
+    static let HomeTabReselected = Notification.Name("HomeTabReselected")
 }
