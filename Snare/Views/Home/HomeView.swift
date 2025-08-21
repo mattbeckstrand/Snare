@@ -46,8 +46,8 @@ struct HomeView: View {
 
     
     @State private var activeProfilePresentedAt: Date? = nil
-    // Feed toggle: 0 = Following, 1 = For You
-    @State private var selectedFeedSegment: Int = 0
+    // Feed toggle: 0 = Following, 1 = For You (default For You for new users)
+    @State private var selectedFeedSegment: Int = 1
     var body: some View {
         homeViewContent
     }
@@ -172,9 +172,25 @@ HStack(alignment: .bottom, spacing: 8) {
                     Task.detached {
                         await viewModel.fetchForYouActivityOptimized()
                     }
+                    
+                    // Load persisted feed preference per-user (default to For You if none)
+                    if let userId = authViewModel.user?.id {
+                        let key = "home_feed_selection_\(userId)"
+                        if let stored = UserDefaults.standard.object(forKey: key) as? Int {
+                            self.selectedFeedSegment = stored
+                        } else {
+                            self.selectedFeedSegment = 1
+                            UserDefaults.standard.set(1, forKey: key)
+                        }
+                    }
                 }
             }
             .onChange(of: selectedFeedSegment) { newVal in
+                // Persist selection per-user
+                if let userId = authViewModel.user?.id {
+                    let key = "home_feed_selection_\(userId)"
+                    UserDefaults.standard.set(newVal, forKey: key)
+                }
                 if newVal == 1 && viewModel.forYouActivity.isEmpty && !viewModel.isForYouLoading {
                     Task { await viewModel.fetchForYouActivityOptimized() }
                 }
@@ -458,11 +474,23 @@ HStack(alignment: .bottom, spacing: 8) {
     }
     
     private var headerSection: some View {
-        HStack {
+        HStack(spacing: 6) {
             Text("Snare")
                 .font(.system(size: 32, weight: .bold, design: .serif))
                 .foregroundColor(.primary)
                 .accessibilityLabel("Anthology")
+            Menu {
+                Button(action: { selectedFeedSegment = 0 }) {
+                    Label("Following", systemImage: "person.2")
+                }
+                Button(action: { selectedFeedSegment = 1 }) {
+                    Label("For You", systemImage: "star")
+                }
+            } label: {
+                Image(systemName: "chevron.down")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(.primary)
+            }
             Spacer()
         }
         .padding(.horizontal, 20)
@@ -591,15 +619,7 @@ HStack(alignment: .bottom, spacing: 8) {
                     ))
                 }
                 
-                // Feed toggle: Following vs For You
-                HStack {
-                    Picker("Feed", selection: $selectedFeedSegment) {
-                        Text("Following").tag(0)
-                        Text("For You").tag(1)
-                    }
-                    .pickerStyle(SegmentedPickerStyle())
-                }
-                .padding(.horizontal, 20)
+                // Removed segmented control; dropdown added in header
                 
                 // Feed Section (Following or For You)
                 VStack(alignment: .leading, spacing: 16) {
