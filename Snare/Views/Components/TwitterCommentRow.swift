@@ -349,7 +349,7 @@ struct TwitterCommentRow: View {
     private var commentHeader: some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             if let author = author, let authorId = authorId {
-                NavigationLink(destination: ProfileNavigationHelper.profileView(for: authorId)) {
+                NavigationLink(destination: ProfileNavigationHelper.profileView(for: authorId, showCustomNavBar: true)) {
                     Text(author.displayName ?? author.username ?? "Unknown")
                         .appTextStyle(.secondary)
                 }
