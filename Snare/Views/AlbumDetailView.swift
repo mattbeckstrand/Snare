@@ -128,6 +128,7 @@ struct AlbumDetailView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("Commentary")
                         .appTextStyle(.sectionTitle)
+                    
                     if reviews.filter { (($0.review ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false) }.isEmpty {
                         Text("No commentary yet. Be the first!")
                             .font(.body)
@@ -137,7 +138,7 @@ struct AlbumDetailView: View {
                     } else {
                         let textReviews = reviews.filter { (($0.review ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false) }
                         let subset = Array(textReviews.prefix(3))
-                        ForEach(subset.indices, id: \ .self) { idx in
+                        ForEach(subset.indices, id: \.self) { idx in
                             let review = subset[idx]
                             NavigationLink(destination: ReviewDetailView(favorite: review, profile: review.user)) {
                                 SongReviewRow(review: review)
@@ -146,6 +147,7 @@ struct AlbumDetailView: View {
                             .buttonStyle(PlainButtonStyle())
                             .padding(.vertical, 4)
 
+                            // Add divider except after the last item
                             if idx < subset.count - 1 {
                                 Divider()
                             }
@@ -670,15 +672,154 @@ struct AlbumListenersSheet: View {
 
 struct AlbumReviewsSheet: View {
     let album: Album
+    @Environment(\.dismiss) private var dismiss
+    @State private var reviews: [UserFavorite] = []
+    @State private var isLoading = true
+    @State private var errorMessage: String? = nil
+    // Toggle to show only reviews from users the current user follows
+    @State private var showFollowingOnly = false
+    // Cache of following user IDs for fast lookup
+    @State private var followingUserIDs: Set<String> = []
     
     var body: some View {
         NavigationView {
-            SimpleReviewFeed.albumReviews(startingWith: album, title: "Album Reviews")
-                .navigationTitle("Reviews")
-                .navigationBarTitleDisplayMode(.inline)
+            Group {
+                if isLoading {
+                    ProgressView("Loading reviews…")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                } else if let errorMessage = errorMessage {
+                    Text(errorMessage)
+                        .foregroundColor(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                } else if displayedReviews.isEmpty {
+                    Text("No reviews yet")
+                        .foregroundColor(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                } else {
+                    List(displayedReviews) { review in
+                        AlbumReviewRow(review: review)
+                    }
+                    .listStyle(.plain)
+                }
+            }
+            .navigationTitle("Reviews")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("Done") { dismiss() }
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button(action: { showFollowingOnly.toggle() }) {
+                        Text(showFollowingOnly ? "All" : "Following")
+                    }
+                }
+            }
+        }
+        .onAppear(perform: loadReviews)
+    }
+    
+    private var displayedReviews: [UserFavorite] {
+        if showFollowingOnly {
+            return reviews.filter { review in
+                guard let userID = review.user?.id else { return false }
+                return followingUserIDs.contains(userID)
+            }
+        } else {
+            return reviews
+        }
+    }
+    
+    private func loadReviews() {
+        Task {
+            do {
+                // Try to load reviews by album ID first
+                var fetchedReviews: [UserFavorite] = []
+                do {
+                    fetchedReviews = try await UnifiedReviewService.shared.fetchReviewsForAlbum(album)
+                } catch {
+                    // If that fails, try to load by title and artist as fallback
+                    print("Failed to load reviews by ID, trying by title/artist: \(error)")
+                    fetchedReviews = try await UnifiedReviewService.shared.fetchReviewsForAlbumByTitle(album)
+                }
+                
+                // Load following profiles separately (don't fail if this fails)
+                var followingProfiles: [Profile] = []
+                do {
+                    if let currentUser = AuthService.shared.session?.user {
+                        followingProfiles = try await RelationshipService.shared.fetchFollowing(for: currentUser.id)
+                    }
+                } catch {
+                    // Don't fail the entire function if following fails
+                    print("Failed to load following profiles: \(error)")
+                }
+
+                await MainActor.run {
+                    self.reviews = fetchedReviews
+                    self.followingUserIDs = Set(followingProfiles.map { $0.id })
+                    self.isLoading = false
+                }
+            } catch {
+                await MainActor.run {
+                    self.errorMessage = "Failed to load reviews: \(error.localizedDescription)"
+                    self.isLoading = false
+                    print("Error loading reviews: \(error)")
+                }
+            }
         }
     }
 }
+
+// MARK: - Album Review Row
+private struct AlbumReviewRow: View {
+    let review: UserFavorite
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 12) {
+                if let user = review.user, let userID = UUID(uuidString: user.id) {
+                    NavigationLink(destination: UserProfileView(userID: userID)) {
+                        ProfileAvatar.small(avatarUrl: user.avatar_url)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                } else {
+                    ProfileAvatar.small(avatarUrl: review.user?.avatar_url ?? "")
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(review.user?.display_name ?? review.user?.username ?? "Unknown")
+                        .font(.headline)
+                    if let rating = review.rating, rating > 0 {
+                        HStack(spacing: 2) {
+                            ForEach(0..<5, id: \.self) { index in
+                                let lower = Double(index)
+                                let symbol: String = {
+                                    if rating >= lower + 1.0 {
+                                        return "star.fill"
+                                    } else if rating >= lower + 0.5 {
+                                        return "star.leadinghalf.filled"
+                                    } else {
+                                        return "star"
+                                    }
+                                }()
+                                Image(systemName: symbol)
+                                    .appTextStyle(.caption)
+                                    .foregroundColor(symbol == "star" ? .gray.opacity(0.3) : .yellow)
+                            }
+                        }
+                    }
+                }
+                Spacer()
+            }
+            if let reviewText = review.review, !reviewText.isEmpty {
+                Text(reviewText)
+                    .font(.body)
+                    .foregroundColor(.primary)
+            }
+        }
+        .padding(.vertical, 8)
+    }
+}
+
+
 
 private let itemFormatter: DateFormatter = {
     let formatter = DateFormatter()

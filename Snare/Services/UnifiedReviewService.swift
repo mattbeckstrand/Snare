@@ -316,6 +316,28 @@ class UnifiedReviewService: ObservableObject {
         return filteredReviews
     }
     
+    func fetchReviewsForAlbumByTitle(_ album: Album, limit: Int = 20) async throws -> [UserFavorite] {
+        guard let client = client else {
+            throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
+        
+        // Search for reviews by album title and artist instead of ID
+        let reviews: [UserFavorite] = try await client.from("reviews")
+            .select("*, user:profiles(*)")
+            .eq("item_type", value: "album")
+            .ilike("title", value: album.title)
+            .ilike("artist", value: "%\(album.artist)%")
+            .order("created_at", ascending: false)
+            .limit(limit)
+            .execute()
+            .value
+        
+        // Filter out reviews from users who have blocked the current user
+        let filteredReviews = await filterUsersWhoBlockedMe(from: reviews)
+        
+        return filteredReviews
+    }
+    
     func fetchReviewsForArtist(_ artist: String, limit: Int = 20) async throws -> [UserFavorite] {
         guard let client = client else {
             throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
