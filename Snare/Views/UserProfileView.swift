@@ -296,6 +296,15 @@ struct UserProfileView: View {
             UserProfileView(userID: profileId, showCustomNavBar: true)
                 .environmentObject(authViewModel)
         }
+        // Present FollowListView for followers/following
+        .fullScreenCover(isPresented: $showFollowers) {
+            FollowListView(profiles: viewModel.followers, listType: .followers)
+                .environmentObject(authViewModel)
+        }
+        .fullScreenCover(isPresented: $showFollowing) {
+            FollowListView(profiles: viewModel.following, listType: .following)
+                .environmentObject(authViewModel)
+        }
         // Removed deep link listeners to prevent conflicts with ContentView navigation
         // Handle replies tab navigation state
         .onChange(of: repliesNavigationState) { newState in
@@ -435,8 +444,7 @@ struct UserProfileView: View {
                 errorView
             }
             
-            NavigationLink(destination: FollowListView(profiles: viewModel.followers, listType: .followers), isActive: $showFollowers) { EmptyView() }
-            NavigationLink(destination: FollowListView(profiles: viewModel.following, listType: .following), isActive: $showFollowing) { EmptyView() }
+            // Followers/Following navigation handled by fullScreenCover below
         }
         .onAppear {
                     // UserProfileView ZStack appeared

@@ -188,7 +188,6 @@ struct DiscoverView: View {
                     }
                 }) {
                     UserRowView(user: user)
-                        .padding(.vertical, 4)
                 }
                 .buttonStyle(PlainButtonStyle())
             }

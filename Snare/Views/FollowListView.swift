@@ -7,6 +7,7 @@ struct FollowListView: View {
     @State private var showSearch = false
     @State private var relationshipStatuses: [String: RelationshipStatus] = [:]
     @State private var selectedProfileForNavigation: UUID? = nil
+    @Environment(\.dismiss) private var dismiss
 
     enum ListType {
         case followers
@@ -105,6 +106,10 @@ struct FollowListView: View {
             .navigationTitle(listType == .followers ? "Followers" : "Following")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    FrostedIconButton(systemName: "chevron.left", action: { dismiss() })
+                }
+                
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button(action: {
                         showSearch.toggle()

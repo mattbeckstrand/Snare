@@ -63,6 +63,10 @@ struct ProfileView: View {
 
     @State private var showPlaylistSelector = false
     
+    // Followers/Following navigation state
+    @State private var showFollowers = false
+    @State private var showFollowing = false
+    
     // Ratings state for the favorite views
     @State private var songRatings: [UUID: Double] = [:]
     @State private var albumRatings: [String: Double] = [:]
@@ -323,7 +327,7 @@ struct ProfileView: View {
     
     private var followersFollowingCounts: some View {
         HStack(spacing: 16) {
-            NavigationLink(destination: FollowListView(profiles: viewModel.followers, listType: .followers)) {
+            Button(action: { showFollowers = true }) {
                 HStack(spacing: 4) {
                     Text("\(viewModel.followerCount)")
                         .appTextStyle(.secondary)
@@ -335,7 +339,7 @@ struct ProfileView: View {
             }
             .buttonStyle(PlainButtonStyle())
             
-            NavigationLink(destination: FollowListView(profiles: viewModel.following, listType: .following)) {
+            Button(action: { showFollowing = true }) {
                 HStack(spacing: 4) {
                     Text("\(viewModel.followingCount)")
                         .appTextStyle(.secondary)
@@ -1022,6 +1026,15 @@ struct ProfileView: View {
                     DiscoveryDetailView(discovery: discovery, profile: discovery.user, targetCommentId: nil)
                         .environmentObject(authViewModel)
                 }
+            }
+            // Present FollowListView for followers/following
+            .fullScreenCover(isPresented: $showFollowers) {
+                FollowListView(profiles: viewModel.followers, listType: .followers)
+                    .environmentObject(authViewModel)
+            }
+            .fullScreenCover(isPresented: $showFollowing) {
+                FollowListView(profiles: viewModel.following, listType: .following)
+                    .environmentObject(authViewModel)
             }
             // Removed deep link listeners to prevent conflicts with ContentView navigation
             // Handle replies tab navigation state
