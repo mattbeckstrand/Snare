@@ -13,6 +13,11 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     @Published var appleMusicAuthStatus: AppleMusicAuthStatus = .notDetermined
     @Published var currentUserID: UUID?
     @Published var displayedFollowingActivity: [FeedItem] = []
+    // FOR YOU feed
+    @Published var forYouActivity: [FeedItem] = []
+    @Published var displayedForYouActivity: [FeedItem] = []
+    @Published var isForYouLoading = false
+    @Published var forYouFeedError: String? = nil
     @Published var isHomeFeedLoading = false
     @Published var homeFeedError: String? = nil
     @Published var showFirstReviewPrompt: Bool = false
@@ -54,6 +59,11 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     private var currentPage = 0
     private var hasMoreFollowingActivity = true
     private var isLoadingMoreActivity = false
+    // FOR YOU pagination state
+    private let forYouPageSize = 20
+    private var forYouCurrentPage = 0
+    private var hasMoreForYouActivity = true
+    private var isLoadingMoreForYouActivity = false
     
     // Computed properties from managers
     var isLoading: Bool { loadingStateManager.isLoading }
@@ -518,6 +528,13 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                     }
                 }
                 
+                // Preload For You feed in background
+                group.addTask {
+                    await PerformanceTracker.time("HomeViewModel.fetchForYouActivity") {
+                        await self.fetchForYouActivityOptimized()
+                    }
+                }
+                
                 group.addTask {
                     await PerformanceTracker.time("HomeViewModel.checkAppleMusicAuth") {
                         await self.checkAppleMusicAuthStatus()
@@ -816,6 +833,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                     // CENTRALIZED: Use HomeViewCacheManager for recent plays update
                     await HomeViewCacheManager.shared.updateRecentPlaysData()
                 }
+                group.addTask { await self.fetchForYouActivityOptimized() }
             }
             
             let refreshTime = Date().timeIntervalSince(startTime)
@@ -828,6 +846,129 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         
         self.refreshTask = task
         await task.value
+    }
+
+    // MARK: - FOR YOU feed (global posts excluding reposts)
+    /// Fetch global reviews (with content) and discoveries from all users, excluding reposts
+    /// Applies basic block filtering both directions
+    func fetchForYouActivityOptimized() async {
+        guard !isForYouLoading else { return }
+        isForYouLoading = true
+        forYouFeedError = nil
+        defer { isForYouLoading = false }
+
+        do {
+            let startTime = Date()
+            let client = SupabaseService.shared.client
+
+            // Get block lists for current user (both directions) to filter content
+            var blockedUserIds = Set<String>()
+            var usersWhoBlockedMe = Set<String>()
+            if let currentId = authService.session?.user.id {
+                do {
+                    let blockedProfiles = try await BlockService.shared.getBlockedUsers(for: currentId)
+                    blockedUserIds = Set(blockedProfiles.map { $0.id.lowercased() })
+                } catch {}
+                do {
+                    let blockedMe = try await BlockService.shared.getUsersWhoBlockedMe(userId: currentId)
+                    usersWhoBlockedMe = Set(blockedMe.map { $0.uuidString.lowercased() })
+                } catch {}
+            }
+
+            // Fetch recent reviews from everyone (with content only)
+            var allReviews: [UserFavorite] = try await client.database
+                .from("reviews")
+                .select("*, user:profiles!user_id(*)")
+                .order("created_at", ascending: false)
+                .limit(100)
+                .execute()
+                .value
+
+            // Keep only meaningful reviews (text or rating) and exclude discovery shares (handled via discoveries table)
+            allReviews = allReviews.filter { review in
+                let hasContent = (review.review?.isEmpty == false) || (review.rating ?? 0) > 0
+                var isDiscoveryShare = false
+                if let meta = review.itemMetadata,
+                   let data = meta.data(using: .utf8),
+                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let shareType = json["share_type"] as? String {
+                    isDiscoveryShare = (shareType == "discovery")
+                }
+                // Respect block filters and require attached user
+                let userId = review.user?.id.lowercased() ?? review.userId.lowercased()
+                let isBlocked = blockedUserIds.contains(userId) || usersWhoBlockedMe.contains(userId)
+                return hasContent && !isDiscoveryShare && !isBlocked && (review.user != nil)
+            }
+
+            // Fetch discoveries globally
+            let discoveries = try await DiscoveryService.shared.fetchDiscoveries(limit: 100, currentUserId: self.currentUserID)
+            let filteredDiscoveries = discoveries.filter { disc in
+                guard let user = disc.user else { return false }
+                let uid = user.id.lowercased()
+                return !blockedUserIds.contains(uid) && !usersWhoBlockedMe.contains(uid)
+            }
+
+            // Build feed items (exclude reposts by construction)
+            var items: [FeedItem] = []
+            items.append(contentsOf: allReviews.compactMap { rev in
+                guard let profile = rev.user else { return nil }
+                return .review(rev, profile)
+            })
+            items.append(contentsOf: filteredDiscoveries.compactMap { disc in
+                guard let profile = disc.user else { return nil }
+                return .discovery(disc, profile)
+            })
+
+            // Sort by timestamp desc
+            items.sort { $0.timestamp > $1.timestamp }
+
+            await MainActor.run {
+                self.forYouActivity = items
+                self.displayedForYouActivity = Array(items.prefix(self.forYouPageSize))
+                self.forYouCurrentPage = 1
+                self.hasMoreForYouActivity = items.count > self.forYouPageSize
+            }
+
+            let fetchTime = Date().timeIntervalSince(startTime)
+            self.performanceMetrics["for_you_fetch"] = fetchTime
+
+        } catch {
+            await MainActor.run {
+                self.forYouFeedError = "Failed to load For You feed."
+                self.forYouActivity = []
+                self.displayedForYouActivity = []
+                self.hasMoreForYouActivity = false
+            }
+        }
+    }
+
+    /// Pagination for For You feed
+    func loadMoreForYouActivityIfNeeded(currentItem item: FeedItem) {
+        guard let lastItem = displayedForYouActivity.last else { return }
+        guard item.id == lastItem.id else { return }
+        guard !isLoadingMoreForYouActivity else { return }
+        guard hasMoreForYouActivity else { return }
+
+        isLoadingMoreForYouActivity = true
+
+        Task {
+            let nextStart = displayedForYouActivity.count
+            let nextEnd = min(nextStart + forYouPageSize, forYouActivity.count)
+            if nextStart < forYouActivity.count {
+                let nextSlice = forYouActivity[nextStart..<nextEnd]
+                await MainActor.run {
+                    self.displayedForYouActivity.append(contentsOf: nextSlice)
+                    self.forYouCurrentPage += 1
+                    self.hasMoreForYouActivity = nextEnd < self.forYouActivity.count
+                    self.isLoadingMoreForYouActivity = false
+                }
+            } else {
+                await MainActor.run {
+                    self.isLoadingMoreForYouActivity = false
+                    self.hasMoreForYouActivity = false
+                }
+            }
+        }
     }
     
     /// Special refresh after posting that preserves recently posted content at the top
