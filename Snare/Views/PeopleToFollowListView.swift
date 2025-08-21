@@ -4,6 +4,8 @@ struct PeopleToFollowListView: View {
     let recommendedPeople: [RecommendedPerson]
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @EnvironmentObject var authViewModel: AuthViewModel
+    @State private var selectedProfileForNavigation: UUID? = nil
     
     var body: some View {
         NavigationStack {
@@ -26,6 +28,19 @@ struct PeopleToFollowListView: View {
                     }
                     .fontWeight(.semibold)
                 }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("NavigateToProfile"))) { notification in
+                if let userId = notification.userInfo?["userId"] as? UUID {
+                    selectedProfileForNavigation = userId
+                }
+            }
+            .fullScreenCover(item: $selectedProfileForNavigation) { profileId in
+                UserProfileView(userID: profileId, showCustomNavBar: true)
+                    .environmentObject(authViewModel)
+            }
+            .onDisappear {
+                // Reset navigation state when modal is dismissed
+                selectedProfileForNavigation = nil
             }
         }
     }

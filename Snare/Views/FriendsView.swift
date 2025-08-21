@@ -84,6 +84,7 @@ struct FriendsView: View {
             }
             .sheet(isPresented: $showAllSuggested) {
                 PeopleToFollowListView(recommendedPeople: viewModel.recommendedPeople)
+                    .environmentObject(authViewModel)
             }
             .sheet(isPresented: $showAllUsers) {
                 AllUsersListView()
@@ -94,8 +95,23 @@ struct FriendsView: View {
                     .environmentObject(authViewModel)
             }
             .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("NavigateToProfile"))) { notification in
-                if let userId = notification.userInfo?["userId"] as? UUID {
-                    selectedProfileForNavigation = userId
+                // Only handle navigation if no modals are currently active
+                if !showAllSuggested && !showAllUsers {
+                    if let userId = notification.userInfo?["userId"] as? UUID {
+                        selectedProfileForNavigation = userId
+                    }
+                }
+            }
+            .onChange(of: showAllSuggested) { isShowing in
+                if !isShowing {
+                    // Clear navigation state when modal is dismissed
+                    selectedProfileForNavigation = nil
+                }
+            }
+            .onChange(of: showAllUsers) { isShowing in
+                if !isShowing {
+                    // Clear navigation state when modal is dismissed
+                    selectedProfileForNavigation = nil
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ReturnFromProfile"))) { _ in

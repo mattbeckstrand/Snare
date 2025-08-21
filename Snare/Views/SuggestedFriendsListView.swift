@@ -386,6 +386,10 @@ struct AllUsersListView: View {
                 UserProfileView(userID: profileId, showCustomNavBar: true)
                     .environmentObject(authViewModel)
             }
+            .onDisappear {
+                // Reset navigation state when modal is dismissed
+                selectedProfileForNavigation = nil
+            }
         }
     }
 }
