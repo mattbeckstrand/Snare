@@ -484,10 +484,6 @@ HStack(alignment: .bottom, spacing: 8) {
     
     private var headerSection: some View {
         HStack(spacing: 6) {
-            Text("Snare")
-                .font(.system(size: 32, weight: .bold, design: .serif))
-                .foregroundColor(.primary)
-                .accessibilityLabel("Anthology")
             Menu {
                 Button(action: { selectedFeedSegment = 0 }) {
                     Label("Following", systemImage: "person.2")
@@ -496,10 +492,17 @@ HStack(alignment: .bottom, spacing: 8) {
                     Label("For You", systemImage: "star")
                 }
             } label: {
-                Image(systemName: "chevron.down")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundColor(.primary)
-                    .offset(y: 2)
+                HStack(spacing: 6) {
+                    Text("Snare")
+                        .font(.system(size: 32, weight: .bold, design: .serif))
+                        .foregroundColor(.primary)
+                        .accessibilityLabel("Anthology")
+                    Image(systemName: "chevron.down")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(.primary)
+                        .offset(y: 2)
+                }
+                .contentShape(Rectangle())
             }
             Spacer()
         }
