@@ -46,6 +46,8 @@ struct HomeView: View {
 
     
     @State private var activeProfilePresentedAt: Date? = nil
+    // Feed toggle: 0 = Following, 1 = For You
+    @State private var selectedFeedSegment: Int = 0
     var body: some View {
         homeViewContent
     }
@@ -166,6 +168,15 @@ HStack(alignment: .bottom, spacing: 8) {
                             await NewMusicIndicatorService.shared.quickUpdateIndicators()
                         }
                     }
+                    // Ensure For You feed is preloaded in background once
+                    Task.detached {
+                        await viewModel.fetchForYouActivityOptimized()
+                    }
+                }
+            }
+            .onChange(of: selectedFeedSegment) { newVal in
+                if newVal == 1 && viewModel.forYouActivity.isEmpty && !viewModel.isForYouLoading {
+                    Task { await viewModel.fetchForYouActivityOptimized() }
                 }
             }
             .onChange(of: newMusicService.hasNewMusicIndicators) { hasIndicators in
@@ -580,88 +591,95 @@ HStack(alignment: .bottom, spacing: 8) {
                     ))
                 }
                 
-                // PHASE 3 OPTIMIZATION: Following Activity Section using cached data
+                // Feed toggle: Following vs For You
+                HStack {
+                    Picker("Feed", selection: $selectedFeedSegment) {
+                        Text("Following").tag(0)
+                        Text("For You").tag(1)
+                    }
+                    .pickerStyle(SegmentedPickerStyle())
+                }
+                .padding(.horizontal, 20)
+                
+                // Feed Section (Following or For You)
                 VStack(alignment: .leading, spacing: 16) {
-                    // Always show cached content if it exists, even during refresh
-                    if !homeViewCache.cachedFollowingActivity.isEmpty {
-                        LazyVStack(spacing: 4) {
-                            ForEach(Array(homeViewCache.cachedFollowingActivity.enumerated()), id: \.element.id) { index, activity in
-                                followingActivityRow(for: activity)
-                                    .onAppear {
-                                        viewModel.loadMoreFollowingActivityIfNeeded(currentItem: activity)
-                                    }
-                                
-                                // Show tutorial overlays after first review based on phase
-                                if index == 0 {
-                                    if viewModel.tutorialPhase == .feedIntro {
-                                        FeedIntroOverlay {
-                                            viewModel.advanceTutorial()
+                    if selectedFeedSegment == 0 {
+                        // FOLLOWING FEED (existing behavior using cached data)
+                        if !homeViewCache.cachedFollowingActivity.isEmpty {
+                            LazyVStack(spacing: 4) {
+                                ForEach(Array(homeViewCache.cachedFollowingActivity.enumerated()), id: \.element.id) { index, activity in
+                                    followingActivityRow(for: activity)
+                                        .onAppear { viewModel.loadMoreFollowingActivityIfNeeded(currentItem: activity) }
+                                    // Show tutorial overlays after first review based on phase
+                                    if index == 0 {
+                                        if viewModel.tutorialPhase == .feedIntro {
+                                            FeedIntroOverlay { viewModel.advanceTutorial() }
+                                                .padding(.vertical, 8)
+                                        } else if viewModel.tutorialPhase == .carouselIntro {
+                                            CarouselIntroOverlay { viewModel.advanceTutorial() }
+                                                .padding(.vertical, 8)
                                         }
-                                        .padding(.vertical, 8)
-                                    } else if viewModel.tutorialPhase == .carouselIntro {
-                                        CarouselIntroOverlay {
-                                            viewModel.advanceTutorial()
-                                        }
-                                        .padding(.vertical, 8)
                                     }
                                 }
-                            }
-                            // Footer loader when more content exists
-                            if viewModel.displayedFollowingActivity.count < viewModel.followingActivity.count {
-                                ProgressView()
-                                    .padding()
-                            }
-                        }
-                        .padding(.horizontal, 12)
-                    } else if homeViewCache.isFeedLoading {
-                        // Show skeleton only if loading and no cached data
-                        VStack(spacing: 8) {
-                            // Inline error when connection is unstable
-                            if let feedError = homeViewCache.feedError {
-                                HStack(spacing: 8) {
-                                    Image(systemName: "wifi.exclamationmark")
-                                        .foregroundColor(.orange)
-                                    Text(feedError)
-                                        .appTextStyle(.secondary)
-                                        .foregroundColor(.orange)
+                                if viewModel.displayedFollowingActivity.count < viewModel.followingActivity.count {
+                                    ProgressView().padding()
                                 }
-                                .padding(.vertical, 8)
                             }
-
-                            ForEach(0..<3) { _ in
-                                feedCardSkeleton
-                            }
-                            Spacer()
-                        }
-                    } else {
-                        // Show tutorial overlays based on phase, otherwise show empty state
-                        if viewModel.tutorialPhase == .feedIntro {
-                            VStack(spacing: 16) {
-                                Text("Your feed is empty for now")
-                                    .appTextStyle(.secondary)
-                                    .foregroundColor(.gray)
-                                    .padding(.horizontal, 20)
-                                
-                                FeedIntroOverlay {
-                                    viewModel.advanceTutorial()
+                            .padding(.horizontal, 12)
+                        } else if homeViewCache.isFeedLoading {
+                            VStack(spacing: 8) {
+                                if let feedError = homeViewCache.feedError {
+                                    HStack(spacing: 8) {
+                                        Image(systemName: "wifi.exclamationmark").foregroundColor(.orange)
+                                        Text(feedError).appTextStyle(.secondary).foregroundColor(.orange)
+                                    }
+                                    .padding(.vertical, 8)
                                 }
-                                .padding(.horizontal, 4)
-                            }
-                        } else if viewModel.tutorialPhase == .carouselIntro {
-                            VStack(spacing: 16) {
-                                Text("Your feed is empty for now")
-                                    .appTextStyle(.secondary)
-                                    .foregroundColor(.gray)
-                                    .padding(.horizontal, 20)
-                                
-                                CarouselIntroOverlay {
-                                    viewModel.advanceTutorial()
-                                }
-                                .padding(.horizontal, 4)
+                                ForEach(0..<3) { _ in feedCardSkeleton }
+                                Spacer()
                             }
                         } else {
-                            // Show empty state only if not loading and no cached data
-                            Text("No activity yet. Follow some people to see what they're listening to!")
+                            if viewModel.tutorialPhase == .feedIntro {
+                                VStack(spacing: 16) {
+                                    Text("Your feed is empty for now").appTextStyle(.secondary).foregroundColor(.gray).padding(.horizontal, 20)
+                                    FeedIntroOverlay { viewModel.advanceTutorial() }.padding(.horizontal, 4)
+                                }
+                            } else if viewModel.tutorialPhase == .carouselIntro {
+                                VStack(spacing: 16) {
+                                    Text("Your feed is empty for now").appTextStyle(.secondary).foregroundColor(.gray).padding(.horizontal, 20)
+                                    CarouselIntroOverlay { viewModel.advanceTutorial() }.padding(.horizontal, 4)
+                                }
+                            } else {
+                                Text("No activity yet. Follow some people to see what they're listening to!")
+                                    .appTextStyle(.secondary).foregroundColor(.gray).padding(.horizontal, 20)
+                            }
+                        }
+                    } else {
+                        // FOR YOU FEED (global posts excluding reposts)
+                        if !viewModel.displayedForYouActivity.isEmpty {
+                            LazyVStack(spacing: 4) {
+                                ForEach(Array(viewModel.displayedForYouActivity.enumerated()), id: \.element.id) { _, activity in
+                                    followingActivityRow(for: activity)
+                                        .onAppear { viewModel.loadMoreForYouActivityIfNeeded(currentItem: activity) }
+                                }
+                                if viewModel.displayedForYouActivity.count < viewModel.forYouActivity.count {
+                                    ProgressView().padding()
+                                }
+                            }
+                            .padding(.horizontal, 12)
+                        } else if viewModel.isForYouLoading {
+                            VStack(spacing: 8) {
+                                ForEach(0..<3) { _ in feedCardSkeleton }
+                                Spacer()
+                            }
+                        } else if let err = viewModel.forYouFeedError {
+                            HStack(spacing: 8) {
+                                Image(systemName: "wifi.exclamationmark").foregroundColor(.orange)
+                                Text(err).appTextStyle(.secondary).foregroundColor(.orange)
+                            }
+                            .padding(.horizontal, 20)
+                        } else {
+                            Text("No posts yet. Check back soon!")
                                 .appTextStyle(.secondary)
                                 .foregroundColor(.gray)
                                 .padding(.horizontal, 20)
