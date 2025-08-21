@@ -490,6 +490,7 @@ HStack(alignment: .bottom, spacing: 8) {
                 Image(systemName: "chevron.down")
                     .font(.subheadline.weight(.semibold))
                     .foregroundColor(.primary)
+                    .offset(y: 2)
             }
             Spacer()
         }
