@@ -27,7 +27,7 @@ struct ProfileNavigationHelper {
     static func profileView(for userID: UUID, showCustomNavBar: Bool = true) -> some View {
         // We'll need to get the current user ID from the auth service
         // For now, we'll assume it's not the current user and let the view handle it
-        return UserProfileView(userID: userID, showCustomNavBar: showCustomNavBar)
+        return AnyView(UserProfileView(userID: userID, showCustomNavBar: showCustomNavBar))
     }
     
     /// Creates a profile view specifically for the current user

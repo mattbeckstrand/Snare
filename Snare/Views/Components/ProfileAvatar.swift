@@ -203,7 +203,7 @@ extension ProfileAvatar {
                     }
                     .buttonStyle(PlainButtonStyle())
                 } else {
-                    NavigationLink(destination: ProfileNavigationHelper.profileView(for: authorId)) {
+                    NavigationLink(destination: ProfileNavigationHelper.profileView(for: authorId, showCustomNavBar: true)) {
                         ProfileAvatar(avatarUrl: avatarUrl, size: size)
                     }
                     .buttonStyle(PlainButtonStyle())

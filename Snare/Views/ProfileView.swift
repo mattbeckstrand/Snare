@@ -1177,7 +1177,7 @@ struct UnifiedReviewsView: View {
                         Image(systemName: "magnifyingglass")
                             .foregroundColor(.secondary)
                         
-                        TextField("Search for songs or albums...", text: $searchText)
+                        TextField("Search for songs, albums, or artists...", text: $searchText)
                             .textFieldStyle(PlainTextFieldStyle())
                         
                         if !searchText.isEmpty {
@@ -1195,8 +1195,9 @@ struct UnifiedReviewsView: View {
                     )
                     .padding(.horizontal, 20)
                     
-                    // Search results
+                    // Search results with count indicator
                     if !searchText.isEmpty && !searchResults.isEmpty {
+                        // Results list
                         ScrollView {
                             LazyVStack(spacing: 8) {
                                 ForEach(searchResults, id: \.id) { result in
@@ -1216,6 +1217,18 @@ struct UnifiedReviewsView: View {
                             .padding(.horizontal, 20)
                         }
                         .frame(maxHeight: 200)
+                    } else if !searchText.isEmpty && searchResults.isEmpty {
+                        // No results found
+                        HStack {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 16))
+                                .foregroundColor(.secondary)
+                            Text("No results found for '\(searchText)'")
+                                .font(.system(size: 14))
+                                .foregroundColor(.secondary)
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 12)
                     }
                 }
                 .transition(.opacity.combined(with: .move(edge: .top)))
@@ -1365,27 +1378,46 @@ struct UnifiedReviewsView: View {
         
         Task {
             do {
+                // Search for all content types concurrently
                 async let songsTask = viewModel.searchSongs(query: query)
                 async let albumsTask = viewModel.searchAlbums(query: query)
+                async let artistsTask = viewModel.searchArtists(query: query)
                 
-                let (songs, albums) = try await (songsTask, albumsTask)
+                let (songs, albums, artists) = try await (songsTask, albumsTask, artistsTask)
                 
                 await MainActor.run {
                     var results: [ReviewCreationModal.SearchResult] = []
                     
-                    // Add songs (limit to 5)
-                    results.append(contentsOf: songs.prefix(5).map { ReviewCreationModal.SearchResult.song($0) })
+                    // Add songs (limit to 4 for better balance)
+                    results.append(contentsOf: songs.prefix(4).map { ReviewCreationModal.SearchResult.song($0) })
                     
-                    // Add albums (limit to 5)
-                    results.append(contentsOf: albums.prefix(5).map { ReviewCreationModal.SearchResult.album($0) })
+                    // Add albums (limit to 4 for better balance)
+                    results.append(contentsOf: albums.prefix(4).map { ReviewCreationModal.SearchResult.album($0) })
                     
-                    self.searchResults = results
+                    // Add artists (limit to 2 to avoid overwhelming results)
+                    results.append(contentsOf: artists.prefix(2).map { ReviewCreationModal.SearchResult.artist($0) })
+                    
+                    // Sort results by relevance (songs first, then albums, then artists)
+                    self.searchResults = results.sorted { first, second in
+                        let firstPriority = priority(for: first)
+                        let secondPriority = priority(for: second)
+                        return firstPriority < secondPriority
+                    }
                 }
             } catch {
                 await MainActor.run {
                     self.searchResults = []
                 }
             }
+        }
+    }
+    
+    // Helper function to determine search result priority for sorting
+    private func priority(for result: ReviewCreationModal.SearchResult) -> Int {
+        switch result {
+        case .song: return 1      // Songs get highest priority
+        case .album: return 2     // Albums get medium priority
+        case .artist: return 3    // Artists get lowest priority
         }
     }
     
@@ -1687,7 +1719,7 @@ struct ProfileSearchResultRow: View {
             }
         }) {
             HStack(spacing: 12) {
-                // Artwork
+                // Artwork (simplified without type badge)
                 AsyncImage(url: URL(string: result.artworkUrl)) { image in
                     image
                         .resizable()
@@ -1704,16 +1736,24 @@ struct ProfileSearchResultRow: View {
                 .frame(width: 50, height: 50)
                 .cornerRadius(8)
                 
-                // Content info
-                VStack(alignment: .leading, spacing: 2) {
+                // Content info with clean layout
+                VStack(alignment: .leading, spacing: 4) {
+                    // Title
                     Text(result.title)
                         .appTextStyle(.body)
                         .foregroundColor(.primary)
                         .lineLimit(1)
                     
+                    // Subtitle (artist/album name)
                     Text(result.subtitle)
                         .appTextStyle(.secondary)
                         .foregroundColor(.secondary)
+                        .lineLimit(1)
+                    
+                    // Media type label below
+                    Text(mediaTypeLabel)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(.blue)
                         .lineLimit(1)
                 }
                 
@@ -1743,11 +1783,21 @@ struct ProfileSearchResultRow: View {
         .buttonStyle(PlainButtonStyle())
     }
     
+    // MARK: - Computed Properties
+    
     private var iconName: String {
         switch result {
         case .song: return "music.note"
         case .album: return "opticaldisc"
         case .artist: return "person.fill"
+        }
+    }
+    
+    private var mediaTypeLabel: String {
+        switch result {
+        case .song: return "Song"
+        case .album: return "Album"
+        case .artist: return "Artist"
         }
     }
 }

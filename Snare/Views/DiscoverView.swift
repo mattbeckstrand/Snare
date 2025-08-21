@@ -42,6 +42,10 @@ struct DiscoverView: View {
             .navigationBarHidden(true)
         }
         .navigationViewStyle(StackNavigationViewStyle())
+        .fullScreenCover(item: $selectedProfileForNavigation) { profileId in
+            UserProfileView(userID: profileId, showCustomNavBar: true)
+                .environmentObject(authViewModel)
+        }
         .onAppear {
             // SEAMLESS PROFILE LOADING: Preload profile images for discover page
             Task {
@@ -178,7 +182,11 @@ struct DiscoverView: View {
     private var peopleResultsList: some View {
         VStack {
             ForEach(viewModel.userSearchResults) { user in
-                                            NavigationLink(destination: ProfileNavigationHelper.profileView(for: UUID(uuidString: user.id) ?? UUID())) {
+                Button(action: {
+                    if let userId = UUID(uuidString: user.id) {
+                        selectedProfileForNavigation = userId
+                    }
+                }) {
                     UserRowView(user: user)
                         .padding(.vertical, 4)
                 }
@@ -188,6 +196,8 @@ struct DiscoverView: View {
         .padding(.horizontal, 20)
         .padding(.top, 20)
     }
+    
+    @State private var selectedProfileForNavigation: UUID? = nil
     
     private func emptyResultsView(for scope: DiscoverViewModel.SearchFilter) -> some View {
         let (imageName, message): (String, String) = {

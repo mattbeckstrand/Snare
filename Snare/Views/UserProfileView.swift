@@ -223,14 +223,27 @@ struct UserProfileView: View {
     }
     
     var body: some View {
-        NavigationView {
-            mainBodyContent
-                .navigationBarHidden(true) // always hide system navigation bar
-                .navigationBarTitleDisplayMode(.inline)
-                .navigationBarBackButtonHidden(true) // hide the default iOS back button
-                .toolbar(.hidden, for: .navigationBar)
+        Group {
+            if showCustomNavBar {
+                // When showing custom nav bar, don't wrap in NavigationView to prevent conflicts
+                mainBodyContent
+                    .navigationBarHidden(true)
+                    .navigationBarBackButtonHidden(true)
+                    .toolbar(.hidden, for: .navigationBar)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .navigationBarTitle("", displayMode: .inline)
+            } else {
+                // When not showing custom nav bar, wrap in NavigationView for system navigation
+                NavigationView {
+                    mainBodyContent
+                        .navigationBarHidden(true)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .navigationBarBackButtonHidden(true)
+                        .toolbar(.hidden, for: .navigationBar)
+                }
+                .navigationViewStyle(StackNavigationViewStyle())
+            }
         }
-        .navigationViewStyle(StackNavigationViewStyle())
         .swipeToGoBack()
         .sheet(item: $activeSheet) { sheet in
             switch sheet {

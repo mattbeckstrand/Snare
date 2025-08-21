@@ -66,7 +66,7 @@ struct FeedReviewCard: View {
                             .buttonStyle(PlainButtonStyle())
                         } else {
                             // Use NavigationLink when no callback provided (for normal navigation contexts)
-                            NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID)) {
+                            NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID, showCustomNavBar: true)) {
                                 ProfileAvatar(
                                     avatarUrl: profile?.avatar_url, 
                                     size: 24
@@ -93,7 +93,7 @@ struct FeedReviewCard: View {
                                 .buttonStyle(PlainButtonStyle())
                             } else {
                                 // Use NavigationLink when no callback provided (for normal navigation contexts)
-                                NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID)) {
+                                NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID, showCustomNavBar: true)) {
                                     Text(name)
                                         .appTextStyle(.secondary)
                                         .lineLimit(1)

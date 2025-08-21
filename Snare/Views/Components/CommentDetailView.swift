@@ -205,7 +205,7 @@ struct CommentDetailView: View {
     private var commentHeader: some View {
         HStack(alignment: .top, spacing: 12) {
             if let author = author, let authorId = authorId {
-                NavigationLink(destination: ProfileNavigationHelper.profileView(for: authorId)) {
+                NavigationLink(destination: ProfileNavigationHelper.profileView(for: authorId, showCustomNavBar: true)) {
                     HStack(alignment: .top, spacing: 12) {
                         ProfileAvatar(avatarUrl: author.avatar_url, size: 48)
                         
