@@ -8,23 +8,15 @@ struct PeopleToFollowListView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVStack(spacing: 0) {
+                LazyVStack(spacing: 12) {
                     ForEach(recommendedPeople) { recommendedPerson in
-                        EnhancedPersonCard(recommendedPerson: recommendedPerson)
-                        
-                        // Add divider between cards (except for last one)
-                        if recommendedPerson.id != recommendedPeople.last?.id {
-                            Divider()
-                                .padding(.leading, 84) // Align with text content
-                        }
+                        EnhancedPersonCardWithNavigation(recommendedPerson: recommendedPerson)
                     }
                 }
-                .background(Color(.systemBackground))
-                .cornerRadius(12)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 8)
                 .padding(.vertical, 16)
             }
-            .background(Color(.systemGroupedBackground))
+            .background(Color(.systemBackground))
             .navigationTitle("Suggested Followers")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {

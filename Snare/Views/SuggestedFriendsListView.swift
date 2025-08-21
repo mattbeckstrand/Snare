@@ -343,20 +343,22 @@ struct AllUsersListView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {
-                        LazyVStack(spacing: 0) {
+                        LazyVStack(spacing: 12) {
                             ForEach(filteredUsers) { profile in
                                 Button(action: {
                                     selectedProfileForNavigation = UUID(uuidString: profile.id)
                                 }) {
-                                    ModernUserRowView(user: profile, initialRelationshipStatus: .notFollowing)
+                                    SearchResultCard(profile: profile)
                                 }
                                 .buttonStyle(PlainButtonStyle())
                             }
                         }
-                        .padding(.vertical, 8)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 16)
                     }
                 }
             }
+            .background(Color(.systemBackground))
             .navigationTitle("People to Follow")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
