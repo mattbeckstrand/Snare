@@ -369,7 +369,7 @@ struct FriendsView: View {
                     showAllSuggested = true
                 }
                 .font(.system(size: 14, weight: .medium))
-                .foregroundColor(.primary)
+                .foregroundColor(.secondary)
             }
             .padding(.horizontal, 20)
             .padding(.top, 16)
