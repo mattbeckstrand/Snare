@@ -1,6 +1,7 @@
 import SwiftUI
 import Kingfisher
 import Supabase
+import UIKit
 
 // MARK: - Artist Detail
 struct ArtistDetailView: View {
@@ -682,13 +683,147 @@ struct ArtistListenersSheet: View {
 
 struct ArtistReviewsSheet: View {
     let artistName: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var reviews: [UserFavorite] = []
+    @State private var isLoading = true
+    @State private var errorMessage: String? = nil
+    // Toggle to show only reviews from users the current user follows
+    @State private var showFollowingOnly = false
+    // Cache of following user IDs for fast lookup
+    @State private var followingUserIDs: Set<String> = []
     
     var body: some View {
         NavigationView {
-            SimpleReviewFeed.artistReviews(startingWith: artistName, title: "Artist Reviews")
-                .navigationTitle("Reviews")
-                .navigationBarTitleDisplayMode(.inline)
+            Group {
+                if isLoading {
+                    ProgressView("Loading reviews…")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                } else if let errorMessage = errorMessage {
+                    Text(errorMessage)
+                        .foregroundColor(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                } else if displayedReviews.isEmpty {
+                    Text("No reviews yet")
+                        .foregroundColor(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                } else {
+                    List(displayedReviews) { review in
+                        NavigationLink(destination: ReviewDetailView(favorite: review, profile: review.user)) {
+                            ArtistReviewRow(review: review)
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    }
+                    .listStyle(.plain)
+                }
+            }
+            .navigationTitle("Reviews")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("Done") { dismiss() }
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button(action: { showFollowingOnly.toggle() }) {
+                        Text(showFollowingOnly ? "All" : "Following")
+                    }
+                }
+            }
         }
+        .onAppear(perform: loadReviews)
+    }
+    
+    private var displayedReviews: [UserFavorite] {
+        if showFollowingOnly {
+            return reviews.filter { review in
+                guard let userID = review.user?.id else { return false }
+                return followingUserIDs.contains(userID)
+            }
+        } else {
+            return reviews
+        }
+    }
+    
+    private func loadReviews() {
+        Task {
+            do {
+                print("🎵 Loading reviews for artist: '\(artistName)'")
+                
+                // Try to load reviews by artist name
+                let fetchedReviews = try await UnifiedReviewService.shared.fetchReviewsForArtist(artistName)
+                print("✅ Found \(fetchedReviews.count) reviews for artist")
+                
+                // Load following profiles separately (don't fail if this fails)
+                var followingProfiles: [Profile] = []
+                do {
+                    if let currentUser = AuthService.shared.session?.user {
+                        followingProfiles = try await RelationshipService.shared.fetchFollowing(for: currentUser.id)
+                    }
+                } catch {
+                    // Don't fail the entire function if following fails
+                    print("Failed to load following profiles: \(error)")
+                }
+
+                await MainActor.run {
+                    self.reviews = fetchedReviews
+                    self.followingUserIDs = Set(followingProfiles.map { $0.id })
+                    self.isLoading = false
+                    print("🎯 Final result: \(fetchedReviews.count) reviews loaded")
+                }
+            } catch {
+                await MainActor.run {
+                    self.errorMessage = "Failed to load reviews: \(error.localizedDescription)"
+                    self.isLoading = false
+                    print("💥 Error loading reviews: \(error)")
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Artist Review Row
+private struct ArtistReviewRow: View {
+    let review: UserFavorite
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 12) {
+                // Profile avatar (no navigation link to avoid double chevrons)
+                ProfileAvatar.small(avatarUrl: review.user?.avatar_url ?? "")
+                
+                // Name
+                Text(review.user?.display_name ?? review.user?.username ?? "Unknown")
+                    .font(.headline)
+                
+                // Rating stars
+                if let rating = review.rating, rating > 0 {
+                    HStack(spacing: 2) {
+                        ForEach(0..<5, id: \.self) { index in
+                            let lower = Double(index)
+                            let symbol: String = {
+                                if rating >= lower + 1.0 {
+                                    return "star.fill"
+                                } else if rating >= lower + 0.5 {
+                                    return "star.leadinghalf.filled"
+                                } else {
+                                    return "star"
+                                }
+                            }()
+                            Image(systemName: symbol)
+                                .font(.system(size: 12))
+                                .foregroundColor(symbol == "star" ? .gray.opacity(0.3) : .yellow)
+                        }
+                    }
+                }
+                
+                Spacer()
+            }
+            if let reviewText = review.review, !reviewText.isEmpty {
+                Text(reviewText)
+                    .font(.body)
+                    .foregroundColor(.primary)
+            }
+        }
+        .padding(.vertical, 8)
     }
 }
 
