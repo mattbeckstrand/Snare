@@ -125,6 +125,16 @@ struct ContentView: View {
             }
             .tag(3)
         }
+        // Inject a UIKit accessor to detect tab reselection events without intercepting touches
+        .background(
+            Group {
+                #if canImport(UIKit)
+                TabBarControllerAccessor()
+                #else
+                EmptyView()
+                #endif
+            }
+        )
         .overlay(
             // Navigation Links for full-page navigation
             NavigationLink(destination: NotificationView().environmentObject(DeepLinkService.shared), isActive: $showNotifications) {
