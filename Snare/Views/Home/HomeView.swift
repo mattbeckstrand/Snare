@@ -711,12 +711,7 @@ HStack(alignment: .bottom, spacing: 8) {
                                 Text(err).appTextStyle(.secondary).foregroundColor(.orange)
                             }
                             .padding(.horizontal, 20)
-                        } else {
-                            Text("No posts yet. Check back soon!")
-                                .appTextStyle(.secondary)
-                                .foregroundColor(.gray)
-                                .padding(.horizontal, 20)
-                        }
+                        } 
                     }
                 }
             }

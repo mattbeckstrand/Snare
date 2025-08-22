@@ -145,6 +145,7 @@ struct FriendsView: View {
                     VStack(spacing: 4) {
                         Text(tab.rawValue)
                             .appTextStyle(selectedTab == tab ? .body : .secondary)
+                            .foregroundColor(.black)
                         
                         // Underline indicator
                         Rectangle()
@@ -397,7 +398,7 @@ struct FriendsView: View {
                 }
                 .appTextStyle(.secondary)
                 .foregroundColor(.secondary)
-                .padding(.trailing, 12)
+                .padding(.trailing, 10)
             }
             .padding(.horizontal, 8)
             .padding(.top, 8)
