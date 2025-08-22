@@ -52,8 +52,14 @@ struct FriendsView: View {
                     // This ensures the tab selector stays in sync with swipe navigation
                 }
             }
-            .navigationTitle("Friends")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Text("Friends")
+                        .font(.system(size: 32, weight: .semibold, design: .rounded))
+                        .foregroundColor(.primary)
+                }
+            }
             .refreshable {
                 // PERF OPTIMIZATION: Use force refresh for pull-to-refresh
                 await viewModel.refreshAll(forceRefresh: true)
@@ -138,8 +144,7 @@ struct FriendsView: View {
                 }) {
                     VStack(spacing: 4) {
                         Text(tab.rawValue)
-                            .font(.system(size: 15, weight: selectedTab == tab ? .semibold : .medium))
-                            .foregroundColor(selectedTab == tab ? .primary : .secondary)
+                            .appTextStyle(selectedTab == tab ? .body : .secondary)
                         
                         // Underline indicator
                         Rectangle()
@@ -193,14 +198,15 @@ struct FriendsView: View {
     private var headerSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("People to Follow")
-                .font(.system(size: 20, weight: .bold))
+                .appTextStyle(.sectionTitle)
                 .foregroundColor(.primary)
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
             
             Text("Discover new music tastemakers and connect with friends")
-                .font(.system(size: 14, weight: .regular))
+                .appTextStyle(.secondary)
                 .foregroundColor(.secondary)
+                .multilineTextAlignment(.leading) // Changed to leading for consistency
                 .padding(.horizontal, 20)
                 .padding(.bottom, 16)
         }
@@ -210,14 +216,15 @@ struct FriendsView: View {
     private var followingHeaderSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("People You Follow")
-                .font(.system(size: 20, weight: .bold))
+                .appTextStyle(.sectionTitle)
                 .foregroundColor(.primary)
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
             
             Text("\(viewModel.followingPeople.count) people you're following")
-                .font(.system(size: 14, weight: .regular))
+                .appTextStyle(.secondary)
                 .foregroundColor(.secondary)
+                .multilineTextAlignment(.leading)
                 .padding(.horizontal, 20)
                 .padding(.bottom, 16)
         }
@@ -231,7 +238,7 @@ struct FriendsView: View {
                 .padding(.top, 40)
             
             Text("Finding people for you...")
-                .font(.system(size: 16, weight: .medium))
+                .appTextStyle(.body)
                 .foregroundColor(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -246,7 +253,7 @@ struct FriendsView: View {
                 .padding(.top, 40)
             
             Text("Loading your following...")
-                .font(.system(size: 16, weight: .medium))
+                .appTextStyle(.body)
                 .foregroundColor(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -262,11 +269,11 @@ struct FriendsView: View {
                 .padding(.top, 40)
             
             Text("Something went wrong")
-                .font(.system(size: 18, weight: .semibold))
+                .appTextStyle(.headline)
                 .foregroundColor(.primary)
             
             Text(error)
-                .font(.system(size: 14, weight: .regular))
+                .appTextStyle(.secondary)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 40)
@@ -276,7 +283,7 @@ struct FriendsView: View {
                     await viewModel.refreshAll()
                 }
             }
-            .font(.system(size: 16, weight: .semibold))
+            .appTextStyle(.body)
             .foregroundColor(.white)
             .padding(.horizontal, 24)
             .padding(.vertical, 12)
@@ -333,7 +340,7 @@ struct FriendsView: View {
                 .padding(.top, 40)
             
             Text("Searching...")
-                .font(.system(size: 16, weight: .medium))
+                .appTextStyle(.body)
                 .foregroundColor(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -349,11 +356,11 @@ struct FriendsView: View {
                 .padding(.top, 40)
             
             Text("Search failed")
-                .font(.system(size: 18, weight: .semibold))
+                .appTextStyle(.headline)
                 .foregroundColor(.primary)
             
             Text(error)
-                .font(.system(size: 14, weight: .regular))
+                .appTextStyle(.secondary)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 40)
@@ -363,7 +370,7 @@ struct FriendsView: View {
                     await performSearch(query: searchText)
                 }
             }
-            .font(.system(size: 16, weight: .semibold))
+            .appTextStyle(.body)
             .foregroundColor(.white)
             .padding(.horizontal, 24)
             .padding(.vertical, 12)
@@ -380,7 +387,7 @@ struct FriendsView: View {
             // Header with count
             HStack {
                 Text("People to follow")
-                    .font(.system(size: 16, weight: .medium))
+                    .appTextStyle(.body)
                     .foregroundColor(.secondary)
                 
                 Spacer()
@@ -388,10 +395,11 @@ struct FriendsView: View {
                 Button("See All") {
                     showAllSuggested = true
                 }
-                .font(.system(size: 14, weight: .medium))
+                .appTextStyle(.secondary)
                 .foregroundColor(.secondary)
+                .padding(.trailing, 12)
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 8)
             .padding(.top, 8)
             .padding(.bottom, 4)
 
@@ -422,7 +430,7 @@ struct FriendsView: View {
             // Header with count
             HStack {
                 Text("You follow \(viewModel.followingPeople.count) people")
-                    .font(.system(size: 16, weight: .medium))
+                    .appTextStyle(.body)
                     .foregroundColor(.secondary)
                 
                 Spacer()
@@ -457,11 +465,11 @@ struct FriendsView: View {
                 .padding(.top, 40)
             
             Text("Not following anyone yet")
-                .font(.system(size: 20, weight: .semibold))
+                .appTextStyle(.headline)
                 .foregroundColor(.primary)
             
             Text("Start following people to see their activity and discover new music together")
-                .font(.system(size: 16, weight: .regular))
+                .appTextStyle(.body)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 24)
@@ -471,7 +479,7 @@ struct FriendsView: View {
                     selectedTab = .peopleToFollow
                 }
             }
-            .font(.system(size: 16, weight: .semibold))
+            .appTextStyle(.body)
             .foregroundColor(.white)
             .padding(.horizontal, 24)
             .padding(.vertical, 12)
@@ -487,7 +495,7 @@ struct FriendsView: View {
             HStack {
                 Spacer()
                 Text("See More")
-                    .font(.system(size: 16, weight: .semibold))
+                    .appTextStyle(.body)
                     .foregroundColor(.blue)
                 Spacer()
             }
@@ -503,7 +511,7 @@ struct FriendsView: View {
             HStack {
                 Spacer()
                 Text("See All")
-                    .font(.system(size: 16, weight: .semibold))
+                    .appTextStyle(.body)
                     .foregroundColor(.blue)
                 Spacer()
             }
@@ -524,11 +532,11 @@ struct FriendsView: View {
                 .padding(.top, 40)
             
             Text("No results found")
-                .font(.system(size: 18, weight: .semibold))
+                .appTextStyle(.headline)
                 .foregroundColor(.primary)
             
             Text("Try searching with a different name or username")
-                .font(.system(size: 14, weight: .regular))
+                .appTextStyle(.secondary)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 40)
@@ -548,11 +556,11 @@ struct FriendsView: View {
                     .padding(.top, 60)
                 
                 Text("You're following everyone!")
-                    .font(.system(size: 20, weight: .semibold))
+                    .appTextStyle(.headline)
                     .foregroundColor(.primary)
                 
                 Text("You're already following everyone we can recommend. Great job building your network!")
-                    .font(.system(size: 16, weight: .regular))
+                    .appTextStyle(.body)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 40)
@@ -564,11 +572,11 @@ struct FriendsView: View {
                     .padding(.top, 60)
                 
                 Text("Unable to load recommendations")
-                    .font(.system(size: 20, weight: .semibold))
+                    .appTextStyle(.headline)
                     .foregroundColor(.primary)
                 
                 Text("There are \(viewModel.availableUsersCount) people you could follow, but we're having trouble loading them right now.")
-                    .font(.system(size: 16, weight: .regular))
+                    .appTextStyle(.body)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 40)
@@ -579,7 +587,7 @@ struct FriendsView: View {
                     await viewModel.refreshAll()
                 }
             }
-            .font(.system(size: 16, weight: .semibold))
+            .appTextStyle(.body)
             .foregroundColor(.white)
             .padding(.horizontal, 24)
             .padding(.vertical, 12)
@@ -650,13 +658,13 @@ struct SearchResultCard: View {
                 // Name and username
                 VStack(alignment: .leading, spacing: 2) {
                     Text(profile.display_name ?? profile.username ?? "Unknown")
-                        .font(.system(size: 16, weight: .semibold))
+                        .appTextStyle(.body)
                         .foregroundColor(.primary)
                         .lineLimit(1)
                     
                     if let username = profile.username {
                         Text("@\(username)")
-                            .font(.system(size: 14, weight: .medium))
+                            .appTextStyle(.secondary)
                             .foregroundColor(.secondary)
                             .lineLimit(1)
                         }
