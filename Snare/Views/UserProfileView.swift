@@ -2643,78 +2643,72 @@ struct ImprovedCommentRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 12) {
-                // Profile Avatar
-                if let authorId = authorId {
-                    NavigationLink(destination: ProfileNavigationHelper.profileView(for: authorId)) {
-                        ProfileAvatar.small(avatarUrl: author?.avatar_url)
-                            .frame(width: 40, height: 40)
-                            .clipShape(Circle())
-                            .overlay(Circle().stroke(Color(.systemGray5), lineWidth: 1))
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                } else {
-                    ProfileAvatar.small(avatarUrl: author?.avatar_url)
-                        .frame(width: 40, height: 40)
-                        .clipShape(Circle())
-                        .overlay(Circle().stroke(Color(.systemGray5), lineWidth: 1))
-                }
+                // Profile Avatar - using smallTappable for consistency with TwitterCommentRow
+                ProfileAvatar.smallTappable(
+                    avatarUrl: author?.avatar_url,
+                    authorId: authorId
+                )
                 
-                // Main content
-                VStack(alignment: .leading, spacing: 6) {
-                    // Header with name, timestamp, and menu
-                    HStack(alignment: .firstTextBaseline) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            if let author = author, let authorId = authorId {
-                                NavigationLink(destination: ProfileNavigationHelper.profileView(for: authorId)) {
-                                    Text(author.displayName ?? author.username ?? "Unknown")
+                // Main content - structured like TwitterCommentRow
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            // Header with name and timestamp - consistent with TwitterCommentRow
+                            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                                if let author = author, let authorId = authorId {
+                                    NavigationLink(destination: ProfileNavigationHelper.profileView(for: authorId, showCustomNavBar: true)) {
+                                        Text(author.displayName ?? author.username ?? "Unknown")
+                                            .appTextStyle(.secondary)
+                                    }
+                                    .buttonStyle(PlainButtonStyle())
+                                } else {
+                                    Text(author?.displayName ?? author?.username ?? "Unknown")
                                         .appTextStyle(.secondary)
-                                        .foregroundColor(.primary)
                                 }
-                                .buttonStyle(PlainButtonStyle())
-                            } else {
-                                Text(author?.displayName ?? author?.username ?? "Unknown")
+                                Text(timeAgoString(from: createdAt))
                                     .appTextStyle(.secondary)
-                                    .foregroundColor(.primary)
+                                    .foregroundColor(.secondary)
                             }
                             
-                            Text(timeAgoString(from: createdAt))
-                                .appTextStyle(.caption)
-                                .foregroundColor(.secondary)
+                            // Comment text - using default text styling for consistency
+                            Text(content)
+                                .foregroundColor(.primary)
+                                .lineLimit(nil)
+                                .multilineTextAlignment(.leading)
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         
-                        Spacer()
-                        
-                        // Three-dot menu button
+                        // Three-dot menu button - consistent with TwitterCommentRow
                         Button(action: { showActionSheet = true }) {
                             Image(systemName: "ellipsis")
-                                .font(.system(size: 14, weight: .medium))
+                                .appTextStyle(.secondary)
                                 .foregroundColor(.secondary)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
+                                .padding(.horizontal, 4)
                         }
                         .buttonStyle(PlainButtonStyle())
                     }
                     
-                    Text(content)
-                        .font(.system(size: 15, weight: .regular))
-                        .foregroundColor(.primary)
-                        .lineLimit(nil)
-                        .multilineTextAlignment(.leading)
-                        .padding(.bottom, 8)
-                    
-                    // Action buttons
-                    HStack(spacing: 24) {
+                    // Action buttons - styled like TwitterCommentRow
+                    HStack(spacing: 0) {
                         // Reply button
                         Button(action: onReply) {
                             HStack(spacing: 6) {
                                 Image(systemName: "message")
-                                    .font(.system(size: 14, weight: .medium))
+                                    .font(.system(size: 16, weight: .medium))
+                                    .foregroundColor(.secondary)
                                 if commentCount > 0 {
                                     Text("\(commentCount)")
-                                        .font(.system(size: 13, weight: .medium))
+                                        .font(.system(size: 14, weight: .medium))
+                                        .foregroundColor(.secondary)
                                 }
                             }
-                            .foregroundColor(.secondary)
+                            .padding(.trailing, 14)
+                            .padding(.vertical, 4)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6)
+                                    .fill(Color.clear)
+                            )
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(PlainButtonStyle())
                         
@@ -2722,14 +2716,22 @@ struct ImprovedCommentRow: View {
                         Button(action: toggleLike) {
                             HStack(spacing: 6) {
                                 Image(systemName: isLiked ? "heart.fill" : "heart")
-                                    .font(.system(size: 14, weight: .medium))
+                                    .font(.system(size: 16, weight: .medium))
                                     .foregroundColor(isLiked ? .red : .secondary)
                                 if likeCount > 0 {
                                     Text("\(likeCount)")
-                                        .font(.system(size: 13, weight: .medium))
+                                        .font(.system(size: 14, weight: .medium))
                                         .foregroundColor(isLiked ? .red : .secondary)
                                 }
                             }
+                            .padding(.leading, 14)
+                            .padding(.trailing, 14)
+                            .padding(.vertical, 4)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6)
+                                    .fill(Color.clear)
+                            )
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(PlainButtonStyle())
                         .disabled(isLoadingLike)
@@ -2738,20 +2740,12 @@ struct ImprovedCommentRow: View {
                     }
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 16)
-            .background(
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(Color(.systemBackground))
-                    .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
-            )
             .contentShape(Rectangle())
             .onTapGesture {
                 navigateToParentContent = true
             }
+            .padding(.vertical, 2)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 4)
         .onAppear(perform: loadSocialCounts)
         .confirmationDialog("Options", isPresented: $showActionSheet, titleVisibility: .hidden) {
             if isCurrentUserComment {

@@ -1,0 +1,614 @@
+import Foundation
+import Supabase
+import SwiftUI
+
+@MainActor
+class ScenarioService: ObservableObject {
+    static let shared = ScenarioService()
+    
+    private let client: SupabaseClient
+    private let authService = AuthService.shared
+    private let musicService = MusicService.shared
+    private let cacheService = CacheService.shared
+    private let cacheKeyBase = "scenario_cache"
+    
+    @Published var currentScenario: ScenarioWithStats?
+    @Published var isLoading = false
+    @Published var error: Error?
+    
+    private init() {
+        self.client = SupabaseClient(
+            supabaseURL: URL(string: AppConfig.shared.supabaseUrl)!,
+            supabaseKey: AppConfig.shared.supabaseAnonKey
+        )
+        // Load cached scenario immediately for zero-shift UI
+        if let cached: ScenarioWithStats = loadCachedScenario() {
+            self.currentScenario = cached
+        }
+    }
+    
+    // MARK: - Public API
+    
+    /// Fetch today's active scenario with user stats
+    func fetchTodaysScenario() async throws -> ScenarioWithStats? {
+        print("[ScenarioService] Fetching today's scenario...")
+        await MainActor.run { isLoading = true }
+        defer { Task { await MainActor.run { isLoading = false } } }
+        
+        guard let userId = authService.session?.user.id.uuidString else {
+            print("[ScenarioService] ERROR: User not authenticated for scenario fetch")
+            throw ScenarioError.notAuthenticated
+        }
+        
+        print("[ScenarioService] User ID: \(userId)")
+        print("[ScenarioService] Current time: \(Date().iso8601)")
+        
+        // Get active scenario for today
+        let scenarios: [Scenario] = try await client.database
+            .from("scenarios")
+            .select()
+            .eq("is_active", value: true)
+            .gte("expires_at", value: Date().iso8601)
+            .order("created_at", ascending: false)
+            .limit(1)
+            .execute()
+            .value
+        
+        print("[ScenarioService] Found \(scenarios.count) active scenarios")
+        
+        guard let scenario = scenarios.first else {
+            print("[ScenarioService] No active scenario found")
+            await MainActor.run { currentScenario = nil }
+            return nil
+        }
+        
+        print("[ScenarioService] Active scenario found:")
+        print("[ScenarioService]   - ID: \(scenario.id)")
+        print("[ScenarioService]   - Title: '\(scenario.title)'")
+        print("[ScenarioService]   - Expires at: \(scenario.expiresAt)")
+        print("[ScenarioService]   - Is active: \(scenario.isActive)")
+        
+        // Get submission count
+        let submissionCountResult: [SubmissionCount] = try await client.database
+            .from("scenario_submissions")
+            .select("count", head: false, count: .exact)
+            .eq("scenario_id", value: scenario.id.uuidString)
+            .execute()
+            .value
+        
+        let submissionCount = submissionCountResult.first?.count ?? 0
+        
+        // Check if user has submitted
+        let userSubmissions: [ScenarioSubmission] = try await client.database
+            .from("scenario_submissions")
+            .select("*, song:songs(*)")
+            .eq("scenario_id", value: scenario.id.uuidString)
+            .eq("user_id", value: userId)
+            .execute()
+            .value
+        
+        let userSubmission = userSubmissions.first
+        let timeRemaining = scenario.expiresAt.timeIntervalSinceNow
+        
+        let scenarioWithStats = ScenarioWithStats(
+            scenario: scenario,
+            submissionCount: submissionCount,
+            userHasSubmitted: userSubmission != nil,
+            userSubmission: userSubmission,
+            timeRemaining: max(0, timeRemaining)
+        )
+        
+        await MainActor.run { currentScenario = scenarioWithStats }
+        saveCachedScenario(scenarioWithStats)
+        return scenarioWithStats
+    }
+    
+    /// Submit a song for the current scenario
+    func submitSong(_ song: Song, for scenarioId: UUID) async throws {
+        print("[ScenarioService] Starting song submission for scenario: \(scenarioId)")
+        print("[ScenarioService] Song details - Title: '\(song.title)', Artist: '\(song.artist)', ID: \(song.id)")
+        
+        guard let userId = authService.session?.user.id.uuidString else {
+            print("[ScenarioService] ERROR: User not authenticated")
+            throw ScenarioError.notAuthenticated
+        }
+        
+        print("[ScenarioService] User ID: \(userId)")
+        
+        // Ensure song exists in database
+        print("[ScenarioService] Storing song in database...")
+        try await musicService.storeSong(song)
+        print("[ScenarioService] Song stored successfully")
+        
+        print("[ScenarioService] Getting canonical song ID...")
+        let canonicalSongId = try await musicService.getCanonicalSongId(for: song)
+        print("[ScenarioService] Canonical song ID: \(canonicalSongId)")
+        
+        // Create submission
+        let submissionId = UUID().uuidString
+        let submission = ScenarioSubmissionInsert(
+            id: submissionId,
+            scenario_id: scenarioId.uuidString,
+            user_id: userId,
+            song_id: canonicalSongId.uuidString,
+            created_at: Date().iso8601
+        )
+        
+        print("[ScenarioService] Created submission object:")
+        print("[ScenarioService]   - Submission ID: \(submissionId)")
+        print("[ScenarioService]   - Scenario ID: \(scenarioId.uuidString)")
+        print("[ScenarioService]   - User ID: \(userId)")
+        print("[ScenarioService]   - Song ID: \(canonicalSongId.uuidString)")
+        
+        print("[ScenarioService] Inserting submission into database...")
+        try await client.database
+            .from("scenario_submissions")
+            .insert(submission)
+            .execute()
+        print("[ScenarioService] Submission inserted successfully!")
+        
+        // Refresh current scenario stats
+        print("[ScenarioService] Refreshing scenario stats...")
+        _ = try await fetchTodaysScenario()
+        print("[ScenarioService] Song submission completed successfully")
+    }
+
+    // MARK: - Caching
+    private func cacheKey() -> String {
+        if let uid = authService.session?.user.id.uuidString { return "\(cacheKeyBase)_\(uid)" }
+        return cacheKeyBase
+    }
+    private func saveCachedScenario(_ data: ScenarioWithStats) {
+        cacheService.save(object: data, for: cacheKey())
+    }
+    private func loadCachedScenario() -> ScenarioWithStats? {
+        return cacheService.load(type: ScenarioWithStats.self, for: cacheKey())
+    }
+    
+    /// Get all submissions for a scenario (for voting)
+    func fetchSubmissions(for scenarioId: UUID) async throws -> [SubmissionWithSong] {
+        print("[ScenarioService] Fetching submissions for scenario: \(scenarioId)")
+        
+        let submissions: [ScenarioSubmission] = try await client.database
+            .from("scenario_submissions")
+            .select("*, user:profiles(*), song:songs(*)")
+            .eq("scenario_id", value: scenarioId.uuidString)
+            .order("created_at", ascending: true)
+            .execute()
+            .value
+        
+        print("[ScenarioService] Raw submissions count: \(submissions.count)")
+        
+        for (index, submission) in submissions.enumerated() {
+            print("[ScenarioService] Submission \(index + 1):")
+            print("[ScenarioService]   - ID: \(submission.id)")
+            print("[ScenarioService]   - User ID: \(submission.userId)")
+            print("[ScenarioService]   - Song ID: \(submission.songId)")
+            print("[ScenarioService]   - Song object: \(submission.song != nil ? "EXISTS" : "NIL")")
+            if let song = submission.song {
+                print("[ScenarioService]   - Song title: '\(song.title)'")
+                print("[ScenarioService]   - Song artist: '\(song.artist)'")
+            }
+            print("[ScenarioService]   - User object: \(submission.user != nil ? "EXISTS" : "NIL")")
+            if let user = submission.user {
+                print("[ScenarioService]   - Username: '\(user.username ?? "N/A")'")
+            }
+        }
+        
+        // Group by song to consolidate duplicates; prefer entries with artwork
+        var grouped: [String: [ScenarioSubmission]] = [:]
+        var submissionsWithoutSongs = 0
+        for submission in submissions {
+            guard let song = submission.song else {
+                submissionsWithoutSongs += 1
+                print("[ScenarioService] WARNING: Submission \(submission.id) has no song object")
+                continue
+            }
+            grouped[song.id.uuidString, default: []].append(submission)
+        }
+
+        var result: [SubmissionWithSong] = []
+        for (songId, subsForSong) in grouped {
+            let candidates = subsForSong.compactMap { $0.song }
+            let withArtwork = candidates.first { !$0.albumArtUrl.isEmpty && $0.artworkURL != nil }
+            var bestSong = withArtwork ?? candidates.first
+            if bestSong == nil {
+                // Fallback: fetch song from DB to ensure artwork fields
+                do {
+                    let fetched: [Song] = try await client.database
+                        .from("songs")
+                        .select()
+                        .eq("id", value: songId)
+                        .limit(1)
+                        .execute()
+                        .value
+                    bestSong = fetched.first
+                } catch { /* ignore */ }
+            }
+            if let bestSong = bestSong {
+                result.append(SubmissionWithSong(song: bestSong, submitters: subsForSong, voteCount: 0))
+            }
+        }
+        
+        print("[ScenarioService] Submissions without songs: \(submissionsWithoutSongs)")
+        print("[ScenarioService] Unique songs after consolidation: \(result.count)")
+        
+        result.sort { $0.song.title < $1.song.title }
+        
+        print("[ScenarioService] Final result count: \(result.count)")
+        for (index, submissionWithSong) in result.enumerated() {
+            print("[ScenarioService] Result \(index + 1): '\(submissionWithSong.song.title)' by \(submissionWithSong.submitterCount) user(s)")
+        }
+        
+        return result
+    }
+    
+    /// Vote for submissions (user can vote for 2)
+    func submitVotes(scenarioId: UUID, submissionIds: [UUID]) async throws {
+        guard let userId = authService.session?.user.id.uuidString else {
+            throw ScenarioError.notAuthenticated
+        }
+        
+        guard submissionIds.count <= 2 else {
+            throw ScenarioError.tooManyVotes
+        }
+        
+        print("[ScenarioService][Votes] Begin submitVotes")
+        print("[ScenarioService][Votes] scenarioId=\(scenarioId.uuidString)")
+        print("[ScenarioService][Votes] userId=\(userId)")
+        print("[ScenarioService][Votes] submissionIds=\(submissionIds.map { $0.uuidString })")
+
+        // For visibility, attempt to resolve submissionIds -> song titles
+        do {
+            let ids = submissionIds.map { $0.uuidString }
+            if !ids.isEmpty {
+                let subs: [ScenarioSubmission] = try await client.database
+                    .from("scenario_submissions")
+                    .select("*, song:songs(*)")
+                    .in("id", value: ids)
+                    .execute()
+                    .value
+                let debugTitles = subs.compactMap { $0.song?.title }
+                print("[ScenarioService][Votes] Resolved titles=\(debugTitles)")
+            }
+        } catch {
+            print("[ScenarioService][Votes] Unable to resolve submission titles: \(error)")
+        }
+
+        // Prevent self-voting: remove user's own submission ids
+        var filteredSubmissionIds = submissionIds
+        do {
+            struct IdOnly: Decodable { let id: UUID }
+            let ownSubs: [IdOnly] = try await client.database
+                .from("scenario_submissions")
+                .select("id")
+                .eq("scenario_id", value: scenarioId.uuidString)
+                .eq("user_id", value: userId.lowercased())
+                .execute()
+                .value
+            let ownIds = Set(ownSubs.map { $0.id })
+            let before = filteredSubmissionIds
+            filteredSubmissionIds.removeAll { ownIds.contains($0) }
+            if before.count != filteredSubmissionIds.count {
+                print("[ScenarioService][Votes] Removed self-submission from votes: before=\(before.map{ $0.uuidString }), after=\(filteredSubmissionIds.map{ $0.uuidString })")
+            }
+        } catch {
+            print("[ScenarioService][Votes] Failed to check self-submissions: \(error)")
+        }
+
+        // Delete existing votes for this user/scenario
+        try await client.database
+            .from("scenario_votes")
+            .delete()
+            .eq("scenario_id", value: scenarioId.uuidString)
+            .eq("user_id", value: userId)
+            .execute()
+        print("[ScenarioService][Votes] Cleared previous votes for user")
+        
+        // Insert new votes
+        let votes = filteredSubmissionIds.map { submissionId in
+            ScenarioVoteInsert(
+                id: UUID().uuidString,
+                scenario_id: scenarioId.uuidString,
+                user_id: userId,
+                submission_id: submissionId.uuidString,
+                created_at: Date().iso8601
+            )
+        }
+        
+        if !votes.isEmpty {
+            try await client.database
+                .from("scenario_votes")
+                .insert(votes)
+                .execute()
+            print("[ScenarioService][Votes] Inserted \(votes.count) vote(s)")
+        } else {
+            print("[ScenarioService][Votes] No votes to insert (empty selection)")
+        }
+
+        // Verify
+        do {
+            let verify: [ScenarioVote] = try await client.database
+                .from("scenario_votes")
+                .select()
+                .eq("scenario_id", value: scenarioId.uuidString)
+                .eq("user_id", value: userId)
+                .execute()
+                .value
+            let submittedIds = verify.map { $0.submissionId }
+            print("[ScenarioService][Votes] Post-insert verification count=\(verify.count), submissionIds=\(submittedIds)")
+        } catch {
+            print("[ScenarioService][Votes] Verification failed: \(error)")
+        }
+    }
+
+    /// Fetch the current user's votes for a scenario (returns submission IDs)
+    func fetchUserVotes(scenarioId: UUID) async throws -> [UUID] {
+        guard let userId = authService.session?.user.id.uuidString else {
+            throw ScenarioError.notAuthenticated
+        }
+        let votes: [ScenarioVote] = try await client.database
+            .from("scenario_votes")
+            .select()
+            .eq("scenario_id", value: scenarioId.uuidString)
+            .eq("user_id", value: userId)
+            .execute()
+            .value
+        let ids = votes.map { $0.submissionId }
+        print("[ScenarioService][Votes] fetchUserVotes count=\(ids.count) ids=\(ids)")
+        return ids
+    }
+    
+    /// Get results for a completed scenario
+    func fetchResults(for scenarioId: UUID) async throws -> ScenarioResults {
+        guard let userId = authService.session?.user.id.uuidString else {
+            throw ScenarioError.notAuthenticated
+        }
+        
+        // Get scenario
+        let scenarios: [Scenario] = try await client.database
+            .from("scenarios")
+            .select()
+            .eq("id", value: scenarioId.uuidString)
+            .execute()
+            .value
+        
+        guard let scenario = scenarios.first else {
+            throw ScenarioError.scenarioNotFound
+        }
+        
+        // Get submissions with vote counts using a SQL function or complex query
+        // For now, we'll do it in multiple queries
+        let submissions: [ScenarioSubmission] = try await client.database
+            .from("scenario_submissions")
+            .select("*, user:profiles(*), song:songs(*)")
+            .eq("scenario_id", value: scenarioId.uuidString)
+            .execute()
+            .value
+        
+        // Get all votes for this scenario
+        let votes: [ScenarioVote] = try await client.database
+            .from("scenario_votes")
+            .select()
+            .eq("scenario_id", value: scenarioId.uuidString)
+            .execute()
+            .value
+        
+        // Calculate vote counts per song (consolidating duplicates)
+        var songVotes: [String: Int] = [:]
+        var songSubmissions: [String: [ScenarioSubmission]] = [:]
+        
+        // Group submissions by song
+        for submission in submissions {
+            guard let song = submission.song else { continue }
+            let songKey = song.id.uuidString
+            
+            if songSubmissions[songKey] == nil {
+                songSubmissions[songKey] = []
+            }
+            songSubmissions[songKey]?.append(submission)
+        }
+        
+        // Count votes per song
+        for vote in votes {
+            // Find which song this submission belongs to
+            if let submission = submissions.first(where: { $0.id == vote.submissionId }),
+               let song = submission.song {
+                let songKey = song.id.uuidString
+                songVotes[songKey, default: 0] += 1
+            }
+        }
+        
+        // Create ranked submissions
+        let rankedSubmissions = songSubmissions.compactMap { (songKey, subs) -> RankedSubmission? in
+            guard let firstSubmission = subs.first, let song = firstSubmission.song else { return nil }
+            
+            let voteCount = songVotes[songKey] ?? 0
+            let percentage = votes.isEmpty ? 0.0 : Double(voteCount) / Double(votes.count) * 100
+            
+            return RankedSubmission(
+                submission: firstSubmission,
+                voteCount: voteCount,
+                rank: 0, // Will be set below
+                percentage: percentage
+            )
+        }
+        .sorted { $0.voteCount > $1.voteCount }
+        
+        // Assign ranks
+        let finalRankedSubmissions = rankedSubmissions.enumerated().map { (index, submission) in
+            RankedSubmission(
+                submission: submission.submission,
+                voteCount: submission.voteCount,
+                rank: index + 1,
+                percentage: submission.percentage
+            )
+        }
+        
+        // Find user's rank
+        let userRank = finalRankedSubmissions.first { rankedSubmission in
+            rankedSubmission.submission.userId == userId
+        }?.rank
+        
+        // Get playlist if it exists
+        let playlists: [ScenarioPlaylist] = try await client.database
+            .from("scenario_playlists")
+            .select()
+            .eq("scenario_id", value: scenarioId.uuidString)
+            .execute()
+            .value
+        
+        return ScenarioResults(
+            scenario: scenario,
+            rankedSubmissions: finalRankedSubmissions,
+            totalVotes: votes.count,
+            userRank: userRank,
+            playlist: playlists.first
+        )
+    }
+    
+    /// Generate playlist from scenario results (admin function)
+    func generatePlaylist(for scenarioId: UUID) async throws {
+        let results = try await fetchResults(for: scenarioId)
+        
+        let playlistTitle = "\(results.scenario.title) - Top Songs"
+        let topSongIds = results.rankedSubmissions.prefix(10).map { $0.submission.songId.uuidString }
+        
+        let playlist = ScenarioPlaylistInsert(
+            id: UUID().uuidString,
+            scenario_id: scenarioId.uuidString,
+            title: playlistTitle,
+            song_ids: topSongIds,
+            created_at: Date().iso8601
+        )
+        
+        try await client.database
+            .from("scenario_playlists")
+            .upsert(playlist)
+            .execute()
+    }
+    
+    // MARK: - Admin Functions
+    
+    /// Create a new scenario (admin function)
+    func createScenario(title: String, description: String, duration: TimeInterval = 24 * 3600) async throws {
+        let expiresAt = Date().addingTimeInterval(duration)
+        
+        let scenario = ScenarioInsert(
+            id: UUID().uuidString,
+            title: title,
+            description: description,
+            created_at: Date().iso8601,
+            expires_at: expiresAt.iso8601,
+            is_active: true
+        )
+        
+        try await client.database
+            .from("scenarios")
+            .insert(scenario)
+            .execute()
+        
+        // Refresh current scenario
+        _ = try await fetchTodaysScenario()
+    }
+    
+    /// Fetch all active scenarios (admin)
+    func fetchActiveScenarios() async throws -> [Scenario] {
+        let scenarios: [Scenario] = try await client.database
+            .from("scenarios")
+            .select()
+            .eq("is_active", value: true)
+            .order("expires_at", ascending: true)
+            .execute()
+            .value
+        print("[ScenarioService][Admin] Active scenarios count: \(scenarios.count)")
+        return scenarios
+    }
+
+    /// Fetch recent scenarios (admin)
+    func fetchRecentScenarios(limit: Int = 20) async throws -> [Scenario] {
+        let scenarios: [Scenario] = try await client.database
+            .from("scenarios")
+            .select()
+            .order("created_at", ascending: false)
+            .limit(limit)
+            .execute()
+            .value
+        print("[ScenarioService][Admin] Recent scenarios count: \(scenarios.count)")
+        return scenarios
+    }
+
+    /// End a scenario immediately (admin)
+    func endScenarioNow(id: UUID) async throws {
+        let now = Date().iso8601
+        try await client.database
+            .from("scenarios")
+            .update(["expires_at": AnyEncodable(now)])
+            .eq("id", value: id.uuidString)
+            .execute()
+        print("[ScenarioService][Admin] Ended scenario now: \(id)")
+    }
+
+    /// Deactivate a scenario (admin)
+    func deactivateScenario(id: UUID) async throws {
+        try await client.database
+            .from("scenarios")
+            .update(["is_active": AnyEncodable(false)])
+            .eq("id", value: id.uuidString)
+            .execute()
+        print("[ScenarioService][Admin] Deactivated scenario: \(id)")
+    }
+
+    /// Deactivate expired scenarios (admin function)
+    func deactivateExpiredScenarios() async throws {
+        try await client.database
+            .from("scenarios")
+            .update(["is_active": false])
+            .lt("expires_at", value: Date().iso8601)
+            .execute()
+    }
+}
+
+// MARK: - Supporting Types
+
+struct SubmissionCount: Codable {
+    let count: Int
+}
+
+struct SubmissionWithSong {
+    let song: Song
+    var submitters: [ScenarioSubmission]
+    var voteCount: Int
+    
+    var primarySubmission: ScenarioSubmission {
+        submitters.first!
+    }
+    
+    var submitterCount: Int {
+        submitters.count
+    }
+}
+
+enum ScenarioError: Error, LocalizedError {
+    case notAuthenticated
+    case scenarioNotFound
+    case tooManyVotes
+    case alreadySubmitted
+    case submissionClosed
+    
+    var errorDescription: String? {
+        switch self {
+        case .notAuthenticated:
+            return "You must be logged in to participate in scenarios"
+        case .scenarioNotFound:
+            return "Scenario not found"
+        case .tooManyVotes:
+            return "You can only vote for up to 2 songs"
+        case .alreadySubmitted:
+            return "You have already submitted a song for this scenario"
+        case .submissionClosed:
+            return "Submission period has ended"
+        }
+    }
+}
+

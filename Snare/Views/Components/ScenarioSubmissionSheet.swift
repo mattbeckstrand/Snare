@@ -1,0 +1,556 @@
+import SwiftUI
+
+struct ScenarioSubmissionSheet: View {
+    let scenario: Scenario
+    @ObservedObject private var scenarioService = ScenarioService.shared
+    @Environment(\.dismiss) private var dismiss
+    
+    @State private var selectedSong: Song?
+    @State private var isSubmitting = false
+    @State private var errorMessage: String?
+    // Inline song selection state
+    private let musicServiceManager = MusicServiceManager.shared
+    @State private var recentHistory: [ListeningHistory] = []
+    @State private var isLoadingRecent = false
+    @State private var searchText = ""
+    @State private var searchResults: [Song] = []
+    @State private var isSearching = false
+    private let supabaseService = SupabaseService.shared
+    
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 0) {
+                // Single List that scrolls the scenario header away and pins the search bar
+                List {
+                    // Scenario header row (scrolls away)
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(scenario.title)
+                            .font(.title2)
+                            .fontWeight(.bold)
+                        Text(scenario.description)
+                            .font(.body)
+                            .foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let song = selectedSong {
+                            SelectedSongCard(song: song) { selectedSong = nil }
+                        }
+                    }
+                    .listRowInsets(EdgeInsets(top: 12, leading: 20, bottom: 8, trailing: 20))
+                    
+                    // Search header (pins) + results/recent
+                    Section(
+                        header:
+                            HStack {
+                                Image(systemName: "magnifyingglass").foregroundColor(.gray)
+                                TextField("Search songs…", text: $searchText)
+                                    .textFieldStyle(RoundedBorderTextFieldStyle())
+                                    .onChange(of: searchText) { newValue in
+                                        searchSongs(query: newValue)
+                                    }
+                            }
+                            .padding(.vertical, 6)
+                    ) {
+                        if isSearching {
+                            HStack { Spacer(); ProgressView("Searching…"); Spacer() }
+                        } else if !searchText.isEmpty {
+                            ForEach(searchResults, id: \.id) { song in
+                                SongSearchRow(song: song) { selectedSong = song }
+                            }
+                        } else {
+                            if isLoadingRecent {
+                                HStack { Spacer(); ProgressView("Loading recent…"); Spacer() }
+                            } else if recentHistory.isEmpty {
+                                Text("No recent songs").foregroundColor(.secondary)
+                            } else {
+                                ForEach(recentHistory) { entry in
+                                    if let song = entry.song {
+                                        SongRow(
+                                            song: song,
+                                            timestamp: entry.timestamp,
+                                            source: nil,
+                                            onAlbumArtTapped: { selectedSong = song },
+                                            onRowTapped: { selectedSong = song },
+                                            onLongPress: nil
+                                        )
+                                        .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                .listStyle(PlainListStyle())
+                .onAppear(perform: loadRecentIfNeeded)
+                
+                // Submit button fixed at bottom
+                VStack {
+                    Button(action: submitSong) {
+                        HStack {
+                            if isSubmitting {
+                                ProgressView()
+                                    .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                                    .scaleEffect(0.8)
+                            } else {
+                                Image(systemName: "paperplane.fill")
+                            }
+                            Text(isSubmitting ? "Submitting..." : "Submit Song")
+                                .fontWeight(.medium)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 16)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(selectedSong != nil ? Color.blue : Color.gray)
+                        )
+                        .foregroundColor(.white)
+                    }
+                    .disabled(selectedSong == nil || isSubmitting)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 12)
+                }
+                .background(Color(.systemBackground))
+            }
+            .navigationTitle("Submit Song")
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarBackButtonHidden(true)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("Cancel") {
+                        dismiss()
+                    }
+                }
+            }
+        }
+        // No additional sheet – selection is inline
+    }
+    
+    private func submitSong() {
+        guard let song = selectedSong else { 
+            print("[ScenarioSubmissionSheet] ERROR: No song selected")
+            return 
+        }
+        
+        print("[ScenarioSubmissionSheet] Starting song submission")
+        print("[ScenarioSubmissionSheet] Song: '\(song.title)' by '\(song.artist)'")
+        print("[ScenarioSubmissionSheet] Scenario ID: \(scenario.id)")
+        
+        isSubmitting = true
+        errorMessage = nil
+        
+        Task {
+            do {
+                try await scenarioService.submitSong(song, for: scenario.id)
+                print("[ScenarioSubmissionSheet] Song submitted successfully")
+                
+                await MainActor.run {
+                    isSubmitting = false
+                    dismiss()
+                }
+            } catch {
+                print("[ScenarioSubmissionSheet] ERROR submitting song: \(error)")
+                await MainActor.run {
+                    isSubmitting = false
+                    errorMessage = error.localizedDescription
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Inline Recent/Search Helpers
+extension ScenarioSubmissionSheet {
+    @ViewBuilder
+    fileprivate var recentList: some View {
+        Group {
+            if isLoadingRecent {
+                ProgressView("Loading recent…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if recentHistory.isEmpty {
+                Text("No recent songs")
+                    .foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 6) {
+                        ForEach(recentHistory) { entry in
+                            if let song = entry.song {
+                                SongRow(
+                                    song: song,
+                                    timestamp: entry.timestamp,
+                                    source: nil,
+                                    onAlbumArtTapped: { selectedSong = song },
+                                    onRowTapped: { selectedSong = song },
+                                    onLongPress: nil
+                                )
+                                .padding(.horizontal, 12)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+                .frame(maxHeight: 280)
+            }
+        }
+    }
+    
+    @ViewBuilder
+    fileprivate var searchArea: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundColor(.gray)
+                TextField("Search songs…", text: $searchText)
+                    .textFieldStyle(RoundedBorderTextFieldStyle())
+                    .onChange(of: searchText) { newValue in
+                        searchSongs(query: newValue)
+                    }
+            }
+            if isSearching {
+                ProgressView("Searching…")
+                    .frame(maxWidth: .infinity)
+            }
+            List(searchResults, id: \.id) { song in
+                SongSearchRow(song: song) { selectedSong = song }
+            }
+            .listStyle(PlainListStyle())
+            .frame(maxHeight: 260)
+        }
+    }
+    
+    fileprivate func loadRecentIfNeeded() {
+        guard recentHistory.isEmpty && !isLoadingRecent else { return }
+        isLoadingRecent = true
+        Task {
+            do {
+                // Fetch normalized listening history like other parts of the app
+                guard let currentUser = AuthService.shared.session?.user.id else {
+                    await MainActor.run { self.recentHistory = []; self.isLoadingRecent = false }
+                    return
+                }
+                let history = try await supabaseService.fetchListeningHistory(userId: currentUser, limit: 50)
+                // Deduplicate by song.id, newest first
+                var seen: Set<UUID> = []
+                var unique: [ListeningHistory] = []
+                for entry in history.sorted(by: { $0.timestamp > $1.timestamp }) {
+                    if let song = entry.song, !seen.contains(song.id) {
+                        unique.append(entry)
+                        seen.insert(song.id)
+                        if unique.count >= 30 { break }
+                    }
+                }
+                await MainActor.run {
+                    self.recentHistory = unique
+                    self.isLoadingRecent = false
+                }
+            } catch {
+                await MainActor.run {
+                    self.recentHistory = []
+                    self.isLoadingRecent = false
+                }
+            }
+        }
+    }
+    
+    fileprivate func searchSongs(query: String) {
+        guard !query.isEmpty else {
+            searchResults = []
+            return
+        }
+        isSearching = true
+        Task {
+            do {
+                let songs = try await musicServiceManager.search(query: query)
+                await MainActor.run {
+                    self.searchResults = songs
+                    self.isSearching = false
+                }
+            } catch {
+                await MainActor.run {
+                    self.searchResults = []
+                    self.isSearching = false
+                }
+            }
+        }
+    }
+}
+
+struct SelectedSongCard: View {
+    let song: Song
+    let onRemove: () -> Void
+    
+    var body: some View {
+        HStack(spacing: 12) {
+            // Album artwork
+            AsyncImage(url: song.artworkURL) { image in
+                image
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+            } placeholder: {
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color(.systemGray5))
+                    .overlay(
+                        Image(systemName: "music.note")
+                            .foregroundColor(.gray)
+                    )
+            }
+            .frame(width: 60, height: 60)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            
+            // Song info
+            VStack(alignment: .leading, spacing: 4) {
+                Text(song.title)
+                    .font(.body)
+                    .fontWeight(.medium)
+                    .lineLimit(1)
+                
+                Text(song.artist)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                
+                if !song.album.isEmpty {
+                    Text(song.album)
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            
+            Spacer()
+            
+            // Remove button
+            Button(action: onRemove) {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.title3)
+                    .foregroundColor(.gray)
+            }
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color(.systemBackground))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .stroke(Color.blue, lineWidth: 1)
+                )
+        )
+    }
+}
+
+struct SongSearchSheet: View {
+    @Binding var selectedSong: Song?
+    @Environment(\.dismiss) private var dismiss
+    
+    @State private var searchText = ""
+    @State private var searchResults: [Song] = []
+    @State private var isSearching = false
+    private let musicServiceManager = MusicServiceManager.shared
+    
+    // Recent plays support
+    enum PickerMode: String, CaseIterable { case recent = "Recent", search = "Search" }
+    @State private var pickerMode: PickerMode = .recent
+    @State private var recentSongs: [Song] = []
+    @State private var isLoadingRecent = false
+    
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 0) {
+                // Mode picker
+                Picker("Mode", selection: $pickerMode) {
+                    ForEach(PickerMode.allCases, id: \.self) { mode in
+                        Text(mode.rawValue).tag(mode)
+                    }
+                }
+                .pickerStyle(SegmentedPickerStyle())
+                .padding(.horizontal)
+                .padding(.top, 12)
+                
+                // Content per mode
+                if pickerMode == .recent {
+                    recentList
+                        .onAppear(perform: loadRecentIfNeeded)
+                } else {
+                    searchArea
+                }
+            }
+            .navigationTitle("Select Song")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+        }
+    }
+    
+    // MARK: - Recent
+    @ViewBuilder
+    private var recentList: some View {
+        Group {
+            if isLoadingRecent {
+                ProgressView("Loading recent...")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if recentSongs.isEmpty {
+                VStack(spacing: 8) {
+                    Text("No recent songs")
+                        .foregroundColor(.secondary)
+                    Text("Play something or use Search")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                List(recentSongs, id: \.id) { song in
+                    SongSearchRow(song: song) {
+                        selectedSong = song
+                        dismiss()
+                    }
+                }
+                .listStyle(PlainListStyle())
+            }
+        }
+    }
+    
+    private func loadRecentIfNeeded() {
+        guard recentSongs.isEmpty && !isLoadingRecent else { return }
+        isLoadingRecent = true
+        print("[SongSearchSheet] Loading recent songs…")
+        Task {
+            do {
+                // Use ListeningHistoryService -> MusicService to fetch most recent unique songs
+                let songs = try await ListeningHistoryService.shared.getRecentHistory(limit: 30)
+                await MainActor.run {
+                    self.recentSongs = songs
+                    self.isLoadingRecent = false
+                    print("[SongSearchSheet] Loaded \(songs.count) recent songs")
+                }
+            } catch {
+                await MainActor.run {
+                    self.recentSongs = []
+                    self.isLoadingRecent = false
+                    print("[SongSearchSheet] ERROR loading recent songs: \(error)")
+                }
+            }
+        }
+    }
+    
+    // MARK: - Search
+    @ViewBuilder
+    private var searchArea: some View {
+        VStack(spacing: 0) {
+            // Search bar
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundColor(.gray)
+                TextField("Search songs…", text: $searchText)
+                    .textFieldStyle(RoundedBorderTextFieldStyle())
+                    .onChange(of: searchText) { newValue in
+                        searchSongs(query: newValue)
+                    }
+            }
+            .padding()
+            
+            Divider()
+            
+            if isSearching {
+                ProgressView("Searching…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if searchResults.isEmpty && !searchText.isEmpty {
+                Text("No songs found")
+                    .foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                List(searchResults, id: \.id) { song in
+                    SongSearchRow(song: song) {
+                        selectedSong = song
+                        dismiss()
+                    }
+                }
+                .listStyle(PlainListStyle())
+            }
+        }
+    }
+    
+    private func searchSongs(query: String) {
+        guard !query.isEmpty else {
+            searchResults = []
+            return
+        }
+        
+        isSearching = true
+        print("[SongSearchSheet] Searching songs for query: \(query)")
+        
+        Task {
+            do {
+                let songs = try await musicServiceManager.search(query: query)
+                await MainActor.run {
+                    self.searchResults = songs
+                    self.isSearching = false
+                    print("[SongSearchSheet] Found \(songs.count) songs for query: \(query)")
+                }
+            } catch {
+                await MainActor.run {
+                    self.searchResults = []
+                    self.isSearching = false
+                    print("[SongSearchSheet] ERROR searching songs: \(error)")
+                }
+            }
+        }
+    }
+}
+
+struct SongSearchRow: View {
+    let song: Song
+    let onSelect: () -> Void
+    
+    var body: some View {
+        Button(action: onSelect) {
+            HStack(spacing: 12) {
+                AsyncImage(url: song.artworkURL) { image in
+                    image
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(Color(.systemGray5))
+                        .overlay(
+                            Image(systemName: "music.note")
+                                .foregroundColor(.gray)
+                                .font(.caption)
+                        )
+                }
+                .frame(width: 44, height: 44)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(song.title)
+                        .font(.body)
+                        .fontWeight(.medium)
+                        .lineLimit(1)
+                        .foregroundColor(.primary)
+                    
+                    Text(song.artist)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+                
+                Spacer()
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PlainButtonStyle())
+        .padding(.vertical, 4)
+    }
+}
+
+#Preview {
+    let sampleScenario = Scenario(
+        id: UUID(),
+        title: "Road Trip Anthem",
+        description: "You're driving cross-country with your best friends. The sun is setting, windows are down, and you need the perfect song to capture this moment of freedom.",
+        createdAt: Date(),
+        expiresAt: Date().addingTimeInterval(3600 * 8),
+        isActive: true
+    )
+    
+    return ScenarioSubmissionSheet(scenario: sampleScenario)
+}

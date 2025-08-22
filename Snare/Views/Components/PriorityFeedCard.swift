@@ -371,20 +371,13 @@ struct PriorityFeedCard: View {
                         .frame(width: 90, height: 90)
                         .cornerRadius(10)
                 } else if userFavorite.itemType == "album" {
-                    // Album review: use toAlbum() method for consistent loading
+                    // Album review: use AlbumArtworkView for consistent loading & fallbacks
                     if let album = userFavorite.toAlbum() {
-                        KFImage(URL(string: album.artworkUrl))
-                            .placeholder {
-                                Rectangle().fill(Color.gray.opacity(0.1))
-                                    .overlay(
-                                        Image(systemName: "opticaldisc")
-                                            .font(.system(size: 24))
-                                            .foregroundColor(.gray)
-                                    )
-                            }
-                            .fade(duration: 0.25)
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
+                        AlbumArtworkView(
+                            albumName: album.title,
+                            artistName: album.artist,
+                            artworkUrl: album.artworkUrl
+                        )
                         .frame(width: 90, height: 90)
                         .cornerRadius(10)
                     } else {

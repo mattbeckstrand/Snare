@@ -107,6 +107,7 @@ struct AdminDashboardView: View {
             Picker("View", selection: $selectedTab) {
                 Text("Reports").tag(0)
                 Text("Statistics").tag(1)
+                Text("Scenarios").tag(2)
             }
             .pickerStyle(SegmentedPickerStyle())
             .padding()
@@ -114,6 +115,7 @@ struct AdminDashboardView: View {
             TabView(selection: $selectedTab) {
                 reportsView.tag(0)
                 statisticsView.tag(1)
+                AdminScenariosView().tag(2)
             }
             .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
         }

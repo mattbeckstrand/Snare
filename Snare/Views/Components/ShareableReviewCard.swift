@@ -20,11 +20,39 @@ struct ShareableReviewCard: View {
     @State private var artistArtworkUrl: String = ""
     
     private var title: String {
-        favorite.title ?? "Unknown"
+        switch favorite.itemType {
+        case "artist":
+            return favorite.artist ?? favorite.title ?? "Unknown Artist"
+        case "album":
+            return favorite.album ?? favorite.title ?? "Unknown Album"
+        case "song":
+            return favorite.title ?? "Unknown Song"
+        default:
+            return favorite.title ?? "Unknown"
+        }
     }
     
     private var subtitle: String {
-        favorite.artist ?? ""
+        switch favorite.itemType {
+        case "artist":
+            return "" // No subtitle for artists
+        case "album":
+            return favorite.artist ?? ""
+        case "song":
+            let album = favorite.album ?? ""
+            let artist = favorite.artist ?? ""
+            if !album.isEmpty && !artist.isEmpty {
+                return "\(album) • \(artist)"
+            } else if !artist.isEmpty {
+                return artist
+            } else if !album.isEmpty {
+                return album
+            } else {
+                return ""
+            }
+        default:
+            return favorite.artist ?? ""
+        }
     }
     
     // Header sizing tuned to card width
@@ -51,72 +79,78 @@ struct ShareableReviewCard: View {
     
     var body: some View {
         ZStack {
-            // Background gradient for better contrast
+            // Enhanced background with more sophisticated gradient
             LinearGradient(
-                gradient: Gradient(colors: [
-                    Color.black.opacity(0.8),
-                    Color.black.opacity(0.6),
-                    Color.black.opacity(0.8)
+                gradient: Gradient(stops: [
+                    .init(color: Color.black.opacity(0.95), location: 0.0),
+                    .init(color: Color.black.opacity(0.7), location: 0.3),
+                    .init(color: Color.black.opacity(0.8), location: 0.7),
+                    .init(color: Color.black.opacity(0.95), location: 1.0)
                 ]),
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
             
             VStack(spacing: 0) {
-                // Top spacer
+                // User header section at top
+                userHeaderSection
+                    .padding(.top, max(40, cardSize.height * 0.05))
+                    .padding(.horizontal, 40)
+                
                 Spacer()
                 
                 // Main content
-                VStack(spacing: 32) {
-                    // Styled header above artwork
-                    HStack {
-                        Text("check out my review on snare")
-                            .font(.system(size: max(16, cardSize.width * 0.04), weight: .medium))
-                            .foregroundColor(.white.opacity(0.85))
-                    }
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.horizontal, 40)
-                    .padding(.bottom, 12)
+                VStack(spacing: 28) {
                     
-                    // Album artwork - larger for sharing
+                    // Album artwork - enhanced with better styling
                     ZStack(alignment: .topTrailing) {
-                        // Artwork
+                        // Artwork with enhanced styling
                         if let preloadedArtwork {
                             Image(uiImage: preloadedArtwork)
                                 .resizable()
                                 .aspectRatio(contentMode: .fill)
-                                .frame(width: min(cardSize.width * 0.62, 800), height: min(cardSize.width * 0.62, 800))
-                                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                                .shadow(color: Color.black.opacity(0.4), radius: 20, x: 0, y: 10)
-                        } else if favorite.itemType == "song", let song = favorite.toSong(), let url = song.artworkURL {
-                            KFImage(url)
-                                .placeholder { Color.gray.opacity(0.3) }
-                                .fade(duration: 0.25)
-                                .resizable()
-                                .aspectRatio(contentMode: .fill)
-                                .frame(width: min(cardSize.width * 0.62, 800), height: min(cardSize.width * 0.62, 800))
-                                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                                .shadow(color: Color.black.opacity(0.4), radius: 20, x: 0, y: 10)
-                                .onAppear { print("[ShareCard][render] Using KFImage for song url=\(url.absoluteString)") }
-                        } else if favorite.itemType == "album", let album = favorite.toAlbum(), let url = URL(string: album.artworkUrl) {
-                            KFImage(url)
-                                .placeholder { Color.gray.opacity(0.3) }
-                                .fade(duration: 0.25)
-                                .resizable()
-                                .aspectRatio(contentMode: .fill)
-                                .frame(width: min(cardSize.width * 0.62, 800), height: min(cardSize.width * 0.62, 800))
-                                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                                .shadow(color: Color.black.opacity(0.4), radius: 20, x: 0, y: 10)
-                                .onAppear { print("[ShareCard][render] Using KFImage for album url=\(url.absoluteString)") }
+                                .frame(width: min(cardSize.width * 0.65, 800), height: min(cardSize.width * 0.65, 800))
+                                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                                        .stroke(Color.white.opacity(0.1), lineWidth: 1)
+                                )
+                                .shadow(color: Color.black.opacity(0.6), radius: 25, x: 0, y: 15)
+                        } else if favorite.itemType == "song", let song = favorite.toSong() {
+                            MusicArtworkView(song: song)
+                                .frame(width: min(cardSize.width * 0.65, 800), height: min(cardSize.width * 0.65, 800))
+                                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                                        .stroke(Color.white.opacity(0.1), lineWidth: 1)
+                                )
+                                .shadow(color: Color.black.opacity(0.6), radius: 25, x: 0, y: 15)
+                        } else if favorite.itemType == "album", let album = favorite.toAlbum() {
+                            AlbumArtworkView(
+                                albumName: album.title,
+                                artistName: album.artist,
+                                artworkUrl: album.artworkUrl
+                            )
+                            .frame(width: min(cardSize.width * 0.65, 800), height: min(cardSize.width * 0.65, 800))
+                            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                                    .stroke(Color.white.opacity(0.1), lineWidth: 1)
+                            )
+                            .shadow(color: Color.black.opacity(0.6), radius: 25, x: 0, y: 15)
                         } else if favorite.itemType == "artist" {
                             ArtistArtworkView(
                                 artistName: favorite.artist ?? favorite.title ?? favorite.itemId,
                                 artworkUrl: artistArtworkUrl.isEmpty ? nil : artistArtworkUrl
                             )
                             .aspectRatio(contentMode: .fill)
-                            .frame(width: min(cardSize.width * 0.62, 800), height: min(cardSize.width * 0.62, 800))
-                            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                            .shadow(color: Color.black.opacity(0.4), radius: 20, x: 0, y: 10)
+                            .frame(width: min(cardSize.width * 0.65, 800), height: min(cardSize.width * 0.65, 800))
+                            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                                    .stroke(Color.white.opacity(0.1), lineWidth: 1)
+                            )
+                            .shadow(color: Color.black.opacity(0.6), radius: 25, x: 0, y: 15)
                             .task {
                                 if artistArtworkUrl.isEmpty {
                                     let url = await ArtistArtworkService.shared.getArtworkUrl(for: favorite.artist ?? favorite.title ?? favorite.itemId)
@@ -126,19 +160,28 @@ struct ShareableReviewCard: View {
                                 }
                             }
                         } else {
-                            Color.gray.opacity(0.3)
-                                .frame(width: min(cardSize.width * 0.62, 800), height: min(cardSize.width * 0.62, 800))
-                                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                                .shadow(color: Color.black.opacity(0.4), radius: 20, x: 0, y: 10)
+                            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                                .fill(Color.gray.opacity(0.3))
+                                .overlay(
+                                    Image(systemName: "music.quarternote.3")
+                                        .font(.system(size: min(cardSize.width * 0.1, 80)))
+                                        .foregroundColor(.white.opacity(0.4))
+                                )
+                                .frame(width: min(cardSize.width * 0.65, 800), height: min(cardSize.width * 0.65, 800))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                                        .stroke(Color.white.opacity(0.1), lineWidth: 1)
+                                )
+                                .shadow(color: Color.black.opacity(0.6), radius: 25, x: 0, y: 15)
                         }
                         
                         // Removed overlay rating; moved rating display below artwork
                     }
                     
-                    // Rating row (below artwork)
+                    // Enhanced rating display (stars only)
                     if let rating = favorite.rating, rating > 0 {
-                        let starSize = max(20, cardSize.width * 0.05)
-                        HStack(alignment: .center, spacing: starSize * 0.2) {
+                        let starSize = max(22, cardSize.width * 0.045)
+                        HStack(alignment: .center, spacing: starSize * 0.15) {
                             ForEach(0..<5, id: \.self) { index in
                                 let sym: String = {
                                     let lower = Double(index)
@@ -147,71 +190,146 @@ struct ShareableReviewCard: View {
                                     return "star"
                                 }()
                                 Image(systemName: sym)
-                                    .font(.system(size: starSize, weight: .medium))
-                                    .foregroundColor(Color.yellow)
-                                    .shadow(color: Color.black.opacity(0.4), radius: 2, x: 0, y: 1)
+                                    .font(.system(size: starSize, weight: .semibold))
+                                    .foregroundColor(Color.yellow.opacity(0.95))
+                                    .shadow(color: Color.black.opacity(0.5), radius: 3, x: 0, y: 2)
                             }
                         }
-                        .padding(.top, 8)
+                        .padding(.vertical, 8)
                     }
 
-                    // Title and artist
-                    VStack(spacing: 8) {
+                    // Enhanced title and subtitle section
+                    VStack(spacing: 10) {
                         Text(title)
-                            .font(.system(size: max(22, cardSize.width * 0.055), weight: .bold))
+                            .font(.system(size: max(24, cardSize.width * 0.055), weight: .bold))
                             .foregroundColor(.white)
                             .multilineTextAlignment(.center)
                             .lineLimit(2)
+                            .shadow(color: Color.black.opacity(0.3), radius: 2, x: 0, y: 1)
                         
                         if !subtitle.isEmpty {
                             Text(subtitle)
-                                .font(.system(size: max(16, cardSize.width * 0.032), weight: .semibold))
-                                .foregroundColor(.white.opacity(0.8))
+                                .font(.system(size: max(16, cardSize.width * 0.035), weight: .semibold))
+                                .foregroundColor(.white.opacity(0.85))
                                 .multilineTextAlignment(.center)
-                                .lineLimit(1)
+                                .lineLimit(2)
+                                .tracking(0.3)
                         }
                     }
                     .padding(.horizontal, 40)
                     
-                    // Review text if available
+                    // Enhanced review text display
                     if let reviewText = favorite.review, !reviewText.isEmpty {
-                        Text(reviewText)
-                            .font(.system(size: max(14, cardSize.width * 0.032), weight: .medium))
-                            .foregroundColor(.white)
-                            .multilineTextAlignment(.center)
-                            .lineLimit(5)
-                            .padding(.horizontal, 40)
-                            .padding(.vertical, 20)
-                            .background(
-                                RoundedRectangle(cornerRadius: 16)
-                                    .fill(Color.white.opacity(0.1))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 16)
-                                            .stroke(Color.white.opacity(0.2), lineWidth: 1)
-                                    )
-                            )
-                            .padding(.horizontal, 40)
+                        VStack(spacing: 12) {
+                            // Quote indicator
+                            Image(systemName: "quote.opening")
+                                .font(.system(size: max(16, cardSize.width * 0.035), weight: .medium))
+                                .foregroundColor(.white.opacity(0.6))
+                            
+                            Text(reviewText)
+                                .font(.system(size: max(15, cardSize.width * 0.032), weight: .medium))
+                                .foregroundColor(.white.opacity(0.95))
+                                .multilineTextAlignment(.center)
+                                .lineLimit(6)
+                                .lineSpacing(2)
+                                .italic()
+                        }
+                        .padding(.horizontal, 40)
                     }
                 }
                 
                 Spacer()
                 
-                // Snare branding at bottom
-                HStack(spacing: 8) {
-                    Image("logo_bw")
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(height: max(22, cardSize.width * 0.055))
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                // Enhanced Snare branding at bottom
+                VStack(spacing: 10) {
+                    HStack(spacing: 12) {
+                        Image("logo_bw")
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(height: max(28, cardSize.width * 0.055))
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                        
+                        Text("Snare")
+                            .font(.system(size: max(28, cardSize.width * 0.065), weight: .bold, design: .serif))
+                            .foregroundColor(.white.opacity(0.95))
+                    }
                     
-                    Text("Snare Music")
-                        .font(.system(size: max(22, cardSize.width * 0.055), weight: .semibold))
-                        .foregroundColor(.white.opacity(0.9))
+                    Text("Check out my review on snare")
+                        .font(.system(size: max(14, cardSize.width * 0.032), weight: .medium))
+                        .foregroundColor(.white.opacity(0.8))
+                        .tracking(0.3)
                 }
-                .padding(.bottom, 30)
+                .padding(.bottom, max(35, cardSize.height * 0.04))
             }
         }
         .frame(width: cardSize.width, height: cardSize.height)
+    }
+    
+    // MARK: - User Header Section
+    private var userHeaderSection: some View {
+        HStack(spacing: 12) {
+            // User avatar
+            if let profile = profile, let avatarUrl = profile.avatar_url, let url = URL(string: avatarUrl) {
+                KFImage(url)
+                    .placeholder { 
+                        Circle()
+                            .fill(Color.gray.opacity(0.3))
+                            .overlay(
+                                Image(systemName: "person.fill")
+                                    .foregroundColor(.white.opacity(0.6))
+                                    .font(.system(size: headerAvatarSize * 0.4))
+                            )
+                    }
+                    .fade(duration: 0.25)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: headerAvatarSize, height: headerAvatarSize)
+                    .clipShape(Circle())
+                    .overlay(
+                        Circle()
+                            .stroke(Color.white.opacity(0.2), lineWidth: 2)
+                    )
+                    .shadow(color: Color.black.opacity(0.3), radius: 8, x: 0, y: 4)
+            } else {
+                // Default avatar
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            gradient: Gradient(colors: [Color.purple.opacity(0.8), Color.blue.opacity(0.8)]),
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .overlay(
+                        Image(systemName: "person.fill")
+                            .foregroundColor(.white)
+                            .font(.system(size: headerAvatarSize * 0.4, weight: .medium))
+                    )
+                    .frame(width: headerAvatarSize, height: headerAvatarSize)
+                    .overlay(
+                        Circle()
+                            .stroke(Color.white.opacity(0.2), lineWidth: 2)
+                    )
+                    .shadow(color: Color.black.opacity(0.3), radius: 8, x: 0, y: 4)
+            }
+            
+            // User info
+            VStack(alignment: .leading, spacing: 4) {
+                Text(profile?.display_name ?? profile?.username ?? "Music Lover")
+                    .font(.system(size: headerNameFontSize, weight: .bold))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                
+                if let username = profile?.username, profile?.display_name != nil {
+                    Text("@\(username)")
+                        .font(.system(size: headerSubtextFontSize, weight: .medium))
+                        .foregroundColor(.white.opacity(0.7))
+                        .lineLimit(1)
+                }
+            }
+            
+            Spacer()
+        }
     }
     
     private func formatRating(_ rating: Double) -> String {
@@ -260,8 +378,8 @@ extension View {
     let sampleProfile = Profile(
         id: "sample-id",
         username: "musiclover",
-        display_name: "Music Lover",
-        avatar_url: nil,
+        display_name: "Alex Thompson",
+        avatar_url: "https://picsum.photos/200/200?random=1",
         bio: nil,
         created_at: ISO8601DateFormatter().string(from: Date()),
         theme_preference: nil,
