@@ -488,6 +488,7 @@ HStack(alignment: .bottom, spacing: 8) {
                 Button(action: { selectedFeedSegment = 0 }) {
                     Label("Following", systemImage: "person.2")
                 }
+                
                 Button(action: { selectedFeedSegment = 1 }) {
                     Label("For You", systemImage: "star")
                 }
