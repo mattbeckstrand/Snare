@@ -28,20 +28,18 @@ struct FriendsView: View {
                 TabView(selection: $selectedTab) {
                     // Suggested Followers Tab
                     ScrollView {
-                        LazyVStack(spacing: 12) {
+                        LazyVStack(spacing: 0) {
                             peopleToFollowContent
                         }
-                        .padding(.horizontal, 16)
                         .padding(.top, 8)
                     }
                     .tag(FriendsTab.peopleToFollow)
                     
                     // Following Tab
                     ScrollView {
-                        LazyVStack(spacing: 12) {
+                        LazyVStack(spacing: 0) {
                             followingContent
                         }
-                        .padding(.horizontal, 16)
                         .padding(.top, 8)
                     }
                     .tag(FriendsTab.following)
@@ -163,7 +161,7 @@ struct FriendsView: View {
     
     // MARK: - People to Follow Content
     private var peopleToFollowContent: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 0) {
             // Content based on state
             if viewModel.isLoading && viewModel.recommendedPeople.isEmpty && searchText.isEmpty {
                 loadingSection
@@ -181,7 +179,7 @@ struct FriendsView: View {
     
     // MARK: - Following Content
     private var followingContent: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 0) {
             // Content based on state
             if viewModel.isLoadingFollowing && viewModel.followingPeople.isEmpty && searchText.isEmpty {
                 followingLoadingSection
@@ -192,42 +190,6 @@ struct FriendsView: View {
             } else {
                 followingEmptyStateSection
             }
-        }
-    }
-    
-    // MARK: - Header Section
-    private var headerSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("People to Follow")
-                .appTextStyle(.sectionTitle)
-                .foregroundColor(.primary)
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-            
-            Text("Discover new music tastemakers and connect with friends")
-                .appTextStyle(.secondary)
-                .foregroundColor(.secondary)
-                .multilineTextAlignment(.leading) // Changed to leading for consistency
-                .padding(.horizontal, 20)
-                .padding(.bottom, 16)
-        }
-    }
-    
-    // MARK: - Following Header Section
-    private var followingHeaderSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("People You Follow")
-                .appTextStyle(.sectionTitle)
-                .foregroundColor(.primary)
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-            
-            Text("\(viewModel.followingPeople.count) people you're following")
-                .appTextStyle(.secondary)
-                .foregroundColor(.secondary)
-                .multilineTextAlignment(.leading)
-                .padding(.horizontal, 20)
-                .padding(.bottom, 16)
         }
     }
     
@@ -305,7 +267,7 @@ struct FriendsView: View {
             } else if searchResults.isEmpty {
                 noSearchResultsSection
             } else {
-                LazyVStack(spacing: 12) {
+                LazyVStack(spacing: 0) {
                     let sorted = searchResults.sorted { lhs, rhs in
                         let lhsHasAvatar = !(lhs.avatar_url ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                         let rhsHasAvatar = !(rhs.avatar_url ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -327,7 +289,6 @@ struct FriendsView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 8)
                 .padding(.bottom, 16)
             }
         }
@@ -384,7 +345,7 @@ struct FriendsView: View {
     
     // MARK: - Recommendations Section
     private var recommendationsSection: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 0) {
             // Header with count
             HStack {
                 Text("People to follow")
@@ -398,13 +359,12 @@ struct FriendsView: View {
                 }
                 .appTextStyle(.secondary)
                 .foregroundColor(.secondary)
-                .padding(.trailing, 10)
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 16)
             .padding(.top, 8)
             .padding(.bottom, 4)
 
-            LazyVStack(spacing: 12) {
+            LazyVStack(spacing: 0) {
                 // Show only first 10 profiles initially
                 let sorted = viewModel.recommendedPeople.sorted { lhs, rhs in
                     let lhsHasAvatar = !(lhs.profile.avatar_url ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -420,14 +380,13 @@ struct FriendsView: View {
                     EnhancedPersonCardWithNavigation(recommendedPerson: recommendedPerson)
                 }
             }
-            .padding(.horizontal, 0)
             .padding(.bottom, 8)
         }
     }
     
     // MARK: - Following Section
     private var followingSection: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 0) {
             // Header with count
             HStack {
                 Text("You follow \(viewModel.followingPeople.count) people")
@@ -436,12 +395,12 @@ struct FriendsView: View {
                 
                 Spacer()
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 16)
             .padding(.top, 8)
             .padding(.bottom, 4)
             
             // Following people list
-            LazyVStack(spacing: 12) {
+            LazyVStack(spacing: 0) {
                 ForEach(viewModel.followingPeople) { profile in
                     if let userID = UUID(uuidString: profile.id) {
                         FollowingUserCard(profile: profile, onTap: {
@@ -452,7 +411,6 @@ struct FriendsView: View {
                     }
                 }
             }
-            .padding(.horizontal, 0)
             .padding(.bottom, 8)
         }
     }
@@ -488,40 +446,6 @@ struct FriendsView: View {
             .cornerRadius(8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-    
-    // MARK: - See More Button
-    private var seeMoreButton: some View {
-        Button(action: { showAllSuggested = true }) {
-            HStack {
-                Spacer()
-                Text("See More")
-                    .appTextStyle(.body)
-                    .foregroundColor(.blue)
-                Spacer()
-            }
-            .padding(.vertical, 16)
-            .background(Color(.systemBackground))
-        }
-        .buttonStyle(PlainButtonStyle())
-    }
-
-    // MARK: - See All Users Button
-    private var seeAllUsersButton: some View {
-        Button(action: { showAllUsers = true }) {
-            HStack {
-                Spacer()
-                Text("See All")
-                    .appTextStyle(.body)
-                    .foregroundColor(.blue)
-                Spacer()
-            }
-            .padding(.vertical, 12)
-            .background(.ultraThinMaterial)
-        }
-        .buttonStyle(PlainButtonStyle())
-        .padding(.horizontal, 12)
-        .padding(.bottom, 8)
     }
     
     // MARK: - No Search Results Section
@@ -648,40 +572,31 @@ struct SearchResultCard: View {
     var body: some View {
         HStack(spacing: 12) {
             // Profile Avatar
-            ProfileAvatar(avatarUrl: profile.avatar_url, size: 52)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 26)
-                        .stroke(Color(.systemGray5), lineWidth: 1)
-                )
+            ProfileAvatar(avatarUrl: profile.avatar_url, size: 54)
             
             // User Info
-            VStack(alignment: .leading, spacing: 4) {
-                // Name and username
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(profile.display_name ?? profile.username ?? "Unknown")
-                        .appTextStyle(.body)
-                        .foregroundColor(.primary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(profile.display_name ?? profile.username ?? "Unknown")
+                    .appTextStyle(.body)
+                    .foregroundColor(.primary)
+                    .lineLimit(1)
+                
+                if let username = profile.username {
+                    Text(username)
+                        .appTextStyle(.secondary)
+                        .foregroundColor(.secondary)
                         .lineLimit(1)
-                    
-                    if let username = profile.username {
-                        Text("@\(username)")
-                            .appTextStyle(.secondary)
-                            .foregroundColor(.secondary)
-                            .lineLimit(1)
-                        }
                 }
             }
             
-            Spacer(minLength: 6)
+            Spacer()
             
             // Follow Button
             followButton
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 12)
-        .background(Color(.systemBackground))
-        .cornerRadius(12)
-        .shadow(color: .black.opacity(0.04), radius: 4, x: 0, y: 2)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
         .onAppear {
             Task {
                 await loadRelationshipStatus()
@@ -937,27 +852,20 @@ struct FollowingUserCard: View {
         Button(action: onTap) {
             HStack(spacing: 12) {
                 // Profile Avatar
-                ProfileAvatar(avatarUrl: profile.avatar_url, size: 52)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 26)
-                            .stroke(Color(.systemGray5), lineWidth: 1)
-                    )
+                ProfileAvatar(avatarUrl: profile.avatar_url, size: 54)
                 
                 // User Info
-                VStack(alignment: .leading, spacing: 4) {
-                    // Name and username
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(profile.display_name ?? profile.username ?? "Unknown")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(.primary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(profile.display_name ?? profile.username ?? "Unknown")
+                        .appTextStyle(.body)
+                        .foregroundColor(.primary)
+                        .lineLimit(1)
+                    
+                    if let username = profile.username {
+                        Text(username)
+                            .appTextStyle(.secondary)
+                            .foregroundColor(.secondary)
                             .lineLimit(1)
-                        
-                        if let username = profile.username {
-                            Text("@\(username)")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundColor(.secondary)
-                                .lineLimit(1)
-                        }
                     }
                     
                     // Show if user is a tastemaker
@@ -979,16 +887,14 @@ struct FollowingUserCard: View {
                     }
                 }
                 
-                Spacer(minLength: 6)
+                Spacer()
                 
                 // Unfollow Button (overlaid to prevent navigation interference)
                 unfollowButton
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 12)
-            .background(Color(.systemBackground))
-            .cornerRadius(12)
-            .shadow(color: .black.opacity(0.04), radius: 4, x: 0, y: 2)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
         }
         .buttonStyle(PlainButtonStyle())
         .onAppear {
@@ -1226,39 +1132,21 @@ struct EnhancedPersonCardWithNavigation: View {
     }
     
     private var cardContent: some View {
-        ZStack {
-            // Main card content (tappable for navigation)
-            HStack(spacing: 12) {
-                // Profile Avatar
-                ProfileAvatar(avatarUrl: recommendedPerson.profile.avatar_url, size: 52)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 26)
-                            .stroke(Color(.systemGray5), lineWidth: 1)
-                    )
-                
-                // User Info & Context (same as EnhancedPersonCard)
-                userInfoSection
-                
-                Spacer(minLength: 6)
-                
-                // Placeholder for button space
-                Rectangle()
-                    .fill(Color.clear)
-                    .frame(width: 80, height: 30)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 12)
-            .background(Color(.systemBackground))
-            .cornerRadius(12)
-            .shadow(color: .black.opacity(0.04), radius: 4, x: 0, y: 2)
+        HStack(spacing: 12) {
+            // Profile Avatar
+            ProfileAvatar(avatarUrl: recommendedPerson.profile.avatar_url, size: 54)
             
-            // Follow Button (overlaid on top to prevent navigation)
-            HStack {
-                Spacer()
-                followButton
-                    .padding(.trailing, 12)
-            }
+            // User Info & Context (same as EnhancedPersonCard)
+            userInfoSection
+            
+            Spacer()
+            
+            // Follow Button
+            followButton
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
         .onAppear {
             if !hasLoadedInitialData {
                 Task {
