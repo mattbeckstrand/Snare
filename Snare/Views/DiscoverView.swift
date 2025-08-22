@@ -8,6 +8,7 @@ import UIKit
 struct DiscoverView: View {
     @ObservedObject private var viewModel = DiscoverViewModel.shared
     @EnvironmentObject var authViewModel: AuthViewModel
+    @State private var showAllTastemakers = false
 
     
     var body: some View {
@@ -352,12 +353,12 @@ struct DiscoverView: View {
     private var tastemakersSection: some View {
         VStack(alignment: .leading, spacing: 16) {
             SectionHeaderView(title: "Tastemakers", onSeeAll: {
-                // See all action
+                showAllTastemakers = true
             })
             
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 16) {
-                    ForEach(viewModel.tastemakers) { tastemaker in
+                    ForEach(Array(viewModel.tastemakers.prefix(4))) { tastemaker in
                         if let userId = UUID(uuidString: tastemaker.profile.id),
                            let relationshipStatus = viewModel.tastemakerRelationshipStatuses[userId] {
                             TastemakerCardView(tastemaker: tastemaker, relationshipStatus: relationshipStatus)
@@ -367,6 +368,31 @@ struct DiscoverView: View {
                     }
                 }
                 .padding(.horizontal, 20)
+            }
+            .sheet(isPresented: $showAllTastemakers) {
+                NavigationView {
+                    ScrollView {
+                        LazyVStack(spacing: 12) {
+                            ForEach(viewModel.tastemakers) { tastemaker in
+                                if let userId = UUID(uuidString: tastemaker.profile.id),
+                                   let relationshipStatus = viewModel.tastemakerRelationshipStatuses[userId] {
+                                    TastemakerCardView(tastemaker: tastemaker, relationshipStatus: relationshipStatus)
+                                } else {
+                                    TastemakerCardView(tastemaker: tastemaker)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.top, 16)
+                    }
+                    .navigationTitle("Tastemakers")
+                    .toolbar {
+                        ToolbarItem(placement: .navigationBarTrailing) {
+                            Button("Done") { showAllTastemakers = false }
+                        }
+                    }
+                }
+                .environmentObject(authViewModel)
             }
         }
     }

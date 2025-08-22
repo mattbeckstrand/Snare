@@ -28,17 +28,21 @@ struct FriendsView: View {
                 TabView(selection: $selectedTab) {
                     // Suggested Followers Tab
                     ScrollView {
-                        LazyVStack(spacing: 0) {
+                        LazyVStack(spacing: 12) {
                             peopleToFollowContent
                         }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 8)
                     }
                     .tag(FriendsTab.peopleToFollow)
                     
                     // Following Tab
                     ScrollView {
-                        LazyVStack(spacing: 0) {
+                        LazyVStack(spacing: 12) {
                             followingContent
                         }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 8)
                     }
                     .tag(FriendsTab.following)
                 }
@@ -153,7 +157,7 @@ struct FriendsView: View {
     
     // MARK: - People to Follow Content
     private var peopleToFollowContent: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: 16) {
             // Content based on state
             if viewModel.isLoading && viewModel.recommendedPeople.isEmpty && searchText.isEmpty {
                 loadingSection
@@ -171,7 +175,7 @@ struct FriendsView: View {
     
     // MARK: - Following Content
     private var followingContent: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: 16) {
             // Content based on state
             if viewModel.isLoadingFollowing && viewModel.followingPeople.isEmpty && searchText.isEmpty {
                 followingLoadingSection
@@ -372,7 +376,7 @@ struct FriendsView: View {
     
     // MARK: - Recommendations Section
     private var recommendationsSection: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: 12) {
             // Header with count
             HStack {
                 Text("People to follow")
@@ -387,9 +391,9 @@ struct FriendsView: View {
                 .font(.system(size: 14, weight: .medium))
                 .foregroundColor(.secondary)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 16)
-            .padding(.bottom, 12)
+            .padding(.horizontal, 4)
+            .padding(.top, 8)
+            .padding(.bottom, 4)
 
             LazyVStack(spacing: 12) {
                 // Show only first 10 profiles initially
@@ -407,14 +411,14 @@ struct FriendsView: View {
                     EnhancedPersonCardWithNavigation(recommendedPerson: recommendedPerson)
                 }
             }
-            .padding(.horizontal, 8)
-            .padding(.bottom, 16)
+            .padding(.horizontal, 0)
+            .padding(.bottom, 8)
         }
     }
     
     // MARK: - Following Section
     private var followingSection: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: 12) {
             // Header with count
             HStack {
                 Text("You follow \(viewModel.followingPeople.count) people")
@@ -423,9 +427,9 @@ struct FriendsView: View {
                 
                 Spacer()
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 16)
-            .padding(.bottom, 12)
+            .padding(.horizontal, 4)
+            .padding(.top, 8)
+            .padding(.bottom, 4)
             
             // Following people list
             LazyVStack(spacing: 12) {
@@ -439,18 +443,18 @@ struct FriendsView: View {
                     }
                 }
             }
-            .padding(.horizontal, 8)
-            .padding(.bottom, 16)
+            .padding(.horizontal, 0)
+            .padding(.bottom, 8)
         }
     }
     
     // MARK: - Following Empty State Section
     private var followingEmptyStateSection: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 16) {
             Image(systemName: "person.2.circle")
                 .font(.system(size: 60))
                 .foregroundColor(.secondary)
-                .padding(.top, 60)
+                .padding(.top, 40)
             
             Text("Not following anyone yet")
                 .font(.system(size: 20, weight: .semibold))
@@ -460,7 +464,7 @@ struct FriendsView: View {
                 .font(.system(size: 16, weight: .regular))
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, 40)
+                .padding(.horizontal, 24)
             
             Button("Find People to Follow") {
                 withAnimation(.easeInOut(duration: 0.2)) {
