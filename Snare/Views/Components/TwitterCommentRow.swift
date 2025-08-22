@@ -24,6 +24,8 @@ struct TwitterCommentRow: View {
     let onReply: () -> Void
     let onDelete: () -> Void
     var onUserTapped: (() -> Void)? = nil
+    // Optional avatar size override for contexts like Profile replies
+    var avatarSize: CGFloat? = nil
     var isHighlighted: Bool = false
     var navigateToParent: Bool = false // New parameter to control navigation behavior
 
@@ -52,7 +54,7 @@ struct TwitterCommentRow: View {
     @StateObject private var socialStateManager = SocialStateManager.shared
     private let commentLikeService = CommentLikeService.shared
     
-    init(parent: ParentType, comment: Codable, onReply: @escaping () -> Void, onDelete: @escaping () -> Void, onUserTapped: (() -> Void)? = nil, isHighlighted: Bool = false, navigateToParent: Bool = false, mentionedUsers: [Profile] = []) {
+    init(parent: ParentType, comment: Codable, onReply: @escaping () -> Void, onDelete: @escaping () -> Void, onUserTapped: (() -> Void)? = nil, isHighlighted: Bool = false, navigateToParent: Bool = false, mentionedUsers: [Profile] = [], avatarSize: CGFloat? = nil) {
         self.parent = parent
         self.comment = comment
         self.onReply = onReply
@@ -61,6 +63,7 @@ struct TwitterCommentRow: View {
         self.isHighlighted = isHighlighted
         self.navigateToParent = navigateToParent
         self._mentionedUsers = State(initialValue: mentionedUsers)
+        self.avatarSize = avatarSize
     }
     
     private var commentId: UUID? {
@@ -250,10 +253,11 @@ struct TwitterCommentRow: View {
     
     private var commentContent: some View {
         HStack(alignment: .top, spacing: 12) {
-            // Profile Avatar with enhanced navigation using new tappable method
-            ProfileAvatar.smallTappable(
+            // Profile Avatar with enhanced navigation using tappable and optional size override
+            ProfileAvatar.tappable(
                 avatarUrl: author?.avatar_url,
                 authorId: authorId ?? (author.flatMap { UUID(uuidString: $0.id) }),
+                size: avatarSize ?? 32,
                 onUserTapped: onUserTapped
             )
             
@@ -281,6 +285,7 @@ struct TwitterCommentRow: View {
                 ) { username in
                     handleMentionTap(username: username)
                 }
+                .appTextStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             

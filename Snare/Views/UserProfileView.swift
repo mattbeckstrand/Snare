@@ -2335,7 +2335,8 @@ struct UserRepliesView: View {
                                                         onProfileTapped(userId)
                                                     }
                                                 },
-                                                navigateToParent: true
+                                                navigateToParent: true,
+                                                avatarSize: 24
                                             )
                                             .contentShape(Rectangle()) // Ensure the entire area is tappable
                                             .onTapGesture {
@@ -2359,7 +2360,8 @@ struct UserRepliesView: View {
                                                         onProfileTapped(userId)
                                                     }
                                                 },
-                                                navigateToParent: true
+                                                navigateToParent: true,
+                                                avatarSize: 24
                                             )
                                             .contentShape(Rectangle()) // Ensure the entire area is tappable
                                             .onTapGesture {
@@ -2442,9 +2444,10 @@ struct UserRepliesView: View {
                                             onProfileTapped(userId)
                                         }
                                     },
-                                    navigateToParent: true
+                                    navigateToParent: true,
+                                    avatarSize: 24
                                 )
-                                .padding(.horizontal, 16)
+                                .padding(.horizontal, 12)
                                 .padding(.vertical, 8)
                                 .padding(.top, index == 0 ? 16 : 0)
                                 .contentShape(Rectangle()) // Ensure the entire area is tappable
@@ -2458,10 +2461,10 @@ struct UserRepliesView: View {
                                     }
                                 }
                             }
-                            
+
                             if index < filteredItems.count - 1 {
                                 Divider()
-                                    .padding(.horizontal, 32)
+                                    .padding(.horizontal, 24)
                                     .padding(.vertical, 4)
                             }
                         }

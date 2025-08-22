@@ -2636,7 +2636,8 @@ struct RepliesView: View {
                             await loadReplies()
                         }
                     },
-                    navigateToParent: true
+                    navigateToParent: true,
+                    avatarSize: 24
                 )
             } else if let discoveryComment = repost.discoveryComment {
                 let parentId = discoveryComment.discoveryId ?? ""
@@ -2649,7 +2650,8 @@ struct RepliesView: View {
                             await loadReplies()
                         }
                     },
-                    navigateToParent: true
+                    navigateToParent: true,
+                    avatarSize: 24
                 )
             }
         }
@@ -2729,9 +2731,10 @@ struct RepliesView: View {
                     await loadReplies()
                 }
             },
-            navigateToParent: true
+            navigateToParent: true,
+            avatarSize: 24
         )
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .padding(.top, index == 0 ? 16 : 0)
         .contentShape(Rectangle())

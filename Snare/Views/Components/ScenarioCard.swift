@@ -7,7 +7,6 @@ struct ScenarioCard: View {
     @State private var showingSubmissionSheet = false
     @State private var showingVotingView = false
     @State private var showingResultsView = false
-    @State private var isDescriptionExpanded = false
     @State private var recentSubmitters: [Profile] = []
     @State private var isLoadingSubmitters = false
     
@@ -39,7 +38,9 @@ struct ScenarioCard: View {
                     .foregroundColor(.primary)
                     .lineLimit(2)
 
-                ExpandableText(text: scenarioWithStats.scenario.description, isExpanded: $isDescriptionExpanded)
+                Text(scenarioWithStats.scenario.description)
+                    .font(.body)
+                    .foregroundColor(.secondary)
             }
 
             // Participation + avatars
@@ -229,23 +230,6 @@ private struct AvatarStack: View {
                     Circle().fill(Color.gray.opacity(0.2)).frame(width: size, height: size)
                 }
             }
-        }
-    }
-}
-
-private struct ExpandableText: View {
-    let text: String
-    @Binding var isExpanded: Bool
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(text)
-                .font(.body)
-                .foregroundColor(.secondary)
-                .lineLimit(isExpanded ? nil : 3)
-            Button(isExpanded ? "Less" : "More") {
-                withAnimation(.easeInOut(duration: 0.15)) { isExpanded.toggle() }
-            }
-            .font(.caption)
         }
     }
 }
