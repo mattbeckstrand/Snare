@@ -295,18 +295,23 @@ struct VisualReviewShareSheet: View {
     }
     
     private func generateShareText() -> String {
-        let title = favorite.title ?? "Unknown"
-        let artist = favorite.artist ?? "Unknown Artist"
-        let message = favorite.review ?? ""
-        let ratingText = favorite.rating != nil ? " (\(formatRating(favorite.rating!))/5 ⭐)" : ""
-        
-        var shareText = "Check out my review of \"\(title)\" by \(artist)\(ratingText)"
-        
-        if !message.isEmpty {
-            shareText += ": \(message)"
+        switch favorite.itemType {
+        case "artist":
+            let artistName = favorite.artist ?? favorite.title ?? "Unknown Artist"
+            return "Check out my review of \(artistName) on Snare"
+            
+        case "album":
+            let albumName = favorite.album ?? favorite.title ?? "Unknown Album"
+            return "Check out my review of \(albumName) on Snare"
+            
+        case "song":
+            let songName = favorite.title ?? "Unknown Song"
+            return "Check out my review of \(songName) on Snare"
+            
+        default:
+            let title = favorite.title ?? "Unknown"
+            return "Check out my review of \(title) on Snare"
         }
-        
-        return shareText
     }
     
     private func formatRating(_ rating: Double) -> String {

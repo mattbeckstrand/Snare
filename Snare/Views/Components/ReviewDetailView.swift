@@ -743,13 +743,11 @@ struct ReviewDetailView: View {
             .buttonStyle(PlainButtonStyle())
         } else if favorite.itemType == "album", let album = favorite.toAlbum() {
             NavigationLink(destination: AlbumDetailView(album: album)) {
-                KFImage(URL(string: album.artworkUrl))
-                        .placeholder {
-                            Color(.secondarySystemBackground)
-                        }
-                        .fade(duration: 0.25)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
+                AlbumArtworkView(
+                    albumName: album.title,
+                    artistName: album.artist,
+                    artworkUrl: album.artworkUrl
+                )
                 .frame(maxWidth: .infinity)
                 .aspectRatio(1, contentMode: .fit)
                 .clipped()

@@ -132,20 +132,13 @@ struct VerticalReviewCard: View {
                 MusicArtworkView(song: song)
                     .onAppear { imageLoaded = true }
             } else if review.itemType == "album", let album = review.toAlbum() {
-                KFImage(URL(string: album.artworkUrl))
-                    .onSuccess { _ in
-                        imageLoaded = true
-                    }
-                    .placeholder {
-                        if isBackground {
-                            Rectangle().fill(Color.gray)
-                        } else {
-                            placeholderView
-                        }
-                    }
-                    .fade(duration: 0.25)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
+                AlbumArtworkView(
+                    albumName: album.title,
+                    artistName: album.artist,
+                    artworkUrl: album.artworkUrl
+                )
+                .onAppear { imageLoaded = true }
+                .aspectRatio(contentMode: .fill)
             } else if review.itemType == "artist" {
                 // Use simple artist name approach like working profile views
                 let artistName = review.artist ?? review.title ?? review.itemId

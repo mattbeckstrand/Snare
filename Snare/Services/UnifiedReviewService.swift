@@ -507,11 +507,9 @@ class UnifiedReviewService: ObservableObject {
         // Ensure the song exists in the songs table first
         let canonicalSongId = try await ensureSongExists(song)
         
-        // Try to find artwork if the song doesn't have it
+        // Use the song's existing artwork URL directly (from listening history imports)
+        // This preserves the correct artwork from Apple Music/Spotify APIs
         var albumArtUrl = song.albumArtUrl
-        if albumArtUrl.isEmpty {
-            albumArtUrl = await findArtworkForSong(song)
-        }
         
         let metadata: [String: Any] = [
             "title": song.title,

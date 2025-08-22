@@ -120,12 +120,11 @@ struct FeedReviewCard: View {
                             MusicArtworkView(song: song)
                                 .aspectRatio(contentMode: .fill)
                         } else if favorite.itemType == "album", let album = favorite.toAlbum() {
-                            KFImage(URL(string: album.artworkUrl))
-                                .placeholder {
-                                    Color(.secondarySystemBackground)
-                                }
-                                .fade(duration: 0.25)
-                                .resizable()
+                            AlbumArtworkView(
+                                albumName: album.title,
+                                artistName: album.artist,
+                                artworkUrl: album.artworkUrl
+                            )
                                 .aspectRatio(contentMode: .fill)
                         } else if favorite.itemType == "artist" {
                             // Always use ArtistArtworkView to ensure trimming/cropping logic runs

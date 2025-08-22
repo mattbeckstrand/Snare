@@ -7,6 +7,7 @@ import UIKit
 
 struct DiscoverView: View {
     @ObservedObject private var viewModel = DiscoverViewModel.shared
+    @ObservedObject private var scenarioService = ScenarioService.shared
     @EnvironmentObject var authViewModel: AuthViewModel
     @State private var showAllTastemakers = false
 
@@ -48,6 +49,11 @@ struct DiscoverView: View {
                 .environmentObject(authViewModel)
         }
         .onAppear {
+            // Load today's scenario
+            Task {
+                try? await scenarioService.fetchTodaysScenario()
+            }
+            
             // SEAMLESS PROFILE LOADING: Preload profile images for discover page
             Task {
                 // Preload profile images for search results and popular users
@@ -233,11 +239,15 @@ struct DiscoverView: View {
             // Tastemakers section
             tastemakersSection
 
-            // Top Songs This Week section
-            if !topSongsData.isEmpty {
-                topSongsSection
-            } else if viewModel.isLoading {
-                topSongsSkeletonSection
+            // Today's Scenario section (moved between Tastemakers and New Releases)
+            VStack(alignment: .leading, spacing: 16) {
+                if let currentScenario = scenarioService.currentScenario {
+                    ScenarioCard(scenarioWithStats: currentScenario)
+                        .padding(.horizontal, 20)
+                } else {
+                    ScenarioCardSkeleton()
+                        .padding(.horizontal, 20)
+                }
             }
 
             // Popular Albums section
@@ -252,58 +262,7 @@ struct DiscoverView: View {
         }
     }
 
-    // MARK: - Top Songs Section
 
-    @State private var showAllTopSongs = false
-    // Compute top songs data with a fallback to popularSongs if mostListenedToday is empty
-    private var topSongsData: [PopularSongDaily] {
-        if !viewModel.mostListenedToday.isEmpty {
-            return viewModel.mostListenedToday
-        }
-        // Map PopularSong -> PopularSongDaily so we can reuse the same row view
-        let fallback = viewModel.popularSongs.map { popular in
-            PopularSongDaily(song: popular.song, friendsWhoListened: popular.friendsWhoListened, metricCount: popular.listenCount)
-        }
-        return fallback
-    }
-
-    private var topSongsSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            SectionHeaderView(title: "Top Songs This Week", onSeeAll: {
-                showAllTopSongs = true
-            })
-
-            VStack(spacing: 8) {
-                ForEach(Array(topSongsData.prefix(5).enumerated()), id: \.element.song.id) { index, item in
-                    NavigationLink(destination: NewSongDetailView(song: item.song)) {
-                        TopSongRowView(song: item.song, listenCount: item.metricCount, rank: index + 1)
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                }
-            }
-            .padding(.horizontal, 20)
-
-            .sheet(isPresented: $showAllTopSongs) {
-                TopSongsFullListView(songs: topSongsData)
-                    .environmentObject(authViewModel)
-            }
-        }
-    }
-
-    private var topSongsSkeletonSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            SectionHeaderView(title: "Top Songs This Week", onSeeAll: {
-                // No action during loading
-            })
-
-            VStack(spacing: 8) {
-                ForEach(0..<5, id: \.self) { _ in
-                    TopSongRowSkeleton()
-                }
-            }
-            .padding(.horizontal, 20)
-        }
-    }
 
     // MARK: - New Releases Section
 
