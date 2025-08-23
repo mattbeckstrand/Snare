@@ -51,7 +51,14 @@ struct DiscoverView: View {
         .onAppear {
             // Load today's scenario
             Task {
+                print("[Scenario][DiscoverView] onAppear: calling fetchTodaysScenario()")
                 try? await scenarioService.fetchTodaysScenario()
+                print("[Scenario][DiscoverView] fetchTodaysScenario completed. currentScenario=")
+                if let sc = scenarioService.currentScenario {
+                    print("[Scenario][DiscoverView] currentScenario present: id=\(sc.scenario.id) title='\(sc.scenario.title)' expired=\(sc.isExpired) submissionCount=\(sc.submissionCount)")
+                } else {
+                    print("[Scenario][DiscoverView] currentScenario is nil (no active/recent scenario available)")
+                }
             }
             
             // SEAMLESS PROFILE LOADING: Preload profile images for discover page
@@ -204,6 +211,8 @@ struct DiscoverView: View {
     }
     
     @State private var selectedProfileForNavigation: UUID? = nil
+    @State private var selectedScenarioForResults: Scenario? = nil
+    @State private var scenarioPage: Int = 0
     
     private func emptyResultsView(for scope: DiscoverViewModel.SearchFilter) -> some View {
         let (imageName, message): (String, String) = {
@@ -241,13 +250,57 @@ struct DiscoverView: View {
 
             // Today's Scenario section (moved between Tastemakers and New Releases)
             VStack(alignment: .leading, spacing: 16) {
-                if let currentScenario = scenarioService.currentScenario {
-                    ScenarioCard(scenarioWithStats: currentScenario)
-                        .padding(.horizontal, 20)
-                } else {
-                    ScenarioCardSkeleton()
-                        .padding(.horizontal, 20)
+                HStack {
+                    Text("Scenarios").font(.headline)
+                    Spacer()
+                    Button("See all") {
+                        // Present list view later
+                    }
+                    .font(.subheadline)
                 }
+                .padding(.horizontal, 20)
+
+                if scenarioService.scenarioTimeline.isEmpty {
+                    ScenarioCardSkeleton().padding(.horizontal, 20)
+                        .onAppear {
+                            Task { _ = try? await scenarioService.fetchScenarioTimeline(limit: 3, windowDays: 3) }
+                        }
+                } else {
+                    VStack(spacing: 8) {
+                        TabView(selection: $scenarioPage) {
+                            ForEach(Array(scenarioService.scenarioTimeline.prefix(3)).indices, id: \.self) { idx in
+                                ScenarioCard(
+                                    scenarioWithStats: scenarioService.scenarioTimeline[idx],
+                                    onViewResults: { scenario in
+                                        selectedScenarioForResults = scenario
+                                    }
+                                )
+                                .padding(.horizontal, 20)
+                                .tag(idx)
+                            }
+                        }
+                        .frame(height: 320)
+                        .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
+                        .padding(.bottom, 0)
+
+                        // Custom page dots below the card
+                        HStack(spacing: 6) {
+                            let count = min(3, scenarioService.scenarioTimeline.count)
+                            ForEach(0..<count, id: \.self) { i in
+                                Circle()
+                                    .fill(i == scenarioPage ? Color.primary : Color.secondary.opacity(0.4))
+                                    .frame(width: 6, height: 6)
+                            }
+                        }
+                        .padding(.top, 6)
+                    }
+                    .onAppear {
+                        Task { _ = try? await scenarioService.fetchScenarioTimeline(limit: 3, windowDays: 3) }
+                    }
+                }
+            }
+            .sheet(item: $selectedScenarioForResults) { sc in
+                ScenarioResultsView(scenario: sc)
             }
 
             // Popular Albums section

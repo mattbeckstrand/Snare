@@ -73,9 +73,21 @@ ALTER TABLE scenario_playlists ENABLE ROW LEVEL SECURITY;
 
 -- RLS Policies
 
--- Scenarios: Everyone can read active scenarios
-CREATE POLICY "Anyone can view active scenarios" ON scenarios
-    FOR SELECT USING (is_active = true AND expires_at > NOW());
+-- Scenarios: Everyone can read active scenarios AND recently expired (last 3 days)
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'scenarios' AND policyname = 'Anyone can view active scenarios'
+    ) THEN
+        EXECUTE 'DROP POLICY "Anyone can view active scenarios" ON public.scenarios';
+    END IF;
+END $$;
+
+CREATE POLICY "Anyone can view recent scenarios" ON scenarios
+    FOR SELECT USING (
+        (is_active = true AND expires_at > NOW())
+        OR (expires_at <= NOW() AND expires_at > NOW() - INTERVAL '3 days')
+    );
 
 -- Scenario submissions: Users can read all, but only insert their own
 CREATE POLICY "Anyone can view scenario submissions" ON scenario_submissions

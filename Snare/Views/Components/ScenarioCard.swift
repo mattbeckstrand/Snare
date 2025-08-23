@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ScenarioCard: View {
     let scenarioWithStats: ScenarioWithStats
+    var onViewResults: ((Scenario) -> Void)? = nil
     @ObservedObject private var scenarioService = ScenarioService.shared
     
     @State private var showingSubmissionSheet = false
@@ -21,7 +22,7 @@ struct ScenarioCard: View {
             // Header
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .center) {
-                    Text("Today's Scenario")
+                    Text(scenarioWithStats.isExpired ? "Recent Scenario" : "Today's Scenario")
                         .font(.caption)
                         .fontWeight(.semibold)
                         .foregroundColor(.secondary)
@@ -29,18 +30,24 @@ struct ScenarioCard: View {
                     if scenarioWithStats.timeRemaining > 0 {
                         CountdownChip(timeRemaining: scenarioWithStats.timeRemaining)
                     } else {
-                        Chip(text: "Ended", color: .gray.opacity(0.15), foreground: .secondary)
+                        Chip(text: "Results Available", color: .green.opacity(0.15), foreground: .green)
                     }
                 }
 
                 Text(scenarioWithStats.scenario.title)
-                    .font(.system(size: 24, weight: .semibold, design: .rounded))
+                    .font(.system(size: 26, weight: .semibold, design: .rounded))
                     .foregroundColor(.primary)
-                    .lineLimit(2)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onAppear {
+                        print("[Scenario][ScenarioCard] Appeared with id=\(scenarioWithStats.scenario.id) title='\(scenarioWithStats.scenario.title)' expired=\(scenarioWithStats.isExpired) submissionCount=\(scenarioWithStats.submissionCount) timeRemaining=\(Int(scenarioWithStats.timeRemaining))s")
+                    }
 
                 Text(scenarioWithStats.scenario.description)
                     .font(.body)
                     .foregroundColor(.secondary)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             // Participation + avatars
@@ -54,8 +61,10 @@ struct ScenarioCard: View {
 
             // Primary CTA
             actionButton
+                .padding(.top, 4)
+                .padding(.bottom, 20)
         }
-        .padding(16)
+        .padding(20)
         .background(
             RoundedRectangle(cornerRadius: 20)
                 .fill(Color(.secondarySystemBackground))
@@ -70,7 +79,11 @@ struct ScenarioCard: View {
         .sheet(isPresented: $showingResultsView) {
             ScenarioResultsView(scenario: scenarioWithStats.scenario)
         }
-        .task { await loadRecentSubmitters() }
+        .task {
+            print("[Scenario][ScenarioCard] loadRecentSubmitters starting...")
+            await loadRecentSubmitters()
+            print("[Scenario][ScenarioCard] loadRecentSubmitters finished. recentSubmitters=\(recentSubmitters.count)")
+        }
     }
 
     private func loadRecentSubmitters() async {
@@ -101,25 +114,40 @@ struct ScenarioCard: View {
     @ViewBuilder
     private var actionButton: some View {
         if scenarioWithStats.isExpired {
-            Button("View Results") {
-                showingResultsView = true
-            }
-            .buttonStyle(ScenarioButtonStyle(color: .gray))
+            Button("🏆 View Results") { openResults() }
+            .buttonStyle(ScenarioButtonStyle(color: .green))
+            .contentShape(Rectangle())
+            .highPriorityGesture(
+                TapGesture().onEnded { openResults() }
+            )
         } else if scenarioWithStats.canSubmit {
             Button("Submit Song") {
                 showingSubmissionSheet = true
+                print("[Scenario][ScenarioCard] Submit tapped")
             }
             .buttonStyle(ScenarioButtonStyle(color: .blue))
         } else if scenarioWithStats.canVote {
             Button("Vote & View Songs") {
                 showingVotingView = true
+                print("[Scenario][ScenarioCard] Vote tapped")
             }
             .buttonStyle(ScenarioButtonStyle(color: .blue))
         } else {
             Button("View Songs") {
                 showingVotingView = true
+                print("[Scenario][ScenarioCard] View Songs tapped")
             }
             .buttonStyle(ScenarioButtonStyle(color: .gray))
+        }
+    }
+}
+
+private extension ScenarioCard {
+    func openResults() {
+        if let onViewResults = onViewResults {
+            onViewResults(scenarioWithStats.scenario)
+        } else {
+            showingResultsView = true
         }
     }
 }

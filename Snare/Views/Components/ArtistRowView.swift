@@ -8,13 +8,13 @@ public struct ArtistRowView: View {
     }
     
     public var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             ArtistArtworkView(artistName: artistName)
-                .frame(width: 50, height: 50)
+                .frame(width: 46, height: 46)
                 .clipShape(Circle())
-                .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+                .shadow(color: .black.opacity(0.1), radius: 3, x: 0, y: 2)
             
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text(artistName)
                     .appTextStyle(.body)
                     .appForeground(AppColors.primary)
@@ -31,9 +31,9 @@ public struct ArtistRowView: View {
                 .appTextStyle(.caption)
                 .appForeground(AppColors.secondary)
         }
-        .padding(.vertical, 8)
-        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .padding(.horizontal, 10)
         .background(Color(.systemGray6))
-        .cornerRadius(12)
+        .cornerRadius(10)
     }
 } 

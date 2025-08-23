@@ -390,13 +390,13 @@ struct UnifiedReviewView: View {
                 RoundedRectangle(cornerRadius: 16)
                     .fill(Color(.systemGray6).opacity(0.5))
 
-                // Large, centered placeholder
-                if reviewText.isEmpty {
+                // Subtle, aligned placeholder matching TextEditor styling
+                if reviewText.isEmpty && !isTextFieldFocused {
                     Text("Share your thoughts...")
-                        .font(.system(size: 24, weight: .regular))
-                        .foregroundColor(.gray.opacity(0.6))
-                        .padding(.horizontal, 20)
-                        .padding(.top, 20)
+                        .appTextStyle(.body)
+                        .foregroundColor(.secondary)
+                        .padding(.horizontal, 18)
+                        .padding(.top, 14)
                 }
                 
                 TextEditor(text: $reviewText)
@@ -408,6 +408,8 @@ struct UnifiedReviewView: View {
                     .focused($isTextFieldFocused)
                     .frame(minHeight: 150, maxHeight: 350) // Dynamic height
             }
+            .contentShape(Rectangle())
+            .onTapGesture { isTextFieldFocused = true }
         }
     }
     

@@ -7,27 +7,30 @@ public struct SongRow: View {
     let onAlbumArtTapped: (() -> Void)?
     let onRowTapped: (() -> Void)?
     let onLongPress: (() -> Void)?
+    let isSelected: Bool
     
     @Environment(\.colorScheme) private var colorScheme
     
     // Convenience initializer for simple usage without timestamp/source
-    public init(song: Song, onAlbumArtTapped: (() -> Void)? = nil, onRowTapped: (() -> Void)? = nil, onLongPress: (() -> Void)? = nil) {
+    public init(song: Song, isSelected: Bool = false, onAlbumArtTapped: (() -> Void)? = nil, onRowTapped: (() -> Void)? = nil, onLongPress: (() -> Void)? = nil) {
         self.song = song
         self.timestamp = nil
         self.source = nil
         self.onAlbumArtTapped = onAlbumArtTapped
         self.onRowTapped = onRowTapped
         self.onLongPress = onLongPress
+        self.isSelected = isSelected
     }
     
     // Full initializer for usage with timestamp and source
-    public init(song: Song, timestamp: Date?, source: String?, onAlbumArtTapped: (() -> Void)? = nil, onRowTapped: (() -> Void)? = nil, onLongPress: (() -> Void)? = nil) {
+    public init(song: Song, timestamp: Date?, source: String?, isSelected: Bool = false, onAlbumArtTapped: (() -> Void)? = nil, onRowTapped: (() -> Void)? = nil, onLongPress: (() -> Void)? = nil) {
         self.song = song
         self.timestamp = timestamp
         self.source = source
         self.onAlbumArtTapped = onAlbumArtTapped
         self.onRowTapped = onRowTapped
         self.onLongPress = onLongPress
+        self.isSelected = isSelected
     }
     
     // Card styling to match home view cards
@@ -92,6 +95,10 @@ public struct SongRow: View {
         .overlay(
             RoundedRectangle(cornerRadius: 16)
                 .stroke(borderColor, lineWidth: 0.5)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(isSelected ? Color.blue : Color.clear, lineWidth: 2)
         )
         .shadow(color: shadowColor, radius: 4, x: 0, y: 2)
         .contentShape(Rectangle())

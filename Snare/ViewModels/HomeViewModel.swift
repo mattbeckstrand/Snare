@@ -87,7 +87,14 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         // Observe review deletions to update feed immediately
         NotificationCenter.default.publisher(for: .reviewDeleted)
             .sink { [weak self] notif in
-                guard let self = self, let deletedId = notif.object as? String else { return }
+                guard let self = self else { return }
+                // Accept both String and UUID identifiers
+                let deletedId: String? = {
+                    if let idStr = notif.object as? String { return idStr }
+                    if let idUuid = notif.object as? UUID { return idUuid.uuidString }
+                    return nil
+                }()
+                guard let deletedId = deletedId else { return }
                 Task { @MainActor in
                     self.followingActivity.removeAll { item in
                         if case .review(let fav, _) = item {
@@ -102,6 +109,19 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                         }
                         return false
                     }
+                    // Also remove from For You arrays so UI stays in sync there too
+                    self.forYouActivity.removeAll { item in
+                        if case .review(let fav, _) = item {
+                            return fav.id.uuidString == deletedId
+                        }
+                        return false
+                    }
+                    self.displayedForYouActivity.removeAll { item in
+                        if case .review(let fav, _) = item {
+                            return fav.id.uuidString == deletedId
+                        }
+                        return false
+                    }
                     // Recompute displayed list
                     self.displayedFollowingActivity = Array(self.followingActivity.prefix(self.currentPage * self.pageSize))
                 }
@@ -111,9 +131,14 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         // Observe discovery deletions to update feed immediately
         NotificationCenter.default.publisher(for: .discoveryDeleted)
             .sink { [weak self] notif in
-                guard let self = self, let deletedId = notif.object as? String else { 
-                    return 
-                }
+                guard let self = self else { return }
+                // Accept both String and UUID identifiers
+                let deletedId: String? = {
+                    if let idStr = notif.object as? String { return idStr }
+                    if let idUuid = notif.object as? UUID { return idUuid.uuidString }
+                    return nil
+                }()
+                guard let deletedId = deletedId else { return }
                 Task { @MainActor in
                     let beforeCount = self.followingActivity.count
                     self.followingActivity.removeAll { item in
@@ -134,6 +159,20 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                     }
                     let afterCount = self.followingActivity.count
                     
+                    // Also remove from For You arrays so UI stays in sync there too
+                    self.forYouActivity.removeAll { item in
+                        if case .discovery(let disc, _) = item {
+                            return disc.id.uuidString == deletedId
+                        }
+                        return false
+                    }
+                    self.displayedForYouActivity.removeAll { item in
+                        if case .discovery(let disc, _) = item {
+                            return disc.id.uuidString == deletedId
+                        }
+                        return false
+                    }
+
                     // Recompute displayed list
                     self.displayedFollowingActivity = Array(self.followingActivity.prefix(self.currentPage * self.pageSize))
                 }
@@ -260,6 +299,13 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                     HomeViewCacheManager.shared.cachedFollowingActivity.removeAll { $0.id == newItem.id }
                     HomeViewCacheManager.shared.cachedFollowingActivity.insert(newItem, at: 0)
                     
+                    // Mirror UX for For You feed: insert immediately at the top
+                    self.forYouActivity.removeAll { $0.id == newItem.id }
+                    self.displayedForYouActivity.removeAll { $0.id == newItem.id }
+                    self.forYouActivity.insert(newItem, at: 0)
+                    let desiredForYouCount = max(self.displayedForYouActivity.count, self.forYouPageSize)
+                    self.displayedForYouActivity = Array(self.forYouActivity.prefix(desiredForYouCount))
+                    
                     // Clear posting state now that review has been successfully inserted
                     self.isPostingReview = false
                     self.pendingReviewId = nil
@@ -345,6 +391,13 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                     // Insert at the top
                     self.followingActivity.insert(item, at: 0)
                     self.displayedFollowingActivity.insert(item, at: 0)
+                    
+                    // Mirror UX for For You feed: insert immediately at the top
+                    self.forYouActivity.removeAll { $0.id == item.id }
+                    self.displayedForYouActivity.removeAll { $0.id == item.id }
+                    self.forYouActivity.insert(item, at: 0)
+                    let desiredForYouCount = max(self.displayedForYouActivity.count, self.forYouPageSize)
+                    self.displayedForYouActivity = Array(self.forYouActivity.prefix(desiredForYouCount))
                     
                 }
             }

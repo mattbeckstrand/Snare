@@ -8,13 +8,15 @@ struct ShareableReviewCard: View {
     let profile: Profile?
     let cardSize: CGSize
     let preloadedArtwork: UIImage?
+    let preloadedAvatar: UIImage?
     
     // Default to Instagram story size (1080x1920) but allow customization
-    init(favorite: UserFavorite, profile: Profile?, cardSize: CGSize = CGSize(width: 1080, height: 1920), preloadedArtwork: UIImage? = nil) {
+    init(favorite: UserFavorite, profile: Profile?, cardSize: CGSize = CGSize(width: 1080, height: 1920), preloadedArtwork: UIImage? = nil, preloadedAvatar: UIImage? = nil) {
         self.favorite = favorite
         self.profile = profile
         self.cardSize = cardSize
         self.preloadedArtwork = preloadedArtwork
+        self.preloadedAvatar = preloadedAvatar
     }
     
     @State private var artistArtworkUrl: String = ""
@@ -269,7 +271,18 @@ struct ShareableReviewCard: View {
     private var userHeaderSection: some View {
         HStack(spacing: 12) {
             // User avatar
-            if let profile = profile, let avatarUrl = profile.avatar_url, let url = URL(string: avatarUrl) {
+            if let preloadedAvatar {
+                Image(uiImage: preloadedAvatar)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: headerAvatarSize, height: headerAvatarSize)
+                    .clipShape(Circle())
+                    .overlay(
+                        Circle()
+                            .stroke(Color.white.opacity(0.2), lineWidth: 2)
+                    )
+                    .shadow(color: Color.black.opacity(0.3), radius: 8, x: 0, y: 4)
+            } else if let profile = profile, let avatarUrl = profile.avatar_url, let url = URL(string: avatarUrl) {
                 KFImage(url)
                     .placeholder { 
                         Circle()

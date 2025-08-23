@@ -15,7 +15,11 @@ struct AdminScenariosView: View {
     
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 8) {
+                // Top header closer to the top
+                Text("Admin Dashboard")
+                    .font(.largeTitle.bold())
+                    .padding(.top, 0)
                 // Create Scenario Section
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Create Scenario")
@@ -91,9 +95,11 @@ struct AdminScenariosView: View {
                     }
                 }
             }
-            .padding()
+            .padding(.horizontal)
+            .padding(.bottom)
         }
         .onAppear(perform: loadData)
+        .navigationTitle("Admin Dashboard")
         .navigationBarTitleDisplayMode(.inline)
         .alert("Error", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
