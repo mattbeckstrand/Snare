@@ -13,6 +13,7 @@ class ScenarioService: ObservableObject {
     private let cacheKeyBase = "scenario_cache"
     
     @Published var currentScenario: ScenarioWithStats?
+    @Published var scenarioTimeline: [ScenarioWithStats] = []
     @Published var isLoading = false
     @Published var error: Error?
     
@@ -43,8 +44,8 @@ class ScenarioService: ObservableObject {
         print("[ScenarioService] User ID: \(userId)")
         print("[ScenarioService] Current time: \(Date().iso8601)")
         
-        // Get active scenario for today
-        let scenarios: [Scenario] = try await client.database
+        // First try to get active scenarios
+        var scenarios: [Scenario] = try await client.database
             .from("scenarios")
             .select()
             .eq("is_active", value: true)
@@ -56,16 +57,43 @@ class ScenarioService: ObservableObject {
         
         print("[ScenarioService] Found \(scenarios.count) active scenarios")
         
-        guard let scenario = scenarios.first else {
-            print("[ScenarioService] No active scenario found")
-            await MainActor.run { currentScenario = nil }
-            return nil
+        // If no active scenarios, look for recently expired ones (within last 24 hours)
+        if scenarios.isEmpty {
+            print("[ScenarioService] No active scenarios, checking for recently expired ones...")
+            let twentyFourHoursAgo = Date().addingTimeInterval(-24 * 3600).iso8601
+            
+            scenarios = try await client.database
+                .from("scenarios")
+                .select()
+                .eq("is_active", value: true)
+                .gte("expires_at", value: twentyFourHoursAgo)
+                .lt("expires_at", value: Date().iso8601)
+                .order("expires_at", ascending: false)
+                .limit(1)
+                .execute()
+                .value
+            
+            print("[ScenarioService] Found \(scenarios.count) recently expired scenarios")
         }
         
-        print("[ScenarioService] Active scenario found:")
+        guard let scenario = scenarios.first else {
+            print("[ScenarioService] No active or recently expired scenario found")
+            // Preserve cached scenario instead of clearing to nil
+            if let cached: ScenarioWithStats = loadCachedScenario() {
+                print("[ScenarioService] Returning cached scenario id=\(cached.scenario.id) expired=\(cached.isExpired)")
+                await MainActor.run { currentScenario = cached }
+                return cached
+            } else {
+                await MainActor.run { currentScenario = nil }
+                return nil
+            }
+        }
+        
+        let expiredFlag = Date() > scenario.expiresAt
+        print("[ScenarioService] Scenario selected:")
         print("[ScenarioService]   - ID: \(scenario.id)")
         print("[ScenarioService]   - Title: '\(scenario.title)'")
-        print("[ScenarioService]   - Expires at: \(scenario.expiresAt)")
+        print("[ScenarioService]   - Expires at: \(scenario.expiresAt) [expired=\(expiredFlag)]")
         print("[ScenarioService]   - Is active: \(scenario.isActive)")
         
         // Get submission count
@@ -77,6 +105,7 @@ class ScenarioService: ObservableObject {
             .value
         
         let submissionCount = submissionCountResult.first?.count ?? 0
+        print("[ScenarioService] Submission count for scenario=\(scenario.id) is \(submissionCount)")
         
         // Check if user has submitted
         let userSubmissions: [ScenarioSubmission] = try await client.database
@@ -88,6 +117,7 @@ class ScenarioService: ObservableObject {
             .value
         
         let userSubmission = userSubmissions.first
+        print("[ScenarioService] userHasSubmitted=\(userSubmission != nil)")
         let timeRemaining = scenario.expiresAt.timeIntervalSinceNow
         
         let scenarioWithStats = ScenarioWithStats(
@@ -99,6 +129,7 @@ class ScenarioService: ObservableObject {
         )
         
         await MainActor.run { currentScenario = scenarioWithStats }
+        print("[ScenarioService] Updated currentScenario cache. canSubmit=\(scenarioWithStats.canSubmit) canVote=\(scenarioWithStats.canVote) isExpired=\(scenarioWithStats.isExpired)")
         saveCachedScenario(scenarioWithStats)
         return scenarioWithStats
     }
@@ -153,6 +184,65 @@ class ScenarioService: ObservableObject {
         print("[ScenarioService] Song submission completed successfully")
     }
 
+    /// Fetch a timeline of scenarios: today (active) plus recent expired within windowDays.
+    /// Returns up to `limit` items (capped at 30 for performance) ordered by most recent first.
+    func fetchScenarioTimeline(limit: Int = 3, windowDays: Int = 3) async throws -> [ScenarioWithStats] {
+        await MainActor.run { isLoading = true }
+        defer { Task { await MainActor.run { isLoading = false } } }
+
+        guard let userId = authService.session?.user.id.uuidString else {
+            throw ScenarioError.notAuthenticated
+        }
+
+        let cap = min(max(limit, 1), 30)
+        let windowStart = Date().addingTimeInterval(-Double(windowDays) * 24 * 3600).iso8601
+
+        // Pull scenarios in window (RLS will allow active + recently expired as per policy)
+        let scenarios: [Scenario] = try await client.database
+            .from("scenarios")
+            .select()
+            .gte("expires_at", value: windowStart)
+            .order("created_at", ascending: false)
+            .limit(cap)
+            .execute()
+            .value
+
+        if scenarios.isEmpty {
+            print("[ScenarioService][Timeline] No scenarios in windowDays=\(windowDays)")
+            await MainActor.run { self.scenarioTimeline = [] }
+            return []
+        }
+
+        let scenarioIds = scenarios.map { $0.id.uuidString }
+
+        struct MinimalSub: Decodable { let id: UUID; let scenario_id: UUID; let user_id: String }
+        let subs: [MinimalSub] = try await client.database
+            .from("scenario_submissions")
+            .select("id,scenario_id,user_id")
+            .in("scenario_id", value: scenarioIds)
+            .execute()
+            .value
+
+        // Build stats
+        var byScenario: [String: [MinimalSub]] = [:]
+        for s in subs { byScenario[s.scenario_id.uuidString, default: []].append(s) }
+
+        let timeline: [ScenarioWithStats] = scenarios.map { sc in
+            let subsFor = byScenario[sc.id.uuidString] ?? []
+            let hasUser = subsFor.contains { $0.user_id.compare(userId, options: .caseInsensitive) == .orderedSame }
+            let remaining = sc.expiresAt.timeIntervalSinceNow
+            return ScenarioWithStats(
+                scenario: sc,
+                submissionCount: subsFor.count,
+                userHasSubmitted: hasUser,
+                userSubmission: nil,
+                timeRemaining: max(0, remaining)
+            )
+        }
+
+        await MainActor.run { self.scenarioTimeline = timeline }
+        return timeline
+    }
     // MARK: - Caching
     private func cacheKey() -> String {
         if let uid = authService.session?.user.id.uuidString { return "\(cacheKeyBase)_\(uid)" }
@@ -178,6 +268,9 @@ class ScenarioService: ObservableObject {
             .value
         
         print("[ScenarioService] Raw submissions count: \(submissions.count)")
+        if submissions.isEmpty {
+            print("[ScenarioService] No submissions returned for scenario=\(scenarioId)")
+        }
         
         for (index, submission) in submissions.enumerated() {
             print("[ScenarioService] Submission \(index + 1):")
@@ -465,6 +558,60 @@ class ScenarioService: ObservableObject {
             userRank: userRank,
             playlist: playlists.first
         )
+    }
+
+    /// Get results when caller already has the scenario object; avoids fetching scenario row (useful if RLS hides it)
+    func fetchResults(for scenario: Scenario) async throws -> ScenarioResults {
+        guard let userId = authService.session?.user.id.uuidString else {
+            throw ScenarioError.notAuthenticated
+        }
+        
+        // Get submissions with joined song/user
+        let submissions: [ScenarioSubmission] = try await client.database
+            .from("scenario_submissions")
+            .select("*, user:profiles(*), song:songs(*)")
+            .eq("scenario_id", value: scenario.id.uuidString)
+            .execute()
+            .value
+        
+        // Get votes for scenario
+        let votes: [ScenarioVote] = try await client.database
+            .from("scenario_votes")
+            .select()
+            .eq("scenario_id", value: scenario.id.uuidString)
+            .execute()
+            .value
+        
+        // Aggregate by song
+        var songVotes: [String: Int] = [:]
+        var songSubmissions: [String: [ScenarioSubmission]] = [:]
+        for submission in submissions {
+            guard let song = submission.song else { continue }
+            let key = song.id.uuidString
+            songSubmissions[key, default: []].append(submission)
+        }
+        for vote in votes {
+            if let submission = submissions.first(where: { $0.id == vote.submissionId }), let song = submission.song {
+                songVotes[song.id.uuidString, default: 0] += 1
+            }
+        }
+        let ranked = songSubmissions.compactMap { (songKey, subs) -> RankedSubmission? in
+            guard let first = subs.first, first.song != nil else { return nil }
+            let count = songVotes[songKey] ?? 0
+            let pct = votes.isEmpty ? 0.0 : Double(count) / Double(votes.count) * 100
+            return RankedSubmission(submission: first, voteCount: count, rank: 0, percentage: pct)
+        }.sorted { $0.voteCount > $1.voteCount }
+        let final = ranked.enumerated().map { (idx, item) in
+            RankedSubmission(submission: item.submission, voteCount: item.voteCount, rank: idx + 1, percentage: item.percentage)
+        }
+        let userRank = final.first { $0.submission.userId == userId }?.rank
+        let playlists: [ScenarioPlaylist] = try await client.database
+            .from("scenario_playlists")
+            .select()
+            .eq("scenario_id", value: scenario.id.uuidString)
+            .execute()
+            .value
+        return ScenarioResults(scenario: scenario, rankedSubmissions: final, totalVotes: votes.count, userRank: userRank, playlist: playlists.first)
     }
     
     /// Generate playlist from scenario results (admin function)

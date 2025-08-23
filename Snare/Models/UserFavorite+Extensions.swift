@@ -20,7 +20,7 @@ extension UserFavorite {
            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            let artUrl = json["albumArtUrl"] as? String {
             albumArtUrl = artUrl
-            print("[ShareCard][toSong] Extracted albumArtUrl from metadata: \(artUrl.prefix(80))")
+            
         } else {
             print("[ShareCard][toSong] No albumArtUrl found in itemMetadata for review id=\(self.id)")
         }
@@ -61,7 +61,6 @@ extension UserFavorite {
            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            let artUrl = json["artworkUrl"] as? String {
             artworkUrl = artUrl
-            print("[ShareCard][toAlbum] Extracted artworkUrl from metadata: \(artUrl.prefix(80))")
         } else {
             print("[ShareCard][toAlbum] No artworkUrl found in itemMetadata for review id=\(self.id)")
         }

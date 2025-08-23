@@ -340,7 +340,7 @@ struct RecentPlaysSheet: View {
         var seenSongIds: Set<UUID> = []
         var unique: [ListeningHistory] = []
         
-        print("🎵 uniqueRecentHistory: Called with \(viewModel.listeningHistory.count) total songs, requested limit: \(limit)")
+
         
         // Ensure newest first, then pick the first occurrence of each song
         var totalProcessed = 0
@@ -350,24 +350,20 @@ struct RecentPlaysSheet: View {
             if !seenSongIds.contains(song.id) {
                 unique.append(entry)
                 seenSongIds.insert(song.id)
-                print("🎵 uniqueRecentHistory: Added unique song \(song.title) by \(song.artist) (total unique: \(unique.count))")
-                if unique.count >= limit { 
-                    print("🎵 uniqueRecentHistory: Reached limit of \(limit), stopping after processing \(totalProcessed) entries")
+                if unique.count >= limit {
                     break 
                 }
             } else {
-                print("🎵 uniqueRecentHistory: Skipped duplicate song \(song.title) by \(song.artist)")
+            
             }
         }
         
-        print("🎵 uniqueRecentHistory: Processed \(totalProcessed) total entries, found \(unique.count) unique songs")
         
-        print("🎵 uniqueRecentHistory: Returning \(unique.count) unique songs out of \(viewModel.listeningHistory.count) total")
         if unique.count > 0 {
             let songTitles = unique.prefix(3).compactMap { 
                 "\($0.song?.title ?? "Unknown") - \($0.timestamp.formatted(date: .omitted, time: .shortened))"
             }
-            print("🎵 uniqueRecentHistory: First 3 songs: \(songTitles)")
+    
         }
         
         // Cache the result

@@ -5,39 +5,71 @@ struct ScenarioResultsView: View {
     @ObservedObject private var scenarioService = ScenarioService.shared
     @Environment(\.dismiss) private var dismiss
     
+    // Cache the current user's id for quick comparisons (case-insensitive)
+    private var currentUserIdLowercased: String? {
+        AuthService.shared.session?.user.id.uuidString.lowercased()
+    }
+    
     @State private var results: ScenarioResults?
     @State private var isLoading = true
     @State private var errorMessage: String?
     @State private var showingFriendsResults = false
+    @State private var animateElements = false
+    @State private var particleOffset: CGFloat = 0
     
     var body: some View {
-        NavigationView {
+        ZStack {
+            // Dynamic animated background
+            AnimatedBackground()
+                .ignoresSafeArea()
+            
+            // Floating particles for ambiance
+            FloatingParticles(offset: particleOffset)
+                .ignoresSafeArea()
+            
             VStack(spacing: 0) {
-                if isLoading {
-                    ProgressView("Loading results...")
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if let results = results {
-                    resultsContent(results)
-                } else {
-                    Text("Failed to load results")
-                        .foregroundColor(.secondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            }
-            .navigationTitle("Results")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Close") {
-                        dismiss()
-                    }
-                }
-                
-                ToolbarItem(placement: .navigationBarTrailing) {
+                // Custom header with frosted close button
+                HStack {
+                    FrostedIconButton(systemName: "chevron.left", action: { dismiss() })
+                    Spacer()
+                    
+                    // Friends button with glassmorphism
                     Button("Friends") {
                         showingFriendsResults = true
                     }
                     .disabled(results == nil)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(
+                        .ultraThinMaterial,
+                        in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.2), lineWidth: 0.5)
+                    )
+                    .scaleEffect(animateElements ? 1 : 0.8)
+                    .opacity(animateElements ? 1 : 0)
+                    .animation(.spring(response: 0.6, dampingFraction: 0.8).delay(0.4), value: animateElements)
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 10)
+                
+                if isLoading {
+                    Spacer()
+                    EnhancedLoadingView()
+                    Spacer()
+                } else if let errorMessage = errorMessage {
+                    Spacer()
+                    ErrorView(message: errorMessage)
+                    Spacer()
+                } else if let results = results {
+                    resultsContent(results)
+                        .opacity(animateElements ? 1 : 0)
+                        .offset(y: animateElements ? 0 : 30)
+                        .animation(.easeOut(duration: 0.8).delay(0.3), value: animateElements)
                 }
             }
         }
@@ -48,307 +80,583 @@ struct ScenarioResultsView: View {
         }
         .onAppear {
             loadResults()
+            withAnimation(.easeOut(duration: 0.6).delay(0.1)) {
+                animateElements = true
+            }
+            
+            // Start particle animation
+            withAnimation(.linear(duration: 20).repeatForever(autoreverses: false)) {
+                particleOffset = 1000
+            }
         }
     }
     
     @ViewBuilder
     private func resultsContent(_ results: ScenarioResults) -> some View {
         ScrollView {
-            LazyVStack(spacing: 20) {
-                // Header
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(results.scenario.title)
-                        .font(.title2)
-                        .fontWeight(.bold)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    
-                    HStack {
-                        Text("\(results.rankedSubmissions.count) songs")
-                        Text("•")
-                        Text("\(results.totalVotes) votes")
-                        
-                        Spacer()
-                        
-                        if let userRank = results.userRank {
-                            Text("You placed #\(userRank)")
-                                .fontWeight(.medium)
-                                .foregroundColor(.blue)
-                        }
+            LazyVStack(spacing: 24) {
+                // Hero header with glassmorphism
+                HeroHeader(scenario: scenario, results: results)
+                    .scaleEffect(animateElements ? 1 : 0.9)
+                    .animation(.spring(response: 0.8, dampingFraction: 0.7).delay(0.1), value: animateElements)
+                
+                // Enhanced podium
+                podiumSection(results)
+                
+                // All results with enhanced cards
+                LazyVStack(spacing: 12) {
+                    ForEach(results.rankedSubmissions, id: \.submission.id) { item in
+                        EnhancedResultCard(
+                            submission: item,
+                            rank: item.rank,
+                            totalVotes: results.totalVotes,
+                            isUserSubmission: isUsersSubmission(item)
+                        )
+                        .opacity(animateElements ? 1 : 0)
+                        .scaleEffect(animateElements ? 1 : 0.98)
                     }
-                    .font(.caption)
-                    .foregroundColor(.secondary)
                 }
                 .padding(.horizontal, 20)
+                .animation(.spring(response: 0.6, dampingFraction: 0.85), value: animateElements)
                 
-                // Top 3 podium
-                if results.rankedSubmissions.count >= 3 {
-                    PodiumView(topThree: Array(results.rankedSubmissions.prefix(3)))
-                        .padding(.horizontal, 20)
-                }
-                
-                // Full rankings
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("All Results")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 20)
-                    
-                    ForEach(Array(results.rankedSubmissions.enumerated()), id: \.element.submission.id) { index, rankedSubmission in
-                        ResultRow(
-                            rankedSubmission: rankedSubmission,
-                            isUserSubmission: rankedSubmission.submission.userId == AuthService.shared.session?.user.id.uuidString
-                        )
-                        .padding(.horizontal, 20)
-                    }
-                }
-                
-                // Playlist section
+                // Playlist section if available
                 if let playlist = results.playlist {
                     PlaylistSection(playlist: playlist)
                         .padding(.horizontal, 20)
-                        .padding(.top, 20)
+                        .scaleEffect(animateElements ? 1 : 0.9)
+                        .animation(.spring(response: 0.8, dampingFraction: 0.7).delay(0.5), value: animateElements)
                 }
+                
+                // Bottom spacing
+                Color.clear.frame(height: 40)
             }
-            .padding(.vertical, 20)
+            .padding(.top, 20)
         }
+    }
+
+    @ViewBuilder
+    private func podiumSection(_ results: ScenarioResults) -> some View {
+        let topThree = Array(results.rankedSubmissions.prefix(3))
+        if topThree.count >= 3 {
+            EnhancedPodium(submissions: topThree)
+                .scaleEffect(animateElements ? 1 : 0.8)
+                .animation(
+                    .spring(response: 0.9, dampingFraction: 0.6).delay(0.2),
+                    value: animateElements
+                )
+        }
+    }
+
+    private func isUsersSubmission(_ item: RankedSubmission) -> Bool {
+        guard let current = currentUserIdLowercased else { return false }
+        return item.submission.userId.lowercased() == current
     }
     
     private func loadResults() {
+        print("[ScenarioResults] Loading results for scenario: \(scenario.title)")
         isLoading = true
         errorMessage = nil
         
         Task {
             do {
-                let loadedResults = try await scenarioService.fetchResults(for: scenario.id)
-                
+                let fetchedResults = try await scenarioService.fetchResults(for: scenario)
                 await MainActor.run {
-                    results = loadedResults
-                    isLoading = false
+                    self.results = fetchedResults
+                    self.isLoading = false
+                    print("[ScenarioResults] Successfully loaded \(fetchedResults.rankedSubmissions.count) submissions, \(fetchedResults.totalVotes) total votes")
                 }
             } catch {
                 await MainActor.run {
-                    isLoading = false
-                    errorMessage = error.localizedDescription
+                    self.errorMessage = error.localizedDescription
+                    self.isLoading = false
+                    print("[ScenarioResults] Error loading results: \(error)")
                 }
             }
         }
     }
 }
 
-struct PodiumView: View {
-    let topThree: [RankedSubmission]
+// MARK: - Enhanced Components
+
+struct AnimatedBackground: View {
+    @State private var animateGradient = false
     
     var body: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            // Second place (left)
-            if topThree.count > 1 {
-                PodiumPlace(
-                    rankedSubmission: topThree[1],
-                    height: 80,
-                    color: .gray
-                )
-            }
+        ZStack {
+            // Base dark background
+            Color.black
             
-            // First place (center)
-            if !topThree.isEmpty {
-                PodiumPlace(
-                    rankedSubmission: topThree[0],
-                    height: 100,
-                    color: .yellow
-                )
-            }
+            // Animated gradient overlay
+            backgroundGradient
+                .animation(.easeInOut(duration: 8).repeatForever(autoreverses: true), value: animateGradient)
+                .onAppear {
+                    animateGradient = true
+                }
             
-            // Third place (right)
-            if topThree.count > 2 {
-                PodiumPlace(
-                    rankedSubmission: topThree[2],
-                    height: 60,
-                    color: .orange
+            // Subtle noise texture
+            noiseTexture
+        }
+    }
+    
+    private var backgroundGradient: some View {
+        LinearGradient(
+            colors: [
+                Color.purple.opacity(0.3),
+                Color.blue.opacity(0.2),
+                Color.indigo.opacity(0.4),
+                Color.black
+            ],
+            startPoint: animateGradient ? .topLeading : .bottomTrailing,
+            endPoint: animateGradient ? .bottomTrailing : .topLeading
+        )
+    }
+    
+    private var noiseTexture: some View {
+        Rectangle()
+            .fill(
+                RadialGradient(
+                    colors: [Color.white.opacity(0.02), Color.clear],
+                    center: .center,
+                    startRadius: 0,
+                    endRadius: 300
                 )
+            )
+    }
+}
+
+struct FloatingParticles: View {
+    let offset: CGFloat
+    
+    var body: some View {
+        ZStack {
+            ForEach(0..<15, id: \.self) { i in
+                Circle()
+                    .fill(Color.white.opacity(0.1))
+                    .frame(width: CGFloat.random(in: 2...6))
+                    .position(
+                        x: CGFloat.random(in: 0...400),
+                        y: CGFloat.random(in: 0...800) + offset
+                    )
+                    .animation(.linear(duration: Double.random(in: 15...25)).repeatForever(autoreverses: false), value: offset)
             }
         }
-        .padding(.vertical, 20)
+    }
+}
+
+struct HeroHeader: View {
+    let scenario: Scenario
+    let results: ScenarioResults
+    
+    var body: some View {
+        VStack(spacing: 16) {
+            // Title with glow effect
+            Text(scenario.title)
+                .font(.system(size: 28, weight: .bold, design: .rounded))
+                .foregroundColor(.white)
+                .multilineTextAlignment(.center)
+                .shadow(color: .blue.opacity(0.5), radius: 10, x: 0, y: 0)
+                .padding(.horizontal, 20)
+            
+            // Stats chips with enhanced styling
+            HStack(spacing: 12) {
+                StatChip(
+                    icon: "music.note",
+                    text: "\(results.rankedSubmissions.count)",
+                    label: "songs",
+                    color: .blue
+                )
+                
+                StatChip(
+                    icon: "heart.fill",
+                    text: "\(results.totalVotes)",
+                    label: "votes",
+                    color: .purple
+                )
+                
+                if let userRank = results.userRank {
+                    StatChip(
+                        icon: "trophy.fill",
+                        text: "#\(userRank)",
+                        label: "your rank",
+                        color: .green
+                    )
+                }
+            }
+        }
+        .padding(.vertical, 24)
+        .padding(.horizontal, 20)
+        .background(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(.ultraThinMaterial)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.3), Color.white.opacity(0.1)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 1
+                        )
+                )
+        )
+        .padding(.horizontal, 20)
+    }
+}
+
+struct StatChip: View {
+    let icon: String
+    let text: String
+    let label: String
+    let color: Color
+    
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(color)
+            
+            VStack(alignment: .leading, spacing: 1) {
+                Text(text)
+                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .foregroundColor(.white)
+                
+                Text(label)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(.secondary)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(color.opacity(0.15))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(color.opacity(0.3), lineWidth: 0.5)
+                )
+        )
+    }
+}
+
+struct EnhancedPodium: View {
+    let submissions: [RankedSubmission]
+    
+    var body: some View {
+        VStack(spacing: 20) {
+            Text("🏆 Top 3")
+                .font(.system(size: 20, weight: .bold, design: .rounded))
+                .foregroundColor(.white)
+                .shadow(color: .yellow.opacity(0.5), radius: 8, x: 0, y: 0)
+            
+            HStack(alignment: .bottom, spacing: 16) {
+                // 2nd place
+                if submissions.count > 1 {
+                    PodiumPlace(submission: submissions[1], rank: 2, height: 100)
+                }
+                
+                // 1st place (tallest)
+                PodiumPlace(submission: submissions[0], rank: 1, height: 140)
+                
+                // 3rd place
+                if submissions.count > 2 {
+                    PodiumPlace(submission: submissions[2], rank: 3, height: 80)
+                }
+            }
+        }
+        .padding(.horizontal, 20)
     }
 }
 
 struct PodiumPlace: View {
-    let rankedSubmission: RankedSubmission
+    let submission: RankedSubmission
+    let rank: Int
     let height: CGFloat
-    let color: Color
+    
+    private var rankColor: Color {
+        switch rank {
+        case 1: return .yellow
+        case 2: return .gray
+        case 3: return .orange
+        default: return .blue
+        }
+    }
+    
+    private var rankEmoji: String {
+        switch rank {
+        case 1: return "🥇"
+        case 2: return "🥈"
+        case 3: return "🥉"
+        default: return "🏆"
+        }
+    }
+    
+    private var percentageRing: some View {
+        ZStack {
+            Circle()
+                .stroke(Color.white.opacity(0.2), lineWidth: 3)
+                .frame(width: 40, height: 40)
+            
+            Circle()
+                .trim(from: 0, to: CGFloat(submission.percentage) / 100)
+                .stroke(rankColor, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                .frame(width: 40, height: 40)
+                .rotationEffect(.degrees(-90))
+            
+            Text("\(Int(submission.percentage))%")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundColor(.white)
+        }
+    }
     
     var body: some View {
-        VStack(spacing: 8) {
-            // Album artwork
-            AsyncImage(url: rankedSubmission.submission.song?.artworkURL) { image in
-                image
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-            } placeholder: {
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color(.systemGray5))
-                    .overlay(
-                        Image(systemName: "music.note")
-                            .foregroundColor(.gray)
-                    )
+        VStack(spacing: 12) {
+            // Rank badge with glow
+            Text(rankEmoji)
+                .font(.system(size: 32))
+                .shadow(color: rankColor.opacity(0.8), radius: 10, x: 0, y: 0)
+            
+            // Song artwork with enhanced styling
+            ZStack {
+                if let song = submission.submission.song {
+                    MusicArtworkView(song: song)
+                        .frame(width: 64, height: 64)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(rankColor.opacity(0.6), lineWidth: 2)
+                        )
+                        .shadow(color: rankColor.opacity(0.4), radius: 8, x: 0, y: 4)
+                } else {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.gray.opacity(0.3))
+                        .frame(width: 64, height: 64)
+                        .overlay(
+                            Image(systemName: "music.note")
+                                .foregroundColor(.gray)
+                        )
+                }
             }
-            .frame(width: 60, height: 60)
-            .clipShape(Circle())
-            .overlay(
-                Circle()
-                    .stroke(color, lineWidth: 3)
-            )
             
             // Song info
-            VStack(spacing: 2) {
-                Text(rankedSubmission.submission.song?.title ?? "Unknown")
-                    .font(.caption)
-                    .fontWeight(.medium)
-                    .lineLimit(1)
+            VStack(spacing: 4) {
+                Text(submission.submission.song?.title ?? "Unknown")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.white)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
                 
-                Text(rankedSubmission.submission.song?.artist ?? "Unknown")
-                    .font(.caption2)
+                Text(submission.submission.song?.artist ?? "Unknown Artist")
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundColor(.secondary)
                     .lineLimit(1)
             }
             .frame(width: 80)
             
-            // Podium base
-            VStack(spacing: 4) {
-                Text("#\(rankedSubmission.rank)")
-                    .font(.headline)
-                    .fontWeight(.bold)
-                    .foregroundColor(.white)
-                
-                Text("\(rankedSubmission.voteCount) votes")
-                    .font(.caption2)
-                    .foregroundColor(.white.opacity(0.8))
-            }
-            .frame(width: 80, height: height)
-            .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(color.gradient)
-            )
+            // Vote percentage with animated ring
+            percentageRing
+            
+            // Podium base with gradient
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [rankColor.opacity(0.3), rankColor.opacity(0.1)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                .frame(width: 90, height: height)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(rankColor.opacity(0.5), lineWidth: 1)
+                )
+                .shadow(color: rankColor.opacity(0.3), radius: 8, x: 0, y: 4)
         }
     }
 }
 
-struct ResultRow: View {
-    let rankedSubmission: RankedSubmission
+struct EnhancedResultCard: View {
+    let submission: RankedSubmission
+    let rank: Int
+    let totalVotes: Int
     let isUserSubmission: Bool
     
-    var body: some View {
-        HStack(spacing: 12) {
-            // Rank
-            Text("#\(rankedSubmission.rank)")
-                .font(.headline)
-                .fontWeight(.bold)
-                .foregroundColor(rankColor)
-                .frame(width: 30, alignment: .leading)
-            
-            // Album artwork
-            AsyncImage(url: rankedSubmission.submission.song?.artworkURL) { image in
-                image
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-            } placeholder: {
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(Color(.systemGray5))
-                    .overlay(
-                        Image(systemName: "music.note")
-                            .foregroundColor(.gray)
-                            .font(.caption)
-                    )
-            }
-            .frame(width: 44, height: 44)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            
-            // Song info
-            VStack(alignment: .leading, spacing: 2) {
-                Text(rankedSubmission.submission.song?.title ?? "Unknown")
-                    .font(.body)
-                    .fontWeight(isUserSubmission ? .semibold : .medium)
-                    .lineLimit(1)
-                    .foregroundColor(.primary)
+    private var voteDisplay: some View {
+        VStack(alignment: .trailing, spacing: 6) {
+            // Percentage ring
+            ZStack {
+                Circle()
+                    .stroke(Color.white.opacity(0.2), lineWidth: 2.5)
+                    .frame(width: 32, height: 32)
                 
-                Text(rankedSubmission.submission.song?.artist ?? "Unknown")
-                    .font(.caption)
+                Circle()
+                    .trim(from: 0, to: CGFloat(submission.percentage) / 100)
+                    .stroke(
+                        LinearGradient(
+                            colors: [Color.blue, Color.purple],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        style: StrokeStyle(lineWidth: 2.5, lineCap: .round)
+                    )
+                    .frame(width: 32, height: 32)
+                    .rotationEffect(.degrees(-90))
+                
+                Text("\(Int(submission.percentage))%")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundColor(.white)
+            }
+            
+            // Vote count
+            Text("\(submission.voteCount) votes")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundColor(.secondary)
+        }
+    }
+    
+    var body: some View {
+        HStack(spacing: 16) {
+            // Rank badge
+            ZStack {
+                Circle()
+                    .fill(isUserSubmission ? Color.green.opacity(0.2) : Color.white.opacity(0.1))
+                    .frame(width: 36, height: 36)
+                    .overlay(
+                        Circle()
+                            .strokeBorder(isUserSubmission ? Color.green.opacity(0.5) : Color.white.opacity(0.3), lineWidth: 1)
+                    )
+                
+                Text("#\(rank)")
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .foregroundColor(isUserSubmission ? .green : .white)
+            }
+            
+            // Song artwork with enhanced styling
+            Group {
+                if let song = submission.submission.song {
+                    MusicArtworkView(song: song)
+                } else {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.gray.opacity(0.3))
+                        .overlay(
+                            Image(systemName: "music.note")
+                                .foregroundColor(.gray)
+                        )
+                }
+            }
+            .frame(width: 56, height: 56)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.2), lineWidth: 0.5)
+            )
+            .shadow(color: .black.opacity(0.3), radius: 4, x: 0, y: 2)
+            
+            // Song info with better typography
+            VStack(alignment: .leading, spacing: 4) {
+                Text(submission.submission.song?.title ?? "Unknown")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.white)
+                    .lineLimit(2)
+                
+                Text(submission.submission.song?.artist ?? "Unknown Artist")
+                    .font(.system(size: 14, weight: .medium))
                     .foregroundColor(.secondary)
                     .lineLimit(1)
             }
             
             Spacer()
             
-            // Vote count and percentage
-            VStack(alignment: .trailing, spacing: 2) {
-                Text("\(rankedSubmission.voteCount)")
-                    .font(.headline)
-                    .fontWeight(.bold)
-                    .foregroundColor(rankColor)
-                
-                Text("\(Int(rankedSubmission.percentage))%")
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
-            }
+            // Enhanced vote display
+            voteDisplay
         }
-        .padding(12)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 16)
         .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(isUserSubmission ? Color.blue.opacity(0.1) : Color(.systemGray6))
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(.ultraThinMaterial)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(isUserSubmission ? Color.blue : Color.clear, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(
+                            isUserSubmission ? 
+                            Color.green.opacity(0.4) : 
+                            Color.white.opacity(0.1),
+                            lineWidth: isUserSubmission ? 1 : 0.5
+                        )
                 )
         )
+        .shadow(color: .black.opacity(0.2), radius: 8, x: 0, y: 4)
     }
+}
+
+struct EnhancedLoadingView: View {
+    @State private var isAnimating = false
     
-    private var rankColor: Color {
-        switch rankedSubmission.rank {
-        case 1: return .yellow
-        case 2: return .gray
-        case 3: return .orange
-        default: return .primary
+    var body: some View {
+        VStack(spacing: 20) {
+            ZStack {
+                Circle()
+                    .stroke(Color.white.opacity(0.2), lineWidth: 4)
+                    .frame(width: 60, height: 60)
+                
+                Circle()
+                    .trim(from: 0, to: 0.3)
+                    .stroke(
+                        LinearGradient(
+                            colors: [Color.blue, Color.purple],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        style: StrokeStyle(lineWidth: 4, lineCap: .round)
+                    )
+                    .frame(width: 60, height: 60)
+                    .rotationEffect(.degrees(isAnimating ? 360 : 0))
+                    .animation(.linear(duration: 1).repeatForever(autoreverses: false), value: isAnimating)
+            }
+            
+            Text("Loading Results...")
+                .font(.system(size: 18, weight: .medium))
+                .foregroundColor(.white)
+        }
+        .onAppear {
+            isAnimating = true
         }
     }
 }
 
-struct PlaylistSection: View {
-    let playlist: ScenarioPlaylist
+struct ErrorView: View {
+    let message: String
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Playlist Created")
-                .font(.headline)
+        VStack(spacing: 16) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 48))
+                .foregroundColor(.orange)
+                .shadow(color: .orange.opacity(0.5), radius: 10, x: 0, y: 0)
             
-            HStack(spacing: 12) {
-                Image(systemName: "music.note.list")
-                    .font(.title2)
-                    .foregroundColor(.blue)
-                
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(playlist.title)
-                        .font(.body)
-                        .fontWeight(.medium)
-                    
-                    Text("Top songs from this scenario")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-                
-                Spacer()
-                
-                Button("View Playlist") {
-                    // TODO: Navigate to playlist view
-                }
-                .buttonStyle(ScenarioButtonStyle(color: .blue))
-            }
-            .padding(16)
-            .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(Color(.systemGray6))
-            )
+            Text("Error Loading Results")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundColor(.white)
+            
+            Text(message)
+                .multilineTextAlignment(.center)
+                .foregroundColor(.secondary)
+                .padding(.horizontal, 40)
         }
+        .padding()
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(.ultraThinMaterial)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .strokeBorder(Color.orange.opacity(0.3), lineWidth: 1)
+                )
+        )
+        .padding(.horizontal, 20)
     }
 }
+
+// MARK: - Existing Components (Updated)
 
 struct FriendsResultsView: View {
     let results: ScenarioResults
@@ -357,19 +665,10 @@ struct FriendsResultsView: View {
     var body: some View {
         NavigationView {
             VStack {
-                Text("Friends' Results")
-                    .font(.title2)
-                    .fontWeight(.bold)
-                    .padding()
-                
-                Text("This feature will show what your friends submitted and their rankings")
+                Text("Friends results coming soon!")
                     .foregroundColor(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding()
-                
-                Spacer()
             }
-            .navigationTitle("Friends")
+            .navigationTitle("Friends Results")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -382,15 +681,39 @@ struct FriendsResultsView: View {
     }
 }
 
-#Preview {
-    let sampleScenario = Scenario(
-        id: UUID(),
-        title: "Road Trip Anthem",
-        description: "You're driving cross-country with your best friends.",
-        createdAt: Date(),
-        expiresAt: Date().addingTimeInterval(-3600), // Expired
-        isActive: false
-    )
+struct PlaylistSection: View {
+    let playlist: ScenarioPlaylist
     
-    return ScenarioResultsView(scenario: sampleScenario)
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Image(systemName: "music.note.list")
+                    .foregroundColor(.blue)
+                Text("Generated Playlist")
+                    .font(.headline)
+                    .foregroundColor(.white)
+                Spacer()
+            }
+            
+            Text(playlist.title)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundColor(.secondary)
+            
+            Text("\(playlist.songIds.count) songs")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(.secondary)
+            
+            // Note: Playlist streaming links would be added here when available
+        }
+        .padding(.vertical, 20)
+        .padding(.horizontal, 20)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(.ultraThinMaterial)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.1), lineWidth: 0.5)
+                )
+        )
+    }
 }

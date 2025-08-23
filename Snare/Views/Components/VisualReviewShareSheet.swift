@@ -17,6 +17,7 @@ struct VisualReviewShareSheet: View {
     @State private var showSavedToast = false
     @State private var linkCopied = false
     @State private var artworkSnapshot: UIImage?
+    @State private var avatarSnapshot: UIImage?
     @State private var showMessageComposer = false
     
     enum CardSize: CaseIterable {
@@ -192,10 +193,15 @@ struct VisualReviewShareSheet: View {
         }
         .onAppear {
             prefetchArtwork()
+            prefetchAvatar()
             generateShareImage()
         }
         .onChange(of: artworkSnapshot) { _ in
             // Regenerate when artwork arrives so preview updates
+            generateShareImage()
+        }
+        .onChange(of: avatarSnapshot) { _ in
+            // Regenerate when avatar arrives so preview updates
             generateShareImage()
         }
     }
@@ -208,7 +214,8 @@ struct VisualReviewShareSheet: View {
                 favorite: favorite,
                 profile: profile,
                 cardSize: selectedCardSize.size,
-                preloadedArtwork: artworkSnapshot
+                preloadedArtwork: artworkSnapshot,
+                preloadedAvatar: avatarSnapshot
             )
             
             let image = await cardView.asUIImage(size: selectedCardSize.size)
@@ -230,19 +237,15 @@ struct VisualReviewShareSheet: View {
     private func prefetchArtwork() {
         if let song = favorite.toSong(), let url = song.artworkURL {
             Task {
-                print("[ShareCard][prefetch] Attempting song artwork fetch: \(url.absoluteString)")
                 if let data = try? await URLSession.shared.data(from: url).0,
                    let image = UIImage(data: data) {
-                    print("[ShareCard][prefetch] Fetched song artwork bytes=\(data.count)")
                     await MainActor.run { artworkSnapshot = image }
                 }
             }
         } else if favorite.itemType == "album", let album = favorite.toAlbum(), let url = URL(string: album.artworkUrl) {
             Task {
-                print("[ShareCard][prefetch] Attempting album artwork fetch: \(url.absoluteString)")
                 if let data = try? await URLSession.shared.data(from: url).0,
                    let image = UIImage(data: data) {
-                    print("[ShareCard][prefetch] Fetched album artwork bytes=\(data.count)")
                     await MainActor.run { artworkSnapshot = image }
                 }
             }
@@ -251,7 +254,6 @@ struct VisualReviewShareSheet: View {
                 let artistName = favorite.artist ?? favorite.title ?? favorite.itemId
                 let urlString = await ArtistArtworkService.shared.getArtworkUrl(for: artistName)
                 guard !urlString.isEmpty else { return }
-                print("[ShareCard][prefetch] Artist artwork lookup result: \(urlString.prefix(64))...")
 
                 if urlString.hasPrefix("data:image/svg+xml;base64,") {
                     // Use Kingfisher to decode data-URI SVG consistently with ArtistArtworkView
@@ -267,7 +269,7 @@ struct VisualReviewShareSheet: View {
                             }
                             await MainActor.run { artworkSnapshot = image }
                         } catch {
-                            print("[ShareCard][prefetch][artist] Failed to decode data-URI via KF: \(error)")
+                    
                         }
                     }
                 } else if let url = URL(string: urlString) {
@@ -281,6 +283,20 @@ struct VisualReviewShareSheet: View {
                         print("[ShareCard][prefetch][artist] Network fetch failed: \(error)")
                     }
                 }
+            }
+        }
+    }
+    
+    private func prefetchAvatar() {
+        guard let urlString = profile?.avatar_url, let url = URL(string: urlString) else { return }
+        Task {
+            do {
+                let (data, _) = try await URLSession.shared.data(from: url)
+                if let image = UIImage(data: data) {
+                    await MainActor.run { avatarSnapshot = image }
+                }
+            } catch {
+                // Ignore; fall back to placeholder
             }
         }
     }

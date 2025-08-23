@@ -882,8 +882,8 @@ HStack(alignment: .bottom, spacing: 8) {
     
     private func deleteDiscovery(_ discovery: Discovery) {
         
-        // Immediately remove from UI for instant feedback
-        NotificationCenter.default.post(name: .discoveryDeleted, object: discovery.id)
+        // Immediately remove from UI for instant feedback (normalize to String)
+        NotificationCenter.default.post(name: .discoveryDeleted, object: discovery.id.uuidString)
         
         Task {
             do {

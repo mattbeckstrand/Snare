@@ -20,6 +20,11 @@ struct ScenarioSubmissionSheet: View {
     var body: some View {
         NavigationView {
             VStack(spacing: 0) {
+                // Debug header
+                Text("")
+                    .onAppear {
+                        print("[Scenario][SubmissionSheet] Opened for scenario=\(scenario.id) title='\(scenario.title)'")
+                    }
                 // Single List that scrolls the scenario header away and pins the search bar
                 List {
                     // Scenario header row (scrolls away)
@@ -68,6 +73,7 @@ struct ScenarioSubmissionSheet: View {
                                             song: song,
                                             timestamp: entry.timestamp,
                                             source: nil,
+                                            isSelected: selectedSong?.id == song.id,
                                             onAlbumArtTapped: { selectedSong = song },
                                             onRowTapped: { selectedSong = song },
                                             onLongPress: nil
@@ -117,6 +123,7 @@ struct ScenarioSubmissionSheet: View {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("Cancel") {
                         dismiss()
+                        print("[Scenario][SubmissionSheet] Cancel tapped")
                     }
                 }
             }
@@ -145,6 +152,7 @@ struct ScenarioSubmissionSheet: View {
                 await MainActor.run {
                     isSubmitting = false
                     dismiss()
+                    print("[Scenario][SubmissionSheet] Dismiss after submit")
                 }
             } catch {
                 print("[ScenarioSubmissionSheet] ERROR submitting song: \(error)")
@@ -178,6 +186,7 @@ extension ScenarioSubmissionSheet {
                                     song: song,
                                     timestamp: entry.timestamp,
                                     source: nil,
+                                    isSelected: selectedSong?.id == song.id,
                                     onAlbumArtTapped: { selectedSong = song },
                                     onRowTapped: { selectedSong = song },
                                     onLongPress: nil

@@ -505,8 +505,8 @@ struct DiscoveryDetailView: View {
     
     private func deleteDiscovery() {
         
-        // Immediately notify for UI updates
-        NotificationCenter.default.post(name: .discoveryDeleted, object: discovery.id)
+        // Immediately notify for UI updates (normalize to String)
+        NotificationCenter.default.post(name: .discoveryDeleted, object: discovery.id.uuidString)
         
         Task {
             do {

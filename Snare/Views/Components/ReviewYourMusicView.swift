@@ -189,16 +189,12 @@ private struct ReviewYourMusicHeaderView: View {
     var onDismiss: () -> Void
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Review Your Music")
                         .font(.system(size: 28, weight: .bold, design: .rounded))
                         .foregroundColor(.primary)
-                    
-                    Text("Search for songs or select from your recent listening history")
-                        .appTextStyle(.body)
-                        .foregroundColor(.secondary)
                 }
                 
                 Spacer()
@@ -236,7 +232,7 @@ private struct ReviewYourMusicHeaderView: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.vertical, 6)
             .background(
                 RoundedRectangle(cornerRadius: 12)
                     .fill(Color(.systemGray6))
@@ -257,7 +253,7 @@ private struct ReviewYourMusicHeaderView: View {
         }
         .padding(.horizontal, 24)
         .padding(.top, 16)
-        .padding(.bottom, 20)
+        .padding(.bottom, 5)
     }
 }
 
@@ -294,7 +290,7 @@ private struct SearchResultsListView: View {
     let filteredResults: [ReviewYourMusicView.SearchResult]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Search Results")
                     .font(.system(size: 20, weight: .semibold))
@@ -314,11 +310,19 @@ private struct SearchResultsListView: View {
                 ScrollView {
                     LazyVStack(spacing: 12) {
                         ForEach(filteredResults) { result in
+                            let leadingInset: CGFloat = {
+                                switch result {
+                                case .album(_): return 12
+                                default: return 20
+                                }
+                            }()
                             RYMSearchResultRow(result: result)
-                                .padding(.horizontal, 20)
+                                .padding(.leading, leadingInset)
+                                .padding(.trailing, 20)
                         }
                     }
-                    .padding(.vertical, 20)
+                    .padding(.top, 8)
+                    .padding(.bottom, 20)
                 }
             }
         }
@@ -383,7 +387,7 @@ private struct RecentlyPlayedListView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(spacing: 12) {
+            LazyVStack(spacing: 6) {
                 ForEach(uniqueRecentHistory(from: viewModel.listeningHistory, limit: 30)) { entry in
                     if let song = entry.song {
                         RecentlyPlayedRow(song: song, timestamp: entry.timestamp)
@@ -395,7 +399,8 @@ private struct RecentlyPlayedListView: View {
                     }
                 }
             }
-            .padding(.vertical, 20)
+            .padding(.top, 0)
+            .padding(.bottom, 8)
         }
         .refreshable {
             await viewModel.fetchListeningHistory()
@@ -445,13 +450,13 @@ private struct SongResultRow: View {
     let song: Song
 
     var body: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 12) {
             MusicArtworkView(song: song)
-                .frame(width: 56, height: 56)
-                .cornerRadius(12)
+                .frame(width: 52, height: 52)
+                .cornerRadius(10)
                 .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
             
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(song.title).appTextStyle(.body).foregroundColor(.primary).lineLimit(2)
                 Text(song.artist).appTextStyle(.secondary).foregroundColor(.secondary).lineLimit(1)
                 if !song.album.isEmpty {
@@ -460,11 +465,12 @@ private struct SongResultRow: View {
             }
             Spacer()
         }
-        .padding(16)
+        .padding(.vertical, 8)
+        .padding(.horizontal, 12)
         .background(
-            RoundedRectangle(cornerRadius: 16)
+            RoundedRectangle(cornerRadius: 12)
                 .fill(Color(.systemBackground))
-                .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
+                .shadow(color: .black.opacity(0.05), radius: 6, x: 0, y: 2)
         )
         .contentShape(Rectangle())
     }
@@ -476,23 +482,24 @@ private struct AlbumResultRow: View {
     let album: Album
 
     var body: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 12) {
             AlbumArtworkView(albumName: album.title, artistName: album.artist, artworkUrl: album.artworkUrl)
-                .frame(width: 56, height: 56)
-                .cornerRadius(12)
+                .frame(width: 52, height: 52)
+                .cornerRadius(10)
                 .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(album.title).appTextStyle(.body).foregroundColor(.primary).lineLimit(2)
                 Text(album.artist).appTextStyle(.secondary).foregroundColor(.secondary).lineLimit(1)
             }
             Spacer()
         }
-        .padding(16)
+        .padding(.vertical, 8)
+        .padding(.horizontal, 12)
         .background(
-            RoundedRectangle(cornerRadius: 16)
+            RoundedRectangle(cornerRadius: 12)
                 .fill(Color(.systemBackground))
-                .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
+                .shadow(color: .black.opacity(0.05), radius: 6, x: 0, y: 2)
         )
         .contentShape(Rectangle())
     }
@@ -503,24 +510,25 @@ private struct RecentlyPlayedRow: View {
     let timestamp: Date
 
     var body: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 12) {
             MusicArtworkView(song: song)
-                .frame(width: 56, height: 56)
-                .cornerRadius(12)
+                .frame(width: 52, height: 52)
+                .cornerRadius(10)
                 .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
             
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(song.title).appTextStyle(.body).foregroundColor(.primary).lineLimit(1)
                 Text(song.artist).appTextStyle(.secondary).foregroundColor(.secondary).lineLimit(1)
                 Text(formatTimestamp(timestamp)).appTextStyle(.caption).foregroundColor(.secondary)
             }
             Spacer()
         }
-        .padding(16)
+        .padding(.vertical, 8)
+        .padding(.horizontal, 12)
         .background(
-            RoundedRectangle(cornerRadius: 16)
+            RoundedRectangle(cornerRadius: 12)
                 .fill(Color(.systemBackground))
-                .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
+                .shadow(color: .black.opacity(0.05), radius: 6, x: 0, y: 2)
         )
         .contentShape(Rectangle())
     }
