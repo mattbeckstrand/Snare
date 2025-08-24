@@ -604,7 +604,6 @@ struct UnifiedProfileView: View {
                 Text(tabNumberText)
                     .appTextStyle(.body)
                     .foregroundColor(selectedProfileTab == tab ? .primary : .gray)
-                    .animation(.easeInOut(duration: 0.2), value: tabNumberText)
                     .transition(.opacity.combined(with: .scale(0.9)))
                     .modifier(LoadingIndicatorModifier(isLoading: isLoading))
                 
