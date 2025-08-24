@@ -13,29 +13,24 @@ struct ScenarioCard: View {
     
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            // Decorative top bar (subtle gradient)
-            RoundedRectangle(cornerRadius: 3)
-                .fill(LinearGradient(colors: [Color.blue.opacity(0.7), Color.purple.opacity(0.7)], startPoint: .leading, endPoint: .trailing))
-                .frame(height: 6)
-                .padding(.top, 8)
-
             // Header
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .center) {
                     Text(scenarioWithStats.isExpired ? "Recent Scenario" : "Today's Scenario")
-                        .font(.caption)
+                        .appTextStyle(.caption)
                         .fontWeight(.semibold)
                         .foregroundColor(.secondary)
                     Spacer()
                     if scenarioWithStats.timeRemaining > 0 {
                         CountdownChip(timeRemaining: scenarioWithStats.timeRemaining)
                     } else {
-                        Chip(text: "Results Available", color: .green.opacity(0.15), foreground: .green)
+                        Chip(text: "Results Available", color: AppColors.accent.opacity(0.15), foreground: AppColors.accent)
                     }
                 }
 
                 Text(scenarioWithStats.scenario.title)
-                    .font(.system(size: 26, weight: .semibold, design: .rounded))
+                    .appTextStyle(.headline)
+                    .fontWeight(.semibold)
                     .foregroundColor(.primary)
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -44,7 +39,7 @@ struct ScenarioCard: View {
                     }
 
                 Text(scenarioWithStats.scenario.description)
-                    .font(.body)
+                    .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -62,13 +57,13 @@ struct ScenarioCard: View {
             // Primary CTA
             actionButton
                 .padding(.top, 4)
-                .padding(.bottom, 20)
+                .padding(.bottom, 16)
         }
-        .padding(20)
+        .padding(16)
         .background(
             RoundedRectangle(cornerRadius: 20)
                 .fill(Color(.secondarySystemBackground))
-                .shadow(color: .black.opacity(0.08), radius: 10, x: 0, y: 6)
+                .shadow(color: .black.opacity(0.06), radius: 6, x: 0, y: 4)
         )
         .sheet(isPresented: $showingSubmissionSheet) {
             ScenarioSubmissionSheet(scenario: scenarioWithStats.scenario)
@@ -115,7 +110,7 @@ struct ScenarioCard: View {
     private var actionButton: some View {
         if scenarioWithStats.isExpired {
             Button("🏆 View Results") { openResults() }
-            .buttonStyle(ScenarioButtonStyle(color: .green))
+            .buttonStyle(ScenarioButtonStyle(color: AppColors.accent))
             .contentShape(Rectangle())
             .highPriorityGesture(
                 TapGesture().onEnded { openResults() }
@@ -199,7 +194,7 @@ private struct StatLine: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: icon).font(.caption).foregroundColor(.secondary)
-            Text(text).font(.caption).foregroundColor(.secondary)
+            Text(text).appTextStyle(.caption).foregroundColor(.secondary)
         }
     }
 }
@@ -301,10 +296,11 @@ struct ScenarioButtonStyle: ButtonStyle {
     
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(.body, design: .rounded, weight: .medium))
+            .appTextStyle(.body)
+            .fontWeight(.semibold)
             .foregroundColor(.white)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
+            .frame(height: 44)
             .background(
                 RoundedRectangle(cornerRadius: 12)
                     .fill(color)

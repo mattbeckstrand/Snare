@@ -176,6 +176,7 @@ struct NewSongDetailView: View {
             loadStats()
             loadUserReviewAndRating()
             loadReviews()
+
         }
         .sheet(isPresented: $showListenersSheet) {
             SongListenersSheet(song: song)

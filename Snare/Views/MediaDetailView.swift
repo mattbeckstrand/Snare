@@ -129,6 +129,9 @@ struct MediaDetailView: View {
             if case .song(let song) = mediaType {
                 OpenInProviderButtonView(song: song)
                     .padding(.horizontal)
+                    .onAppear {
+
+                    }
             }
             
             Spacer()

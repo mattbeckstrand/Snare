@@ -739,6 +739,12 @@ struct ReviewDetailView: View {
                     .aspectRatio(1, contentMode: .fit)
                     .clipped()
                     .cornerRadius(8)
+                    .overlay(
+                        GeometryReader { geo in
+                            Color.clear
+
+                        }
+                    )
             }
             .buttonStyle(PlainButtonStyle())
         } else if favorite.itemType == "album", let album = favorite.toAlbum() {

@@ -106,7 +106,7 @@ struct ScenarioSubmissionSheet: View {
                         .padding(.vertical, 16)
                         .background(
                             RoundedRectangle(cornerRadius: 12)
-                                .fill(selectedSong != nil ? Color.blue : Color.gray)
+                                .fill(selectedSong != nil ? AppColors.accent : Color.gray)
                         )
                         .foregroundColor(.white)
                     }

@@ -76,9 +76,7 @@ struct OpenInProviderButtonView: View {
     
     private func loadCrossPlatformLink() async {
         isLoading = true
-        
         let result = await crossPlatformService.getSongLink(for: song)
-        
         await MainActor.run {
             self.providerURL = result.url
             self.platformName = result.platformName
