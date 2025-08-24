@@ -119,7 +119,7 @@ struct ScenarioVotingView: View {
                         .padding(.vertical, 16)
                         .background(
                             RoundedRectangle(cornerRadius: 12)
-                                .fill(selectedSubmissions.isEmpty ? Color.gray : Color.blue)
+                                .fill(selectedSubmissions.isEmpty ? Color.gray : AppColors.accent)
                         )
                         .foregroundColor(.white)
                     }
@@ -319,7 +319,7 @@ struct SubmissionVoteRow: View {
                 .fill(Color(.systemGray6))
                 .overlay(
                     RoundedRectangle(cornerRadius: 12)
-                        .stroke(isSelected ? Color.blue : Color.clear, lineWidth: 2)
+                        .stroke(isSelected ? AppColors.accent : Color.clear, lineWidth: 2)
                 )
         )
     }

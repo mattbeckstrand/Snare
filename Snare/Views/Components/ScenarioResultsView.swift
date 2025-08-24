@@ -19,14 +19,9 @@ struct ScenarioResultsView: View {
     
     var body: some View {
         ZStack {
-            // Dynamic animated background
-            AnimatedBackground()
+            Color(.systemBackground)
                 .ignoresSafeArea()
-            
-            // Floating particles for ambiance
-            FloatingParticles(offset: particleOffset)
-                .ignoresSafeArea()
-            
+
             VStack(spacing: 0) {
                 // Custom header with frosted close button
                 HStack {
@@ -38,17 +33,13 @@ struct ScenarioResultsView: View {
                         showingFriendsResults = true
                     }
                     .disabled(results == nil)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
+                    .appTextStyle(.secondary)
+                    .foregroundColor(.accentColor)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
                     .background(
-                        .ultraThinMaterial,
-                        in: RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.2), lineWidth: 0.5)
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(Color(.secondarySystemBackground))
                     )
                     .scaleEffect(animateElements ? 1 : 0.8)
                     .opacity(animateElements ? 1 : 0)
@@ -83,11 +74,6 @@ struct ScenarioResultsView: View {
             withAnimation(.easeOut(duration: 0.6).delay(0.1)) {
                 animateElements = true
             }
-            
-            // Start particle animation
-            withAnimation(.linear(duration: 20).repeatForever(autoreverses: false)) {
-                particleOffset = 1000
-            }
         }
     }
     
@@ -95,7 +81,7 @@ struct ScenarioResultsView: View {
     private func resultsContent(_ results: ScenarioResults) -> some View {
         ScrollView {
             LazyVStack(spacing: 24) {
-                // Hero header with glassmorphism
+                // Hero header
                 HeroHeader(scenario: scenario, results: results)
                     .scaleEffect(animateElements ? 1 : 0.9)
                     .animation(.spring(response: 0.8, dampingFraction: 0.7).delay(0.1), value: animateElements)
@@ -103,7 +89,7 @@ struct ScenarioResultsView: View {
                 // Enhanced podium
                 podiumSection(results)
                 
-                // All results with enhanced cards
+                // All results
                 LazyVStack(spacing: 12) {
                     ForEach(results.rankedSubmissions, id: \.submission.id) { item in
                         EnhancedResultCard(
@@ -249,12 +235,11 @@ struct HeroHeader: View {
     
     var body: some View {
         VStack(spacing: 16) {
-            // Title with glow effect
+            // Title
             Text(scenario.title)
-                .font(.system(size: 28, weight: .bold, design: .rounded))
-                .foregroundColor(.white)
+                .appTextStyle(.title)
+                .foregroundColor(.primary)
                 .multilineTextAlignment(.center)
-                .shadow(color: .blue.opacity(0.5), radius: 10, x: 0, y: 0)
                 .padding(.horizontal, 20)
             
             // Stats chips with enhanced styling
@@ -283,21 +268,14 @@ struct HeroHeader: View {
                 }
             }
         }
-        .padding(.vertical, 24)
-        .padding(.horizontal, 20)
+        .padding(.vertical, 20)
+        .padding(.horizontal, 16)
         .background(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(.ultraThinMaterial)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Color(.secondarySystemBackground))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [Color.white.opacity(0.3), Color.white.opacity(0.1)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 1
-                        )
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .strokeBorder(Color.secondary.opacity(0.15), lineWidth: 0.5)
                 )
         )
         .padding(.horizontal, 20)
@@ -313,16 +291,17 @@ struct StatChip: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: icon)
-                .font(.system(size: 14, weight: .semibold))
+                .appTextStyle(.caption)
                 .foregroundColor(color)
             
             VStack(alignment: .leading, spacing: 1) {
                 Text(text)
-                    .font(.system(size: 16, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
+                    .appTextStyle(.body)
+                    .fontWeight(.semibold)
+                    .foregroundColor(.primary)
                 
                 Text(label)
-                    .font(.system(size: 11, weight: .medium))
+                    .appTextStyle(.footnote)
                     .foregroundColor(.secondary)
             }
         }
@@ -330,10 +309,10 @@ struct StatChip: View {
         .padding(.vertical, 8)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(color.opacity(0.15))
+                .fill(color.opacity(0.12))
                 .overlay(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(color.opacity(0.3), lineWidth: 0.5)
+                        .strokeBorder(color.opacity(0.25), lineWidth: 0.5)
                 )
         )
     }
@@ -394,7 +373,7 @@ struct PodiumPlace: View {
     private var percentageRing: some View {
         ZStack {
             Circle()
-                .stroke(Color.white.opacity(0.2), lineWidth: 3)
+                .stroke(Color.secondary.opacity(0.2), lineWidth: 3)
                 .frame(width: 40, height: 40)
             
             Circle()
@@ -404,17 +383,16 @@ struct PodiumPlace: View {
                 .rotationEffect(.degrees(-90))
             
             Text("\(Int(submission.percentage))%")
-                .font(.system(size: 10, weight: .bold))
-                .foregroundColor(.white)
+                .appTextStyle(.footnote)
+                .foregroundColor(.primary)
         }
     }
     
     var body: some View {
         VStack(spacing: 12) {
-            // Rank badge with glow
+            // Rank badge
             Text(rankEmoji)
                 .font(.system(size: 32))
-                .shadow(color: rankColor.opacity(0.8), radius: 10, x: 0, y: 0)
             
             // Song artwork with enhanced styling
             ZStack {
@@ -441,13 +419,14 @@ struct PodiumPlace: View {
             // Song info
             VStack(spacing: 4) {
                 Text(submission.submission.song?.title ?? "Unknown")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(.white)
+                    .appTextStyle(.secondary)
+                    .fontWeight(.semibold)
+                    .foregroundColor(.primary)
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
                 
                 Text(submission.submission.song?.artist ?? "Unknown Artist")
-                    .font(.system(size: 12, weight: .medium))
+                    .appTextStyle(.caption)
                     .foregroundColor(.secondary)
                     .lineLimit(1)
             }
@@ -486,7 +465,7 @@ struct EnhancedResultCard: View {
             // Percentage ring
             ZStack {
                 Circle()
-                    .stroke(Color.white.opacity(0.2), lineWidth: 2.5)
+                    .stroke(Color.secondary.opacity(0.2), lineWidth: 2.5)
                     .frame(width: 32, height: 32)
                 
                 Circle()
@@ -503,13 +482,13 @@ struct EnhancedResultCard: View {
                     .rotationEffect(.degrees(-90))
                 
                 Text("\(Int(submission.percentage))%")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundColor(.white)
+                    .appTextStyle(.footnote)
+                    .foregroundColor(.primary)
             }
             
             // Vote count
             Text("\(submission.voteCount) votes")
-                .font(.system(size: 11, weight: .medium))
+                .appTextStyle(.footnote)
                 .foregroundColor(.secondary)
         }
     }
@@ -519,16 +498,17 @@ struct EnhancedResultCard: View {
             // Rank badge
             ZStack {
                 Circle()
-                    .fill(isUserSubmission ? Color.green.opacity(0.2) : Color.white.opacity(0.1))
+                    .fill(isUserSubmission ? AppColors.accent.opacity(0.15) : Color(.secondarySystemBackground))
                     .frame(width: 36, height: 36)
                     .overlay(
                         Circle()
-                            .strokeBorder(isUserSubmission ? Color.green.opacity(0.5) : Color.white.opacity(0.3), lineWidth: 1)
+                            .strokeBorder(isUserSubmission ? AppColors.accent.opacity(0.5) : Color.secondary.opacity(0.3), lineWidth: 1)
                     )
                 
                 Text("#\(rank)")
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
-                    .foregroundColor(isUserSubmission ? .green : .white)
+                    .appTextStyle(.caption)
+                    .fontWeight(.bold)
+                    .foregroundColor(isUserSubmission ? AppColors.accent : .primary)
             }
             
             // Song artwork with enhanced styling
@@ -548,19 +528,19 @@ struct EnhancedResultCard: View {
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.2), lineWidth: 0.5)
+                    .strokeBorder(Color.secondary.opacity(0.2), lineWidth: 0.5)
             )
-            .shadow(color: .black.opacity(0.3), radius: 4, x: 0, y: 2)
             
             // Song info with better typography
             VStack(alignment: .leading, spacing: 4) {
                 Text(submission.submission.song?.title ?? "Unknown")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(.white)
+                    .appTextStyle(.body)
+                    .fontWeight(.semibold)
+                    .foregroundColor(.primary)
                     .lineLimit(2)
                 
                 Text(submission.submission.song?.artist ?? "Unknown Artist")
-                    .font(.system(size: 14, weight: .medium))
+                    .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
                     .lineLimit(1)
             }
@@ -570,22 +550,21 @@ struct EnhancedResultCard: View {
             // Enhanced vote display
             voteDisplay
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 16)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(.ultraThinMaterial)
+                .fill(Color(.secondarySystemBackground))
                 .overlay(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .strokeBorder(
                             isUserSubmission ? 
-                            Color.green.opacity(0.4) : 
-                            Color.white.opacity(0.1),
+                            AppColors.accent.opacity(0.4) : 
+                            Color.secondary.opacity(0.15),
                             lineWidth: isUserSubmission ? 1 : 0.5
                         )
                 )
         )
-        .shadow(color: .black.opacity(0.2), radius: 8, x: 0, y: 4)
     }
 }
 
@@ -596,7 +575,7 @@ struct EnhancedLoadingView: View {
         VStack(spacing: 20) {
             ZStack {
                 Circle()
-                    .stroke(Color.white.opacity(0.2), lineWidth: 4)
+                    .stroke(Color.secondary.opacity(0.2), lineWidth: 4)
                     .frame(width: 60, height: 60)
                 
                 Circle()
@@ -615,8 +594,9 @@ struct EnhancedLoadingView: View {
             }
             
             Text("Loading Results...")
-                .font(.system(size: 18, weight: .medium))
-                .foregroundColor(.white)
+                .appTextStyle(.body)
+                .fontWeight(.medium)
+                .foregroundColor(.primary)
         }
         .onAppear {
             isAnimating = true
@@ -632,11 +612,10 @@ struct ErrorView: View {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 48))
                 .foregroundColor(.orange)
-                .shadow(color: .orange.opacity(0.5), radius: 10, x: 0, y: 0)
             
             Text("Error Loading Results")
-                .font(.system(size: 20, weight: .bold))
-                .foregroundColor(.white)
+                .appTextStyle(.sectionTitle)
+                .foregroundColor(.primary)
             
             Text(message)
                 .multilineTextAlignment(.center)
@@ -645,11 +624,11 @@ struct ErrorView: View {
         }
         .padding()
         .background(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(.ultraThinMaterial)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color(.secondarySystemBackground))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .strokeBorder(Color.orange.opacity(0.3), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.orange.opacity(0.2), lineWidth: 1)
                 )
         )
         .padding(.horizontal, 20)
@@ -690,29 +669,29 @@ struct PlaylistSection: View {
                 Image(systemName: "music.note.list")
                     .foregroundColor(.blue)
                 Text("Generated Playlist")
-                    .font(.headline)
-                    .foregroundColor(.white)
+                    .appTextStyle(.sectionTitle)
+                    .foregroundColor(.primary)
                 Spacer()
             }
             
             Text(playlist.title)
-                .font(.system(size: 16, weight: .medium))
+                .appTextStyle(.body)
                 .foregroundColor(.secondary)
             
             Text("\(playlist.songIds.count) songs")
-                .font(.system(size: 14, weight: .medium))
+                .appTextStyle(.secondary)
                 .foregroundColor(.secondary)
             
             // Note: Playlist streaming links would be added here when available
         }
-        .padding(.vertical, 20)
-        .padding(.horizontal, 20)
+        .padding(.vertical, 16)
+        .padding(.horizontal, 16)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(.ultraThinMaterial)
+                .fill(Color(.secondarySystemBackground))
                 .overlay(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.1), lineWidth: 0.5)
+                        .strokeBorder(Color.secondary.opacity(0.15), lineWidth: 0.5)
                 )
         )
     }
