@@ -807,24 +807,12 @@ struct EnhancedTastemakerCard: View {
     var body: some View {
         VStack(spacing: 12) {
             ZStack(alignment: .bottomTrailing) {
-                // Profile image
-                AsyncImage(url: URL(string: tastemaker.profile.avatar_url ?? "")) { image in
-                    image
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    Circle()
-                        .fill(Color(.systemGray5))
-                        .overlay(
-                            Image(systemName: "person.fill")
-                                .foregroundColor(.gray)
-                        )
-                }
-                .frame(width: 80, height: 80)
-                .clipShape(Circle())
-                .overlay(
-                    Circle()
-                        .strokeBorder(Color.secondary.opacity(0.2), lineWidth: 1)
+                // Profile image with Kingfisher caching
+                ProfileAvatar(
+                    avatarUrl: tastemaker.profile.avatar_url,
+                    size: 80,
+                    borderWidth: 1,
+                    borderColor: Color.secondary.opacity(0.2)
                 )
                 
                 // Activity indicator
@@ -862,16 +850,8 @@ struct EnhancedTastemakerCard: View {
 
 extension DiscoverView {
     private func preloadDiscoverProfileImages() async {
-        // Preload profile images for tastemakers
-        let tastemakerUrls = viewModel.tastemakers.compactMap { $0.profile.avatar_url }.filter { !$0.isEmpty }
-        for avatarUrl in tastemakerUrls {
-
-        }
-        // Preload profile images for search results if available
-        let searchResultUrls = viewModel.userSearchResults.compactMap { $0.avatar_url }.filter { !$0.isEmpty }
-        for avatarUrl in searchResultUrls {
-
-        }
+        // ProfileAvatar with Kingfisher handles caching automatically
+        // No manual preloading needed since KFImage manages cache efficiently
     }
 }
 
