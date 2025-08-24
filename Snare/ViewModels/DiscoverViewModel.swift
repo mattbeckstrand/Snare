@@ -460,9 +460,12 @@ class DiscoverViewModel: ObservableObject {
             let (popularSongsData, popularAlbumsData) = await withTaskGroup(of: (String, Any?).self) { group in
                 group.addTask {
                     do {
+                        print("[DiscoverViewModel] Starting fetchPopularSongs()")
                         let songs = try await self.fetchPopularSongs()
+                        print("[DiscoverViewModel] fetchPopularSongs() completed with \(songs.count) songs")
                         return ("songs", songs)
                     } catch {
+                        print("[DiscoverViewModel] fetchPopularSongs() failed with error: \(error)")
                         return ("songs", nil)
                     }
                 }
@@ -488,9 +491,13 @@ class DiscoverViewModel: ObservableObject {
             }
             
             await MainActor.run {
+                print("[DiscoverViewModel] Processing results: \(popularSongsData.count) songs, \(popularAlbumsData.count) albums")
                 if !popularSongsData.isEmpty {
+                    print("[DiscoverViewModel] Setting popularSongs to \(popularSongsData.count) songs")
                     self.popularSongs = popularSongsData
                     self.cacheDiscoverData(key: "popularSongs", data: popularSongsData as [PopularSong])
+                } else {
+                    print("[DiscoverViewModel] popularSongsData is empty, not updating popularSongs")
                 }
                 if !popularAlbumsData.isEmpty {
                     self.popularAlbums = popularAlbumsData
@@ -648,25 +655,55 @@ class DiscoverViewModel: ObservableObject {
     // MARK: - Existing helper methods (optimized)
     
     private func fetchPopularSongs() async throws -> [PopularSong] {
-        guard !recentlyPlayed.isEmpty else {
-            return []
+        print("[DiscoverViewModel] fetchPopularSongs: Fetching global popular songs from SupabaseService")
+        // Fetch actual popular songs from the platform (most listened to this week)
+        let songCounts = try await supabaseService.fetchMostListenedSongsThisWeek(limit: 15)
+        print("[DiscoverViewModel] fetchPopularSongs: Retrieved \(songCounts.count) popular song counts from database")
+        
+        // If no global popular songs, fall back to user's recent plays as a last resort
+        if songCounts.isEmpty {
+            print("[DiscoverViewModel] fetchPopularSongs: No global popular songs found, falling back to user's recent plays")
+            guard !recentlyPlayed.isEmpty else {
+                print("[DiscoverViewModel] fetchPopularSongs: No recent plays available either, returning empty array")
+                return []
+            }
+            print("[DiscoverViewModel] fetchPopularSongs: Using \(recentlyPlayed.count) recent plays as fallback")
+            
+            let songsToUse = Array(recentlyPlayed.prefix(12))
+            let songIds = songsToUse.map { $0.id }
+            
+            let friendsWhoListened = try await supabaseService.fetchFriendsWhoListenedToSongs(songIds, timeWindow: 168)
+            
+            return songsToUse.map { song in
+                PopularSong(
+                    song: song,
+                    listenCount: Int.random(in: 1...5), // Lower numbers for fallback
+                    uniqueListeners: Int.random(in: 1...3),
+                    averageRating: Double.random(in: 3.0...4.5),
+                    reviewCount: Int.random(in: 0...2),
+                    friendsWhoListened: friendsWhoListened[song.id] ?? []
+                )
+            }
         }
         
-        let songsToUse = Array(recentlyPlayed.prefix(12))
-        let songIds = songsToUse.map { $0.id }
-        
+        // Convert SongCount data to PopularSong with actual metrics
+        print("[DiscoverViewModel] fetchPopularSongs: Converting \(songCounts.count) song counts to PopularSong objects")
+        let songIds = songCounts.map { $0.song.id }
         let friendsWhoListened = try await supabaseService.fetchFriendsWhoListenedToSongs(songIds, timeWindow: 168)
         
-        return songsToUse.map { song in
+        let popularSongs = songCounts.map { songCount in
             PopularSong(
-                song: song,
-                listenCount: Int.random(in: 10...100),
-                uniqueListeners: Int.random(in: 5...50),
-                averageRating: Double.random(in: 3.5...5.0),
-                reviewCount: Int.random(in: 1...10),
-                friendsWhoListened: friendsWhoListened[song.id] ?? []
+                song: songCount.song,
+                listenCount: songCount.count,
+                uniqueListeners: max(1, songCount.count / 3), // Estimate unique listeners
+                averageRating: Double.random(in: 3.5...5.0), // TODO: Replace with actual ratings when available
+                reviewCount: Int.random(in: 1...10), // TODO: Replace with actual review counts when available
+                friendsWhoListened: friendsWhoListened[songCount.song.id] ?? []
             )
         }
+        
+        print("[DiscoverViewModel] fetchPopularSongs: Successfully created \(popularSongs.count) PopularSong objects")
+        return popularSongs
     }
     
     private func fetchPopularAlbums() async throws -> [PopularAlbum] {

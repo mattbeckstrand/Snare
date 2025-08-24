@@ -497,6 +497,7 @@ struct DiscoverView: View {
             VStack(spacing: 12) {
                 if viewModel.popularSongs.isEmpty {
                     // Show placeholder when loading
+                    let _ = print("[TopSongs] Rendering placeholder content (popularSongs is empty)")
                     ForEach(0..<5, id: \.self) { index in
                         HStack(spacing: 12) {
                             // Rank number
@@ -532,9 +533,11 @@ struct DiscoverView: View {
                         .padding(.horizontal, 20)
                     }
                 } else {
+                    let _ = print("[TopSongs] Rendering real songs content (\(viewModel.popularSongs.count) songs loaded)")
                     ForEach(Array(viewModel.popularSongs.prefix(5).enumerated()), id: \.offset) { index, popularSong in
                         let song = popularSong.song
-                        HStack(spacing: 12) {
+                        NavigationLink(destination: NewSongDetailView(song: song)) {
+                            HStack(spacing: 12) {
                             // Rank number
                             ZStack {
                                 Circle()
@@ -547,20 +550,9 @@ struct DiscoverView: View {
                             }
                             
                             // Song artwork
-                            AsyncImage(url: song.artworkURL) { image in
-                                image
-                                    .resizable()
-                                    .aspectRatio(contentMode: .fill)
-                            } placeholder: {
-                                RoundedRectangle(cornerRadius: 8)
-                                    .fill(Color(.systemGray5))
-                                    .overlay(
-                                        Image(systemName: "music.note")
-                                            .foregroundColor(.gray)
-                                    )
-                            }
-                            .frame(width: 48, height: 48)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            MusicArtworkView(song: song)
+                                .frame(width: 48, height: 48)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
                             
                             // Song info
                             VStack(alignment: .leading, spacing: 2) {
@@ -570,10 +562,21 @@ struct DiscoverView: View {
                                     .foregroundColor(.primary)
                                     .lineLimit(1)
                                 
-                                Text(song.artist)
-                                    .appTextStyle(.caption)
-                                    .foregroundColor(.secondary)
-                                    .lineLimit(1)
+                                HStack(spacing: 8) {
+                                    Text(song.artist)
+                                        .appTextStyle(.caption)
+                                        .foregroundColor(.secondary)
+                                        .lineLimit(1)
+                                    
+                                    Text("•")
+                                        .appTextStyle(.caption)
+                                        .foregroundColor(.secondary)
+                                    
+                                    Text("\(popularSong.listenCount) plays")
+                                        .appTextStyle(.caption)
+                                        .foregroundColor(.secondary)
+                                        .fontWeight(.medium)
+                                }
                             }
                             
                             Spacer()
@@ -586,8 +589,24 @@ struct DiscoverView: View {
                             }
                         }
                         .padding(.horizontal, 20)
+                        }
+                        .buttonStyle(PlainButtonStyle())
                     }
                 }
+            }
+        }
+        .onAppear {
+            print("[TopSongs] Section appeared. Current popularSongs count: \(viewModel.popularSongs.count)")
+            // Trigger loading of popular songs if not already loaded
+            if viewModel.popularSongs.isEmpty {
+                print("[TopSongs] Popular songs empty, triggering loadEnhancementContentInBackground()")
+                Task {
+                    print("[TopSongs] Starting loadEnhancementContentInBackground() task")
+                    await viewModel.loadEnhancementContentInBackground()
+                    print("[TopSongs] Completed loadEnhancementContentInBackground(). New count: \(viewModel.popularSongs.count)")
+                }
+            } else {
+                print("[TopSongs] Popular songs already loaded (\(viewModel.popularSongs.count) songs)")
             }
         }
     }
