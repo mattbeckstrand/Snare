@@ -287,6 +287,10 @@ class CrossPlatformLinkService {
         let s1Count = s1Array.count
         let s2Count = s2Array.count
         
+        // Handle empty strings early to avoid invalid range errors (1...0)
+        if s1Count == 0 { return s2Count }
+        if s2Count == 0 { return s1Count }
+        
         var matrix = Array(repeating: Array(repeating: 0, count: s2Count + 1), count: s1Count + 1)
         
         for i in 0...s1Count { matrix[i][0] = i }

@@ -759,9 +759,22 @@ extension NotificationService {
                 "p_new_message": newMessage ?? ""
             ]
             
-            try await client
-                .rpc("update_notification_type", params: params)
-                .execute()
+            do {
+                try await client
+                    .rpc("update_notification_type", params: params)
+                    .execute()
+            } catch {
+                // Fallback: update directly if RPC is missing or fails
+                try await client
+                    .from("notifications")
+                    .update([
+                        "type": newType,
+                        "message": newMessage ?? ""
+                    ])
+                    .eq("id", value: notificationId.uuidString)
+                    .eq("user_id", value: userId.uuidString)
+                    .execute()
+            }
             
         } catch {
             throw error
