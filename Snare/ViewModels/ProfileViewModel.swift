@@ -1652,6 +1652,9 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             // Check if the user is changing from private to public
             let wasPrivate = user?.privacy_settings?.is_private_account ?? false
             let isNowPublic = !(privacySettings.is_private_account ?? false)
+            // Track show_listening_activity transition (false -> true)
+            let previousShowListening = user?.privacy_settings?.show_listening_activity ?? true
+            let newShowListening = privacySettings.show_listening_activity ?? true
             
             try await profileService.updatePrivacySettings(privacySettings)
             
@@ -1665,6 +1668,24 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
                 // Clear profile cache to ensure fresh data on next fetch
                 cacheService.remove(for: profileCacheKey)
                 cacheService.remove(for: "current_user_profile")
+            }
+
+            // If listening activity was OFF and is now ON, set both an enable timestamp and a precise resume marker
+            if previousShowListening == false && newShowListening == true {
+                if let currentUserId = AuthService.shared.session?.user.id.uuidString ?? user?.id,
+                   let uuid = UUID(uuidString: currentUserId) {
+                    // 1) Coarse-grained: enable timestamp (now)
+                    let enableKey = "listening_activity_enabled_at_\(currentUserId)"
+                    UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: enableKey)
+
+                    // 2) Precise resume marker: most recent existing history timestamp (or now if none)
+                    var marker = Date()
+                    if let latestHistory = try? await self.supabaseService.fetchListeningHistory(userId: uuid, limit: 1).first {
+                        marker = latestHistory.timestamp
+                    }
+                    let resumeKey = "listening_activity_resume_marker_\(currentUserId)"
+                    UserDefaults.standard.set(marker.timeIntervalSince1970, forKey: resumeKey)
+                }
             }
             
             // If user changed from private to public, convert all pending follow requests to follows

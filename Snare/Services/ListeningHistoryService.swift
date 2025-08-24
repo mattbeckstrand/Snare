@@ -1059,6 +1059,22 @@ final class ListeningHistoryService: ObservableObject {
                 return false
             }
             
+            // Respect re-enable moment: if user previously had show_listening_activity off and turned it on,
+            // start counting from the precise resume marker (last known DB play), otherwise fall back to enable timestamp.
+            let resumeKey = "listening_activity_resume_marker_\(user.id)"
+            let enableKey = "listening_activity_enabled_at_\(user.id)"
+            if let resumeTs = UserDefaults.standard.object(forKey: resumeKey) as? Double {
+                let resumeAt = Date(timeIntervalSince1970: resumeTs)
+                if playedAt <= resumeAt { // skip anything at or before the marker
+                    return false
+                }
+            } else if let ts = UserDefaults.standard.object(forKey: enableKey) as? Double {
+                let enabledAt = Date(timeIntervalSince1970: ts)
+                if playedAt < enabledAt {
+                    return false
+                }
+            }
+
             // Resolve the platform_id from the database for reliability instead
             // of relying on hard-coded UUIDs that may be out of date between
             // environments. We cache lookups to keep this call lightweight.
