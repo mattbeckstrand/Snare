@@ -10,6 +10,13 @@ struct DiscoverView: View {
     @ObservedObject private var scenarioService = ScenarioService.shared
     @EnvironmentObject var authViewModel: AuthViewModel
     @State private var showAllTastemakers = false
+    @State private var showAllNewReleases = false
+    @State private var showAllPopularAlbums = false
+    @State private var selectedProfileForNavigation: UUID? = nil
+    @State private var selectedScenarioForResults: Scenario? = nil
+    @State private var scenarioPage: Int = 0
+
+
 
     
     var body: some View {
@@ -30,7 +37,7 @@ struct DiscoverView: View {
                             } else {
                                 // Main content
                                 mainContent
-                                    .padding(.top, 20)
+                                    .padding(.top, 24)
                             }
                         }
                     }
@@ -44,6 +51,9 @@ struct DiscoverView: View {
             .navigationBarHidden(true)
         }
         .navigationViewStyle(StackNavigationViewStyle())
+        .sheet(item: $selectedScenarioForResults) { sc in
+            ScenarioResultsView(scenario: sc)
+        }
         .fullScreenCover(item: $selectedProfileForNavigation) { profileId in
             UserProfileView(userID: profileId, showCustomNavBar: true)
                 .environmentObject(authViewModel)
@@ -125,8 +135,6 @@ struct DiscoverView: View {
             )
             .padding(.horizontal, 20)
             .padding(.top, 10)
-
-            // Scope Picker removed
         }
     }
     
@@ -210,10 +218,6 @@ struct DiscoverView: View {
         .padding(.top, 20)
     }
     
-    @State private var selectedProfileForNavigation: UUID? = nil
-    @State private var selectedScenarioForResults: Scenario? = nil
-    @State private var scenarioPage: Int = 0
-    
     private func emptyResultsView(for scope: DiscoverViewModel.SearchFilter) -> some View {
         let (imageName, message): (String, String) = {
             switch scope {
@@ -244,74 +248,28 @@ struct DiscoverView: View {
     
     @ViewBuilder
     private var mainContent: some View {
-        VStack(spacing: 32) {
+        VStack(spacing: 36) {
+            // SongDrop hero section (featured at top)
+            enhancedSongDropHeroSection
+
             // Tastemakers section
-            tastemakersSection
+            enhancedTastemakersSection
 
-            // Today's Scenario section (moved between Tastemakers and New Releases)
-            VStack(alignment: .leading, spacing: 16) {
-                HStack {
-                    Text("Scenarios").font(.headline)
-                    Spacer()
-                    Button("See all") {
-                        // Present list view later
-                    }
-                    .font(.subheadline)
-                }
-                .padding(.horizontal, 20)
-
-                if scenarioService.scenarioTimeline.isEmpty {
-                    ScenarioCardSkeleton().padding(.horizontal, 20)
-                        .onAppear {
-                            Task { _ = try? await scenarioService.fetchScenarioTimeline(limit: 3, windowDays: 3) }
-                        }
-                } else {
-                    VStack(spacing: 8) {
-                        TabView(selection: $scenarioPage) {
-                            ForEach(Array(scenarioService.scenarioTimeline.prefix(3)).indices, id: \.self) { idx in
-                                ScenarioCard(
-                                    scenarioWithStats: scenarioService.scenarioTimeline[idx],
-                                    onViewResults: { scenario in
-                                        selectedScenarioForResults = scenario
-                                    }
-                                )
-                                .padding(.horizontal, 20)
-                                .tag(idx)
-                            }
-                        }
-                        .frame(height: 320)
-                        .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
-                        .padding(.bottom, 0)
-
-                        // Custom page dots below the card
-                        HStack(spacing: 6) {
-                            let count = min(3, scenarioService.scenarioTimeline.count)
-                            ForEach(0..<count, id: \.self) { i in
-                                Circle()
-                                    .fill(i == scenarioPage ? Color.primary : Color.secondary.opacity(0.4))
-                                    .frame(width: 6, height: 6)
-                            }
-                        }
-                        .padding(.top, 6)
-                    }
-                    .onAppear {
-                        Task { _ = try? await scenarioService.fetchScenarioTimeline(limit: 3, windowDays: 3) }
-                    }
-                }
-            }
-            .sheet(item: $selectedScenarioForResults) { sc in
-                ScenarioResultsView(scenario: sc)
-            }
+            // Top Songs of the Week section
+            topSongsSection
 
             // Popular Albums section
             if !viewModel.popularAlbums.isEmpty {
-                popularAlbumsSection
+                enhancedPopularAlbumsSection
             }
 
             // New Releases
             if !viewModel.newReleases.isEmpty {
-                newReleasesSection
+                enhancedNewReleasesSection
             }
+            
+            // Bottom spacing
+            Color.clear.frame(height: 20)
         }
     }
 
@@ -328,11 +286,8 @@ struct DiscoverView: View {
         }
     }
 
-    @State private var showAllNewReleases = false
-
     // MARK: - Popular Albums Section
 
-    @State private var showAllPopularAlbums = false
     private var popularAlbumsSection: some View {
         VStack(alignment: .leading, spacing: 16) {
             SectionHeaderView(title: "Popular Albums", onSeeAll: {
@@ -357,6 +312,283 @@ struct DiscoverView: View {
         }
         .sheet(isPresented: $showAllPopularAlbums) {
             PopularAlbumsSheet(preloadedAlbums: viewModel.popularAlbums)
+        }
+    }
+
+
+
+    // MARK: - Enhanced SongDrop Hero Section
+    private var enhancedSongDropHeroSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("SongDrops")
+                        .appTextStyle(.sectionTitle)
+                        .foregroundColor(.primary)
+                    Text("Match songs to scenarios, build community playlists")
+                        .appTextStyle(.caption)
+                        .foregroundColor(.secondary)
+                }
+                
+                Spacer()
+                
+                Button("See all") {
+                    // Present songdrop timeline
+                }
+                .appTextStyle(.secondary)
+                .foregroundColor(AppColors.accent)
+            }
+            .padding(.horizontal, 20)
+
+            if scenarioService.scenarioTimeline.isEmpty {
+                ScenarioCardSkeleton()
+                    .padding(.horizontal, 20)
+                    .onAppear {
+                        Task { _ = try? await scenarioService.fetchScenarioTimeline(limit: 3, windowDays: 3) }
+                    }
+            } else {
+                TabView(selection: $scenarioPage) {
+                    ForEach(Array(scenarioService.scenarioTimeline.prefix(3)).indices, id: \.self) { idx in
+                        ScenarioCard(
+                            scenarioWithStats: scenarioService.scenarioTimeline[idx],
+                            onViewResults: { scenario in
+                                selectedScenarioForResults = scenario
+                            }
+                        )
+                        .padding(.horizontal, 20)
+                        .tag(idx)
+                    }
+                }
+                .frame(height: 300)
+                .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
+
+                // Enhanced page indicators
+                if scenarioService.scenarioTimeline.count > 1 {
+                    HStack(spacing: 8) {
+                        let count = min(3, scenarioService.scenarioTimeline.count)
+                        ForEach(0..<count, id: \.self) { i in
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(i == scenarioPage ? AppColors.accent : Color.secondary.opacity(0.3))
+                                .frame(width: i == scenarioPage ? 16 : 6, height: 3)
+                                .animation(.easeInOut(duration: 0.2), value: scenarioPage)
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                }
+            }
+        }
+        .onAppear {
+            Task { _ = try? await scenarioService.fetchScenarioTimeline(limit: 3, windowDays: 3) }
+        }
+    }
+
+    // MARK: - Enhanced Tastemakers Section
+    private var enhancedTastemakersSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            EnhancedSectionHeader(
+                title: "Tastemakers", 
+                subtitle: "Curated music experts",
+                onSeeAll: { showAllTastemakers = true }
+            )
+            
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 16) {
+                    ForEach(Array(viewModel.tastemakers.prefix(4))) { tastemaker in
+                        EnhancedTastemakerCard(
+                            tastemaker: tastemaker,
+                            relationshipStatus: viewModel.tastemakerRelationshipStatuses[UUID(uuidString: tastemaker.profile.id) ?? UUID()]
+                        )
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+        }
+        .sheet(isPresented: $showAllTastemakers) {
+            NavigationView {
+                ScrollView {
+                    LazyVStack(spacing: 12) {
+                        ForEach(viewModel.tastemakers) { tastemaker in
+                            if let userId = UUID(uuidString: tastemaker.profile.id),
+                               let relationshipStatus = viewModel.tastemakerRelationshipStatuses[userId] {
+                                TastemakerCardView(tastemaker: tastemaker, relationshipStatus: relationshipStatus)
+                            } else {
+                                TastemakerCardView(tastemaker: tastemaker)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 16)
+                }
+                .navigationTitle("Tastemakers")
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        Button("Done") { showAllTastemakers = false }
+                    }
+                }
+            }
+            .environmentObject(authViewModel)
+        }
+    }
+
+    // MARK: - Enhanced Popular Albums Section
+    private var enhancedPopularAlbumsSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            EnhancedSectionHeader(
+                title: "Popular Albums",
+                subtitle: "Trending this week",
+                onSeeAll: { showAllPopularAlbums = true }
+            )
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHGrid(rows: [
+                    GridItem(.flexible(), spacing: 8),
+                    GridItem(.flexible(), spacing: 8)
+                ], spacing: 12) {
+                    ForEach(Array(viewModel.popularAlbums.prefix(6))) { popularAlbum in
+                        NavigationLink(destination: AlbumDetailView(album: popularAlbum.album)) {
+                            EnhancedAlbumCard(album: popularAlbum.album, badge: "Popular")
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+            .frame(height: 200)
+        }
+        .sheet(isPresented: $showAllPopularAlbums) {
+            PopularAlbumsSheet(preloadedAlbums: viewModel.popularAlbums)
+        }
+    }
+
+    // MARK: - Enhanced New Releases Section
+    private var enhancedNewReleasesSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            EnhancedSectionHeader(
+                title: "New Releases",
+                subtitle: "Fresh music",
+                onSeeAll: { showAllNewReleases = true }
+            )
+
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 20), count: 2), spacing: 24) {
+                ForEach(viewModel.newReleases.prefix(6)) { album in
+                    NavigationLink(destination: AlbumDetailView(album: album)) {
+                        EnhancedAlbumCard(album: album, badge: "New")
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+            }
+            .padding(.horizontal, 20)
+        }
+        .sheet(isPresented: $showAllNewReleases) {
+            NewReleasesSheet(preloadedAlbums: viewModel.newReleases)
+        }
+    }
+
+    // MARK: - Top Songs Section
+    private var topSongsSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            EnhancedSectionHeader(
+                title: "Top Songs",
+                subtitle: "This week's favorites",
+                onSeeAll: nil
+            )
+
+            // Vertical list of top 5 songs
+            VStack(spacing: 12) {
+                if viewModel.popularSongs.isEmpty {
+                    // Show placeholder when loading
+                    ForEach(0..<5, id: \.self) { index in
+                        HStack(spacing: 12) {
+                            // Rank number
+                            ZStack {
+                                Circle()
+                                    .fill(Color(.secondarySystemBackground))
+                                    .frame(width: 28, height: 28)
+                                Text("\(index + 1)")
+                                    .appTextStyle(.caption)
+                                    .fontWeight(.bold)
+                                    .foregroundColor(.secondary)
+                            }
+                            
+                            // Placeholder artwork
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(Color(.systemGray5))
+                                .frame(width: 48, height: 48)
+                            
+                            // Placeholder text
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Loading...")
+                                    .appTextStyle(.secondary)
+                                    .fontWeight(.semibold)
+                                    .foregroundColor(.secondary)
+                                
+                                Text("Artist")
+                                    .appTextStyle(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                            
+                            Spacer()
+                        }
+                        .padding(.horizontal, 20)
+                    }
+                } else {
+                    ForEach(Array(viewModel.popularSongs.prefix(5).enumerated()), id: \.offset) { index, popularSong in
+                        let song = popularSong.song
+                        HStack(spacing: 12) {
+                            // Rank number
+                            ZStack {
+                                Circle()
+                                    .fill(index < 3 ? AppColors.accent.opacity(0.15) : Color(.secondarySystemBackground))
+                                    .frame(width: 28, height: 28)
+                                Text("\(index + 1)")
+                                    .appTextStyle(.caption)
+                                    .fontWeight(.bold)
+                                    .foregroundColor(index < 3 ? AppColors.accent : .primary)
+                            }
+                            
+                            // Song artwork
+                            AsyncImage(url: song.artworkURL) { image in
+                                image
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fill)
+                            } placeholder: {
+                                RoundedRectangle(cornerRadius: 8)
+                                    .fill(Color(.systemGray5))
+                                    .overlay(
+                                        Image(systemName: "music.note")
+                                            .foregroundColor(.gray)
+                                    )
+                            }
+                            .frame(width: 48, height: 48)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            
+                            // Song info
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(song.title)
+                                    .appTextStyle(.secondary)
+                                    .fontWeight(.semibold)
+                                    .foregroundColor(.primary)
+                                    .lineLimit(1)
+                                
+                                Text(song.artist)
+                                    .appTextStyle(.caption)
+                                    .foregroundColor(.secondary)
+                                    .lineLimit(1)
+                            }
+                            
+                            Spacer()
+                            
+                            // Trending indicator for top 3
+                            if index < 3 {
+                                Image(systemName: "chart.line.uptrend.xyaxis")
+                                    .appTextStyle(.caption)
+                                    .foregroundColor(AppColors.accent)
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                    }
+                }
+            }
         }
     }
 
@@ -408,60 +640,201 @@ struct DiscoverView: View {
             }
         }
     }
+
+
+
+    // MARK: - Scenario Hero Section
+    private var scenarioHeroSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Scenarios").font(.headline)
+                Spacer()
+                Button("See all") {}
+                    .font(.subheadline)
+            }
+            .padding(.horizontal, 20)
+
+            Group {
+                if scenarioService.scenarioTimeline.isEmpty {
+                    ScenarioCardSkeleton()
+                        .onAppear {
+                            Task { _ = try? await scenarioService.fetchScenarioTimeline(limit: 3, windowDays: 3) }
+                        }
+                } else {
+                    VStack(spacing: 8) {
+                        TabView(selection: $scenarioPage) {
+                            ForEach(Array(scenarioService.scenarioTimeline.prefix(3)).indices, id: \.self) { idx in
+                                ScenarioCard(
+                                    scenarioWithStats: scenarioService.scenarioTimeline[idx],
+                                    onViewResults: { scenario in
+                                        selectedScenarioForResults = scenario
+                                    }
+                                )
+                                .tag(idx)
+                            }
+                        }
+                        .frame(height: 320)
+                        .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
+
+                        // Page indicators
+                        HStack(spacing: 6) {
+                            let count = min(3, scenarioService.scenarioTimeline.count)
+                            ForEach(0..<count, id: \.self) { i in
+                                Circle()
+                                    .fill(i == scenarioPage ? AppColors.accent : Color.secondary.opacity(0.4))
+                                    .frame(width: 6, height: 6)
+                            }
+                        }
+                        .padding(.top, 6)
+                    }
+                    .onAppear {
+                        Task { _ = try? await scenarioService.fetchScenarioTimeline(limit: 3, windowDays: 3) }
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+        }
+    }
 }
 
 // MARK: - Supporting Views
 
-struct GenreStoryCard: View {
-    let genre: String
-    let isSelected: Bool
-    let action: () -> Void
+struct EnhancedSectionHeader: View {
+    let title: String
+    let subtitle: String
+    let onSeeAll: (() -> Void)?
     
-    private var gradientColors: [Color] {
-        switch genre {
-        case "Pop": return [.pink.opacity(0.8), .purple.opacity(0.8)]
-        case "Rock": return [.red.opacity(0.8), .orange.opacity(0.8)]
-        case "Hip-Hop": return [.purple.opacity(0.8), .blue.opacity(0.8)]
-        case "Electronic": return [.cyan.opacity(0.8), .blue.opacity(0.8)]
-        case "R&B": return [.brown.opacity(0.8), .orange.opacity(0.8)]
-        case "Country": return [.green.opacity(0.8), .yellow.opacity(0.8)]
-        case "Jazz": return [.indigo.opacity(0.8), .purple.opacity(0.8)]
-        case "Classical": return [.gray.opacity(0.8), .blue.opacity(0.8)]
-        case "Indie": return [.mint.opacity(0.8), .teal.opacity(0.8)]
-        case "Metal": return [.gray.opacity(0.8), .black.opacity(0.8)]
-        default: return [.black.opacity(0.8), .gray.opacity(0.8)]
+    var body: some View {
+        HStack(alignment: .bottom) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .appTextStyle(.sectionTitle)
+                    .foregroundColor(.primary)
+                Text(subtitle)
+                    .appTextStyle(.caption)
+                    .foregroundColor(.secondary)
+            }
+            
+            Spacer()
+            
+            if let onSeeAll = onSeeAll {
+                Button("See all") { onSeeAll() }
+                    .appTextStyle(.secondary)
+                    .foregroundColor(AppColors.accent)
+            }
         }
+        .padding(.horizontal, 20)
+    }
+}
+
+struct EnhancedAlbumCard: View {
+    let album: Album
+    let badge: String?
+    
+    init(album: Album, badge: String? = nil) {
+        self.album = album
+        self.badge = badge
     }
     
     var body: some View {
-        Button(action: action) {
-            VStack(spacing: 8) {
-                Circle()
-                    .fill(
-                        LinearGradient(
-                            colors: gradientColors,
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .frame(width: 60, height: 60)
+        VStack(spacing: 8) {
+            ZStack(alignment: .topTrailing) {
+                AlbumArtworkView(albumName: album.title,
+                                 artistName: album.artist,
+                                 artworkUrl: album.artworkUrl)
+                    .aspectRatio(1, contentMode: .fill)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .overlay(
-                        Circle()
-                            .stroke(isSelected ? Color.black : Color.clear, lineWidth: 3)
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(Color.secondary.opacity(0.1), lineWidth: 0.5)
                     )
-                    .scaleEffect(isSelected ? 1.1 : 1.0)
-                    .shadow(color: Color.black.opacity(0.1), radius: 8, x: 0, y: 4)
                 
-                Text(genre)
+                // Badge overlay
+                if let badge = badge {
+                    Text(badge)
+                        .appTextStyle(.footnote)
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(AppColors.accent)
+                        )
+                        .padding(8)
+                }
+            }
+
+            VStack(spacing: 4) {
+                Text(album.title)
+                    .appTextStyle(.secondary)
+                    .fontWeight(.semibold)
+                    .lineLimit(2)
+                    .foregroundColor(.primary)
+                    .multilineTextAlignment(.center)
+
+                Text(album.artist)
                     .appTextStyle(.caption)
-                    .foregroundColor(isSelected ? .black : .gray)
+                    .foregroundColor(.secondary)
                     .lineLimit(1)
             }
         }
-        .buttonStyle(PlainButtonStyle())
-        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isSelected)
     }
 }
+
+struct EnhancedTastemakerCard: View {
+    let tastemaker: Tastemaker
+    let relationshipStatus: RelationshipStatus?
+    
+    var body: some View {
+        VStack(spacing: 12) {
+            ZStack(alignment: .bottomTrailing) {
+                // Profile image
+                AsyncImage(url: URL(string: tastemaker.profile.avatar_url ?? "")) { image in
+                    image
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    Circle()
+                        .fill(Color(.systemGray5))
+                        .overlay(
+                            Image(systemName: "person.fill")
+                                .foregroundColor(.gray)
+                        )
+                }
+                .frame(width: 80, height: 80)
+                .clipShape(Circle())
+                .overlay(
+                    Circle()
+                        .strokeBorder(Color.secondary.opacity(0.2), lineWidth: 1)
+                )
+                
+                // Activity indicator
+                Circle()
+                    .fill(AppColors.accent)
+                    .frame(width: 16, height: 16)
+                    .overlay(
+                        Circle()
+                            .strokeBorder(Color(.systemBackground), lineWidth: 2)
+                    )
+            }
+            
+            VStack(spacing: 4) {
+                Text(tastemaker.profile.display_name ?? tastemaker.profile.username ?? "User")
+                    .appTextStyle(.secondary)
+                    .fontWeight(.semibold)
+                    .foregroundColor(.primary)
+                    .lineLimit(1)
+                
+                Text("Tastemaker")
+                    .appTextStyle(.caption)
+                    .foregroundColor(.secondary)
+            }
+        }
+        .frame(width: 100)
+    }
+}
+
+
 
 
 // ScrollOffsetPreferenceKey is defined in HomeView.swift and shared across views
