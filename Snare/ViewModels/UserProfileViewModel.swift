@@ -285,7 +285,8 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
         guard let currentUserID = self.currentUserID else { return }
         
         do {
-            let status = try await relationshipService.getRelationshipStatus(for: userID, currentUserId: currentUserID)
+            // Bypass cache to reflect immediate accept/decline state
+            let status = try await relationshipService.getRelationshipStatusFresh(for: userID, currentUserId: currentUserID)
             await MainActor.run {
                 self.relationshipStatus = status
             }
