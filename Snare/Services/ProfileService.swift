@@ -332,12 +332,13 @@ class ProfileService {
         return profiles
     }
     
-    // Fetch tastemakers
+    // Fetch tastemakers with follower counts for sorting
     func fetchTastemakers() async throws -> [Profile] {
         let profiles: [Profile] = try await client
             .from("profiles")
-            .select("*")
+            .select("*, follower_count:user_relationships!following_id(count)")
             .eq("tastemaker", value: true)
+            .eq("user_relationships.status", value: "following")
             .execute()
             .value
         

@@ -313,7 +313,13 @@ class DiscoverViewModel: ObservableObject {
                 for await result in group {
                     results.append(result)
                 }
-                return results
+                
+                // Sort tastemakers by follower count (highest first)
+                return results.sorted { tastemaker1, tastemaker2 in
+                    let count1 = tastemaker1.profile.followerCount ?? 0
+                    let count2 = tastemaker2.profile.followerCount ?? 0
+                    return count1 > count2
+                }
             }
             
             await MainActor.run {

@@ -33,7 +33,6 @@ struct OpenInProviderButtonView: View {
             } else if let url = providerURL {
                 // Button with URL
                 Button(action: {
-                    print("[OpenInProviderButton] Tapped open. platform=\(platformName) url=\(url.absoluteString)")
                     openURL(url)
                 }) {
                     HStack(spacing: 12) {
@@ -71,32 +70,18 @@ struct OpenInProviderButtonView: View {
             }
         }
         .task {
-            print("[OpenInProviderButton] task start for song id=\(song.id) title='\(song.title)' artist='\(song.artist)'")
             await loadCrossPlatformLink()
-            print("[OpenInProviderButton] task finished. isLoading=\(isLoading) providerURL=\(String(describing: providerURL?.absoluteString)) platform=\(platformName)")
-        }
-        .onChange(of: isLoading) { newValue in
-            print("[OpenInProviderButton] isLoading changed -> \(newValue)")
-        }
-        .onChange(of: providerURL) { newValue in
-            print("[OpenInProviderButton] providerURL changed -> \(String(describing: newValue?.absoluteString))")
-        }
-        .onChange(of: platformName) { newValue in
-            print("[OpenInProviderButton] platformName changed -> \(newValue)")
         }
     }
     
     private func loadCrossPlatformLink() async {
         isLoading = true
-        print("[OpenInProviderButton] loadCrossPlatformLink begin")
         let result = await crossPlatformService.getSongLink(for: song)
-        print("[OpenInProviderButton] getSongLink returned platform=\(result.platformName) url=\(String(describing: result.url?.absoluteString))")
         await MainActor.run {
             self.providerURL = result.url
             self.platformName = result.platformName
             self.isLoading = false
         }
-        print("[OpenInProviderButton] loadCrossPlatformLink end isLoading=\(isLoading)")
     }
 }
 

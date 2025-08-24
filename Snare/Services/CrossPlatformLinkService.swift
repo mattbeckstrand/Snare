@@ -30,34 +30,34 @@ class CrossPlatformLinkService {
     
     /// Gets the appropriate URL and platform name for a song based on the user's preferred platform
     func getSongLink(for song: Song) async -> (url: URL?, platformName: String) {
-        print("[CrossPlatformLink] getSongLink start song id=\(song.id) title='\(song.title)' artist='\(song.artist)' hasISRC=\(song.isrc != nil) hasSpotifyId=\(song.spotifyId != nil) hasAppleId=\(song.appleMusicId != nil)")
+
         // Get user's preferred platform
         let preferredPlatform = await getUserPreferredPlatform()
         let preferredPlatformName = preferredPlatform == .spotify ? "Spotify" : "Apple Music"
-        print("[CrossPlatformLink] preferredPlatform=\(preferredPlatformName)")
+
         
         // Ensure song has ISRC for cross-platform lookup (adds it once via Spotify if missing)
         let ensuredISRC = await ensureSongHasISRC(song)
-        print("[CrossPlatformLink] ensureSongHasISRC -> \(String(describing: ensuredISRC))")
+
         
         // Try to get the URL for the preferred platform
         if let url = await getSongURL(for: song, on: preferredPlatform, isrc: ensuredISRC) {
-            print("[CrossPlatformLink] got URL on preferred platform=\(preferredPlatformName) url=\(url.absoluteString)")
+
             return (url, preferredPlatformName)
         }
         
         // Fallback: try the other platform
         let fallbackPlatform: MusicServiceManager.MusicPlatform = preferredPlatform == .spotify ? .appleMusic : .spotify
         let fallbackPlatformName = fallbackPlatform == .spotify ? "Spotify" : "Apple Music"
-        print("[CrossPlatformLink] preferred failed, trying fallback platform=\(fallbackPlatformName)")
+        // print("[CrossPlatformLink] preferred failed, trying fallback platform=\(fallbackPlatformName)")
         if let url = await getSongURL(for: song, on: fallbackPlatform, isrc: ensuredISRC) {
-            print("[CrossPlatformLink] got URL on fallback platform=\(fallbackPlatformName) url=\(url.absoluteString)")
+            // print("[CrossPlatformLink] got URL on fallback platform=\(fallbackPlatformName) url=\(url.absoluteString)")
             return (url, fallbackPlatformName)
         }
         
         // Ultimate fallback: use any available ID
         let fallback = getFallbackSongLink(for: song)
-        print("[CrossPlatformLink] final fallback -> platform=\(fallback.platformName) url=\(String(describing: fallback.url?.absoluteString))")
+        // print("[CrossPlatformLink] final fallback -> platform=\(fallback.platformName) url=\(String(describing: fallback.url?.absoluteString))")
         return fallback
     }
     
@@ -93,16 +93,16 @@ class CrossPlatformLinkService {
         }
         
         // Discover ISRC once via Spotify API
-        print("[CrossPlatformLink] ensureSongHasISRC: song has no ISRC, attempting fetch via ISRCService (Spotify)")
+        // print("[CrossPlatformLink] ensureSongHasISRC: song has no ISRC, attempting fetch via ISRCService (Spotify)")
         if let foundISRC = await ISRCService.shared.fetchISRC(for: song) {
-            print("[CrossPlatformLink] ensureSongHasISRC: fetched ISRC=\(foundISRC)")
+            // print("[CrossPlatformLink] ensureSongHasISRC: fetched ISRC=\(foundISRC)")
             // Persist asynchronously (no await on caller path)
             Task {
                 try? await SupabaseService.shared.updateSongISRC(id: song.id, isrc: foundISRC)
             }
             return foundISRC
         }
-        print("[CrossPlatformLink] ensureSongHasISRC: fetch failed (no ISRC found)")
+        // print("[CrossPlatformLink] ensureSongHasISRC: fetch failed (no ISRC found)")
         
         return nil // Return nil if ISRC lookup failed
     }
@@ -113,7 +113,7 @@ class CrossPlatformLinkService {
                 return platform.name.lowercased() == "spotify" ? .spotify : .appleMusic
             }
         } catch {
-            print("[CrossPlatformLink] getPrimaryMusicPlatform error: \(error)")
+            // print("[CrossPlatformLink] getPrimaryMusicPlatform error: \(error)")
         }
         
         // Fallback: prefer the platform they're currently connected to
@@ -128,24 +128,24 @@ class CrossPlatformLinkService {
     }
     
     private func getSongURL(for song: Song, on platform: MusicServiceManager.MusicPlatform, isrc: String?) async -> URL? {
-        print("[CrossPlatformLink] getSongURL platform=\(platform == .spotify ? "Spotify" : "Apple Music") isrc=\(String(describing: isrc))")
+        // print("[CrossPlatformLink] getSongURL platform=\(platform == .spotify ? "Spotify" : "Apple Music") isrc=\(String(describing: isrc))")
 
         switch platform {
         case .spotify:
             // 1. Direct Spotify ID stored in database
             if let id = song.spotifyId {
-                print("[CrossPlatformLink] using direct Spotify id=\(id)")
+                // print("[CrossPlatformLink] using direct Spotify id=\(id)")
                 return getSpotifyURL(trackId: id)
             }
             // 2. Attempt to resolve catalog ID via Spotify Web API (user token required)
             if let resolvedId = await findSpotifyId(for: song) {
-                print("[CrossPlatformLink] resolved Spotify id via search=\(resolvedId)")
+                // print("[CrossPlatformLink] resolved Spotify id via search=\(resolvedId)")
                 Task { try? await SupabaseService.shared.updateSongSpotifyId(id: song.id, spotifyId: resolvedId) }
                 return getSpotifyURL(trackId: resolvedId)
             }
             // 3. Fallback: open Spotify search for ISRC so user can still find the track
             if let code = isrc {
-                print("[CrossPlatformLink] Spotify fallback to ISRC search=\(code)")
+                // print("[CrossPlatformLink] Spotify fallback to ISRC search=\(code)")
                 if let deep = URL(string: "spotify:search:isrc:\(code)") {
                     return deep
                 }
@@ -158,7 +158,7 @@ class CrossPlatformLinkService {
         case .appleMusic:
             // 1. Use stored Apple Music ID only if it's a valid numeric ID
             if let id = song.appleMusicId, id.range(of: "^\\d{7,12}$", options: .regularExpression) != nil {
-                print("[CrossPlatformLink] using direct Apple Music id=\(id)")
+                // print("[CrossPlatformLink] using direct Apple Music id=\(id)")
                 let url = URL(string: "https://music.apple.com/\(getAppleMusicRegion())/song/\(id)")
     
                 return url
@@ -166,7 +166,7 @@ class CrossPlatformLinkService {
             
             // 2. Attempt to resolve catalog ID via Apple Music API (developer token)
             if let resolvedId = await findAppleMusicId(for: song) {
-                print("[CrossPlatformLink] resolved Apple Music id via search=\(resolvedId)")
+                // print("[CrossPlatformLink] resolved Apple Music id via search=\(resolvedId)")
                 Task { try? await SupabaseService.shared.updateSongAppleMusicId(id: song.id, appleMusicId: resolvedId) }
                 let direct = URL(string: "https://music.apple.com/\(getAppleMusicRegion())/song/\(resolvedId)")
     
@@ -175,7 +175,7 @@ class CrossPlatformLinkService {
             
             // 3. Fallback: open search results with ISRC so the user can still reach the track
             if let code = isrc {
-                print("[CrossPlatformLink] Apple Music fallback to ISRC search=\(code)")
+                // print("[CrossPlatformLink] Apple Music fallback to ISRC search=\(code)")
                 let reg = getAppleMusicRegion()
                 let url = URL(string: "https://music.apple.com/\(reg)/search?term=\(code)")
     
@@ -187,7 +187,7 @@ class CrossPlatformLinkService {
             return URL(string: "https://music.apple.com/\(reg)/search?term=\(q)")
         }
         
-        print("[CrossPlatformLink] getSongURL returning nil for platform=\(platform == .spotify ? "Spotify" : "Apple Music")")
+        // print("[CrossPlatformLink] getSongURL returning nil for platform=\(platform == .spotify ? "Spotify" : "Apple Music")")
         return nil
     }
     
@@ -235,7 +235,7 @@ class CrossPlatformLinkService {
     
     private func findSpotifyId(for song: Song) async -> String? {
         guard musicServiceManager.isConnected(to: .spotify) else {
-            print("[CrossPlatformLink] findSpotifyId skipped: Spotify not connected")
+            // print("[CrossPlatformLink] findSpotifyId skipped: Spotify not connected")
             return nil
         }
         
@@ -244,22 +244,22 @@ class CrossPlatformLinkService {
             if let isrc = song.isrc, !isrc.isEmpty {
                 let isrcResults = try await spotifyService.searchSongs(query: isrc, limit: 1)
                 if let match = isrcResults.first {
-                    print("[CrossPlatformLink] findSpotifyId matched by ISRC -> \(String(describing: match.spotifyId))")
+                    // print("[CrossPlatformLink] findSpotifyId matched by ISRC -> \(String(describing: match.spotifyId))")
                     return match.spotifyId
                 }
-                print("[CrossPlatformLink] findSpotifyId: ISRC search returned 0 results")
+                // print("[CrossPlatformLink] findSpotifyId: ISRC search returned 0 results")
             }
             
             // Fallback to title+artist search
             let searchQuery = "\(song.title) \(song.artist)"
-            print("[CrossPlatformLink] findSpotifyId query='\(searchQuery)'")
+            // print("[CrossPlatformLink] findSpotifyId query='\(searchQuery)'")
             let results = try await spotifyService.searchSongs(query: searchQuery, limit: 5)
-            print("[CrossPlatformLink] findSpotifyId: received \(results.count) results")
+            // print("[CrossPlatformLink] findSpotifyId: received \(results.count) results")
             
             // Look for the best match
             for result in results {
                 if isGoodMatch(song: song, candidate: result) {
-                    print("[CrossPlatformLink] findSpotifyId good match -> \(String(describing: result.spotifyId)) title='\(result.title)' artist='\(result.artist)'")
+                    // print("[CrossPlatformLink] findSpotifyId good match -> \(String(describing: result.spotifyId)) title='\(result.title)' artist='\(result.artist)'")
                     return result.spotifyId
                 }
             }
@@ -271,10 +271,10 @@ class CrossPlatformLinkService {
             }
             let top = scored.sorted { ($0.2 + $0.3) > ($1.2 + $1.3) }.prefix(3)
             for (idx, item) in top.enumerated() {
-                print("[CrossPlatformLink] findSpotifyId no-match candidate#\(idx+1): title='\(item.0)' artist='\(item.1)' titleSim=\(String(format: "%.2f", item.2)) artistSim=\(String(format: "%.2f", item.3)) id=\(item.4 ?? "nil")")
+                // print("[CrossPlatformLink] findSpotifyId no-match candidate#\(idx+1): title='\(item.0)' artist='\(item.1)' titleSim=\(String(format: "%.2f", item.2)) artistSim=\(String(format: "%.2f", item.3)) id=\(item.4 ?? "nil")")
             }
         } catch {
-            print("[CrossPlatformLink] findSpotifyId error: \(error)")
+            // print("[CrossPlatformLink] findSpotifyId error: \(error)")
         }
         
         return nil
@@ -287,21 +287,21 @@ class CrossPlatformLinkService {
             if let isrc = song.isrc, !isrc.isEmpty {
                 let results = try await appleMusicService.searchSongs(query: isrc, limit: 1)
                 if let match = results.first {
-                    print("[CrossPlatformLink] findAppleMusicId matched by ISRC -> \(String(describing: match.appleMusicId))")
+                    // print("[CrossPlatformLink] findAppleMusicId matched by ISRC -> \(String(describing: match.appleMusicId))")
                     return match.appleMusicId
                 }
-                print("[CrossPlatformLink] findAppleMusicId: ISRC search returned 0 results")
+                // print("[CrossPlatformLink] findAppleMusicId: ISRC search returned 0 results")
             }
             
             // Fallback to title+artist search with normalization and multiple queries
             let queries = buildNormalizedQueries(title: song.title, artist: song.artist)
             for query in queries {
-                print("[CrossPlatformLink] findAppleMusicId query='\(query)'")
+                // print("[CrossPlatformLink] findAppleMusicId query='\(query)'")
                 let results = try await appleMusicService.searchSongs(query: query, limit: 5)
-                print("[CrossPlatformLink] findAppleMusicId: received \(results.count) results")
+                // print("[CrossPlatformLink] findAppleMusicId: received \(results.count) results")
                 for result in results {
                     if isGoodMatch(song: song, candidate: result) {
-                        print("[CrossPlatformLink] findAppleMusicId good match -> \(String(describing: result.appleMusicId)) title='\(result.title)' artist='\(result.artist)'")
+                        // print("[CrossPlatformLink] findAppleMusicId good match -> \(String(describing: result.appleMusicId)) title='\(result.title)' artist='\(result.artist)'")
                         return result.appleMusicId
                     }
                 }
@@ -313,14 +313,14 @@ class CrossPlatformLinkService {
                 }
                 let top = scored.sorted { ($0.2 + $0.3) > ($1.2 + $1.3) }.prefix(3)
                 for (idx, item) in top.enumerated() {
-                    print("[CrossPlatformLink] findAppleMusicId no-match candidate#\(idx+1): title='\(item.0)' artist='\(item.1)' titleSim=\(String(format: "%.2f", item.2)) artistSim=\(String(format: "%.2f", item.3)) id=\(item.4 ?? "nil")")
+                    // print("[CrossPlatformLink] findAppleMusicId no-match candidate#\(idx+1): title='\(item.0)' artist='\(item.1)' titleSim=\(String(format: "%.2f", item.2)) artistSim=\(String(format: "%.2f", item.3)) id=\(item.4 ?? "nil")")
                 }
             }
 
             // Album-based fallback: try finding track on the album if we know the album name
             if !song.album.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 do {
-                    print("[CrossPlatformLink] findAppleMusicId album fallback. album='\(song.album)' artist='\(song.artist)'")
+                    // print("[CrossPlatformLink] findAppleMusicId album fallback. album='\(song.album)' artist='\(song.artist)'")
                     let tracks = try await appleMusicService.getAlbumTracks(albumName: song.album, artistName: song.artist)
                     let normalizedTarget = normalizeForMatch(song.title)
                     // Prefer remaster if the original title mentions remaster
@@ -337,17 +337,17 @@ class CrossPlatformLinkService {
                         }
                     }
                     if let best, let amId = best.appleMusicId {
-                        print("[CrossPlatformLink] findAppleMusicId album fallback matched id=\(amId) title='\(best.title)' album='\(best.album)'")
+                        // print("[CrossPlatformLink] findAppleMusicId album fallback matched id=\(amId) title='\(best.title)' album='\(best.album)'")
                         return amId
                     } else {
-                        print("[CrossPlatformLink] findAppleMusicId album fallback found no matching track")
+                        // print("[CrossPlatformLink] findAppleMusicId album fallback found no matching track")
                     }
                 } catch {
-                    print("[CrossPlatformLink] findAppleMusicId album fallback error: \(error)")
+                    // print("[CrossPlatformLink] findAppleMusicId album fallback error: \(error)")
                 }
             }
         } catch {
-            print("[CrossPlatformLink] findAppleMusicId error: \(error)")
+            // print("[CrossPlatformLink] findAppleMusicId error: \(error)")
         }
         
         return nil

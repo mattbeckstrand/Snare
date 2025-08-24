@@ -176,7 +176,7 @@ struct NewSongDetailView: View {
             loadStats()
             loadUserReviewAndRating()
             loadReviews()
-            print("[NewSongDetailView] onAppear song id=\(song.id) title='\(song.title)' artist='\(song.artist)' hasSpotifyId=\(song.spotifyId != nil) hasAppleId=\(song.appleMusicId != nil) hasISRC=\(song.isrc != nil)")
+
         }
         .sheet(isPresented: $showListenersSheet) {
             SongListenersSheet(song: song)

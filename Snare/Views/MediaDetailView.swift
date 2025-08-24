@@ -130,7 +130,7 @@ struct MediaDetailView: View {
                 OpenInProviderButtonView(song: song)
                     .padding(.horizontal)
                     .onAppear {
-                        print("[MediaDetailView] Appeared for song id=\(song.id) title='\(song.title)' artist='\(song.artist)' hasSpotifyId=\(song.spotifyId != nil) hasAppleId=\(song.appleMusicId != nil) hasISRC=\(song.isrc != nil)")
+
                     }
             }
             

@@ -61,9 +61,6 @@ struct MusicArtworkView: View {
                     Image(uiImage: image)
                         .resizable()
                         .aspectRatio(contentMode: .fill)
-                        .onAppear {
-                            print("[MusicArtworkView] render image size=\(image.size) container=\(geo.size) title='\(song.title)' artist='\(song.artist)'")
-                        }
                 }
             } else {
                 // Enhanced fallback with better visual design
@@ -103,9 +100,7 @@ struct MusicArtworkView: View {
                                 }
                             }
                         )
-                        .onAppear {
-                            print("[MusicArtworkView] render placeholder container=\(geo.size) title='\(song.title)' artist='\(song.artist)' loading=\(artworkLoader.isLoading)")
-                        }
+
                 }
             }
         }
