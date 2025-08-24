@@ -181,7 +181,8 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
 
                     // Phase 1 – minimal data needed to calculate privacy / relationship
                     async let userProfileTask = profileService.fetchUserProfile(userId: userID.uuidString, currentUserId: currentUserUUID)
-                    async let relationshipStatusTask = await relationshipService.getRelationshipStatus(for: userID, currentUserId: currentUserUUID)
+                    // Bypass cache so newly-accepted relationships reflect immediately
+                    async let relationshipStatusTask = await relationshipService.getRelationshipStatusFresh(for: userID, currentUserId: currentUserUUID)
 
                     let profile = try await userProfileTask
                     let status = try await relationshipStatusTask
@@ -284,7 +285,8 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
         guard let currentUserID = self.currentUserID else { return }
         
         do {
-            let status = try await relationshipService.getRelationshipStatus(for: userID, currentUserId: currentUserID)
+            // Bypass cache to reflect immediate accept/decline state
+            let status = try await relationshipService.getRelationshipStatusFresh(for: userID, currentUserId: currentUserID)
             await MainActor.run {
                 self.relationshipStatus = status
             }

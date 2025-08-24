@@ -663,8 +663,9 @@ struct NotificationRow: View {
                 }
                 
                 await MainActor.run {
-                    self.relationshipStatus = .following
-                    notificationService.cacheRelationshipStatus(.following, for: notification.actorId)
+                    // We approved their request; they now follow us. Our own status toward them remains notFollowing.
+                    self.relationshipStatus = .notFollowing
+                    notificationService.cacheRelationshipStatus(.notFollowing, for: notification.actorId)
                 }
                 
                 // Create updated notification with follow type

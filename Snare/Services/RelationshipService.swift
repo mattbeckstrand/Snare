@@ -495,6 +495,24 @@ actor RelationshipService {
         return status
     }
     
+    // MARK: - Fresh status (bypass cache)
+    
+    /// Bypass cache and fetch a fresh relationship status for the current user -> target user
+    func getRelationshipStatusFresh(for userId: UUID) async throws -> RelationshipStatus {
+        let client = await getClient()
+        let currentUserId = try await client.auth.user().id
+        let key = self.cacheKey(currentUserId: currentUserId, targetUserId: userId)
+        invalidateCache(for: key)
+        return try await getRelationshipStatus(for: userId)
+    }
+    
+    /// Bypass cache and fetch a fresh relationship status for an explicit current user -> target user
+    func getRelationshipStatusFresh(for userId: UUID, currentUserId: UUID) async throws -> RelationshipStatus {
+        let key = self.cacheKey(currentUserId: currentUserId, targetUserId: userId)
+        invalidateCache(for: key)
+        return try await getRelationshipStatus(for: userId, currentUserId: currentUserId)
+    }
+    
     /// Batch load relationship statuses for multiple users (optimized for lists)
     func getRelationshipStatuses(for userIds: [UUID]) async throws -> [UUID: RelationshipStatus] {
         // Requesting relationship statuses for users
