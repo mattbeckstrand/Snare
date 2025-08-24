@@ -12,6 +12,7 @@ struct DiscoverView: View {
     @State private var showAllTastemakers = false
     @State private var showAllNewReleases = false
     @State private var showAllPopularAlbums = false
+    @State private var showAllTopSongs = false
     @State private var selectedProfileForNavigation: UUID? = nil
     @State private var selectedScenarioForResults: Scenario? = nil
     @State private var scenarioPage: Int = 0
@@ -57,6 +58,9 @@ struct DiscoverView: View {
         .fullScreenCover(item: $selectedProfileForNavigation) { profileId in
             UserProfileView(userID: profileId, showCustomNavBar: true)
                 .environmentObject(authViewModel)
+        }
+        .sheet(isPresented: $showAllTopSongs) {
+            TopSongsSheet(songs: viewModel.popularSongs)
         }
         .onAppear {
             // Load today's scenario
@@ -490,7 +494,7 @@ struct DiscoverView: View {
             EnhancedSectionHeader(
                 title: "Top Songs",
                 subtitle: "This week's favorites",
-                onSeeAll: nil
+                onSeeAll: { showAllTopSongs = true }
             )
 
             // Vertical list of top 5 songs
@@ -562,31 +566,19 @@ struct DiscoverView: View {
                                     .foregroundColor(.primary)
                                     .lineLimit(1)
                                 
-                                HStack(spacing: 8) {
-                                    Text(song.artist)
-                                        .appTextStyle(.caption)
-                                        .foregroundColor(.secondary)
-                                        .lineLimit(1)
-                                    
-                                    Text("•")
-                                        .appTextStyle(.caption)
-                                        .foregroundColor(.secondary)
-                                    
-                                    Text("\(popularSong.listenCount) plays")
-                                        .appTextStyle(.caption)
-                                        .foregroundColor(.secondary)
-                                        .fontWeight(.medium)
-                                }
+                                Text(song.artist)
+                                    .appTextStyle(.caption)
+                                    .foregroundColor(.secondary)
+                                    .lineLimit(1)
                             }
                             
                             Spacer()
                             
-                            // Trending indicator for top 3
-                            if index < 3 {
-                                Image(systemName: "chart.line.uptrend.xyaxis")
-                                    .appTextStyle(.caption)
-                                    .foregroundColor(AppColors.accent)
-                            }
+                            // Listen count on the right
+                            Text("\(popularSong.listenCount)")
+                                .appTextStyle(.caption)
+                                .foregroundColor(.secondary)
+                                .fontWeight(.medium)
                         }
                         .padding(.horizontal, 20)
                         }
@@ -856,6 +848,78 @@ extension DiscoverView {
 }
 
 // NOTE: Notification permission logic moved to dedicated NotificationPermissionView
+
+// MARK: - Top Songs Sheet
+struct TopSongsSheet: View {
+    let songs: [PopularSong]
+    @Environment(\.dismiss) private var dismiss
+    
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                LazyVStack(spacing: 12) {
+                    ForEach(Array(songs.prefix(25).enumerated()), id: \.offset) { index, popularSong in
+                        let song = popularSong.song
+                        NavigationLink(destination: NewSongDetailView(song: song)) {
+                            HStack(spacing: 12) {
+                                // Rank number
+                                ZStack {
+                                    Circle()
+                                        .fill(index < 3 ? AppColors.accent.opacity(0.15) : Color(.secondarySystemBackground))
+                                        .frame(width: 32, height: 32)
+                                    Text("\(index + 1)")
+                                        .appTextStyle(.caption)
+                                        .fontWeight(.bold)
+                                        .foregroundColor(index < 3 ? AppColors.accent : .primary)
+                                }
+                                
+                                // Song artwork
+                                MusicArtworkView(song: song)
+                                    .frame(width: 56, height: 56)
+                                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                                
+                                // Song info
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(song.title)
+                                        .appTextStyle(.secondary)
+                                        .fontWeight(.semibold)
+                                        .foregroundColor(.primary)
+                                        .lineLimit(2)
+                                    
+                                    Text(song.artist)
+                                        .appTextStyle(.caption)
+                                        .foregroundColor(.secondary)
+                                        .lineLimit(1)
+                                }
+                                
+                                Spacer()
+                                
+                                // Listen count
+                                Text("\(popularSong.listenCount)")
+                                    .appTextStyle(.secondary)
+                                    .foregroundColor(.secondary)
+                                    .fontWeight(.medium)
+                            }
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 8)
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    }
+                }
+                .padding(.top, 16)
+            }
+            .navigationTitle("Top Songs")
+            .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                }
+            }
+        }
+    }
+}
 
 #Preview {
     DiscoverView()

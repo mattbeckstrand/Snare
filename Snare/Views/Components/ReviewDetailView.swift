@@ -470,6 +470,15 @@ struct ReviewDetailView: View {
             
             // Artwork image
             artworkView
+                .onAppear {
+                    if let s = favorite.toSong() {
+                        print("[ReviewDetail] Artwork appear itemType=song title='\(s.title)' artist='\(s.artist)' album='\(s.album)' albumArtUrl='\(s.albumArtUrl)' amId='\(s.appleMusicId ?? "nil")'")
+                    } else if let a = favorite.toAlbum() {
+                        print("[ReviewDetail] Artwork appear itemType=album title='\(a.title)' artist='\(a.artist)' artworkUrl='\(a.artworkUrl)'")
+                    } else if favorite.itemType == "artist" {
+                        print("[ReviewDetail] Artwork appear itemType=artist name='\(favorite.artist ?? favorite.title ?? favorite.itemId)'")
+                    }
+                }
             
             // Rating stars or discovery pill
             if isDiscovery {
@@ -739,6 +748,12 @@ struct ReviewDetailView: View {
                     .aspectRatio(1, contentMode: .fit)
                     .clipped()
                     .cornerRadius(8)
+                    .overlay(
+                        GeometryReader { geo in
+                            Color.clear
+                                .onAppear { print("[ReviewDetail] Artwork size=\(geo.size)") }
+                        }
+                    )
             }
             .buttonStyle(PlainButtonStyle())
         } else if favorite.itemType == "album", let album = favorite.toAlbum() {

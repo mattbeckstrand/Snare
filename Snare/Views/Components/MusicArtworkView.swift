@@ -57,46 +57,56 @@ struct MusicArtworkView: View {
     var body: some View {
         ZStack {
             if let image = artworkLoader.image {
-                Image(uiImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
+                GeometryReader { geo in
+                    Image(uiImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .onAppear {
+                            print("[MusicArtworkView] render image size=\(image.size) container=\(geo.size) title='\(song.title)' artist='\(song.artist)'")
+                        }
+                }
             } else {
                 // Enhanced fallback with better visual design
-                Rectangle()
-                    .fill(
-                        LinearGradient(
-                            gradient: Gradient(colors: [
-                                Color(.systemGray6),
-                                Color(.systemGray5)
-                            ]),
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
+                GeometryReader { geo in
+                    Rectangle()
+                        .fill(
+                            LinearGradient(
+                                gradient: Gradient(colors: [
+                                    Color(.systemGray6),
+                                    Color(.systemGray5)
+                                ]),
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
                         )
-                    )
-                    .overlay(
-                        Group {
-                            if artworkLoader.isLoading {
-                                VStack(spacing: 8) {
-                                    ProgressView()
-                                        .scaleEffect(0.8)
-                                        .progressViewStyle(CircularProgressViewStyle(tint: .gray))
-                                    Text("Loading...")
-                                        .font(.caption2)
-                                        .foregroundColor(.secondary)
-                                }
-                            } else {
-                                VStack(spacing: 4) {
-                                    Image(systemName: "music.note")
-                                        .foregroundColor(.secondary)
-                                        .font(.title2)
-                                    Text(generateFallbackText())
-                                        .font(.caption2)
-                                        .foregroundColor(.secondary)
-                                        .lineLimit(1)
+                        .overlay(
+                            Group {
+                                if artworkLoader.isLoading {
+                                    VStack(spacing: 8) {
+                                        ProgressView()
+                                            .scaleEffect(0.8)
+                                            .progressViewStyle(CircularProgressViewStyle(tint: .gray))
+                                        Text("Loading...")
+                                            .font(.caption2)
+                                            .foregroundColor(.secondary)
+                                    }
+                                } else {
+                                    VStack(spacing: 4) {
+                                        Image(systemName: "music.note")
+                                            .foregroundColor(.secondary)
+                                            .font(.title2)
+                                        Text(generateFallbackText())
+                                            .font(.caption2)
+                                            .foregroundColor(.secondary)
+                                            .lineLimit(1)
+                                    }
                                 }
                             }
+                        )
+                        .onAppear {
+                            print("[MusicArtworkView] render placeholder container=\(geo.size) title='\(song.title)' artist='\(song.artist)' loading=\(artworkLoader.isLoading)")
                         }
-                    )
+                }
             }
         }
         .onAppear {

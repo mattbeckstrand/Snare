@@ -2360,6 +2360,24 @@ extension SupabaseService {
             .eq("id", value: id.uuidString)
             .execute()
     }
+
+    /// Persist newly resolved Apple Music ID for a song (fire-and-forget).
+    func updateSongAppleMusicId(id: UUID, appleMusicId: String) async throws {
+        _ = try await client.database
+            .from("songs")
+            .update(["apple_music_id": appleMusicId])
+            .eq("id", value: id.uuidString)
+            .execute()
+    }
+
+    /// Persist newly resolved Spotify ID for a song (fire-and-forget).
+    func updateSongSpotifyId(id: UUID, spotifyId: String) async throws {
+        _ = try await client.database
+            .from("songs")
+            .update(["spotify_id": spotifyId])
+            .eq("id", value: id.uuidString)
+            .execute()
+    }
 }
 
 // MARK: - User Data Export
