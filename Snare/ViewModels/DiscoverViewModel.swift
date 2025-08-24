@@ -663,7 +663,7 @@ class DiscoverViewModel: ObservableObject {
     private func fetchPopularSongs() async throws -> [PopularSong] {
         print("[DiscoverViewModel] fetchPopularSongs: Fetching global popular songs from SupabaseService")
         // Fetch actual popular songs from the platform (most listened to this week)
-        let songCounts = try await supabaseService.fetchMostListenedSongsThisWeek(limit: 15)
+        let songCounts = try await supabaseService.fetchMostListenedSongsThisWeek(limit: 25)
         print("[DiscoverViewModel] fetchPopularSongs: Retrieved \(songCounts.count) popular song counts from database")
         
         // If no global popular songs, fall back to user's recent plays as a last resort
