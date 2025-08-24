@@ -38,6 +38,7 @@ class HomeViewCacheManager: ObservableObject {
     private let listeningHistoryService = ListeningHistoryService.shared
     private let authService = AuthService.shared
     private let profileService = ProfileService.shared
+    private let supabaseService = SupabaseService.shared
     
     private init() {
         // Load cached data immediately
@@ -64,6 +65,11 @@ class HomeViewCacheManager: ObservableObject {
         // Set up periodic cache cleanup
         setupPeriodicCacheCleanup()
     }
+
+    // MARK: - Carousel Visibility Cache
+    // Cache whether a user has ever tracked listening history
+    private var hasEverTrackedCache: [String: (value: Bool, timestamp: Date)] = [:]
+    private let hasEverTrackedCacheDuration: TimeInterval = 3600 // 1 hour
     
     /// Set up periodic cache cleanup to prevent memory issues
     private func setupPeriodicCacheCleanup() {
@@ -373,16 +379,18 @@ class HomeViewCacheManager: ObservableObject {
             // Always re-sort the cached list in-memory to reflect latest blue-ring/avatar/lastViewed changes
             let resorted = await resortUsers(cachedFollowingUsers)
             let correctedUsers = await ensureCurrentUserFirst(resorted)
+            // Apply carousel visibility rules
+            let filteredUsers = await filterProfilesForCarousel(correctedUsers)
             
-            // Update cache if order changed
-            if correctedUsers != cachedFollowingUsers {
+            // Update cache if list changed
+            if filteredUsers != cachedFollowingUsers {
                 await MainActor.run {
-                    self.cachedFollowingUsers = correctedUsers
+                    self.cachedFollowingUsers = filteredUsers
                     NotificationCenter.default.post(name: .followingUsersUpdated, object: nil)
                 }
-                cacheService.save(object: correctedUsers, for: key("homeview_following_users_cache"))
+                cacheService.save(object: filteredUsers, for: key("homeview_following_users_cache"))
             }
-            return correctedUsers
+            return filteredUsers
         }
         
         // Load and sort following users with current user first
@@ -488,11 +496,12 @@ class HomeViewCacheManager: ObservableObject {
             // FINAL VERIFICATION: Ensure current user is absolutely first
             let verifiedUsers = await ensureCurrentUserFirst(finalSortedUsers)
             
-
+            // Apply carousel visibility rules
+            let filteredUsers = await filterProfilesForCarousel(verifiedUsers)
             
-            // Update cache with verified users
+            // Update cache with filtered users
             await MainActor.run {
-                self.cachedFollowingUsers = verifiedUsers
+                self.cachedFollowingUsers = filteredUsers
                 self.lastFollowingUsersFetch = Date()
                 
                 // Notify that following users have been updated
@@ -500,23 +509,23 @@ class HomeViewCacheManager: ObservableObject {
             }
             
             // Cache the following users
-            cacheService.save(object: verifiedUsers, for: key("homeview_following_users_cache"))
+            cacheService.save(object: filteredUsers, for: key("homeview_following_users_cache"))
             
             
             // Detailed order debugging
-            for (index, user) in verifiedUsers.enumerated() {
+            for (index, user) in filteredUsers.enumerated() {
                 let hasNewMusic = NewMusicIndicatorService.shared.hasNewMusic(for: user.id)
                 let lastViewed = NewMusicIndicatorService.shared.getLastViewedTime(for: user.id)
                 let indicator = hasNewMusic ? "🔵" : "⚪"
                 let lastViewedText = lastViewed == Date.distantPast ? "never" : "\(Int(Date().timeIntervalSince(lastViewed)/60))m ago"
             }
             
-            let usersWithBlueCircles = verifiedUsers.filter { NewMusicIndicatorService.shared.hasNewMusic(for: $0.id) }
+            let usersWithBlueCircles = filteredUsers.filter { NewMusicIndicatorService.shared.hasNewMusic(for: $0.id) }
             
             // Show users who haven't been viewed recently
-            let neverViewedUsers = verifiedUsers.filter { NewMusicIndicatorService.shared.getLastViewedTime(for: $0.id) == Date.distantPast }
+            let neverViewedUsers = filteredUsers.filter { NewMusicIndicatorService.shared.getLastViewedTime(for: $0.id) == Date.distantPast }
             
-            return verifiedUsers
+            return filteredUsers
             
         } catch {
             return cachedFollowingUsers // Return cached data if available
@@ -1088,6 +1097,53 @@ class HomeViewCacheManager: ObservableObject {
         return !cachedFollowingActivity.isEmpty || 
                !cachedRecentlyPlayed.isEmpty || 
                !cachedFollowingUsers.isEmpty
+    }
+
+    // MARK: - Carousel Visibility Filtering
+    /// Determine if a user has ever tracked listening history (cached with TTL)
+    private func hasEverTracked(userId: String) async -> Bool {
+        // Always include invalid UUIDs as false (e.g., sample profile)
+        guard let uuid = UUID(uuidString: userId) else { return false }
+        if let cached = hasEverTrackedCache[userId], Date().timeIntervalSince(cached.timestamp) < hasEverTrackedCacheDuration {
+            return cached.value
+        }
+        do {
+            let count = try await supabaseService.getListeningHistoryCount(userId: uuid)
+            let value = count > 0
+            hasEverTrackedCache[userId] = (value: value, timestamp: Date())
+            return value
+        } catch {
+            // On error, assume false to avoid showing empty users
+            hasEverTrackedCache[userId] = (value: false, timestamp: Date())
+            return false
+        }
+    }
+
+    /// Apply carousel visibility rules:
+    /// - Keep current user always
+    /// - Exclude users with show_listening_activity == false
+    /// - Exclude users who have never tracked (history count == 0)
+    private func filterProfilesForCarousel(_ users: [Profile]) async -> [Profile] {
+        let currentUserId = authService.session?.user.id.uuidString.lowercased()
+        var result: [Profile] = []
+        for user in users {
+            // Always include current user
+            if let currentId = currentUserId, user.id.lowercased() == currentId {
+                result.append(user)
+                continue
+            }
+            // Respect privacy: hide if listening activity is disabled
+            if let show = user.privacy_settings?.show_listening_activity, show == false {
+                continue
+            }
+            // Include if user has ever tracked
+            let ever = await hasEverTracked(userId: user.id)
+            if ever {
+                result.append(user)
+            }
+        }
+        // Ensure current user remains first if present
+        return await ensureCurrentUserFirst(result)
     }
     
                 private func fetchRecentReposts(userIds: [String]) async throws -> [Repost] {
