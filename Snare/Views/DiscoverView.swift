@@ -494,7 +494,8 @@ struct DiscoverView: View {
             EnhancedSectionHeader(
                 title: "Top Songs",
                 subtitle: "This week's favorites",
-                onSeeAll: { showAllTopSongs = true }
+                onSeeAll: { showAllTopSongs = true },
+                buttonText: "See more"
             )
 
             // Vertical list of top 5 songs
@@ -714,6 +715,14 @@ struct EnhancedSectionHeader: View {
     let title: String
     let subtitle: String
     let onSeeAll: (() -> Void)?
+    let buttonText: String
+    
+    init(title: String, subtitle: String, onSeeAll: (() -> Void)? = nil, buttonText: String = "See all") {
+        self.title = title
+        self.subtitle = subtitle
+        self.onSeeAll = onSeeAll
+        self.buttonText = buttonText
+    }
     
     var body: some View {
         HStack(alignment: .bottom) {
@@ -729,7 +738,7 @@ struct EnhancedSectionHeader: View {
             Spacer()
             
             if let onSeeAll = onSeeAll {
-                Button("See all") { onSeeAll() }
+                Button(buttonText) { onSeeAll() }
                     .appTextStyle(.secondary)
                     .foregroundColor(AppColors.accent)
             }
