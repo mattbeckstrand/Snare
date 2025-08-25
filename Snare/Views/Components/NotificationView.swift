@@ -16,11 +16,7 @@ struct NotificationView: View {
             
             
             // Content
-            if notificationService.isLoading {
-                ProgressView()
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.top, 40)
-            } else if let error = notificationService.error {
+            if let error = notificationService.error {
                 VStack(spacing: 16) {
                     Text(error)
                         .foregroundColor(.red)
@@ -37,7 +33,13 @@ struct NotificationView: View {
                 }
                 .padding(.top, 40)
             } else if notificationService.individualNotifications.isEmpty {
-                emptyStateView
+                if notificationService.isLoading {
+                    ProgressView()
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.top, 40)
+                } else {
+                    emptyStateView
+                }
             } else {
                 notificationList
                     .refreshable {
