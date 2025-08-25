@@ -135,7 +135,8 @@ struct CompactReviewCard: View {
             ZStack {
                 // Album artwork
                 albumArtworkView
-                    .aspectRatio(contentMode: .fill)
+                    .aspectRatio(1, contentMode: .fill)
+                    .clipped()
                 
                 // Gradient overlay for text readability
                 LinearGradient(

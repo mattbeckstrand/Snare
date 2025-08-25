@@ -632,7 +632,8 @@ struct DiscoveryDetailView: View {
                 MentionTextField(
                     text: $newComment,
                     placeholder: replyTarget == nil ? "Add a comment..." : "Post your reply...",
-                    axis: .vertical
+                    axis: .vertical,
+                    externalFocus: $isInputFocused
                 )
                 .focused($isInputFocused)
                 .lineLimit(1...4)

@@ -348,11 +348,17 @@ struct SelectedSongCard: View {
 struct SongSearchSheet: View {
     @Binding var selectedSong: Song?
     @Environment(\.dismiss) private var dismiss
-    
+
     @State private var searchText = ""
     @State private var searchResults: [Song] = []
+    @State private var albumResults: [Album] = []
     @State private var isSearching = false
     private let musicServiceManager = MusicServiceManager.shared
+
+    // Configuration: allow/hide recent plays UI
+    var allowRecent: Bool = true
+    // Optional callback to enable album selection in results
+    var onAlbumSelected: ((Album) -> Void)? = nil
     
     // Recent plays support
     enum PickerMode: String, CaseIterable { case recent = "Recent", search = "Search" }
@@ -363,21 +369,26 @@ struct SongSearchSheet: View {
     var body: some View {
         NavigationView {
             VStack(spacing: 0) {
-                // Mode picker
-                Picker("Mode", selection: $pickerMode) {
-                    ForEach(PickerMode.allCases, id: \.self) { mode in
-                        Text(mode.rawValue).tag(mode)
+                if allowRecent {
+                    // Mode picker
+                    Picker("Mode", selection: $pickerMode) {
+                        ForEach(PickerMode.allCases, id: \.self) { mode in
+                            Text(mode.rawValue).tag(mode)
+                        }
                     }
-                }
-                .pickerStyle(SegmentedPickerStyle())
-                .padding(.horizontal)
-                .padding(.top, 12)
-                
-                // Content per mode
-                if pickerMode == .recent {
-                    recentList
-                        .onAppear(perform: loadRecentIfNeeded)
+                    .pickerStyle(SegmentedPickerStyle())
+                    .padding(.horizontal)
+                    .padding(.top, 12)
+                    
+                    // Content per mode
+                    if pickerMode == .recent {
+                        recentList
+                            .onAppear(perform: loadRecentIfNeeded)
+                    } else {
+                        searchArea
+                    }
                 } else {
+                    // Search-only mode
                     searchArea
                 }
             }
@@ -462,18 +473,87 @@ struct SongSearchSheet: View {
             if isSearching {
                 ProgressView("Searching…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if searchResults.isEmpty && !searchText.isEmpty {
-                Text("No songs found")
+            } else if searchResults.isEmpty && (onAlbumSelected == nil || albumResults.isEmpty) && !searchText.isEmpty {
+                Text("No results found")
                     .foregroundColor(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                List(searchResults, id: \.id) { song in
-                    SongSearchRow(song: song) {
-                        selectedSong = song
-                        dismiss()
+                // Interleave songs and albums: song, album, song, song, album…
+                let mixed: [SuggestionItem] = {
+                    var items: [SuggestionItem] = []
+                    var i = 0, j = 0
+                    while i < searchResults.count || j < albumResults.count {
+                        if i <= j, i < searchResults.count { items.append(.song(searchResults[i])); i += 1; continue }
+                        if j < albumResults.count { items.append(.album(albumResults[j])); j += 1; continue }
+                        if i < searchResults.count { items.append(.song(searchResults[i])); i += 1 }
+                    }
+                    return items
+                }()
+                List(mixed) { item in
+                    switch item {
+                    case .song(let song):
+                        SongSearchRow(song: song, onSelect: {
+                            selectedSong = song
+                            dismiss()
+                        }, tagText: "SONG")
+                    case .album(let album):
+                        Button(action: {
+                            onAlbumSelected?(album)
+                            dismiss()
+                        }) {
+                            HStack(spacing: 12) {
+                                AsyncImage(url: URL(string: album.artworkUrl)) { image in
+                                    image
+                                        .resizable()
+                                        .aspectRatio(contentMode: .fill)
+                                } placeholder: {
+                                    RoundedRectangle(cornerRadius: 6)
+                                        .fill(Color(.systemGray5))
+                                        .overlay(
+                                            Image(systemName: "opticaldisc")
+                                                .foregroundColor(.gray)
+                                                .font(.caption)
+                                        )
+                                }
+                                .frame(width: 44, height: 44)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(album.title)
+                                        .font(.body)
+                                        .fontWeight(.medium)
+                                        .lineLimit(1)
+                                        .foregroundColor(.primary)
+                                    Text(album.artist)
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer()
+                                Text("ALBUM")
+                                    .font(.caption2.bold())
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.purple))
+                            }
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                        .padding(.vertical, 4)
                     }
                 }
                 .listStyle(PlainListStyle())
+            }
+        }
+    }
+
+    // MARK: - Mixed result identifer
+    private enum SuggestionItem: Identifiable {
+        case song(Song)
+        case album(Album)
+        var id: String {
+            switch self {
+            case .song(let s): return "song-\(s.id)"
+            case .album(let a): return "album-\(a.id)"
             }
         }
     }
@@ -481,6 +561,7 @@ struct SongSearchSheet: View {
     private func searchSongs(query: String) {
         guard !query.isEmpty else {
             searchResults = []
+            albumResults = []
             return
         }
         
@@ -489,15 +570,42 @@ struct SongSearchSheet: View {
         
         Task {
             do {
-                let songs = try await musicServiceManager.search(query: query)
+                async let songsTask = musicServiceManager.search(query: query)
+                async let albumsTask: [Album] = onAlbumSelected == nil ? [] : (try await musicServiceManager.searchAlbums(query: query))
+                let songs = try await songsTask
+                let albums = try await albumsTask
+                // Sort by closeness to text (prefix → case-insensitive contains)
+                let lower = query.lowercased()
+                let sortedSongs = songs.sorted { a, b in
+                    let at = a.title.lowercased()
+                    let aa = a.artist.lowercased()
+                    let bt = b.title.lowercased()
+                    let ba = b.artist.lowercased()
+                    let aScore = (at.hasPrefix(lower) ? 0 : 1) + (aa.hasPrefix(lower) ? 0 : 1)
+                    let bScore = (bt.hasPrefix(lower) ? 0 : 1) + (ba.hasPrefix(lower) ? 0 : 1)
+                    if aScore != bScore { return aScore < bScore }
+                    return (at+aa).contains(lower) && !(bt+ba).contains(lower) ? true : false
+                }
+                let sortedAlbums = albums.sorted { a, b in
+                    let at = a.title.lowercased()
+                    let aa = a.artist.lowercased()
+                    let bt = b.title.lowercased()
+                    let ba = b.artist.lowercased()
+                    let aScore = (at.hasPrefix(lower) ? 0 : 1) + (aa.hasPrefix(lower) ? 0 : 1)
+                    let bScore = (bt.hasPrefix(lower) ? 0 : 1) + (ba.hasPrefix(lower) ? 0 : 1)
+                    if aScore != bScore { return aScore < bScore }
+                    return (at+aa).contains(lower) && !(bt+ba).contains(lower) ? true : false
+                }
                 await MainActor.run {
                     self.searchResults = songs
+                    self.albumResults = sortedAlbums
                     self.isSearching = false
-                    print("[SongSearchSheet] Found \(songs.count) songs for query: \(query)")
+                    print("[SongSearchSheet] Found \(songs.count) songs and \(albums.count) albums for query: \(query)")
                 }
             } catch {
                 await MainActor.run {
                     self.searchResults = []
+                    self.albumResults = []
                     self.isSearching = false
                     print("[SongSearchSheet] ERROR searching songs: \(error)")
                 }
@@ -509,6 +617,7 @@ struct SongSearchSheet: View {
 struct SongSearchRow: View {
     let song: Song
     let onSelect: () -> Void
+    var tagText: String? = nil
     
     var body: some View {
         Button(action: onSelect) {
@@ -543,8 +652,74 @@ struct SongSearchRow: View {
                 }
                 
                 Spacer()
+                if let tagText = tagText {
+                    Text(tagText)
+                        .font(.caption2.bold())
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.blue))
+                }
             }
             .contentShape(Rectangle())
+        }
+        .buttonStyle(PlainButtonStyle())
+        .padding(.vertical, 4)
+    }
+}
+
+// Inline suggestion rows used by MentionTextField
+struct InlineSongSuggestionRow: View {
+    let song: Song
+    let tagText: String
+    let onTap: () -> Void
+    var body: some View {
+        SongSearchRow(song: song, onSelect: onTap, tagText: tagText)
+            .padding(.horizontal, 0)
+    }
+}
+
+struct InlineAlbumSuggestionRow: View {
+    let album: Album
+    let tagText: String
+    let onTap: () -> Void
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 12) {
+                AsyncImage(url: URL(string: album.artworkUrl)) { image in
+                    image
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(Color(.systemGray5))
+                        .overlay(
+                            Image(systemName: "opticaldisc")
+                                .foregroundColor(.gray)
+                                .font(.caption)
+                        )
+                }
+                .frame(width: 44, height: 44)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(album.title)
+                        .font(.body)
+                        .fontWeight(.medium)
+                        .lineLimit(1)
+                        .foregroundColor(.primary)
+                    Text(album.artist)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer()
+                Text(tagText)
+                    .font(.caption2.bold())
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.purple))
+            }
         }
         .buttonStyle(PlainButtonStyle())
         .padding(.vertical, 4)

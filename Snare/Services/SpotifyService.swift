@@ -208,6 +208,42 @@ final class SpotifyService {
         return albums
     }
 
+    /// Get tracks for a Spotify album by ID
+    /// - Parameter albumId: Spotify album ID (e.g., 4xkM0BwLM9H2IUcbYzpcXU)
+    /// - Returns: Array of songs in that album
+    func getAlbumTracks(albumId: String) async throws -> [Song] {
+        let userToken = await authService.getAccessToken()
+        let accessToken: String?
+        if let token = userToken {
+            accessToken = token
+        } else {
+            accessToken = await authService.getAppAccessToken()
+        }
+        guard let accessToken else {
+            throw SpotifyError.notAuthorized
+        }
+        var components = URLComponents(string: "https://api.spotify.com/v1/albums/\(albumId)/tracks")!
+        components.queryItems = [
+            URLQueryItem(name: "limit", value: "50")
+        ]
+        guard let url = components.url else {
+            throw SpotifyError.apiError("Invalid URL")
+        }
+        var request = URLRequest(url: url)
+        request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        let (data, _) = try await URLSession.shared.data(for: request)
+
+        struct SpotifyAlbumTracksResponse: Codable { let items: [SpotifyTrackObject] }
+        let response = try JSONDecoder().decode(SpotifyAlbumTracksResponse.self, from: data)
+
+        var songs: [Song] = []
+        for track in response.items {
+            let song = await convertToAppSong(track)
+            songs.append(song)
+        }
+        return songs
+    }
+
     func searchArtists(query: String, limit: Int = 25) async throws -> [SpotifyArtistSearchItem] {
         let userToken = await authService.getAccessToken()
         let accessToken: String?

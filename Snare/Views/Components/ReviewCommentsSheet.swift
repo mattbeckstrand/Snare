@@ -295,6 +295,8 @@ struct ReviewCommentsSheet: View {
                 }
                 .disabled(newComment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isPostingComment)
             }
+            .contentShape(Rectangle())
+            .onTapGesture { isInputFocused = true }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .background(Color(.systemBackground).opacity(0.98))

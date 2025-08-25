@@ -1663,6 +1663,9 @@ struct UserReviewGridCard: View {
             artworkSection
             contentSection
         }
+        // Force square card and full-bleed image
+        .aspectRatio(1, contentMode: .fit)
+        .clipped()
     }
     
     private var artworkSection: some View {
@@ -1673,6 +1676,8 @@ struct UserReviewGridCard: View {
                 case "song":
                     if let song = review.toSong() {
                         MusicArtworkView(song: song)
+                            .aspectRatio(1, contentMode: .fill)
+                            .clipped()
                     } else {
                         placeholderView
                     }
@@ -1696,6 +1701,8 @@ struct UserReviewGridCard: View {
                             isrc: nil
                         )
                         MusicArtworkView(song: albumSong)
+                            .aspectRatio(1, contentMode: .fill)
+                            .clipped()
                     } else {
                         placeholderView
                     }
@@ -1716,6 +1723,7 @@ struct UserReviewGridCard: View {
                                 }
                             }
                         }
+                        .aspectRatio(1, contentMode: .fill)
                         .clipped()
                 default:
                     placeholderView

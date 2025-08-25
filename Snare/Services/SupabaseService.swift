@@ -76,6 +76,13 @@ class SupabaseService: ObservableObject {
         }
         return ordered
     }
+
+    /// Public wrapper to fetch songs by canonical UUIDs while preserving input order
+    func fetchSongsByIdsOrdered(_ ids: [UUID]) async throws -> [Song] {
+        guard !ids.isEmpty else { return [] }
+        let idStrings = ids.map { $0.uuidString }
+        return try await fetchSongsByIds(ids: idStrings)
+    }
     
     private init() {
         let supabaseUrlString = AppConfig.shared.supabaseUrl

@@ -47,6 +47,9 @@ struct TwitterCommentRow: View {
     @State private var parentComment: Codable?
     @State private var mentionedUsers: [Profile] = []
     @State private var showTemporaryHighlight: Bool = false
+    @State private var linkedSong: Song? = nil
+    @State private var linkedAlbum: Album? = nil
+    @State private var suppressParentTap: Bool = false
 
     @EnvironmentObject private var authViewModel: AuthViewModel
     @StateObject private var reviewCommentService = ReviewCommentService.shared
@@ -202,6 +205,12 @@ struct TwitterCommentRow: View {
             .sheet(isPresented: $showShareSheet) {
                 shareSheetView
             }
+            .fullScreenCover(item: $linkedSong) { song in
+                NewSongDetailView(song: song)
+            }
+            .fullScreenCover(item: $linkedAlbum) { album in
+                AlbumDetailView(album: album)
+            }
     }
     
     
@@ -269,6 +278,10 @@ struct TwitterCommentRow: View {
         }
         .contentShape(Rectangle())
         .onTapGesture {
+            if suppressParentTap {
+                suppressParentTap = false
+                return
+            }
             handleTapGesture()
         }
         .padding(.vertical, showTemporaryHighlight ? 12 : (isHighlighted ? 8 : 2))
@@ -281,10 +294,28 @@ struct TwitterCommentRow: View {
                 commentHeader
                 SimpleMentionText(
                     text: content,
-                    mentionedUsers: mentionedUsers
-                ) { username in
-                    handleMentionTap(username: username)
-                }
+                    mentionedUsers: mentionedUsers,
+                    onMentionTapped: { username in
+                        handleMentionTap(username: username)
+                    },
+                    onSongTapped: { songId in
+                        suppressParentTap = true
+                        navigateToSongDetail(songId: songId)
+                    },
+                    onAlbumTapped: { _, display in
+                        suppressParentTap = true
+                        navigateToAlbumDetail(display: display)
+                    },
+                    onSongDisplayTapped: { display in
+                        suppressParentTap = true
+                        // Fallback only if ID-based load did not set linkedSong shortly
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                            if linkedSong == nil {
+                                navigateToSongByDisplay(display: display)
+                            }
+                        }
+                    }
+                )
                 .appTextStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -696,6 +727,61 @@ struct TwitterCommentRow: View {
             }
         } else {
             print("[MentionTap][Error] Mentioned user not found in provided list for @\(cleanUsername)")
+        }
+    }
+
+    private func navigateToSongDetail(songId: UUID) {
+        Task {
+            do {
+                let song = try await MusicService.shared.fetchSong(id: songId)
+                await MainActor.run { self.linkedSong = song }
+            } catch {
+            }
+        }
+    }
+
+    private func navigateToAlbumAsSong(display: String) {
+        // Fallback: try to find a song by title — artist from display
+        Task {
+            do {
+                let parts = display.split(separator: "—", maxSplits: 1, omittingEmptySubsequences: true).map { $0.trimmingCharacters(in: .whitespaces) }
+                let query: String
+                if parts.count == 2 { query = "\(parts[0]) \(parts[1])" } else { query = display }
+                let songs = try await MusicServiceManager.shared.search(query: query)
+                if let first = songs.first {
+                    await MainActor.run { self.linkedSong = first }
+                }
+            } catch {
+            }
+        }
+    }
+
+    private func navigateToAlbumDetail(display: String) {
+        Task {
+            do {
+                // Resolve album via search using the display text ("Album — Artist")
+                let parts = display.split(separator: "—", maxSplits: 1, omittingEmptySubsequences: true).map { $0.trimmingCharacters(in: .whitespaces) }
+                let query: String = parts.count == 2 ? "\(parts[0]) \(parts[1])" : display
+                let albums = try await MusicServiceManager.shared.searchAlbums(query: query)
+                if let first = albums.first {
+                    await MainActor.run { self.linkedAlbum = first }
+                }
+            } catch {
+            }
+        }
+    }
+
+    private func navigateToSongByDisplay(display: String) {
+        Task {
+            do {
+                let parts = display.split(separator: "—", maxSplits: 1, omittingEmptySubsequences: true).map { $0.trimmingCharacters(in: .whitespaces) }
+                let query: String = parts.count == 2 ? "\(parts[0]) \(parts[1])" : display
+                let songs = try await MusicServiceManager.shared.search(query: query)
+                if let first = songs.first {
+                    await MainActor.run { self.linkedSong = first }
+                }
+            } catch {
+            }
         }
     }
 }
