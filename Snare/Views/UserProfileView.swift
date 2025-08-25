@@ -19,6 +19,7 @@ struct UserProfileView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var isDismissing = false
     
+    
     // Programmatic navigation state for follow lists
     @State private var showFollowers = false
     @State private var showFollowing = false
