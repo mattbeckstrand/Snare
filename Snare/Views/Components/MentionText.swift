@@ -61,75 +61,107 @@ struct MentionText: View {
     }
 }
 
-// MARK: - Simplified Text-Only Version
+// MARK: - Simplified Text-Only Version + Song/Album Tag rendering
 struct SimpleMentionText: View {
     let text: String
     let mentionedUsers: [Profile]
     let onMentionTapped: ((String) -> Void)?
+    var onSongTapped: ((UUID) -> Void)? = nil
+    var onAlbumTapped: ((UUID, String) -> Void)? = nil
+    var onSongDisplayTapped: ((String) -> Void)? = nil
     
+    init(
+        text: String,
+        mentionedUsers: [Profile],
+        onMentionTapped: ((String) -> Void)? = nil,
+        onSongTapped: ((UUID) -> Void)? = nil,
+        onAlbumTapped: ((UUID, String) -> Void)? = nil,
+        onSongDisplayTapped: ((String) -> Void)? = nil
+    ) {
+        self.text = text
+        self.mentionedUsers = mentionedUsers
+        self.onMentionTapped = onMentionTapped
+        self.onSongTapped = onSongTapped
+        self.onAlbumTapped = onAlbumTapped
+        self.onSongDisplayTapped = onSongDisplayTapped
+    }
+
     var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            ForEach(textSegments, id: \.id) { segment in
-                if segment.isMention {
-                    Button(action: {
-                        onMentionTapped?(segment.text)
-                    }) {
-                        Text(segment.text)
-                            .foregroundColor(.blue)
-                            .font(.system(.body, design: .default, weight: .medium))
+        let attributed = buildAttributedString()
+        return Text(attributed)
+            .environment(\.openURL, OpenURLAction { url in
+                switch url.scheme {
+                case "snare-profile":
+                    onMentionTapped?(url.host ?? "")
+                    return .handled
+                case "snare-song":
+                    let display = url.query?.removingPercentEncoding
+                    if let id = UUID(uuidString: url.host ?? "") {
+                        onSongTapped?(id)
+                        if let display { onSongDisplayTapped?(display) }
+                    } else if let display {
+                        onSongDisplayTapped?(display)
                     }
-                    .buttonStyle(PlainButtonStyle())
-                } else {
-                    Text(segment.text)
-                        .foregroundColor(.primary)
+                    return .handled
+                case "snare-album":
+                    if let id = UUID(uuidString: url.host ?? "") {
+                        let display = url.query?.removingPercentEncoding ?? ""
+                        onAlbumTapped?(id, display)
+                    }
+                    return .handled
+                default:
+                    return .systemAction
                 }
-            }
-        }
+            })
     }
     
-    private var textSegments: [TextSegment] {
-        var segments: [TextSegment] = []
-        var currentIndex = text.startIndex
-        let usernameLookup = Dictionary(uniqueKeysWithValues: mentionedUsers.map { ($0.username ?? "", $0) })
-        
-        let pattern = #"@([a-zA-Z0-9_]{3,20})"#
+    private func buildAttributedString() -> AttributedString {
+        var final = AttributedString("")
+        let usernameLookup = Set(mentionedUsers.compactMap { $0.username })
+        let pattern = #"(@[a-zA-Z0-9_]{3,20})|\$\[(.+?)\]\((song|album):([0-9a-fA-F\-]{36})\)"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else {
-            return [TextSegment(id: UUID(), text: text, isMention: false)]
+            return AttributedString(text)
         }
-        
+        var currentIndex = text.startIndex
         let matches = regex.matches(in: text, range: NSRange(text.startIndex..., in: text))
-        
         for match in matches {
-            // Add text before the mention
-            if let range = Range(match.range, in: text) {
-                if currentIndex < range.lowerBound {
-                    let beforeText = String(text[currentIndex..<range.lowerBound])
-                    if !beforeText.isEmpty {
-                        segments.append(TextSegment(id: UUID(), text: beforeText, isMention: false))
-                    }
-                }
-                
-                // Add the mention
-                let mentionText = String(text[range])
-                if let usernameRange = Range(match.range(at: 1), in: text) {
-                    let username = String(text[usernameRange])
-                    let isMention = usernameLookup[username] != nil
-                    segments.append(TextSegment(id: UUID(), text: mentionText, isMention: isMention))
-                }
-                
-                currentIndex = range.upperBound
+            guard let fullRange = Range(match.range, in: text) else { continue }
+            if currentIndex < fullRange.lowerBound {
+                final.append(AttributedString(String(text[currentIndex..<fullRange.lowerBound])))
             }
+            if match.range(at: 1).location != NSNotFound, let mRange = Range(match.range(at: 1), in: text) {
+                let mentionText = String(text[mRange])
+                let username = String(mentionText.dropFirst())
+                var piece = AttributedString(mentionText)
+                if usernameLookup.contains(username) {
+                    piece.link = URL(string: "snare-profile://\(username)")
+                    piece.foregroundColor = .blue
+                }
+                final.append(piece)
+            } else if match.range(at: 4).location != NSNotFound,
+                      let typeRange = Range(match.range(at: 3), in: text),
+                      let displayRange = Range(match.range(at: 2), in: text),
+                      let idRange = Range(match.range(at: 4), in: text) {
+                let display = String(text[displayRange])
+                let type = String(text[typeRange])
+                let idStr = String(text[idRange])
+                var piece = AttributedString(display)
+                if type == "song" {
+                    let q = display.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+                    piece.link = URL(string: "snare-song://\(idStr)?\(q)")
+                } else {
+                    let q = display.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+                    piece.link = URL(string: "snare-album://\(idStr)?\(q)")
+                }
+                piece.foregroundColor = .blue
+                final.append(piece)
+            }
+            currentIndex = fullRange.upperBound
         }
-        
-        // Add remaining text after the last mention
         if currentIndex < text.endIndex {
-            let remainingText = String(text[currentIndex...])
-            if !remainingText.isEmpty {
-                segments.append(TextSegment(id: UUID(), text: remainingText, isMention: false))
-            }
+            final.append(AttributedString(String(text[currentIndex...])))
         }
-        
-        return segments.isEmpty ? [TextSegment(id: UUID(), text: text, isMention: false)] : segments
+        return final
     }
 }
 
@@ -138,6 +170,18 @@ private struct TextSegment {
     let id: UUID
     let text: String
     let isMention: Bool
+    let songTag: SongToken?
+    let albumTag: AlbumToken?
+}
+
+private struct SongToken {
+    let display: String
+    let id: UUID?
+}
+
+private struct AlbumToken {
+    let display: String
+    let id: UUID?
 }
 
 // MARK: - Preview

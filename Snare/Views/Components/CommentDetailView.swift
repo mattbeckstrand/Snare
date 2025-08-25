@@ -15,6 +15,8 @@ struct CommentDetailView: View {
     @State private var repostCount = 0
     @State private var isLoadingRepost = false
     @State private var showShareSheet = false
+    @State private var linkedSong: Song? = nil
+    @State private var linkedAlbum: Album? = nil
     @State private var showActionSheet = false
     @State private var showReportSheet = false
 
@@ -247,10 +249,32 @@ struct CommentDetailView: View {
             mentionedUsers: mentionedUsers,
             onMentionTapped: { username in
                 handleMentionTap(username: username)
+            },
+            onSongTapped: { songId in
+                openSongDetail(songId: songId)
+            },
+            onAlbumTapped: { _, display in
+                openAlbumDetail(display: display)
+            },
+            onSongDisplayTapped: { display in
+                // Fallback only if ID-based load didn’t set linkedSong yet
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    if linkedSong == nil {
+                        openSongDetail(display: display)
+                    }
+                }
             }
         )
         .appTextStyle(.secondary)
         .lineSpacing(4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .simultaneousGesture(TapGesture().onEnded { })
+        .fullScreenCover(item: $linkedSong) { song in
+            NewSongDetailView(song: song)
+        }
+        .fullScreenCover(item: $linkedAlbum) { album in
+            AlbumDetailView(album: album)
+        }
     }
     
     private var mentionedUsers: [Profile] {
@@ -285,6 +309,40 @@ struct CommentDetailView: View {
             }
         } else {
             print("[MentionTap][Error] Mentioned user not found in provided list for @\(cleanUsername)")
+        }
+    }
+
+    private func openSongDetail(songId: UUID) {
+        Task {
+            do {
+                let song = try await MusicService.shared.fetchSong(id: songId)
+                await MainActor.run { self.linkedSong = song }
+            } catch {
+            }
+        }
+    }
+
+    private func openSongDetail(display: String) {
+        Task {
+            do {
+                let parts = display.split(separator: "—", maxSplits: 1, omittingEmptySubsequences: true).map { $0.trimmingCharacters(in: .whitespaces) }
+                let query: String = parts.count == 2 ? "\(parts[0]) \(parts[1])" : display
+                let songs = try await MusicServiceManager.shared.search(query: query)
+                if let first = songs.first { await MainActor.run { self.linkedSong = first } }
+            } catch {
+            }
+        }
+    }
+
+    private func openAlbumDetail(display: String) {
+        Task {
+            do {
+                let parts = display.split(separator: "—", maxSplits: 1, omittingEmptySubsequences: true).map { $0.trimmingCharacters(in: .whitespaces) }
+                let query: String = parts.count == 2 ? "\(parts[0]) \(parts[1])" : display
+                let albums = try await MusicServiceManager.shared.searchAlbums(query: query)
+                if let first = albums.first { await MainActor.run { self.linkedAlbum = first } }
+            } catch {
+            }
         }
     }
 
@@ -412,7 +470,8 @@ struct CommentDetailView: View {
                 MentionTextField(
                     text: $newReply,
                     placeholder: "Post your reply",
-                    axis: .vertical
+                    axis: .vertical,
+                    externalFocus: $isInputFocused
                 )
                 .focused($isInputFocused)
                 .lineLimit(1...5)
